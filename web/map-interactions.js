@@ -24,6 +24,7 @@
       '.erosion-lab-panel',
       '.map-measure-panel',
       '.map-hud',
+      '.map-dock-resolution',
     ].join(', ');
 
     function create(context = {}) {

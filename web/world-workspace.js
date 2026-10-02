@@ -624,31 +624,40 @@
         }
       }
 
-      /* Focus is the viewport action at the end of the dock's row. It is
-         Fullscreen too (world-panel-manager.js), so the shell's own
-         Fullscreen button stays in the row, hidden, as the mechanism Focus
-         clicks; whichever arrives second still lands beside the other. */
+      /* Focus holds the view, so it sits with zoom in the map's bottom-left
+         corner (map-dock.js), before the toolbar switch. It is Fullscreen
+         too (world-panel-manager.js), so the shell's own Fullscreen button
+         follows it there, hidden, as the mechanism Focus clicks. */
       function rehomeFocusAction() {
         const focus = node('btn-focus-map');
-        const tools = node('map-viewport')?.querySelector('.map-hud-tools');
+        const host = node('map-viewport');
+        const tools = host?.querySelector('.map-hud-tools');
         if (!focus || !tools) return;
         focus.classList.add('world-dock-focus');
-        const fullscreen = tools.querySelector('.map-fullscreen-toggle');
-        if (fullscreen) {
+        const corner = node('map-dock-corner');
+        const fullscreen = host.querySelector('.map-hud .map-fullscreen-toggle');
+        if (corner) {
+          corner.insertBefore(focus, node('btn-map-toolbar'));
+          if (fullscreen) {
+            fullscreen.hidden = true;
+            focus.after(fullscreen);
+          }
+        } else if (fullscreen) {
           fullscreen.hidden = true;
-          tools.insertBefore(focus, fullscreen);
+          fullscreen.before(focus);
         } else {
           tools.appendChild(focus);
         }
-        addEditMapAction(tools, focus);
+        addEditMapAction(tools);
       }
 
-      /* "Sculpt terrain" on the dock, and only there. Sculpt is the only way
+      /* "Sculpt terrain" on the bar, and only there. Sculpt is the only way
          to change a saved world from here; it was a dock button that pressed
          a second Sculpt tile in the Tools menu, so the author met it twice
          (a tester: "keep at one place"). The real button -- its id, its
-         keyboard shortcut and its controller -- now lives on the dock. */
-      function addEditMapAction(tools, focus) {
+         keyboard shortcut and its controller -- now lives on the bar, ahead
+         of the Tools menu (map-dock.css orders the bar). */
+      function addEditMapAction(tools) {
         const sculptor = workbenchButton('editor-toolbar');
         if (!sculptor || sculptor.parentElement === tools) return;
         sculptor.classList.remove('world-task-action');
@@ -658,7 +667,8 @@
         sculptor.setAttribute('aria-label', TOOL_LABELS['editor-toolbar']);
         sculptor.dataset.worldEditMap = '';
         sculptor.title = 'Reshape the ground and place towns; changes the saved world.';
-        tools.insertBefore(sculptor, focus);
+        tools.insertBefore(sculptor, node('map-tools-menu')?.parentElement === tools
+          ? node('map-tools-menu') : null);
       }
 
       /* The scope ledge: one line under a tool's header saying what it

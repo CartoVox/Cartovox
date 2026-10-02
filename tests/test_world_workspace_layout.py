@@ -266,10 +266,16 @@ def test_the_rail_is_a_short_horizontal_pill_above_its_drawer(page):
     assert abs(drawer["x"] - rail["x"]) <= 1
 
 
-def test_focus_map_stands_beside_fullscreen_in_the_dock(page):
+def test_focus_map_stands_beside_fullscreen_in_the_corner(page):
     assert page.locator("#world-task-rail #btn-focus-map").count() == 0
-    focus = page.locator(".map-hud-tools > #btn-focus-map")
+    # Focus holds the view, so it sits with zoom in the bottom-left corner,
+    # not on the bar of actions.
+    assert page.locator(".map-dock #btn-focus-map").count() == 0
+    focus = page.locator("#map-dock-corner > #btn-focus-map")
     assert focus.count() == 1
+    assert page.locator("#map-dock-corner > .zoom-controls").count() == 1
+    assert focus.evaluate(
+        "el => el.nextElementSibling?.nextElementSibling?.id") == "btn-map-toolbar"
     assert focus.is_visible()
     assert focus.inner_text().strip() == "Focus map"
     assert focus.evaluate(
@@ -329,6 +335,9 @@ def test_the_key_and_the_planet_keep_their_corners(page):
         <div class="map-property-scale"><span>-7,953</span>
           <i style="--map-property-gradient:linear-gradient(90deg,#152e42,#c5c7be)"></i>
           <span>4,223 m</span></div>`;
+      // The pointer is off the map: beside the floating bar the room is
+      // under 640px, where a reading takes a row of its own while it shows.
+      document.getElementById('map-hover-reading').hidden = true;
       AtlasMapDock.instance.resize();
     }""")
     page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
@@ -337,7 +346,11 @@ def test_the_key_and_the_planet_keep_their_corners(page):
     line = _rect(page, "#world-readout-line")
     assert legend["x"] - viewport["x"] <= 9
     assert legend["y"] + legend["height"] <= line["y"]
-    assert line["y"] + line["height"] >= viewport["y"] + viewport["height"] - 9
+    # Zoom, Focus and the toolbar switch close the stack at the bottom left.
+    corner = _rect(page, "#map-dock-corner")
+    assert line["y"] + line["height"] <= corner["y"]
+    assert abs(corner["x"] - line["x"]) <= 1
+    assert corner["y"] + corner["height"] >= viewport["y"] + viewport["height"] - 9
     # A colour scale is one line, the same size as the coordinate line, and
     # the sentence explaining it is gone.
     assert abs(legend["height"] - line["height"]) <= 1
@@ -350,7 +363,12 @@ def test_the_key_and_the_planet_keep_their_corners(page):
     assert page.locator("#world-context-panel #world-planet").count() == 0
     assert planet.is_visible()
     box = _rect(page, "#world-planet")
-    assert box["y"] - viewport["y"] <= 9
+    # The resolution line takes the top right corner; the planet's column
+    # starts right under it.
+    resolution = _rect(page, "#map-dock-resolution")
+    assert resolution["y"] - viewport["y"] <= 9
+    assert abs((resolution["x"] + resolution["width"]) - (box["x"] + box["width"])) <= 1
+    assert 0 <= box["y"] - (resolution["y"] + resolution["height"]) <= 8
     assert abs((box["x"] + box["width"]) - (viewport["x"] + viewport["width"])) <= 9
     assert box["y"] + box["height"] <= legend["y"]
     page.evaluate("document.getElementById('world-planet').classList.add('is-put-away')")

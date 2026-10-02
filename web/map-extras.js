@@ -1287,13 +1287,7 @@
       const st = stage();
       if (!host || !st) return;
       active = true;
-      /* The resolution claim rides on top of the view group -- Planet,
-         Export, Map detail -- as its own thin row, out of the map. */
-      const badge = el('map-resolution-badge');
-      const viewGroup = host.querySelector('.map-hud-view');
-      if (badge && viewGroup && badge.parentElement !== viewGroup) {
-        viewGroup.insertBefore(badge, viewGroup.firstChild);
-      }
+      // The resolution line's place is map-dock.js's: the map's top right.
       hudButton('btn-map-minimap', 'Minimap', 'The whole world with your view on it')
         ?.addEventListener('click', () => setMinimap(!mini.on));
       hudButton('btn-map-split', 'Split view', 'A second map view, divided where you drag')

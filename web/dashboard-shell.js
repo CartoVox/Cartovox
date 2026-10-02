@@ -1343,7 +1343,7 @@
   let resolutionBadgeHome = null;
   function syncResolutionBadgeHome() {
     const badge = document.getElementById('map-resolution-badge');
-    if (!badge || badge.closest('.map-dock')) return;
+    if (!badge || badge.closest('.map-dock, .map-dock-resolution')) return;
     const active = document.fullscreenElement || fallbackSurface;
     const surface = active?.id === 'map-viewport' ? active : null;
     if (surface) {

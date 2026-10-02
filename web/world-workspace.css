@@ -70,7 +70,8 @@ body.world-workspace-ready[data-world-state="empty"] #app #tab-studio :is(
   #generated-map-library,
   #editor-toolbar,
   #render-studio,
-  .map-dock-layout
+  .map-dock-layout,
+  .map-dock-resolution
 ) { display: none; }
 
 /* The app shell already owns world identity. The duplicate map title strip is
@@ -661,14 +662,15 @@ body.world-workspace-ready #app #tab-studio .studio-layout.world-panel-collapsed
 body.world-workspace-ready #app #tab-studio #world-planet {
   position: absolute;
   z-index: 15;
-  top: var(--world-workspace-top);
+  /* Under the resolution line (map-dock.js measures it). */
+  top: calc(var(--world-workspace-top) + var(--map-resolution-clearance, 0px));
   right: var(--world-workspace-inset);
   left: auto;
   bottom: auto;
   display: block;
   width: min(268px, calc(100% - 24px));
   max-width: none;
-  max-height: calc(100% - var(--world-workspace-top)
+  max-height: calc(100% - var(--world-workspace-top) - var(--map-resolution-clearance, 0px)
     - var(--world-readout-clearance, var(--world-workspace-bottom)));
   margin: 0;
   padding: var(--space-1) var(--space-3) var(--space-2);
@@ -705,6 +707,23 @@ body.world-workspace-ready #app #tab-studio #world-planet:has(.globe-viewport.tw
 }
 
 body.world-workspace-ready #app #tab-studio #world-planet.is-put-away { display: none; }
+
+/* The resolution line keeps to the planet's column where the top of the map
+   is crowded -- a narrower window, or a previewed candidate's strip running
+   up to that column -- and wraps there rather than reach under them. */
+@media (max-width: 1099px) {
+  body.world-workspace-ready #app #tab-studio #map-viewport > .map-dock-resolution {
+    max-width: min(268px, calc(100% - 16px));
+  }
+}
+body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
+  #map-viewport > .map-dock-resolution { max-width: min(268px, calc(100% - 16px)); }
+@media (max-width: 899px) {
+  body.world-workspace-ready #app #tab-studio #map-viewport > .map-dock-resolution {
+    top: var(--world-drawer-top);
+    max-width: calc(100% - 16px);
+  }
+}
 body.world-workspace-ready #app #tab-studio #world-planet .globe-viewport {
   width: 100%;
   min-height: 0;
@@ -1074,7 +1093,8 @@ body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legen
    library is a left drawer here and the stack keeps its column. */
 body.world-workspace-ready #app #tab-studio #map-viewport #map-dock-readout:has(#map-layer-legend) {
   width: 100%;
-  max-width: 100%;
+  /* Beside a floating bar, the room left of its home (map-dock.js). */
+  max-width: var(--map-readout-room, 100%);
 }
 
 /* Every form of the key -- class list, colour scale, variant card, species
@@ -1350,9 +1370,10 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
      over the east half of that band -- half the world would still be out of
      reach. Sculpting needs the plate more than it needs the globe, so the
      globe steps aside while the workbench is up, the way it already does for
-     Focus map, and comes back with the stage when the Sculptor closes. */
+     Focus map, and comes back with the stage when the Sculptor closes. The
+     resolution line above it steps aside with it. */
   body.world-workspace-ready #app #tab-studio
-    .studio-layout:has(#editor-toolbar[open]) #world-planet {
+    .studio-layout:has(#editor-toolbar[open]) :is(#world-planet, .map-dock-resolution) {
     display: none;
   }
 
@@ -1399,19 +1420,22 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
   }
   body.world-workspace-ready #app #tab-studio #candidate-preview-context.hidden { display: none; }
 
-  /* A small planet, under the pill, so the map keeps its width. */
+  /* A small planet, under the pill, so the map keeps its width; the
+     resolution line stands above it. */
   body.world-workspace-ready #app #tab-studio #world-planet {
-    top: var(--world-drawer-top);
+    top: calc(var(--world-drawer-top) + var(--map-resolution-clearance, 0px));
     width: min(180px, 46vw);
     padding: 2px var(--space-2) 6px;
   }
   body.world-workspace-ready #app #tab-studio #world-planet .measurements { display: none; }
 
-  body.world-workspace-ready #app #tab-studio .map-dock-menu > .map-dock-popover,
-  body.world-workspace-ready #app #tab-studio #map-view-menu > .map-dock-popover,
-  body.world-workspace-ready #app #tab-studio .map-dock #export-dropdown-menu,
-  body.world-workspace-ready #app #tab-studio .map-dock
-    #map-resolution-explanation:not([hidden]) {
+  /* A docked bar's popovers are fixed above it; a floating bar places its
+     own (map-dock.js). */
+  body.world-workspace-ready #app #tab-studio .map-dock-layout:not(.is-floating) :is(
+    .map-dock-menu > .map-dock-popover,
+    #map-view-menu > .map-dock-popover,
+    .map-dock #export-dropdown-menu
+  ) {
     position: fixed;
     inset: auto 8px var(--map-dock-clearance, 88px) 8px;
     width: auto;
@@ -1439,7 +1463,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
   }
   /* Focus map and Sculpt terrain keep their icons and accessible names; the labels go. */
   body.world-workspace-ready #app #tab-studio .map-hud-tools > .world-dock-edit,
-  body.world-workspace-ready #app #tab-studio .map-hud-tools > #btn-focus-map {
+  body.world-workspace-ready #app #tab-studio #map-viewport .map-dock-corner > #btn-focus-map {
     width: 32px;
     min-width: 32px;
     padding: 0;
@@ -1469,7 +1493,9 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
   /* One column: the key above the dock, in reading order, not the legacy
      dock-first stack. */
   body.world-workspace-ready #app #tab-studio .map-dock-readout { grid-row: 1; }
-  body.world-workspace-ready #app #tab-studio .map-dock { grid-row: 2; }
+  /* The bar does not float on a phone: it docks across the bottom. */
+  body.world-workspace-ready #app #tab-studio .map-dock { grid-row: 2; justify-self: stretch; }
+  body.world-workspace-ready #app #tab-studio #map-viewport .map-dock-actions { justify-content: space-between; }
 }
 
 /* On a phone the dock's row holds Appearance, Export and Tools beside the
@@ -1498,7 +1524,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
 /* A previewed candidate still has panels to put away, so Focus map stays
    while the rest of the row waits for a committed world. */
 body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
-  .map-hud-tools > #btn-focus-map { display: inline-flex; }
+  .map-dock-corner > #btn-focus-map { display: inline-flex; }
 
 /* The weather radar, enlarged: the panel floats over the map, most of the
    window wide, with the map drawn at twice the resolution (weather-year.js

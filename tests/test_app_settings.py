@@ -99,6 +99,10 @@ STATE_OWNERSHIP = {
     "cartovox.manuscriptLenses.v1": ("manuscript-insights.js", CLEAR, ""),
     "cartovox.mapMinimap": ("map-extras.js", CLEAR, ""),
     "cartovox.mapGrid": ("map-extras.js", CLEAR, ""),
+    "cartovox.mapToolbar": (
+        "map-dock.js", CLEAR,
+        "where the World map's floating toolbar was dragged and whether it "
+        "is hidden; a reset puts it back, shown, centred at the bottom"),
     "cartovox.desktopWelcomeVersion": (
         "workspace-navigation.js", CLEAR, ""),
     "cartovox.localDiagnosticsEnabled.v1": (

@@ -516,3 +516,147 @@ def test_every_tool_panel_stops_above_the_dock_and_timeline(page):
         assert _separate(box, dock), panel_id
         assert _separate(box, timeline), panel_id
         assert box['y'] + box['height'] <= dock['y'], panel_id
+
+
+def _drag(page, selector, dx, dy):
+    grip = page.locator(selector).bounding_box()
+    x, y = grip['x'] + grip['width'] / 2, grip['y'] + grip['height'] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    for step in range(1, 9):
+        page.mouse.move(x + dx * step / 8, y + dy * step / 8)
+    page.mouse.up()
+
+
+def test_the_bar_floats_centred_and_drags_anywhere_inside_the_map(page):
+    """The HUD split (Delta V5): the actions float as one bar, centred at the
+    bottom, clear of the readout corner; the grip drags it anywhere on the
+    map and never off it; double-click sends it home."""
+    page.set_viewport_size({"width": 1600, "height": 1000})
+    page.evaluate("AtlasMapDock.instance.resize()")
+    host = page.locator('#map-viewport').bounding_box()
+    bar = page.locator('.map-dock').bounding_box()
+    assert page.locator('.map-dock-layout').evaluate("e => e.classList.contains('is-floating')")
+    # One row, in the order the author reads it.
+    order = page.evaluate("""() => [...document.querySelectorAll(
+        '.map-dock-actions #map-view-menu, .map-dock-actions #btn-export-dropdown, .map-dock-actions #map-tools-menu')]
+        .map(node => [node.id, Math.round(node.getBoundingClientRect().x)])
+        .sort((a, b) => a[1] - b[1]).map(([id]) => id)""")
+    assert order == ['map-view-menu', 'btn-export-dropdown', 'map-tools-menu']
+    assert bar['height'] <= 40
+    assert abs((bar['x'] + bar['width'] / 2) - (host['x'] + host['width'] / 2)) <= 2
+    assert _separate(bar, page.locator('#map-dock-readout').bounding_box())
+    home = bar
+    for dx, dy in [(-3000, -3000), (3000, -3000), (3000, 3000), (-3000, 3000)]:
+        page.evaluate("AtlasMapDock.instance.goHome()")
+        _drag(page, '#map-dock-grip', dx, dy)
+        bar = page.locator('.map-dock').bounding_box()
+        grip = page.locator('#map-dock-grip').bounding_box()
+        for box in (bar, grip):
+            assert host['x'] <= box['x'] and box['x'] + box['width'] <= host['x'] + host['width']
+            assert host['y'] <= box['y'] and box['y'] + box['height'] <= host['y'] + host['height']
+        # Never on the readout corner, where zoom, Focus and the switch are.
+        assert _separate(bar, page.locator('#map-dock-readout').bounding_box()), (dx, dy)
+    page.locator('#map-dock-grip').dblclick()
+    assert page.locator('.map-dock').bounding_box() == home
+    # A smaller window keeps a dragged bar on the map.
+    _drag(page, '#map-dock-grip', 3000, -3000)
+    page.set_viewport_size({"width": 960, "height": 720})
+    page.evaluate("AtlasMapDock.instance.resize()")
+    bar = page.locator('.map-dock').bounding_box()
+    assert bar['x'] + bar['width'] <= 960 and bar['y'] >= 0
+
+
+def test_the_grip_moves_by_keyboard_and_home_returns_it(page):
+    page.evaluate("AtlasMapDock.instance.goHome()")
+    home = page.locator('.map-dock').bounding_box()
+    grip = page.locator('#map-dock-grip')
+    assert grip.evaluate("e => e.tagName") == 'BUTTON'
+    assert grip.get_attribute('aria-label') == 'Move the toolbar'
+    grip.focus()
+    page.keyboard.press('ArrowUp')
+    page.keyboard.press('ArrowRight')
+    moved = page.locator('.map-dock').bounding_box()
+    assert moved['y'] == home['y'] - 16 and moved['x'] == home['x'] + 16
+    page.keyboard.press('Home')
+    assert page.locator('.map-dock').bounding_box() == home
+
+
+def test_popovers_open_towards_the_room_wherever_the_bar_sits(page):
+    page.set_viewport_size({"width": 1600, "height": 1000})
+    page.evaluate("AtlasMapDock.instance.goHome()")
+    host = page.locator('#map-viewport').bounding_box()
+    for dx, dy, way in [(0, 0, 'up'), (-3000, -3000, 'down'), (3000, -3000, 'down')]:
+        page.evaluate("AtlasMapDock.instance.goHome()")
+        if dx or dy:
+            _drag(page, '#map-dock-grip', dx, dy)
+        bar = page.locator('.map-dock').bounding_box()
+        for menu in ['map-view-menu', 'map-tools-menu']:
+            page.locator(f'#{menu} > summary').click()
+            panel = page.locator(f'#{menu} > .map-dock-popover')
+            box = panel.bounding_box()
+            assert panel.get_attribute('data-open') == way, (menu, way)
+            assert host['x'] <= box['x'] and box['x'] + box['width'] <= host['x'] + host['width']
+            assert host['y'] <= box['y'] and box['y'] + box['height'] <= host['y'] + host['height']
+            assert _separate(box, bar)
+            page.keyboard.press('Escape')
+        page.locator('#btn-export-dropdown').click()
+        box = page.locator('#export-dropdown-menu').bounding_box()
+        assert host['x'] <= box['x'] and box['x'] + box['width'] <= host['x'] + host['width']
+        assert _separate(box, bar)
+        page.keyboard.press('Escape')
+        assert not page.locator('#export-dropdown-menu').is_visible()
+
+
+def test_the_bar_hides_and_returns_from_the_corner(page):
+    switch = page.locator('#map-dock-corner > #btn-map-toolbar')
+    assert switch.get_attribute('aria-pressed') == 'true'
+    assert switch.get_attribute('aria-controls') == 'map-dock'
+    switch.click()
+    assert not page.locator('.map-dock').is_visible()
+    assert switch.get_attribute('aria-pressed') == 'false'
+    # A hidden bar has nothing for the right-edge tools to clear.
+    assert page.evaluate("""() => document.querySelector('.studio-layout').style
+        .getPropertyValue('--world-bar-clearance')""") == '0px'
+    switch.click()
+    assert page.locator('.map-dock').is_visible()
+
+
+def test_any_other_bar_or_corner_action_closes_an_open_popover(page):
+    """Sculpt terrain, zoom and Focus left Map appearance open over the
+    Sculptor (on a phone it then took the Sculptor's first click)."""
+    for width, height in [(1600, 1000), (390, 844)]:
+        page.set_viewport_size({"width": width, "height": height})
+        page.evaluate("AtlasMapDock.instance.resize()")
+        for target in ['#btn-zoom-in', '#btn-map-toolbar']:
+            if width < 621 and target == '#btn-zoom-in':
+                continue  # the phone popover is a sheet over the corner
+            page.locator('#map-view-menu > summary').click()
+            assert page.locator('#map-view-menu').evaluate('e => e.open')
+            page.locator(target).click()
+            assert not page.locator('#map-view-menu').evaluate('e => e.open'), target
+            if target == '#btn-map-toolbar':
+                page.locator(target).click()
+        page.locator('#btn-export-dropdown').click()
+        assert page.locator('#export-dropdown-menu').is_visible()
+        page.locator('#map-tools-menu > summary').click()
+        assert not page.locator('#export-dropdown-menu').is_visible()
+        page.keyboard.press('Escape')
+
+
+def test_the_resolution_line_reads_at_the_top_right(page):
+    host = page.locator('#map-viewport').bounding_box()
+    line = page.locator('#map-dock-resolution').bounding_box()
+    assert page.locator('#map-dock-resolution > #map-resolution-badge').count() == 1
+    assert abs((line['x'] + line['width']) - (host['x'] + host['width'])) <= 12
+    assert line['y'] - host['y'] <= 12
+    assert line['height'] <= 32
+    toggle = page.locator('#map-resolution-toggle')
+    page.locator('#map-resolution-explanation').evaluate(
+        "e => { e.textContent = 'This product does not claim detail below the saved grid.'; }")
+    page.wait_for_function(
+        "document.getElementById('map-resolution-toggle').title.includes('does not claim')")
+    toggle.click()
+    card = page.locator('#map-resolution-explanation').bounding_box()
+    assert card['y'] >= line['y'] + line['height']
+    assert card['x'] + card['width'] <= host['x'] + host['width'] + 1

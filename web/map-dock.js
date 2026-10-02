@@ -1,7 +1,33 @@
-/* The world map's controls share one measured bottom band. Existing controls
-   are moved, preserving their controllers, keyboard behavior and saved state. */
+/* The world map's controls, split three ways (Delta V5, a user request:
+   "split HUD ... make the hud moveable and toggleable ... so that we
+   declutter things"):
+
+   - the resolution readout is a quiet line at the top right of the map,
+     above the planet card's column, in the band the letterboxed sheet
+     leaves empty;
+   - the bottom-left corner keeps what is read and how the view is held:
+     the key, the distance scale and coordinates, then zoom and Focus;
+   - everything that acts -- Map appearance, Sculpt terrain, Export, Tools --
+     is one floating bar, centred at the bottom by default. Its grip drags it
+     anywhere over the map (arrow keys nudge it, double-click or Home sends
+     it home) and the corner's toolbar switch hides and shows it. Where it
+     sits and whether it shows are remembered (`cartovox.mapToolbar`); a
+     preference reset sends it home. On a phone (620px and narrower) it does
+     not float: it docks across the bottom as it always did.
+
+   Existing controls are moved, never rebuilt, so their controllers,
+   keyboard behaviour and saved state come with them. */
 (function (root) {
   'use strict';
+  const STORE = 'cartovox.mapToolbar';
+  // Wider than this the bar floats; at a phone's width it docks.
+  const FLOAT_QUERY = '(min-width: 621px)';
+  // The room the readout stack keeps beside the bar's home: the key and the
+  // coordinate line are 430px cards (world-workspace.css).
+  const READOUT_FOOTPRINT = 430;
+  const EDGE = 8;
+  const GAP = 12;
+  const NUDGE = 16;
   function create(doc = document, win = window) {
     let active = false, observer = null, timeline = null;
     const el = id => doc.getElementById(id);
@@ -11,7 +37,9 @@
       return node;
     };
     let hud, host, dock, readout, view, tools, viewMenu, toolMenu, toolList;
-    let measure, fullscreen;
+    let measure, fullscreen, corner, grip, barSwitch, resolution;
+    let pref = {};
+    let drag = null;
     function menu(label, id) {
       const details = make('details', 'map-dock-menu');
       details.id = id;
@@ -22,6 +50,14 @@
       details.append(summary, panel);
       return [details, panel];
     }
+    function exportMenu() { return el('export-dropdown-menu'); }
+    function exportOpen() {
+      const panel = exportMenu();
+      return Boolean(panel && !panel.classList.contains('hidden'));
+    }
+    /* Close every popover the map's controls own except `except` (a
+       <details>, 'export' or 'resolution'). `restore` returns focus to the
+       trigger of whatever closed. */
     function closeMenus(except = null, restore = false) {
       const explanation = el('map-resolution-explanation');
       if (except !== 'resolution' && explanation && !explanation.hidden) {
@@ -29,6 +65,7 @@
         const toggle = el('map-resolution-toggle');
         toggle.setAttribute('aria-expanded', 'false');
         toggle.textContent = 'What this means';
+        el('map-resolution-badge')?.classList.remove('is-expanded');
         if (restore) toggle.focus();
       }
       for (const details of [viewMenu, toolMenu]) {
@@ -37,23 +74,248 @@
           if (restore) details.querySelector('summary').focus();
         }
       }
-      if (except) {
-        el('export-dropdown-menu')?.classList.add('hidden');
-        el('btn-export-dropdown')?.setAttribute('aria-expanded', 'false');
+      if (except !== 'export' && exportOpen()) {
+        exportMenu().classList.add('hidden');
+        const button = el('btn-export-dropdown');
+        button?.setAttribute('aria-expanded', 'false');
+        if (restore) button?.focus();
       }
     }
+    /* A click anywhere that is not inside an open popover and not on a
+       popover's own trigger closes the popovers -- including the bar's and
+       the corner's other actions. Sculpt terrain, Focus and zoom used to
+       leave Map appearance open over the Sculptor (on a phone it then took
+       the Sculptor's first click). */
     function onClick(event) {
-      if (!dock.contains(event.target)) closeMenus();
+      const target = event.target;
+      const inside = target?.closest?.(
+        '.map-dock-popover, #export-dropdown-menu, #map-resolution-explanation');
+      const trigger = target?.closest?.(
+        '.map-dock-trigger, #btn-export-dropdown, #map-resolution-toggle');
+      if (!inside && !trigger) closeMenus();
+      // A menu's own trigger closes every other popover at once (its
+      // <details> toggles itself after this click).
+      const summary = target?.closest?.('.map-dock-trigger');
+      if (summary) closeMenus(summary.parentElement);
       // A tool closes the menu; the menu's own "More tools" entry
       // (surface-depth.js) only shows more of it, so the menu stays open.
-      if (event.target.closest('.map-dock-tool-list button:not([data-depth-more])')) closeMenus(null, true);
+      if (target?.closest?.('.map-dock-tool-list button:not([data-depth-more])')) closeMenus(null, true);
     }
     function onKey(event) {
-      if (event.key !== 'Escape' || (!viewMenu.open && !toolMenu.open && el('map-resolution-explanation')?.hidden !== false)) return;
+      if (event.key !== 'Escape' || (!viewMenu.open && !toolMenu.open && !exportOpen()
+        && el('map-resolution-explanation')?.hidden !== false)) return;
       event.preventDefault();
       event.stopPropagation();
       closeMenus(null, true);
     }
+
+    /* --------------------------------------------------- remembered place */
+    function readPref() {
+      try {
+        const saved = JSON.parse(win.localStorage.getItem(STORE) || 'null');
+        return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+      } catch (_error) { return {}; }
+    }
+    function writePref() {
+      try {
+        if (pref.hidden || Number.isFinite(pref.x)) win.localStorage.setItem(STORE, JSON.stringify(pref));
+        else win.localStorage.removeItem(STORE);
+      } catch (_error) { /* private mode: the bar still moves, it is just not remembered */ }
+    }
+    function floating() {
+      return Boolean(win.matchMedia?.(FLOAT_QUERY)?.matches);
+    }
+    const clamp = (value, low, high) => Math.min(Math.max(value, low), Math.max(low, high));
+    /* Where the bar may go, in the HUD's own coordinates: `left` from the
+       HUD's left edge and `bottom` up from its bottom edge (the HUD is the
+       band along the bottom of the map, so its bottom does not move when the
+       key grows). The grip stands a little above the bar and stays inside
+       the map too. */
+    function frame() {
+      const hostBox = host.getBoundingClientRect();
+      const hudBox = hud.getBoundingClientRect();
+      const width = dock.offsetWidth;
+      const height = dock.offsetHeight;
+      const rise = grip ? Math.max(0, -grip.offsetTop) : 0;
+      const minLeft = hostBox.left + EDGE - hudBox.left;
+      const maxLeft = hostBox.right - EDGE - width - hudBox.left;
+      // The top row -- World overview, Map layers -- stays the map's own.
+      const rail = el('world-task-rail')?.getBoundingClientRect();
+      const ceiling = rail && rail.height > 0 && rail.bottom > hostBox.top
+        ? rail.bottom + EDGE : hostBox.top + EDGE;
+      const maxBottom = Math.max(0, hudBox.bottom - ceiling - height - rise);
+      // Home: centred under the map, unless that would sit on the readout
+      // stack, in which case just clear of it.
+      const centred = hostBox.left + hostBox.width / 2 - width / 2 - hudBox.left;
+      const footprint = Math.max(corner?.offsetWidth || 0,
+        Math.min(READOUT_FOOTPRINT, hudBox.width - width - GAP));
+      const home = clamp(Math.max(centred, footprint + GAP), minLeft, maxLeft);
+      // The readout stack, which the bar never covers: zoom, Focus and the
+      // switch that brings a hidden bar back live there.
+      const stack = readout.getBoundingClientRect();
+      const keep = stack.width > 0 ? {
+        left: stack.left - hudBox.left, right: stack.right - hudBox.left,
+        top: hudBox.bottom - stack.top,
+      } : null;
+      return { minLeft, maxLeft, maxBottom, home, height, width, rise, keep, hostBox, hudBox };
+    }
+    /* A bar dropped on the readout stack stands beside it instead. Beside,
+       not on top: the stack's height changes as the pointer reads the map
+       (a long reading takes a second row), and a bar standing on it would
+       bob with every cell; its width is fixed. */
+    function clear(spot, box) {
+      const keep = box.keep;
+      if (!keep) return spot;
+      const across = spot.left < keep.right + GAP && spot.left + box.width > keep.left - GAP;
+      if (!across || spot.bottom >= keep.top + GAP) return spot;
+      return { left: clamp(keep.right + GAP, box.minLeft, box.maxLeft), bottom: spot.bottom };
+    }
+    function position(box = frame()) {
+      if (!Number.isFinite(pref.x) || !Number.isFinite(pref.y)) return { left: box.home, bottom: 0 };
+      return clear({
+        left: box.minLeft + clamp(pref.x, 0, 1) * Math.max(0, box.maxLeft - box.minLeft),
+        bottom: clamp(pref.y, 0, 1) * box.maxBottom,
+      }, box);
+    }
+    function apply(spot) {
+      dock.style.left = `${Math.round(spot.left)}px`;
+      dock.style.bottom = `${Math.round(spot.bottom)}px`;
+    }
+    /* Keep a spot as fractions of the room, so a resized window keeps the
+       bar on the same side of the map, inside it. A bar dropped near home
+       is home (a nudge by key is taken as meant). */
+    function remember(spot, box = frame(), snap = true) {
+      if ((snap && Math.abs(spot.left - box.home) < NUDGE && spot.bottom < NUDGE)
+          || (Math.abs(spot.left - box.home) < 1 && spot.bottom < 1)) {
+        delete pref.x; delete pref.y;
+      } else {
+        const span = Math.max(1, box.maxLeft - box.minLeft);
+        pref.x = Math.round(((spot.left - box.minLeft) / span) * 10000) / 10000;
+        pref.y = box.maxBottom > 0 ? Math.round((spot.bottom / box.maxBottom) * 10000) / 10000 : 0;
+      }
+      writePref();
+    }
+    function goHome() {
+      delete pref.x; delete pref.y;
+      writePref();
+      resize();
+    }
+    function setBarShown(shown, save = true) {
+      if (shown) delete pref.hidden; else pref.hidden = true;
+      dock.hidden = !shown;
+      hud.classList.toggle('is-bar-hidden', !shown);
+      barSwitch?.setAttribute('aria-pressed', String(shown));
+      if (barSwitch) barSwitch.title = shown ? 'Hide the toolbar' : 'Show the toolbar';
+      if (!shown) closeMenus();
+      if (save) writePref();
+      resize();
+    }
+
+    /* ------------------------------------------------------------ drag */
+    function onGripDown(event) {
+      if (event.button !== 0 || !floating()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeMenus();
+      const box = frame();
+      const spot = position(box);
+      drag = { x: event.clientX, y: event.clientY, spot, box, moved: false, id: event.pointerId };
+      grip.setPointerCapture?.(event.pointerId);
+      hud.classList.add('is-dragging');
+    }
+    function onGripMove(event) {
+      if (!drag) return;
+      const dx = event.clientX - drag.x;
+      const dy = event.clientY - drag.y;
+      if (!drag.moved && Math.hypot(dx, dy) < 3) return;
+      drag.moved = true;
+      const spot = clear({
+        left: clamp(drag.spot.left + dx, drag.box.minLeft, drag.box.maxLeft),
+        bottom: clamp(drag.spot.bottom - dy, 0, drag.box.maxBottom),
+      }, drag.box);
+      drag.now = spot;
+      apply(spot);
+    }
+    function onGripUp() {
+      if (!drag) return;
+      const { moved, now, box, id } = drag;
+      drag = null;
+      grip.releasePointerCapture?.(id);
+      hud.classList.remove('is-dragging');
+      if (moved && now) remember(now, box);
+      resize();
+    }
+    function onGripKey(event) {
+      if (!floating()) return;
+      const steps = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+      if (event.key === 'Home') {
+        event.preventDefault();
+        goHome();
+        return;
+      }
+      const step = steps[event.key];
+      if (!step) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const box = frame();
+      const spot = position(box);
+      const size = event.shiftKey ? NUDGE * 4 : NUDGE;
+      const next = clear({
+        left: clamp(spot.left + step[0] * size, box.minLeft, box.maxLeft),
+        bottom: clamp(spot.bottom + step[1] * size, 0, box.maxBottom),
+      }, box);
+      apply(next);
+      remember(next, box, false);
+      resize();
+    }
+
+    /* ------------------------------------------------------ the popovers */
+    /* A floating bar can sit anywhere, so its popovers open towards the
+       room: up from a bar low on the map, down from one near the top, and
+       slid sideways to stay on the map near either edge. Until placed, a
+       popover is invisible (map-dock.css), so it never flashes in the
+       wrong place first. */
+    function popovers() {
+      return [
+        viewMenu?.open ? [viewMenu.querySelector('.map-dock-popover'), viewMenu.querySelector('summary')] : null,
+        toolMenu?.open ? [toolList, toolMenu.querySelector('summary')] : null,
+        exportOpen() ? [exportMenu(), el('btn-export-dropdown')] : null,
+      ].filter(Boolean);
+    }
+    function clearPlacement(panel) {
+      if (!panel) return;
+      delete panel.dataset.open;
+      for (const name of ['left', 'right', 'top', 'bottom', 'max-height']) panel.style.removeProperty(name);
+    }
+    function placePopovers() {
+      for (const panel of [viewMenu?.querySelector('.map-dock-popover'), toolList, exportMenu()]) {
+        if (panel && !popovers().some(([open]) => open === panel)) clearPlacement(panel);
+      }
+      if (!active || !floating()) {
+        for (const [panel] of popovers()) clearPlacement(panel);
+        return;
+      }
+      const hostBox = host.getBoundingClientRect();
+      const barBox = dock.getBoundingClientRect();
+      const rise = grip ? Math.max(0, -grip.offsetTop) : 0;
+      for (const [panel, trigger] of popovers()) {
+        panel.style.removeProperty('max-height');
+        const natural = parseFloat(win.getComputedStyle(panel).maxHeight) || panel.scrollHeight;
+        const wanted = Math.min(panel.scrollHeight, natural);
+        const above = barBox.top - rise - hostBox.top - EDGE * 2;
+        const below = hostBox.bottom - barBox.bottom - EDGE * 2;
+        const up = above >= wanted || above >= below;
+        panel.dataset.open = up ? 'up' : 'down';
+        panel.style.maxHeight = `${Math.max(120, Math.floor(Math.min(natural, up ? above : below)))}px`;
+        const width = panel.offsetWidth;
+        const start = (trigger || dock).getBoundingClientRect().left;
+        const left = clamp(start, hostBox.left + EDGE, hostBox.right - EDGE - width);
+        panel.style.left = `${Math.round(left - barBox.left)}px`;
+        panel.style.right = 'auto';
+      }
+    }
+
+    /* ------------------------------------------------------------ layout */
     function resize() {
       if (!active) return;
       const strip = host.querySelector('.map-timeline');
@@ -70,7 +332,26 @@
         if (compact && button.parentElement !== toolList) toolList.prepend(button);
         if (!compact && button.parentElement !== tools) tools.insertBefore(button, toolMenu);
       }
-      // Right-edge tools clear only the stable command dock. The World card
+      const float = floating();
+      hud.classList.toggle('is-floating', float);
+      let box = null;
+      if (float && !dock.hidden) {
+        box = frame();
+        if (!drag) apply(position(box));
+        hud.style.setProperty('--map-readout-room', `${Math.max(220, Math.floor(box.home - GAP))}px`);
+      } else {
+        dock.style.removeProperty('left');
+        dock.style.removeProperty('bottom');
+        hud.style.removeProperty('--map-readout-room');
+      }
+      if (box) {
+        const bar = dock.getBoundingClientRect();
+        dock.dataset.opens = bar.top + bar.height / 2 < box.hostBox.top + box.hostBox.height / 2 ? 'down' : 'up';
+      } else {
+        delete dock.dataset.opens;
+      }
+      placePopovers();
+      // Right-edge tools clear only the stable command bar. The World card
       // also clears the variable reading stack. Keeping those measurements
       // separate prevents a class legend from resizing the map library.
       const layout = host.closest('.studio-layout');
@@ -79,24 +360,33 @@
         const dockBox = dock.getBoundingClientRect();
         const hudBox = hud.getBoundingClientRect();
         // A compact inspection can take the whole map surface and hide the
-        // dock with it. A hidden dock has nothing to clear; measuring its
-        // empty box would push every sheet off the top of the screen.
+        // bar with it, and the author can hide it. A hidden bar has nothing
+        // to clear; measuring its empty box would push every sheet off the
+        // top of the screen.
         const shown = dockBox.width > 0 && dockBox.height > 0;
-        // Popovers that must leave the dock's column (compact widths) are
-        // fixed to the window, so they need the dock's height in window
-        // terms, whatever the dock is holding at this width.
+        // Popovers that must leave the bar's column (phone widths) are
+        // fixed to the window, so they need the bar's height in window
+        // terms, whatever the bar is holding at this width.
         host.style.setProperty('--map-dock-clearance', shown
           ? `${Math.max(0, Math.ceil((win.innerHeight || 0) - dockBox.top)) + 8}px`
           : '8px');
-        const dockClearance = shown ? Math.max(
-          0, Math.ceil(hostBox.bottom - hudBox.bottom + dockBox.height) + 12) : 0;
-        const readoutClearance = shown ? Math.max(
-          dockClearance, Math.ceil(hostBox.bottom - hudBox.top) + 12) : 0;
+        // A floating bar clears what it needs at home, wherever it has been
+        // dragged: panels do not resize while the author moves it.
+        const dockClearance = !shown ? 0 : box
+          ? Math.max(0, Math.ceil(hostBox.bottom - hudBox.bottom + box.height + box.rise) + GAP)
+          : Math.max(0, Math.ceil(hostBox.bottom - hudBox.bottom + dockBox.height) + GAP);
+        const readoutClearance = hudBox.height > 0 ? Math.max(
+          dockClearance, Math.ceil(hostBox.bottom - hudBox.top) + GAP) : dockClearance;
         layout.style.setProperty(
           '--world-bar-clearance', `${dockClearance}px`);
         const previous = layout.style.getPropertyValue?.('--world-readout-clearance');
         layout.style.setProperty(
           '--world-readout-clearance', `${readoutClearance}px`);
+        // The resolution line stands above the planet card's column; the
+        // card starts under it (world-workspace.css).
+        const line = resolution?.getBoundingClientRect();
+        layout.style.setProperty('--map-resolution-clearance',
+          line && line.height > 0 ? `${Math.ceil(line.height) + 6}px` : '0px');
         // The Maps drawer sits on this clearance, so a legend that grows
         // raises the drawer's floor after the list was scrolled for the old
         // one -- and the map just pressed at the bottom of the list slid
@@ -106,6 +396,26 @@
             'atlas:map-readout-resized'));
         }
       }
+    }
+    /* The "?" says on hover what its card says on a click: the sentence
+       map-detail.js writes for this world, or its gist where that sentence
+       is too long for a tooltip. While the card is open the hover would
+       only repeat it. */
+    function syncResolutionTip() {
+      const toggle = el('map-resolution-toggle');
+      const explanation = el('map-resolution-explanation');
+      if (!toggle || !explanation) return;
+      const said = explanation.textContent.trim().replace(/\s+/g, ' ');
+      const gist = said.split(' ').length <= 15 ? said
+        : 'A sharper drawing adds no detail below one simulation cell.';
+      const text = explanation.hidden ? gist : '';
+      if (toggle.getAttribute('title') !== text) toggle.title = text;
+    }
+    function onPreferences() {
+      const saved = readPref();
+      if (JSON.stringify(saved) === JSON.stringify(pref)) return;
+      pref = saved;
+      setBarShown(!pref.hidden, false);
     }
     function init() {
       if (active) return;
@@ -122,11 +432,39 @@
         const node = el(id);
         if (node) readout.appendChild(node);
       }
+      // The corner: zoom, then Focus (world-workspace.js adds it), then the
+      // switch that shows and hides the bar.
+      corner = make('div', 'map-dock-corner');
+      corner.id = 'map-dock-corner';
+      corner.setAttribute('role', 'group');
+      corner.setAttribute('aria-label', 'Map view');
+      const zoom = tools.querySelector('.zoom-controls');
+      if (zoom) corner.appendChild(zoom);
+      barSwitch = make('button', 'hud-action map-dock-switch');
+      barSwitch.id = 'btn-map-toolbar';
+      barSwitch.type = 'button';
+      barSwitch.setAttribute('aria-label', 'Toolbar');
+      barSwitch.setAttribute('aria-controls', 'map-dock');
+      corner.appendChild(barSwitch);
+      readout.appendChild(corner);
       dock = make('div', 'map-dock');
+      dock.id = 'map-dock';
+      dock.setAttribute('role', 'group');
+      dock.setAttribute('aria-label', 'Map toolbar');
+      grip = make('button', 'map-dock-grip');
+      grip.id = 'map-dock-grip';
+      grip.type = 'button';
+      grip.setAttribute('aria-label', 'Move the toolbar');
+      grip.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowUp ArrowDown Home');
+      grip.title = 'Drag to move; double-click to return';
       const row = make('div', 'map-dock-actions');
-      dock.appendChild(row);
+      dock.append(grip, row);
+      // The resolution line: its own quiet readout at the top right.
+      resolution = make('div', 'map-dock-resolution');
+      resolution.id = 'map-dock-resolution';
       const badge = el('map-resolution-badge');
-      if (badge) dock.prepend(badge);
+      if (badge) resolution.appendChild(badge);
+      host.appendChild(resolution);
       const exportGroup = el('btn-export-dropdown')?.closest('.dropdown-container');
       let viewPanel;
       // The trigger already says Map appearance; the popover repeats no title.
@@ -143,30 +481,55 @@
         if (!button.getAttribute('aria-label')) button.setAttribute('aria-label', button.textContent.trim());
         if (![measure, fullscreen].includes(button)) toolList.appendChild(button);
       }
-      tools.insertBefore(toolMenu, tools.querySelector('.zoom-controls'));
+      tools.insertBefore(toolMenu, fullscreen && fullscreen.parentElement === tools ? fullscreen : null);
       row.append(view, tools);
       hud.append(readout, dock);
+      pref = readPref();
+      setBarShown(!pref.hidden, false);
       for (const details of [viewMenu, toolMenu]) details.addEventListener('toggle', () => {
         if (details.open) closeMenus(details);
       });
-      el('btn-export-dropdown')?.addEventListener('click', () => closeMenus());
+      el('btn-export-dropdown')?.addEventListener('click', () => closeMenus('export'));
       el('map-resolution-toggle')?.addEventListener('click', () => closeMenus('resolution'));
+      barSwitch.addEventListener('click', () => setBarShown(dock.hidden));
+      grip.addEventListener('pointerdown', onGripDown);
+      grip.addEventListener('pointermove', onGripMove);
+      grip.addEventListener('pointerup', onGripUp);
+      grip.addEventListener('pointercancel', onGripUp);
+      grip.addEventListener('dblclick', event => { event.preventDefault(); goHome(); });
+      grip.addEventListener('keydown', onGripKey);
       doc.addEventListener('click', onClick);
       doc.addEventListener('keydown', onKey, true);
       win.addEventListener('resize', resize);
+      win.addEventListener('atlas:preferences-changed', onPreferences);
+      if (win.MutationObserver) {
+        // Popovers are placed before they paint: a mutation callback runs
+        // before the frame that would show them.
+        const watch = new win.MutationObserver(placePopovers);
+        for (const details of [viewMenu, toolMenu]) watch.observe(details, { attributes: true, attributeFilter: ['open'] });
+        const panel = exportMenu();
+        if (panel) watch.observe(panel, { attributes: true, attributeFilter: ['class'] });
+        const explanation = el('map-resolution-explanation');
+        if (explanation) {
+          new win.MutationObserver(syncResolutionTip).observe(explanation,
+            { attributes: true, attributeFilter: ['hidden'], childList: true, characterData: true, subtree: true });
+        }
+      }
+      syncResolutionTip();
       if (win.ResizeObserver) {
         observer = new win.ResizeObserver(resize);
         observer.observe(host);
         observer.observe(dock);
         observer.observe(readout);
+        observer.observe(resolution);
         // The time strip is created only when first opened.
         new win.MutationObserver(resize).observe(host, { childList: true });
       }
       resize();
     }
-    return { init, resize };
+    return { init, resize, goHome, setBarShown };
   }
-  root.AtlasMapDock = { create };
+  root.AtlasMapDock = { create, STORE };
   if (typeof document !== 'undefined') {
     const start = () => { root.AtlasMapDock.instance = create(); root.AtlasMapDock.instance.init(); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });

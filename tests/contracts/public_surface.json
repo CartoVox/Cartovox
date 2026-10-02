@@ -1713,6 +1713,7 @@
     "cartovox.mapGrid",
     "cartovox.mapMeasurements.v1.",
     "cartovox.mapMinimap",
+    "cartovox.mapToolbar",
     "cartovox.mapView",
     "cartovox.nationBrief",
     "cartovox.openSettingsGroups",

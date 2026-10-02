@@ -27,11 +27,11 @@ def test_the_time_strip_is_not_covered_by_the_dock_or_the_readings(atlas_page):
     page.evaluate("document.getElementById('btn-map-timeline').click()")
     page.locator("#map-viewport .map-timeline").wait_for(state="visible")
     page.wait_for_timeout(400)
-    boxes = _boxes(page, [".map-timeline", ".map-hud-tools", ".map-dock-readout",
+    boxes = _boxes(page, [".map-timeline", ".map-dock", ".map-dock-readout",
                           "#map-mouse-coords"])
     strip = boxes[".map-timeline"]
     assert strip
-    for selector in (".map-hud-tools", ".map-dock-readout", "#map-mouse-coords"):
+    for selector in (".map-dock", ".map-dock-readout", "#map-mouse-coords"):
         box = boxes[selector]
         if box is None:
             continue

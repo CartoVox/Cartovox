@@ -63,24 +63,33 @@
   display: flex; flex-wrap: nowrap; min-width: 0; width: auto; max-width: none;
   padding: 0; gap: 2px; border: 0; background: transparent; box-shadow: none; backdrop-filter: none;
 }
-#app #tab-studio .map-dock > #map-resolution-badge {
-  position: static; inset: auto; transform: none; display: block; height: auto;
-  padding: var(--space-2) 10px 6px; margin: 0; opacity: 1; max-width: none; width: auto;
-  border: 0; border-bottom: 1px solid var(--dock-line); border-radius: 0;
-  background: transparent; backdrop-filter: none;
+/* The resolution line: a quiet readout at the map's top right, in the band
+   a letterboxed sheet leaves empty, above the planet card's column (which
+   starts under it: world-workspace.css). Tone, no frame; its "?" carries
+   the explanation on hover and opens it on a click. */
+#app #tab-studio #map-viewport > .map-dock-resolution {
+  position: absolute; z-index: 5; top: var(--world-workspace-top, 8px); right: var(--world-workspace-inset, 8px);
+  display: flex; justify-content: flex-end; max-width: min(560px, calc(100% - 16px)); pointer-events: none;
 }
-#app #tab-studio .map-dock #map-resolution-badge .map-resolution-line { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
-#app #tab-studio .map-dock #map-resolution-toggle {
+#app #tab-studio #map-viewport > .map-dock-resolution > #map-resolution-badge {
+  position: relative; inset: auto; transform: none; display: block; height: auto; width: auto; max-width: none;
+  margin: 0; padding: var(--space-1) var(--space-2); opacity: 1; border: 0; border-radius: 0;
+  background: var(--dock-surface); box-shadow: none; backdrop-filter: blur(12px); pointer-events: none;
+}
+#app #tab-studio #map-viewport > .map-dock-resolution #map-resolution-badge .map-resolution-line { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
+#app #tab-studio #map-viewport > .map-dock-resolution #map-resolution-toggle {
   flex: 0 0 16px; width: 16px; height: 16px; min-height: 0; padding: 0; border-radius: 50%;
-  border: 1px solid var(--dock-line-strong); color: var(--dock-ink-3); font-size: 0; position: relative;
+  border: 1px solid var(--dock-line-strong); background: transparent; color: var(--dock-ink-3); font-size: 0; position: relative; pointer-events: auto;
 }
-#app #tab-studio .map-dock #map-resolution-toggle::after { content: '?'; font: 650 var(--text-2xs)/1 var(--sans); position: absolute; inset: 0; display: grid; place-items: center; }
-#app #tab-studio .map-dock #map-resolution-summary { font: 500 var(--text-xs)/1.4 var(--mono); color: var(--dock-ink-2); white-space: normal; }
-#app #tab-studio .map-dock #map-resolution-explanation:not([hidden]) {
-  position: absolute; inset: auto 0 calc(100% + 8px) auto; transform: none;
-  width: min(380px, calc(100vw - 32px)); box-sizing: border-box; max-height: 55vh; overflow: auto;
-  padding: var(--space-3); border: 1px solid var(--dock-line-strong); border-radius: 0;
+#app #tab-studio #map-viewport > .map-dock-resolution #map-resolution-toggle::after { content: '?'; font: 650 var(--text-2xs)/1 var(--sans); position: absolute; inset: 0; display: grid; place-items: center; }
+#app #tab-studio #map-viewport > .map-dock-resolution #map-resolution-toggle:is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--dock-accent-hi); border-color: var(--dock-accent-line); }
+#app #tab-studio #map-viewport > .map-dock-resolution #map-resolution-summary { font: 500 var(--text-xs)/1.4 var(--mono); color: var(--dock-ink-2); white-space: normal; text-wrap: balance; text-align: right; }
+#app #tab-studio #map-viewport > .map-dock-resolution #map-resolution-explanation:not([hidden]) {
+  position: absolute; inset: calc(100% + 6px) 0 auto auto; transform: none; z-index: 2;
+  width: min(320px, calc(100vw - 32px)); box-sizing: border-box; max-height: 55vh; overflow: auto;
+  padding: var(--space-3); border: 0; border-radius: 0; pointer-events: auto;
   background: var(--dock-surface); color: var(--dock-ink-2); font: var(--text-sm)/1.5 var(--sans);
+  box-shadow: var(--shadow-instrument);
 }
 /* Popovers resolve against the whole dock, not the row that holds their
    trigger, so they open clear of the resolution line above that row. */
@@ -151,8 +160,7 @@
   #app #tab-studio .map-dock-readout > #map-hover-reading { flex: 1 0 100%; }
   #app #tab-studio .map-dock-menu > .map-dock-popover,
   #app #tab-studio #map-view-menu > .map-dock-popover,
-  #app #tab-studio .map-dock #export-dropdown-menu,
-  #app #tab-studio .map-dock #map-resolution-explanation:not([hidden]) {
+  #app #tab-studio .map-dock #export-dropdown-menu {
     position: fixed; inset: auto 12px 78px auto; width: min(350px, calc(100vw - 24px)); max-height: 55vh;
   }
   #app #tab-studio .map-dock #export-dropdown-menu { width: min(420px, calc(100vw - 24px)); max-height: 65vh; }
@@ -331,3 +339,98 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
   #app #tab-studio .map-dock-actions,
   #app #tab-studio .map-dock .map-hud-tools { flex-wrap: wrap; }
 }
+
+/* ------------------------------------------------------ the split HUD --
+   map-dock.js splits the map's controls three ways: the resolution line at
+   the top right (above), the corner -- zoom, Focus and the toolbar switch --
+   under the readout at the bottom left, and the bar of actions, which
+   floats. The bar is one row in a fixed order whatever group each control
+   came from (the two groups keep their ids and Layout zones; their boxes
+   dissolve into the row). Tone, never frames: the bar and the corner are
+   the dock's surface with a shadow, and only an open menu is brass. */
+#app #tab-studio #map-viewport .map-dock {
+  border: 0; border-radius: 0; box-shadow: var(--shadow-instrument);
+}
+#app #tab-studio #map-viewport .map-dock[hidden] { display: none; }
+#app #tab-studio #map-viewport .map-dock-actions { justify-content: flex-start; gap: 2px; padding: 2px; }
+#app #tab-studio #map-viewport .map-dock-actions > :is(.map-hud-view, .map-hud-tools) { display: contents; }
+#app #tab-studio #map-viewport .map-dock-actions :is(.map-hud-view, .map-hud-tools) > * { border: 0; margin: 0; }
+#app #tab-studio #map-viewport .map-dock-actions #map-view-menu { order: 1; }
+#app #tab-studio #map-viewport .map-dock-actions .world-dock-edit { order: 2; }
+#app #tab-studio #map-viewport .map-dock-actions .map-hud-view > .dropdown-container { order: 3; }
+#app #tab-studio #map-viewport .map-dock-actions #map-tools-menu { order: 4; }
+#app #tab-studio #map-viewport .map-dock-actions :is(.map-dock-trigger, .world-dock-edit, #btn-export-dropdown) {
+  min-height: 32px; height: 32px; padding: 0 10px; gap: var(--space-2);
+}
+#app #tab-studio #map-viewport .map-dock-trigger::before {
+  content: ''; position: static; inset: auto; transform: none; border: 0; margin: 0;
+  flex: none; width: 15px; height: 15px; background: currentColor; opacity: .85;
+  -webkit-mask: var(--icn) center / contain no-repeat; mask: var(--icn) center / contain no-repeat;
+}
+#app #tab-studio #map-viewport #map-view-menu > .map-dock-trigger { --icn: var(--icn-layers); }
+#app #tab-studio #map-viewport #map-tools-menu > .map-dock-trigger { --icn: var(--icn-detail); }
+/* The caret points where the menus open: down from a bar near the top. */
+#app #tab-studio #map-viewport .map-dock-trigger::after { display: inline-block; }
+#app #tab-studio #map-viewport .map-dock[data-opens="down"] .map-dock-trigger::after { transform: rotate(180deg); }
+
+/* The grip: a small tab on the bar's top edge. Drag it to move the bar;
+   double-click, or Home, sends it back. Arrow keys nudge it. */
+#app #tab-studio #map-viewport .map-dock-grip {
+  position: absolute; top: -12px; left: 50%; transform: translateX(-50%);
+  width: 40px; height: 12px; min-height: 0; padding: 0; border: 0; border-radius: 6px 6px 0 0;
+  background: var(--dock-surface); color: var(--dock-ink-3); cursor: grab; touch-action: none;
+}
+#app #tab-studio #map-viewport .map-dock-grip::before {
+  content: ''; position: absolute; left: 13px; right: 13px; top: 4px; height: 4px;
+  border-top: 1px solid currentColor; border-bottom: 1px solid currentColor; box-sizing: border-box;
+}
+#app #tab-studio #map-viewport .map-dock-grip:hover { color: var(--dock-ink); }
+#app #tab-studio #map-viewport .map-dock-grip:focus-visible { outline: 2px solid var(--dock-accent-hi); outline-offset: 1px; color: var(--dock-ink); }
+#app #tab-studio #map-viewport .map-dock-layout.is-dragging .map-dock-grip { cursor: grabbing; color: var(--dock-accent-hi); }
+#app #tab-studio #map-viewport .map-dock-layout.is-dragging .map-dock { box-shadow: var(--shadow-sheet); }
+#app #tab-studio #map-viewport .map-dock-layout:not(.is-floating) .map-dock-grip { display: none; }
+
+/* Floating: out of the band's grid, placed by map-dock.js (left/bottom in
+   the band's own coordinates). The readout keeps the room beside the bar's
+   home, wherever the bar has been dragged. */
+#app #tab-studio #map-viewport > .map-hud.map-dock-layout.is-floating {
+  grid-template-columns: minmax(0, 1fr);
+  /* Over the drawers and tool panels it is dragged across (17), under the
+     top row it never reaches (19). */
+  z-index: 18;
+}
+#app #tab-studio #map-viewport > .map-dock-layout.is-floating > .map-dock {
+  position: absolute; left: 0; bottom: 0; right: auto; top: auto; margin: 0; justify-self: auto; align-self: auto;
+  width: max-content; max-width: calc(100% - 16px);
+}
+#app #tab-studio #map-viewport > .map-hud.map-dock-layout.is-floating > #map-dock-readout { max-width: var(--map-readout-room, 100%); }
+/* Popovers are placed by map-dock.js towards the room; until then they are
+   invisible, so a menu never flashes where it will not stay. */
+#app #tab-studio #map-viewport > .map-dock-layout.is-floating :is(.map-dock-popover, #export-dropdown-menu):not([data-open]) { visibility: hidden; }
+#app #tab-studio #map-viewport > .map-dock-layout.is-floating :is(.map-dock-popover, #export-dropdown-menu)[data-open="up"] {
+  position: absolute; top: auto; bottom: calc(100% + 16px); right: auto;
+}
+#app #tab-studio #map-viewport > .map-dock-layout.is-floating :is(.map-dock-popover, #export-dropdown-menu)[data-open="down"] {
+  position: absolute; top: calc(100% + 8px); bottom: auto; right: auto;
+}
+
+/* The corner: zoom, Focus and the toolbar switch, one compact row under
+   the readout. */
+#app #tab-studio #map-viewport .map-dock-corner {
+  order: 2; align-self: flex-start; display: inline-flex; align-items: stretch; gap: 2px; padding: 2px; box-sizing: border-box;
+  background: var(--dock-surface); box-shadow: var(--shadow-instrument); backdrop-filter: blur(16px);
+  pointer-events: auto;
+}
+#app #tab-studio #map-viewport .map-dock-corner > .zoom-controls { display: inline-flex; margin: 0; padding: 0; gap: 0; border: 0; background: transparent; box-shadow: none; }
+#app #tab-studio #map-viewport .map-dock-corner .zoom-controls button { min-width: 28px; height: 28px; padding: 0 var(--space-1); border: 0; }
+#app #tab-studio #map-viewport .map-dock-corner > :is(.hud-action, #btn-focus-map) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 0; height: 28px; padding: 0 var(--space-2); border: 0; margin: 0; white-space: nowrap;
+  font: 500 var(--text-sm)/1 var(--sans);
+}
+#app #tab-studio #map-viewport .map-dock-corner > #btn-focus-map { --icn: var(--icn-focus); }
+#app #tab-studio #map-viewport .map-dock-corner > .map-fullscreen-toggle { display: none; }
+#app #tab-studio #map-viewport .map-dock-corner > .map-dock-switch { --icn: var(--icn-panel); width: 28px; padding: 0; font-size: 0; }
+/* The switch is not a mode, so a shown bar is not brass. */
+#app #tab-studio #map-viewport .map-dock-corner > .map-dock-switch[aria-pressed] { background: transparent; color: var(--dock-ink-2); border-color: transparent; box-shadow: none; }
+#app #tab-studio #map-viewport .map-dock-corner > .map-dock-switch:hover { background: var(--dock-bg-hover); color: var(--dock-ink); }

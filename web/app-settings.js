@@ -591,6 +591,7 @@
       'cartovox.manuscriptLenses.v1',
       'cartovox.mapMinimap',
       'cartovox.mapGrid',
+      'cartovox.mapToolbar',
       'cartovox.desktopWelcomeVersion',
       'cartovox.localDiagnosticsEnabled.v1',
       'cartovox.localDiagnostics.v1',

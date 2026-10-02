@@ -786,6 +786,19 @@ since Delta V4, which was shared with invited testers on 30 September
 - **Advanced settings explain only what you could not guess.** A setting whose name already says it (radius, tilt, the graticule) no longer carries an explanation at all; the rest have one short line on hover, at most fifteen words. The full definition, what a change reaches and the setting's ID are still one click away under its cost badge, and search still reads all of it. No setting, default or value changed.
 - **The map's tools stop explaining themselves.** The Tools menu, the Sculptor, Render Studio, the labs and the 3D terrain view lose the paragraphs that described what their own buttons do. What stands is state: what is pending, what is saved, what a choice costs. Anything particular to CartoVox stays one hover away, in a sentence. Hide controls in the Sculptor now leaves a single header row, and Show controls brings the rest back.
 - **Map layers is tidier.** The view's name heads the drawer, then one row with the count, Original and a Download menu; how the map was made is one quiet line that opens; the categories sit in an even two-column grid, and a count shows only when some views are missing. Every view, download and provenance file is where it was.
+- **The World map's toolbar floats, and you can move it or put it away.**
+  Map appearance, Sculpt terrain, Export and Tools are one bar, centred at
+  the bottom of the map. Drag its small grip to put it anywhere on the map
+  (arrow keys nudge it; double-click the grip to send it home), or hide it
+  with the switch beside Focus. Its menus open towards the room, down from
+  a bar near the top. Where it sits and whether it shows are remembered;
+  resetting your preferences puts it back. On a phone it stays docked
+  along the bottom, as before.
+- **Zoom and Focus sit with the map's key, and the resolution reads at the
+  top right.** The bottom-left corner holds what you read and how you hold
+  the view: the scale, distance and coordinates, then zoom and Focus. The
+  drawing and simulation resolution is a quiet line in the empty band at
+  the top right, above the planet; its "?" explains it on hover.
 
 ## Safety
 
