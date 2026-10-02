@@ -7,7 +7,7 @@ govern that component.
 
 This file is incorporated into the End User License Agreement by reference.
 
-**CartoVox version:** Delta V5 (upcoming)
+**CartoVox version:** Delta V6 (upcoming)
 **Inventory generated:** 29 September 2026
 
 ---

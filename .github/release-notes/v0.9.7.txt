@@ -1,0 +1,5 @@
+CartoVox Delta V6 — in development
+
+Delta V6 is the sixth Delta release. Everything below is new or fixed
+since Delta V5, which was shared with invited testers on 2 October 2026.
+This note grows as the work lands.
