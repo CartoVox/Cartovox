@@ -290,34 +290,49 @@ body.create-workspace-ready #app #tab-explorer :is(.create-stage-head :is(h1, h2
   outline: none;
 }
 
-/* The ways around a stage: quiet text, one line, at the head's end. */
+/* The ways around a stage: one line of quiet buttons at the head's end. */
 body.create-workspace-ready #app #tab-explorer .create-stage-tools {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
   flex: 0 0 auto;
-  gap: 0 var(--space-4);
+  gap: var(--space-1) var(--space-2);
   white-space: nowrap;
 }
 
+/* They are buttons and look like buttons (a tester could not tell the
+   setup guide and Reset all were clickable as bare words): a tone, an icon,
+   the same height as the step bar's own controls. Never brass. */
 body.create-workspace-ready #app #tab-explorer .create-stage-tools > .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   height: auto;
-  min-height: 24px;
+  min-height: 32px;
   margin: 0;
-  padding: 2px 0;
+  padding: 0 var(--space-3);
   border: 0;
-  background: transparent;
+  background: var(--bg-panel);
   box-shadow: none;
-  color: var(--ink-2);
+  color: var(--ink);
   font-size: var(--text-base);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-stage-tools > .btn > .icon {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  color: var(--ink-2);
 }
 
 body.create-workspace-ready #app #tab-explorer .create-stage-tools > .btn:hover,
 body.create-workspace-ready #app #tab-explorer .create-stage-tools > #btn-open-checklist[aria-expanded="true"] {
-  background: transparent;
+  background: var(--bg-hover);
   color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-stage-tools > .btn:hover > .icon {
+  color: var(--accent);
 }
 
 /* A stage's own actions stay at the foot of the screen. Tone, not a rule:
@@ -3709,3 +3724,22 @@ body.create-workspace-ready #app #tab-explorer .create-seed-field > #header-seed
   box-shadow: 0 0 0 3px var(--accent-dim);
 }
 
+
+/* Search again in the Candidates head is a button among buttons, like the
+   Describe head's setup guide and Reset all: a tone and an icon, its cost
+   beside the words. */
+body.create-workspace-ready #app #tab-explorer .candidate-head-tools #btn-search-again {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-height: 32px;
+  align-items: center;
+  padding: 0 var(--space-3);
+  background: var(--bg-panel);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+body.create-workspace-ready #app #tab-explorer .candidate-head-tools #btn-search-again:is(:hover, :focus-visible) {
+  background: var(--bg-hover);
+}

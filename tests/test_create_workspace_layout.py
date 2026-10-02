@@ -435,8 +435,9 @@ def test_the_search_ends_the_summary_and_the_bar(page):
 
 def test_the_ways_around_the_brief_are_one_quiet_line_at_its_head(page):
     """The guide and Reset all are ways around the sheet, not what it is
-    for: one line, no fill, quieter than the search. Advanced settings is
-    not among them: it is the brief's own section, under Limits."""
+    for: one line, quieter than the search. They carry a tone, never brass
+    (a tester could not tell bare words were clickable). Advanced settings
+    is not among them: it is the brief's own section, under Limits."""
     guide = _rect(page, "#btn-open-checklist")
     reset = _rect(page, "#btn-reset-create-defaults")
     search = _rect(page, "#btn-roll-batch")
@@ -444,9 +445,11 @@ def test_the_ways_around_the_brief_are_one_quiet_line_at_its_head(page):
     assert guide["x"] < reset["x"]
     assert reset["y"] < search["y"]
     assert reset["height"] < search["height"], "quieter than what commits"
+    brass = page.locator("#btn-roll-batch").evaluate("el => getComputedStyle(el).backgroundColor")
     for control in ("btn-open-checklist", "btn-reset-create-defaults"):
         fill = page.locator(f"#{control}").evaluate("el => getComputedStyle(el).backgroundColor")
-        assert fill in ("rgba(0, 0, 0, 0)", "transparent"), (control, fill)
+        assert fill not in ("rgba(0, 0, 0, 0)", "transparent"), (control, "reads as a button")
+        assert fill != brass, (control, "never brass")
     assert page.locator("#create-stage-describe .create-stage-head #brief-tab-advanced").count() == 0
     limits, advanced = _rect(page, "#brief-tab-limits"), _rect(page, "#brief-tab-advanced")
     assert advanced["y"] > limits["y"] + limits["height"] + 8, "after a quiet gap"

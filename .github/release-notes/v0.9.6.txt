@@ -460,6 +460,9 @@ since Delta V4, which was shared with invited testers on 30 September
 
 ## Create
 
+- **Setup guide, Reset all and Search again look like buttons.** They were
+  bare words a reader could not tell were clickable; each now has a tone and
+  an icon, never the brass of the step's main action.
 - **Star, orbit and moon sits under the planet types.** It is not a kind of
   planet, so it is no longer a twelfth tile among them: it is a row of its
   own under the planet card, its settings on one line, opening in place.
