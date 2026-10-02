@@ -433,9 +433,12 @@
       if (tongue) tongue.chips_touched = true;
     }
 
-    /* The Tongues block sits in the collapsible constraints panel; asking
-       for a tongue opens that panel and brings the new card into view. */
+    /* The Tongues block is the brief's Tongues section; asking for a
+       tongue -- from there or from a realm under Peoples -- opens that
+       section and brings the new card into view. */
     function reveal() {
+      globalThis.AtlasCreateWorkspaceController?.revealStageOf?.(
+        doc.getElementById?.('brief-tongues'));
       let node = doc.getElementById?.('brief-tongues');
       while (node) {
         if (node.tagName === 'DETAILS') node.open = true;

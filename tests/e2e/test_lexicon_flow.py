@@ -21,6 +21,7 @@ def test_the_family_rows_write_the_brief_and_say_what_the_world_will_do(atlas_pa
     page = atlas_page.page
     page.evaluate("switchTab('explorer')")
     page.locator("#tab-explorer.active").wait_for(state="visible")
+    page.locator("#brief-tab-tongues").click()
     page.evaluate("""() => {
       const group = document.getElementById('brief-group-languages');
       for (let node = group; node; node = node.parentElement) {

@@ -526,6 +526,25 @@ since Delta V4, which was shared with invited testers on 30 September
 - **Show 24 variations of the chosen world.** The 24 fill the same grid, with a way back to the twelve. Your choice, the variations and which set you were looking at all survive a reload.
 - **Choose shows the world you picked, large, with its seed.** The seed appears here for the first time (with Copy), with every check of your brief and Preview on the map. A seed you bring with "I have a seed" gets the same view once you preview it.
 - **Searches are quicker.** Every seed tried is drawn as it is scored, instead of solving the shortlisted ones a second time: twelve results cost no more than six did, and 24 variations take about half as long. Quick now tries 24 seeds (about 20 s), Thorough 36 (about 25 s), Deep 72 (about 50 s). At the same depth a search finds exactly the worlds it found before.
+- **The brief fits on one screen.** Describe used to be one long column
+  you scrolled through. It is now seven sections: Story, Planet, Land,
+  Peoples, Tongues, Tectonics and Limits. Their names run down the left,
+  each with a word saying what it holds ("30 words", "2 limits",
+  "default"). The section you pick fills the middle of the screen, laid
+  out for what it holds. On a laptop or desktop the page itself never
+  scrolls. Every setting the brief had is still there, in its section.
+- **Your world so far, always in view.** A panel beside the brief shows
+  the land shape and the planet as pictures, what CartoVox read in your
+  description, and how many limits, realms and tongues you have set.
+  Click either picture to go to its section. Search depth sits at the
+  foot of the panel as three choices with their times (Quick 20 s,
+  Thorough 25 s, Deep 50 s). Find 12 strong matches is the bar's one
+  gold button, underneath.
+- **Every planet type has its own picture.** The eleven planet types are
+  now a grid of small globes. Each one is drawn by CartoVox from a world
+  built with that planet type, so Ice age shows its ice sheets and Lush
+  and warm shows its rainforest. Star, orbit & moon is the twelfth tile.
+  The nine land shapes keep their maps, three by three.
 
 ## Simpler, steadier panels
 

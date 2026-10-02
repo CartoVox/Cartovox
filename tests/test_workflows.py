@@ -399,8 +399,10 @@ class ClientTests(unittest.TestCase):
 
     def test_writing_and_game_surface_nation_brief_near_the_top(self):
         markup = (WEB / "index.html").read_text(encoding="utf-8")
-        self.assertLess(markup.index('id="nation-brief-panel"'),
-                        markup.index('class="brief-grid"'))
+        # The brief is sections since 2026-10-02: the realms lead Peoples.
+        peoples = markup.index('id="brief-section-peoples"')
+        self.assertLess(markup.index('id="nation-brief-panel"', peoples),
+                        markup.index('class="brief-grid"', peoples))
         self.assertIn(
             "elements.nationBrief.open = surface.nationBrief.surfaced",
             self.route_source)

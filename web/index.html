@@ -1195,9 +1195,12 @@
         <div class="create-workspace" id="create-workspace">
 
           <div class="foundry-layout" id="create-foundry">
-          <!-- Step 1 · Describe. The brief at full width with its reading
-               beside it, the search beneath. -->
-          <div id="create-stage-describe" role="region" class="create-stage create-stage-describe"
+          <!-- Step 1 · Describe. A brief you can see whole: an index of its
+               sections on the left, the one being written in the main area,
+               and "Your world so far" beside it -- the land and the planet as
+               pictures, what CartoVox read, and the search at its foot. The
+               sections are the brief's own controls, moved; none is cloned. -->
+          <div id="create-stage-describe" role="region" class="create-stage create-stage-describe create-framed"
                data-create-stage="describe" aria-labelledby="create-describe-title">
           <header class="create-stage-head">
             <h1 id="create-describe-title" tabindex="-1">Describe the world worth keeping</h1>
@@ -1216,373 +1219,427 @@
                 aria-label="settings changed from the preset" hidden></span></button>
             </div>
           </header>
-          <div class="create-describe-grid">
-          <aside class="brief-panel">
-            <div class="brief-section-head"><span class="brief-step">1</span><strong>Your story</strong></div>
-            <label class="brief-field">
-              <span>Your world in a few sentences</span>
-              <textarea id="brief-thesis" rows="5" placeholder="What the world is, what is scarce or contested, and what the map must show. A warm inner sea binds rival shores; the north is glaciated and difficult. Seafaring cities ring the sea. The map must show the narrow mouth to the ocean."></textarea>
-            </label>
-            <!-- Supported thesis cues become suggested controls. The full
-                 story and unsupported conditions remain author review. -->
-            <div class="brief-thesis-tools">
-              <button type="button" id="btn-brief-example" class="text-btn">Use an example</button>
-              <button type="button" id="btn-brief-vocabulary" class="text-btn"
-                      aria-expanded="false" aria-controls="brief-vocabulary">Which words does it know?</button>
-            </div>
-            <!-- The vocabulary is a table in the source, so it can print
-                 itself. Authors were reverse engineering it by feeding the
-                 reading isolated sentences, which is a reasonable thing to
-                 do and an unreasonable thing to require. -->
-            <div id="brief-vocabulary" class="thesis-vocabulary hidden" aria-live="polite"></div>
-            <label class="brief-field">
-              <span>Story frame</span>
-              <select id="brief-story-frame">
-                <option value="epic">Epic world history</option>
-                <option value="maritime_rivalry">Maritime rivalry</option>
-                <option value="frontier">Dangerous frontier</option>
-                <option value="migration">Migration and diaspora</option>
-                <option value="trade_crossroads">Trade crossroads</option>
-                <option value="imperial_collapse">Imperial collapse</option>
-                <option value="exploration">Exploration</option>
-              </select>
-            </label>
-            <!-- Moved off the route bar, where it was a full-width row
-                 of its own. It is not a routing decision: it changes founding
-                 hearths, and realms, roads and names are rebuilt from them.
-                 So it belongs beside Nations and cultures, with the rest of
-                 what the author is asking the world to be. Its visibility is
-                 still driven by the resolved route, which sets it by id. -->
-            <label id="domestication-intent" class="domestication-intent" hidden>
-            <input type="checkbox" id="brief-domestication-hearths">
-            <span>
-              <strong>Let crops shape the first civilizations</strong>
-              <small data-hint>Peoples settle where crops grow; realms, roads
-                and names may move.</small>
-            </span>
-          </label>
-            <!-- The query moved here from above the results.
+          <div class="create-frame create-describe-grid">
+          <!-- The brief's sections. Each says in a word what it holds;
+               create-workspace.js shows one section at a time and keeps the
+               states current. Arrow keys move along the list. -->
+          <nav id="brief-index" class="brief-index" role="tablist"
+               aria-orientation="vertical" aria-label="Brief sections">
+            <button type="button" role="tab" id="brief-tab-story" class="brief-index-tab"
+                    data-brief-section="story" aria-controls="brief-section-story"
+                    aria-selected="true"><span class="brief-index-name">Story</span><span
+                    class="brief-index-state" data-brief-state="story"></span></button>
+            <button type="button" role="tab" id="brief-tab-planet" class="brief-index-tab"
+                    data-brief-section="planet" aria-controls="brief-section-planet"
+                    aria-selected="false" tabindex="-1"><span class="brief-index-name">Planet</span><span
+                    class="brief-index-state" data-brief-state="planet"></span></button>
+            <button type="button" role="tab" id="brief-tab-land" class="brief-index-tab"
+                    data-brief-section="land" aria-controls="brief-section-land"
+                    aria-selected="false" tabindex="-1"><span class="brief-index-name">Land</span><span
+                    class="brief-index-state" data-brief-state="land"></span></button>
+            <button type="button" role="tab" id="brief-tab-peoples" class="brief-index-tab"
+                    data-brief-section="peoples" aria-controls="brief-section-peoples"
+                    aria-selected="false" tabindex="-1"><span class="brief-index-name">Peoples</span><span
+                    class="brief-index-state" data-brief-state="peoples"></span></button>
+            <button type="button" role="tab" id="brief-tab-tongues" class="brief-index-tab"
+                    data-brief-section="tongues" aria-controls="brief-section-tongues"
+                    aria-selected="false" tabindex="-1"><span class="brief-index-name">Tongues</span><span
+                    class="brief-index-state" data-brief-state="tongues"></span></button>
+            <button type="button" role="tab" id="brief-tab-tectonics" class="brief-index-tab"
+                    data-brief-section="tectonics" aria-controls="brief-section-tectonics"
+                    aria-selected="false" tabindex="-1"><span class="brief-index-name">Tectonics</span><span
+                    class="brief-index-state" data-brief-state="tectonics"></span></button>
+            <button type="button" role="tab" id="brief-tab-limits" class="brief-index-tab"
+                    data-brief-section="limits" aria-controls="brief-section-limits"
+                    aria-selected="false" tabindex="-1"><span class="brief-index-name">Limits</span><span
+                    class="brief-index-state" data-brief-state="limits"></span></button>
+          </nav>
+          <div class="brief-panel create-frame-pane">
 
-                 Measured at 1440x880 with six real candidates: the settings
-                 stacked above the first card totalled 820px in a 776px
-                 window, so the answer could not share the screen with the
-                 things that produce it. Four of those bands were all "the
-                 ask" — route, generation setup, these chips, and the brief —
-                 in three different places, while one region held the answer.
-
-                 A band costs the full width *and* the height; an edge costs
-                 one dimension. So the ask collects on the edge, which is
-                 where every search interface that works puts it, and the
-                 canvas is left to the answer. Planet type and geography
-                 follow the author's story in the brief. -->
-            <div class="brief-section-head"><span class="brief-step">2</span><strong>Planet &amp; geography</strong></div>
-            <!-- Not collapsible itself. It is the whole of step 2, and the
-                 step already folds: a panel toggle here put a second chevron
-                 beside the fold's own, two controls for one act. Dropping
-                 the label first only left the two arrows adjacent. -->
-            <div class="create-tuning" id="create-tuning">
-              <!-- Two decisions, not one growing preset name: what kind of
-                   planet this is, and how its land is arranged. -->
-              <div class="archetypes">
-                <span class="field-label">Planet type</span>
-                <div id="planet-pills" class="pill-group"></div>
+            <section id="brief-section-story" class="brief-section" role="tabpanel"
+                     data-brief-section="story" aria-labelledby="brief-tab-story">
+              <header class="brief-section-head">
+                <h2>Your story</h2>
+                <!-- Supported thesis cues become suggested controls. The full
+                     story and unsupported conditions remain author review. -->
+                <div class="brief-thesis-tools">
+                  <button type="button" id="btn-brief-example" class="text-btn">Use an example</button>
+                  <button type="button" id="btn-brief-vocabulary" class="text-btn"
+                          aria-expanded="false" aria-controls="brief-vocabulary">Which words does it know?</button>
+                </div>
+              </header>
+              <label class="brief-field brief-thesis-field">
+                <span>Your world in a few sentences</span>
+                <textarea id="brief-thesis" rows="7" data-create-autofocus placeholder="What the world is, what is scarce or contested, and what the map must show. A warm inner sea binds rival shores; the north is glaciated and difficult. Seafaring cities ring the sea. The map must show the narrow mouth to the ocean."></textarea>
+              </label>
+              <!-- The vocabulary is a table in the source, so it can print
+                   itself. -->
+              <div id="brief-vocabulary" class="thesis-vocabulary hidden" aria-live="polite"></div>
+              <div class="brief-columns">
+                <label class="brief-field">
+                  <span>Story frame</span>
+                  <select id="brief-story-frame">
+                    <option value="epic">Epic world history</option>
+                    <option value="maritime_rivalry">Maritime rivalry</option>
+                    <option value="frontier">Dangerous frontier</option>
+                    <option value="migration">Migration and diaspora</option>
+                    <option value="trade_crossroads">Trade crossroads</option>
+                    <option value="imperial_collapse">Imperial collapse</option>
+                    <option value="exploration">Exploration</option>
+                  </select>
+                </label>
               </div>
-              <div class="archetypes">
-                <span class="field-label" title="Switching keeps the rest of your brief.">Shape of the land</span>
-                <div id="preset-pills" class="pill-group"></div>
+              <!-- Shown until the first world exists, which is the condition it
+                   already names. -->
+              <div id="quickstart-card" class="quickstart-card" hidden>
+                <div>
+                  <span class="eyebrow">First world?</span>
+                  <strong>Describe it, pick a favourite, build it, explore it</strong>
+                </div>
+                <div class="quickstart-actions">
+                  <button type="button" id="btn-example-world"
+                          data-example-world-action
+                          class="btn btn-ghost btn-sm">Build the example world</button>
+                  <button type="button" class="text-btn" data-open-manual>Open the 5-minute manual</button>
+                </div>
+                <p id="example-world-note" class="side-note"
+                   data-example-world-note aria-live="polite"></p>
+              </div>
+            </section>
+
+            <!-- Planet & climate: what kind of planet this is -- a picture of
+                 each type, rendered from CartoVox itself
+                 (tools/build_planet_thumbnails.py) -- and the climate it
+                 holds. -->
+            <section id="brief-section-planet" class="brief-section" role="tabpanel"
+                     data-brief-section="planet" aria-labelledby="brief-tab-planet" hidden>
+              <header class="brief-section-head"><h2>Planet &amp; climate</h2></header>
+              <div class="brief-section-split">
+                <div class="create-tuning" id="create-tuning">
+                  <div class="archetypes">
+                    <span class="field-label">Planet type</span>
+                    <div id="planet-pills" class="pill-group"></div>
+                  </div>
+                  <div id="planet-class-card" class="planet-class-card"></div>
+                  <details id="celestial-designer" class="celestial-designer">
+                    <summary>
+                      <strong>Star, orbit &amp; moon</strong>
+                      <span id="celestial-summary-chip" class="side-note"
+                            aria-live="polite">Working out what these change…</span>
+                    </summary>
+                    <div id="celestial-controls" class="celestial-controls"></div>
+                    <div id="celestial-consequences" class="celestial-consequences"
+                         role="status" aria-live="polite"></div>
+                    <div id="celestial-actions" class="celestial-actions">
+                      <button type="button" id="btn-open-celestial-advanced"
+                              class="text-btn"
+                              data-open-celestial-advanced>Open all Advanced controls</button>
+                    </div>
+                  </details>
+                </div>
+                <details class="brief-group" id="brief-group-climate" open>
+                  <summary><strong>Climate &amp; water</strong>
+                    <span class="side-note" data-brief-summary="climate"></span>
+                  </summary>
+                  <div class="brief-grid">
+                    <label class="brief-field"><span>Climate</span>
+                      <select id="brief-temperature"><option value="cold">Cold</option><option value="temperate" selected>Temperate</option><option value="warm">Warm</option></select>
+                    </label>
+                    <label class="brief-field"><span>Rainfall</span>
+                      <select id="brief-wetness"><option value="arid">Arid — deserts common</option><option value="varied" selected>Varied — Earth-like</option><option value="lush">Lush — few deserts</option></select>
+                    </label>
+                    <label class="brief-field"><span>Seasons</span>
+                      <select id="brief-seasons"><option value="gentle">Gentle</option><option value="varied" selected>Varied</option><option value="extreme">Extreme</option></select>
+                    </label>
+                    <label class="brief-field"><span>Great rivers</span>
+                      <select id="brief-rivers"><option value="few">A few dominant rivers</option><option value="several" selected>Several</option><option value="many">Many river systems</option></select>
+                    </label>
+                    <label class="brief-field"><span>Forests</span>
+                      <select id="brief-forests"><option value="open">Open country</option><option value="natural" selected>As the climate grows them</option><option value="abundant">Heavily forested</option></select>
+                    </label>
+                  </div>
+                  <!-- Climates with a place, proposed by the thesis reading
+                       ("a large desert in the centre of the continent"). -->
+                  <div class="brief-climate-zones" id="brief-climate-zones" hidden></div>
+                </details>
+              </div>
+            </section>
+
+            <!-- Shape of the land: the nine shapes as the pictures they
+                 already are (tools/build_shape_thumbnails.py), three by three,
+                 with how the land and sea behave beside them. -->
+            <section id="brief-section-land" class="brief-section" role="tabpanel"
+                     data-brief-section="land" aria-labelledby="brief-tab-land" hidden>
+              <header class="brief-section-head">
+                <h2>Shape of the land</h2>
                 <!-- Where a saved recipe is loaded. It lists recipes and the
-                     current shape, not the nine shapes again: the pills above
-                     are already the whole list, and repeating them here was
-                     the same choice offered twice. -->
+                     current shape, not the nine shapes again. -->
                 <label class="archetype-picker">
                   <span>Your recipes</span>
                   <select id="header-preset-select" aria-label="Load a saved recipe"></select>
                 </label>
+              </header>
+              <div class="brief-section-split">
+                <div class="create-land" id="create-land">
+                  <div id="preset-pills" class="pill-group" role="group" aria-label="Shape of the land"></div>
+                </div>
+                <details class="brief-group" id="brief-group-land" open>
+                  <summary><strong>Land &amp; sea</strong>
+                    <span class="side-note" data-brief-summary="land"></span>
+                  </summary>
+                  <div class="brief-grid">
+                    <label class="brief-field"><span>Geological age</span>
+                      <select id="brief-geology-age"><option value="young">Young and violent</option><option value="mature" selected>Mature and varied</option><option value="old">Old and eroded</option></select>
+                    </label>
+                    <label class="brief-field"><span>Coasts</span>
+                      <select id="brief-coasts"><option value="varied">Varied</option><option value="broken">Broken</option><option value="fjorded">Fjorded</option><option value="drowned">Drowned</option><option value="smooth">Broad and smooth</option></select>
+                    </label>
+                    <label class="brief-field"><span>Land coverage</span>
+                      <select id="brief-land"><option value="low">Oceanic</option><option value="balanced" selected>Balanced</option><option value="high">Land-rich</option><option value="inland">Inland seas only</option><option value="dry">No oceans: a dry world</option></select>
+                    </label>
+                    <label class="brief-field"><span>Mountains</span>
+                      <select id="brief-mountains"><option value="flat">None: flat land to sculpt</option><option value="subtle">Old and subtle</option><option value="prominent" selected>Prominent</option><option value="towering">Towering</option></select>
+                    </label>
+                  </div>
+                </details>
               </div>
-              <div id="planet-class-card" class="planet-class-card"></div>
-              <details id="celestial-designer" class="celestial-designer">
-                <summary>
-                  <strong>Star, orbit &amp; moon</strong>
-                  <span id="celestial-summary-chip" class="side-note"
-                        aria-live="polite">Working out what these change…</span>
+            </section>
+
+            <!-- Peoples: the realms an author names and the ones the world
+                 invents beside them, then how peoples, magic and lore run. -->
+            <section id="brief-section-peoples" class="brief-section" role="tabpanel"
+                     data-brief-section="peoples" aria-labelledby="brief-tab-peoples" hidden>
+              <header class="brief-section-head"><h2>Peoples &amp; realms</h2></header>
+              <div class="brief-section-split">
+                <details class="nation-brief-panel" id="nation-brief-panel" open>
+                  <summary><strong>Nations, cultures and tongues</strong>
+                    <span id="nation-brief-count" class="side-note">none yet</span>
+                  </summary>
+                  <p class="side-note">Named realms are founded first and checked
+                    against the ground.</p>
+                  <label class="brief-field"
+                         data-search="realms nations kingdoms borders civilization civilisation settlements towns peoples draw my own"
+                         title="Which realms and towns CartoVox invents around the ones you make."><span>Realms &amp; settlements</span>
+                      <select id="brief-density"><optgroup label="Generated realms"><option value="sparse">Generated: sparse frontiers</option><option value="balanced" selected>Generated realms and towns</option><option value="dense">Generated: dense old world</option></optgroup><optgroup label="Only the realms I draw"><option value="balanced:authored">Generated towns, only the realms I draw</option><option value="authored:authored">Only the realms and places I make</option></optgroup><option value="none">No peoples — a physical world</option></select>
+                  </label>
+                  <div id="nation-brief-realms" class="nation-brief-realms"></div>
+                  <div class="brief-actions">
+                    <button type="button" id="btn-add-realm" class="btn btn-ghost btn-sm">Add a realm</button>
+                    <button type="button" id="btn-define-tongue" class="btn btn-ghost btn-sm">Define a tongue</button>
+                    <button type="button" id="btn-check-realms" class="btn btn-ghost btn-sm">Check against this world</button>
+                  </div>
+                  <div id="nation-brief-verdicts" class="nation-brief-verdicts" aria-live="polite"></div>
+                </details>
+                <div class="brief-section-column">
+                  <details class="brief-group" id="brief-group-peoples" open>
+                    <summary><strong>Peoples &amp; magic</strong>
+                      <span class="side-note" data-brief-summary="peoples"></span>
+                    </summary>
+                    <div class="brief-grid">
+                      <label class="brief-field" title="Names, capitals and territories are always made."><span>Generated lore</span>
+                        <select id="brief-lore"><option value="suggestions" selected>Suggest lore for me</option><option value="none">None: I bring my own</option></select>
+                      </label>
+                      <label class="brief-field"><span>Maritime life</span>
+                        <select id="brief-maritime"><option value="inland">Mostly inland</option><option value="mixed" selected>Mixed</option><option value="dominant">Sea-dominant</option></select>
+                      </label>
+                      <label class="brief-field"><span>Magic</span>
+                        <select id="brief-magic"><option value="absent">Absent</option><option value="whispered">Whispered</option><option value="rare" selected>Rare and costly</option><option value="regional">Regional power</option><option value="common">Common</option><option value="world_defining">World-defining</option></select>
+                      </label>
+                      <label class="brief-field"><span>Magic source</span>
+                        <select id="brief-magic-source"><option value="geological" selected>World and geology</option><option value="celestial">Celestial cycles</option><option value="divine">Divine beings</option><option value="biological">Living systems</option><option value="unknown">Unknown</option></select>
+                      </label>
+                      <label class="brief-field"><span>Magic cost</span>
+                        <select id="brief-magic-cost"><option value="low">Low</option><option value="moderate">Moderate</option><option value="high" selected>High</option><option value="catastrophic">Catastrophic</option></select>
+                      </label>
+                    </div>
+                  </details>
+                  <!-- It changes founding hearths, and realms, roads and names
+                       are rebuilt from them, so it sits with the peoples. Its
+                       visibility is driven by the resolved route, by id. -->
+                  <label id="domestication-intent" class="domestication-intent" hidden>
+                    <input type="checkbox" id="brief-domestication-hearths">
+                    <span>
+                      <strong>Let crops shape the first civilizations</strong>
+                      <small data-hint>Peoples settle where crops grow; realms, roads
+                        and names may move.</small>
+                    </span>
+                  </label>
+                </div>
+              </div>
+            </section>
+
+            <!-- Tongues: the world's language families and the tongues an
+                 author has defined. -->
+            <section id="brief-section-tongues" class="brief-section" role="tabpanel"
+                     data-brief-section="tongues" aria-labelledby="brief-tab-tongues" hidden>
+              <header class="brief-section-head"><h2>Languages &amp; tongues</h2></header>
+              <details class="brief-group" id="brief-group-languages" open>
+                <summary><strong>Language families</strong>
+                  <span class="side-note" data-brief-summary="languages"></span>
                 </summary>
-                <div id="celestial-controls" class="celestial-controls"></div>
-                <div id="celestial-consequences" class="celestial-consequences"
-                     role="status" aria-live="polite"></div>
-                <div id="celestial-actions" class="celestial-actions">
-                  <button type="button" id="btn-open-celestial-advanced"
-                          class="text-btn"
-                          data-open-celestial-advanced>Open all Advanced controls</button>
+                <div class="brief-languages-layout">
+                <div class="brief-grid">
+                  <label class="brief-field"><span>Relationship</span>
+                    <select id="brief-family-relation"><option value="one_family">One family</option><option value="related_cluster" selected>Related cluster</option><option value="varied_world">Varied world</option></select>
+                  </label>
+                  <label class="brief-field"><span>Minimum families</span>
+                    <select id="brief-family-min"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select>
+                  </label>
+                  <label class="brief-field"><span>Maximum families</span>
+                    <select id="brief-family-max"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4" selected>4</option><option value="5">5</option><option value="6">6</option></select>
+                  </label>
+                  <label class="brief-field"><span>Name length</span>
+                    <select id="brief-name-length"><option value="3">Short</option><option value="4" selected>Novel-friendly</option><option value="5">Ceremonial</option></select>
+                  </label>
+                  <label class="brief-field"><span>Apostrophes</span>
+                    <select id="brief-apostrophes"><option value="forbid">None</option><option value="rare" selected>Rare</option></select>
+                  </label>
+                </div>
+                <div class="brief-languages-side">
+                  <!-- One row per family, each saying Allowed, Any or Never;
+                       the selects stay as the brief's fields, filled by the
+                       rows (family-rules.js). -->
+                  <div class="brief-field family-rules-field">
+                    <span id="brief-family-rules-label">Families it may name in</span>
+                    <div id="brief-family-rules" class="family-rules-host"
+                         aria-labelledby="brief-family-rules-label"></div>
+                    <select id="brief-family-allowed" class="brief-family-select" multiple hidden
+                            aria-label="Allowed language families">
+                      <option value="" selected>Any installed family</option><option value="vahlen">Vahlen</option><option value="aeloria">Aeloria</option><option value="qadir">Qadir</option><option value="shen">Shen</option><option value="motu">Motu</option><option value="khorash">Khorash</option>
+                    </select>
+                    <select id="brief-family-forbidden" class="brief-family-select" multiple hidden
+                            aria-label="Forbidden language families">
+                      <option value="" selected>No forbidden families</option><option value="vahlen">Vahlen</option><option value="aeloria">Aeloria</option><option value="qadir">Qadir</option><option value="shen">Shen</option><option value="motu">Motu</option><option value="khorash">Khorash</option>
+                    </select>
+                  </div>
+                <!-- Blend the sounds of real languages, add words you like,
+                     and hear the names before the world exists; give one to a
+                     realm under Peoples. -->
+                <div class="brief-tongues-block">
+                  <div class="brief-grid-section">
+                    <strong>Tongues you have defined</strong>
+                  </div>
+                  <div id="brief-tongues" class="brief-tongues" aria-live="polite"></div>
+                  <div class="brief-actions brief-tongue-actions">
+                    <button type="button" id="btn-add-tongue" class="btn btn-ghost btn-sm">Define a tongue</button>
+                  </div>
+                </div>
+                </div>
                 </div>
               </details>
-            </div>
-            <!-- Purpose-surfaced author canon. Writing and game routes open
-                 this directly at the top of the brief; other routes keep it
-                 out of the focused Create surface. -->
-            <!-- Shown until the first world exists, which is the condition it
-                 already names. It was unconditional: 123px of onboarding above
-                 the brief's own first field, on every visit forever. The
-                 manual it links to keeps three other permanent doors. -->
-            <div class="brief-section-head"><span class="brief-step">3</span><strong>Peoples &amp; languages</strong></div>
-            <div id="quickstart-card" class="quickstart-card" hidden>
-              <div>
-                <span class="eyebrow">First world?</span>
-                <strong>Describe it, pick a favourite, build it, explore it</strong>
-              </div>
-              <div class="quickstart-actions">
-                <button type="button" id="btn-example-world"
-                        data-example-world-action
-                        class="btn btn-ghost btn-sm">Build the example world</button>
-                <button type="button" class="text-btn" data-open-manual>Open the 5-minute manual</button>
-              </div>
-              <p id="example-world-note" class="side-note"
-                 data-example-world-note aria-live="polite"></p>
-            </div>
-            <details class="nation-brief-panel" id="nation-brief-panel">
-              <summary><strong>Nations, cultures and tongues</strong>
-                <span id="nation-brief-count" class="side-note">none yet</span>
-              </summary>
-              <p class="side-note">Named realms are founded first and checked
-                against the ground.</p>
-              <!-- Which realms the world invents sits with the realms an
-                   author names, where someone thinking about nations looks.
-                   It used to be "Civilisation", two headings down inside
-                   Peoples & magic, and no search for realms, nations or
-                   kingdoms found it. -->
-              <label class="brief-field"
-                     data-search="realms nations kingdoms borders civilization civilisation settlements towns peoples draw my own"
-                     title="Which realms and towns CartoVox invents around the ones you make."><span>Realms &amp; settlements</span>
-                  <select id="brief-density"><optgroup label="Generated realms"><option value="sparse">Generated: sparse frontiers</option><option value="balanced" selected>Generated realms and towns</option><option value="dense">Generated: dense old world</option></optgroup><optgroup label="Only the realms I draw"><option value="balanced:authored">Generated towns, only the realms I draw</option><option value="authored:authored">Only the realms and places I make</option></optgroup><option value="none">No peoples — a physical world</option></select>
-              </label>
-              <div id="nation-brief-realms" class="nation-brief-realms"></div>
-              <div class="brief-actions">
-                <button type="button" id="btn-add-realm" class="btn btn-ghost btn-sm">Add a realm</button>
-                <button type="button" id="btn-define-tongue" class="btn btn-ghost btn-sm">Define a tongue</button>
-                <button type="button" id="btn-check-realms" class="btn btn-ghost btn-sm">Check against this world</button>
-              </div>
-              <div id="nation-brief-verdicts" class="nation-brief-verdicts" aria-live="polite"></div>
-            </details>
-            <!-- The world's linguistic scope sits under the heading that
-                 promises it. It used to live inside the constraints grid,
-                 two headings further down, so "Peoples & languages" opened
-                 on nations and no languages at all. -->
-            <details class="brief-group" id="brief-group-languages">
-              <summary><strong>Language families</strong>
-                <span class="side-note" data-brief-summary="languages"></span>
-              </summary>
-              <div class="brief-grid">
-                <label class="brief-field"><span>Relationship</span>
-                  <select id="brief-family-relation"><option value="one_family">One family</option><option value="related_cluster" selected>Related cluster</option><option value="varied_world">Varied world</option></select>
-                </label>
-                <label class="brief-field"><span>Minimum families</span>
-                  <select id="brief-family-min"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select>
-                </label>
-                <label class="brief-field"><span>Maximum families</span>
-                  <select id="brief-family-max"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4" selected>4</option><option value="5">5</option><option value="6">6</option></select>
-                </label>
-                <label class="brief-field"><span>Name length</span>
-                  <select id="brief-name-length"><option value="3">Short</option><option value="4" selected>Novel-friendly</option><option value="5">Ceremonial</option></select>
-                </label>
-                <label class="brief-field"><span>Apostrophes</span>
-                  <select id="brief-apostrophes"><option value="forbid">None</option><option value="rare" selected>Rare</option></select>
-                </label>
-                <!-- One row per family, each saying Allowed, Any or Never.
-                     These were two three-row multiple-selects that needed
-                     Cmd-click and hid what they held; the selects stay as
-                     the brief's fields, filled by the rows (family-rules.js). -->
-                <div class="brief-field family-rules-field">
-                  <span id="brief-family-rules-label">Families it may name in</span>
-                  <div id="brief-family-rules" class="family-rules-host"
-                       aria-labelledby="brief-family-rules-label"></div>
-                  <select id="brief-family-allowed" class="brief-family-select" multiple hidden
-                          aria-label="Allowed language families">
-                    <option value="" selected>Any installed family</option><option value="vahlen">Vahlen</option><option value="aeloria">Aeloria</option><option value="qadir">Qadir</option><option value="shen">Shen</option><option value="motu">Motu</option><option value="khorash">Khorash</option>
-                  </select>
-                  <select id="brief-family-forbidden" class="brief-family-select" multiple hidden
-                          aria-label="Forbidden language families">
-                    <option value="" selected>No forbidden families</option><option value="vahlen">Vahlen</option><option value="aeloria">Aeloria</option><option value="qadir">Qadir</option><option value="shen">Shen</option><option value="motu">Motu</option><option value="khorash">Khorash</option>
-                  </select>
-                </div>
-              </div>
-              <!-- Tongues are languages, so they live under Languages rather
-                   than in a heading of their own. Blend the sounds of real
-                   languages, add words you like, and hear the names before
-                   the world exists; give one to a realm under Nations. -->
-              <div class="brief-grid-section">
-                <strong>Tongues you have defined</strong>
-              </div>
-              <div id="brief-tongues" class="brief-tongues" aria-live="polite"></div>
-              <div class="brief-actions brief-tongue-actions">
-                <button type="button" id="btn-add-tongue" class="btn btn-ghost btn-sm">Define a tongue</button>
-              </div>
-            </details>
-            <div class="brief-section-head"><span class="brief-step">4</span><strong>The world in detail</strong></div>
-            <!-- Thirteen selects used to stand open in one grid behind a
-                 single "Detailed world constraints" toggle: 969px of column
-                 that said nothing about itself until you scrolled it, and
-                 nothing at all while closed. They are three subjects, so
-                 they are three panels, and each one reads its own current
-                 answer back on its summary line — which is shorter than the
-                 old toggle *and* says more than the open grid did. -->
-            <details class="brief-group" id="brief-group-land">
-              <summary><strong>Land &amp; sea</strong>
-                <span class="side-note" data-brief-summary="land"></span>
-              </summary>
-              <div class="brief-grid">
-                <label class="brief-field"><span>Geological age</span>
-                  <select id="brief-geology-age"><option value="young">Young and violent</option><option value="mature" selected>Mature and varied</option><option value="old">Old and eroded</option></select>
-                </label>
-                <label class="brief-field"><span>Coasts</span>
-                  <select id="brief-coasts"><option value="varied">Varied</option><option value="broken">Broken</option><option value="fjorded">Fjorded</option><option value="drowned">Drowned</option><option value="smooth">Broad and smooth</option></select>
-                </label>
-                <label class="brief-field"><span>Land coverage</span>
-                  <select id="brief-land"><option value="low">Oceanic</option><option value="balanced" selected>Balanced</option><option value="high">Land-rich</option><option value="inland">Inland seas only</option><option value="dry">No oceans: a dry world</option></select>
-                </label>
-                <label class="brief-field"><span>Mountains</span>
-                  <select id="brief-mountains"><option value="flat">None: flat land to sculpt</option><option value="subtle">Old and subtle</option><option value="prominent" selected>Prominent</option><option value="towering">Towering</option></select>
-                </label>
-              </div>
-            </details>
-            <details class="brief-group" id="brief-group-climate">
-              <summary><strong>Climate &amp; water</strong>
-                <span class="side-note" data-brief-summary="climate"></span>
-              </summary>
-              <div class="brief-grid">
-                <label class="brief-field"><span>Climate</span>
-                  <select id="brief-temperature"><option value="cold">Cold</option><option value="temperate" selected>Temperate</option><option value="warm">Warm</option></select>
-                </label>
-                <label class="brief-field"><span>Rainfall</span>
-                  <select id="brief-wetness"><option value="arid">Arid — deserts common</option><option value="varied" selected>Varied — Earth-like</option><option value="lush">Lush — few deserts</option></select>
-                </label>
-                <label class="brief-field"><span>Seasons</span>
-                  <select id="brief-seasons"><option value="gentle">Gentle</option><option value="varied" selected>Varied</option><option value="extreme">Extreme</option></select>
-                </label>
-                <label class="brief-field"><span>Great rivers</span>
-                  <select id="brief-rivers"><option value="few">A few dominant rivers</option><option value="several" selected>Several</option><option value="many">Many river systems</option></select>
-                </label>
-                <label class="brief-field"><span>Forests</span>
-                  <select id="brief-forests"><option value="open">Open country</option><option value="natural" selected>As the climate grows them</option><option value="abundant">Heavily forested</option></select>
-                </label>
-              </div>
-              <!-- Climates with a place, proposed by the thesis reading
-                   ("a large desert in the centre of the continent"). -->
-              <div class="brief-climate-zones" id="brief-climate-zones" hidden></div>
-            </details>
-            <details class="brief-group" id="brief-group-peoples">
-              <summary><strong>Peoples &amp; magic</strong>
-                <span class="side-note" data-brief-summary="peoples"></span>
-              </summary>
-              <div class="brief-grid">
-                <label class="brief-field" title="Names, capitals and territories are always made."><span>Generated lore</span>
-                  <select id="brief-lore"><option value="suggestions" selected>Suggest lore for me</option><option value="none">None: I bring my own</option></select>
-                </label>
-                <label class="brief-field"><span>Maritime life</span>
-                  <select id="brief-maritime"><option value="inland">Mostly inland</option><option value="mixed" selected>Mixed</option><option value="dominant">Sea-dominant</option></select>
-                </label>
-                <label class="brief-field"><span>Magic</span>
-                  <select id="brief-magic"><option value="absent">Absent</option><option value="whispered">Whispered</option><option value="rare" selected>Rare and costly</option><option value="regional">Regional power</option><option value="common">Common</option><option value="world_defining">World-defining</option></select>
-                </label>
-                <label class="brief-field"><span>Magic source</span>
-                  <select id="brief-magic-source"><option value="geological" selected>World and geology</option><option value="celestial">Celestial cycles</option><option value="divine">Divine beings</option><option value="biological">Living systems</option><option value="unknown">Unknown</option></select>
-                </label>
-                <label class="brief-field"><span>Magic cost</span>
-                  <select id="brief-magic-cost"><option value="low">Low</option><option value="moderate">Moderate</option><option value="high" selected>High</option><option value="catastrophic">Catastrophic</option></select>
-                </label>
-              </div>
-            </details>
-            <label class="brief-field"><span>Must have</span>
-              <input id="brief-must-have" type="text" placeholder="critical land bridge, northern frontier">
-            </label>
-            <label class="brief-field"><span>Avoid</span>
-              <input id="brief-avoid" type="text" placeholder="deserts, one round blob, too much polar land">
-            </label>
-            <p class="side-note brief-constraint-note">Counted where measurable:
-              islands, coasts, peaks, polar or tropical land.</p>
-            <!-- Author canon, entered before the generator invents over it.
-                 Each request is answered with a verdict against the measured
-                 ground rather than treated as a wish. -->
+            </section>
+
             <!-- Tectonic Director: constrain the causes, not the result.
                  Nothing here paints terrain; it sets what the tectonic solver
                  starts from, and the conflict report says what came of it. -->
-            <div class="brief-section-head"><span class="brief-step">5</span><strong>Plate tectonics</strong></div>
-            <details class="director-panel" id="director-panel">
-              <summary><strong>Tectonic Director</strong>
-                <span id="director-count" class="side-note">nothing pinned</span>
-              </summary>
-              <p class="side-note" id="director-note"></p>
-              <section class="director-map-editor" aria-label="Tectonic intent map editor">
-                <div class="director-map-head">
-                  <strong>Plate map</strong>
+            <section id="brief-section-tectonics" class="brief-section" role="tabpanel"
+                     data-brief-section="tectonics" aria-labelledby="brief-tab-tectonics" hidden>
+              <header class="brief-section-head"><h2>Plate tectonics</h2></header>
+              <details class="director-panel" id="director-panel" open>
+                <summary><strong>Tectonic Director</strong>
+                  <span id="director-count" class="side-note">nothing pinned</span>
+                </summary>
+                <p class="side-note" id="director-note"></p>
+                <div class="director-layout">
+                  <section class="director-map-editor" aria-label="Tectonic intent map editor">
+                    <div class="director-map-head">
+                      <strong>Plate map</strong>
+                    </div>
+                    <div class="director-map-toolbar" role="toolbar"
+                         aria-label="Tectonic map tools">
+                      <button type="button" class="director-map-tool" data-director-map-tool="select"
+                              aria-pressed="true">Select / move</button>
+                      <button type="button" class="director-map-tool" data-director-map-tool="plate"
+                              aria-pressed="false">Add plate</button>
+                      <button type="button" class="director-map-tool" data-director-map-tool="craton"
+                              aria-pressed="false">Add shield</button>
+                      <button type="button" class="director-map-tool" data-director-map-tool="motion"
+                              aria-pressed="false">Motion</button>
+                      <button type="button" class="director-map-tool" data-director-map-tool="margin"
+                              aria-pressed="false">Margin</button>
+                      <select id="director-map-margin-kind" aria-label="New margin kind">
+                        <option value="converge">Converge</option>
+                        <option value="diverge">Diverge</option>
+                        <option value="transform">Slide past</option>
+                      </select>
+                      <button type="button" class="director-map-tool is-danger"
+                              data-director-map-tool="delete" aria-pressed="false">Delete</button>
+                    </div>
+                    <svg id="director-map" class="director-map" viewBox="0 0 1000 500"
+                         preserveAspectRatio="none" tabindex="0" role="group"
+                         aria-label="World coordinate canvas for plate seeds and craton nuclei"></svg>
+                    <p id="director-map-status" class="director-map-status" aria-live="polite"></p>
+                    <div class="brief-actions">
+                      <button type="button" id="btn-director-check" class="btn btn-ghost btn-sm">Check before building</button>
+                      <button type="button" id="btn-director-undo" class="btn btn-ghost btn-sm" disabled>Undo</button>
+                      <button type="button" id="btn-director-reset" class="btn btn-ghost btn-sm" disabled>Reset draft</button>
+                      <button type="button" id="btn-director-clear" class="btn btn-ghost btn-sm">Clear draft</button>
+                      <button type="button" id="btn-director-apply" class="btn btn-primary btn-sm" disabled>Apply to brief</button>
+                    </div>
+                    <p id="director-apply-state" class="side-note" aria-live="polite">Draft matches the applied brief.</p>
+                  </section>
+                  <div class="director-side">
+                    <div id="director-stages" class="director-stages"></div>
+                    <div id="director-problems" class="director-problems" aria-live="polite"></div>
+                  </div>
                 </div>
-                <div class="director-map-toolbar" role="toolbar"
-                     aria-label="Tectonic map tools">
-                  <button type="button" class="director-map-tool" data-director-map-tool="select"
-                          aria-pressed="true">Select / move</button>
-                  <button type="button" class="director-map-tool" data-director-map-tool="plate"
-                          aria-pressed="false">Add plate</button>
-                  <button type="button" class="director-map-tool" data-director-map-tool="craton"
-                          aria-pressed="false">Add shield</button>
-                  <button type="button" class="director-map-tool" data-director-map-tool="motion"
-                          aria-pressed="false">Motion</button>
-                  <button type="button" class="director-map-tool" data-director-map-tool="margin"
-                          aria-pressed="false">Margin</button>
-                  <select id="director-map-margin-kind" aria-label="New margin kind">
-                    <option value="converge">Converge</option>
-                    <option value="diverge">Diverge</option>
-                    <option value="transform">Slide past</option>
-                  </select>
-                  <button type="button" class="director-map-tool is-danger"
-                          data-director-map-tool="delete" aria-pressed="false">Delete</button>
-                </div>
-                <svg id="director-map" class="director-map" viewBox="0 0 1000 500"
-                     preserveAspectRatio="none" tabindex="0" role="group"
-                     aria-label="World coordinate canvas for plate seeds and craton nuclei"></svg>
-                <p id="director-map-status" class="director-map-status" aria-live="polite"></p>
-              </section>
-              <div id="director-stages" class="director-stages"></div>
-              <div class="brief-actions">
-                <button type="button" id="btn-director-check" class="btn btn-ghost btn-sm">Check before building</button>
-                <button type="button" id="btn-director-undo" class="btn btn-ghost btn-sm" disabled>Undo</button>
-                <button type="button" id="btn-director-reset" class="btn btn-ghost btn-sm" disabled>Reset draft</button>
-                <button type="button" id="btn-director-clear" class="btn btn-ghost btn-sm">Clear draft</button>
-                <button type="button" id="btn-director-apply" class="btn btn-primary btn-sm" disabled>Apply to brief</button>
+              </details>
+            </section>
+
+            <!-- Limits: what the world must have and must avoid, counted
+                 where it can be measured. -->
+            <section id="brief-section-limits" class="brief-section" role="tabpanel"
+                     data-brief-section="limits" aria-labelledby="brief-tab-limits" hidden>
+              <header class="brief-section-head"><h2>Must have &amp; avoid</h2></header>
+              <div class="brief-columns">
+                <label class="brief-field"><span>Must have</span>
+                  <input id="brief-must-have" type="text" placeholder="critical land bridge, northern frontier">
+                </label>
+                <label class="brief-field"><span>Avoid</span>
+                  <input id="brief-avoid" type="text" placeholder="deserts, one round blob, too much polar land">
+                </label>
               </div>
-              <p id="director-apply-state" class="side-note" aria-live="polite">Draft matches the applied brief.</p>
-              <div id="director-problems" class="director-problems" aria-live="polite"></div>
-            </details>
+              <p class="side-note brief-constraint-note">Counted where measurable:
+                islands, coasts, peaks, polar or tropical land.</p>
+            </section>
 
             <div id="brief-messages" class="brief-messages" aria-live="polite"></div>
-          </aside>
-          <!-- What CartoVox understood, beside what was written. The thesis
-               reading (world-brief.js) paints into it. -->
-          <aside id="brief-reading" class="brief-reading" aria-labelledby="brief-reading-title">
+          </div>
+          <!-- Your world so far: the land and the planet as pictures, what
+               CartoVox understood (world-brief.js paints the reading), how
+               much the brief asks for, and the search's depth. -->
+          <aside id="brief-reading" class="brief-reading create-frame-side" aria-labelledby="brief-reading-title">
             <span id="brief-reading-title" class="eyebrow"
-                  data-tip="What CartoVox understood, and what the search will check">Reading</span>
+                  data-tip="What CartoVox understood, and what the search will check">Your world so far</span>
+            <div class="brief-reading-pictures">
+              <button type="button" id="btn-brief-go-land" class="brief-reading-picture brief-reading-land"
+                      data-brief-go="land" aria-label="Shape of the land"><img
+                      id="brief-reading-land-img" alt="" width="240" height="120" decoding="async"></button>
+              <button type="button" id="btn-brief-go-planet" class="brief-reading-picture brief-reading-planet"
+                      data-brief-go="planet" aria-label="Planet type"><img
+                      id="brief-reading-planet-img" alt="" width="160" height="160" decoding="async"></button>
+            </div>
             <p class="brief-reading-shape">
-              <span>World shape</span>
               <button type="button" id="header-preset-open"
                       class="composer-button">Loading…</button>
             </p>
-            <div id="brief-thesis-reading" class="thesis-reading" aria-live="polite"></div>
-            <p class="brief-reading-empty">Nothing read yet.</p>
-          </aside>
-          </div>
-          <div class="create-stage-foot create-describe-foot">
-            <div class="candidate-search-actions">
-              <div class="candidate-search-row">
-                <div class="search-budget">
-                  <label for="brief-budget">Search depth</label>
-                  <select id="brief-budget"><option value="24">Quick</option><option value="36" selected>Thorough</option><option value="72">Deep</option></select>
-                </div>
-                <button id="btn-roll-batch" class="btn btn-ghost"
-                        aria-describedby="candidate-search-consequence">
-                  <svg class="icon"><use href="#i-dice"/></svg> Find 12 strong matches
-                </button>
+            <div class="brief-reading-body create-frame-pane">
+              <div id="brief-thesis-reading" class="thesis-reading" aria-live="polite"></div>
+              <p class="brief-reading-empty">Nothing read yet.</p>
+            </div>
+            <p id="brief-reading-counts" class="brief-reading-counts"></p>
+            <div class="brief-reading-search">
+              <div class="search-budget">
+                <span class="field-label" id="brief-budget-label">Search depth</span>
+                <!-- The three depths as one choice, each with its measured
+                     time; the select stays the brief's field. -->
+                <div id="brief-budget-choices" class="search-depth-choices" role="radiogroup"
+                     aria-labelledby="brief-budget-label"></div>
+                <select id="brief-budget" class="search-depth-native" aria-labelledby="brief-budget-label" aria-hidden="true" tabindex="-1"><option value="24" data-time="20 s">Quick</option><option value="36" data-time="25 s" selected>Thorough</option><option value="72" data-time="50 s">Deep</option></select>
               </div>
+              <!-- The two other ways in: a seed already known (step 3 with
+                   its seed field), and Deep Time, unchanged. -->
               <div class="candidate-search-commit">
-                <small id="candidate-search-consequence" data-keep-note><span id="candidate-search-cost">about 25 s</span></small>
-                <!-- The two other ways in: a seed already known (step 3
-                     with its seed field), and Deep Time, unchanged. -->
                 <button type="button" id="btn-create-seed-shortcut"
                         class="text-btn create-seed-shortcut">I have a seed</button>
                 <button type="button" id="btn-create-deep-time"
@@ -1590,10 +1647,19 @@
                         data-tip="Simulate plate history first, then keep an era">Start from Deep Time</button>
               </div>
             </div>
+          </aside>
+          </div>
+          <div class="create-stage-foot create-describe-foot">
             <button type="button" id="btn-create-back-describe" class="text-btn create-stage-back"
                     data-create-back hidden>← Back</button>
+            <small id="candidate-search-consequence" class="create-describe-cost" data-keep-note><span
+              id="candidate-search-cost">about 25 s</span></small>
             <button type="button" id="btn-create-to-candidates" class="text-btn create-stage-next"
                     data-create-go="candidates" hidden>Candidates →</button>
+            <button id="btn-roll-batch" class="btn btn-ghost"
+                    aria-describedby="candidate-search-consequence">
+              <svg class="icon"><use href="#i-dice"/></svg> Find 12 strong matches
+            </button>
           </div>
           </div>
 

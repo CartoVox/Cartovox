@@ -522,14 +522,6 @@ body[data-active-workspace="write"] .tab-btn:not([data-workspace="write"]) {
 #tab-explorer[data-create-show-foundry="false"] > .create-workspace {
   display: none !important;
 }
-.candidate-search-actions {
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-end;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.candidate-search-actions .btn { min-height: 34px; }
 
 /* The World room has three honest states. An empty room offers a next step;
    a disposable preview keeps map navigation but hides saved-world tools. */
@@ -1067,9 +1059,6 @@ body.has-map-surface-fallback { overflow: hidden; }
   .layout-drawer { top: 8px; right: 8px; bottom: 70px; width: min(390px, calc(100vw - 16px)); }
   .create-primary-actions { width: 100%; }
   .create-primary-actions .btn { flex: 1 1 0; min-height: 42px; }
-  .candidate-search-actions { width: 100%; align-items: stretch; flex-direction: column; }
-  .candidate-search-actions .search-budget { width: 100%; justify-content: space-between; }
-  .candidate-search-actions .btn { width: 100%; min-height: 42px; }
   .candidate-preview-context { align-items: stretch; flex-direction: column; gap: var(--space-2); }
   .candidate-preview-context .btn-row { width: 100%; }
   .candidate-preview-context .btn { flex: 1 1 0; }

@@ -8,6 +8,7 @@ pytestmark = pytest.mark.e2e
 def test_homeland_pin_saves_checks_moves_and_cancels(atlas_page, tmp_path):
     atlas_page.open_fixture_world()
     page = open_create(atlas_page)
+    page.locator('#brief-tab-peoples').click()
     page.locator('#nation-brief-panel').evaluate('el => el.open = true')
     page.locator('#btn-add-realm').click()
     row = page.locator('.nation-realm').last
@@ -50,6 +51,7 @@ def test_homeland_pin_saves_checks_moves_and_cancels(atlas_page, tmp_path):
     # The saved brief restores the pin after a full reload.
     atlas_page.reload()
     page = open_create(atlas_page)
+    page.locator('#brief-tab-peoples').click()
     page.locator('#nation-brief-panel').evaluate('el => el.open = true')
     row = page.locator('.nation-realm').last
     assert page.evaluate('nationBriefDomain.payload().realms.at(-1).homeland') == home
@@ -64,6 +66,7 @@ def test_homeland_pin_saves_checks_moves_and_cancels(atlas_page, tmp_path):
 
 def test_homeland_without_terrain_explains_grid_and_allows_keyboard(atlas_page):
     page = open_create(atlas_page)
+    page.locator('#brief-tab-peoples').click()
     page.locator('#nation-brief-panel').evaluate('el => el.open = true')
     page.locator('#btn-add-realm').click()
     row = page.locator('.nation-realm').last

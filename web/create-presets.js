@@ -58,9 +58,8 @@
         const left = shapeName();
         button.textContent = planet ? `${left} · ${planet}` : left;
         button.title = planet
-          ? `${left} land on a ${planet.toLowerCase()} planet — open Planet & `
-            + 'geography to change either'
-          : `${left} — open Planet & geography to change it`;
+          ? `${left} land on a ${planet.toLowerCase()} planet`
+          : `${left} — change it under Land`;
       }
 
       function restoreSelection(select, selected) {
@@ -257,22 +256,14 @@
         return true;
       }
 
-      /* The strip's world shape opens the step where both decisions are
-         made rather than being a third place to make one of them. */
+      /* The world shape's name opens the brief's Land section, where the
+         shape is chosen, rather than being another place to choose it. */
       function openPlanetAndGeography() {
         context.switchTab?.('explorer');
-        const fold = doc.querySelector?.(
-          '#tab-explorer .brief-fold[data-brief-fold="step-2"]');
-        if (fold && !fold.open) fold.open = true;
-        const target = fold || doc.getElementById?.('create-tuning');
-        const tuning = doc.getElementById?.('create-tuning');
-        if (tuning?.hasAttribute?.('data-collapsible')
-            && tuning.classList?.contains('is-collapsed')) {
-          tuning.classList.remove('is-collapsed');
-        }
-        target?.scrollIntoView?.({ block: 'start' });
-        doc.getElementById?.('planet-pills')
-          ?.querySelector?.('.pill-btn')?.focus?.({ preventScroll: true });
+        const pills = doc.getElementById?.('preset-pills');
+        globalThis.AtlasCreateWorkspaceController?.revealStageOf?.(pills);
+        (pills?.querySelector?.('.pill-btn.active') || pills?.querySelector?.('.pill-btn'))
+          ?.focus?.({ preventScroll: true });
       }
 
       function init() {

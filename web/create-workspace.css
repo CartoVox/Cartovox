@@ -9,7 +9,6 @@
    and the one primary action. */
 
 body.create-workspace-ready {
-  --create-inset: 28px;
   --create-measure: 1180px;
   /* the reading column, and the route chooser that stands in it */
   --create-reading-w: 340px;
@@ -365,73 +364,697 @@ body.create-workspace-ready #app #tab-explorer :is(.create-stage-back, .create-s
 
 body.create-workspace-ready #app #tab-explorer :is(.create-stage-back, .create-stage-next)[hidden] { display: none; }
 
-/* Step 1 · Describe -------------------------------------------------------
-   The brief at full width, the reading beside it. */
-body.create-workspace-ready #app #tab-explorer .create-describe-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--create-reading-w);
-  align-items: start;
-  gap: 0 40px;
-  padding-bottom: var(--space-5);
+/* The frame every step shares ----------------------------------------------
+   One margin, one gutter and one 12-column body for all of Create's steps,
+   so the work sits in the same place on each: the picture or the work in
+   the main area, the step's summary and controls in the side panel, the
+   step's title and its own secondary actions in one head row above, and
+   the action bar -- Back, one line of status, the one brass action --
+   pinned beneath. A stage opts in with .create-framed and lays its body
+   out with .create-frame (main + side). At laptop and desktop sizes a
+   framed stage never scrolls as a sheet: a pane that holds more than fits
+   (.create-frame-pane) scrolls inside itself. Below 900px the frame is one
+   column and the stage scrolls as a page, the action bar pinned to its
+   foot.
+
+     --create-margin   the outer margin, left and right, of every block
+     --create-gutter   the space between the twelve columns
+     --create-main-cols  how many of the twelve the main area takes; the
+                       side panel takes the rest */
+body.create-workspace-ready {
+  --create-margin: var(--space-5);
+  --create-gutter: var(--space-5);
+  --create-main-cols: 8;
+  --create-head-h: 48px;
+  --create-inset: var(--create-margin);
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-panel {
+body.create-workspace-ready #app #tab-explorer .create-stage.create-framed {
+  padding: 0;
+  overflow: hidden;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-stage.create-framed > * {
+  max-width: none;
+}
+
+/* The step head: the title on the left, the step's own ways around it on
+   the right, the same height on every step. */
+body.create-workspace-ready #app #tab-explorer .create-framed > .create-stage-head {
+  flex: 0 0 auto;
+  min-height: var(--create-head-h);
+  margin: 0;
+  padding: var(--space-2) var(--create-margin) 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-frame {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  column-gap: var(--create-gutter);
+  min-height: 0;
+  padding: var(--space-3) var(--create-margin) var(--space-4);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-frame-main {
+  grid-column: 1 / span var(--create-main-cols);
   min-width: 0;
   min-height: 0;
-  padding: 0;
-  overflow: visible;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-frame-side {
+  grid-column: calc(var(--create-main-cols) + 1) / -1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* A pane that holds more than fits scrolls inside itself, never the sheet. */
+body.create-workspace-ready #app #tab-explorer .create-frame-pane {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+/* The action bar: Back, a line saying what the step needs or has, and the
+   one brass action. The status takes what is left and cuts to one line. */
+body.create-workspace-ready #app #tab-explorer .create-framed > .create-stage-foot {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  margin: 0;
+  padding-right: var(--create-margin);
+  padding-left: var(--create-margin);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-stage-foot > .create-actionbar-status {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  text-align: right;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-stage-foot > .create-actionbar-status:empty {
+  visibility: hidden;
+}
+
+/* A step arrives quietly: a short fade, no movement, none at all for
+   anyone who has asked for less motion. */
+body.create-workspace-ready #app #tab-explorer .create-stage:not([hidden]) {
+  animation: create-stage-in .16s ease-out;
+}
+
+@keyframes create-stage-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.create-workspace-ready #app #tab-explorer .create-stage:not([hidden]) {
+    animation: none;
+  }
+}
+
+@media (max-width: 899px) {
+  body.create-workspace-ready #app #tab-explorer .create-stage.create-framed {
+    overflow: visible;
+  }
+
+  body.create-workspace-ready #app #tab-explorer .create-frame {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+  }
+
+  body.create-workspace-ready #app #tab-explorer .create-frame-pane {
+    overflow: visible;
+    scrollbar-gutter: auto;
+  }
+
+  body.create-workspace-ready #app #tab-explorer .create-stage-foot > .create-actionbar-status {
+    display: none;
+  }
+}
+
+/* Step 1 · Describe -------------------------------------------------------
+   A brief you can see whole, on the shared frame: the section index and the
+   section being written take the main area, "Your world so far" the side
+   panel. One section is on screen at a time; a section that holds more than
+   fits scrolls inside its own pane, never the sheet. */
+body.create-workspace-ready #app #tab-explorer .create-describe-grid {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+/* The index: seven names, each with a word for what it holds. The current
+   one is a tone and ink, not brass -- brass is the step bar's and the
+   search's. */
+body.create-workspace-ready #app #tab-explorer .brief-index {
+  grid-column: 1 / span 2;
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  gap: 2px;
+  min-width: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-index-tab {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  min-height: 0;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-2);
+  text-align: left;
+  cursor: pointer;
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-index-name {
+  font: 500 var(--text-base)/1.2 var(--sans);
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-index-state {
+  overflow: hidden;
+  color: var(--ink-3);
+  font: 400 var(--text-xs)/1.3 var(--mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-index-tab:hover,
+body.create-workspace-ready #app #tab-explorer .brief-index-tab:focus-visible {
+  background: var(--bg-hover);
+  color: var(--ink);
+  outline-offset: -2px;
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-index-tab[aria-selected="true"] {
+  background: var(--sheet-3, var(--bg-hover));
+  color: var(--ink);
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-index-tab[aria-selected="true"] .brief-index-name {
+  font-weight: 650;
+}
+
+/* The section pane. */
+body.create-workspace-ready #app #tab-explorer .create-describe-grid > .brief-panel {
+  grid-column: 3 / calc(var(--create-main-cols) + 1);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0 var(--space-2) 0 0;
   border: 0;
   background: transparent;
 }
 
-/* The brief's own step numbers read as a second step bar beside the real
-   one; the folds keep their names. */
-body.create-workspace-ready #app #tab-explorer .brief-panel .brief-step { display: none; }
-
-body.create-workspace-ready #app #tab-explorer .brief-panel #brief-thesis {
-  min-height: 120px;
+body.create-workspace-ready #app #tab-explorer .brief-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  flex: 1 0 auto;
+  min-width: 0;
 }
 
-/* Planet & geography: planet type beside the shape of the land. */
-@media (min-width: 1100px) {
-  body.create-workspace-ready #app #tab-explorer .create-tuning {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-    gap: var(--space-2) var(--space-5);
-  }
-  body.create-workspace-ready #app #tab-explorer .create-tuning > :not(.archetypes) {
-    grid-column: 1 / -1;
-  }
+body.create-workspace-ready #app #tab-explorer .brief-section[hidden] { display: none; }
+
+body.create-workspace-ready #app #tab-explorer .brief-section-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  min-height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
-/* The reading: what CartoVox understood, beside what was written. It rides
-   down the brief with the author. */
-body.create-workspace-ready #app #tab-explorer .brief-reading {
-  position: sticky;
-  top: 0;
+body.create-workspace-ready #app #tab-explorer .brief-section-head > h2 {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--ink);
+  font: 500 var(--text-lg)/1.25 var(--serif);
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-section .brief-field {
+  margin: 0;
+}
+
+/* Two even columns for a section's own fields. */
+body.create-workspace-ready #app #tab-explorer .brief-columns {
   display: grid;
-  gap: 10px;
-  max-height: calc(100dvh - var(--create-strip-h, 96px) - 200px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--create-gutter);
+}
+
+/* A picture or a list on the left, the section's settings on the right. */
+body.create-workspace-ready #app #tab-explorer .brief-section-split {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: var(--space-4) var(--create-gutter);
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-section-column {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* Groups inside a section stand open and read as headed columns: the
+   section is the disclosure now. Their summary keeps its place and can
+   still fold a group; the one-line digest it carried is only shown while
+   folded. */
+body.create-workspace-ready #app #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel) > summary {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 14px var(--space-4) var(--space-4);
+  height: auto;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+  font: 600 var(--text-sm)/1.3 var(--sans);
+  cursor: pointer;
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel) > summary::-webkit-details-marker { display: none; }
+
+body.create-workspace-ready #app #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel) > summary::before,
+body.create-workspace-ready #app #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel) > summary::after {
+  display: none;
+  content: none;
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel)[open] > summary {
+  border: 0;
+  cursor: default;
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel) > summary strong {
+  display: inline;
+  color: inherit;
+  font: inherit;
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel)[open] > summary .side-note {
+  display: none;
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel)[open] > *:not(summary) {
+  margin-left: 0;
+  margin-right: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-section .brief-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  margin: 0;
+}
+
+/* Story: the description takes the room, the frame and the first-world
+   card sit under it. */
+body.create-workspace-ready #app #tab-explorer #brief-section-story .brief-thesis-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+body.create-workspace-ready #app #tab-explorer #brief-section-story #brief-thesis {
+  height: clamp(160px, 36vh, 320px);
+  min-height: 160px;
+  resize: vertical;
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-thesis-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer #brief-section-story .quickstart-card:not([hidden]) {
+  margin: 0;
+}
+
+/* Planet & climate: the eleven types as pictures, four across, with the
+   star, orbit and moon in the twelfth place so every row is full; the
+   planet's reading and its climate under them. */
+body.create-workspace-ready #app #tab-explorer #brief-section-planet > .brief-section-split {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--space-3);
+}
+
+body.create-workspace-ready #app #tab-explorer #create-tuning {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: row dense;
+  align-items: stretch;
+  gap: 6px var(--space-2);
+  margin: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer #create-tuning > .archetypes,
+body.create-workspace-ready #app #tab-explorer #create-tuning #planet-pills {
+  display: contents;
+}
+
+body.create-workspace-ready #app #tab-explorer #create-tuning > .archetypes > .field-label {
+  grid-column: 1 / -1;
+}
+
+body.create-workspace-ready #app #tab-explorer #create-tuning > :is(.planet-class-card, .celestial-designer[open]) {
+  grid-column: 1 / -1;
+}
+
+body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn,
+body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer:not([open]) {
+  min-height: 48px;
+  margin: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
+  line-height: 1.25;
+  text-align: left;
+  white-space: normal;
+}
+
+/* The marker square every stamp carries becomes the globe. */
+body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn::before {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--well) center / cover no-repeat;
+}
+
+body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn:not(.active)::before { opacity: .86; }
+body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn:hover::before { opacity: 1; }
+
+body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="earthlike"]::before { background-image: url("assets/create/planets/earthlike.webp"); }
+body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="glaciated"]::before { background-image: url("assets/create/planets/glaciated.webp"); }
+body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="tropical"]::before { background-image: url("assets/create/planets/tropical.webp"); }
+body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="high_obliquity"]::before { background-image: url("assets/create/planets/high_obliquity.webp"); }
+body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="slow_rotator"]::before { background-image: url("assets/create/planets/slow_rotator.webp"); }
+body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="eccentric"]::before { background-image: url("assets/create/planets/eccentric.webp"); }
+body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="macrotidal"]::before { background-image: url("assets/create/planets/macrotidal.webp"); }
+body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="young_violent"]::before { background-image: url("assets/create/planets/young_violent.webp"); }
+body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="greenhouse"]::before { background-image: url("assets/create/planets/greenhouse.webp"); }
+body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="thin_cold"]::before { background-image: url("assets/create/planets/thin_cold.webp"); }
+body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="dim_star"]::before { background-image: url("assets/create/planets/dim_star.webp"); }
+
+/* Star, orbit & moon closed is the twelfth tile: its name and what it
+   sets, in the same box as a planet. Open, it takes its own row. */
+body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer:not([open]) {
+  display: grid;
+  background: var(--sheet-2, var(--bg-panel));
+}
+
+body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer > summary {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  min-height: 48px;
+  padding: var(--space-1) var(--space-3);
+  list-style: none;
+  cursor: pointer;
+}
+
+body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer > summary::-webkit-details-marker { display: none; }
+body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer > summary::before { display: none; content: none; }
+
+body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer > summary strong {
+  color: var(--ink-2);
+  font: 500 var(--text-sm)/1.25 var(--sans);
+}
+
+body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer > summary #celestial-summary-chip {
+  display: block;
+  overflow: hidden;
+  margin: 0;
+  color: var(--ink-3);
+  font: 400 var(--text-2xs)/1.35 var(--mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer:not([open]):hover {
+  background: var(--sheet-3, var(--bg-hover));
+}
+
+body.create-workspace-ready #app #tab-explorer #create-tuning > .planet-class-card {
+  margin: 0;
+}
+
+/* Climate under the planet: its five settings across. */
+body.create-workspace-ready #app #tab-explorer #brief-section-planet #brief-group-climate .brief-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+}
+
+/* Shape of the land: the nine shapes as their pictures, three by three,
+   sized to fit; land and sea beside them. The pictures are the
+   simulation's own previews of each preset
+   (tools/build_shape_thumbnails.py), all at 2:1; chosen is the stamp's own
+   brass state. */
+body.create-workspace-ready #app #tab-explorer #preset-pills {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: start;
+  justify-items: stretch;
+  gap: 6px;
+  min-height: 0;
+  margin: 0;
+  padding: var(--space-1) var(--space-1) 6px;
+  line-height: 1.25;
+  text-align: left;
+  white-space: normal;
+}
+
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn::before {
+  justify-self: stretch;
+  width: auto;
+  height: auto;
+  aspect-ratio: 2 / 1;
+  border: 0;
+  background: var(--well) center / cover no-repeat;
+}
+
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn:not(.active)::before {
+  opacity: .82;
+}
+
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn:hover::before {
+  opacity: 1;
+}
+
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="archipelago"]::before { background-image: url("shapes/archipelago.jpg"); }
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="balanced"]::before { background-image: url("shapes/balanced.jpg"); }
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="drowned"]::before { background-image: url("shapes/drowned.jpg"); }
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="equatorial_belt"]::before { background-image: url("shapes/equatorial_belt.jpg"); }
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="fjordland"]::before { background-image: url("shapes/fjordland.jpg"); }
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="inland_sea"]::before { background-image: url("shapes/inland_sea.jpg"); }
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="pangaea"]::before { background-image: url("shapes/pangaea.jpg"); }
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="rifted"]::before { background-image: url("shapes/rifted.jpg"); }
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="twin_hemispheres"]::before { background-image: url("shapes/twin_hemispheres.jpg"); }
+
+/* Your recipes, at the section head's end. */
+body.create-workspace-ready #app #tab-explorer #brief-section-land .archetype-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+
+body.create-workspace-ready #app #tab-explorer #brief-section-land .archetype-picker > select {
+  width: auto;
+  max-width: 220px;
+}
+
+/* Peoples: the realms on the left, how peoples and magic run on the
+   right. */
+body.create-workspace-ready #app #tab-explorer #brief-section-peoples .nation-brief-panel {
+  display: block;
+}
+
+body.create-workspace-ready #app #tab-explorer #brief-section-peoples .nation-brief-panel[open] > :not(summary) {
+  margin-bottom: var(--space-3);
+}
+
+body.create-workspace-ready #app #tab-explorer #brief-section-peoples .domestication-intent:not([hidden]) {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+/* Tongues: the family settings down the left, the per-family rows and
+   the author's own tongues on the right. */
+body.create-workspace-ready #app #tab-explorer .brief-languages-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: var(--space-3) var(--create-gutter);
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-languages-side {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer #brief-group-languages .brief-tongues-block {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer #brief-group-languages .brief-grid-section {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+/* Tectonics: the plate map large, its stages and problems beside it. */
+body.create-workspace-ready #app #tab-explorer #brief-section-tectonics .director-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: var(--space-4) var(--create-gutter);
+}
+
+body.create-workspace-ready #app #tab-explorer #brief-section-tectonics .director-map-editor {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+body.create-workspace-ready #app #tab-explorer #brief-section-tectonics .director-side {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer #brief-section-tectonics .director-stages {
+  margin: 0;
+}
+
+/* Your world so far ------------------------------------------------------
+   The side panel: a tone, not a frame. Pictures of the land and the planet
+   at the top, the reading in the middle (it scrolls inside itself), the
+   brief's counts and the search's depth at the foot, above the bar's Find. */
+body.create-workspace-ready #app #tab-explorer .create-describe-grid > .brief-reading {
+  position: static;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-height: none;
+  min-height: 0;
+  overflow: hidden;
+  padding: var(--space-4);
   background: var(--sheet-2, var(--bg-panel));
 }
 
 body.create-workspace-ready #app #tab-explorer .brief-reading > .eyebrow {
-  justify-self: start;
+  align-self: flex-start;
+}
+
+/* Equal heights: the land at 2:1 beside the planet at 1:1. Reserved boxes,
+   so nothing moves when an image arrives. */
+body.create-workspace-ready #app #tab-explorer .brief-reading-pictures {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--space-2);
+  flex: 0 0 auto;
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-reading-picture {
+  display: block;
+  min-height: 0;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: var(--well, var(--bg-sunken));
+  box-shadow: none;
+  cursor: pointer;
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-reading-land { aspect-ratio: 2 / 1; }
+body.create-workspace-ready #app #tab-explorer .brief-reading-planet {
+  aspect-ratio: 1;
+  background: transparent;
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-reading-picture > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-reading-planet > img { object-fit: contain; }
+body.create-workspace-ready #app #tab-explorer .brief-reading-picture.is-empty > img { visibility: hidden; }
+
+body.create-workspace-ready #app #tab-explorer .brief-reading-picture:hover > img,
+body.create-workspace-ready #app #tab-explorer .brief-reading-picture:focus-visible > img {
+  opacity: .88;
 }
 
 body.create-workspace-ready #app #tab-explorer .brief-reading-shape {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 2px var(--space-2);
-  margin: 0;
-  color: var(--ink-3);
-  font-size: var(--text-sm);
+  display: block;
+  flex: 0 0 auto;
+  margin: calc(-1 * var(--space-1)) 0 0;
 }
 
 body.create-workspace-ready #app #tab-explorer .brief-reading-shape > .composer-button {
@@ -450,6 +1073,13 @@ body.create-workspace-ready #app #tab-explorer .brief-reading-shape > .composer-
 
 body.create-workspace-ready #app #tab-explorer .brief-reading-shape > .composer-button:hover {
   color: var(--brass, var(--accent));
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-reading-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 calc(-1 * var(--space-2)) 0 0;
+  padding: 0 var(--space-2) 0 0;
 }
 
 body.create-workspace-ready #app #tab-explorer .brief-reading .thesis-reading {
@@ -503,59 +1133,95 @@ body.create-workspace-ready #app #tab-explorer .brief-reading .thesis-checklist 
   box-shadow: none;
 }
 
-/* The search, beneath the brief it searches with. */
-body.create-workspace-ready #app #tab-explorer .create-describe-foot .candidate-search-actions {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
+body.create-workspace-ready #app #tab-explorer .brief-reading-counts {
+  flex: 0 0 auto;
+  margin: 0;
+  color: var(--ink-3);
+  font: 400 var(--text-xs)/1.4 var(--mono);
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-reading-counts:empty { display: none; }
+
+/* The search's depth: three choices with their measured times; the chosen
+   one is a tone, like the route segments. The other ways in under it. */
+body.create-workspace-ready #app #tab-explorer .brief-reading-search {
+  display: grid;
+  flex: 0 0 auto;
+  gap: var(--space-3);
+}
+
+body.create-workspace-ready #app #tab-explorer .brief-reading-search > .search-budget {
+  display: grid;
+  gap: 6px;
+  width: 100%;
   max-width: none;
   margin: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-search-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
+body.create-workspace-ready #app #tab-explorer .search-depth-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  background: var(--well, var(--bg-sunken));
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-search-row > .search-budget {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-body.create-workspace-ready #app #tab-explorer .candidate-search-row > .search-budget label {
+body.create-workspace-ready #app #tab-explorer .search-depth-choice {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-height: 0;
+  height: auto;
+  margin: 0;
+  padding: 6px var(--space-1);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   color: var(--ink-3);
-  font-size: var(--text-sm);
-  white-space: nowrap;
+  cursor: pointer;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-search-row > .search-budget select {
-  min-height: 34px;
+body.create-workspace-ready #app #tab-explorer .search-depth-name {
+  font: 600 var(--text-sm)/1.2 var(--sans);
+}
+
+body.create-workspace-ready #app #tab-explorer .search-depth-time {
+  font: 400 var(--text-2xs)/1.2 var(--mono);
+}
+
+body.create-workspace-ready #app #tab-explorer .search-depth-choice:hover,
+body.create-workspace-ready #app #tab-explorer .search-depth-choice:focus-visible {
+  background: var(--bg-hover);
+  color: var(--ink);
+  outline-offset: -2px;
+}
+
+body.create-workspace-ready #app #tab-explorer .search-depth-choice[aria-checked="true"] {
+  background: var(--sheet-3, var(--bg-hover));
+  color: var(--ink);
+}
+
+/* The select stays the brief's field, out of sight behind the choices. */
+body.create-workspace-ready #app #tab-explorer .search-depth-native {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 body.create-workspace-ready #app #tab-explorer .candidate-search-commit {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 0 var(--space-4);
+  gap: var(--space-1) var(--space-4);
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-search-commit small {
-  color: var(--ink-3);
-  font: 400 var(--text-xs)/1.4 var(--mono);
-}
-
-/* Opened from the Import/Draw path, the brief has no seed search under it:
-   the map is the geography. Its foot is the way back to that path. */
-body.create-workspace-ready #app #tab-explorer[data-create-detour="true"] .create-describe-foot .candidate-search-actions {
-  display: none;
-}
-
-/* The other ways in: quiet text links after the search. */
+/* The other ways in: quiet text links. */
 body.create-workspace-ready #app #tab-explorer .create-seed-shortcut {
   min-height: 0;
   padding: 0;
@@ -574,6 +1240,101 @@ body.create-workspace-ready #app #tab-explorer .create-seed-shortcut:focus-visib
 }
 
 body.create-workspace-ready #app #tab-explorer .create-seed-shortcut[hidden] { display: none; }
+
+/* The bar: the search's cost beside the one brass action. */
+body.create-workspace-ready #app #tab-explorer .create-describe-foot > .create-describe-cost {
+  flex: 0 0 auto;
+  color: var(--ink-3);
+  font: 400 var(--text-xs)/1.4 var(--mono);
+  white-space: nowrap;
+}
+
+/* Opened from the Import/Draw path, the brief has no seed search: the map
+   is the geography. Its foot is the way back to that path. */
+body.create-workspace-ready #app #tab-explorer[data-create-detour="true"] :is(.brief-reading-search, .create-describe-cost, #btn-roll-batch) {
+  display: none;
+}
+
+/* Laptop and tablet: the index runs across the top of the main area. */
+@media (max-width: 1099px) {
+  body.create-workspace-ready #app #tab-explorer .create-describe-grid {
+    grid-template-rows: auto minmax(0, 1fr);
+    row-gap: var(--space-3);
+  }
+
+  body.create-workspace-ready #app #tab-explorer .brief-index {
+    grid-column: 1 / calc(var(--create-main-cols) + 1);
+    grid-row: 1;
+    flex-direction: row;
+    overflow-x: auto;
+  }
+
+  body.create-workspace-ready #app #tab-explorer .brief-index-tab {
+    flex: 0 0 auto;
+    width: auto;
+  }
+
+  body.create-workspace-ready #app #tab-explorer .create-describe-grid > .brief-panel {
+    grid-column: 1 / calc(var(--create-main-cols) + 1);
+    grid-row: 2;
+  }
+
+  body.create-workspace-ready #app #tab-explorer .create-describe-grid > .brief-reading {
+    grid-row: 1 / span 2;
+  }
+}
+
+/* Compact: one column, the page scrolls; the index is a row that scrolls
+   sideways, the section and then the summary under it. */
+@media (max-width: 899px) {
+  body.create-workspace-ready #app #tab-explorer .brief-index {
+    flex: 0 0 auto;
+    margin: 0 calc(-1 * var(--create-margin));
+    padding: 0 var(--create-margin);
+    scrollbar-width: none;
+  }
+
+  body.create-workspace-ready #app #tab-explorer .brief-index-tab {
+    padding: 6px var(--space-3);
+  }
+
+  body.create-workspace-ready #app #tab-explorer .create-describe-grid > .brief-panel {
+    padding: 0;
+  }
+
+  body.create-workspace-ready #app #tab-explorer :is(.brief-section-split, .brief-columns, .brief-languages-layout, #brief-section-tectonics .director-layout) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body.create-workspace-ready #app #tab-explorer #brief-section-planet #brief-group-climate .brief-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  body.create-workspace-ready #app #tab-explorer #create-tuning {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  body.create-workspace-ready #app #tab-explorer .create-describe-grid > .brief-reading {
+    overflow: visible;
+  }
+}
+
+/* Phone: the bar keeps the search and its cost; depth is in the summary. */
+@media (max-width: 620px) {
+  body.create-workspace-ready #app #tab-explorer #preset-pills {
+    gap: 6px;
+  }
+
+  body.create-workspace-ready #app #tab-explorer .create-describe-foot > #btn-roll-batch {
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: center;
+  }
+
+  body.create-workspace-ready #app #tab-explorer .search-depth-choice {
+    min-height: 44px;
+  }
+}
 
 /* Step 2 · Candidates -----------------------------------------------------
    The grid of twelve (or 24 variations) beside a quiet rail; the way on in
@@ -1413,12 +2174,13 @@ body.create-workspace-ready #app #tab-explorer[data-create-route-state="asking"]
 body.create-workspace-ready #app #tab-explorer > .create-start {
   position: absolute;
   z-index: 25;
-  top: calc(var(--create-strip-h, 96px) + 72px);
+  /* exactly over "Your world so far", which create-workspace.js measures */
+  top: var(--create-side-y, calc(var(--create-strip-h, 96px) + 72px));
   right: auto;
-  left: calc(min(100% - var(--create-inset) - 8px, var(--create-inset) + var(--create-measure)) - var(--create-reading-w));
-  width: var(--create-reading-w);
+  left: var(--create-side-x, calc(100% - var(--create-margin) - var(--create-reading-w)));
+  width: var(--create-side-w, var(--create-reading-w));
   max-width: none;
-  max-height: calc(100% - var(--create-strip-h, 96px) - 150px);
+  max-height: var(--create-side-h, calc(100% - var(--create-strip-h, 96px) - 150px));
   margin: 0;
   padding: var(--space-4) var(--space-4) 14px;
   box-sizing: border-box;
@@ -1434,7 +2196,7 @@ body.create-workspace-ready #app #tab-explorer > .create-start {
 body.create-workspace-ready #app #tab-explorer > .create-start.hidden { display: none; }
 
 body.create-workspace-ready #app #tab-explorer .create-start-head { margin-bottom: var(--space-3); }
-body.create-workspace-ready #app #tab-explorer .create-start-head h2 { font-size: var(--text-xl); }
+body.create-workspace-ready #app #tab-explorer .create-start-head h2 { font-size: var(--text-lg); }
 body.create-workspace-ready #app #tab-explorer .create-start-head .side-note { font-size: var(--text-sm); }
 body.create-workspace-ready #app #tab-explorer .create-start-choices {
   max-width: none;
@@ -1466,139 +2228,6 @@ body.create-workspace-ready #app #tab-explorer.create-route-switching > .create-
 body.create-workspace-ready #app #tab-explorer.create-route-switching :is(.create-stage, .create-describe-foot > *) {
   opacity: 1;
 }
-
-/* Folds: each brief section is a details whose summary is its own head. */
-body.create-workspace-ready #app #tab-explorer .brief-fold {
-  margin: 0 0 6px;
-  padding: 0;
-  border: 0;
-  border-top: 1px solid var(--rule, var(--line));
-  border-radius: 0;
-  background: transparent;
-}
-
-body.create-workspace-ready #app #tab-explorer .brief-fold:first-of-type { border-top: 0; }
-
-body.create-workspace-ready #app #tab-explorer .brief-fold-summary {
-  list-style: none;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 10px 0 var(--space-2);
-  cursor: pointer;
-}
-
-body.create-workspace-ready #app #tab-explorer .brief-fold-summary::-webkit-details-marker { display: none; }
-
-/* The sheet draws a chevron before every summary; the fold's own mark is
-   the one after the head. */
-body.create-workspace-ready #app #tab-explorer .brief-fold > .brief-fold-summary::before {
-  display: none;
-  content: none;
-}
-
-body.create-workspace-ready #app #tab-explorer .brief-fold-summary > .brief-section-head {
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-body.create-workspace-ready #app #tab-explorer .brief-fold-summary::after {
-  content: '';
-  width: 6px;
-  height: 6px;
-  margin-right: var(--space-1);
-  border-right: 1.4px solid var(--ink-3);
-  border-bottom: 1.4px solid var(--ink-3);
-  transform: rotate(-45deg);
-  transition: transform .12s;
-}
-
-body.create-workspace-ready #app #tab-explorer .brief-fold[open] > .brief-fold-summary::after {
-  transform: rotate(45deg);
-}
-
-body.create-workspace-ready #app #tab-explorer .brief-fold-body { padding: 0 0 var(--space-2); }
-
-/* What a folded section holds, on its own line under its name. */
-body.create-workspace-ready #app #tab-explorer .brief-fold-digest {
-  display: none;
-  flex: 1 0 100%;
-  overflow: hidden;
-  color: var(--ink-3);
-  font-size: var(--text-sm);
-  font-weight: 400;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-body.create-workspace-ready #app #tab-explorer .brief-fold:not([open]) .brief-fold-digest {
-  display: block;
-}
-
-/* The two text buttons under the description keep a word's space between
-   them at every width; on a phone they ran together. */
-body.create-workspace-ready #app #tab-explorer .brief-thesis-tools {
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-}
-
-/* Shape of the land: each choice carries a small picture of what it makes,
-   the simulation's own structural preview of that preset
-   (tools/build_shape_thumbnails.py). One ratio for all of them, three to a
-   row, so nine shapes are three even rows. The marker square every stamp
-   carries becomes the picture; chosen is the stamp's own brass state. */
-body.create-workspace-ready #app #tab-explorer #preset-pills {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto auto;
-  align-content: start;
-  justify-items: stretch;
-  gap: 6px;
-  min-height: 0;
-  padding: var(--space-1) var(--space-1) 6px;
-  line-height: 1.25;
-  text-align: left;
-  white-space: normal;
-}
-
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn::before {
-  justify-self: stretch;
-  width: auto;
-  height: auto;
-  aspect-ratio: 2 / 1;
-  border: 0;
-  background: var(--well) center / cover no-repeat;
-}
-
-body.create-workspace-ready #app #tab-explorer #preset-pills + .archetype-picker {
-  margin-top: var(--space-2);
-}
-
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn:not(.active)::before {
-  opacity: .82;
-}
-
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn:hover::before {
-  opacity: 1;
-}
-
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="archipelago"]::before { background-image: url("shapes/archipelago.jpg"); }
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="balanced"]::before { background-image: url("shapes/balanced.jpg"); }
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="drowned"]::before { background-image: url("shapes/drowned.jpg"); }
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="equatorial_belt"]::before { background-image: url("shapes/equatorial_belt.jpg"); }
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="fjordland"]::before { background-image: url("shapes/fjordland.jpg"); }
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="inland_sea"]::before { background-image: url("shapes/inland_sea.jpg"); }
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="pangaea"]::before { background-image: url("shapes/pangaea.jpg"); }
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="rifted"]::before { background-image: url("shapes/rifted.jpg"); }
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="twin_hemispheres"]::before { background-image: url("shapes/twin_hemispheres.jpg"); }
 
 /* Doors: the existing-map and blank-canvas cards, and the import workshop,
    at the head of the Candidates stage -- the Import/Draw path's own stage.
@@ -1907,22 +2536,12 @@ body.create-workspace-ready #app #tab-explorer .create-start .create-choice > sp
   #app .candidate-ghosts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
-/* Laptop: the reading narrows before the brief does. */
-@media (max-width: 1280px) {
-  body.create-workspace-ready {
-    --create-reading-w: 300px;
-  }
-
-  body.create-workspace-ready #app #tab-explorer .create-describe-grid {
-    gap: 0 28px;
-  }
-}
-
 /* Compact: the header stacks, every stage is one column, and the tab
    scrolls as a page. Each stage's foot still pins to the screen's foot. */
 @media (max-width: 899px) {
   body.create-workspace-ready {
-    --create-inset: 14px;
+    --create-margin: var(--space-4);
+    --create-gutter: var(--space-4);
   }
 
   body.create-workspace-ready #app #tab-explorer.active {
@@ -1966,17 +2585,6 @@ body.create-workspace-ready #app #tab-explorer .create-start .create-choice > sp
     height: auto;
     overflow: visible;
     scrollbar-gutter: auto;
-  }
-
-  body.create-workspace-ready #app #tab-explorer .create-describe-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
-  }
-
-  body.create-workspace-ready #app #tab-explorer .brief-reading {
-    position: static;
-    max-height: none;
-    overflow: visible;
   }
 
   /* A map on the bench reads first on a phone. */
@@ -2041,39 +2649,6 @@ body.create-workspace-ready #app #tab-explorer .create-start .create-choice > sp
     min-height: 44px;
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-describe-foot .candidate-search-actions,
-  body.create-workspace-ready #app #tab-explorer .candidate-search-row {
-    flex: 1 1 100%;
-  }
-
-  /* Depth and the search share one row; the select names its own value. */
-  body.create-workspace-ready #app #tab-explorer .candidate-search-row {
-    flex-wrap: nowrap;
-  }
-
-  body.create-workspace-ready #app #tab-explorer .candidate-search-row > .search-budget {
-    flex: 0 0 auto;
-    width: auto;
-  }
-
-  body.create-workspace-ready #app #tab-explorer .candidate-search-row > .search-budget select {
-    width: 120px;
-  }
-
-  body.create-workspace-ready #app #tab-explorer .candidate-search-row > .search-budget label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  body.create-workspace-ready #app #tab-explorer .candidate-search-row > #btn-roll-batch {
-    flex: 1 1 auto;
-    min-width: 0;
-    justify-content: center;
-  }
-
   body.create-workspace-ready #app #tab-explorer .create-stage-build #btn-generate-full {
     width: 100%;
     min-width: 0;
@@ -2116,13 +2691,6 @@ body.create-workspace-ready #app #tab-explorer .create-stage-build .create-actio
   display: none;
 }
 
-/* The sheet's folio sits in the bottom-right margin; the foot's way
-   forward stops short of it. */
-@media (min-width: 821px) {
-  body.create-workspace-ready #app #tab-explorer .create-stage > .create-stage-foot {
-    padding-right: calc(var(--create-inset) + 150px);
-  }
-}
 
 /* Preview sits level with the seed it previews; its caption hangs below. */
 body.create-workspace-ready #app #tab-explorer .create-choose-seed > .create-action-choice {

@@ -44,8 +44,11 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
             state="visible")
     assert page.locator("#header-tier-quick").is_checked()
     assert not page.locator("#header-atlas").is_checked()
+    # The realms and the crops choice stand in the brief's Peoples section.
+    page.locator("#brief-tab-peoples").click()
     assert page.locator("#nation-brief-panel").is_visible()
     assert page.locator("#domestication-intent").is_visible()
+    page.locator("#brief-tab-story").click()
     # The route's steps are the main road: search, then build. One known
     # seed is the "I have a seed" shortcut beside the search, not a step.
     assert page.locator(
@@ -97,15 +100,16 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     assert page.locator("#btn-roll-batch").get_attribute(
         "aria-describedby") == "candidate-search-consequence"
     assert page.locator("#btn-create-deep-time").is_visible()
-    if atlas_page.viewport["width"] <= 820:
-        # One row for depth and the search, inside the screen.
-        geometry = page.evaluate("""() => {
-          const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
-          return {search: rect('#btn-roll-batch'), depth: rect('#brief-budget'),
-                  width: document.documentElement.clientWidth};
-        }""")
-        assert geometry["search"]["right"] <= geometry["width"]
-        assert abs(geometry["search"]["top"] - geometry["depth"]["top"]) < 8
+    # Depth is three choices with their times in "Your world so far";
+    # the search is the bar's one action. Both inside the screen.
+    geometry = page.evaluate("""() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
+      return {search: rect('#btn-roll-batch'), depth: rect('#brief-budget-choices'),
+              width: document.documentElement.clientWidth};
+    }""")
+    assert geometry["search"]["right"] <= geometry["width"]
+    assert geometry["depth"]["right"] <= geometry["width"]
+    assert page.locator("#brief-budget-choices [role='radio']").count() == 3
     # Results-only controls wait for results, on their own stage.
     assert not page.locator("#btn-roll-similar").is_visible()
     assert not page.locator("#btn-toggle-shortlist-filters").is_visible()
@@ -507,6 +511,9 @@ def test_every_world_shape_pill_explains_itself_on_hover(
     assert described == {key: tips[key] for key in described}, described
     assert value in described
 
+    # Each row stands in its own brief section (Land, Planet).
+    page.evaluate("id => window.AtlasCreateWorkspaceController.revealStageOf("
+                  "document.getElementById(id))", group[1:])
     pill = page.locator(f'{group} .pill-btn[{attribute}="{value}"]')
     pill.scroll_into_view_if_needed()
     page.wait_for_timeout(250)

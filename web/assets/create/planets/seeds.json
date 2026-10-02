@@ -1,0 +1,145 @@
+{
+  "dim_star": {
+    "geography": "balanced",
+    "grid": [
+      360,
+      180
+    ],
+    "seed": 60613,
+    "tier": "sketch",
+    "view": {
+      "latitude": 24.0,
+      "longitude": -60.0
+    }
+  },
+  "earthlike": {
+    "geography": "balanced",
+    "grid": [
+      360,
+      180
+    ],
+    "seed": 60613,
+    "tier": "sketch",
+    "view": {
+      "latitude": 24.0,
+      "longitude": -60.0
+    }
+  },
+  "eccentric": {
+    "geography": "balanced",
+    "grid": [
+      360,
+      180
+    ],
+    "seed": 60613,
+    "tier": "sketch",
+    "view": {
+      "latitude": 24.0,
+      "longitude": -60.0
+    }
+  },
+  "glaciated": {
+    "geography": "balanced",
+    "grid": [
+      360,
+      180
+    ],
+    "seed": 60613,
+    "tier": "sketch",
+    "view": {
+      "latitude": 24.0,
+      "longitude": -70.0
+    }
+  },
+  "greenhouse": {
+    "geography": "balanced",
+    "grid": [
+      360,
+      180
+    ],
+    "seed": 60613,
+    "tier": "sketch",
+    "view": {
+      "latitude": 24.0,
+      "longitude": -45.0
+    }
+  },
+  "high_obliquity": {
+    "geography": "balanced",
+    "grid": [
+      360,
+      180
+    ],
+    "seed": 60613,
+    "tier": "sketch",
+    "view": {
+      "latitude": 24.0,
+      "longitude": -60.0
+    }
+  },
+  "macrotidal": {
+    "geography": "balanced",
+    "grid": [
+      360,
+      180
+    ],
+    "seed": 60613,
+    "tier": "sketch",
+    "view": {
+      "latitude": 24.0,
+      "longitude": -60.0
+    }
+  },
+  "slow_rotator": {
+    "geography": "balanced",
+    "grid": [
+      360,
+      180
+    ],
+    "seed": 60613,
+    "tier": "sketch",
+    "view": {
+      "latitude": 24.0,
+      "longitude": -60.0
+    }
+  },
+  "thin_cold": {
+    "geography": "balanced",
+    "grid": [
+      360,
+      180
+    ],
+    "seed": 60613,
+    "tier": "sketch",
+    "view": {
+      "latitude": 24.0,
+      "longitude": 50.0
+    }
+  },
+  "tropical": {
+    "geography": "balanced",
+    "grid": [
+      360,
+      180
+    ],
+    "seed": 60613,
+    "tier": "sketch",
+    "view": {
+      "latitude": 24.0,
+      "longitude": 55.0
+    }
+  },
+  "young_violent": {
+    "geography": "balanced",
+    "grid": [
+      360,
+      180
+    ],
+    "seed": 60613,
+    "tier": "sketch",
+    "view": {
+      "latitude": 24.0,
+      "longitude": 50.0
+    }
+  }
+}

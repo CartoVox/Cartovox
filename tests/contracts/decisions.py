@@ -162,8 +162,18 @@ CREATE = {
         "#composer-options": "NESTED",
         # --- the optional setup guide ----------------------------------------
         "#creation-checklist": "MODE:checklist",
-        # --- the brief itself and its folding constraint panels -------------
+        # --- the brief itself, its sections and their groups ---------------
         ".brief-panel": "MODE:brief",
+        # Delta V5 Create reimagined (2026-10-02): the brief is seven
+        # sections, one on screen at a time, each opened from its name in
+        # the index beside it (Story is the one a first visit opens on).
+        "#brief-section-story": "NESTED:brief-tab-story",
+        "#brief-section-planet": "NESTED:brief-tab-planet",
+        "#brief-section-land": "NESTED:brief-tab-land",
+        "#brief-section-peoples": "NESTED:brief-tab-peoples",
+        "#brief-section-tongues": "NESTED:brief-tab-tongues",
+        "#brief-section-tectonics": "NESTED:brief-tab-tectonics",
+        "#brief-section-limits": "NESTED:brief-tab-limits",
         "#brief-group-land": "NESTED",
         "#brief-group-climate": "NESTED",
         "#brief-group-peoples": "NESTED",
@@ -172,13 +182,10 @@ CREATE = {
         # The tectonic director, embedded in the brief until it moves to
         # Deep Time (docs/redesign/create-redesign-plan.md, step 3).
         "#director-panel": "NESTED",
-        # Standing parts of the brief column, not summoned: the first-world
-        # card (until a world of the author's own exists), the farming
-        # hearths option, the tuning card with the world shape and the
-        # celestial designer.
-        "#quickstart-card": PERSISTENT,
-        "#domestication-intent": PERSISTENT,
-        "#create-tuning": PERSISTENT,
+        # The first-world card (until a world of the author's own exists),
+        # the farming hearths option and the planet tuning stand in their
+        # sections (Story, Peoples, Planet) and come with them; the
+        # celestial designer is the Planet section's twelfth tile.
         "#celestial-designer": "NESTED",
         # --- the candidates and the shortlist --------------------------------
         # Step 2 · Candidates. The search that fills it sits under the brief
@@ -228,6 +235,11 @@ CREATE = {
 #: `id:<id>` are the same control. Renaming the visible label of a control
 #: with no id changes its identity (`label:<tag>:<text>`), so it lands here.
 RENAMED: dict[str, tuple[str, str]] = {
+    "cartovox.createBriefFolds.v1": (
+        "cartovox.createBriefSection.v1",
+        "Delta V5 Create reimagined (2026-10-02): the brief's five folds became "
+        "seven sections shown one at a time from an index, so what is "
+        "remembered is the section on screen, not which folds were open."),
     "data:button:data-tab=compare;data-workspace=create": (
         "id:btn-open-compare",
         "Delta V5 Create flow, track 2 (2026-10-02): Compare stopped being a "

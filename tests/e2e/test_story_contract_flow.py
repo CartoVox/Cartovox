@@ -47,9 +47,9 @@ def test_thesis_check_survives_reload_and_is_measured_in_the_real_shortlist(atla
 
 def test_conflicting_checks_stop_search_and_return_focus_to_the_brief(atlas_page):
     page = open_brief(atlas_page)
-    # The optional requirements are folded behind their own disclosure.
+    # The requirements are the brief's Limits section.
+    page.locator('#brief-tab-limits').click()
     control = page.locator('#brief-must-have')
-    control.evaluate("el => { for(let p=el.parentElement;p;p=p.parentElement) if(p.tagName==='DETAILS')p.open=true; }")
     control.fill('three continents, four continents')
     page.locator('.thesis-search-contract [role="alert"]').wait_for()
     with page.expect_response(lambda response: response.url.endswith('/api/search')) as pending:

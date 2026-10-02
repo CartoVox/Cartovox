@@ -44,7 +44,11 @@
       // Deep Time is a section of its own in the tabs above; a segment for
       // it would be the same door twice.
     ]);
-    const FOLD_KEY = 'cartovox.createBriefFolds.v1';
+    // The brief section on screen, so a reload lands on it.
+    const SECTION_KEY = 'cartovox.createBriefSection.v1';
+    /* The brief's sections, in the order the index lists them. */
+    const BRIEF_SECTIONS = Object.freeze(
+      ['story', 'planet', 'land', 'peoples', 'tongues', 'tectonics', 'limits']);
     // The step on screen for each path family, so a reload lands on it.
     const STEP_KEY = 'cartovox.createStep.v1';
     const ROUTE_KEY = 'cartovox.createRoute';
@@ -82,9 +86,6 @@
     const DOOR_PATHS = Object.freeze(['import', 'draw']);
     // Both doors, no route chosen: what the merged segment opens.
     const DOORS_ANY = 'any';
-    /* The brief's message line sits after the last numbered step without
-       being part of it, so it stays outside the folds. */
-    const FOLD_EXCLUDED = '#brief-messages';
     // The settings-sheet elements each door's next action used to reveal.
     const DOOR_ELEMENTS = Object.freeze({
       'terrain-heightfield-file': 'import',
@@ -107,7 +108,6 @@
       let observer = null;
       let stripObserver = null;
       let stepObserver = null;
-      let digestObserver = null;
       let workshopObserver = null;
       let pendingPath = null;
 
@@ -340,6 +340,16 @@
         host.style.setProperty(
           '--create-strip-h',
           `${Math.ceil(contract.getBoundingClientRect().height)}px`);
+        // The route chooser stands exactly over "Your world so far".
+        const side = node('brief-reading');
+        const box = side?.getBoundingClientRect?.();
+        if (box && box.width) {
+          const origin = host.getBoundingClientRect();
+          host.style.setProperty('--create-side-x', `${Math.round(box.left - origin.left)}px`);
+          host.style.setProperty('--create-side-y', `${Math.round(box.top - origin.top)}px`);
+          host.style.setProperty('--create-side-w', `${Math.round(box.width)}px`);
+          host.style.setProperty('--create-side-h', `${Math.round(box.height)}px`);
+        }
       }
 
       /* Steps ------------------------------------------------------------- */
@@ -559,6 +569,7 @@
         renderStageLinks(family, current, reachable);
         if (model.ready) writeSteps(model);
         if (changed) measureStrip();
+        if (stage === 'describe') queueBrief();
         // The control the author asked for, now that its stage is shown.
         if (focusAfter && !focusAfter.closest?.('[hidden]')) {
           focusAfter.focus?.({ preventScroll: true });
@@ -584,9 +595,42 @@
         win.setTimeout?.(attempt, 0);
       }
 
+      /* Focus lands on the step's first meaningful control when the stage
+         names one (data-create-autofocus), or on its heading. */
       function focusStage(name) {
-        const heading = stageNamed(name)?.querySelector?.('[tabindex="-1"]');
-        heading?.focus?.({ preventScroll: true });
+        const stage = stageNamed(name);
+        const wanted = [...(stage?.querySelectorAll?.('[data-create-autofocus]') || [])]
+          .find(item => !item.closest?.('[hidden]') && !item.disabled);
+        const target = wanted || stage?.querySelector?.('[tabindex="-1"]');
+        target?.focus?.({ preventScroll: true });
+      }
+
+      /* The action bar's middle: one line saying what the step needs or
+         has. Every stage foot gets the line; a step's controller writes it
+         through setStepStatus(name, text), name being the step or stage. */
+      function addStatusLines() {
+        for (const foot of doc.querySelectorAll?.('#create-foundry .create-stage-foot') || []) {
+          if (foot.querySelector?.(':scope > .create-actionbar-status')) continue;
+          const line = element('p', 'create-actionbar-status');
+          line.setAttribute('role', 'status');
+          line.setAttribute('aria-live', 'polite');
+          line.dataset.createStatus = foot.dataset.createStatusFor
+            || foot.closest?.('.create-stage')?.dataset.createStage || '';
+          const back = foot.querySelector?.(':scope > .create-stage-back');
+          if (back) back.insertAdjacentElement('afterend', line);
+          else foot.insertBefore(line, foot.firstChild);
+        }
+      }
+
+      function setStepStatus(name, text) {
+        const step = STAGE_OF[name] && !doc.querySelector?.(
+          `.create-actionbar-status[data-create-status="${name}"]`) ? STAGE_OF[name] : name;
+        const line = doc.querySelector?.(
+          `.create-actionbar-status[data-create-status="${step}"]`);
+        if (!line) return false;
+        const value = String(text || '');
+        if (line.textContent !== value) line.textContent = value;
+        return true;
       }
 
       /* Open a step. Unreachable steps say why on hover and do nothing. The
@@ -630,6 +674,9 @@
         const stage = target?.closest?.('#create-foundry .create-stage');
         if (!stage) return false;
         const name = stage.dataset.createStage;
+        // A brief control lives in one of the brief's sections: that one.
+        const section = target.closest?.('.brief-section');
+        if (section) showBriefSection(section.dataset.briefSection);
         if (!stage.hidden) return true;
         const model = readModel();
         if (name === 'describe') return go('describe');
@@ -906,133 +953,302 @@
         head.insertAdjacentElement('afterend', block);
       }
 
-      /* Brief folds --------------------------------------------------------- */
-      function readFolds() {
+      /* Brief sections ---------------------------------------------------- */
+      /* The brief is seven sections, one on screen at a time, listed down
+         the left with a word each for what it holds. Every control is the
+         brief's own and keeps its id: a section is shown, never rebuilt. */
+      let briefSection = 'story';
+      let briefObserver = null;
+
+      function briefTabs() {
+        return [...(doc.querySelectorAll?.('#brief-index [role="tab"]') || [])];
+      }
+
+      function briefSectionNamed(name) {
+        return doc.querySelector?.(`#tab-explorer .brief-section[data-brief-section="${name}"]`) || null;
+      }
+
+      function readSection() {
         try {
-          const raw = storage?.getItem?.(FOLD_KEY);
-          const value = raw ? JSON.parse(raw) : null;
-          return value && typeof value === 'object' ? value : {};
-        } catch (_error) { return {}; }
+          const saved = storage?.getItem?.(SECTION_KEY);
+          return BRIEF_SECTIONS.includes(saved) ? saved : null;
+        } catch (_error) { return null; }
       }
 
-      function writeFolds(folds) {
-        try { storage?.setItem?.(FOLD_KEY, JSON.stringify(folds)); }
-        catch (_error) { /* private browsing: folds still work this session */ }
-      }
-
-      /* A folded step says what is chosen inside it, so folding a finished
-         step costs the author nothing: the column shrinks to five lines and
-         every decision is still on screen. Read from the step's own
-         controls on every change, so it cannot drift from them. */
-      function chosen(scope, selector) {
-        return [...(scope?.querySelectorAll?.(selector) || [])]
-          .map(item => String(item.textContent || '').replace(/\s+/g, ' ').trim())
-          .filter(Boolean);
-      }
-
-      function picked(id) {
-        const select = node(id);
-        const option = select?.selectedOptions?.[0]
-          || select?.options?.[select.selectedIndex];
-        return String(option?.textContent || '').replace(/\s+/g, ' ').trim();
-      }
-
-      function typed(id, limit = 48) {
-        const text = String(node(id)?.value || '').replace(/\s+/g, ' ').trim();
-        return text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
-      }
-
-      function foldDigest(key, fold) {
-        const parts = {
-          'step-1': () => [typed('brief-thesis') ? `“${typed('brief-thesis')}”` : 'Not described yet',
-            picked('brief-story-frame')],
-          'step-2': () => chosen(fold, '.pill-btn.active').slice(0, 2),
-          'step-3': () => {
-            const realms = String(node('nation-brief-count')?.textContent || '').trim();
-            return [picked('brief-density'),
-              /^none\b/i.test(realms) ? 'no realms named yet' : realms];
-          },
-          'step-4': () => [typed('brief-must-have', 28) && `Must have ${typed('brief-must-have', 28)}`,
-            typed('brief-avoid', 28) && `Avoid ${typed('brief-avoid', 28)}`],
-          'step-5': () => [String(node('director-count')?.textContent || '').trim()],
-        }[key];
-        const text = (parts ? parts() : []).filter(Boolean).join(' · ');
-        const fallback = { 'step-4': 'No must-haves or avoids' }[key] || 'Nothing set';
-        return text ? text.charAt(0).toUpperCase() + text.slice(1) : fallback;
-      }
-
-      function syncDigests() {
-        for (const fold of doc.querySelectorAll?.('#tab-explorer .brief-fold') || []) {
-          const digest = fold.querySelector?.(':scope > .brief-fold-summary .brief-fold-digest');
-          if (!digest || fold.open) continue;
-          const text = foldDigest(fold.dataset.briefFold, fold);
-          // Unchanged text is not rewritten, or the observer below would
-          // hear its own write and never settle.
-          if (digest.textContent !== text) digest.textContent = text;
+      /* Show one section. The index marks it; the pane starts at its top. */
+      function showBriefSection(name, options = {}) {
+        if (!BRIEF_SECTIONS.includes(name) || !briefSectionNamed(name)) return false;
+        const changed = briefSection !== name;
+        briefSection = name;
+        for (const tabButton of briefTabs()) {
+          const selected = tabButton.dataset.briefSection === name;
+          tabButton.setAttribute('aria-selected', String(selected));
+          tabButton.tabIndex = selected ? 0 : -1;
         }
+        for (const section of doc.querySelectorAll?.('#tab-explorer .brief-section') || []) {
+          section.hidden = section.dataset.briefSection !== name;
+        }
+        const host = tab();
+        if (host) host.dataset.briefSection = name;
+        if (changed) {
+          const pane = doc.querySelector?.('#tab-explorer .brief-panel');
+          if (pane) pane.scrollTop = 0;
+        }
+        if (options.remember !== false) {
+          try { storage?.setItem?.(SECTION_KEY, name); }
+          catch (_error) { /* private browsing: the section holds for the session */ }
+        }
+        if (options.focus) {
+          doc.getElementById?.(`brief-tab-${name}`)?.focus?.({ preventScroll: true });
+        }
+        queueBrief();
+        return true;
       }
 
-      /* Each numbered step becomes a fold whose summary is the step's own
-         head. Everything between one head and the next moves inside. A
-         fold's state is remembered; all open is the default, so nothing an
-         author or a test reaches by id goes missing. */
-      function foldBriefSteps() {
-        const panel = doc.querySelector?.('#tab-explorer .brief-panel');
-        if (!panel) return;
-        const heads = [...panel.querySelectorAll(':scope > .brief-section-head')];
-        if (!heads.length) return;
-        const folds = readFolds();
-        heads.forEach((head, index) => {
-          const fold = element('details', 'brief-fold');
-          const key = `step-${index + 1}`;
-          fold.dataset.briefFold = key;
-          fold.open = folds[key] !== false;
-          const summary = element('summary', 'brief-fold-summary');
-          const next = heads[index + 1] || null;
-          const members = [];
-          let cursor = head.nextElementSibling;
-          while (cursor && cursor !== next) {
-            // The sheet's own actions trail the last step without belonging
-            // to it. Swept in, folding "Tectonic intent" took Advanced
-            // settings -- 329 controls, and the door to all of them -- off
-            // the screen with it.
-            if (!cursor.matches?.(FOLD_EXCLUDED)) members.push(cursor);
-            cursor = cursor.nextElementSibling;
+      /* A vertical list on a desk, a row on a phone: both arrow pairs move,
+         and moving is choosing. */
+      function onBriefKey(event) {
+        const tabs = briefTabs();
+        const index = tabs.indexOf(event.target?.closest?.('[role="tab"]'));
+        if (index < 0) return;
+        const next = {
+          ArrowDown: tabs[index + 1], ArrowRight: tabs[index + 1],
+          ArrowUp: tabs[index - 1], ArrowLeft: tabs[index - 1],
+          Home: tabs[0], End: tabs[tabs.length - 1],
+        }[event.key];
+        if (!next) return;
+        event.preventDefault?.();
+        showBriefSection(next.dataset.briefSection, { focus: true });
+      }
+
+      /* What a section holds, in a word or two: "default" until something in
+         it differs from the sheet's own defaults, then how much does. Read
+         from the controls on every change, so it cannot drift from them. */
+      function changedFields(section) {
+        let count = 0;
+        for (const control of section?.querySelectorAll?.('select, input') || []) {
+          if (control.closest?.('[hidden]') && !control.hidden) continue;
+          if (control.tagName === 'SELECT') {
+            if (control.multiple) continue;
+            const initial = [...(control.options || [])].find(option => option.defaultSelected)
+              || control.options?.[0];
+            if (initial && control.value !== initial.value) count += 1;
+          } else if (control.type === 'checkbox') {
+            if (control.checked !== control.defaultChecked) count += 1;
+          } else if (control.type === 'text' && String(control.value || '').trim()) {
+            count += 1;
           }
-          panel.insertBefore(fold, head);
-          summary.appendChild(head);
-          head.appendChild(element('span', 'brief-fold-digest'));
-          fold.appendChild(summary);
-          const body = element('div', 'brief-fold-body');
-          for (const member of members) body.appendChild(member);
-          fold.appendChild(body);
-          listen(fold, 'toggle', () => {
-            const state = readFolds();
-            state[key] = fold.open;
-            writeFolds(state);
-            syncDigests();
-          });
-        });
-        // Chips are buttons, so clicks count as changes too; the digest
-        // reads after the control's own handler has run. A brief restored
-        // after load sets values without events, but it redraws the
-        // column's chips and readouts, which the observer hears.
-        let queued = false;
-        const queue = () => {
-          if (queued) return;
-          queued = true;
-          const run = () => { queued = false; syncDigests(); };
-          if (win.requestAnimationFrame) win.requestAnimationFrame(run); else run();
-        };
-        for (const type of ['input', 'change', 'click']) listen(panel, type, queue);
-        if (win.MutationObserver) {
-          digestObserver = new win.MutationObserver(queue);
-          digestObserver.observe(panel, {
-            subtree: true, childList: true, characterData: true,
-            attributes: true, attributeFilter: ['class'],
-          });
         }
-        syncDigests();
+        return count;
+      }
+
+      function activePill(id, key) {
+        return node(id)?.querySelector?.('.pill-btn.active')?.dataset?.[key] || '';
+      }
+
+      function listCount(id) {
+        return String(node(id)?.value || '').split(',')
+          .map(item => item.trim()).filter(Boolean).length;
+      }
+
+      function numberIn(id) {
+        const match = String(node(id)?.textContent || '').match(/\d+/);
+        return match ? Number(match[0]) : 0;
+      }
+
+      function plural(count, word) {
+        return `${count} ${word}${count === 1 ? '' : 's'}`;
+      }
+
+      function setOrDefault(count) {
+        return count ? `${count} set` : 'default';
+      }
+
+      function briefStates() {
+        const words = String(node('brief-thesis')?.value || '').trim()
+          .split(/\s+/).filter(Boolean).length;
+        const planet = activePill('planet-pills', 'profile');
+        const land = activePill('preset-pills', 'preset');
+        const limits = listCount('brief-must-have') + listCount('brief-avoid');
+        const realms = node('nation-brief-realms')?.querySelectorAll?.('[data-realm-index]')?.length || 0;
+        const tongues = node('brief-tongues')?.querySelectorAll?.('.tongue-card')?.length || 0;
+        const pinned = /nothing/i.test(node('director-count')?.textContent || '')
+          ? 0 : numberIn('director-count');
+        return {
+          story: words ? plural(words, 'word') : 'empty',
+          planet: setOrDefault(changedFields(briefSectionNamed('planet'))
+            + (planet && planet !== 'earthlike' ? 1 : 0)),
+          land: setOrDefault(changedFields(briefSectionNamed('land'))
+            + (land && land !== 'balanced' ? 1 : 0)),
+          peoples: realms ? plural(realms, 'realm')
+            : setOrDefault(changedFields(briefSectionNamed('peoples'))),
+          tongues: tongues ? plural(tongues, 'tongue')
+            : setOrDefault(changedFields(briefSectionNamed('tongues'))),
+          tectonics: pinned ? `${pinned} pinned` : 'none',
+          limits: limits ? plural(limits, 'limit') : 'none',
+        };
+      }
+
+      /* Your world so far: the land's picture and the planet's, the shape
+         and planet names under them (create-presets.js writes those), and
+         how much the brief asks for. */
+      function syncWorldSoFar(states) {
+        const land = activePill('preset-pills', 'preset');
+        const planet = activePill('planet-pills', 'profile');
+        const picture = (id, src, label) => {
+          const image = node(id);
+          if (!image) return;
+          if (src && image.getAttribute('src') !== src) image.setAttribute('src', src);
+          image.closest?.('.brief-reading-picture')?.classList?.toggle('is-empty', !src);
+          image.alt = label || '';
+        };
+        const name = (id, key, value) => String(node(id)?.querySelector?.(
+          `.pill-btn[data-${key}="${value}"]`)?.textContent || '').replace(/\s+/g, ' ').trim();
+        picture('brief-reading-land-img', land ? `shapes/${land}.jpg` : '',
+          land ? name('preset-pills', 'preset', land) : '');
+        picture('brief-reading-planet-img',
+          planet ? `assets/create/planets/${planet}.webp` : '',
+          planet ? name('planet-pills', 'profile', planet) : '');
+        const counts = node('brief-reading-counts');
+        if (counts) {
+          const advanced = Number(String(node('advanced-settings-count')?.textContent || '0')
+            .replace(/\D+/g, '')) || 0;
+          const parts = [
+            states.limits !== 'none' ? states.limits : '',
+            /realm/.test(states.peoples) ? states.peoples : '',
+            /tongue/.test(states.tongues) ? states.tongues : '',
+            states.tectonics !== 'none' ? `${states.tectonics} plates` : '',
+            advanced ? plural(advanced, 'advanced change') : '',
+          ].filter(Boolean);
+          const text = parts.join(' · ');
+          if (counts.textContent !== text) counts.textContent = text;
+        }
+      }
+
+      /* Search depth as three choices, each with its measured time (the
+         options carry it; create-generation-controls.js holds the
+         measurement). The select stays the brief's field and the source of
+         truth; the choices follow it. */
+      function buildDepthChoices() {
+        const host = node('brief-budget-choices');
+        const select = node('brief-budget');
+        if (!host || !select || host.childElementCount) return;
+        for (const option of select.options) {
+          const button = element('button', 'search-depth-choice');
+          button.type = 'button';
+          button.setAttribute('role', 'radio');
+          button.dataset.depth = option.value;
+          button.append(element('span', 'search-depth-name', option.textContent.trim()),
+            element('span', 'search-depth-time', option.dataset.time || ''));
+          listen(button, 'click', () => {
+            if (select.value !== option.value) {
+              select.value = option.value;
+              select.dispatchEvent(new win.Event('change', { bubbles: true }));
+            }
+            syncDepthChoices();
+          });
+          host.appendChild(button);
+        }
+        listen(host, 'keydown', event => {
+          const choices = [...host.querySelectorAll('[role="radio"]')];
+          const index = choices.indexOf(event.target?.closest?.('[role="radio"]'));
+          const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+          if (index < 0 || !step) return;
+          event.preventDefault?.();
+          const next = choices[(index + step + choices.length) % choices.length];
+          next.click();
+          next.focus();
+        });
+        listen(select, 'change', syncDepthChoices);
+        syncDepthChoices();
+      }
+
+      function syncDepthChoices() {
+        const value = node('brief-budget')?.value;
+        for (const button of node('brief-budget-choices')?.querySelectorAll?.('[role="radio"]') || []) {
+          const checked = button.dataset.depth === value;
+          button.setAttribute('aria-checked', String(checked));
+          button.tabIndex = checked ? 0 : -1;
+        }
+      }
+
+      /* The action bar's line: what the search needs, or that it is ready. */
+      function describeStatus() {
+        if (detour) return '';
+        if (!String(node('brief-thesis')?.value || '').trim()) {
+          return 'Describe your world to search';
+        }
+        const checks = node('brief-thesis-reading')
+          ?.querySelectorAll?.('.thesis-checklist > li.is-measured')?.length || 0;
+        return checks ? `The search checks ${plural(checks, 'thing')}` : 'Ready to search';
+      }
+
+      function syncBrief() {
+        const states = briefStates();
+        for (const [name, text] of Object.entries(states)) {
+          const slot = doc.querySelector?.(`#brief-index [data-brief-state="${name}"]`);
+          if (slot && slot.textContent !== text) slot.textContent = text;
+        }
+        syncWorldSoFar(states);
+        syncDepthChoices();
+        setStepStatus('describe', describeStatus());
+      }
+
+      // Chips are buttons, so clicks count as changes too; the states read
+      // after the control's own handler has run. A brief restored after load
+      // sets values without events, but it redraws the brief's chips and
+      // readouts, which the observer hears.
+      let briefQueued = false;
+      function queueBrief() {
+        if (briefQueued) return;
+        briefQueued = true;
+        const run = () => { briefQueued = false; syncBrief(); };
+        if (win.requestAnimationFrame) win.requestAnimationFrame(run); else run();
+      }
+
+      function wireBrief() {
+        const index = node('brief-index');
+        if (!index) return;
+        listen(index, 'click', event => {
+          const button = event.target?.closest?.('[role="tab"]');
+          if (button) showBriefSection(button.dataset.briefSection);
+        });
+        listen(index, 'keydown', onBriefKey);
+        // The pictures and names in "Your world so far" open their section.
+        listen(node('brief-reading'), 'click', event => {
+          const go = event.target?.closest?.('[data-brief-go]');
+          if (go) showBriefSection(go.dataset.briefGo, { focus: true });
+        });
+        buildDepthChoices();
+        const panel = doc.querySelector?.('#tab-explorer .brief-panel');
+        /* Inside a section a group is a headed column, not a fold: the
+           section is what opens and closes. Its summary stays as the
+           group's heading; the Star, orbit & moon tile still opens. */
+        const standing = '.brief-section :is(.brief-group, .nation-brief-panel, .director-panel)';
+        for (const group of doc.querySelectorAll?.(`#tab-explorer ${standing}`) || []) {
+          group.open = true;
+          listen(group, 'toggle', () => { if (!group.open) group.open = true; });
+          const summary = group.querySelector?.(':scope > summary');
+          if (summary) {
+            summary.tabIndex = -1;
+            listen(summary, 'click', event => event.preventDefault?.());
+          }
+        }
+        const reading = node('brief-reading');
+        for (const host of [panel, reading]) {
+          for (const type of ['input', 'change', 'click']) listen(host, type, queueBrief);
+        }
+        if (win.MutationObserver) {
+          briefObserver = new win.MutationObserver(queueBrief);
+          for (const host of [panel, reading, node('advanced-settings-count')]) {
+            if (!host) continue;
+            briefObserver.observe(host, {
+              subtree: true, childList: true, characterData: true,
+              attributes: true, attributeFilter: ['class'],
+            });
+          }
+        }
+        showBriefSection(readSection() || 'story', { remember: false });
       }
 
       function init() {
@@ -1040,8 +1256,9 @@
         active = true;
         doc.body?.classList.add('create-workspace-ready');
         restoring = readSteps();
-        foldBriefSteps();
         buildDoors();
+        addStatusLines();
+        wireBrief();
         placeDeepTimeRun();
         wireSteps();
         syncSegments();
@@ -1058,6 +1275,7 @@
         if (win.ResizeObserver) {
           stripObserver = new win.ResizeObserver(measureStrip);
           stripObserver.observe(node('create-contract'));
+          if (node('brief-reading')) stripObserver.observe(node('brief-reading'));
         }
         listen(win, 'resize', measureStrip);
         return controller;
@@ -1078,8 +1296,8 @@
         stripObserver = null;
         stepObserver?.disconnect?.();
         stepObserver = null;
-        digestObserver?.disconnect?.();
-        digestObserver = null;
+        briefObserver?.disconnect?.();
+        briefObserver = null;
         workshopObserver?.disconnect?.();
         workshopObserver = null;
         doc.body?.classList.remove('create-workspace-ready');
@@ -1097,6 +1315,9 @@
         claimCapabilityTask,
         go,
         revealStageOf,
+        setStepStatus,
+        showBriefSection,
+        briefSection: () => briefSection,
         currentStep: () => {
           const model = readModel();
           return detour ? 'describe' : views[model.family];
@@ -1106,14 +1327,14 @@
       return controller;
     }
 
-    return { create, SEGMENTS, FOLD_KEY, STEP_KEY, STEPS, DOOR_ELEMENTS };
+    return { create, SEGMENTS, SECTION_KEY, BRIEF_SECTIONS, STEP_KEY, STEPS, DOOR_ELEMENTS };
   }));
 
 if (typeof document !== 'undefined') {
   const start = () => {
     let storage = null;
     try { storage = window.localStorage; }
-    catch (_error) { /* an opaque origin: folds still work for the session */ }
+    catch (_error) { /* an opaque origin: the steps still work for the session */ }
     const controller = globalThis.AtlasCreateWorkspace.create({
       document,
       window,

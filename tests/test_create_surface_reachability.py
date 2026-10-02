@@ -649,8 +649,9 @@ def test_the_world_option_sits_with_the_world_not_the_route():
     The route bar dropped from 122px to 73px. Its visibility is still driven
     by the resolved route, which sets it by id, so the move is safe.
     """
-    brief_start = INDEX.index('<aside class="brief-panel"')
-    brief_end = INDEX.index('<aside id="brief-reading"', brief_start)
+    # Since the brief became sections (2026-10-02) it stands in Peoples.
+    brief_start = INDEX.index('<section id="brief-section-peoples"')
+    brief_end = INDEX.index('</section>', brief_start)
     rail = INDEX[brief_start:brief_end]
     route = INDEX[INDEX.index('<div id="create-route"'):
                   INDEX.index('<div id="creation-checklist"')]

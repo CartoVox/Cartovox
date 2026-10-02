@@ -249,8 +249,9 @@ def test_each_step_opens_its_own_stage_and_going_back_keeps_everything(page):
     back.click()
     assert _shown_stage(page) == ["describe"]
     assert page.locator("#brief-thesis").input_value() == "A warm inner sea."
-    # Back moves focus to the stage it opens, for anyone not using a mouse.
-    assert page.evaluate("document.activeElement.id") == "create-describe-title"
+    # Back moves focus to the stage's first meaningful control -- on
+    # Describe, the story -- for anyone not using a mouse.
+    assert page.evaluate("document.activeElement.id") == "brief-thesis"
     _publish(page, "describe candidates choose build", progress="build")
     for step in ("choose", "build"):
         page.locator(f"#create-step-{step}").click()
@@ -352,50 +353,84 @@ def test_the_brief_opened_off_import_returns_to_it(page):
 # Step 1 · Describe
 # --------------------------------------------------------------------------
 
-def test_describe_is_the_brief_at_full_width_with_its_reading_beside_it(page):
+def test_describe_is_an_index_a_section_and_your_world_so_far(page):
+    """The brief seen whole: the section index on the left, the section
+    being written in the main area, "Your world so far" in the side panel,
+    on the shared frame. The sheet and the stage never scroll."""
     tab = _rect(page, "#tab-explorer")
     strip = _rect(page, "#create-contract")
     stage = _rect(page, "#create-stage-describe")
+    index = _rect(page, "#brief-index")
     brief = _rect(page, "#tab-explorer .brief-panel")
     reading = _rect(page, "#brief-reading")
     assert stage["y"] >= strip["y"] + strip["height"] - 1
     assert stage["y"] + stage["height"] >= tab["y"] + tab["height"] - 1
-    assert brief["width"] >= 640, "the brief is the stage, not a drawer"
-    assert reading["x"] >= brief["x"] + brief["width"], "the reading sits beside it"
-    assert reading["width"] >= 260
+    assert index["x"] + index["width"] <= brief["x"], "the index is left of the section"
+    assert brief["width"] >= 560, "the section is the main area, not a drawer"
+    assert reading["x"] >= brief["x"] + brief["width"], "the summary sits beside it"
+    assert reading["width"] >= 300
+    assert abs(index["y"] - reading["y"]) < 2, "one top line for the body"
+    assert page.locator("#create-stage-describe").evaluate(
+        "el => el.classList.contains('create-framed')")
     assert page.locator("#brief-reading #brief-thesis-reading").count() == 1
     assert page.locator("#brief-reading #header-preset-open").count() == 1
     assert page.locator("#brief-reading").get_attribute("aria-labelledby") == "brief-reading-title"
+    assert page.locator("#brief-reading-title").inner_text().lower() == "your world so far"
     # An empty reading says so in one line.
     assert page.locator(".brief-reading-empty").is_visible()
     # No seed on this step: it first appears with the world it belongs to.
     assert page.locator("#create-stage-describe #header-seed-input").count() == 0
-    # The stage scrolls; the sheet does not.
-    assert page.locator("#create-stage-describe").evaluate(
-        "el => getComputedStyle(el).overflowY === 'auto' && el.scrollHeight > el.clientHeight")
-    assert page.locator("#tab-explorer").evaluate("el => el.scrollHeight <= el.clientHeight + 1")
+    # Neither the sheet nor the stage scrolls; a long section scrolls inside
+    # its own pane.
+    for selector in ("#tab-explorer", "#create-stage-describe"):
+        assert page.locator(selector).evaluate(
+            "el => el.scrollHeight <= el.clientHeight + 1"), selector
+    assert page.locator("#tab-explorer .brief-panel").evaluate(
+        "el => getComputedStyle(el).overflowY") == "auto"
 
 
-def test_the_search_ends_the_brief_and_stays_on_screen(page):
-    """Find, its depth and its cost, then the two other ways in, pinned to
-    the foot of the stage so the search never scrolls away."""
-    foot = page.locator("#create-stage-describe > .create-stage-foot")
-    for control in ("brief-budget", "btn-roll-batch", "btn-create-seed-shortcut",
+def test_the_search_ends_the_summary_and_the_bar(page):
+    """Depth as three choices with their times at the foot of "Your world so
+    far", the two other ways in under it, and Find -- the one brass action
+    -- in the action bar beneath, with its cost. All stay on screen."""
+    reading = page.locator("#brief-reading")
+    for control in ("brief-budget", "brief-budget-choices", "btn-create-seed-shortcut",
                     "btn-create-deep-time"):
+        assert reading.locator(f"#{control}").count() == 1, control
+    foot = page.locator("#create-stage-describe > .create-stage-foot")
+    for control in ("btn-roll-batch", "candidate-search-consequence"):
         assert foot.locator(f"#{control}").count() == 1, control
-    stage = page.locator("#create-stage-describe")
-    for position in ("0", "1e6"):
-        stage.evaluate(f"el => {{ el.scrollTop = {position}; }}")
-        _frames(page)
-        frame = _rect(page, "#create-stage-describe")
-        for control in ("btn-roll-batch", "btn-create-seed-shortcut", "btn-create-deep-time"):
-            box = _rect(page, f"#{control}")
-            assert box["y"] >= frame["y"] and box["y"] + box["height"] <= frame["y"] + frame["height"] + 1, (position, control)
-    # Depth beside the search, and the cost on the same line.
-    search, depth = _rect(page, "#btn-roll-batch"), _rect(page, "#brief-budget")
-    assert abs((search["y"] + search["height"] / 2) - (depth["y"] + depth["height"] / 2)) < 4
-    page.evaluate("() => document.querySelectorAll('.brief-fold').forEach(f => { f.open = false; })")
-    assert page.locator("#btn-roll-batch").is_visible()
+    stage = _rect(page, "#create-stage-describe")
+    for control in ("btn-roll-batch", "brief-budget-choices", "btn-create-seed-shortcut",
+                    "btn-create-deep-time"):
+        box = _rect(page, f"#{control}")
+        assert box["y"] >= stage["y"] and box["y"] + box["height"] <= stage["y"] + stage["height"] + 1, control
+    # Find sits under the summary, its cost beside it.
+    find, side = _rect(page, "#btn-roll-batch"), _rect(page, "#brief-reading")
+    assert find["y"] > side["y"] + side["height"] - 1
+    cost = _rect(page, "#candidate-search-consequence")
+    assert abs((cost["y"] + cost["height"] / 2) - (find["y"] + find["height"] / 2)) < 6
+    # The three choices follow the select, which stays the brief's field.
+    choices = page.locator("#brief-budget-choices [role='radio']")
+    assert choices.count() == 3
+    assert [text.split() for text in choices.all_inner_texts()] == [
+        ["Quick", "20", "s"], ["Thorough", "25", "s"], ["Deep", "50", "s"]]
+    checked = page.locator("#brief-budget-choices [aria-checked='true']")
+    assert checked.inner_text().startswith("Thorough")
+    choices.nth(0).click()
+    assert page.locator("#brief-budget").input_value() == "24"
+    assert checked.inner_text().startswith("Quick")
+    checked.press("ArrowRight")
+    assert page.locator("#brief-budget").input_value() == "36"
+    page.locator("#brief-budget").select_option("72")
+    assert checked.inner_text().startswith("Deep")
+    # The bar's line says what the search needs.
+    status = "#create-stage-describe .create-actionbar-status"
+    page.wait_for_function(f"""() => document.querySelector('{status}').textContent.length > 0""")
+    assert page.locator(status).inner_text() == "Describe your world to search"
+    page.locator("#brief-thesis").fill("A warm inner sea.")
+    page.wait_for_function(f"""() => document.querySelector('{status}').textContent
+      !== 'Describe your world to search'""")
 
 
 def test_the_ways_around_the_brief_are_one_quiet_line_at_its_head(page):
@@ -491,7 +526,7 @@ def test_a_segment_switch_never_flashes_the_chooser(page):
     _frames(page)
     assert page.locator("#tab-explorer").get_attribute("data-create-route-state") == "asking"
     assert not page.locator("#create-start").is_visible()
-    assert page.locator("#tab-explorer .create-describe-foot .candidate-search-actions").evaluate(
+    assert page.locator("#tab-explorer .create-describe-foot > #btn-roll-batch").evaluate(
         "el => getComputedStyle(el).opacity") == "1"
     page.evaluate("document.getElementById('tab-explorer').classList.remove('create-route-switching')")
     assert page.locator("#create-start").is_visible()
@@ -565,27 +600,78 @@ def test_compact_create_stacks_the_header_and_keeps_the_page_scrolling(browser):
 # The brief, the doors, Deep Time and the assets
 # --------------------------------------------------------------------------
 
-def test_the_brief_steps_fold_and_keep_their_controls(page):
-    folds = page.locator("#tab-explorer .brief-fold")
-    assert folds.count() == 5
-    assert page.locator(".brief-fold[data-brief-fold='step-1'] #brief-thesis").count() == 1
-    assert page.locator(".brief-fold[data-brief-fold='step-5'] #director-panel").count() == 1
-    assert page.locator(".brief-fold[data-brief-fold='step-4'] #brief-group-land").count() == 1
-    # The sheet's generic summary chevron must not sit on the step's number;
-    # the fold's own mark is the one after the head.
-    assert page.locator(".brief-fold-summary").first.evaluate(
-        "el => getComputedStyle(el, '::before').content") == "none"
-    assert page.locator(".brief-fold-summary").first.evaluate(
-        "el => getComputedStyle(el, '::after').display") != "none"
-    second = page.locator(".brief-fold[data-brief-fold='step-2']")
-    body = second.locator("> .brief-fold-body")
-    assert second.evaluate("el => el.open")
-    assert body.is_visible()
-    second.locator("> summary").click()
-    assert not second.evaluate("el => el.open")
-    assert not body.is_visible()
-    second.locator("> summary").click()
-    assert body.is_visible()
+SECTIONS = ("story", "planet", "land", "peoples", "tongues", "tectonics", "limits")
+
+
+def _section(page):
+    return page.evaluate("""() => [...document.querySelectorAll('#tab-explorer .brief-section')]
+      .filter(section => !section.hidden).map(section => section.dataset.briefSection)""")
+
+
+def test_the_brief_is_seven_sections_one_on_screen(page):
+    """Every control of the brief lives in one section, by id; the index
+    opens one at a time, by click or by arrow key, and remembers it."""
+    tabs = page.locator("#brief-index [role='tab']")
+    assert tabs.count() == 7
+    assert [t.get_attribute("data-brief-section") for t in tabs.all()] == list(SECTIONS)
+    assert _section(page) == ["story"]
+    homes = {
+        "story": ("brief-thesis", "btn-brief-example", "btn-brief-vocabulary",
+                  "brief-vocabulary", "brief-story-frame", "quickstart-card"),
+        "planet": ("planet-pills", "create-tuning", "planet-class-card",
+                   "celestial-designer", "brief-group-climate", "brief-temperature",
+                   "brief-climate-zones"),
+        "land": ("preset-pills", "header-preset-select", "brief-group-land",
+                 "brief-coasts", "brief-mountains"),
+        "peoples": ("nation-brief-panel", "brief-density", "btn-add-realm",
+                    "brief-group-peoples", "brief-magic", "domestication-intent"),
+        "tongues": ("brief-group-languages", "brief-family-relation",
+                    "brief-family-rules", "brief-tongues", "btn-add-tongue"),
+        "tectonics": ("director-panel", "director-map", "btn-director-apply",
+                      "director-stages"),
+        "limits": ("brief-must-have", "brief-avoid"),
+    }
+    for name, ids in homes.items():
+        for control in ids:
+            assert page.locator(f"#brief-section-{name} #{control}").count() == 1, (name, control)
+    page.locator("#brief-tab-land").click()
+    assert _section(page) == ["land"]
+    assert page.locator("#brief-tab-land").get_attribute("aria-selected") == "true"
+    assert page.locator("#brief-tab-story").get_attribute("aria-selected") == "false"
+    assert page.locator("#brief-coasts").is_visible()
+    assert not page.locator("#brief-thesis").is_visible()
+    page.locator("#brief-tab-land").press("ArrowDown")
+    assert _section(page) == ["peoples"]
+    assert page.evaluate("document.activeElement.id") == "brief-tab-peoples"
+    page.locator("#brief-tab-peoples").press("End")
+    assert _section(page) == ["limits"]
+    page.locator("#brief-tab-limits").press("Home")
+    assert _section(page) == ["story"]
+    page.locator("#brief-tab-tongues").click()
+    assert page.evaluate("window.localStorage.getItem('cartovox.createBriefSection.v1')") == "tongues"
+    # Inside a section a group is a headed column, not a fold.
+    group = page.locator("#brief-group-languages")
+    assert group.evaluate("el => el.open")
+    group.locator("> summary").click()
+    assert group.evaluate("el => el.open")
+    # The summary's pictures open their sections.
+    page.locator("#btn-brief-go-planet").click()
+    assert _section(page) == ["planet"]
+
+
+def test_revealing_a_brief_control_opens_its_section(page):
+    """The guide, the tour and the route's next action reveal controls by
+    id; a control in a hidden section brings its section with it."""
+    reveal = "id => window.AtlasCreateWorkspaceController.revealStageOf(document.getElementById(id))"
+    page.evaluate(reveal, "director-map")
+    assert _section(page) == ["tectonics"]
+    page.evaluate(reveal, "nation-brief-panel")
+    assert _section(page) == ["peoples"]
+    _publish(page, "describe candidates", progress="choose")
+    page.locator("#create-step-candidates").click()
+    page.evaluate(reveal, "brief-must-have")
+    assert _shown_stage(page) == ["describe"]
+    assert _section(page) == ["limits"]
 
 
 def test_the_merged_segment_opens_both_doors_and_claims_neither(page):
@@ -705,23 +791,25 @@ def test_workspace_assets_load_after_the_controllers_they_rehome():
     assert "win.AtlasEditorBridge?.answerCreateRoute" in shell
 
 
-def test_a_folded_step_says_what_it_holds(page):
-    """Folding a finished step must not hide its decisions: its summary
-    carries them, read from the step's own controls."""
-    digest = page.locator('.brief-fold[data-brief-fold="step-4"] .brief-fold-digest')
-    assert digest.count() == 1
-    assert not digest.is_visible(), "an open step shows its controls, not a digest"
-    page.locator("#brief-must-have").fill("a long inland sea")
-    page.evaluate("""() => { const fold = document.querySelector(
-      '.brief-fold[data-brief-fold="step-4"]'); fold.open = false; }""")
+def test_each_section_says_in_a_word_what_it_holds(page):
+    """The index reads the brief back, so a section never has to be opened
+    to know whether anything in it is set."""
+    def state(name):
+        return page.locator(f'#brief-index [data-brief-state="{name}"]').inner_text()
     page.wait_for_function("""() => document.querySelector(
-      '.brief-fold[data-brief-fold="step-4"] .brief-fold-digest')
-      .textContent.includes('a long inland sea')""")
-    assert digest.is_visible()
-    assert digest.inner_text().startswith("Must have a long inland sea")
-    # Every step has one, so any of them can fold without losing its state.
-    assert page.locator(".brief-fold .brief-fold-digest").count() == \
-        page.locator(".brief-fold").count()
+      '#brief-index [data-brief-state="story"]').textContent === 'empty'""")
+    assert state("limits") == "none"
+    assert state("land") == "default"
+    page.locator("#brief-thesis").fill("A warm inner sea binds rival shores.")
+    page.locator("#brief-tab-limits").click()
+    page.locator("#brief-must-have").fill("a long inland sea, two capes")
+    page.locator("#brief-tab-land").click()
+    page.locator("#brief-coasts").select_option("fjorded")
+    page.wait_for_function("""() => document.querySelector(
+      '#brief-index [data-brief-state="land"]').textContent === '1 set'""")
+    assert state("limits") == "2 limits"
+    assert state("story") == "7 words"
+    assert "2 limits" in page.locator("#brief-reading-counts").inner_text()
 
 
 def test_the_purpose_question_is_a_balanced_list_not_four_and_an_orphan(page):
