@@ -79,13 +79,13 @@
             <button type="button" id="campaign-clock-advance" class="btn btn-ghost btn-sm">Advance</button>
           </div>
           <button type="button" id="campaign-session-start" class="btn btn-ghost btn-sm"
-                  title="Ends the session in play today, keeps what the party knows as a discovery snapshot, and opens the next one">Start the next session</button>
+                  title="Snapshots what the party knows, then opens a new session">Start the next session</button>
         </div>
         <details class="campaign-disclosure"><summary>Sessions</summary>
           <div id="campaign-sessions" class="campaign-table-list"></div></details>
         <details class="campaign-disclosure" open><summary>Tokens</summary>
-          <p class="side-note">Place the party, an army or a fleet on the map, then drag it: each day's move is kept as its trail.</p>
-          <button type="button" id="campaign-token-add" class="btn btn-ghost btn-sm" aria-pressed="false">Place a token</button>
+          <button type="button" id="campaign-token-add" class="btn btn-ghost btn-sm" aria-pressed="false"
+                  data-tip="Drag it on the map; each day's move is kept as a trail">Place a token</button>
           <div id="campaign-tokens" class="campaign-table-list"></div></details>
         <details class="campaign-disclosure"><summary>Quests</summary>
           <div class="campaign-snapshot-capture">
@@ -93,19 +93,17 @@
             <button type="button" id="campaign-quest-add" class="btn btn-ghost btn-sm">Add quest</button></div>
           <div id="campaign-quests" class="campaign-table-list"></div></details>
         <details class="campaign-disclosure"><summary>Operation arrows</summary>
-          <p class="side-note">Click along the way the force goes, then Finish the arrow.</p>
           <button type="button" id="campaign-operation-draw" class="btn btn-ghost btn-sm" aria-pressed="false">Draw an arrow</button>
           <div id="campaign-operations" class="campaign-table-list"></div></details>
         <details class="campaign-disclosure"><summary>Territory</summary>
-          <p class="side-note">Draw an area a realm holds from today: the map shows the borders in force on the day the clock shows.</p>
           <div class="campaign-table-line">
             <select id="campaign-territory-realm" aria-label="Realm that holds it"></select>
-            <button type="button" id="campaign-territory-draw" class="btn btn-ghost btn-sm" aria-pressed="false">Draw a territory</button>
+            <button type="button" id="campaign-territory-draw" class="btn btn-ghost btn-sm" aria-pressed="false"
+                    data-tip="Held from today; the map shows borders on the clock's day">Draw a territory</button>
           </div>
           <div id="campaign-territory" class="campaign-table-list"></div></details>
         <details class="campaign-disclosure"><summary>Fog on the players' map</summary>
           <label class="campaign-table-line"><input type="checkbox" id="campaign-fog-enabled"> Fog of war on the players' map</label>
-          <p class="side-note">Players see only what has been revealed, and no place under the fog. A token that sees (its km in the list) clears the way it goes.</p>
           <div class="btn-row">
             <button type="button" id="campaign-fog-reveal" class="btn btn-ghost btn-sm" aria-pressed="false">Reveal an area</button>
             <button type="button" id="campaign-fog-cover" class="btn btn-ghost btn-sm" aria-pressed="false">Cover an area</button>
@@ -114,7 +112,8 @@
             <select id="campaign-fog-token" aria-label="Token to reveal around"></select>
             <label class="campaign-clock-days"><span>km</span>
               <input id="campaign-fog-radius" type="number" min="1" max="5000" step="10" value="200"></label>
-            <button type="button" id="campaign-fog-around" class="btn btn-ghost btn-sm">Reveal around it</button>
+            <button type="button" id="campaign-fog-around" class="btn btn-ghost btn-sm"
+                    data-tip="A token that sees clears the fog as it moves">Reveal around it</button>
           </div>
           <div class="btn-row">
             <button type="button" id="campaign-fog-undo" class="btn btn-ghost btn-sm" disabled>Undo fog change</button>
@@ -245,7 +244,7 @@
           <strong>Session ${session.number}${session.title ? `: ${escapeHtml(session.title)}` : ''}</strong>
           <span class="side-note">${session.end_day === null ? `from day ${session.start_day + 1}, in play` : `days ${session.start_day + 1}–${session.end_day + 1}`}</span>
           <textarea rows="3" maxlength="8000" data-session-notes="${escapeHtml(session.id)}" aria-label="Notes for session ${session.number}" placeholder="What happened; only you see these notes">${escapeHtml(session.notes || '')}</textarea>
-        </div>`).join('') : '<p class="side-note">No sessions yet. Start the first one when the table sits down.</p>';
+        </div>`).join('') : '<p class="side-note">No sessions yet.</p>';
       node('campaign-tokens').innerHTML = (current?.tokens || []).map(token => `
         <div class="campaign-table-row" data-token="${escapeHtml(token.id)}">
           <input maxlength="80" value="${escapeHtml(token.name)}" data-token-field="name" aria-label="Token name">

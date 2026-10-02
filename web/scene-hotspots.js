@@ -13,11 +13,11 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview, openView
   panel.id = 'scene-hotspots'; panel.setAttribute('aria-label', 'Scene map hotspots');
   panel.innerHTML = `
     <h3>Scene map hotspots</h3>
-    <p>Link a spot on this saved map to another scene, a viewpoint, a Compendium page or a file kept with the Compendium. Preview composition to see the pins. Pins are navigation overlays and do not appear in PNG exports.</p>
-    <details><summary>Hotspot storage and limits</summary><p>Each saved map has its own pins. New map copies start without pins, and restoring an artwork version leaves the pins unchanged. Scene backups include pins; tree backups reconnect destinations within the package. Up to 100 pins per scene, within 64 KiB. Undo remembers the last hotspot change until you leave or reload the scene.</p></details>
+    <p>Pins do not appear in PNG exports.</p>
+    <details><summary>Hotspot storage and limits</summary><p>Each saved map has its own pins, up to 100 per scene. Copies of a map start without pins.</p></details>
     <div id="hotspot-list" class="hotspot-list"></div>
     <div class="btn-row" id="hotspot-interior-row" hidden>
-      <button type="button" id="hotspot-interior" class="btn btn-ghost" title="Click a building on the preview to make a scene of its inside: its walls and doors, its rooms furnished, a floor for each storey, a pin on the building that opens it and one inside that leads back out.">Step inside a building</button>
+      <button type="button" id="hotspot-interior" class="btn btn-ghost" title="Click a building on the preview to make its interior a scene">Step inside a building</button>
       <label>Floors <select id="hotspot-interior-storeys" aria-label="Floors inside the building">
         <option value="auto">As built</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
     </div>

@@ -4171,7 +4171,6 @@
                               <div class="export-item export-chooser" role="none">
                                 <span class="export-item-text">
                                   <span class="export-item-title">Current map as a picture</span>
-                                  <span class="export-item-note">Pick a projection; the map on screen, as drawn</span>
                                 </span>
                                 <span class="export-badge">PNG</span>
                                 <span class="export-chips" role="none">
@@ -4195,38 +4194,34 @@
                             <section class="export-group" role="group" aria-labelledby="export-group-vector">
                               <h3 class="export-group-title" id="export-group-vector">Vector and print</h3>
                               <a href="#" id="btn-dl-vector-map" class="export-item is-featured" role="menuitem"
-                                 title="Choose SVG or PDF, the land fill, the layers and the paper. Opens in Illustrator, Affinity and Inkscape with every layer named.">
+                                 data-tip="Named layers, editable paths and live text names">
                                 <span class="export-item-text">
-                                  <span class="export-item-title">Vector map for Illustrator, Affinity, Inkscape…</span>
-                                  <span class="export-item-note">Layers, editable paths and live names</span>
+                                  <span class="export-item-title">Vector map…</span>
                                 </span>
                                 <span class="export-badge">SVG · PDF</span>
                               </a>
-                              <a href="#" id="btn-dl-svg" class="export-item" role="menuitem"
-                                 title="The vector map with its usual layers, in this map's projection, saved straight away.">
+                              <a href="#" id="btn-dl-svg" class="export-item" role="menuitem">
                                 <span class="export-item-text">
-                                  <span class="export-item-title">Vector map, usual layers</span>
-                                  <span class="export-item-note">Straight to a file, in this map's projection</span>
+                                  <span class="export-item-title">Vector map, quick</span>
                                 </span>
                                 <span class="export-badge">SVG</span>
                               </a>
                               <a href="#" id="btn-dl-atlas-pdf-quick" class="export-item" role="menuitem">
                                 <span class="export-item-text">
-                                  <span class="export-item-title">Bound atlas, quick A4 with labels</span>
+                                  <span class="export-item-title">Bound atlas, quick A4</span>
                                 </span>
                                 <span class="export-badge">PDF</span>
                               </a>
                               <a href="#" id="btn-dl-atlas-pdf" class="export-item" role="menuitem">
                                 <span class="export-item-text">
-                                  <span class="export-item-title">Set up the bound atlas…</span>
-                                  <span class="export-item-note">Paper, lettering and print-shop edges</span>
+                                  <span class="export-item-title">Bound atlas…</span>
                                 </span>
                                 <span class="export-badge">PDF</span>
                               </a>
-                              <a href="#" id="btn-dl-vector-zip" class="export-item" role="menuitem">
+                              <a href="#" id="btn-dl-vector-zip" class="export-item" role="menuitem"
+                                 data-tip="The flat world sheet as SVG, with GeoJSON">
                                 <span class="export-item-text">
                                   <span class="export-item-title">Vector bundle</span>
-                                  <span class="export-item-note">The flat world sheet as SVG, with GeoJSON</span>
                                 </span>
                                 <span class="export-badge">ZIP</span>
                               </a>
@@ -4235,13 +4230,13 @@
                               <h3 class="export-group-title" id="export-group-table">Games and tabletop</h3>
                               <a href="#" id="btn-dl-hexcrawl" class="export-item" role="menuitem">
                                 <span class="export-item-text">
-                                  <span class="export-item-title">Hexcrawl sheet or illustrated hex map…</span>
+                                  <span class="export-item-title">Hexcrawl or hex map…</span>
                                 </span>
                                 <span class="export-badge">ZIP · PNG</span>
                               </a>
                               <a href="#" id="btn-dl-interactive" class="export-item" role="menuitem">
                                 <span class="export-item-text">
-                                  <span class="export-item-title">Interactive map with clickable places</span>
+                                  <span class="export-item-title">Interactive map</span>
                                 </span>
                                 <span class="export-badge">HTML</span>
                               </a>
@@ -4253,7 +4248,6 @@
                               <div class="export-item export-chooser" role="none">
                                 <span class="export-item-text">
                                   <span class="export-item-title">Terrain surface</span>
-                                  <span class="export-item-note">For Blender and other 3D tools</span>
                                 </span>
                                 <span class="export-badge">3D</span>
                                 <span class="export-chips" role="none">
@@ -4282,19 +4276,19 @@
                               </a>
                               <a href="#" id="btn-dl-gpkg" class="export-item" role="menuitem">
                                 <span class="export-item-text">
-                                  <span class="export-item-title">Map features in layers, for QGIS</span>
+                                  <span class="export-item-title">Map features in layers</span>
                                 </span>
                                 <span class="export-badge">GPKG</span>
                               </a>
                               <a href="#" id="btn-dl-kml" class="export-item" role="menuitem">
                                 <span class="export-item-text">
-                                  <span class="export-item-title">Places and roads for globe tools</span>
+                                  <span class="export-item-title">Places and roads</span>
                                 </span>
                                 <span class="export-badge">KML</span>
                               </a>
                               <a href="#" id="btn-dl-mbtiles" class="export-item" role="menuitem">
                                 <span class="export-item-text">
-                                  <span class="export-item-title">Map tiles for GIS and map apps</span>
+                                  <span class="export-item-title">Map tiles</span>
                                 </span>
                                 <span class="export-badge">MBTiles</span>
                               </a>
@@ -4310,7 +4304,6 @@
                               <div class="export-item export-chooser" role="none">
                                 <span class="export-item-text">
                                   <span class="export-item-title">How this world was made</span>
-                                  <span class="export-item-note">The simulation's own records</span>
                                 </span>
                                 <span class="export-badge">JSON</span>
                                 <span class="export-chips" role="none">
@@ -4325,7 +4318,6 @@
                               <a href="#" id="btn-dl-project-backup" class="export-item" role="menuitem">
                                 <span class="export-item-text">
                                   <span class="export-item-title">Complete project backup</span>
-                                  <span class="export-item-note">Everything, to move or keep this world</span>
                                 </span>
                                 <span class="export-badge">.cartovox</span>
                               </a>
@@ -4563,8 +4555,6 @@
             <div class="side-head">
               <span class="eyebrow">Illustrated atlas</span>
               <h2>Plates</h2>
-              <p>World, continent, regional and city sheets. The drawing
-                 language changes with the scale.</p>
             </div>
             <div id="atlas-sheet-bar" class="atlas-sheet-bar" hidden>
               <div id="atlas-sheet-kinds" class="atlas-sheet-kinds" role="group" aria-label="Show sheets"></div>
@@ -4575,18 +4565,17 @@
             </div>
             <div id="atlas-plate-list" class="thumb-list">
               <div class="empty-state">
-                <p>Generate a world with the illustrated atlas switched on, or
-                   open one from the library.</p>
+                <p>Open a world with an illustrated atlas.</p>
               </div>
             </div>
             <div class="side-head side-head-sub">
               <h2>Map styles</h2>
-              <p id="atlas-style-note">The same world drawn in each cartographic style it has.</p>
+              <p id="atlas-style-note"></p>
             </div>
             <div id="atlas-style-list" class="thumb-list"></div>
             <div class="side-head side-head-sub">
               <h2>Reading desks</h2>
-              <p>Optional sets of maps and lore chosen for one kind of work.</p>
+              <p>Sets of maps and lore chosen for one kind of work.</p>
             </div>
             <div id="atlas-pack-list" class="cartographer-pack-list">
               <div class="empty-state"><p>Open a world to assemble its reading desks.</p></div>
@@ -4636,8 +4625,6 @@
             <div class="side-head">
               <span class="eyebrow">Journey laboratory</span>
               <h2>What does the road demand?</h2>
-              <p>Route between named settlements using the saved terrain,
-                 biomes, roads, realms, rivers, currents and seasons.</p>
             </div>
             <!-- Each endpoint: a searchable list (select-picker.js opens a
                  filter field once it holds more than a dozen places), the
@@ -4650,8 +4637,7 @@
               <div class="travel-endpoint-line">
                 <span id="travel-start-name" class="travel-endpoint-name"></span>
                 <button type="button" id="travel-pick-start" class="text-btn travel-pick"
-                        aria-pressed="false" aria-controls="travel-map" disabled
-                        title="Choose the start by clicking a settlement on the journey map">Pick on map</button>
+                        aria-pressed="false" aria-controls="travel-map" disabled>Pick on map</button>
               </div>
             </div>
             <button type="button" id="travel-swap" class="btn btn-ghost btn-sm travel-swap">⇅ Swap endpoints</button>
@@ -4662,8 +4648,7 @@
               <div class="travel-endpoint-line">
                 <span id="travel-end-name" class="travel-endpoint-name"></span>
                 <button type="button" id="travel-pick-end" class="text-btn travel-pick"
-                        aria-pressed="false" aria-controls="travel-map" disabled
-                        title="Choose the destination by clicking a settlement on the journey map">Pick on map</button>
+                        aria-pressed="false" aria-controls="travel-map" disabled>Pick on map</button>
               </div>
             </div>
             <label class="travel-field"><span>Mode</span>
@@ -4688,8 +4673,7 @@
               </label>
             </details>
             <label class="travel-field"><span>Map beneath the route</span>
-              <select id="travel-map-view" disabled
-                      title="Which generated map the journey is drawn over. The route itself is solved from the saved simulation, whichever map you look at.">
+              <select id="travel-map-view" disabled>
                 <option value="01_relief">Physical relief</option>
               </select>
             </label>
@@ -4702,7 +4686,7 @@
               <div>
                 <span class="eyebrow">Story-scale route</span>
                 <h1 id="travel-title">No journey selected</h1>
-                <p id="travel-subtitle">Choose two places to compare the physical cost of reaching them.</p>
+                <p id="travel-subtitle"></p>
               </div>
             </header>
             <div id="travel-map" class="travel-map" data-map-surface
@@ -4715,16 +4699,14 @@
                 <svg id="travel-route-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none"
                      role="img" aria-label="Calculated travel route"></svg>
               </div>
-              <div id="travel-map-empty" class="travel-map-empty">The route will be drawn over this world's physical map.</div>
+              <div id="travel-map-empty" class="travel-map-empty">Open a world to plan a journey.</div>
               <div class="travel-zoom" role="group" aria-label="Journey map zoom">
                 <button type="button" id="travel-zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
                 <button type="button" id="travel-zoom-fit" title="Fit the whole world, or the route when one is drawn" aria-label="Fit">Fit</button>
                 <button type="button" id="travel-zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
               </div>
             </div>
-            <div id="travel-results" class="travel-results">
-              <div class="empty-state"><p>Journey distance, travel time, crossings, hazards and useful resources will appear here.</p></div>
-            </div>
+            <div id="travel-results" class="travel-results"></div>
             <section id="travel-weather" class="travel-weather hidden" data-no-hints
                      aria-label="Weather for this journey">
               <div class="travel-weather-head">
@@ -4741,7 +4723,7 @@
                   <input id="travel-weather-seed" disabled type="number" min="0" max="2147483647"
                          step="1" aria-label="Weather seed"></label>
                 <button type="button" id="btn-travel-weather-randomize" disabled class="btn btn-ghost btn-sm"
-                        title="Draw another year of storms; the route and the world are untouched">Randomize</button>
+                        title="Another year of storms; the route stays">Randomize</button>
               </div>
               <div id="travel-weather-summary" class="travel-weather-summary"></div>
               <div id="travel-weather-sweep" class="travel-weather-sweep"></div>
@@ -4761,8 +4743,6 @@
             <div class="side-head">
               <span class="eyebrow">Campaign desk</span>
               <h2>Control what the table knows</h2>
-              <p>Build a spoiler-safe view from the committed world. Simulation
-                 data stays unchanged; this records only authored discoveries.</p>
             </div>
             <div class="campaign-profile-row">
               <label class="travel-field"><span>Campaign</span>
@@ -4801,14 +4781,11 @@
               </details>
               <details class="campaign-disclosure">
                 <summary>Characters players know</summary>
-                <p class="side-note">A character is on the players' token sheet and in their
-                  vault once revealed here, or while a token players can see bears their name.</p>
+                <p class="side-note">Also shown while a visible token bears their name.</p>
                 <div id="campaign-character-reveals" class="campaign-reveal-list"></div>
               </details>
               <details class="campaign-disclosure">
                 <summary>Discovery snapshots</summary>
-                <p class="side-note">Save what the party knows right now, so you
-                  can put the board back later.</p>
                 <div class="campaign-snapshot-capture">
                   <input id="campaign-snapshot-label" maxlength="120"
                          placeholder="Session 12">
@@ -4820,8 +4797,7 @@
               </details>
               <details class="campaign-disclosure" id="campaign-templates-panel">
                 <summary>Templates</summary>
-                <p class="side-note">Keep this campaign's setup to start another from, in any world: what the players
-                  are told and shown, the fog, the season, the tokens and the quests. Places stay with this world.</p>
+                <p class="side-note">Reusable in any world; places stay with this one.</p>
                 <button type="button" id="campaign-template-save" class="btn btn-ghost btn-sm">Save this setup as a template</button>
                 <div id="campaign-templates" class="campaign-template-list"></div>
               </details>
@@ -4849,22 +4825,22 @@
               <div>
                 <span class="eyebrow">Player atlas</span>
                 <h1 id="campaign-title">No campaign selected</h1>
-                <p id="campaign-summary">Create a campaign profile to prepare a spoiler-safe map.</p>
+                <p id="campaign-summary"></p>
               </div>
               <div id="campaign-player-controls" class="btn-row hidden">
                 <select id="campaign-player-map" class="select" aria-label="Player map layer"></select>
                 <button type="button" id="campaign-present" class="btn btn-primary" disabled>Present player view</button>
                 <button type="button" id="campaign-handout" class="btn btn-ghost" disabled
-                        title="A single page players can open anywhere, offline: the player map with only the places, journeys and regions this campaign shows them">Download player handout</button>
+                        title="One offline page: the player map and what it reveals">Player handout</button>
                 <button type="button" id="campaign-vault" class="btn btn-ghost" disabled
-                        title="The Compendium for players, as an Obsidian vault: the world's geography and realms, and only the towns and places of power this campaign shows them, without story material">Download player vault</button>
+                        title="Obsidian vault of what players know, without story material">Player vault</button>
                 <button type="button" id="campaign-atlas" class="btn btn-ghost" disabled
-                        title="The bound atlas for players, as a PDF: every plate drawn again with only the places this campaign shows them, under its fog">Download player atlas</button>
+                        title="Every plate redrawn with only revealed places, under the fog">Player atlas</button>
                 <button type="button" id="campaign-token-sheet" class="btn btn-ghost" disabled
-                        title="Tokens to print and cut out, as a PDF: the party and units players can see, the characters they have met, a banner in each realm's arms and a marker for each settlement this campaign shows them">Download token sheet</button>
+                        title="Printable tokens: party, met characters, realm banners, towns">Token sheet</button>
                 <label id="campaign-token-sheet-option" class="campaign-token-option">
                   <input type="checkbox" id="campaign-token-all-characters">
-                  Include every character, even ones players haven't met
+                  Include unmet characters
                 </label>
                 <button type="button" id="campaign-exit-present" class="btn btn-ghost hidden">Exit player view</button>
               </div>
@@ -4877,7 +4853,7 @@
               <div id="campaign-empty" class="travel-map-empty">
                 <div class="campaign-empty-content">
                   <strong id="campaign-empty-title">Open a generated world first</strong>
-                  <p id="campaign-empty-detail">Choose a project from the World Library, then create a separate spoiler-safe player atlas.</p>
+                  <p id="campaign-empty-detail"></p>
                   <button type="button" id="campaign-empty-action"
                           class="btn btn-primary btn-sm">Open World Library</button>
                 </div>
@@ -4889,13 +4865,10 @@
                 <div id="campaign-regions" class="campaign-link-list"></div>
               </section>
               <section>
-                <span class="eyebrow">Known journeys</span>
+                <span class="eyebrow" data-tip="Drag a journey's gold handles on the map to reshape it">Known journeys</span>
                 <div id="campaign-tracks" class="campaign-link-list"></div>
               </section>
             </div>
-            <p class="campaign-player-note">Player view includes only checked map layers,
-               lore categories, explicitly revealed secrets, and player-visible journeys.
-               Drag the gold route handles in author view to adjust an authored track.</p>
           </div>
         </div>
       </section>
@@ -6205,7 +6178,6 @@
         </div>
         <div class="modal-body atlas-pdf-body">
           <div class="atlas-pdf-fields">
-            <label><span>Format</span><output>PDF document</output></label>
             <label><span>Paper</span>
               <select id="atlas-pdf-page">
                 <option value="a5">A5</option>
@@ -6217,14 +6189,14 @@
             </label>
             <label><span>Map lettering</span>
               <select id="atlas-pdf-labels">
-                <option value="named" selected>Use named plates</option>
-                <option value="unlabelled">Use plates without labels</option>
+                <option value="named" selected>Named plates</option>
+                <option value="unlabelled">Plates without labels</option>
               </select>
             </label>
             <label><span>Page edges</span>
               <select id="atlas-pdf-edges">
-                <option value="margins" selected>White margins, for printing at home</option>
-                <option value="bleed">Full bleed and crop marks, for a print shop</option>
+                <option value="margins" selected>White margins</option>
+                <option value="bleed">Bleed and crop marks</option>
               </select>
             </label>
           </div>
@@ -6254,30 +6226,27 @@
          Affinity or Inkscape and restyles. Drawn on request in the map's own
          projection; world/vector_map.py owns the layers. -->
     <div id="vector-map-modal" class="modal hidden" role="dialog" aria-modal="true"
-         aria-labelledby="vector-map-title" aria-describedby="vector-map-intro">
+         aria-labelledby="vector-map-title">
       <div class="modal-content atlas-pdf-content vector-map-content">
         <div class="modal-head">
           <div>
             <span class="eyebrow">Map deliverable</span>
-            <h2 id="vector-map-title">Vector map for Illustrator, Affinity and Inkscape</h2>
+            <h2 id="vector-map-title">Vector map</h2>
           </div>
           <button type="button" id="btn-vector-map-close" class="close-modal" data-panel-close
                   aria-label="Close vector map setup">&times;</button>
         </div>
         <div class="modal-body atlas-pdf-body">
-          <p id="vector-map-intro" class="side-note">One file of named layers. Every
-            coastline, river and border is a path you can restyle, and every name is
-            text you can edit. Nothing is a picture.</p>
           <div class="atlas-pdf-fields">
             <label><span>Format</span>
               <select id="vector-map-format">
-                <option value="svg" selected>SVG with named layers</option>
-                <option value="pdf">PDF, one vector page</option>
+                <option value="svg" selected>SVG, named layers</option>
+                <option value="pdf">PDF, one page</option>
               </select>
             </label>
             <label><span>Land</span>
               <select id="vector-map-land">
-                <option value="bands" selected>Elevation bands, in this map's colours</option>
+                <option value="bands" selected>Elevation bands</option>
                 <option value="biomes">Biomes</option>
                 <option value="flat">One flat colour</option>
               </select>
@@ -6292,7 +6261,7 @@
               </select>
             </label>
             <label><span>Projection</span>
-              <output id="vector-map-projection">Uses this map's projection</output>
+              <output id="vector-map-projection"></output>
             </label>
           </div>
           <fieldset id="vector-map-layers" class="vector-map-layers">
@@ -6314,7 +6283,7 @@
               <label><input type="checkbox" name="vector-map-layer" value="labels" checked> Names</label>
               <label><input type="checkbox" name="vector-map-layer" value="frame" checked> Frame and title</label>
           </fieldset>
-          <p id="vector-map-note" class="side-note"></p>
+          <p id="vector-map-note" class="side-note" data-keep-note></p>
           <p id="vector-map-status" class="atlas-pdf-status" role="status"
              aria-live="polite" data-panel-status></p>
         </div>
@@ -6337,20 +6306,17 @@
                   aria-label="Close print setup">&times;</button>
         </div>
         <div class="modal-body atlas-pdf-body">
-          <p class="side-note">A closed solid for a 3D printer, in millimetres, that a slicer can
-            print as it is: the map as a slab on a base, or the world as a globe. The plain
-            terrain surfaces above stay in metres for GIS and 3D tools.</p>
           <div class="atlas-pdf-fields">
             <label><span>Shape</span>
               <select id="print-stl-shape">
-                <option value="flat" selected>Flat: the map on a base</option>
-                <option value="globe">Globe: the whole world as a ball</option>
+                <option value="flat" selected>Flat map on a base</option>
+                <option value="globe">Globe</option>
               </select>
             </label>
             <label><span>Sea</span>
               <select id="print-stl-sea">
-                <option value="flat" selected>Smooth: the land stands up from the sea</option>
-                <option value="floor">Sea floor: carve the ocean basins</option>
+                <option value="flat" selected>Smooth sea</option>
+                <option value="floor">Carved sea floor</option>
               </select>
             </label>
             <label><span>Detail</span>
@@ -6387,8 +6353,8 @@
                      aria-describedby="print-stl-plan"></label>
             <label><span>Body</span>
               <select id="print-stl-body">
-                <option value="hollow" selected>Hollow shell: about half the plastic</option>
-                <option value="solid">Solid: the slicer fills it</option>
+                <option value="hollow" selected>Hollow, about half the plastic</option>
+                <option value="solid">Solid</option>
               </select>
             </label>
             <label><span>Wall, mm</span>
@@ -6396,21 +6362,21 @@
                      aria-describedby="print-stl-plan"></label>
             <label><span>Stand</span>
               <select id="print-stl-stand">
-                <option value="flat" selected>A flat at the south pole to sit on</option>
-                <option value="socket">A socket for a stand's rod</option>
-                <option value="none">None: a round ball</option>
+                <option value="flat" selected>Flat south pole</option>
+                <option value="socket">Socket for a rod</option>
+                <option value="none">None</option>
               </select>
             </label>
             <label><span>Drain hole</span>
               <select id="print-stl-drain">
-                <option value="0" selected>None: filament seals a cavity</option>
-                <option value="1">At the south pole, for resin</option>
+                <option value="0" selected>None, for filament</option>
+                <option value="1">South pole, for resin</option>
               </select>
             </label>
             <label><span>Pieces</span>
               <select id="print-stl-split">
                 <option value="whole" selected>Whole globe</option>
-                <option value="halves">Two halves, joined at the equator</option>
+                <option value="halves">Two halves</option>
               </select>
             </label>
           </div>
@@ -6435,12 +6401,8 @@
                   aria-label="Close hexcrawl setup">&times;</button>
         </div>
         <div class="modal-body atlas-pdf-body">
-          <p class="side-note">Numbered pointy-top hexes over a region, each read from the world: its
-            terrain, land, height, river, lake, coast, realm and settlements. The download is a
-            spreadsheet, the same rows as JSON, a hex map and a note on how they were read. Or
-            choose the illustrated hex map: the same hexes painted as a picture.</p>
           <div class="atlas-pdf-fields">
-            <label><span>Hex width, km (flat side to flat side)</span>
+            <label><span data-tip="Flat side to flat side">Hex width, km</span>
               <input id="hexcrawl-size" type="number" min="1" max="2000" step="any" value="100"
                      aria-describedby="hexcrawl-plan"></label>
             <label><span>Region</span>
@@ -6458,7 +6420,7 @@
           </div>
           <div id="hexcrawl-illustrated" class="hexmap-options" hidden>
             <div class="atlas-pdf-fields">
-              <label><span>Picture size (long side)</span>
+              <label><span data-tip="Long side">Picture size</span>
                 <select id="hexcrawl-pixels">
                   <option value="2048">2K (2,048 px)</option>
                   <option value="4096" selected>4K (4,096 px)</option>
@@ -6482,7 +6444,7 @@
             </div>
             <figure class="hexmap-preview">
               <img id="hexcrawl-preview" alt="A small preview of the illustrated hex map" hidden>
-              <figcaption id="hexcrawl-preview-note">The preview appears here.</figcaption>
+              <figcaption id="hexcrawl-preview-note"></figcaption>
             </figure>
           </div>
           <p id="hexcrawl-plan" class="atlas-pdf-status" role="status" aria-live="polite" data-panel-status></p>

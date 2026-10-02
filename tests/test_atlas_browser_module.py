@@ -92,7 +92,7 @@ def test_deferred_and_missing_variant_cards_keep_honest_copy_and_escape_failures
       };
     """)
     assert "1 plate has no clean lettering base" in result["missing"]
-    assert "does not re-run terrain, climate, settlements, names, or lore" in (
+    assert "the world is not re-run" in (
         " ".join(result["missing"].split())
     )
     assert "&lt;bad&gt;" in result["deferred"]
@@ -191,7 +191,9 @@ def test_the_atlas_leads_with_its_sheets_and_counts_styles_from_data():
     assert 'data-atlas-lettering="named"' in head and 'data-atlas-lettering="unlabelled"' in head
     source = (WEB / "atlas-browser.js").read_text(encoding="utf-8")
     assert "atlas-variant-toggle" not in source
-    assert "countWord(styleRows.length)" in source
+    # The thumbnails show how many styles there are; the note only speaks
+    # when there are none (the cut-explanations pass, October 2026).
+    assert "No style renders were drawn for this world." in source
     assert "style.title || style.key" in source
 
 

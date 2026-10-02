@@ -49,7 +49,8 @@ def test_scene_lighting_presets_direct_placement_history_and_reopen(atlas_page, 
     page.locator("#btn-light-apply").click()
     assert "Window lantern" in page.locator("#render-lighting-status").inner_text()
     assert page.locator("#render-lighting-darkness").get_attribute("aria-describedby") == "render-lighting-darkness-help"
-    assert page.locator("#render-light-radius").get_attribute("aria-describedby") == "render-light-radius-help"
+    # Light radius explains itself by its label; only darkness carries a hint.
+    assert page.locator("#render-light-radius-help").count() == 0
 
     page.locator("#render-lighting-enabled").uncheck()
     assert canvas.locator("[data-scene-lighting]").count() == 0

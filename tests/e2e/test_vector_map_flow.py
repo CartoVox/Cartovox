@@ -41,8 +41,7 @@ def test_the_vector_map_setup_downloads_a_pdf_and_a_layered_svg(atlas_page):
     assert page.evaluate("document.activeElement.id") == "btn-export-dropdown"
 
     modal = _open_setup(page)
-    assert page.locator("#vector-map-projection").inner_text().startswith(
-        "Uses this map's projection:")
+    assert page.locator("#vector-map-projection").inner_text().strip()
     page.locator("#vector-map-format").select_option("pdf")
     assert page.locator("#btn-vector-map-export").inner_text() == "Download PDF"
     atlas_page.failures.ignore_navigation_aborts = True

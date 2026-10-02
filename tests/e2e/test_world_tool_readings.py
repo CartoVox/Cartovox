@@ -390,7 +390,7 @@ def test_hexcrawl_setup_paints_the_illustrated_hex_map(atlas_page):
     page.locator("#hexcrawl-pixels").select_option("2048")
     page.locator("#hexcrawl-stamps").select_option("painted")
     plan = page.locator("#hexcrawl-plan")
-    stated = re.search(r"The picture is ([\d,]+) × ([\d,]+) px, each hex (\d+) px across", plan.inner_text())
+    stated = re.search(r"Picture ([\d,]+) × ([\d,]+) px; set a VTT's hex grid to (\d+) px", plan.inner_text())
     assert stated, plan.inner_text()
     width, height, hex_px = (int(value.replace(",", "")) for value in stated.groups())
     assert max(width, height) <= 2048 and "VTT" in plan.inner_text()

@@ -255,7 +255,7 @@ let renderStudioDomain;
       node('render-studio').open = true;
       await renderStudioDomain.open(); hideWorldControls(); workspace.refresh(); isometric?.refresh();
       await Promise.all([loadLink(),loadHierarchy(),hotspots.load(),fog.load(),sceneViews.load()]);
-      status('Maps, artwork and recent versions are stored with this scene.');
+      status('');
     } finally {navigationBusy=false;}
   }
   async function refresh() {
@@ -298,7 +298,7 @@ let renderStudioDomain;
       }
       if (!data[key].length) host.textContent = key === 'scenes' ? 'No scenes yet. Create a canvas above.' : 'Scene trash is empty.';
     }
-    status(data.damaged.length ? 'Some scene files could not be read. Their files were preserved.' : 'Scenes stay on this device. Export a scene backup to move them.');
+    status(data.damaged.length ? 'Some scene files could not be read. Their files were preserved.' : '');
   }
   try {
     // Use the authoritative editor markup without maintaining a second copy.

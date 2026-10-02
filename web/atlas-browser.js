@@ -83,8 +83,7 @@
       if (!missing) return '';
       return `<div class="atlas-deferred-card atlas-variant-card">
         <strong>${missing} plate${missing === 1 ? ' has' : 's have'} no clean lettering base</strong>
-        <p>Create matching no-label versions from the saved atlas fields. This does
-           not re-run terrain, climate, settlements, names, or lore.</p>
+        <p>Drawn from the saved atlas; the world is not re-run.</p>
         <button type="button" class="btn btn-ghost btn-sm"
                 id="btn-create-missing-unlabelled">Create missing no-label versions</button>
       </div>`;
@@ -97,9 +96,7 @@
       return `
         <div class="atlas-deferred-card">
           <strong>City plans</strong>
-          <p>Every capital and seat can be drawn as a plan of its own — walls, gates,
-             streets and quarters read from the ground it stands on. Drawn from the
-             saved fields; nothing in the world changes.</p>
+          <p>A plan for every capital and seat; the world is not changed.</p>
           <div class="atlas-deferred-actions">
             <button type="button" class="btn btn-primary btn-sm" id="btn-render-city-plans">Draw city plans</button>
           </div>
@@ -124,16 +121,14 @@
             : ''}.</p>` : '';
 
       const why = availableLater ? `
-        <p>The Quick world is complete. These sheets can be drawn from its saved
-           fields and plate framing without re-running the simulation.</p>`
+        <p>Drawn from the saved world; the simulation is not re-run.</p>`
         : outOfMemory.length ? `
-        <p>${outOfMemory.length} of them ran out of memory at publication size.
-           The world itself is complete and saved — only these sheets are missing.</p>
+        <p>${outOfMemory.length} ran out of memory at publication size; the world itself is saved.</p>
         <ul class="atlas-deferred-list">${outOfMemory.slice(0, 6).map(plate =>
           `<li><strong>${escapeHtml(plate.title || plate.file || 'plate')}</strong>
                <span>${escapeHtml(plate.deferred_reason || '')}</span></li>`).join('')}
         </ul>` : `
-        <p>Continue from the saved simulation without rebuilding climate, rivers, or lore.</p>`;
+        <p>Continues from the saved simulation.</p>`;
 
       const buttons = availableLater ? `
         <button type="button" class="btn btn-primary btn-sm" id="btn-render-deferred-atlas">Create publication atlas</button>
@@ -187,9 +182,6 @@
     });
     /* Past this many sheets a name search earns its place. */
     const SEARCH_FROM = 12;
-    const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six',
-      'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
-    const countWord = count => NUMBER_WORDS[count] || String(count);
     const sheetView = { worldId: null, kind: 'all', query: '', lettering: 'named', sheets: [], current: null };
 
     function buildSheets(plates) {
@@ -337,7 +329,7 @@
       if (!list) return;
       const worldId = state.activeWorldId;
       if (!worldId) {
-        list.innerHTML = '<div class="empty-state"><p>Generate a world with Atlas checked, or open one from the library.</p></div>';
+        list.innerHTML = '<div class="empty-state"><p>Open a world with an illustrated atlas.</p></div>';
         if (styles) styles.innerHTML = '';
         if (packs) packs.innerHTML = '<div class="empty-state"><p>Open a world to assemble its reading desks.</p></div>';
         sheetView.sheets = [];
@@ -434,14 +426,12 @@
           const styleRows = data.styles || [];
           const note = doc.getElementById('atlas-style-note');
           if (note) {
-            note.textContent = styleRows.length
-              ? `The same world drawn in ${countWord(styleRows.length)} cartographic style${styleRows.length === 1 ? '' : 's'}.`
-              : 'No style renders were drawn for this world.';
+            note.textContent = styleRows.length ? '' : 'No style renders were drawn for this world.';
           }
           styles.innerHTML = styleRows.map(style => {
             const title = style.title || style.key;
             return `
-            <button type="button" class="atlas-thumb" data-url="${escapeHtml(style.url)}" data-title="${escapeHtml(title)}" data-kind="style"${style.description ? ` title="${escapeHtml(style.description)}"` : ''}>
+            <button type="button" class="atlas-thumb" data-url="${escapeHtml(style.url)}" data-title="${escapeHtml(title)}" data-kind="style">
               <img src="${escapeHtml(style.preview_url || style.url)}" alt="" loading="lazy">
               <span>${escapeHtml(title)}</span>
             </button>`;
@@ -648,8 +638,7 @@
           <details class="cartographer-pack" style="--pack-accent:${escapeHtml(pack.accent)}">
             <summary><strong>${escapeHtml(pack.name)}</strong>
               ${pack.subtitle ? `<small class="pack-subtitle">${escapeHtml(pack.subtitle)}</small>` : ''}
-              <span>${pack.available_count}/${pack.view_count} maps ready · ${escapeHtml(pack.motto)}</span></summary>
-            <p>${escapeHtml(pack.description)}</p>
+              <span>${pack.available_count}/${pack.view_count} maps ready</span></summary>
             <div class="pack-view-list">${(pack.views || []).filter(
               view => view.available).map(view =>
                 `<button type="button" data-pack-preview="${escapeHtml(pack.id)}" data-pack-view="${escapeHtml(view.id)}">${escapeHtml(view.title)}</button>`

@@ -319,7 +319,7 @@ def test_the_token_sheet_keeps_to_the_players_view(atlas_page, monkeypatch):
     atlas_page.open_tab('campaign')
     button = page.locator('#campaign-token-sheet')
     expect(button).to_be_enabled()
-    option = page.get_by_label("Include every character, even ones players haven't met")
+    option = page.get_by_label("Include unmet characters")
     expect(option).not_to_be_checked()
     with page.expect_download(timeout=120_000) as download:
         button.click()

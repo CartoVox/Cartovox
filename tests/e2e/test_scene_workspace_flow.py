@@ -58,9 +58,11 @@ def test_scene_tasks_help_and_search(atlas_page, tmp_path):
     assert page.locator('#btn-map-document-save').is_visible()
     page.screenshot(path=str(tmp_path / 'scene-workspace-initial.png'), full_page=True)
     page.get_by_role('button', name='Canvas & grid', exact=True).click()
-    help_summary = page.locator('summary[aria-label="Help: Grid columns across canvas"]')
-    help_summary.focus(); page.keyboard.press('Enter')
-    assert page.locator('#render-scene-columns-help').is_visible()
+    # The one thing an author could not guess about the field is on hover,
+    # and read with the control.
+    columns_label = page.locator('#render-scene-columns').locator('xpath=ancestor::label[1]')
+    assert columns_label.get_attribute('title') == 'Rows follow the canvas proportions.'
+    assert page.locator('#render-scene-columns-help').inner_text() == 'Rows follow the canvas proportions.'
     assert page.locator('#render-scene-columns').get_attribute('aria-describedby') == 'render-scene-columns-help'
     page.get_by_role('button', name='Draw & arrange', exact=True).click()
     assert page.locator('#scene-authoring-workspace').is_visible()

@@ -510,9 +510,9 @@ def test_the_vector_map_follows_the_map_on_screen_and_the_setup_choices():
     assert "land=biomes" in configured and "size=a2" in configured and "centre_lon=40" in configured
     assert "layers=ocean%2Cland%2Clabels" in configured
     assert result["shown"] and result["closed"]
-    assert result["turned"] == "Uses this map's projection: Equirectangular, turned to 40°E at the centre"
-    assert "drawn equirectangular" in result["butterfly"][0]
-    assert "cannot follow" in result["butterfly"][1]
+    assert result["turned"] == "Equirectangular, centred 40°E"
+    assert result["butterfly"][0] == "Equirectangular: Cahill butterfly cannot be drawn as paths"
+    assert result["butterfly"][1] == "PDF has no layers, and curved names are set straight."
     assert result["refused"] is False
     assert result["button"] == ["Download PDF", True, "Choose at least one layer."]
 

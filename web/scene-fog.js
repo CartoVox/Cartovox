@@ -12,7 +12,6 @@ window.AtlasSceneFog = {create({json, sceneId, changed = () => {}}) {
   panel.id = 'scene-fog'; panel.setAttribute('aria-label', 'Fog of war');
   panel.innerHTML = `
     <h3>Fog of war</h3>
-    <p>Run this scene at the table: fog covers the saved map and you reveal it as the party explores. The players' view shows only what you have revealed.</p>
     <label class="check-row"><input type="checkbox" id="fog-show"> Show the fog on this preview</label>
     <div class="btn-row">
       <button type="button" id="fog-sight" class="btn btn-ghost" aria-pressed="false">Reveal what a point sees</button>
@@ -32,7 +31,7 @@ window.AtlasSceneFog = {create({json, sceneId, changed = () => {}}) {
       <button type="button" id="fog-players" class="btn btn-secondary">Open the players' view</button>
       <button type="button" id="fog-download" class="btn btn-ghost">Download the players' picture</button>
     </div>
-    <details><summary>How the fog works</summary><p>A point sees until a wall or a closed door stops it: shapes at least 1.5 m tall and doors that are not open, as in Check line of sight and a tabletop export. Sight uses the saved map, so save the map after moving walls or opening doors. Each saved map and each floor keeps its own fog. The players' view renders the saved map and follows every change here; put it on a second screen. Fog is not included in scene backups or PNG exports.</p></details>
+    <details><summary>How the fog works</summary><p>Shapes 1.5 m or taller and closed doors block sight; save the map after moving them. Fog is not in scene backups or PNG exports.</p></details>
     <p id="fog-status" role="status"></p>`;
   (node('scene-hotspots') || image).after(panel);
   const stage = image.parentElement;

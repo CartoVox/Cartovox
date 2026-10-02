@@ -769,6 +769,19 @@ since Delta V4, which was shared with invited testers on 30 September
   worlds are generated changed.
 - **The app says less.** App settings, the Library, the welcome, the tool tour, Layout, the command palette, the manual and the empty workspaces lost the sentences that explained what every option was. What a setting costs, what it keeps and what cannot be undone still stand in one short line, and the few things only CartoVox does are explained when you hover them. The sheet number in each workspace's corner ("SHEET 2 · BRIEF") is gone too.
 - **Continue shows your world, not empty space.** Beside the map you are resuming, the Library now gives the world's own thesis and its figures (seed, land, continents and islands, highest peak, when it was made), with Scenes, Map gallery and Import project backup as quiet links, so Resume is the one thing that asks. The faded map behind it is gone, and a world card's delete button is red. An empty Library is unchanged.
+- **The Export menu fits on one line per format.** Every row is now a short
+  name beside its format badge ("Vector map…", "Hexcrawl or hex map…", "Map
+  tiles"), with no subtitle underneath and no list of programs; the badge
+  already says SVG, PDF, PNG or ZIP. The menu no longer wraps or scrolls at
+  1280×720. The vector bundle still tells you what is inside it on hover.
+  Every format is where it was.
+- **Exports, Travel, Campaign, Scenes and Settlement Studio say less.** The
+  setup dialogs open on their choices instead of a paragraph, journeys show
+  their numbers without captions that repeat the heading, and the Campaign,
+  Scenes and Settlement Studio pages lose their opening explanations. What
+  is left is a cost, a consequence or a reason something is disabled. The
+  few ideas you cannot guess (what a trade unit is, why a river is or is not
+  drawn in a settlement, how a token clears fog) are on hover.
 
 ## Safety
 

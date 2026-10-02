@@ -736,27 +736,20 @@
         const name = lens?.describe?.(choices.projection)?.short || choices.projection;
         const fallback = VECTOR_FALLBACK.has(choices.projection);
         const turn = choices.centre
-          ? `, turned to ${Math.abs(Math.round(choices.centre))}°${choices.centre > 0 ? 'E' : 'W'} at the centre`
+          ? `, centred ${Math.abs(Math.round(choices.centre))}°${choices.centre > 0 ? 'E' : 'W'}`
           : '';
         const output = node('vector-map-projection');
         if (output) {
+          // A butterfly is cut into faces a vector path cannot follow, so
+          // the file falls back to the stretched grid and says so.
           output.textContent = fallback
-            ? `This map is ${name}; the file is drawn equirectangular`
-            : `Uses this map's projection: ${name}${turn}`;
+            ? `Equirectangular: ${name} cannot be drawn as paths`
+            : `${name}${turn}`;
         }
-        const lines = [];
-        if (fallback) {
-          lines.push(`A ${name} map is cut into faces that a vector path cannot follow here, `
-            + 'so the file is drawn equirectangular and says so in its description. '
-            + 'Choose another projection on the map for a projected file.');
-        }
-        lines.push(choices.format === 'pdf'
-          ? 'PDF keeps every path and name as vectors in the same order, without layers; '
-            + 'names that follow rivers and ranges in the SVG are set straight.'
-          : 'Each layer opens as a named layer in Inkscape, Illustrator and Affinity. '
-            + 'Names are set in Georgia, with a serif fallback.');
+        // Only a consequence the author could not guess stands here.
         const note = node('vector-map-note');
-        if (note) note.textContent = lines.join(' ');
+        if (note) note.textContent = choices.format === 'pdf'
+          ? 'PDF has no layers, and curved names are set straight.' : '';
         const button = node('btn-vector-map-export');
         const empty = Array.isArray(choices.layers) && !choices.layers.length;
         if (button) {
@@ -885,7 +878,7 @@
                 + (plan.samples ? ` · ${plan.samples.join(' × ')} samples · `
                   + `${plan.triangles.toLocaleString('en-US')} triangles · ${formatBytes(plan.bytes)}` : '')
                 + '.'
-                + (plan.exaggeration ? ` Heights are exaggerated about ${plan.exaggeration.toLocaleString('en-US')}× so the relief can be felt.` : '');
+                + (plan.exaggeration ? ` Heights exaggerated about ${plan.exaggeration.toLocaleString('en-US')}×.` : '');
           summary.classList?.toggle('is-error', !ok);
         }
         if (button) {
@@ -996,14 +989,13 @@
             ? `${region.north}° to ${region.south}° latitude and ${region.west}° to ${region.east}° longitude.`
             : 'the whole world.';
           let text = plan.error ? plan.error
-            : `${plan.hexes.toLocaleString('en-US')} hexes, ${plan.columns} across and ${plan.rows} down, over `
+            : `${plan.hexes.toLocaleString('en-US')} hexes, ${plan.columns} × ${plan.rows}, over `
               + regionText
-              + (plan.within_limit ? '' : ` That is more than ${MAX_HEXES.toLocaleString('en-US')}; choose a larger hex or zoom in first.`)
-              + (node('hexcrawl-region')?.value === 'view' && !region ? ' The map shows most of the world, so the whole world is used; zoom in to choose a region.' : '');
+              + (plan.within_limit ? '' : ` Over the ${MAX_HEXES.toLocaleString('en-US')} limit: use larger hexes or zoom in.`)
+              + (plan.within_limit && node('hexcrawl-region')?.value === 'view' && !region ? ' Zoom in for a smaller region.' : '');
           if (picture && plan.within_limit) {
-            const miles = Number(node('hexcrawl-size')?.value) / 1.609344;
             text += picture.ok
-              ? ` The picture is ${picture.width.toLocaleString('en-US')} × ${picture.height.toLocaleString('en-US')} px, each hex ${picture.hex_px} px across (flat side to flat side, about ${miles.toFixed(1)} miles), pointy-top with odd rows shifted half a hex east: set a VTT's hex grid to ${picture.hex_px} px to match.`
+              ? ` Picture ${picture.width.toLocaleString('en-US')} × ${picture.height.toLocaleString('en-US')} px; set a VTT's hex grid to ${picture.hex_px} px (pointy-top, odd rows shifted east).`
               : ` ${picture.reason}`;
           }
           summary.textContent = text;
@@ -1067,7 +1059,7 @@
           if (hexPreviewUrl) urlApi.revokeObjectURL?.(hexPreviewUrl);
           hexPreviewUrl = urlApi.createObjectURL?.(blob) || '';
           if (image) { image.src = hexPreviewUrl; image.hidden = false; }
-          if (note) note.textContent = 'Preview, painted small; the download has the detail.';
+          if (note) note.textContent = '';
           return true;
         } catch (error) {
           if (version === hexPreviewVersion && note) note.textContent = `No preview: ${error.message}`;
@@ -1223,7 +1215,7 @@
           ? `a gazetteer of ${Number(plan.gazetteer.entries).toLocaleString('en-US')} places, ` : '';
         if (summary) summary.textContent = plan.ready
           ? `${plan.pages} pages: ${plan.plates} map plate${plan.plates === 1 ? '' : 's'}, title, contents, ${gazetteer}and production notes.`
-          : 'Create the illustrated atlas first, then return here to bind it.';
+          : 'Create the illustrated atlas first.';
         const counts = plan.counts || {};
         const sheets = node('atlas-pdf-plan-sheets');
         if (sheets) sheets.textContent = plan.ready
@@ -1240,7 +1232,7 @@
               ? `Lowest plate ${density.minimum_dpi} DPI; highest ${density.maximum_dpi} DPI`
                 + (density.reduced_plates
                   ? `; ${density.reduced_plates} capped at ${density.ceiling_dpi} DPI`
-                  : '; saved pixels remain native')
+                  : '')
               : 'Density could not be read from the saved plates'
             : '—';
         }
@@ -1269,9 +1261,7 @@
           if (!response.ok) throw new Error(plan.error || 'The PDF plan could not be read');
           renderPdfPlan(plan);
           modal.dataset.interactionState = plan.ready ? 'ready' : 'unavailable';
-          setPdfStatus(plan.ready
-            ? 'Review the contents and print limits, then download.'
-            : 'No PDF will be created until illustrated plates exist.');
+          setPdfStatus('');
           return plan;
         } catch (error) {
           if (!initialized || version !== pdfPlanVersion) return null;

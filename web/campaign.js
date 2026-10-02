@@ -560,8 +560,8 @@ function renderCampaignMap(campaign = activeCampaign()) {
     if (el.emptyTitle) el.emptyTitle.textContent = state.activeWorldId
       ? 'Create a campaign profile' : 'Open a generated world first';
     if (el.emptyDetail) el.emptyDetail.textContent = state.activeWorldId
-      ? 'Choose New campaign. CartoVox creates a separate spoiler-safe view; the simulated world stays unchanged.'
-      : 'Choose a project from the World Library, then create a separate spoiler-safe player atlas.';
+      ? 'A spoiler-safe view for your players; the world is not changed.'
+      : '';
     if (el.emptyAction) {
       el.emptyAction.textContent = state.activeWorldId
         ? 'New campaign' : 'Open World Library';
@@ -584,7 +584,7 @@ function renderCampaignMap(campaign = activeCampaign()) {
         el.emptyTitle.textContent = 'Choose a player-visible map layer';
       }
       if (el.emptyDetail) {
-        el.emptyDetail.textContent = 'Check at least one whole-world layer in the Campaign desk, then save the profile. Only checked layers can appear at the table.';
+        el.emptyDetail.textContent = 'Check at least one whole-world layer, then save.';
       }
       if (el.emptyAction) {
         el.emptyAction.textContent = 'Choose player layers';
@@ -913,7 +913,7 @@ async function downloadTokenSheet() {
     Helpers.saveBlob(blob, `${Helpers.safeFilename(campaign.player_title || campaign.name || 'Player')} — ${every ? 'tokens, every character' : 'tokens'}.pdf`, { document });
     setCampaignStatus(every
       ? 'Token sheet downloaded with every character, including ones players have not met: keep it off the table.'
-      : 'Token sheet downloaded: the tokens and settlements this campaign shows players, the characters they have met and every realm’s banner.');
+      : 'Token sheet downloaded.');
   } catch (error) {
     setCampaignStatus(error.message, true);
   }

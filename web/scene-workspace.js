@@ -23,30 +23,24 @@ window.AtlasSceneWorkspace = {init() {
   scene.id = 'scene-canvas-settings';
   const canvasGuide = scene.querySelector('.side-note');
   wrap('scene-canvas-guide', 'How canvas proportions and units work', [canvasGuide]);
-  const setupHint = document.createElement('p'); setupHint.className = 'scene-task-help';
-  setupHint.textContent = 'Choose a layout or keep the blank canvas. Layouts add artwork to what is already here. Apply scene settings updates paper and grid.';
-  scene.querySelector('summary').after(setupHint);
   scene.querySelector('summary').textContent = 'Canvas, grid and starting layout';
   composition.insertBefore(scene, objects);
   const layers = node('render-layers');
   const layerNotes = [];
   for (let item = layers.previousElementSibling; item && item !== appearance; item = item.previousElementSibling) layerNotes.unshift(item);
   layerNotes.push(layers);
-  const look = group('scene-look', 'Layers and appearance', [artDirection, showcaseReview, appearance, ...layerNotes],
-    'Drawing layers organize your objects. Export layers decide which ingredients appear in the finished image.');
+  const look = group('scene-look', 'Layers and appearance', [artDirection, showcaseReview, appearance, ...layerNotes]);
   appearance.open = false; composition.insertBefore(look, objects);
   objects.id = 'scene-draw';
   objects.querySelector('.render-drawing-layers').open = false;
   wrap('scene-brush-settings', 'Brush color and softness', [node('render-brush-color').closest('.render-row')]);
   wrap('scene-object-effects', 'Texture, blending and shadows', [node('render-object-dash').closest('.render-row'),
     node('render-object-dash').closest('.render-row').nextElementSibling]);
-  wrap('scene-object-properties', 'Selected object properties', [node('render-object-fields')],
-    'Select an object first. Drag it on the canvas for placement, or use these exact values and choose Apply object changes.');
+  wrap('scene-object-properties', 'Selected object properties', [node('render-object-fields')]);
   wrap('scene-transform-guide', 'How to move, resize and rotate', [node('render-transform-help')]);
   const selection = node('render-selection-scale').closest('.render-row');
   wrap('scene-selection-transform', 'Exact selection scale and rotation', [selection]);
-  const navigation = group('scene-connections', 'Scene connections', [node('scene-navigation'), node('scene-context'), node('scene-hotspots')],
-    'Organize parent and child scenes, link this scene to a world, or add clickable entrances to other scenes.');
+  const navigation = group('scene-connections', 'Scene connections', [node('scene-navigation'), node('scene-context'), node('scene-hotspots')]);
   composition.append(navigation);
   node('scene-context').open = false;
   const backupRow = node('scene-backup').parentElement;
@@ -66,8 +60,7 @@ window.AtlasSceneWorkspace = {init() {
   previewButton.classList.replace('btn-ghost', 'btn-primary');
   const outputControls = node('render-resolution').closest('.render-row');
   const exportPanel = group('scene-export', 'Export and backups', [outputControls, editor.querySelector('.render-recipes'),
-    node('render-output-summary'), exportRow, node('render-list'), backupRow, node('scene-transfer-status'), node('scene-vtt'), editor.querySelector('.scene-backup-help')],
-    'Create a render bundle for finished images and editable layers. Export a scene backup to keep an editable project, or a scene tree to include its children.');
+    node('render-output-summary'), exportRow, node('render-list'), backupRow, node('scene-transfer-status'), node('scene-vtt'), editor.querySelector('.scene-backup-help')]);
   const recipes = exportPanel.querySelector('.render-recipes');
   wrap('scene-reusable-recipes', 'Reusable scene recipes', [recipes]);
   composition.append(exportPanel);
@@ -88,31 +81,31 @@ window.AtlasSceneWorkspace = {init() {
   objects.open = false;
 
   const helpText = {
-    'render-scene-columns': ['Grid columns across canvas', 'More columns make smaller cells. Rows follow the canvas proportions.'],
-    'render-scene-cell_size': ['Distance per grid cell', 'The real or game distance represented by one grid cell, in the scene unit you choose.'],
-    'render-scene-opacity': ['Grid opacity (0–1)', '0 hides the grid ink; 1 makes it fully opaque.'],
-    'render-object-snap': ['Grid snap (% of canvas width)', '0 allows free placement. A larger value moves objects in larger steps; this is separate from the encounter grid.'],
-    'render-object-aspect': ['Width multiplier', '1 keeps the original width. 2 doubles the width while keeping the height.'],
-    'render-selection-scale': ['Selection size multiplier', '1 keeps the size. 2 doubles it. Applies to the selected objects together.'],
-    'render-object-blend': ['How artwork overlaps', 'Multiply darkens earlier artwork; Screen lightens it. Erase removes earlier artwork inside the same drawing layer.'],
-    'render-layer-opacity': ['Layer opacity (0–1)', 'Changes the strength of the whole active layer after its objects and masks are combined.'],
-    'render-layer-blend': ['Blend with layers below', 'Multiply darkens the layers below; Screen lightens them. Normal keeps the layer colours unchanged.'],
-    'render-lighting-darkness': ['Overall darkness (0–0.95)', '0 keeps the original scene brightness. Higher values darken areas outside your placed lights.'],
-    'render-light-radius': ['Light radius (% canvas width)', 'The light stays circular in map pixels. A larger radius reaches farther across the scene.'],
-    'render-object-blur': ['Soft edges (pixels at 1K)', 'Blur at a 1,000-pixel canvas width. The effect scales with export size.'],
-    'render-object-x': ['Position from left (%)', '0 is the left edge; 50 is the center; 100 is the right edge.'],
-    'render-object-y': ['Position from top (%)', '0 is the top edge; 50 is the center; 100 is the bottom edge.'],
+    'render-scene-columns': ['Grid columns across canvas', 'Rows follow the canvas proportions.'],
+    'render-scene-cell_size': ['Distance per grid cell'],
+    'render-scene-opacity': ['Grid opacity (0–1)'],
+    'render-object-snap': ['Grid snap (% of canvas width)', 'Separate from the encounter grid; 0 places freely.'],
+    'render-object-aspect': ['Width multiplier'],
+    'render-selection-scale': ['Selection size multiplier'],
+    'render-object-blend': ['How artwork overlaps', 'Erase removes earlier artwork in the same drawing layer.'],
+    'render-layer-opacity': ['Layer opacity (0–1)'],
+    'render-layer-blend': ['Blend with layers below'],
+    'render-lighting-darkness': ['Overall darkness (0–0.95)', 'Darkens everything outside your placed lights.'],
+    'render-light-radius': ['Light radius (% canvas width)'],
+    'render-object-blur': ['Soft edges (pixels at 1K)', 'Measured at a 1,000 px canvas; scales with the export.'],
+    'render-object-x': ['Position from left (%)'],
+    'render-object-y': ['Position from top (%)'],
   };
   for (const [id, [name, text]] of Object.entries(helpText)) {
     const control = node(id); const label = control.closest('label');
     const oldText = [...label.childNodes].find(part => part.nodeType === Node.TEXT_NODE && part.textContent.trim());
     if (oldText) oldText.textContent = name + ' ';
-    const help = document.createElement('details'); help.className = 'scene-field-help';
-    const summary = document.createElement('summary'); summary.textContent = 'Help'; summary.setAttribute('aria-label', 'Help: ' + name);
-    const note = document.createElement('p'); note.id = id + '-help'; note.textContent = text;
-    help.append(summary, note);
-    const field = document.createElement('div'); field.className = 'scene-help-field';
-    label.before(field); field.append(label, help);
+    if (!text) continue;
+    // On hover (this page has no hint layer, so a native title), and read
+    // with the control for a screen reader.
+    label.title = text;
+    const note = document.createElement('span'); note.id = id + '-help'; note.className = 'sr-only'; note.textContent = text;
+    label.append(note);
     control.setAttribute('aria-describedby', [control.getAttribute('aria-describedby'), note.id].filter(Boolean).join(' '));
   }
   const modeHelp = document.createElement('p'); modeHelp.id = 'scene-tool-help'; modeHelp.className = 'scene-task-help'; modeHelp.setAttribute('role','status');
@@ -120,21 +113,21 @@ window.AtlasSceneWorkspace = {init() {
   modeHelp.after(node('render-object-viewport'));
   node('render-object-viewport').after(node('btn-object-add').parentElement);
   const modes = {
-    select: 'Click to select; drag to move. Corner handles resize and the round handle rotates.',
-    place: 'Choose a stamp or shape, then click the canvas to place it.',
-    structure: 'Load a reusable structure, then click the canvas to place a copy.',
-    light: 'Click empty map space to add a light. Drag a light center to move it; Shift+Arrow moves it farther.',
-    path: 'Click points to draw a path or wall. Choose Finish drawing, or press Enter on the canvas.',
-    polygon: 'Click corners to draw a filled area, then choose Finish drawing.',
-    curve: 'Click anchors for a smooth path, then choose Finish drawing. Edit drawing points adjusts its handles.',
-    'curve-polygon': 'Click anchors for a smooth filled area, then choose Finish drawing.',
-    brush: 'Drag to paint. Open Brush color and softness to change the stroke.',
-    eraser: 'Drag to erase earlier artwork in the active drawing layer. The eraser is an object you can undo, move or delete.',
-    'mask-erase': 'Select an unlocked object, then drag to hide parts of it. Other objects stay untouched.',
-    'mask-restore': 'Select a masked object, then drag to reveal its original pixels.',
-    'layer-mask-erase': 'Choose a visible, unlocked drawing layer, then drag to hide parts of the whole layer.',
-    'layer-mask-restore': 'Choose a masked drawing layer, then drag to reveal its combined artwork.',
-    vertices: 'Select a path or shape, then drag its drawing points. Open Curve and point editing for more actions.'
+    select: 'Handles resize; the round handle rotates.',
+    place: 'Click the canvas to place it.',
+    structure: 'Click the canvas to place a copy.',
+    light: 'Click empty map space to add a light.',
+    path: 'Enter or Finish drawing ends the path.',
+    polygon: 'Finish drawing closes the area.',
+    curve: 'Finish drawing ends the curve.',
+    'curve-polygon': 'Finish drawing closes the area.',
+    brush: 'Drag to paint.',
+    eraser: 'The eraser is an object: undo, move or delete it.',
+    'mask-erase': 'Hides parts of the selected object only.',
+    'mask-restore': 'Reveals the masked object again.',
+    'layer-mask-erase': 'Hides parts of the whole active layer.',
+    'layer-mask-restore': 'Reveals the masked layer again.',
+    vertices: 'Drag the points of the selected shape.'
   };
   function toolHelp() { modeHelp.textContent = modes[node('render-object-mode').value] || ''; }
   node('render-object-mode').addEventListener('change', toolHelp); toolHelp();
@@ -161,7 +154,7 @@ window.AtlasSceneWorkspace = {init() {
   for (const [value, label, description] of primaryModes) {
     const button = document.createElement('button'); button.type = 'button';
     button.className = 'scene-tool-button'; button.dataset.sceneMode = value;
-    button.textContent = label; button.title = description;
+    button.textContent = label;
     button.setAttribute('aria-label', `${label}: ${description}`);
     modeButtons.set(value, button); toolRail.append(button);
   }
@@ -171,7 +164,7 @@ window.AtlasSceneWorkspace = {init() {
   const authoringMarker = document.createTextNode(''); modeRow.before(authoringMarker);
   const modeText = [...modeLabel.childNodes].find(part => part.nodeType === Node.TEXT_NODE && part.textContent.trim());
   if (modeText) modeText.textContent = 'All canvas tools ';
-  modeLabel.title = 'Includes smooth curves, masks and point editing in addition to the common tools above.';
+  modeLabel.title = 'Also curves, masks and point editing';
   const canvasActions = node('btn-object-add').parentElement;
   canvasActions.classList.add('scene-canvas-actions');
   const canvasStatus = document.createElement('div'); canvasStatus.className = 'scene-canvas-status';
@@ -204,8 +197,7 @@ window.AtlasSceneWorkspace = {init() {
     const panel = document.createElement('section'); panel.id = `scene-inspector-${key}`;
     panel.className = 'scene-inspector-panel'; panel.dataset.sceneInspectorPanel = key;
     panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-label', label);
-    const note = document.createElement('p'); note.className = 'scene-inspector-help'; note.textContent = description;
-    panel.append(note); tabs.append(button); inspector.append(panel);
+    tabs.append(button); inspector.append(panel);
     inspectorTabs.set(key, button); inspectorPanels.set(key, panel);
   }
   inspectorHead.append(tabs); inspector.prepend(inspectorHead, inspectorSummary);
@@ -259,7 +251,7 @@ window.AtlasSceneWorkspace = {init() {
     const selectedText = node('render-object-count').textContent.match(/\d+ selected/)?.[0] || 'No objects selected';
     const selectedCount = Number(selectedText.match(/\d+/)?.[0] || 0);
     const activeName = selectedCount ? node('render-object-list').selectedOptions?.[0]?.textContent?.replace(/^✓\s*/, '').replace(/\s+\[[\s\S]*$/, '') || '' : '';
-    inspectorSummary.textContent = `${selectedText}${activeName ? ` · Active: ${activeName}` : ''}. ${modes[currentMode] || ''}`;
+    inspectorSummary.textContent = `${selectedText}${activeName ? ` · Active: ${activeName}` : ''}.`;
     if (switchPanel) activateInspector(['select'].includes(currentMode) ? 'selection'
       : ['vertices', 'mask-erase', 'mask-restore'].includes(currentMode) ? 'look'
       : ['light', 'layer-mask-erase', 'layer-mask-restore'].includes(currentMode) ? 'layers' : 'tool');
@@ -284,8 +276,7 @@ window.AtlasSceneWorkspace = {init() {
   });
   const finder = document.createElement('section'); finder.className = 'scene-tool-finder'; finder.setAttribute('aria-label','Find scene tools');
   finder.innerHTML = `<label for="scene-tool-search">Find a tool or setting</label>
-    <input id="scene-tool-search" type="search" placeholder="Try grid, shadows, import or hotspot" aria-describedby="scene-search-help">
-    <p id="scene-search-help">Choose a task below, or search to open a setting.</p>
+    <input id="scene-tool-search" type="search" placeholder="Try grid, shadows, import or hotspot">
     <nav aria-label="Scene tasks" class="btn-row"></nav>
     <p id="scene-search-status" role="status"></p><div id="scene-search-results"></div>`;
   node('render-studio').before(finder);
@@ -319,13 +310,13 @@ window.AtlasSceneWorkspace = {init() {
     node('scene-search-status').textContent = ''; if (!query) return;
     const entries = [];
     for (const element of editor.querySelectorAll('summary,label,button')) {
-      if (finder.contains(element) || element.closest('[hidden],.hidden,.scene-field-help') || (element.closest('summary') !== null && element.tagName !== 'SUMMARY')) continue;
-      const clone = element.cloneNode(true); clone.querySelectorAll('input,select,textarea,option').forEach(child => child.remove());
+      if (finder.contains(element) || element.closest('[hidden],.hidden') || (element.closest('summary') !== null && element.tagName !== 'SUMMARY')) continue;
+      const clone = element.cloneNode(true); clone.querySelectorAll('input,select,textarea,option,.sr-only').forEach(child => child.remove());
       const name = clone.textContent.trim().replace(/\s+/g,' ');
       const task = element.closest('.scene-task')?.querySelector(':scope > summary')?.textContent || 'Saved maps';
       if (name && query.split(/\s+/).every(word => (name + ' ' + task).toLowerCase().includes(word))) entries.push({element, name, task});
     }
-    node('scene-search-status').textContent = entries.length ? `${entries.length} matches${entries.length > 12 ? '; showing the first 12. Narrow your search for more.' : '.'}` : 'No matching tool. Try grid, brush, layers, import or hotspot.';
+    node('scene-search-status').textContent = entries.length ? `${entries.length} matches${entries.length > 12 ? '; showing 12.' : '.'}` : 'No matching tool.';
     for (const {element, name, task} of entries.slice(0,12)) {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-ghost'; button.textContent = task + ' → ' + name;
       button.addEventListener('click', () => reveal(element.tagName === 'SUMMARY' ? element.parentElement : element)); results.append(button);

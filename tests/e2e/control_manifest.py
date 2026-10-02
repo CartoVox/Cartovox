@@ -70,11 +70,11 @@ CRITICAL_CONTROLS = (
         "at least one player-visible map", "hides author-only material",
         "local presentation state"),
     ControlContract(
-        "#campaign-handout", "campaign", "Download player handout", "export",
+        "#campaign-handout", "campaign", "Player handout", "export",
         "at least one player-visible map", "downloads an offline page with only what players see",
         "none"),
     ControlContract(
-        "#campaign-vault", "campaign", "Download player vault", "export",
+        "#campaign-vault", "campaign", "Player vault", "export",
         "an active campaign", "downloads an Obsidian vault with only what players may know",
         "none"),
     ControlContract(

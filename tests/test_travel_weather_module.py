@@ -123,7 +123,8 @@ def test_loading_weather_posts_the_solved_route_and_renders_every_part():
     assert result["timeline"].count("<li") == 3
     assert "Aster" in result["timeline"] and "sea ice" in result["timeline"] and "headwind" in result["timeline"]
     assert len(result["marks"]) == 1 and "travel-weather-mark" in result["marks"][0]
-    assert result["note"] == "weather seed 777, never a forecast"
+    # The seed is in its own field; the note speaks only for a failure.
+    assert result["note"] == ""
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
