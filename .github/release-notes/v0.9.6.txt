@@ -643,6 +643,9 @@ since Delta V4, which was shared with invited testers on 30 September
 
 ## Look and feel
 
+- **The Library's other doors look like doors.** Beside Continue, Scenes
+  and encounter maps, Map gallery and Import project backup are toned rows
+  with an icon and an arrow instead of plain text.
 - **"Shape the terrain now" in the build window.** The button that opens
   the Sculptor while a world builds read "Shape while it builds…", and the
   trailing dots looked like text that had been cut off.
