@@ -939,6 +939,9 @@ since Delta V4, which was shared with invited testers on 30 September
 
 ## Fixes
 
+- **Continue works straight after a search.** A fresh search could leave
+  Continue greyed out with "The brief changed since this search" although
+  nothing had been edited: the brief was compared in two different states.
 - **Generate and Import/Draw light up the one you are on.** Coming back
   to Generate from Import/Draw left Import/Draw lit. The chosen one now
   carries a rule under it, and hovering the other no longer looks the same

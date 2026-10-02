@@ -2930,6 +2930,11 @@ function revealCandidateResults() {
 }
 
 async function rollBatch(count = 12, baseSeed = null) {
+  // Sign the brief exactly as the search will read it. Signed before the
+  // search's own collect, a brief the sheet had not collected yet differed
+  // from the one searched, and Continue said "The brief changed since this
+  // search" straight after a search with no edits.
+  collectBrief();
   const submittedBrief = createGenerationControlsDomain.briefSignature();
   const result = await candidateResultsDomain.search(count, baseSeed);
   if (result) state.createCandidateBrief = submittedBrief;
