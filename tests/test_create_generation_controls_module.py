@@ -48,6 +48,13 @@ def _run(script):
           radio=>{{radio.checked=radio.value===value;}});
         const currentTier=()=>tierRadios.find(radio=>radio.checked)?.value||'';
         setTier('full');
+        const makeRadios=['sketch','quick','full','atlas'].map(value=>{{
+          const radio=node(`create-make-${{value}}`);radio.value=value;return radio;}});
+        const currentMake=()=>makeRadios.find(radio=>radio.checked)?.value||'';
+        const costs=['sketch','quick','full','atlas'].map(value=>{{
+          const cost=node(`cost-${{value}}`);cost.dataset.makeCost=value;return cost;}});
+        const memories=['sketch','quick','full','atlas'].map(value=>{{
+          const memory=node(`memory-${{value}}`);memory.dataset.makeMemory=value;return memory;}});
         const ids=['header-atlas','header-atlas-quality',
           'header-atlas-label-output','header-atlas-label-profile',
           'header-lake-display-profile','header-atlas-world',
@@ -55,13 +62,16 @@ def _run(script):
           'header-atlas-label-detail','header-atlas-options',
           'create-contract-inputs','brief-thesis','brief-must-have','brief-avoid',
           'btn-settings-generate','create-primary-note',
-          'create-generate-consequence','create-output-summary',
+          'create-seed-hint','create-build-seed','create-build-seed-row',
+          'header-tier-choice','create-build-run','create-run-title',
+          'create-run-step','create-run-clock','create-run-bar',
+          'btn-create-run-details','btn-create-run-open','btn-dock-open',
           'candidate-preview-generate','create-foundation-map',
           'create-foundation-name','create-foundation-state',
           'btn-create-review-map','btn-create-remove-map','create-contract',
           'tab-explorer','create-steps','create-build-details','create-build-lead',
           'create-build-output','create-build-cost','create-build-location',
-          'create-cost-summary','create-seed-path','create-seed-path-seed',
+          'create-seed-path','create-seed-path-seed',
           'create-seed-path-build','btn-create-seed-shortcut','btn-create-seed-exit',
           'brief-budget','candidate-search-cost'];
         const controls=Object.fromEntries(ids.map(id=>[id,node(id)]));
@@ -75,7 +85,10 @@ def _run(script):
           }},
           querySelectorAll(selector){{
             if(selector==='input[name="header-tier"]') return tierRadios;
-            if(selector.includes('.candidate-generate')) return [candidate,
+            if(selector==='input[name="create-make"]') return makeRadios;
+            if(selector==='[data-make-cost]') return costs;
+            if(selector==='[data-make-memory]') return memories;
+            if(selector.includes('candidate-preview-generate')) return [
               controls['candidate-preview-generate']];
             if(selector.includes('#header-map-options')) return [mapOption,
               controls['header-atlas-label-output']];
@@ -127,6 +140,10 @@ def test_preferences_migrate_without_losing_options_and_contract_copy_is_exact()
         detailHidden:controls['header-atlas-label-detail'].hidden,
         optionsDisabled:controls['header-atlas-options'].classList.contains('is-disabled'),
         contract:controls['create-contract-inputs'].textContent,
+        hint:controls['create-seed-hint'].textContent,
+        make:currentMake(),
+        tiersHidden:controls['header-tier-choice'].hidden,
+        platesHidden:controls['header-atlas-options'].hidden,
         invalid:elements.headerSeedInput.getAttribute('aria-invalid'),
         generate:elements.btnGenerateFull.textContent,
         workflow:elements.btnGenerateFull.dataset.workflow,
@@ -150,14 +167,18 @@ def test_preferences_migrate_without_losing_options_and_contract_copy_is_exact()
     assert result["detailHidden"] is True
     assert result["optionsDisabled"] is True
     assert result["model"]["id"] == "quick-world"
-    assert result["generate"] == result["candidate"] == result["preview"] == (
-        "Create Quick world")
+    # The World preview's own build button reads what Build's Generate does.
+    assert result["generate"] == result["preview"] == "Create Quick world"
     assert result["workflow"] == "quick-world"
-    for phrase in (
-        "Archipelago", "seed 0", "brief autosaved", "2 must-haves",
-        "1 avoid", "1 advanced change autosaved",
-    ):
-        assert phrase in result["contract"]
+    assert result["contract"] == (
+        "“A warm inner sea” · Archipelago · 2 must-haves · 1 avoid · "
+        "1 advanced change")
+    assert result["hint"] == ""
+    # What to make is read from the tier and the atlas switch; World detail
+    # and the plate options belong to the atlas alone.
+    assert result["make"] == "quick"
+    assert result["tiersHidden"] is True
+    assert result["platesHidden"] is True
     assert result["invalid"] == "false"
     assert result["saved"]["atlasLabelProfile"] == "reference"
     assert "atlasVillageDensity" not in result["saved"]
@@ -185,6 +206,7 @@ def test_create_names_the_attached_foundation_map_and_can_send_it_away():
         name:controls['create-foundation-name'].textContent,
         state:controls['create-foundation-state'].textContent,
         review:controls['create-foundation-map'].classList.contains('needs-review'),
+        seedHidden:controls['create-build-seed-row'].hidden,
         contract:controls['create-contract-inputs'].textContent};
       state.terrainImportUpload.interpretation.confirmed=true;
       controller.renderContract();
@@ -197,17 +219,19 @@ def test_create_names_the_attached_foundation_map_and_can_send_it_away():
       process.stdout.write(JSON.stringify({waiting,confirmed,calls,
         model:controller.foundationMapModel(),
         hidden:controls['create-foundation-map'].hidden,
+        seedHidden:controls['create-build-seed-row'].hidden,
         contract:controls['create-contract-inputs'].textContent}));
     """)
     assert result["waiting"]["hidden"] is False
     assert result["waiting"]["name"] == "coast.png"
-    assert "not confirmed" in result["waiting"]["state"]
+    assert result["waiting"]["state"] == "coastline not confirmed"
     assert result["waiting"]["review"] is True
-    assert "imported map coast.png · not confirmed" in result["waiting"]["contract"]
+    # The map is named where the seed would be, not in the brief's line.
+    assert result["waiting"]["seedHidden"] is True
+    assert "coast.png" not in result["waiting"]["contract"]
 
-    assert "replaces generated geography" in result["confirmed"]["state"]
+    assert result["confirmed"]["state"] == "coastline confirmed"
     assert result["confirmed"]["review"] is False
-    assert result["confirmed"]["contract"].endswith("imported map coast.png")
 
     # The card offers one action now. "Review map" pointed at the review
     # panel, which is on screen exactly when this card is -- the workshop
@@ -217,6 +241,7 @@ def test_create_names_the_attached_foundation_map_and_can_send_it_away():
     # Removed, the sheet says nothing about a map, because there is none.
     assert result["model"] is None
     assert result["hidden"] is True
+    assert result["seedHidden"] is False
     assert "map" not in result["contract"]
 
 
@@ -246,7 +271,7 @@ def test_one_create_commit_is_primary_as_the_workflow_advances():
         path:controls['create-steps'].dataset.createPath,
         step:controls['create-steps'].dataset.createStep,
         results:controls['tab-explorer'].dataset.createResults,
-        building:!controls['create-build-details'].hidden,
+        building:controls['create-steps'].dataset.createReachable.split(' ').includes('build'),
       });
       controller.syncAction();
       const brief=snapshot();
@@ -312,6 +337,8 @@ def test_one_create_commit_is_primary_as_the_workflow_advances():
     assert result["review"]["stage"] == "review-map"
     assert result["review"]["review"] is True
     assert (result["review"]["path"], result["review"]["step"]) == ("own", "review")
+    # Build waits for the coastline to be confirmed.
+    assert result["review"]["building"] is False
     assert result["foundation"]["stage"] == "build-foundation"
     assert result["foundation"]["generate"] is True
     assert result["foundation"]["building"] is True
@@ -330,8 +357,8 @@ def test_the_step_bar_opens_a_step_once_the_work_reaches_it():
     open after the brief changes, because going back must not lose the
     results. Choose opens with a chosen world (a candidate from a shortlist
     that still answers the brief, or a seed the author brought); Build once
-    that world has a valid seed. On Import/Draw, review and build open with
-    a map attached.
+    that world has a valid seed. On Import/Draw, the review opens with a map
+    attached and Build once its coastline is confirmed.
     """
     result = _run("""
       const state={activePreset:'balanced',candidateWorlds:[],
@@ -363,6 +390,8 @@ def test_the_step_bar_opens_a_step_once_the_work_reaches_it():
       rows.importing=reach();
       state.terrainImportUpload={name:'coast.png',interpretation:{confirmed:false}};
       rows.mapped=reach();
+      state.terrainImportUpload.interpretation.confirmed=true;
+      rows.confirmed=reach();
       process.stdout.write(JSON.stringify(rows));
     """)
     assert result == {
@@ -376,7 +405,8 @@ def test_the_step_bar_opens_a_step_once_the_work_reaches_it():
         # An invalid seed blocks the search, so its field stays reachable.
         "invalidOnSearch": "describe candidates choose",
         "importing": "map",
-        "mapped": "map review build",
+        "mapped": "map review",
+        "confirmed": "map review build",
     }
 
 
@@ -405,8 +435,9 @@ def test_i_have_a_seed_previews_and_builds_one_world_without_a_search():
         shortcut:!controls['btn-create-seed-shortcut'].hidden,
         seedNote:controls['create-seed-path-seed'].textContent,
         seedField:elements.headerSeedInput.classList.contains('is-create-next-field'),
-        building:!controls['create-build-details'].hidden,
+        building:controls['create-steps'].dataset.createReachable.split(' ').includes('build'),
         lead:controls['create-build-lead'].textContent,
+        seed:controls['create-build-seed'].textContent,
       });
       controller.syncAction();
       const before=snapshot();
@@ -432,12 +463,13 @@ def test_i_have_a_seed_previews_and_builds_one_world_without_a_search():
     assert result["before"]["card"] is False
     assert result["before"]["shortcut"] is True
     # A valid seed in hand opens Build at once (the step bar's fourth
-    # step); previewing first is offered, not required.
+    # step); previewing first is offered, not required, and Generate is
+    # brass on the step that holds it.
     assert result["entered"] == {
         "stage": "seed-preview", "preview": True, "search": False,
-        "generate": False, "path": "seed", "step": "preview", "card": True,
+        "generate": True, "path": "seed", "step": "preview", "card": True,
         "shortcut": False, "seedNote": "seed 17", "seedField": False,
-        "building": True, "lead": "Build seed 17 into your World Library",
+        "building": True, "lead": "Your world", "seed": "17",
     }
     assert result["focused"] >= 1, "the shortcut puts the author in the seed field"
     assert result["invalid"]["stage"] == "seed"
@@ -446,7 +478,8 @@ def test_i_have_a_seed_previews_and_builds_one_world_without_a_search():
     assert result["previewed"]["stage"] == "seed-build"
     assert result["previewed"]["generate"] is True
     assert result["previewed"]["building"] is True
-    assert result["previewed"]["lead"] == "Build seed 4242 into your World Library"
+    assert result["previewed"]["lead"] == "Your world"
+    assert result["previewed"]["seed"] == "4242"
     assert result["left"]["path"] == "search"
     assert result["left"]["card"] is False
     assert result["searched"]["path"] == "search"
@@ -458,7 +491,13 @@ def test_the_build_step_names_outputs_cost_and_where_the_world_is_saved():
       const state={activePreset:'balanced',candidateWorlds:[{seed:41}],
         candidateSelected:41,settingsValues:{},settingsBaseline:{},
         createPreflight:{storage:{location:'~/CartoVox/worlds',
-          free:{available:true,free_text:'120 GiB'}}}};
+          range_text:'337 MiB–883 MiB',
+          free:{available:true,free_text:'120 GiB'}}},
+        createMakeChoices:{
+          sketch:{time:'15 sec–45 sec',memory:'about 980 MiB',fits:true},
+          quick:{time:'60 sec–2 min',memory:'about 1.8 GiB',fits:true},
+          full:{time:'3 min–8 min',memory:'about 4.1 GiB',fits:false},
+          atlas:{time:'20 min–25 min',memory:'about 4.1 GiB',fits:false}}};
       controls['brief-thesis'].value='An inner sea';
       elements.headerSeedInput.value='41';
       controls['header-atlas'].checked=true;
@@ -466,22 +505,36 @@ def test_the_build_step_names_outputs_cost_and_where_the_world_is_saved():
       controls['header-atlas-continents'].checked=false;
       controls['header-atlas-regions'].checked=true;
       controls['header-atlas-label-output'].value='both';
-      controls['create-cost-summary'].textContent='20 min-25 min · 337 MiB-883 MiB';
       const controller=createControls.create({document,state,elements,storage,
-        workflow:createWorkflow});
+        workflow:createWorkflow,chosenName:seed=>seed===41?'World A':''});
       state.createCandidateBrief=controller.briefSignature();
       controller.syncAction();
       process.stdout.write(JSON.stringify({
-        hidden:controls['create-build-details'].hidden,
+        lead:controls['create-build-lead'].textContent,
+        seed:controls['create-build-seed'].textContent,
+        make:currentMake(),
+        tiersHidden:controls['header-tier-choice'].hidden,
         output:controls['create-build-output'].textContent,
         cost:controls['create-build-cost'].textContent,
-        location:controls['create-build-location'].textContent}));
+        location:controls['create-build-location'].textContent,
+        costs:costs.map(cost=>cost.textContent),
+        memories:memories.map(memory=>[memory.textContent,
+          memory.classList.contains('is-warning')])}));
     """)
-    assert result["hidden"] is False
+    # The chosen candidate by the name Choose gave it, and its seed, locked.
+    assert result["lead"] == "World A"
+    assert result["seed"] == "41"
+    assert result["make"] == "atlas"
+    assert result["tiersHidden"] is False
     assert result["output"] == (
         "Saved world · World and regional plates, labelled and unlabelled")
-    assert result["cost"] == "20 min-25 min · 337 MiB-883 MiB · 120 GiB free"
+    assert result["cost"] == "337 MiB–883 MiB · 120 GiB free"
     assert result["location"] == "~/CartoVox/worlds"
+    # One unit said once; memory that will not fit is marked.
+    assert result["costs"] == ["15–45 sec", "60 sec–2 min", "3–8 min", "20–25 min"]
+    assert result["memories"] == [
+        ["980 MiB memory", False], ["1.8 GiB memory", False],
+        ["4.1 GiB memory", True], ["4.1 GiB memory", True]]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -665,3 +718,85 @@ def test_a_chosen_candidate_holds_the_seed_until_a_seed_is_entered_on_purpose():
         "chosen": None,
         "reach": "describe candidates",
     }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_what_to_make_is_one_choice_written_through_the_tier_and_the_atlas():
+    """The four choices on the Build sheet are a view of the two saved
+    controls: choosing one writes the tier radios and the atlas switch (with
+    the events their own listeners save on), and anything that sets those
+    -- a recipe, the route's purpose, a reset -- is read back as a choice."""
+    result = _run("""
+      const state={activePreset:'balanced',settingsValues:{},settingsBaseline:{}};
+      const changes=[];
+      for (const radio of tierRadios) radio.dispatchEvent=event=>changes.push(`tier:${radio.value}`);
+      controls['header-atlas'].dispatchEvent=event=>changes.push(`atlas:${controls['header-atlas'].checked}`);
+      const controller=createControls.create({document,state,elements,storage,
+        workflow:createWorkflow,Event:class{constructor(type){this.type=type;}}});
+      controller.init();
+      controller.resetPreferences();
+      const rows={reset:currentMake()};
+      makeRadios[1].checked=true;makeRadios[1].dispatch('change');
+      rows.quick=[currentMake(),currentTier(),controls['header-atlas'].checked,
+        elements.btnGenerateFull.textContent,controls['header-tier-choice'].hidden];
+      makeRadios[3].checked=true;makeRadios[3].dispatch('change');
+      rows.atlas=[currentMake(),currentTier(),controls['header-atlas'].checked,
+        elements.btnGenerateFull.textContent,controls['header-tier-choice'].hidden];
+      // World detail for the plates stays the author's while the atlas does.
+      setTier('quick');controller.syncAction();
+      rows.atlasQuick=[currentMake(),currentTier()];
+      controller.chooseMake('atlas');
+      rows.again=[currentMake(),currentTier()];
+      controller.applyOptions({tier:'sketch',atlas:false});
+      rows.recipe=currentMake();
+      rows.changes=changes;
+      rows.saved=JSON.parse(records.get(createControls.STORAGE_KEY));
+      process.stdout.write(JSON.stringify(rows));
+    """)
+    assert result["reset"] == "atlas"
+    assert result["quick"] == ["quick", "quick", False, "Create Quick world", True]
+    assert result["atlas"] == ["atlas", "full", True, "Generate publication atlas", False]
+    assert result["atlasQuick"] == ["atlas", "quick"]
+    assert result["again"] == ["atlas", "quick"]
+    assert result["recipe"] == "sketch"
+    assert result["changes"] == ["tier:quick", "atlas:false", "tier:full", "atlas:true"]
+    assert result["saved"]["tier"] == "sketch"
+    assert result["saved"]["atlas"] is False
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_build_sheet_follows_the_job_the_dock_follows():
+    result = _run("""
+      const state={activePreset:'balanced',settingsValues:{},settingsBaseline:{}};
+      const controller=createControls.create({document,state,elements,storage,
+        workflow:createWorkflow});
+      controller.init();
+      let opened=0;controls['btn-dock-open'].click=()=>{opened+=1;};
+      elements.generationModal.classList.add('hidden');
+      controller.renderRun({state:'loading',title:'Building a world',
+        step:'Solving climate',clock:'41% · 1m 2s',percent:41,canOpen:false,
+        openLabel:'Open generated world'});
+      const running={hidden:controls['create-build-run'].hidden,
+        title:controls['create-run-title'].textContent,
+        step:controls['create-run-step'].textContent,
+        clock:controls['create-run-clock'].textContent,
+        state:controls['create-build-run'].dataset.runState,
+        open:controls['btn-create-run-open'].hidden};
+      controls['btn-create-run-details'].dispatch('click');
+      const details=!elements.generationModal.classList.contains('hidden');
+      controller.renderRun({state:'completed',title:'World ready',step:'',
+        clock:'2m 4s',percent:100,canOpen:true,openLabel:'Open generated world'});
+      const done={open:controls['btn-create-run-open'].hidden,
+        label:controls['btn-create-run-open'].textContent};
+      controls['btn-create-run-open'].dispatch('click');
+      controller.renderRun(null);
+      process.stdout.write(JSON.stringify({running,details,done,opened,
+        hidden:controls['create-build-run'].hidden}));
+    """)
+    assert result["running"] == {
+        "hidden": False, "title": "Building a world", "step": "Solving climate",
+        "clock": "41% · 1m 2s", "state": "loading", "open": True}
+    assert result["details"] is True
+    assert result["done"] == {"open": False, "label": "Open generated world"}
+    assert result["opened"] == 1
+    assert result["hidden"] is True

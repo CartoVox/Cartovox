@@ -45,6 +45,9 @@ def test_the_author_chooses_to_keep_their_heights_and_the_choice_travels(atlas_p
     assert page.evaluate("state.terrainImportUpload.interpretation.outcome") == "reconstruct"
 
     page.locator("[data-confirm-import]").click()
+    # Confirming opens Build; the review and its answers are a step back.
+    page.locator("#create-stage-build").wait_for(state="visible")
+    atlas_page.open_create_step("review")
     field.locator(".import-outcome-choice", has_text="Keep my land and heights as they are").click()
     page.wait_for_function(
         "() => state.terrainImportUpload.interpretation.outcome === 'as_supplied'")

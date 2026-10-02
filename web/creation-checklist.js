@@ -237,7 +237,8 @@
           return;
         }
 
-        renderGenerationPreflight(checklist.plan.preflight);
+        renderGenerationPreflight(
+          checklist.plan.preflight, checklist.plan.choices);
         const steps = checklist.plan.steps || [];
         const done = (checklist.plan.answered || []).length;
         const blocking = checklist.plan.blocking || [];
@@ -288,20 +289,24 @@
       function showPreflightNotices(warnings) {
         const host = node('preflight-notices');
         if (!host) return;
+        // Advice about a run no longer chosen goes with it.
+        const current = new Set(warnings.map(warning => `${warning.id}|${warning.text}`));
+        for (const notice of [...(host.querySelectorAll?.('.preflight-notice') || [])]) {
+          if (!current.has(notice.dataset?.key)) dismissPreflightNotice(notice);
+        }
         for (const warning of warnings) {
           const key = `${warning.id}|${warning.text}`;
           if (shownPreflightNotices.has(key)) continue;
           shownPreflightNotices.add(key);
           const notice = doc.createElement?.('div');
           if (!notice) continue;
-          notice.className = 'preflight-notice';
+          notice.className = 'preflight-notice run-notice';
           notice.dataset.warning = warning.id || '';
+          notice.dataset.key = key;
           notice.innerHTML = `
-            <span><strong>${escapeHtml(
-              warning.title || 'Check this run')}</strong>
-              ${escapeHtml(warning.text || '')}</span>
+            ${noticeLine(warning)}
             ${warning.action === 'draft' ? `
-              <button type="button" class="btn btn-ghost btn-sm"
+              <button type="button" class="text-btn"
                       data-preflight-draft>Use Draft finish</button>` : ''}
             <button type="button" class="preflight-notice-close"
                     aria-label="Dismiss">&times;</button>`;
@@ -320,11 +325,19 @@
         }
       }
 
-      function renderGenerationPreflight(preflight) {
+      /* One line per notice: the title, then the advice, cut to the line
+         with the whole of it on hover. */
+      function noticeLine(warning) {
+        const title = warning.title || 'Check this run';
+        const text = warning.text || '';
+        return `<span class="run-notice-text" data-tip="${escapeHtml(
+          `${title}. ${text}`)}"><strong>${escapeHtml(title)}</strong> ${
+          escapeHtml(text)}</span>`;
+      }
+
+      function renderGenerationPreflight(preflight, choices = null) {
         const host = node('create-generation-preflight');
         if (!host || !preflight) return;
-        const details = node('create-cost-details');
-        const summary = node('create-cost-summary');
         const shape = preflight.shape || {};
         const timing = preflight.time || {};
         const storageInfo = preflight.storage || {};
@@ -346,34 +359,32 @@
            that did not bind one. */
         const edition = preflight.edition || {};
         const editionText = edition.books
-          ? ` · bound ${edition.page === 'letter' ? 'Letter'
-            : String(edition.page || '').toUpperCase()} atlas +${
-            edition.time_text || ''}` : '';
-        if (summary) {
-          summary.textContent = (standing.length
-            ? `${standing[0].title || 'Check this run'} · ${
-              timing.range_text || 'time unknown'} · ${
-              storageInfo.range_text || 'output unknown'}`
-            : `${timing.range_text || 'Time unknown'} · ${
-              storageInfo.range_text || 'Output unknown'}`) + editionText;
-          summary.classList.toggle('is-warning', Boolean(standing.length));
-        }
-        if (details) {
-          details.dataset.costState = standing.length ? 'warning' : 'ready';
-          if (standing.length) details.open = true;
-        }
+          ? `${edition.page === 'letter' ? 'Letter'
+            : String(edition.page || '').toUpperCase()} · +${edition.time_text || ''}`
+          : '';
         showPreflightNotices(all.filter(
           warning => TRANSIENT_PREFLIGHT_WARNINGS.has(warning.id)));
-        const warnings = standing.map(warning => `
-          <div class="preflight-warning"
-               data-warning="${escapeHtml(warning.id || '')}">
-            <span><strong>${escapeHtml(
-              warning.title || 'Check this run')}</strong>
-              ${escapeHtml(warning.text || '')}</span>
-            ${warning.action === 'draft' ? `
-              <button type="button" class="btn btn-ghost btn-sm"
-                      data-preflight-draft>Use Draft finish</button>` : ''}
-          </div>`).join('');
+        // What stands -- memory, disk -- is said beside the choice it is
+        // about, one line each, for as long as it is true.
+        const notices = node('create-run-notices');
+        if (notices) {
+          notices.innerHTML = standing.map(warning => `
+            <div class="preflight-warning run-notice"
+                 data-warning="${escapeHtml(warning.id || '')}">
+              ${noticeLine(warning)}
+              ${warning.action === 'draft' ? `
+                <button type="button" class="text-btn"
+                        data-preflight-draft>Use Draft finish</button>` : ''}
+            </div>`).join('');
+          const draft = notices.querySelector?.('[data-preflight-draft]');
+          if (draft) {
+            draft.addEventListener('click', () => {
+              useDraftFinish();
+              context.saveGenerationPreferences?.();
+              scheduleChecklistRefresh();
+            }, { once: true });
+          }
+        }
         /* The facts are the cost. How each was measured is provenance, not
            something a build decision turns on, so it is not restated here. */
         host.innerHTML = `
@@ -384,26 +395,21 @@
               storageInfo.range_text || 'Unknown')}</strong></span>
             <span><em>Free disk</em><strong>${escapeHtml(
               free.available ? free.free_text : 'Unavailable')}</strong></span>
-            ${memory.estimate_text ? `<span title="${escapeHtml(
+            ${memory.estimate_text ? `<span data-tip="${escapeHtml(
               memory.available_text || '')}"><em>Memory</em><strong>${
               escapeHtml(memory.estimate_text)}</strong></span>` : ''}
+            ${editionText ? `<span><em>Bound atlas</em><strong>${
+              escapeHtml(editionText)}</strong></span>` : ''}
             <span class="preflight-shape"><em>Run</em><strong>${escapeHtml(
               shape.grid?.text || '')} · ${escapeHtml(atlasDetail)} · ${
               escapeHtml(shape.bundle_text || '')}</strong></span>
-          </div>
-          ${warnings}`;
+          </div>`;
         host.classList.remove('hidden');
-        const draft = host.querySelector?.('[data-preflight-draft]');
-        if (draft) {
-          draft.addEventListener('click', () => {
-            useDraftFinish();
-            context.saveGenerationPreferences?.();
-            scheduleChecklistRefresh();
-          }, { once: true });
-        }
-        // The build step names these facts above its button; it reads them
-        // from here rather than asking the server a second time.
+        // The build step names these facts on its sheet; it reads them from
+        // here rather than asking the server a second time, and the cost of
+        // each of its choices with them.
         state.createPreflight = preflight;
+        state.createMakeChoices = choices || state.createMakeChoices || null;
         context.onGenerationPreflight?.(preflight);
       }
 

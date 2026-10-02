@@ -133,11 +133,10 @@
       }
 
       function syncImportGenerateAvailability() {
-        const button = node('btn-settings-generate');
+        const control = node('btn-settings-generate');
         const waiting = !!state.terrainImportUpload
           && !state.terrainImportUpload.interpretation?.confirmed;
-        for (const control of [button, node('btn-import-generate')]) {
-          if (!control) continue;
+        if (control) {
           control.disabled = waiting || control.classList.contains('is-blocked-by-job');
           control.title = waiting ? 'Confirm the interpreted coastline first' : '';
         }
@@ -809,7 +808,6 @@
               <h5>Check what CartoVox will use</h5>
             </div>
             ${importSourceControls()}
-            <span class="import-uncommitted">Not generated</span>
           </div>
           ${data.source?.frame ? `<label class="import-frame-choice">
             <input type="checkbox" data-import-crop-frame ${cleanup.crop_frame ? 'checked' : ''}>
@@ -817,22 +815,16 @@
               ? 'Use the sheet of paper'
               : 'Use detected map area'}</span>
           </label>` : ''}
-          <div class="import-generation-actions" aria-label="Generate from this coastline">
-            <div class="import-generation-copy">
-              <strong>Your coastline → a simulated world</strong>
-            </div>
-            <div class="import-generation-buttons">
-              <button type="button" class="btn btn-ghost" data-confirm-import>Use this coastline</button>
-              <button type="button" class="btn btn-primary" id="btn-import-generate" data-import-generate disabled>Generate world</button>
-              <!-- Named for where it goes. It used to read "Change
-                   generation settings", which is what an author looking for
-                   the settings sheet clicks — and it leaves for Create. The
-                   sheet is on the World settings tab above this panel. -->
-              <button type="button" class="btn btn-ghost btn-sm" data-import-continue disabled>Back to the world brief</button>
-            </div>
-          </div>
           <div class="import-review-layout">
           <div class="import-visuals">
+          <!-- On Create's step 2 the main area shows one preview large, or
+               both side by side; the settings sheet shows both. -->
+          <div class="import-preview-switch" role="group" aria-label="Preview">
+            <button type="button" class="pill-btn" data-import-preview-show="placed">Coastline</button>
+            <button type="button" class="pill-btn" data-import-preview-show="source">${
+              upload?.drawn ? 'Your drawing' : 'Your map'}</button>
+            <button type="button" class="pill-btn" data-import-preview-show="both">Side by side</button>
+          </div>
           <div class="import-preview-pair">
             <figure><img data-import-original data-import-zoom alt="${
               upload?.drawn ? 'Your drawing' : 'The uploaded map'}" title="Zoom in">${
@@ -1026,7 +1018,23 @@
             </ul>
           </details>
           </div>
+          </div>
+          <!-- Confirming is this step's answer: it moves on to Build, where
+               the world is generated. On Create this row is the step's
+               action bar; coming back to a confirmed coastline, the way on
+               is beside the confirmation. -->
+          <div class="import-generation-actions" aria-label="Confirm this coastline">
+            <button type="button" class="text-btn create-stage-back" data-create-back>← Import or draw</button>
+            <div class="import-generation-copy">
+              <strong>Your coastline → a simulated world</strong>
+            </div>
+            <span class="import-uncommitted" role="status">Not generated</span>
+            <div class="import-generation-buttons">
+              <button type="button" class="btn btn-ghost" data-confirm-import>Use this coastline</button>
+              <button type="button" class="text-btn" data-import-continue hidden disabled>Continue to Build →</button>
+            </div>
           </div>`;
+        showPreview(panel);
         const original = panel.querySelector('[data-import-original]');
         if (original && upload) {
           const source = state.terrainImportOriginal?.source_data_url
@@ -1504,6 +1512,20 @@
         return written;
       }
 
+      /* Which preview Create's step 2 shows large: the coastline CartoVox
+         read, the author's own map, or both. Kept across re-readings. */
+      let previewShow = 'placed';
+
+      function showPreview(panel, show = previewShow) {
+        previewShow = ['placed', 'source', 'both'].includes(show) ? show : 'placed';
+        const pair = panel?.querySelector?.('.import-preview-pair');
+        if (pair?.dataset) pair.dataset.show = previewShow;
+        for (const button of panel?.querySelectorAll?.('[data-import-preview-show]') || []) {
+          button.setAttribute('aria-pressed', String(button.dataset.importPreviewShow === previewShow));
+        }
+        return previewShow;
+      }
+
       function confirmImport(button, panel = node('import-workshop')) {
         if (!button || !state.terrainImportUpload?.interpretation) return false;
         state.terrainImportUpload.interpretation.confirmed = true;
@@ -1511,7 +1533,10 @@
           ? 'Coastline and legend confirmed' : 'Coastline confirmed';
         button.disabled = true;
         const next = panel?.querySelector('[data-import-continue]');
-        if (next) next.disabled = false;
+        if (next) {
+          next.disabled = false;
+          next.hidden = false;
+        }
         const readiness = panel?.querySelector('.import-uncommitted');
         if (readiness) readiness.textContent = 'Ready to generate';
         const status = node('terrain-heightfield-status');
@@ -1954,9 +1979,9 @@
             reviewMapNames();
             return;
           }
-          if (target.closest?.('[data-import-generate]')) {
-            if (state.terrainImportUpload?.interpretation?.confirmed
-                && !node('btn-import-generate')?.disabled) context.generateWorld?.();
+          const show = target.closest?.('[data-import-preview-show]');
+          if (show) {
+            showPreview(panel, show.dataset.importPreviewShow);
             return;
           }
           if (target.closest?.('[data-import-continue]')) {

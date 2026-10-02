@@ -886,9 +886,13 @@ def test_the_review_head_is_one_band_not_three():
     """
     source = (REPO / "web" / "import-workshop.js").read_text(encoding="utf-8")
     head = source[source.index('<div class="import-workshop-head">'):]
-    head = head[:head.index("import-generation-actions")]
+    head = head[:head.index("import-review-layout")]
     assert "importSourceControls()" in head, "the file row lives in the head"
-    assert "import-uncommitted" in head
+    # Where the coastline stands is said in the step's action bar, beside
+    # the confirmation it is about.
+    bar = source[source.index('<div class="import-generation-actions"'):]
+    bar = bar[:bar.index("data-confirm-import")]
+    assert "import-uncommitted" in bar
     # And not also as a band of its own beneath it. The loading and reading
     # states emit the row on its own, which is right: there is no head to
     # sit in yet, only a spinner.

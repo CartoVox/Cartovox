@@ -402,9 +402,10 @@ body.create-workspace-ready #app #tab-explorer .create-stage.create-framed > * {
    the right, the same height on every step. */
 body.create-workspace-ready #app #tab-explorer .create-framed > .create-stage-head {
   flex: 0 0 auto;
+  align-items: center;
   min-height: var(--create-head-h);
   margin: 0;
-  padding: var(--space-2) var(--create-margin) 0;
+  padding: var(--space-3) var(--create-margin) 0;
 }
 
 body.create-workspace-ready #app #tab-explorer .create-frame {
@@ -1976,58 +1977,32 @@ body.create-workspace-ready #app #tab-explorer .create-stage-foot > .btn-ghost.c
 }
 
 /* Step 4 · Build ------------------------------------------------------------
-   What it makes, costs and where it goes; the inputs it builds from; the
-   options; the one button that commits; then the run's details. One column,
-   tone for the summary, nothing framed. */
-body.create-workspace-ready #app #tab-explorer .create-stage-build > .create-toolbar {
-  position: static;
-  z-index: auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: none;
-  align-items: start;
-  gap: var(--space-4);
-  max-width: 760px;
-  margin: 0 0 var(--space-5);
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
-body.create-workspace-ready #app #tab-explorer .create-stage-build > .create-toolbar > * {
-  grid-area: auto;
-  min-width: 0;
-}
-
-body.create-workspace-ready #app #tab-explorer .create-build-details {
-  display: grid;
-  gap: var(--space-2);
+   In the shared frame: what to make (and for the atlas, its plates) in the
+   main area; what it is built from, the brief, the cost of the choice, the
+   options and the run in the side panel; Generate in the action bar. Tone,
+   not lines; brass only for the choice made and Generate. */
+body.create-workspace-ready #app #tab-explorer #create-build-lead {
   margin: 0;
-  padding: 14px var(--space-4);
+  color: var(--ink);
+  font: 500 var(--text-xl)/1.25 var(--display, var(--serif));
+  letter-spacing: -.005em;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-build-main,
+body.create-workspace-ready #app #tab-explorer .create-build-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-build-side {
+  gap: var(--space-4);
+  padding: var(--space-4);
   background: var(--sheet-2);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-build-details[hidden] { display: none; }
-
-body.create-workspace-ready #app #tab-explorer .create-build-details > strong {
-  color: var(--ink);
-  font: 500 var(--text-xl)/1.25 var(--display, var(--serif));
-}
-
-body.create-workspace-ready #app #tab-explorer .create-build-details dl {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-}
-
-body.create-workspace-ready #app #tab-explorer .create-build-details dl > div {
-  display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
-  gap: var(--space-2);
-  align-items: baseline;
-}
-
-body.create-workspace-ready #app #tab-explorer .create-build-details dt {
+body.create-workspace-ready #app #tab-explorer :is(.create-make > legend, .create-plates > legend, .create-build-facts dt, .create-atlas-options > .tier-choice > legend, .create-atlas-finish label > span) {
+  padding: 0;
   color: var(--ink-3);
   font: 600 var(--text-xs)/1.4 var(--sans);
   letter-spacing: .06em;
@@ -2035,53 +2010,349 @@ body.create-workspace-ready #app #tab-explorer .create-build-details dt {
   font-stretch: 88%;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-build-details dd {
-  margin: 0;
+/* What to make: four pictures of what each makes, one row; two by two on a
+   phone. Each picture's box is reserved, so nothing moves as they load. */
+body.create-workspace-ready #app #tab-explorer .create-make,
+body.create-workspace-ready #app #tab-explorer .create-plates {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
   min-width: 0;
-  overflow-wrap: anywhere;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer :is(.create-make, .create-plates) > legend {
+  float: left;
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0 0 var(--space-2);
+}
+
+body.create-workspace-ready #app #tab-explorer :is(.create-make-option, .create-plate) {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 10px;
+  border: 0;
+  background: var(--sheet-2);
+  cursor: pointer;
+  transition: background-color .12s ease;
+}
+
+body.create-workspace-ready #app #tab-explorer :is(.create-make-option, .create-plate):hover {
+  background: var(--sheet-3);
+}
+
+/* The input is the whole card; its own mark would say the outline twice. */
+body.create-workspace-ready #app #tab-explorer :is(.create-make-option, .create-plate) > input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-make-option.is-selected,
+body.create-workspace-ready #app #tab-explorer .create-plate:has(> input:checked) {
+  outline: 2px solid var(--brass, var(--accent));
+  outline-offset: 2px;
+}
+
+body.create-workspace-ready #app #tab-explorer :is(.create-make-option, .create-plate):has(> input:focus-visible) {
+  box-shadow: 0 0 0 4px var(--accent-dim);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-make-art {
+  display: block;
+  margin: 0 0 6px;
+  aspect-ratio: 2 / 1;
+  overflow: hidden;
+  background: var(--sheet-3);
+}
+
+body.create-workspace-ready #app #tab-explorer :is(.create-make-art > img, .create-plate > img) {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 1;
+  object-fit: cover;
+}
+
+/* Each tier's picture in the theme's own ink: the biome map on dark, the
+   parchment style on light. */
+body.create-workspace-ready #app #tab-explorer .create-make-art > img.is-light { display: none; }
+:root[data-app-theme="parchment-light"] body.create-workspace-ready #app #tab-explorer .create-make-art:has(> img.is-light) > img:not(.is-light) { display: none; }
+:root[data-app-theme="parchment-light"] body.create-workspace-ready #app #tab-explorer .create-make-art > img.is-light { display: block; }
+
+body.create-workspace-ready #app #tab-explorer .create-make-option > :not(input, .create-make-art),
+body.create-workspace-ready #app #tab-explorer .create-plate > span {
+  padding: 0 var(--space-3);
+}
+
+body.create-workspace-ready #app #tab-explorer :is(.create-make-option > strong, .create-plate > span) {
+  overflow: hidden;
   color: var(--ink);
-  font: 400 var(--text-sm)/1.4 var(--sans);
+  font: 600 var(--text-base)/1.3 var(--sans);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-/* Measurements are set in the measurement face; the outputs are words. */
-body.create-workspace-ready #app #tab-explorer .create-build-details :is(#create-build-cost, #create-build-location) {
-  font-family: var(--mono);
+body.create-workspace-ready #app #tab-explorer .create-plate > img { margin: 0 0 6px; }
+body.create-workspace-ready #app #tab-explorer .create-plate > span { font-weight: 500; font-size: var(--text-sm); }
+
+body.create-workspace-ready #app #tab-explorer .create-make-option > span:not(.create-make-art) {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-build .create-toolbar-title {
+body.create-workspace-ready #app #tab-explorer .create-make-option > :is(.create-make-cost, .create-make-memory) {
+  color: var(--ink-2);
+  font: 500 var(--text-xs)/1.35 var(--mono);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-make-option > .create-make-cost { margin-top: var(--space-1); }
+body.create-workspace-ready #app #tab-explorer .create-make-option > .create-make-memory:empty { display: none; }
+body.create-workspace-ready #app #tab-explorer .create-make-option > .create-make-memory.is-warning { color: var(--warning); }
+
+/* The atlas: its plates, then how they are finished, on one row. */
+body.create-workspace-ready #app #tab-explorer .create-atlas-options {
+  position: relative;
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-atlas-options[hidden] { display: none; }
+
+/* World detail sits level with the Plates legend, at its right. */
+body.create-workspace-ready #app #tab-explorer .create-atlas-options > .tier-choice {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-atlas-options > .tier-choice > legend {
+  float: left;
+  margin: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-atlas-options .tier-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-atlas-options .tier-option strong { font-weight: 500; }
+
+body.create-workspace-ready #app #tab-explorer .create-atlas-finish {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--space-3);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-atlas-finish > label {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-atlas-finish select {
+  width: 100%;
+  min-width: 0;
+}
+
+/* The side panel: what it is built from, the brief, the cost. */
+body.create-workspace-ready #app #tab-explorer :is(.create-build-seed, .create-build-side .create-foundation-map) {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-}
-
-body.create-workspace-ready #app #tab-explorer .create-stage-build .create-toolbar-title strong {
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
   margin: 0;
-  color: var(--ink-2);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  white-space: normal;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-build .create-toolbar-title strong::before {
-  content: none;
+body.create-workspace-ready #app #tab-explorer :is(.create-build-seed, .create-build-side .create-foundation-map)[hidden] { display: none; }
+
+body.create-workspace-ready #app #tab-explorer :is(.create-build-seed, .create-foundation-map) > span {
+  color: var(--ink-3);
+  font-size: var(--text-sm);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-build .create-toolbar-title > .text-btn {
-  color: var(--ink-2);
+body.create-workspace-ready #app #tab-explorer #create-build-seed {
+  color: var(--ink);
+  font: 500 var(--text-lg)/1 var(--mono);
+  letter-spacing: .02em;
+  user-select: all;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-build-seed > .icon {
+  width: 12px;
+  height: 12px;
+  align-self: center;
+  color: var(--ink-3);
+}
+
+body.create-workspace-ready #app #tab-explorer #create-foundation-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font: 500 var(--text-base)/1.3 var(--mono);
+}
+
+body.create-workspace-ready #app #tab-explorer #create-foundation-state {
+  color: var(--ink-3);
   font-size: var(--text-sm);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-foundation-map.needs-review #create-foundation-state {
+  color: var(--warning);
+}
+
+body.create-workspace-ready #app #tab-explorer :is(#btn-create-remove-map, #btn-create-edit-brief, #btn-create-run-details, #btn-create-run-open) {
+  min-height: 24px;
+  padding: 0;
+  color: var(--ink-2);
+  font: 500 var(--text-sm)/1 var(--sans);
   text-decoration: underline;
   text-decoration-color: var(--rule-2);
   text-underline-offset: 3px;
 }
 
-/* Generation options: the gear's popover, open in place on the Build step. */
-body.create-workspace-ready #app #tab-explorer .create-build-options {
-  display: block;
-  position: static;
+body.create-workspace-ready #app #tab-explorer .create-build-brief {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.45;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-build-options > summary {
+body.create-workspace-ready #app #tab-explorer #create-contract-inputs { min-width: 0; }
+
+body.create-workspace-ready #app #tab-explorer .create-build-facts {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-build-facts > div {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-build-facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font: 400 var(--text-sm)/1.4 var(--sans);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-build-facts :is(#create-build-time, #create-build-memory, #create-build-cost, #create-build-location) {
+  font-family: var(--mono);
+}
+
+/* Run notices: one line each, the whole advice on hover. */
+body.create-workspace-ready #app #tab-explorer .create-run-notices {
+  position: static;
+  display: grid;
+  gap: 2px;
+  align-items: stretch;
+  pointer-events: auto;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-run-notices:empty { display: none; }
+
+body.create-workspace-ready #app #tab-explorer .run-notice {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  max-width: none;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  pointer-events: auto;
+}
+
+body.create-workspace-ready #app #tab-explorer .run-notice-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+body.create-workspace-ready #app #tab-explorer .run-notice strong {
+  margin-right: var(--space-1);
+  color: var(--warning);
+  font-weight: 600;
+}
+
+body.create-workspace-ready #app #tab-explorer .run-notice > .text-btn {
+  flex: 0 0 auto;
+  min-height: 0;
+  padding: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Generation options and the run's details: folds that open in place. */
+body.create-workspace-ready #app #tab-explorer :is(.create-build-options, .create-stage-build .create-cost-details) {
+  display: block;
+  position: static;
+  flex: none;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+body.create-workspace-ready #app #tab-explorer :is(.create-build-options, .create-stage-build .create-cost-details) > summary {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -2093,68 +2364,166 @@ body.create-workspace-ready #app #tab-explorer .create-build-options > summary {
   background: transparent;
   color: var(--ink-2);
   font: 500 var(--text-sm)/1 var(--sans);
+  cursor: pointer;
+  list-style: none;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-build-options > summary::before { display: none; }
+body.create-workspace-ready #app #tab-explorer :is(.create-build-options, .create-stage-build .create-cost-details) > summary::before { display: none; }
+body.create-workspace-ready #app #tab-explorer .create-stage-build .create-cost-details > summary::-webkit-details-marker { display: none; }
 
-body.create-workspace-ready #app #tab-explorer .create-build-options > summary:hover,
-body.create-workspace-ready #app #tab-explorer .create-build-options[open] > summary {
+body.create-workspace-ready #app #tab-explorer :is(.create-build-options, .create-stage-build .create-cost-details) > summary:hover,
+body.create-workspace-ready #app #tab-explorer :is(.create-build-options, .create-stage-build .create-cost-details)[open] > summary {
   background: transparent;
   color: var(--ink);
 }
 
+body.create-workspace-ready #app #tab-explorer .create-stage-build .create-cost-details > summary > .icon {
+  width: 14px;
+  height: 14px;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-stage-build .create-cost-details[open] > summary > .icon {
+  transform: rotate(90deg);
+}
+
 body.create-workspace-ready #app #tab-explorer .create-build-options > .popover {
   position: static;
+  display: grid;
+  gap: var(--space-3);
   width: auto;
-  max-width: 560px;
+  max-width: none;
   max-height: none;
-  margin: 10px 0 0;
-  padding: var(--space-3) var(--space-4);
+  margin: var(--space-2) 0 0;
+  padding: 0;
   border: 0;
   border-radius: 0;
-  background: var(--sheet-2);
+  background: transparent;
   box-shadow: none;
   overflow: visible;
 }
 
-/* Groups inside the options are tone on tone, not boxes within a box. */
+body.create-workspace-ready #app #tab-explorer .create-build-options .create-make-mirror[hidden] { display: none; }
+
 body.create-workspace-ready #app #tab-explorer .create-build-options .atlas-generation-options {
+  margin: 0;
+  padding: 0;
   border: 0;
   border-radius: 0;
-  padding-right: 0;
-  padding-left: 0;
   background: transparent;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-build .create-primary-actions {
-  display: flex;
-  justify-content: flex-start;
+body.create-workspace-ready #app #tab-explorer .create-stage-build .create-cost-details > :not(summary) {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-build .create-action-choice {
+body.create-workspace-ready #app #tab-explorer .create-stage-build .preflight-facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* The run's shape is a sentence; in the fold it wraps rather than cuts. */
+body.create-workspace-ready #app #tab-explorer .create-stage-build .preflight-shape {
+  grid-column: 1 / -1;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-stage-build .preflight-shape strong {
+  overflow: visible;
+  white-space: normal;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-stage-build .create-primary-note {
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+
+/* The build under way, at the head of the side panel. */
+body.create-workspace-ready #app #tab-explorer .create-build-run {
   display: grid;
-  gap: var(--space-1);
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0 0 var(--space-1);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-build #btn-generate-full {
-  min-width: 240px;
+body.create-workspace-ready #app #tab-explorer .create-build-run[hidden] { display: none; }
+
+body.create-workspace-ready #app #tab-explorer .create-run-head {
+  display: grid;
+  gap: 2px;
+}
+
+body.create-workspace-ready #app #tab-explorer #create-run-title {
+  color: var(--ink);
+  font: 600 var(--text-base)/1.3 var(--sans);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-run-clock {
+  color: var(--ink-3);
+  font: 500 var(--text-xs)/1.3 var(--mono);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-run-progress {
+  height: 4px;
+  overflow: hidden;
+  background: var(--sheet-3);
+}
+
+body.create-workspace-ready #app #tab-explorer #create-run-bar {
+  width: 0;
+  height: 100%;
+  background: var(--accent);
+  transition: width .4s ease;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-build-run[data-run-state="completed"] #create-run-bar { background: var(--ok); }
+body.create-workspace-ready #app #tab-explorer .create-build-run[data-run-state="failed"] #create-run-bar { background: var(--danger); }
+
+body.create-workspace-ready #app #tab-explorer .create-run-step {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-run-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-run-actions > [hidden] { display: none; }
+
+/* The sheet holds the run while it is on screen; the dock would say it
+   twice, over the bar that holds Generate. */
+body:has(#tab-explorer.active[data-create-view="build"]) #generation-dock { display: none; }
+body.has-generation-dock:has(#tab-explorer.active[data-create-view="build"]) .main-content { padding-bottom: 0; }
+
+body.create-workspace-ready #app #tab-explorer .create-build-foot > #btn-generate-full {
+  flex: 0 0 auto;
+  min-width: 220px;
+  min-height: var(--control-h);
   justify-content: center;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-build .create-action-choice small {
-  color: var(--ink-3);
-  font-size: var(--text-xs);
+@media (max-width: 1099px) {
+  body.create-workspace-ready #app #tab-explorer .create-stage-build {
+    --create-main-cols: 7;
+  }
+
+  body.create-workspace-ready #app #tab-explorer .create-make,
+  body.create-workspace-ready #app #tab-explorer .create-plates,
+  body.create-workspace-ready #app #tab-explorer .create-atlas-finish {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-build :is(#create-output-details, #create-cost-details) {
-  min-width: 0;
-}
-
-/* A confirmed map is a readout like the rest; an unconfirmed one is the
-   reason Generate would refuse, so it is a block. */
-body.create-workspace-ready #app #tab-explorer .create-stage-build .create-foundation-map {
-  border: 0;
-  background: var(--sheet-2);
+@media (max-width: 760px) {
+  body.create-workspace-ready #app #tab-explorer .create-build-foot > #btn-generate-full {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
 }
 
 /* The chooser stands in the reading's column while the brief stays live --
@@ -2310,30 +2679,70 @@ body.create-workspace-ready #app #tab-explorer .create-door .door-links {
   gap: var(--space-1) var(--space-4);
 }
 
-/* A map on the bench: the review is the work. The stage becomes a column
-   the review fills, the two cards step aside (Change map and Remove map
-   are on the review itself), and the review keeps the bounded two-column
-   layout it had on the settings sheet, so the confirmation stays in view
-   and the option column scrolls on its own. */
+/* Import/Draw in the shared frame ------------------------------------------
+   Step 1 is the two doors under the step head, with an action bar whose way
+   on is the review of a map already kept. Step 2 is the map review: its
+   head is the step head (the file, Change map, Remove map), the previews
+   take the main area and the reading, the interview and the outcome choices
+   the side panel, each scrolling inside itself; its confirmation row is the
+   action bar. The candidate search steps aside while either is shown. */
+body.create-workspace-ready #app #tab-explorer[data-create-own-step] .candidate-stage,
 body.create-workspace-ready #app #tab-explorer.create-bench-open .candidate-stage {
-  padding: var(--space-2) var(--create-inset) var(--space-2);
+  padding: 0;
   overflow: hidden;
 }
 
+body.create-workspace-ready #app #tab-explorer[data-create-own-step] #create-doors,
 body.create-workspace-ready #app #tab-explorer.create-bench-open #create-doors {
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
+  gap: 0;
   min-height: 0;
   max-width: none;
   margin: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer.create-bench-open .create-doors-cards { display: none; }
+body.create-workspace-ready #app #tab-explorer .create-doors-step {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
 
-/* The map replaces the seed search, so the candidates step aside with it. */
-body.create-workspace-ready #app #tab-explorer.create-bench-open .candidate-stage > :not(#create-doors) {
+body.create-workspace-ready #app #tab-explorer[data-create-own-step="review"] .create-doors-step,
+body.create-workspace-ready #app #tab-explorer.create-bench-open .create-doors-step {
   display: none;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-doors-head {
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: var(--create-head-h);
+  margin: 0;
+  padding: var(--space-3) var(--create-margin) 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-doors-step > .create-doors-cards {
+  flex: 1 1 auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: var(--create-gutter);
+  min-height: 0;
+  padding: var(--space-3) var(--create-margin) var(--space-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-doors-step > .create-stage-foot,
+body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop > .import-generation-actions {
+  position: sticky;
+  top: auto;
+  bottom: 0;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  margin: 0;
+  padding: var(--space-3) var(--create-margin) 14px;
 }
 
 body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop {
@@ -2346,45 +2755,193 @@ body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop 
   padding: 0;
   border: 0;
   background: transparent;
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
+  overflow: hidden;
 }
 
 body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop.hidden { display: none; }
 
-/* The header above takes room the settings sheet never spent, so the two
-   columns keep a lower floor here; a laptop window still fits the head,
-   the confirmation and both columns without the panel itself scrolling. */
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop > .import-review-layout {
-  flex: 1 1 auto;
-  min-height: 8rem;
-  align-items: stretch;
+/* Step 1 with a map still attached: the doors, and the review waits on
+   step 2 with its answers kept. */
+body.create-workspace-ready #app #tab-explorer[data-create-own-step="map"] #create-doors > #import-workshop {
+  display: none;
 }
 
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-visuals,
+/* The review's head is the step head. */
+body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop > :is(.import-workshop-head, .import-reading) {
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  min-height: var(--create-head-h);
+  margin: 0;
+  padding: var(--space-3) var(--create-margin) 0;
+}
+
+body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-workshop-title .eyebrow { display: none; }
+
+body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-workshop-title h5 {
+  margin: 0;
+  color: var(--ink);
+  font: 500 var(--text-xl)/1.25 var(--display, var(--serif));
+}
+
+body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop > .import-frame-choice {
+  flex: 0 0 auto;
+  margin: var(--space-2) var(--create-margin) 0;
+}
+
+/* The body: the previews in the main columns, the options beside them. */
+body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop > .import-review-layout {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+  column-gap: var(--create-gutter);
+  min-height: 0;
+  padding: var(--space-3) var(--create-margin) var(--space-4);
+}
+
+body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-visuals {
+  grid-column: 1 / span var(--create-main-cols);
+}
+
 body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-controls {
+  grid-column: calc(var(--create-main-cols) + 1) / -1;
+  padding: var(--space-3) var(--space-4);
+  background: var(--sheet-2);
+}
+
+body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop :is(.import-visuals, .import-controls) {
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
-  padding-right: var(--space-2);
+}
+
+/* One preview large, or both side by side. */
+.import-preview-switch { display: none; }
+
+body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-preview-switch {
+  display: flex;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-2);
+}
+
+body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-preview-switch > .pill-btn[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--brass, var(--accent));
+  color: var(--ink);
+}
+
+body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-preview-pair {
+  margin-top: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-preview-pair:is([data-show="placed"], [data-show="source"]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-preview-pair[data-show="placed"] > figure:first-child,
+body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-preview-pair[data-show="source"] > figure:nth-child(2) {
+  display: none;
+}
+
+/* The confirmation row is the step's action bar: Back, the line saying
+   where the coastline stands, the confirmation (brass until it is given)
+   and the way on once it is. */
+body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop > .import-generation-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  border: 0;
+  border-radius: 0;
+  background: var(--sheet, var(--bg-raised));
+  box-shadow: 0 -10px 18px -14px color-mix(in srgb, var(--shadow-ink) 45%, transparent);
+}
+
+body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop > .import-generation-actions > .import-generation-copy {
+  display: none;
+}
+
+body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop > .import-generation-actions > .import-uncommitted {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+  color: var(--ink-3);
+  font: 400 var(--text-sm)/1.4 var(--sans);
+  letter-spacing: 0;
+  text-align: right;
+  text-transform: none;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-generation-buttons {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-generation-buttons > [hidden] { display: none; }
+
+body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop [data-confirm-import] {
+  min-width: 200px;
+  justify-content: center;
 }
 
 @media (max-width: 1099px) {
-  /* One scroller here: the page. The workshop must not be an overflow box
-     of its own, or its sticky generation row is trapped inside a box that
-     never scrolls and stops following the reader down the options. */
+  body.create-workspace-ready #app #tab-explorer {
+    --create-main-cols: 7;
+  }
+}
+
+@media (max-width: 899px) {
+  /* One scroller here: the page. Neither the workshop nor its columns are
+     overflow boxes of their own, or the bar is trapped in a box that never
+     scrolls. */
+  body.create-workspace-ready #app #tab-explorer[data-create-own-step] .candidate-stage,
+  body.create-workspace-ready #app #tab-explorer.create-bench-open .candidate-stage {
+    overflow: visible;
+  }
+
   body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop {
     display: block;
     overflow: visible;
   }
-  body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-visuals,
-  body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-controls {
+
+  body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop > .import-review-layout {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+  }
+
+  body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop :is(.import-visuals, .import-controls),
+  body.create-workspace-ready #app #tab-explorer .create-doors-step > .create-doors-cards {
     max-height: none;
-    overflow-y: visible;
+    overflow: visible;
     overscroll-behavior-y: auto;
     scrollbar-gutter: auto;
-    padding-right: 0;
+  }
+
+  body.create-workspace-ready #app #tab-explorer .create-doors-step > .create-doors-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop > .import-generation-actions > .import-uncommitted {
+    display: none;
+  }
+
+  body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-generation-buttons {
+    flex: 1 1 auto;
+    justify-content: flex-end;
+  }
+
+  body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop [data-confirm-import] {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 }
 
@@ -2648,16 +3205,6 @@ body.create-workspace-ready #app #tab-explorer .create-start .create-choice > sp
   body.create-workspace-ready #app #tab-explorer :is(.create-stage-back, .create-stage-next, .create-seed-shortcut) {
     min-height: 44px;
   }
-
-  body.create-workspace-ready #app #tab-explorer .create-stage-build #btn-generate-full {
-    width: 100%;
-    min-width: 0;
-  }
-
-  body.create-workspace-ready #app #tab-explorer .create-stage-build .create-primary-actions,
-  body.create-workspace-ready #app #tab-explorer .create-stage-build .create-action-choice {
-    width: 100%;
-  }
 }
 
 /* The tools row carries Advanced settings at its own width, not the full
@@ -2685,21 +3232,3 @@ body.create-workspace-ready #app #tab-explorer .create-seed-field > #header-seed
   box-shadow: 0 0 0 3px var(--accent-dim);
 }
 
-/* The captions under the commit buttons repeat what the Build summary
-   already says it makes; the stage's own lines are the one statement. */
-body.create-workspace-ready #app #tab-explorer .create-stage-build .create-action-choice > small {
-  display: none;
-}
-
-
-/* Preview sits level with the seed it previews; its caption hangs below. */
-body.create-workspace-ready #app #tab-explorer .create-choose-seed > .create-action-choice {
-  position: relative;
-}
-
-body.create-workspace-ready #app #tab-explorer .create-choose-seed > .create-action-choice > small {
-  position: absolute;
-  top: calc(100% + var(--space-1));
-  left: 0;
-  white-space: nowrap;
-}

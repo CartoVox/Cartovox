@@ -117,36 +117,48 @@
         };
       }
 
+      /* On the Import/Draw path the map stands where the seed would: the
+         world is built on its coastline until it is removed. */
       function renderFoundationMap(model) {
         const host = node('create-foundation-map');
         if (!host) return null;
         host.hidden = !model;
+        const seedRow = node('create-build-seed-row');
+        if (seedRow) seedRow.hidden = Boolean(model);
         if (!model) return null;
         const name = node('create-foundation-name');
         if (name) name.textContent = model.name;
         const status = node('create-foundation-state');
         if (status) {
           status.textContent = model.confirmed
-            ? 'Its coastline replaces generated geography on the next run. Remove it to let CartoVox make the land instead.'
-            : 'Its coastline is not confirmed yet. Review the map or remove it before you generate.';
+            ? 'coastline confirmed' : 'coastline not confirmed';
         }
         host.classList?.toggle('needs-review', !model.confirmed);
         return model;
       }
 
+      const BRIEF_LIMIT = 72;
+
+      /* The brief, in one line on the Build step: what was asked for and the
+         shape it is asked of. The seed has its own place beside it, and the
+         seed field on Choose says itself when it holds no seed. */
       function renderContract() {
         const host = node('create-contract-inputs');
-        const foundation = renderFoundationMap(foundationMapModel());
+        renderFoundationMap(foundationMapModel());
+        const seed = seedValue();
+        const hint = node('create-seed-hint');
+        if (hint) {
+          hint.textContent = seed === null
+            ? 'Enter a whole-number seed from 0 to 2,147,483,647' : '';
+        }
+        elements.headerSeedInput?.setAttribute?.(
+          'aria-invalid', String(seed === null));
         if (!host) return '';
-        // The world shape is two decisions. Naming only the geography here
-        // made this contract line disagree with the strip above it and with
-        // the world it actually describes.
+        // The world shape is two decisions; both are part of what is built.
         const geography = elements.headerPresetSelect?.selectedOptions?.[0]
           ?.textContent?.trim() || state.activePreset || 'World shape';
         const planet = context.planetProfileName?.() || '';
-        const selection = planet ? `${geography} · ${planet}` : geography;
-        const seed = seedValue();
-        const thesis = node('brief-thesis')?.value?.trim() || '';
+        const thesis = (node('brief-thesis')?.value || '').replace(/\s+/g, ' ').trim();
         const must = (node('brief-must-have')?.value || '')
           .split(',').map(value => value.trim()).filter(Boolean).length;
         const avoid = (node('brief-avoid')?.value || '')
@@ -154,33 +166,23 @@
         const overrides = Object.entries(state.settingsValues || {}).filter(
           ([name, value]) => state.settingsBaseline?.[name] !== undefined
             && String(value) !== String(state.settingsBaseline[name])).length;
-        const parts = [selection];
-        if (seed === null) {
-          parts.push('Enter a whole-number seed from 0 to 2,147,483,647');
-        } else {
-          parts.push(`seed ${seed}`);
-        }
-        if (!thesis) parts.push('next: describe your world');
-        else if (state.briefSaveFailed) {
-          parts.push('brief changed · local autosave unavailable');
-        } else {
-          parts.push('brief autosaved');
-        }
+        const clipped = thesis.length > BRIEF_LIMIT
+          ? `${thesis.slice(0, BRIEF_LIMIT - 1).trimEnd()}…` : thesis;
+        const parts = [clipped ? `“${clipped}”` : 'No brief yet', geography];
+        if (planet) parts.push(planet);
         if (must || avoid) {
           parts.push(`${must} must-have${must === 1 ? '' : 's'} · ${avoid} avoid`);
         }
         if (overrides) {
-          parts.push(`${overrides} advanced change${
-            overrides === 1 ? '' : 's'} autosaved`);
+          parts.push(`${overrides} advanced change${overrides === 1 ? '' : 's'}`);
         }
-        if (foundation) {
-          parts.push(`${foundation.label} ${foundation.name}${
-            foundation.confirmed ? '' : ' · not confirmed'}`);
-        }
+        if (state.briefSaveFailed) parts.push('autosave unavailable');
         host.textContent = parts.join(' · ');
-        host.classList?.toggle('is-invalid', seed === null);
-        elements.headerSeedInput?.setAttribute?.(
-          'aria-invalid', String(seed === null));
+        // The whole brief on hover when the line had to cut it.
+        if (host.dataset) {
+          if (clipped !== thesis) host.dataset.tip = thesis;
+          else delete host.dataset.tip;
+        }
         return host.textContent;
       }
 
@@ -308,11 +310,13 @@
          anything, so a step stays reachable for as long as what it shows
          exists: the shortlist once there is one, Choose once a world is
          chosen (a candidate, or a seed the author brought), Build once that
-         world has a valid seed. On the Import/Draw path, review and build
-         open once a map is attached. */
+         world has a valid seed. On the Import/Draw path the coastline opens
+         once a map is attached, and Build once that coastline is confirmed. */
       function reachableSteps(model = primaryActionModel()) {
         if (model.path === 'own') {
-          return foundationMapModel() ? ['map', 'review', 'build'] : ['map'];
+          const map = foundationMapModel();
+          if (!map) return ['map'];
+          return map.confirmed ? ['map', 'review', 'build'] : ['map', 'review'];
         }
         const steps = ['describe'];
         if (Array.isArray(state.candidateWorlds) && state.candidateWorlds.length) {
@@ -356,10 +360,8 @@
         return steps;
       }
 
-      /* The sheet's sentence for a whole-number byte range already lives in
-         the cost summary; the build details say where the bytes go. */
       /* The World Library folder, shortened from the left so its last,
-         telling folders stay on one line; the whole path is the title. */
+         telling folders stay on one line; the whole path is on hover. */
       function libraryLocation(limit = 34) {
         const full = String(state.createPreflight?.storage?.location || '');
         if (!full) return { text: 'Your World Library', full: '' };
@@ -396,39 +398,186 @@
           paper ? `bound ${paper} atlas` : ''].filter(Boolean).join(' · ');
       }
 
+      /* The Build sheet's head: the world it builds -- the candidate chosen
+         on step 2 by name, the author's own seed, or their map -- and the
+         seed, locked, since Choose is where it changes. */
+      function buildLead(seed, foundation) {
+        if (foundation) return foundation.drawn ? 'Your drawing' : 'Your map';
+        const chosen = chosenSeed();
+        if (chosen !== null) return context.chosenName?.(chosen) || 'This world';
+        return state.createSeedShortcut ? 'Your world' : 'This world';
+      }
+
+      /* What to make is one choice of four. The tier radios and the atlas
+         switch remain the state everything else reads and saves; the choice
+         is read from them and writes to them. */
+      const MAKE_VALUES = Object.freeze(['sketch', 'quick', 'full', 'atlas']);
+
+      function makeValue() {
+        return node('header-atlas')?.checked ? 'atlas' : tierValue();
+      }
+
+      function changed(control) {
+        const EventClass = context.Event || globalThis.Event;
+        if (!control?.dispatchEvent || typeof EventClass !== 'function') return;
+        control.dispatchEvent(new EventClass('change', { bubbles: true }));
+      }
+
+      function chooseMake(value) {
+        if (!MAKE_VALUES.includes(value)) return makeValue();
+        const atlas = value === 'atlas';
+        // The atlas keeps the world detail already chosen for its plates;
+        // coming to it from a world choice it starts at Full.
+        const tier = atlas ? (makeValue() === 'atlas' ? tierValue() : 'full') : value;
+        if (tierValue() !== tier) {
+          setTier(tier);
+          changed([...(doc.querySelectorAll?.('input[name="header-tier"]') || [])]
+            .find(radio => radio.value === tier));
+        }
+        const toggle = node('header-atlas');
+        if (toggle && toggle.checked !== atlas) {
+          toggle.checked = atlas;
+          changed(toggle);
+        }
+        // The controls' own listeners save and relabel on those events;
+        // this holds without them too (a recipe sets values silently).
+        savePreferences();
+        syncAction();
+        return makeValue();
+      }
+
+      function syncMake() {
+        const value = makeValue();
+        (doc.querySelectorAll?.('input[name="create-make"]') || []).forEach(radio => {
+          radio.checked = radio.value === value;
+          radio.closest?.('.create-make-option')?.classList?.toggle(
+            'is-selected', radio.checked);
+        });
+        // World detail and the plate options belong to the atlas; for a
+        // world on its own the choice above already says all of it.
+        const atlas = value === 'atlas';
+        const tiers = node('header-tier-choice');
+        if (tiers) tiers.hidden = !atlas;
+        const plates = node('header-atlas-options');
+        if (plates) plates.hidden = !atlas;
+        return value;
+      }
+
+      /* Each choice's time and peak memory, from the same preflight the
+         chosen run is quoted by (state.createMakeChoices, with the guide). */
+      function renderMakeCosts() {
+        const choices = state.createMakeChoices;
+        if (!choices) return;
+        (doc.querySelectorAll?.('[data-make-cost]') || []).forEach(cost => {
+          const row = choices[cost.dataset?.makeCost];
+          if (row?.time) cost.textContent = shortRange(row.time);
+        });
+        (doc.querySelectorAll?.('[data-make-memory]') || []).forEach(memory => {
+          const row = choices[memory.dataset?.makeMemory];
+          if (!row) return;
+          const peak = String(row.memory || '').replace(/^about\s+/, '');
+          memory.textContent = peak ? `${peak} memory` : '';
+          memory.classList?.toggle('is-warning', row.fits === false);
+        });
+      }
+
+      /* "15 sec–45 sec" reads as "15–45 sec": one unit said once. */
+      function shortRange(text) {
+        const match = /^(\d+(?:\.\d+)?) ([a-z]+)\s*–\s*(\d+(?:\.\d+)?) ([a-z]+)$/i
+          .exec(String(text).trim());
+        return match && match[2] === match[4]
+          ? `${match[1]}–${match[3]} ${match[2]}` : String(text);
+      }
+
       /* On the Build step, what the build makes, what it costs and where it
-         goes are the decision, so they head it. */
+         goes are the decision, so they are on its sheet. */
       function renderBuildDetails(model) {
-        const host = node('create-build-details');
         const building = reachableSteps(model).includes('build');
-        if (host) host.hidden = !building;
-        if (!host || !building) return building;
+        renderMakeCosts();
+        if (!building) return building;
         const seed = seedValue();
         const foundation = foundationMapModel();
         const lead = node('create-build-lead');
-        if (lead) {
-          lead.textContent = `${foundation
-            ? `Build a world on your ${foundation.label}`
-            : seed === null ? 'Build this world' : `Build seed ${seed}`} into your World Library`;
-        }
+        if (lead) lead.textContent = buildLead(seed, foundation);
+        const seedOut = node('create-build-seed');
+        if (seedOut) seedOut.textContent = seed === null ? '' : String(seed);
         const output = node('create-build-output');
         if (output) output.textContent = selectedOutputs();
         const cost = node('create-build-cost');
         if (cost) {
-          const summary = String(node('create-cost-summary')?.textContent || '')
-            .replace(/\s+/g, ' ').trim();
-          const free = state.createPreflight?.storage?.free;
-          cost.textContent = [summary || 'Working out the time and space…',
-            free?.available && free.free_text ? `${free.free_text} free` : '']
-            .filter(Boolean).join(' · ');
+          const storage = state.createPreflight?.storage;
+          const free = storage?.free;
+          cost.textContent = storage?.range_text
+            ? [storage.range_text,
+              free?.available && free.free_text ? `${free.free_text} free` : '']
+              .filter(Boolean).join(' · ')
+            : 'Working out the space…';
         }
         const location = node('create-build-location');
         if (location) {
           const place = libraryLocation();
           location.textContent = place.text;
-          if (place.full) location.setAttribute?.('title', place.full);
+          if (place.full && location.dataset) location.dataset.tip = place.full;
+        }
+        // The chosen run's time and peak memory, as its own preflight
+        // quotes them, beside it and in the action bar.
+        const time = state.createPreflight?.time?.range_text || '';
+        const memory = String(state.createPreflight?.memory?.estimate_text || '')
+          .replace(/^about\s+/, '');
+        const takes = node('create-build-time');
+        if (takes) takes.textContent = time || 'Working out the time…';
+        const peak = node('create-build-memory');
+        if (peak) peak.textContent = memory ? `${memory} at peak` : '';
+        if (!runActive) {
+          writeStatus([MAKE_NAMES[makeValue()], time, memory].filter(Boolean).join(' · '));
         }
         return building;
+      }
+
+      const MAKE_NAMES = Object.freeze({
+        sketch: 'Sketch world', quick: 'Quick world',
+        full: 'Full world', atlas: 'Publication atlas',
+      });
+      // Whether a run is on the sheet; while one is, the action bar says so.
+      let runActive = false;
+
+      function writeStatus(text) {
+        const line = node('create-build-status');
+        if (line && line.textContent !== text) line.textContent = text;
+      }
+
+      /* The build under way, on the sheet that started it. The job dock
+         publishes what it shows (generation-jobs.js); this is the same view
+         in the Build step's second column, and its buttons are the dock's. */
+      function renderRun(view) {
+        const host = node('create-build-run');
+        if (!host) return false;
+        host.hidden = !view;
+        runActive = Boolean(view) && view.state === 'loading';
+        if (!view) {
+          renderBuildDetails(primaryActionModel());
+          return false;
+        }
+        host.dataset.runState = view.state || '';
+        if (runActive) writeStatus([view.title, view.clock].filter(Boolean).join(' · '));
+        else renderBuildDetails(primaryActionModel());
+        const set = (id, text) => {
+          const target = node(id);
+          if (target) target.textContent = text || '';
+        };
+        set('create-run-title', view.title);
+        set('create-run-step', view.step);
+        set('create-run-clock', view.clock);
+        const bar = node('create-run-bar');
+        const percent = Math.max(0, Math.min(100, Number(view.percent) || 0));
+        if (bar?.style) bar.style.width = `${percent}%`;
+        bar?.parentElement?.setAttribute?.('aria-valuenow', String(Math.round(percent)));
+        const open = node('btn-create-run-open');
+        if (open) {
+          open.hidden = !view.canOpen;
+          if (view.openLabel) open.textContent = view.openLabel;
+        }
+        return true;
       }
 
       function setPrimary(button, active) {
@@ -453,6 +602,10 @@
         };
         Object.entries(targets).forEach(([name, button]) =>
           setPrimary(button, model.target === name));
+        // Generate is on Build alone, and Build is where it is the action.
+        if (reachableSteps(model).includes('build')) {
+          setPrimary(elements.btnGenerateFull, true);
+        }
         // Choose's way on wears the brass once building is what is left.
         setPrimary(node('btn-create-to-build'), model.target === 'generate'
           && model.path !== 'own');
@@ -526,15 +679,10 @@
         if (settingsButton) settingsButton.textContent = model.settingsLabel;
         const note = node('create-primary-note');
         if (note) note.textContent = model.note;
-        const consequenceText = model.consequence
-          || 'A saved world you can rebuild exactly';
-        const consequence = node('create-generate-consequence');
-        if (consequence) consequence.textContent = consequenceText;
-        const output = node('create-output-summary');
-        if (output) output.textContent = consequenceText;
+        syncMake();
         const seedBuild = node('create-seed-path-build');
         if (seedBuild) seedBuild.textContent = model.label;
-        doc.querySelectorAll?.('.candidate-generate, #candidate-preview-generate')
+        doc.querySelectorAll?.('#candidate-preview-generate')
           ?.forEach(button => { button.textContent = model.label; });
         renderContract();
         syncPrimaryAction();
@@ -820,6 +968,15 @@
         });
         listen(node('btn-create-remove-map'), 'click',
                () => context.removeImportMap?.());
+        (doc.querySelectorAll?.('input[name="create-make"]') || []).forEach(
+          radio => listen(radio, 'change', () => {
+            if (radio.checked) chooseMake(radio.value);
+          }));
+        // The run's own buttons are the dock's.
+        listen(node('btn-create-run-details'), 'click',
+               () => elements.generationModal?.classList?.remove('hidden'));
+        listen(node('btn-create-run-open'), 'click',
+               () => node('btn-dock-open')?.click?.());
         // Searching is the main road: asking for candidates leaves the
         // known-seed shortcut, whichever button asked.
         listen(elements.btnRollBatch, 'click', () => {
@@ -925,6 +1082,10 @@
         syncPrimaryAction,
         stepModel,
         reachableSteps,
+        makeValue,
+        chooseMake,
+        renderMakeCosts,
+        renderRun,
         chosenSeed,
         chosenCandidate,
         setSeedShortcut,

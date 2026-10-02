@@ -1,5 +1,6 @@
-"""Browser journey: twelve real candidates, one chosen, compared, varied and
-carried to Choose -- Create's steps 2 and 3 (Delta V5, track 2)."""
+"""Browser journey: twelve real candidates, one chosen, compared, varied,
+carried to Choose and built as a real Quick world -- Create's steps 2 to 4
+(Delta V5, tracks 2 and 3)."""
 from __future__ import annotations
 
 import re
@@ -9,6 +10,8 @@ import pytest
 pytestmark = pytest.mark.e2e
 
 SEARCH_TIMEOUT = 240_000
+# A Quick world takes about 1½ minutes alone; shards share the cores.
+BUILD_TIMEOUT = 600_000
 
 
 def _brief(atlas_page):
@@ -31,7 +34,7 @@ def _chosen(page):
     return page.locator('#seed-grid .candidate-pick[aria-checked="true"]')
 
 
-def test_twelve_candidates_one_choice_compare_variations_and_choose(atlas_page):
+def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_page):
     page = _brief(atlas_page)
     # Quick searches 24 seeds; every one is drawn on the way, so twelve
     # matches cost nothing more than six did.
@@ -128,4 +131,37 @@ def test_twelve_candidates_one_choice_compare_variations_and_choose(atlas_page):
     assert page.locator("#create-chosen-seed").inner_text() == seed
     page.locator("#btn-create-to-build").click()
     page.locator("#create-stage-build").wait_for(state="visible")
-    assert seed in page.locator("#create-build-lead").inner_text()
+    assert _current(page) == "Build"
+    # Build names the chosen world and its seed, locked: Choose changes it.
+    assert page.locator("#create-build-lead").inner_text() == name
+    assert page.locator("#create-build-seed").inner_text() == seed
+
+    # A real Quick world, end to end. What to make is one choice with its
+    # own time and memory; Generate is the one brass button, at the foot.
+    page.locator(".create-make-option:has(#create-make-quick)").click()
+    assert page.locator("#create-make-quick").is_checked()
+    page.locator('[data-make-memory="quick"]').filter(has_text="memory").wait_for()
+    generate = page.get_by_role("button", name="Create Quick world", exact=True)
+    assert "btn-primary" in (generate.get_attribute("class") or "")
+    with page.expect_response(lambda response: response.url.endswith("/api/generate"),
+                              timeout=60_000) as started:
+        generate.click()
+    payload = started.value.request.post_data_json
+    assert payload["seed"] == int(seed)
+    assert (payload["tier"], payload["atlas"]) == ("quick", False)
+    world_id = started.value.json()["world_id"]
+    # Set the progress window aside: the sheet shows the run in its place
+    # of the dock, and Generate waits for it.
+    page.locator("#generation-modal:not(.hidden)").wait_for()
+    page.locator("#btn-close-modal").click()
+    page.locator("#create-build-run").wait_for(state="visible")
+    assert not page.locator("#generation-dock").is_visible()
+    assert generate.is_disabled()
+    page.locator("#btn-create-run-details").click()
+    page.locator("#generation-modal:not(.hidden)").wait_for()
+    # On finish the world opens in World, as it always has.
+    page.locator("#btn-view-generated-world").wait_for(
+        state="visible", timeout=BUILD_TIMEOUT)
+    page.locator("#tab-studio.active").wait_for(state="visible", timeout=60_000)
+    page.wait_for_function("id => state.activeWorldId === id", arg=world_id,
+                           timeout=60_000)

@@ -545,6 +545,10 @@ since Delta V4, which was shared with invited testers on 30 September
   built with that planet type, so Ice age shows its ice sheets and Lush
   and warm shows its rainforest. Star, orbit & moon is the twelfth tile.
   The nine land shapes keep their maps, three by three.
+- **Build is one screen.** Step 4 shows what you can make as four pictures of your own kind of world — Sketch, Quick, Full, or a publication atlas — each with its real time and memory, measured the same way the run itself is. Pick the atlas and its plates appear as thumbnails to tick, with finish, lettering and the bound book beside them. The seed you chose is locked at the side with your brief in a line, and Generate waits in the bar at the foot. Every option you had is still there; the atlas switch and the tier choice are simply this one choice now.
+- **Your build stays on the Build screen.** Close the progress window and the run carries on in the side panel — stage, clock, Show details — and opens in World when it finishes, as before.
+- **Import or draw, then confirm, then build.** Bringing in a map or drawing one now walks three steps: the two doors, the coastline review (your map large, its reading and choices beside it, Use this coastline in the bar), then Build. Confirming the coastline is what opens Build; going back keeps the map and every answer you gave it, and Remove map returns you to the doors.
+- **Every Create step shares one frame.** The same margins, the same main area and side panel, and the same bar at the foot — Back, a line saying where you are, and the one gold button — so things sit in the same place from step to step, and nothing scrolls off the screen on a laptop.
 
 ## Simpler, steadier panels
 

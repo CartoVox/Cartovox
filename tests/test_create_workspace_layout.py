@@ -468,29 +468,112 @@ def test_choose_holds_the_seed_beside_its_map_and_its_preview(page):
     assert page.locator("#btn-create-to-build").inner_text() == "Continue to Build →"
 
 
-def test_build_states_what_it_makes_above_the_button_that_builds(page):
+def test_build_is_one_sheet_with_generate_at_its_foot(page):
+    """What it builds from, the brief in a line, what to make with its
+    cost, the options folded in place -- and Generate at the foot, where
+    every step keeps its way on."""
     _publish(page, "describe candidates choose build", progress="build")
     page.locator("#create-step-build").click()
-    details = page.locator("#create-build-details")
-    sheet = page.locator("#create-stage-build > .create-toolbar")
-    assert details.evaluate("el => el.parentElement.firstElementChild === el")
-    page.evaluate("() => { document.getElementById('create-build-details').hidden = false; }")
-    assert details.is_visible()
-    assert _rect(page, "#create-build-details")["y"] < _rect(page, "#btn-generate-full")["y"]
-    assert sheet.get_attribute("aria-label") == "Generation contract"
+    sheet = page.locator("#create-build-details")
+    assert sheet.is_visible()
+    # The shared frame: the head, the main area beside the side panel, and
+    # the action bar; the stage itself never scrolls.
+    assert page.locator("#create-stage-build").get_attribute("class").split().count("create-framed") == 1
+    main, side = _rect(page, ".create-build-main"), _rect(page, ".create-build-side")
+    assert side["x"] > main["x"] + main["width"]
+    assert abs(side["y"] - main["y"]) < 1
+    for selector in ("#create-build-seed-row", "#create-contract-inputs", "#create-build-time",
+                     "#composer-options", "#create-cost-details"):
+        assert page.locator(f".create-build-side {selector}").count() == 1, selector
+    order = ["#create-build-lead", "#create-make", "#btn-generate-full"]
+    tops = [_rect(page, selector)["y"] for selector in order]
+    assert tops == sorted(tops), dict(zip(order, tops))
+    assert page.locator("#create-stage-build").evaluate(
+        "el => el.scrollHeight <= el.clientHeight + 1")
+    assert page.locator("#btn-generate-full").evaluate(
+        "el => el.parentElement.classList.contains('create-stage-foot')")
+    # What to make: four choices on one row, none of them wrapping.
+    options = page.locator(".create-make-option")
+    assert options.count() == 4
+    rows = {round(_rect(page, f".create-make-option:nth-of-type({n})")["y"]) for n in range(1, 5)}
+    assert len(rows) == 1
+    for name in page.locator(".create-make-option > strong").all():
+        assert name.evaluate("el => el.scrollWidth <= el.clientWidth + 1"), name.inner_text()
     # The gear's options are a labelled disclosure here, not a popover.
-    options = page.locator("#composer-options")
-    assert "Generation options" in options.locator("> summary").inner_text()
-    options.locator("> summary").click()
-    assert page.locator("#header-tier-full").is_visible()
+    gear = page.locator("#composer-options")
+    assert "Generation options" in gear.locator("> summary").inner_text()
+    gear.locator("> summary").click()
     popover = _rect(page, "#composer-options > .popover")
     assert popover["y"] > _rect(page, "#composer-options > summary")["y"]
-    for control in ("create-contract-inputs", "create-output-details", "create-cost-details"):
-        assert sheet.locator(f"#{control}").count() == 1, control
-    # An attached map is named here, where Generate is pressed.
-    page.evaluate("() => { const card = document.getElementById('create-foundation-map');"
-                  " card.hidden = false; card.classList.add('needs-review'); }")
+    assert page.locator("#header-lake-display-profile").is_visible()
+    # The atlas switch is the saved state behind What to make, not a second
+    # way to say it; the plates are pictures in the main area.
+    assert not page.locator("#header-atlas").is_visible()
+    assert page.locator(".create-build-main .create-plate img").count() == 4
+    # An attached map is named where the seed would be.
+    page.evaluate("() => { document.getElementById('create-foundation-map').hidden = false;"
+                  " document.getElementById('create-build-seed-row').hidden = true; }")
     assert page.locator("#create-foundation-map").is_visible()
+    assert not page.locator("#create-build-seed-row").is_visible()
+    # A run under way heads the side panel; the choice beside it stays put.
+    before = _rect(page, "#create-make")
+    page.evaluate("() => { document.getElementById('create-build-run').hidden = false; }")
+    run = _rect(page, "#create-build-run")
+    assert run["x"] > before["x"] + before["width"]
+    assert _rect(page, "#create-make") == before
+
+
+def test_import_or_draw_then_confirm_then_build(page):
+    """Import/Draw's three steps. A map arriving opens its review; step 1
+    shows the doors again with the map kept; confirming the coastline opens
+    Build, and Build waits for that confirmation."""
+    page.locator('.create-route-segment[data-create-segment="own"]').click()
+    _frames(page)
+    page.evaluate("""() => {
+      const tab = document.getElementById('tab-explorer');
+      tab.dataset.createPath = 'import';
+      const workshop = document.getElementById('import-workshop');
+      workshop.innerHTML = '<button type="button" data-confirm-import>Use this coastline</button>'
+        + '<button type="button" data-import-continue hidden disabled>Continue to Build →</button>';
+      workshop.classList.remove('hidden');
+    }""")
+    _publish(page, "map review", path="own", progress="review")
+    _frames(page)
+    assert _current(page) == ["review"]
+    assert page.locator("#create-step-own-build").get_attribute("aria-disabled") == "true"
+    assert page.locator("#create-step-own-build").get_attribute("data-tip") == "Confirm the coastline first"
+    assert page.locator("[data-confirm-import]").is_visible()
+    assert not page.locator("#heightfield-drop").is_visible()
+    # Back to step 1: the doors, with the review and its answers kept.
+    page.locator("#create-step-map").click()
+    _frames(page)
+    assert _current(page) == ["map"]
+    assert page.locator("#heightfield-drop").is_visible()
+    assert not page.locator("[data-confirm-import]").is_visible()
+    assert page.locator("#import-workshop [data-confirm-import]").count() == 1
+    page.locator("#create-step-review").click()
+    _frames(page)
+    assert page.locator("[data-confirm-import]").is_visible()
+    # Confirming is the step's answer: Build opens.
+    _publish(page, "map review build", path="own", progress="build")
+    _frames(page)
+    assert _current(page) == ["build"]
+    assert _shown_stage(page) == ["build"]
+    assert page.locator("#btn-create-back-build").inner_text() == "← Confirm coastline"
+    page.locator("#btn-create-back-build").click()
+    assert _current(page) == ["review"]
+    # Its way on, back at a confirmed coastline, is Build.
+    page.evaluate("""() => { const next = document.querySelector('[data-import-continue]');
+      next.hidden = false; next.disabled = false; }""")
+    page.locator("[data-import-continue]").click()
+    _frames(page)
+    assert _current(page) == ["build"]
+    # Removing the map returns to step 1.
+    page.evaluate("document.getElementById('import-workshop').classList.add('hidden')")
+    _publish(page, "map", path="own", progress="map")
+    _frames(page)
+    assert _current(page) == ["map"]
+    assert page.locator("#heightfield-drop").is_visible()
 
 
 # --------------------------------------------------------------------------
@@ -547,7 +630,7 @@ def test_a_pending_route_governs_the_stage_so_nothing_flashes(page):
       window.publishSteps('map', 'own', 'map');
     }""")
     _frames(page)
-    assert not page.locator("#tab-explorer .candidate-stage h2").first.is_visible()
+    assert not page.locator("#create-candidates-title").is_visible()
     assert page.locator("#create-doors").is_visible()
     assert page.locator("#tab-explorer > .create-workspace").is_visible()
     page.evaluate("delete document.getElementById('tab-explorer').dataset.createPendingPath")
@@ -688,7 +771,7 @@ def test_the_merged_segment_opens_both_doors_and_claims_neither(page):
     assert page.locator("#tab-explorer").get_attribute("data-create-path") == "generate"
     assert page.locator(".create-door.is-route").count() == 0
     # The doors were asked for, so the seed search steps aside for them.
-    assert not page.locator("#tab-explorer .candidate-stage h2").first.is_visible()
+    assert not page.locator("#create-candidates-title").is_visible()
     for card in (".create-door.blank-canvas-entry",
                  ".create-door:not(.blank-canvas-entry)"):
         assert page.locator(card).evaluate(
@@ -729,7 +812,7 @@ def test_import_and_draw_keep_their_doors_on_this_sheet(page):
     assert page.locator("#tab-settings #heightfield-drop").count() == 0
     assert page.locator("#heightfield-drop").is_visible()
     assert page.locator("#btn-draw-world").is_visible()
-    assert not page.locator("#tab-explorer .candidate-stage h2").first.is_visible()
+    assert not page.locator("#create-candidates-title").is_visible()
     # The Import/Draw bar shows while the doors are up.
     assert page.locator('#create-steps [data-steps-for="own"]').is_visible()
     assert _current(page) == ["map"]

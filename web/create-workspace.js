@@ -13,6 +13,10 @@
    step across a reload. Going back changes nothing; every stage keeps its
    state while another is shown.
 
+   Import/Draw's first two steps share a stage: the two doors (step 1) and
+   the map review they lead to (step 2). Attaching a map opens the review;
+   confirming its coastline opens Build.
+
    It never clones a control, so create-routing.js, creation-checklist.js,
    world-brief.js, import-workshop.js and candidate-results.js remain the
    only owners of state. The two doors the settings sheet used to keep (an
@@ -59,7 +63,8 @@
       own: Object.freeze(['map', 'review', 'build']),
     });
     // Which stage shows a step. The Import/Draw path's first two steps are
-    // the doors and the map review, both at the head of the Candidates stage.
+    // the doors and the map review, which share the Candidates stage; the
+    // tab says which of the two is shown (data-create-own-step).
     const STAGE_OF = Object.freeze({
       describe: 'describe', candidates: 'candidates', choose: 'choose',
       build: 'build', map: 'candidates', review: 'candidates',
@@ -77,7 +82,7 @@
       }),
       own: Object.freeze({
         review: 'Bring in a map first',
-        build: 'Bring in a map first',
+        build: 'Confirm the coastline first',
       }),
     });
     // The server's own default purpose (world/workflows.py DEFAULT_PURPOSE).
@@ -110,6 +115,9 @@
       let stepObserver = null;
       let workshopObserver = null;
       let pendingPath = null;
+      // Which of Import/Draw's two steps the shared stage shows, or null
+      // while that path is not on screen.
+      let ownStep = null;
 
       function listen(target, type, handler, options) {
         if (!target?.addEventListener) return;
@@ -508,7 +516,7 @@
         for (const button of doc.querySelectorAll?.(
           '#create-foundry .create-stage-next[data-create-go]') || []) {
           const target = button.dataset.createGo;
-          button.hidden = detour || family !== 'search' || !reachable.has(target);
+          button.hidden = detour || !STEPS[family].includes(target) || !reachable.has(target);
         }
       }
 
@@ -535,11 +543,14 @@
           wanted = null;
           detour = false;
         }
-        // A map arriving opens its review. Confirming it does not move the
-        // author on: the review's own Generate and its way on stay in view.
-        if (family === 'own' && model.progress !== lastProgress.own
-            && model.progress === 'review') {
-          views.own = 'review';
+        // A map arriving opens its review, and confirming its coastline
+        // opens Build: confirming is that step's answer. A reload that finds
+        // a confirmed map stays where it was left.
+        if (family === 'own' && model.progress !== lastProgress.own) {
+          if (model.progress === 'review') views.own = 'review';
+          else if (model.progress === 'build' && lastProgress.own === 'review') {
+            views.own = 'build';
+          }
         }
         lastProgress[family] = model.progress;
         if (family !== 'own') detour = false;
@@ -561,10 +572,14 @@
         // The brief opened from the Import/Draw path: the map is the world's
         // geography, so the seed search beneath it steps aside.
         const host = tab();
+        ownStep = !detour && shown === 'own' ? current : null;
         if (host) {
           if (detour) host.dataset.createDetour = 'true';
           else delete host.dataset.createDetour;
+          if (ownStep) host.dataset.createOwnStep = ownStep;
+          else delete host.dataset.createOwnStep;
         }
+        syncBench();
         renderStepBar(shown, current, shown === family ? reachable : new Set(['map']));
         renderStageLinks(family, current, reachable);
         if (model.ready) writeSteps(model);
@@ -677,8 +692,15 @@
         // A brief control lives in one of the brief's sections: that one.
         const section = target.closest?.('.brief-section');
         if (section) showBriefSection(section.dataset.briefSection);
-        if (!stage.hidden) return true;
         const model = readModel();
+        // The doors and the review share a stage, so the one asked for is
+        // the step: the review as soon as its map is reachable.
+        if (name === 'candidates' && model.family === 'own') {
+          const step = target.closest?.('#import-workshop') ? 'review' : 'map';
+          if (stage.hidden || views.own !== step) want(step, 'own');
+          return true;
+        }
+        if (!stage.hidden) return true;
         if (name === 'describe') return go('describe');
         // The furthest reachable step the stage shows: the map review rather
         // than the doors above it.
@@ -712,7 +734,11 @@
         listen(node('create-foundry'), 'click', event => {
           const back = event.target?.closest?.('[data-create-back]');
           if (back) {
-            const target = back.dataset.createTarget;
+            // A Back drawn after the bar was last labelled (the map review
+            // re-renders itself) asks where back is now.
+            const model = readModel();
+            const target = back.dataset.createTarget
+              || backTarget(model.family, views[model.family], model.reachable);
             if (detour) {
               detour = false;
               renderSteps();
@@ -742,7 +768,7 @@
           if (!restoringSeed) want('choose', 'search', node('header-seed-input'));
         });
         listen(node('btn-create-seed-exit'), 'click', () => want('describe'));
-        // The map review's way on, once its coastline is confirmed, is Build.
+        // The review's way on, back at a coastline already confirmed.
         listen(node('import-workshop'), 'click', event => {
           if (event.target?.closest?.('[data-import-continue]:not([disabled])')) {
             want('build', 'own');
@@ -791,7 +817,24 @@
         const cards = element('div', 'create-doors-cards');
         if (upload) { upload.classList.add('create-door'); cards.appendChild(upload); }
         if (canvas) { canvas.classList.add('create-door'); cards.appendChild(canvas); }
-        doors.appendChild(cards);
+        // Step 1 in the shared frame: its head, the two cards, and the
+        // action bar, whose way on is the review of a map already kept.
+        const first = element('div', 'create-doors-step');
+        const head = element('header', 'create-stage-head create-doors-head');
+        const title = element('h2', '', 'Import or draw');
+        title.id = 'create-doors-title';
+        title.tabIndex = -1;
+        head.appendChild(title);
+        const foot = element('div', 'create-stage-foot create-doors-foot');
+        foot.dataset.createStatusFor = 'map';
+        const next = element('button', 'btn btn-ghost create-stage-next', 'Continue →');
+        next.type = 'button';
+        next.id = 'btn-create-doors-next';
+        next.dataset.createGo = 'review';
+        next.hidden = true;
+        foot.appendChild(next);
+        first.append(head, cards, foot);
+        doors.appendChild(first);
         if (workshop) doors.appendChild(workshop);
         stage.insertBefore(doors, stage.firstChild);
         // A card is the route, and so is acting on one. Clicking a card
@@ -833,10 +876,33 @@
         if (!doors) return;
         const host = tab();
         const path = host?.dataset.createPendingPath || host?.dataset.createPath || '';
-        const bench = workshopOpen();
-        const show = DOOR_PATHS.includes(path) || bench || Boolean(doorsSummoned);
+        const attached = workshopOpen();
+        const show = DOOR_PATHS.includes(path) || attached || Boolean(doorsSummoned);
         doors.hidden = !show;
         tab()?.classList.toggle('create-doors-open', show);
+        syncBench();
+        // The routing controller makes the whole candidate area inert on a
+        // route without a seed search. The doors live in that area now, so
+        // while they are on screen it has to take pointer and keyboard again.
+        const foundry = node('create-foundry');
+        if (foundry && show && foundry.inert) {
+          foundry.inert = false;
+          foundry.setAttribute('aria-hidden', 'false');
+        }
+      }
+
+      /* The review is on the bench while its map is attached and the step
+         is the review; step 1 shows the doors with the map still kept. */
+      function syncBench() {
+        if (!doors) return;
+        const kept = workshopOpen();
+        const next = node('btn-create-doors-next');
+        if (next) {
+          next.classList.toggle('btn-primary', kept);
+          next.classList.toggle('btn-ghost', !kept);
+        }
+        setStepStatus('map', kept ? 'Your map and its answers are kept' : '');
+        const bench = workshopOpen() && (ownStep === null || ownStep === 'review');
         tab()?.classList.toggle('create-bench-open', bench);
         // A map has just arrived: once the review has finished drawing, it
         // starts at the top of whatever scrolls, so its confirmation is the
@@ -855,14 +921,6 @@
           workshop.scrollIntoView?.({ block: 'start' });
         }
         benchWasOpen = bench;
-        // The routing controller makes the whole candidate area inert on a
-        // route without a seed search. The doors live in that area now, so
-        // while they are on screen it has to take pointer and keyboard again.
-        const foundry = node('create-foundry');
-        if (foundry && show && foundry.inert) {
-          foundry.inert = false;
-          foundry.setAttribute('aria-hidden', 'false');
-        }
       }
 
       /* Open the pair. A kind aims at that card's own control; without one

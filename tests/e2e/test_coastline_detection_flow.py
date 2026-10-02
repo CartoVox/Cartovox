@@ -29,21 +29,24 @@ def test_detected_drawing_can_generate_directly_from_visible_review_actions(atla
     page.locator("[data-confirm-import]").wait_for()
     # Visibility alone does not prove the next step is inside the viewport.
     # Assert before Playwright's click can scroll a buried button into view.
-    for selector in ("[data-confirm-import]", "#btn-import-generate"):
-        assert page.locator(selector).evaluate("""el => {
-          const r=el.getBoundingClientRect();
-          return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth;
-        }""")
-    assert page.locator("#btn-import-generate").is_disabled()
+    assert page.locator("[data-confirm-import]").evaluate("""el => {
+      const r=el.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth;
+    }""")
+    build = page.locator("#create-step-own-build")
+    assert build.get_attribute("aria-disabled") == "true"
+    # Confirming is the review's answer: Build, where Generate is.
     page.locator("[data-confirm-import]").click()
-    assert page.locator("#btn-import-generate").is_enabled()
+    page.locator("#create-stage-build").wait_for(state="visible")
+    assert page.locator("#btn-generate-full").is_enabled()
+    atlas_page.open_create_step("review")
     assert page.locator("[data-import-relief]").input_value() == "land-water"
     # Real elevation preservation remains an explicit choice, and changing
     # the source interpretation requires a fresh coastline confirmation.
     with page.expect_response("**/api/import-workshop/inspect"):
         page.locator("[data-import-relief]").select_option("heightfield")
     page.wait_for_function("state.terrainImportUpload.interpretation?.kind === 'heightfield'")
-    assert page.locator("#btn-import-generate").is_disabled()
+    assert build.get_attribute("aria-disabled") == "true"
     with page.expect_response("**/api/import-workshop/inspect"):
         page.locator("[data-import-relief]").select_option("land-water")
     page.wait_for_function("state.terrainImportUpload.interpretation?.kind === 'land-water'")
@@ -59,6 +62,8 @@ def test_detected_drawing_can_generate_directly_from_visible_review_actions(atla
     page.wait_for_function("state.terrainImportUpload.interpretation?.coverage_fraction === 0.15")
     assert "% of the planet" in page.locator("[data-import-world-share]").inner_text()
     page.locator("[data-confirm-import]").click()
+    page.locator("#create-stage-build").wait_for(state="visible")
+    atlas_page.open_create_step("review")
     original = page.evaluate("state.terrainImportUpload.data_url")
     controls = page.get_by_role("region", name="Coastline options")
     if atlas_page.viewport["name"] != "compact":
@@ -89,9 +94,9 @@ def test_detected_drawing_can_generate_directly_from_visible_review_actions(atla
         }""")
     else:
         assert controls.evaluate("el => el.scrollHeight <= el.clientHeight + 1")
-    # The action stays reachable while the author reads the optional controls.
+    # The way on stays reachable while the author reads the optional controls.
     page.locator(".import-guidance summary").scroll_into_view_if_needed()
-    assert page.locator("#btn-import-generate").evaluate("""el => {
+    assert page.locator("[data-import-continue]").evaluate("""el => {
       const r=el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight;
     }""")
     page.locator(".import-workshop-head").scroll_into_view_if_needed()
@@ -103,8 +108,10 @@ def test_detected_drawing_can_generate_directly_from_visible_review_actions(atla
     page.route("**/api/generate/status?*", lambda route: route.fulfill(json={
         "world_id": "coastline-browser-test", "status": "queued", "kind": "generation",
         "logs": [], "log_from": 0, "log_total": 0, "progress": 0}))
+    page.locator("[data-import-continue]").click()
+    page.locator("#create-stage-build").wait_for(state="visible")
     with page.expect_request("**/api/generate") as request:
-        page.locator("#btn-import-generate").click()
+        page.locator("#btn-generate-full").click()
     payload = request.value.post_data_json
     assert payload["terrain_import"]["data_url"] == original
     assert payload["terrain_import"]["interpretation"]["confirmed"] is True

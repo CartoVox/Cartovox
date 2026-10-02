@@ -240,6 +240,12 @@ RENAMED: dict[str, tuple[str, str]] = {
         "Delta V5 Create reimagined (2026-10-02): the brief's five folds became "
         "seven sections shown one at a time from an index, so what is "
         "remembered is the section on screen, not which folds were open."),
+    "label:summary:Cost Working out how long it takes and how much space it needs… Details": (
+        "label:summary:Run details",
+        "Delta V5 Create flow, track 3 (2026-10-02): the same fold "
+        "(#create-cost-details) on the Build sheet. Its summary no longer "
+        "repeats the cost: each choice under What to make carries its own "
+        "time and memory, and the fold keeps the measured breakdown."),
     "data:button:data-tab=compare;data-workspace=create": (
         "id:btn-open-compare",
         "Delta V5 Create flow, track 2 (2026-10-02): Compare stopped being a "
@@ -390,6 +396,14 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    "create-output-details": (
+        "Delta V5 Create flow, track 3 (2026-10-02): the Output fold restated "
+        "what the build makes. On the Build sheet that is one choice, What to "
+        "make (create-make-sketch/quick/full/atlas), with the sheet's Makes "
+        "line under it; the fold's longer note moved to Run details."),
+    "label:summary:Output A saved world you can rebuild exactly Details": (
+        "Delta V5 Create flow, track 3: the Output fold's summary; see "
+        "create-output-details. What to make is the choice it described."),
     "btn-toggle-shortlist-filters": (
         "Delta V5 Create flow, track 2 (2026-10-02): the shortlist filters, "
         "sort and taste influence stand in step 2's rail beside the grid, so "

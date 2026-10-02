@@ -36,7 +36,7 @@ def _run(script):
         remove(){{this.isConnected=false;}}}};}}
       const ids=['creation-checklist','checklist-steps','btn-checklist-mode',
         'btn-expert-mode','checklist-progress','checklist-progress-chip',
-        'create-generation-preflight','create-cost-details','create-cost-summary',
+        'create-generation-preflight','create-cost-details','create-run-notices',
         'preflight-notices','header-preset-select','header-atlas',
         'header-atlas-quality','header-atlas-label-output','header-atlas-world',
         'header-atlas-continents','header-atlas-regions','btn-open-checklist',
@@ -94,7 +94,9 @@ def _run(script):
           time:{{range_text:'1–2 min',text:'Measured locally.'}},storage:{{
             range_text:'90–110 MiB',source:'Recent builds',free:{{available:true,
             free_text:'10 GiB'}}}},warnings:[]}},estimate:{{known:true,text:'1–2 min',
-          shape:['720 × 360']}},outputs:[{{name:'World',detail:'Saved'}}],exclusions:[]}};
+          shape:['720 × 360']}},outputs:[{{name:'World',detail:'Saved'}}],exclusions:[],
+        choices:{{quick:{{tier:'quick',atlas:false,time:'1–2 min',memory:'about 1.8 GiB',
+          fits:true,output:'90–110 MiB'}}}}}};
       (async()=>{{
         {script}
       }})().catch(error=>{{console.error(error);process.exitCode=1;}});
@@ -145,7 +147,8 @@ def test_successful_load_renders_progress_preflight_and_all_steps():
         chip:nodes['checklist-progress-chip'].textContent,
         progress:nodes['checklist-progress'].textContent,
         list:nodes['checklist-steps'].innerHTML,
-        cost:nodes['create-cost-summary'].textContent,
+        stored:state.createPreflight===plan.preflight,
+        choices:state.createMakeChoices,
         preflight:nodes['create-generation-preflight'].innerHTML}));
     """)
     assert result["request"]["url"] == "/api/creation-checklist"
@@ -155,7 +158,10 @@ def test_successful_load_renders_progress_preflight_and_all_steps():
     assert result["progress"] == "1 of 2 · Brief next"
     assert 'data-step="begin"' in result["list"]
     assert 'data-step="review"' in result["list"]
-    assert result["cost"] == "1–2 min · 90–110 MiB"
+    # The Build sheet reads the run's facts and each choice's cost from
+    # here rather than asking the server again.
+    assert result["stored"] is True
+    assert result["choices"]["quick"]["time"] == "1–2 min"
     assert "Free disk" in result["preflight"]
 
 
@@ -208,7 +214,7 @@ def test_preflight_separates_conditions_from_advice_and_disposes_all_work():
         timers:[...timers.values()].map(timer=>timer.delay).sort((a,b)=>a-b),
         notices:nodes['preflight-notices'].children.length,
         preflight:nodes['create-generation-preflight'].innerHTML,
-        summary:nodes['create-cost-summary'].textContent,
+        standing:nodes['create-run-notices'].innerHTML,
         open:nodes['create-cost-details'].open};
       controller.dispose();
       const after=Object.values(nodes).concat(shortcuts,created).reduce(
@@ -219,10 +225,13 @@ def test_preflight_separates_conditions_from_advice_and_disposes_all_work():
     assert result["before"]["listeners"] > 10
     assert result["before"]["timers"] == [250, 5000]
     assert result["before"]["notices"] == 1
-    assert "Disk is tight" in result["before"]["preflight"]
-    assert "Large output" not in result["before"]["preflight"]
-    assert result["before"]["summary"].startswith("Disk is tight")
-    assert result["before"]["open"] is True
+    # A condition stands on the sheet as one line, the whole of it on
+    # hover; advice fades; neither is folded away in the run's details.
+    assert "Disk is tight" in result["before"]["standing"]
+    assert 'data-tip="Disk is tight. Free space is low"' in result["before"]["standing"]
+    assert "Large output" not in result["before"]["standing"]
+    assert "Disk is tight" not in result["before"]["preflight"]
+    assert result["before"]["open"] is False
     assert result["after"] == 0
     assert result["timers"] == 0
 

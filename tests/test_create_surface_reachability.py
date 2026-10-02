@@ -404,15 +404,24 @@ def test_the_tab_can_escape_scroll_when_setup_controls_make_it_taller():
     assert "overflow-y: auto" in tab
     assert "overflow: hidden" not in tab
     assert ":has(#creation-checklist:not([hidden]))" in block
-    assert ":has(#composer-options[open])" in block
+    # Generation options open in place on the Build step, which scrolls on
+    # its own; growing the tab for them would carry Generate off screen.
+    assert ":has(#composer-options[open])" not in block
     assert "min-height: 100%" in block
 
 
 def test_the_generation_options_have_their_own_safe_height():
-    start = STYLES.index(".create-toolbar .popover {")
-    rule = STYLES[start:STYLES.index("}", start)]
-    assert "max-height:" in rule
-    assert "overflow-y: auto" in rule
+    """The options open in place on the Build sheet, which scrolls on its
+    own: a fold that capped its own height would put a scroller inside a
+    scroller."""
+    workspace = (ROOT / "web" / "create-workspace.css").read_text(encoding="utf-8")
+    start = workspace.index(".create-build-options > .popover {")
+    rule = workspace[start:workspace.index("}", start)]
+    assert "position: static" in rule
+    assert "max-height: none" in rule
+    stage = workspace[workspace.index("#tab-explorer .create-stage {"):]
+    stage = stage[:stage.index("}")]
+    assert "overflow-y: auto" in stage
 
 
 def test_the_route_always_names_its_dynamic_state():
@@ -717,8 +726,9 @@ def test_the_setup_bands_read_as_one_region():
     assert 'id="create-route"' in contract
     assert 'id="create-steps"' in contract
     assert 'class="create-toolbar"' not in contract
+    assert 'id="create-build-details"' not in contract
     build = INDEX[INDEX.index('<div id="create-stage-build"'):]
-    assert build.index('class="create-toolbar"') < build.index('<section id="tab-history"')
+    assert build.index('id="create-build-details"') < build.index('<section id="tab-history"')
 
     base = STYLES[STYLES.index("\n.create-contract {") + 1:]
     base = base[:base.index("}")]
@@ -812,7 +822,7 @@ def test_retiring_the_band_did_not_retire_the_cost_strip():
     render = CREATION_CHECKLIST[CREATION_CHECKLIST.index(
         "function renderCreationChecklist"):]
     render = render[:render.index("function dismissPreflightNotice")]
-    assert "renderGenerationPreflight(checklist.plan.preflight)" in render
+    assert "renderGenerationPreflight(\n          checklist.plan.preflight, checklist.plan.choices)" in render
     before = render.index("renderGenerationPreflight")
     assert "host.hidden" not in render[:before], (
         "the preflight must not be gated on the guide being visible")
@@ -872,15 +882,16 @@ def test_nothing_the_notice_carries_expires_with_it():
     """A control that only exists for five seconds is a control that is gone.
 
     The Draft shortcut is a shortcut: `#header-atlas-quality` offers the same
-    choice in the composer's options and does not expire. And the substance of
-    both warnings -- the time and the size -- stays in the cost facts, which
-    are permanent; only the advice about them is transient.
+    choice beside the atlas's plates on the Build step and does not expire.
+    And the substance of both warnings -- the time and the size -- stays in
+    the cost facts, which are permanent; only the advice about them is
+    transient.
     """
     assert 'id="header-atlas-quality"' in INDEX
-    options = INDEX[INDEX.index('id="composer-options"'):]
-    options = options[:options.index("</details>")]
-    assert 'id="header-atlas-quality"' in options
-    assert 'value="draft"' in options
+    atlas = INDEX[INDEX.index('id="header-atlas-options"'):]
+    atlas = atlas[:atlas.index('<aside')]
+    assert 'id="header-atlas-quality"' in atlas
+    assert 'value="draft"' in atlas
 
     facts = CREATION_CHECKLIST[CREATION_CHECKLIST.index(
         'class="preflight-facts"'):]

@@ -94,9 +94,10 @@ def test_running_job_render_preserves_progress_copy_and_narrow_conflicts():
                           'btn-dock-open', 'btn-dock-details',
                           'btn-dock-dismiss', 'dock-reassurance',
                           'btn-generate-full', 'btn-settings-generate',
-                          'btn-import-generate', 'btn-quick-preview']) ids[id] = node();
+                          'btn-quick-preview']) ids[id] = node();
         const body = node();
         const disabled = [];
+        const views = [];
         const controller = jobs.create({
           document: {getElementById: id => ids[id] || null}, body,
           state: {}, fetch: async () => ({ok: false}),
@@ -104,6 +105,7 @@ def test_running_job_render_preserves_progress_copy_and_narrow_conflicts():
             estimateConfidence: () => 'medium',
             setDisabled: (control, value) => disabled.push(value),
           },
+          onRender: view => views.push(view),
         });
         controller.render({
           world_id: 'world_test', status: 'running', progress: 42,
@@ -116,9 +118,11 @@ def test_running_job_render_preserves_progress_copy_and_narrow_conflicts():
           width: ids['dock-progress-bar'].style.width,
           state: ids['generation-dock'].dataset.interactionState,
           body: body.classList.values(),
-          conflicts: disabled,
+          conflicts: [...disabled],
+          view: (controller.hide(), views),
         };
     """)
+    view = result.pop("view")
     assert result == {
         "title": "Simulating the world",
         "step": "Hydrology",
@@ -126,8 +130,14 @@ def test_running_job_render_preserves_progress_copy_and_narrow_conflicts():
         "width": "42%",
         "state": "loading",
         "body": ["has-generation-dock", "hidden"],
-        "conflicts": [True, True, True, True],
+        "conflicts": [True, True, True],
     }
+    # The same view, for Create's Build sheet; hiding the dock clears it.
+    assert view == [{
+        "state": "loading", "title": "Simulating the world", "step": "Hydrology",
+        "clock": "42% · 2m 05s · about 1m 00s left · medium-confidence estimate",
+        "percent": 42, "canOpen": False, "openLabel": view[0]["openLabel"],
+    }, None]
 
 
 def test_generation_jobs_load_before_app_and_keep_private_shims():

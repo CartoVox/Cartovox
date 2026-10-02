@@ -70,7 +70,7 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
         "relative" if atlas_page.viewport["name"] == "compact" else "sticky")
     assert contract.evaluate(
         "element => getComputedStyle(element).position") == expected_position
-    for moved in ("header-seed-input", "composer-options", "create-output-details",
+    for moved in ("header-seed-input", "composer-options", "create-make",
                   "create-cost-details", "btn-generate-full"):
         assert page.locator(f"#create-contract #{moved}").count() == 0, moved
     assert not page.locator("#header-seed-input").is_visible()
@@ -146,8 +146,8 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
         "element => document.activeElement === element")
     assert page.locator("#create-seed-path").is_visible()
     page.locator("#header-seed-input").fill("")
-    page.locator("#create-contract-inputs").filter(
-        has_text="Enter a whole-number seed").wait_for(state="attached")
+    page.locator("#create-seed-hint").filter(
+        has_text="Enter a whole-number seed").wait_for(state="visible")
     assert page.locator("#header-seed-input").get_attribute(
         "aria-invalid") == "true"
     # No valid seed, no Build.
@@ -156,8 +156,7 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     assert page.locator("#header-seed-input").evaluate(
         "element => document.activeElement === element")
     page.locator("#header-seed-input").fill("0")
-    page.locator("#create-contract-inputs").filter(
-        has_text="seed 0").wait_for(state="attached")
+    page.locator("#create-seed-hint").filter(has_text="Enter").wait_for(state="hidden")
     assert page.locator("#header-seed-input").get_attribute(
         "aria-invalid") == "false"
     assert page.locator("#create-step-build").get_attribute("aria-disabled") == "false"
@@ -187,7 +186,8 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     stage("choose").wait_for(state="visible")
     assert current() == "Choose"
     # Previewing one seed is the known-seed path: building that seed is next,
-    # and the build step names what it makes, costs and where it is saved.
+    # and the Build sheet is one statement of what it builds, what it makes
+    # and costs, and where it is saved.
     assert "btn-primary" in (page.locator(
         "#btn-generate-full").get_attribute("class") or "")
     assert "btn-primary" not in (page.locator(
@@ -198,44 +198,68 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     stage("build").wait_for(state="visible")
     assert current() == "Build"
     assert page.locator("#create-build-details").is_visible()
-    assert page.locator("#create-build-lead").inner_text() == (
-        "Build seed 60613 into your World Library")
+    assert page.locator("#create-build-lead").inner_text() == "Your world"
+    assert page.locator("#create-build-seed").inner_text() == "60613"
+    assert page.locator("#create-contract-inputs").inner_text().startswith(
+        "“A warm inner sea connects rival ports")
     page.locator("#create-build-location").filter(
         has_text="worlds").wait_for(state="visible")
-    page.locator("#create-output-summary").filter(
+    # What to make is one choice; the purpose chose Quick, and each choice
+    # carries its own measured time and memory.
+    assert page.locator("#create-make-quick").is_checked()
+    assert "is-selected" in (page.locator(
+        ".create-make-option:has(#create-make-quick)").get_attribute("class") or "")
+    page.locator('[data-make-memory="quick"]').filter(
+        has_text="memory").wait_for(state="visible")
+    for choice in ("sketch", "quick", "full", "atlas"):
+        assert page.locator(f'[data-make-cost="{choice}"]').inner_text().strip()
+    page.locator("#create-build-output").filter(
         has_text="Saved half-resolution world").wait_for(state="visible")
-    page.locator("#create-cost-summary").filter(has_text="·").wait_for(
+    page.locator("#create-build-cost").filter(has_text="free").wait_for(
         state="visible")
+    assert page.locator("#btn-generate-full").inner_text().strip() == "Create Quick world"
     typography = page.evaluate("""() => Object.fromEntries(Object.entries({
       setup:'#checklist-progress-chip',
       route:'.create-route-context',
       field:'.create-seed-field > span',
-      outputLabel:'#create-output-details .contract-field-label',
-      costLabel:'#create-cost-details .contract-field-label',
-      output:'#create-output-summary',
-      cost:'#create-cost-summary',
+      lead:'#create-build-lead',
+      make:'.create-make-option > strong',
+      cost:'[data-make-cost="quick"]',
+      facts:'#create-build-output',
     }).map(([name, selector]) => [name,
       parseFloat(getComputedStyle(document.querySelector(selector)).fontSize)]))""")
     assert typography["setup"] >= 13
     assert typography["route"] >= 11
     assert typography["field"] >= 11
-    assert typography["outputLabel"] >= 11
-    assert typography["costLabel"] >= 11
-    assert typography["output"] >= 12
-    assert typography["cost"] >= 12
-    for selector in ("#create-output-details", "#create-cost-details"):
-        assert page.locator(selector).evaluate(
-            "element => element.getBoundingClientRect().height") < 60
+    assert typography["lead"] >= 18
+    assert typography["make"] >= 12
+    assert typography["cost"] >= 11
+    assert typography["facts"] >= 12
+    # The run's details fold; it opens in place.
     assert not page.locator("#create-cost-details").evaluate(
         "element => element.open")
     page.locator("#create-cost-details > summary").click()
     assert page.locator("#create-generation-preflight").is_visible()
-    page.locator("#create-output-details > summary").click()
     assert page.locator("#create-primary-note").filter(
         has_text="720 × 360 grid").is_visible()
-    # The generation options the gear used to hold open in place here.
+    # Choosing the atlas writes the switch the run reads, and its plates
+    # and world detail join the generation options, open in place.
+    page.locator(".create-make-option:has(#create-make-atlas)").click()
+    assert page.locator("#header-atlas").is_checked()
+    assert page.locator("#btn-generate-full").inner_text().strip() == "Generate publication atlas"
     page.locator("#composer-options > summary").click()
-    assert page.locator("#header-tier-quick").is_visible()
+    assert page.locator("#header-tier-full").is_visible()
+    assert page.locator("#header-atlas-world").is_visible()
+    page.locator(".create-make-option:has(#create-make-quick)").click()
+    assert not page.locator("#header-atlas").is_checked()
+    assert page.locator("#header-tier-quick").is_checked()
+    assert not page.locator("#header-tier-quick").is_visible()
+    assert not page.locator("#header-atlas-world").is_visible()
+    assert page.locator("#header-lake-display-profile").is_visible()
+    # Generate stays on screen at the step's foot.
+    assert page.locator("#btn-generate-full").evaluate("""el => {
+      const r = el.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight; }""")
 
     # A reload lands on the same step, with the seed path it was on.
     atlas_page.reload()
@@ -353,80 +377,103 @@ def test_a_tongue_spelled_in_its_own_sounds_previews_names_in_them(atlas_page):
     assert stored['consonants'] == 'k t str sh r l v n'
 
 
+def _own_step(page):
+    return page.locator(
+        '#create-steps [aria-current="step"] .create-step-name').inner_text()
+
+
+def _attach_relief(page):
+    from pathlib import Path
+
+    page.get_by_role('button', name='Generate a new world').click()
+    page.get_by_role('button', name='Writing and world building').click()
+    page.locator('.create-route-segment[data-create-segment="own"]').click()
+    source = Path(__file__).resolve().parents[2] / 'docs' / 'screenshots' / 'world-relief.png'
+    page.locator('#terrain-heightfield-file').set_input_files(source)
+    page.locator('[data-confirm-import]').wait_for(timeout=30_000)
+
+
 def test_an_attached_map_is_named_in_create_and_leaves_from_there(atlas_page):
-    """An imported map cannot strand an author who wants an ordinary world.
+    """Import or draw, confirm the coastline, build: the map is named on the
+    Build sheet where the seed would be, Build waits for its coastline, going
+    back keeps it, and Remove map returns to the first step.
 
     The map survives the run it was brought in for, so a later Generate either
     rebuilt the same imported world or refused to start -- and the only
     control that could drop it sat on the settings panel, hidden behind the
     view switch while the map review was on screen.
     """
-    from pathlib import Path
-
     page = atlas_page.page
     atlas_page.open_workspace('create', 'explorer')
-    page.get_by_role('button', name='Generate a new world').click()
-    page.get_by_role('button', name='Writing and world building').click()
-    page.locator('.create-route-segment[data-create-segment="own"]').click()
-    source = Path(__file__).resolve().parents[2] / 'docs' / 'screenshots' / 'world-relief.png'
-    page.locator('#terrain-heightfield-file').set_input_files(source)
-    page.locator('[data-confirm-import]').wait_for(timeout=30_000)
-    # The map review carries its own way out, where a blocked run lands.
+    _attach_relief(page)
+    # Attaching a map is step 2: its coastline. Build waits for it.
+    assert _own_step(page) == 'Confirm coastline'
+    build = page.locator('#create-step-own-build')
+    assert build.get_attribute('aria-disabled') == 'true'
+    # The review carries its own way out, and nothing that generates.
     assert page.locator('[data-import-remove]').is_visible()
+    assert page.locator('#btn-import-generate').count() == 0
+    assert not page.locator('[data-import-continue]').is_visible()
 
-    page.locator('.tab-btn[data-tab="explorer"]').click()
-    page.locator('#tab-explorer.active').wait_for(state='visible')
-    # A map attached opens Import/Draw's Build step; the row names it there.
-    atlas_page.open_create_step('own-build')
+    # Step 1 again: the doors, with the map and its reading kept.
+    atlas_page.open_create_step('map')
+    assert page.locator('#heightfield-drop').is_visible()
+    assert not page.locator('[data-confirm-import]').is_visible()
+    assert page.evaluate('state.terrainImportUpload.name') == 'world-relief.png'
+    atlas_page.open_create_step('review')
+    page.locator('[data-confirm-import]').wait_for(state='visible')
+
+    # Confirming is the step's answer: Build opens and names the map.
+    page.locator('[data-confirm-import]').click()
+    page.locator('#create-stage-build').wait_for(state='visible')
+    assert _own_step(page) == 'Build'
     row = page.locator('#create-foundation-map')
     row.wait_for(state='visible')
+    assert page.locator('#create-build-lead').inner_text() == 'Your map'
     assert page.locator('#create-foundation-name').inner_text() == 'world-relief.png'
-    assert 'not confirmed' in page.locator('#create-foundation-state').inner_text()
-    assert 'world-relief.png' in page.locator('#create-contract-inputs').inner_text()
+    assert page.locator('#create-foundation-state').inner_text() == 'coastline confirmed'
+    assert not page.locator('#create-build-seed-row').is_visible()
+    assert 'world-relief' not in page.locator('#create-contract-inputs').inner_text()
+    assert page.locator('#btn-create-back-build').inner_text() == '← Confirm coastline'
 
-    # Generate offers the way through instead of jumping to another workspace.
-    page.get_by_role('button', name='Create Quick world', exact=True).click()
-    page.locator('#text-input-modal:not(.hidden)').wait_for()
-    assert page.locator('#text-input-title').inner_text() == (
-        'Remove the map and generate an ordinary world?')
-    page.keyboard.press('Escape')
-    page.locator('#tab-explorer.active').wait_for(state='visible')
-    assert page.locator('#generation-modal').evaluate(
-        "element => element.classList.contains('hidden')")
-    # Declining lands on the confirmation the review is waiting for, not on
-    # a button pointing at a panel already on screen.
-    assert page.evaluate(
-        "document.activeElement?.dataset?.confirmImport !== undefined")
-    assert page.locator(
-        '#create-steps [aria-current="step"] .create-step-name').inner_text() == (
-        "Confirm coastline")
+    # Back at the confirmed coastline, the way on is beside it.
+    page.locator('#btn-create-back-build').click()
+    page.locator('[data-import-continue]').wait_for(state='visible')
+    assert page.locator('[data-confirm-import]').is_disabled()
+    page.locator('[data-import-continue]').click()
+    page.locator('#create-stage-build').wait_for(state='visible')
 
-    atlas_page.open_create_step('own-build')
+    # Remove map, from Build: back to step 1, with nothing attached.
     page.locator('#btn-create-remove-map').click()
     page.locator('#text-input-submit').click()
-    row.wait_for(state='hidden')
+    page.locator('#heightfield-drop').wait_for(state='visible')
     assert page.evaluate('state.terrainImportUpload') is None
-    assert 'world-relief' not in page.locator('#create-contract-inputs').inner_text()
+    assert _own_step(page) == 'Import or draw'
+    assert build.get_attribute('aria-disabled') == 'true'
+    assert page.locator('#create-step-review').get_attribute('aria-disabled') == 'true'
 
 
 def test_confirmed_import_returns_to_the_generation_controls(atlas_page):
-    from pathlib import Path
-
     page = atlas_page.page
     atlas_page.open_workspace('create', 'explorer')
-    page.get_by_role('button', name='Generate a new world').click()
-    page.get_by_role('button', name='Writing and world building').click()
-    page.locator('.create-route-segment[data-create-segment="own"]').click()
+    _attach_relief(page)
+    # Removing it from the review returns to step 1 as well.
+    page.locator('[data-import-remove]').click()
+    page.locator('#text-input-submit').click()
+    page.locator('#heightfield-drop').wait_for(state='visible')
+    assert _own_step(page) == 'Import or draw'
+    from pathlib import Path
     source = Path(__file__).resolve().parents[2] / 'docs' / 'screenshots' / 'world-relief.png'
     page.locator('#terrain-heightfield-file').set_input_files(source)
-    page.locator('[data-confirm-import]').wait_for(timeout=30_000)
-    assert page.locator('[data-import-continue]').is_disabled()
+    page.locator('[data-confirm-import]').wait_for(state='visible', timeout=30_000)
+    assert _own_step(page) == 'Confirm coastline'
     page.locator('[data-confirm-import]').click()
-    page.locator('[data-import-continue]').click()
     page.locator('#tab-explorer.active').wait_for(state='visible')
-    # The review's way on is Import/Draw's Build step.
+    # The review's answer is Import/Draw's Build step.
     page.locator('#create-stage-build').wait_for(state='visible')
-    assert page.get_by_role('button', name='Create Quick world', exact=True).is_enabled()
+    generate = page.get_by_role('button', name='Create Quick world', exact=True)
+    assert generate.is_enabled()
+    assert 'btn-primary' in (generate.get_attribute('class') or '')
     assert page.evaluate('state.terrainImportUpload.interpretation.confirmed')
 
 

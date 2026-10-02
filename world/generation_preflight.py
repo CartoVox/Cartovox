@@ -616,3 +616,46 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
         },
         "reference_note": REFERENCE_NOTE,
     }
+
+
+#: What Create's Build step offers to make: a world at one of three
+#: resolutions, or the publication atlas (a world and its illustrated plates).
+MAKE_CHOICES = ("sketch", "quick", "full", "atlas")
+
+
+def make_choices(*, cfg: Any, overrides: Optional[Mapping[str, Any]] = None,
+                 atlas_options: Optional[Mapping[str, Any]] = None,
+                 atlas_tier: str = "full",
+                 history: Optional[Sequence[Mapping[str, Any]]] = None,
+                 samples_per_year: int = 4,
+                 storage_path=None) -> Dict[str, Dict[str, Any]]:
+    """Time and peak memory for each choice on Create's Build step.
+
+    Each row is the same preflight the selected run gets, on the grid a
+    committed Studio run of that tier uses, so the figure beside a choice is
+    the figure the run quotes once it is chosen. The atlas row draws its
+    plates on ``atlas_tier``: the world detail the author picked for them.
+    """
+    from world.generation_quality import enforce_studio_quality, normalise_tier
+
+    atlas_tier = normalise_tier(atlas_tier or "full")
+    rows: Dict[str, Dict[str, Any]] = {}
+    for choice in MAKE_CHOICES:
+        atlas = choice == "atlas"
+        tier = atlas_tier if atlas else choice
+        grid, _ = enforce_studio_quality(cfg, tier=tier)
+        report = preflight(
+            cfg=cfg, tier=tier, atlas=atlas, atlas_options=atlas_options,
+            overrides=overrides, history=history,
+            samples_per_year=samples_per_year, storage_path=storage_path,
+            width=int(grid.width), height=int(grid.height))
+        memory = report["memory"]
+        rows[choice] = {
+            "tier": tier,
+            "atlas": atlas,
+            "time": report["time"]["range_text"],
+            "memory": memory.get("estimate_text", ""),
+            "fits": memory.get("fits"),
+            "output": report["storage"]["range_text"],
+        }
+    return rows

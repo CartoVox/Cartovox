@@ -62,6 +62,10 @@ def test_trace_survives_close_reload_and_portable_file(atlas_page, tmp_path):
     assert snapshot(page) == expected
     # A portable file starts an independent draft, including its image and undo.
     close_viewer(page)
+    # The resumed draft's map is on step 2, its review; the drafts are
+    # reached from step 1's door.
+    if page.locator('#create-step-map').get_attribute('aria-current') != 'step':
+        atlas_page.open_create_step('map')
     page.locator('[data-open-tracing-drafts]').filter(has_text='Resume tracing').last.click()
     page.locator('#tracing-draft-file').set_input_files(path)
     page.locator('#tracing-drafts-modal').wait_for(state='hidden')

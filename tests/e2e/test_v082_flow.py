@@ -77,7 +77,9 @@ def test_geojson_import_opens_inspection(atlas_page):
     page.locator('#terrain-heightfield-file').set_input_files({
         'name':'land.geojson','mimeType':'application/geo+json','buffer':json.dumps(data).encode()})
     page.locator('[data-confirm-import]').wait_for()
-    page.locator('[data-import-zoom]').first.click()
+    # Step 2 shows the coastline large; either preview, or Zoom & inspect,
+    # opens the inspector.
+    page.locator('[data-import-zoom]:visible').first.click()
     assert page.locator('#import-viewer').is_visible()
     page.locator('#import-viewer-close').click()
 
@@ -128,14 +130,18 @@ def test_import_review_can_replace_map_and_reselect_same_file(atlas_page):
     page.locator('#import-viewer-close').click()
     page.wait_for_function('state.terrainImportUpload.interpretation !== null')
     page.locator('[data-confirm-import]').click()
-    assert page.locator('#btn-import-generate').is_enabled()
+    # A confirmed coastline opens Build; Build is how "ready" reads now.
+    build = page.locator('#create-step-own-build')
+    page.locator('#create-stage-build').wait_for(state='visible')
+    assert build.get_attribute('aria-disabled') == 'false'
     assert page.evaluate('!!state.terrainImportTrace')
+    atlas_page.open_create_step('review')
 
     # Cancelling the chooser must keep the existing trace and confirmation.
     with page.expect_file_chooser() as chooser:
         page.get_by_role('button', name='Change map', exact=True).click()
     chooser.value.set_files([])
-    assert page.locator('#btn-import-generate').is_enabled()
+    assert build.get_attribute('aria-disabled') == 'false'
     assert page.evaluate('!!state.terrainImportTrace')
 
     with page.expect_file_chooser() as chooser:
@@ -143,9 +149,11 @@ def test_import_review_can_replace_map_and_reselect_same_file(atlas_page):
     chooser.value.set_files(second)
     page.wait_for_function("state.terrainImportUpload.name === 'replacement.geojson' && state.terrainImportUpload.interpretation !== null")
     assert page.locator('.import-source-name').inner_text() == 'replacement.geojson'
-    assert page.locator('#btn-import-generate').is_disabled()
+    assert build.get_attribute('aria-disabled') == 'true'
     assert page.evaluate('state.terrainImportTrace === null && state.terrainImportOriginal === null')
     page.locator('[data-confirm-import]').click()
+    page.locator('#create-stage-build').wait_for(state='visible')
+    atlas_page.open_create_step('review')
 
     # Choosing the same file again also starts an unconfirmed review.
     with page.expect_file_chooser() as chooser:
@@ -153,4 +161,4 @@ def test_import_review_can_replace_map_and_reselect_same_file(atlas_page):
     with page.expect_response('**/api/import-workshop/inspect'):
         chooser.value.set_files(second)
     page.wait_for_function("document.querySelector('#import-workshop').getAttribute('aria-busy') !== 'true'")
-    assert page.locator('#btn-import-generate').is_disabled()
+    assert build.get_attribute('aria-disabled') == 'true'

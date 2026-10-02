@@ -70,18 +70,13 @@ def test_a_road_drawn_on_the_canvas_is_a_road_of_the_world(atlas_page):
     page.locator("#world-canvas-apply").click()
     page.locator("[data-confirm-import]").wait_for()
     page.locator("[data-confirm-import]").click()
-
-    options = page.locator("#composer-options")
-    if options.is_visible() and options.get_attribute("open") is None:
-        options.locator("summary").first.click()
-    page.evaluate("""() => {
-      const tier = document.querySelector('input[name="header-tier"][value="sketch"]');
-      tier.checked = true; tier.dispatchEvent(new Event('change', {bubbles: true}));
-      const atlas = document.getElementById('header-atlas');
-      atlas.checked = false; atlas.dispatchEvent(new Event('change', {bubbles: true}));
-    }""")
+    # Confirming opens Build: what to make, then Generate.
+    page.locator("#create-stage-build").wait_for(state="visible")
+    page.locator(".create-make-option:has(#create-make-sketch)").click()
+    assert page.locator("#create-make-sketch").is_checked()
+    assert not page.locator("#header-atlas").is_checked()
     with page.expect_response("**/api/generate") as started:
-        page.locator("#btn-import-generate").click()
+        page.locator("#btn-generate-full").click()
     payload = started.value.request.post_data_json
     world_id = started.value.json()["world_id"]
     (drawn,) = payload["terrain_import"]["drawn"]["roads"]

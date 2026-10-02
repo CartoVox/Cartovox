@@ -18,7 +18,7 @@
   'use strict';
 
   const CONFLICTING_CONTROLS = Object.freeze([
-    'btn-generate-full', 'btn-settings-generate', 'btn-import-generate', 'btn-quick-preview',
+    'btn-generate-full', 'btn-settings-generate', 'btn-quick-preview',
   ]);
 
   function create(context = {}) {
@@ -70,6 +70,7 @@
       elements().root?.classList.add('hidden');
       body?.classList.remove('has-generation-dock');
       updateConflicts(false);
+      context.onRender?.(null);
     }
 
     // A card from /api/generate/active and the live poller deliberately share
@@ -143,6 +144,17 @@
             ? copy.recovery
             : 'Stopped at a safe point. Details shows any partial project kept.';
       updateConflicts(running);
+      // What the dock says, for a surface that shows the same job in place
+      // (Create's Build step); its buttons stay the dock's.
+      context.onRender?.({
+        state: el.root.dataset.interactionState,
+        title: el.title.textContent,
+        step: el.step.textContent,
+        clock: el.clock.textContent,
+        percent: shown,
+        canOpen: job.status === 'completed',
+        openLabel: copy.openLabel,
+      });
     }
 
     /* A finished job is shown again after a reload only while the session

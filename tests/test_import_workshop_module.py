@@ -26,7 +26,7 @@ def _run(script):
         addEventListener(name,handler){{this.listeners[name]=handler;}},
         removeEventListener(name,handler){{if(this.listeners[name]===handler)delete this.listeners[name];}},
         querySelector:()=>null}};}}
-      const ids=['btn-settings-generate','btn-import-generate','import-workshop','terrain-heightfield-status',
+      const ids=['btn-settings-generate','import-workshop','terrain-heightfield-status',
         'terrain-heightfield-file','btn-clear-heightfield','heightfield-drop'];
       const nodes=Object.fromEntries(ids.map(id=>[id,node(id)]));
       const original=node('original');const readiness=node('readiness');const note=node('note');
@@ -228,24 +228,38 @@ def test_confirmation_is_explicit_and_reenables_generation():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_review_generation_requires_confirmation_and_respects_running_jobs():
+def test_confirming_the_coastline_is_the_way_on_to_build():
+    """The review generates nothing itself: confirming its coastline is the
+    step's answer, and Create's Build step holds Generate. Coming back to a
+    confirmed coastline, the way on stands beside the confirmation, and it
+    leaves only once the coastline is confirmed."""
     result = _run("""
       state.terrainImportUpload={name:'coast.png',interpretation:{confirmed:false}};
-      let generated=0;
-      const controller=workshopModule.create({...base,generateWorld:()=>generated++});
+      let continued=0;
+      const next=node('continue');next.hidden=true;next.disabled=true;
+      const panel=nodes['import-workshop'];
+      const query=panel.querySelector;
+      panel.querySelector=selector=>selector==='[data-import-continue]'?next:query(selector);
+      const controller=workshopModule.create({...base,continueToCreate:()=>continued++});
       controller.init();
-      const click=()=>nodes['import-workshop'].listeners.click({target:{
-        closest:selector=>selector==='[data-import-generate]' ? nodes['btn-import-generate'] : null}});
-      click(); const before=generated;
+      const click=()=>panel.listeners.click({target:{
+        closest:selector=>selector==='[data-import-continue]' ? next : null}});
+      click(); const before=continued;
+      const waiting={hidden:next.hidden,disabled:next.disabled,
+        settings:nodes['btn-settings-generate'].disabled};
       controller.confirmImport(node('confirm'));
-      click(); const after=generated;
-      nodes['btn-import-generate'].classList.add('is-blocked-by-job');
+      click(); const after=continued;
+      nodes['btn-settings-generate'].classList.add('is-blocked-by-job');
       controller.syncImportGenerateAvailability();
-      click();
-      process.stdout.write(JSON.stringify({before,after,blocked:generated,
-        disabled:nodes['btn-import-generate'].disabled}));
+      process.stdout.write(JSON.stringify({before,after,waiting,
+        shown:{hidden:next.hidden,disabled:next.disabled},
+        blocked:nodes['btn-settings-generate'].disabled}));
     """)
-    assert result == {"before": 0, "after": 1, "blocked": 1, "disabled": True}
+    assert result["waiting"] == {"hidden": True, "disabled": True, "settings": True}
+    assert result["before"] == 0
+    assert result["shown"] == {"hidden": False, "disabled": False}
+    assert result["after"] == 1
+    assert result["blocked"] is True
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

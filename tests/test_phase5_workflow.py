@@ -205,7 +205,8 @@ def test_create_surface_and_candidate_commits_share_the_action_policy():
     assert INDEX.index('src="create-workflow.js"') < INDEX.index(
         'src="create-generation-controls.js"')
     assert "function syncGenerationAction" in APP
-    assert ".candidate-generate, #candidate-preview-generate" in CREATE_CONTROLS
+    # The preview's own build button reads the same label as Build's Generate.
+    assert "#candidate-preview-generate" in CREATE_CONTROLS
     assert "generationAction().label" in CANDIDATE_PREVIEW
 
 

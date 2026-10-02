@@ -506,6 +506,18 @@ def plan(*, path_id: str = "", purpose_id: str = "",
         height=height,
     )
 
+    # What each of the Build step's choices costs, beside the one chosen.
+    from world.generation_preflight import make_choices
+    choices = make_choices(
+        cfg=preset_config or CONFIG,
+        overrides=values,
+        atlas_options=atlas_options,
+        atlas_tier=tier if atlas else "full",
+        history=history,
+        samples_per_year=samples,
+        storage_path=storage_path,
+    )
+
     blocking = [row["id"] for row in steps if row["blocks"]]
     answered = [row["id"] for row in steps if row["answered"]]
     return {
@@ -516,6 +528,7 @@ def plan(*, path_id: str = "", purpose_id: str = "",
         "ready": not blocking,
         "estimate": preflight["time"],
         "preflight": preflight,
+        "choices": choices,
         "outputs": outputs(atlas=atlas, purpose_id=purpose_id),
         "exclusions": [dict(row) for row in EXCLUSIONS],
         "expert": {

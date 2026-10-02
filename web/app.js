@@ -399,6 +399,8 @@ const generationJobsDomain = window.AtlasGenerationJobs.create({
   presentJob: job => generationRunnerDomain.presentJob(job),
   openWorld: worldId => loadWorldIntoStudio(worldId, { fresh: true }),
   switchTab,
+  // Create's Build step shows the same job on its own sheet.
+  onRender: view => createGenerationControlsDomain.renderRun(view),
 });
 
 const travelDomain = window.AtlasTravel.create({
@@ -1108,7 +1110,6 @@ const importWorkshopDomain = window.AtlasImportWorkshop.create({
     setSettingsView('import');
   },
   hideMapReview: () => setSettingsViewsAvailable(false),
-  generateWorld: () => document.getElementById('btn-settings-generate')?.click(),
   document,
   state,
   fetch: (...args) => window.fetch(...args),
@@ -1455,6 +1456,11 @@ const createGenerationControlsDomain =
     removeImportMap: () => importWorkshopDomain.requestRemoveMap(),
     openExternal: openAppFile,
     onSelectionDropped: () => candidateChoiceDomain.selectionDropped(),
+    // The Build sheet names the world it builds by the name Choose gave it.
+    chosenName: seed => {
+      const world = candidateResultsDomain.findCandidate(seed);
+      return world ? candidateResultsDomain.candidateName(world) : '';
+    },
   });
 
 const generationRunnerDomain = window.AtlasGenerationRunner.create({

@@ -64,10 +64,13 @@ def test_a_consequence_stands_even_when_explanations_are_folded(page):
     reader outgrows. `data-keep-note` keeps them standing under every
     Explanations choice, the explicit Folded included."""
     for note in ("#candidate-search-consequence", "#create-preview-consequence",
-                 "#create-generate-consequence", "#trash-policy",
-                 "#settings-generation-cost"):
+                 "#trash-policy", "#settings-generation-cost"):
         assert page.get_attribute(note, "data-keep-note") is not None, note
         assert "hint-collapsed" not in (page.get_attribute(note, "class") or ""), note
+    # Generate is described by the Build sheet's own facts -- what it makes
+    # and the room it takes -- which are readouts, never folded notes.
+    for fact in ("#create-build-output", "#create-build-cost"):
+        assert "hint-collapsed" not in (page.get_attribute(fact, "class") or ""), fact
     assert "about" in page.text_content("#candidate-search-consequence")
     assert page.get_attribute("#btn-roll-batch", "data-tip") is None
     assert page.get_attribute(
