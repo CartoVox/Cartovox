@@ -285,6 +285,7 @@ def test_undo_puts_everything_back(tmp_path):
     vault = _unzip(pack_codex_vault(str(world), str(tmp_path / "vault.zip")), tmp_path / "unzipped")
     before = _files(world)
     overrides_before = (world / "lore_overrides.json").read_text()
+    manifest_before = (world / "world.json").read_text()
     _edit(vault / "Notes" / "Heroes.md", "Ada holds the bridge.", "Ada fell.")
     _edit(vault / "_generated" / "realms" / "Westreach.md", "Controls the western harbor.", "Nothing.")
     _edit(vault / "_generated" / "realms" / "Westreach.md", "## Natural Regions", "An aside.\n\n## Natural Regions")
@@ -298,9 +299,18 @@ def test_undo_puts_everything_back(tmp_path):
     assert (world / "lore_overrides.json").read_text() == overrides_before
     after = _files(world)
     changed = {path for path in set(before) | set(after) if before.get(path) != after.get(path)}
+    # The world's manifest is world.json, and the rebuild after undo stamps
+    # its updated_at -- nothing else in it may move. This listed
+    # "manifest.json", a name the folder does not use, so it passed only when
+    # apply and undo fell in the same clock second as the world's creation
+    # (6 of 24 runs failed under load).
+    if "world.json" in changed:
+        stamp = lambda text: {k: v for k, v in json.loads(text).items() if k != "updated_at"}
+        assert stamp(manifest_before) == stamp((world / "world.json").read_text())
+        changed.discard("world.json")
     # Only the sync's own bookkeeping differs.
     assert {path for path in changed if not path.startswith("codex/.cartovox/")} <= {
-        "world_summary.json", "manifest.json", "world_lore.json"}
+        "world_summary.json", "world_lore.json"}
     assert "codex/_generated/realms/Westreach.md" not in changed
     with pytest.raises(ValueError):
         vault_sync.undo(str(world))
