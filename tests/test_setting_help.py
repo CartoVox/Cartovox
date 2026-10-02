@@ -214,6 +214,20 @@ def test_language_family_bounds_explain_their_effective_limits():
     assert "realm locks may exceed it" in maximum["definition"]
 
 
+def test_hover_lines_are_short_and_for_real_fields():
+    """The sheet shows only the hint, behind an "i": one sentence, fifteen
+    words at most, and none at all for a setting its name already says."""
+    known = {f.name for f in __import__("dataclasses").fields(CONFIG)}
+    assert sorted(set(sh.HINTS) - known) == []
+    long = {name: len(text.split()) for name, text in sh.HINTS.items()
+            if len(text.split()) > sh.HINT_MAX_WORDS}
+    assert long == {}
+    assert sh.help_for("rotation_direction")["hint"]
+    # A familiar idea carries no hover line; its definition still stands.
+    assert sh.help_for("radius_km", note="Earth 6371")["hint"] == ""
+    assert sh.help_for("radius_km", note="Earth 6371")["definition"]
+
+
 def test_authored_definitions_are_for_real_fields():
     known = {f.name for f in __import__("dataclasses").fields(CONFIG)}
     unknown = sorted(set(sh.DEFINITIONS) - known)

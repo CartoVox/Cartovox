@@ -143,6 +143,8 @@ node_modules/
 # generated map output, and the blanket *.webp rule above would drop them from
 # the build. Regenerate with tools/build_tour_art.py.
 !web/tour/*.webp
+# Create's Import and Draw door pictures; tools/build_door_art.py.
+!web/assets/create/*.webp
 
 # Visual regression baselines are evidence, not artefacts: keep them.
 !tests/e2e/baselines/**/*.png

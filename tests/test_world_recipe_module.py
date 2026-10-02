@@ -276,7 +276,7 @@ def test_domain_hooks_translate_a_recipe_into_each_editor():
           include_continents:false,label_profile:'imax'}}}});
       process.stdout.write(JSON.stringify({{realms,nationPayload,cleared,intentPayload,applied,emptied,
         restored,inspect:calls[0],overrides,
-        drawnNote:html.includes('Carried by a world recipe'),editLink:html.includes('data-import-draw'),
+        drawnNote:html.includes('Carried by a recipe'),editLink:html.includes('data-import-draw'),
         tier:tierRadios.find(radio=>radio.checked)?.value||'',
         atlas:node('header-atlas').checked,
         quality:node('header-atlas-quality').value,output:node('header-atlas-label-output').value,

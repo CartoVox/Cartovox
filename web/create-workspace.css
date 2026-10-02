@@ -587,6 +587,30 @@ body.create-workspace-ready #app #tab-explorer .create-door:hover {
   background: var(--bg-hover, var(--sheet-2));
 }
 
+/* A door is a picture, a name and one action; the rarer ways in sit under
+   it as quiet links. The pictures are CartoVox's own output
+   (tools/build_door_art.py), framed at 11:5 so both cards line up. */
+.door-art { display: none; }
+body.create-workspace-ready #app #tab-explorer .create-door {
+  align-content: start;
+}
+body.create-workspace-ready #app #tab-explorer .create-door .door-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 11 / 5;
+  object-fit: cover;
+  margin: 0 0 var(--space-1);
+  border-radius: var(--r-sm);
+}
+body.create-workspace-ready #app #tab-explorer .create-door #btn-draw-world { min-height: var(--control-h); }
+body.create-workspace-ready #app #tab-explorer .create-door .heightfield-status:empty { display: none; }
+body.create-workspace-ready #app #tab-explorer .create-door .door-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+
 /* A map on the bench: the review is the work. The stage becomes a column
    the review fills, the two cards step aside (Change map and Remove map
    are on the review itself), and the review keeps the bounded two-column

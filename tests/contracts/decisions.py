@@ -437,4 +437,17 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
         "Simulate, check and draw", "Simulation",
         "Delta V5 (design audit): see world-tool-group:1; drawing moved to "
         "its own group, Artwork."),
+    "heightfield-drop": (
+        "Choose an image, GeoTIFF, terrain grid, GeoJSON, shapefile, Azgaar "
+        ".json, STL or OBJ — or drop one here", "Choose a map file…",
+        "Delta V5 (cut the explanations): the Import door's button wrapped "
+        "onto two lines listing formats; the list is its hover now."),
+    "btn-import-mosaic": (
+        "Combine several map files…", "Combine several files…",
+        "Delta V5 (cut the explanations): a quiet link under the Import "
+        "door's one action, short enough to sit beside Resume tracing."),
+    "data-open-tracing-drafts": (
+        "Resume tracing or load a draft file", "Resume tracing…",
+        "Delta V5 (cut the explanations): the dialog it opens offers both; "
+        "the link only has to name the common one."),
 }

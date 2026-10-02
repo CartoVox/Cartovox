@@ -61,85 +61,85 @@
     const TOOLS = Object.freeze({
       land: Object.freeze({
         label: 'Land', key: '1',
-        hint: 'Raise open ocean into lowland. Drag to paint continents; edges become shelves and beaches.',
+        hint: '',
       }),
       water: Object.freeze({
         label: 'Water', key: '2',
-        hint: 'Return land to open ocean. Cut seas, bays, straits and lakes.',
+        hint: '',
       }),
       raise: Object.freeze({
         label: 'Raise', key: '3',
-        hint: 'Build hills and mountains. Keep painting the same place to go higher.',
+        hint: '',
       }),
       lower: Object.freeze({
         label: 'Lower', key: '4',
-        hint: 'Carve valleys and basins. Lowered ground below sea level becomes water.',
+        hint: '',
       }),
       smooth: Object.freeze({
         label: 'Smooth', key: '5',
-        hint: 'Soften relief toward its surroundings.',
+        hint: '',
       }),
       flatten: Object.freeze({
         label: 'Flatten', key: '6',
-        hint: 'Level ground to the height where the stroke began: plateaus, plains and shelves.',
+        hint: '',
       }),
       mountains: Object.freeze({
         label: 'Mountains', key: 'u',
-        hint: 'Paint rugged, ridged high ground: ranges, hills and badlands in one motion. Keep painting to build them higher.',
+        hint: '',
       }),
       roughen: Object.freeze({
         label: 'Roughen', key: 'y',
-        hint: 'Break up smooth ground into knolls and hollows without moving the landform.',
+        hint: '',
       }),
       river: Object.freeze({
         label: 'River', key: '7',
-        hint: 'Click or drag from source to sea; Enter or double-click finishes and carves a valley the simulation routes water along. Click a river to select it, Delete removes the line (Undo also restores the ground).',
+        hint: 'Enter finishes',
       }),
       islands: Object.freeze({
         label: 'Islands', key: 'i',
-        hint: 'Scatter islets under the brush: click for a few, drag for a chain. Islets that touch grow into one island. Size sets the spread, strength how many and how high, Rough edge how ragged their coasts are.',
+        hint: 'Touching islets merge',
       }),
       range: Object.freeze({
         label: 'Range', key: 'm',
-        hint: 'Draw the spine of a mountain range: click for bends, drag for detail; Enter or a double-click raises it. Brush size is its breadth, strength its height.',
+        hint: 'Enter raises it',
       }),
       outline: Object.freeze({
         label: 'Outline', key: '9',
-        hint: 'Trace a coast: click for corners, drag for detail; Enter, a double-click, or clicking the first point closes it. Draw as many as you like, then fill them all with land, or cut them as water.',
+        hint: 'Enter closes it',
       }),
       label: Object.freeze({
         label: 'Label', key: '8',
-        hint: 'Click to name a place, region, sea, range, river or landmark. Drag a label to move it; click one to edit or delete it.',
+        hint: 'Drag to move',
       }),
       forest: Object.freeze({ label: 'Forest', key: 'f', cover: 'forest',
-        hint: 'Paint forest over land. The climate is steered wetter here and the canopy closes; nothing is forced.' }),
+        hint: '' }),
       grassland: Object.freeze({ label: 'Grassland', key: 'g', cover: 'grassland',
-        hint: 'Paint grassland and farmland over land: open country the settlement model favours.' }),
+        hint: '' }),
       desert: Object.freeze({ label: 'Desert', key: 'd', cover: 'desert',
-        hint: 'Paint desert and steppe. Rainfall is steered drier here, never below the bounds the model keeps.' }),
+        hint: '' }),
       wetland: Object.freeze({ label: 'Wetland', key: 'w', cover: 'wetland',
-        hint: 'Paint wetland. The climate picks the kind: bog where it is cool and wet, swamp forest where summers are hot, marsh elsewhere.' }),
+        hint: '' }),
       tundra: Object.freeze({ label: 'Tundra', key: 't', cover: 'tundra',
-        hint: 'Paint tundra and cold steppe: the temperature is steered colder here.' }),
+        hint: '' }),
       ice: Object.freeze({ label: 'Ice', key: 'n', cover: 'ice',
-        hint: 'Paint ice and snow: cold, and sitting on higher ground.' }),
+        hint: '' }),
       uncover: Object.freeze({ label: 'Clear cover', key: 'x', cover: null,
-        hint: 'Erase painted cover so the simulation decides what grows here.' }),
+        hint: '' }),
       realm: Object.freeze({
         label: 'Realm', key: 'k',
-        hint: 'Draw a kingdom\'s border: click for corners, drag for detail; Enter, a double-click, or clicking the first point closes it. Land inside belongs to that realm at the default full border strength; enclosed water is ignored.',
+        hint: 'Enter closes it',
       }),
       city: Object.freeze({
         label: 'City', key: 'c',
-        hint: 'Click to place a capital or town and name it. A capital anchors its realm\'s homeland; every name is locked in the nation brief. Drag to move, click to edit.',
+        hint: 'Drag to move',
       }),
       road: Object.freeze({
         label: 'Road', key: 'r',
-        hint: 'Draw a road: click or drag, Enter or double-click finishes. Roads are yours: each is built as drawn, not solved, and joins the towns at its ends. The Sculptor can remove or redraw it later.',
+        hint: 'Enter finishes',
       }),
       region: Object.freeze({
         label: 'Region', key: 'b',
-        hint: 'Outline a region of cover: click for corners, drag for detail; Enter, a double-click, or the first point closes it. It takes the cover chosen beside it, and can be moved and reshaped later.',
+        hint: 'Enter closes it',
       }),
     });
     const TOOL_IDS = Object.freeze(Object.keys(TOOLS));
@@ -3231,15 +3231,13 @@
               : state.activeRoad ? ['road', 'Road'] : state.activeRegion ? ['region', 'Region'] : null;
           const editing = editableSelection();
           hint.textContent = editing
-            ? `${editing.row.points.length} points · drag one to move it, a hollow midpoint to add one, double-click one to remove it · drag the line to move the whole ${
-              editing.kind === 'region' ? 'region' : editing.kind}${editing.closed ? '' : ' · Shift+click past an end to lengthen it'}${
-              editing.kind === 'range' ? ' · brush size and strength reshape it' : ''} · Delete removes it.`
+            ? `${editing.row.points.length} points · Delete removes it`
             : state.tool === 'pan'
             ? (paused
-              ? `Drag to pan. Unfinished ${paused[0]} kept: choose ${paused[1]} again to continue, Enter finishes, Esc discards.`
-              : 'Drag to pan, scroll to zoom. Double-click fits the whole world.')
+              ? `${paused[1]} paused · Esc discards`
+              : '')
             : PAINT_TOOLS.includes(state.tool) || COVER_TOOL_IDS.includes(state.tool) || state.tool === 'islands' || state.tool === 'range'
-              ? `${TOOLS[state.tool].hint} [ and ] change the brush size; right-drag or hold Space to pan.`
+              ? (TOOLS[state.tool].hint || '[ ] brush size')
               : TOOLS[state.tool].hint;
         }
         const sizeSelect = node('world-canvas-size');

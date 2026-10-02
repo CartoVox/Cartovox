@@ -166,8 +166,8 @@
         : `<span class="import-measure-unit">${escapeHtml(unit?.label || '')}</span>`;
       return `<div class="import-measure" data-import-measure="${escapeHtml(row.id)}">
           <label for="import-measure-${escapeHtml(row.id)}">${escapeHtml(row.title)}</label>
-          <p class="import-question-why">${escapeHtml(row.why || '')}${
-            row.example ? ` <em>${escapeHtml(row.example)}</em>` : ''}</p>
+          ${row.why ? `<p class="import-question-why" data-hint>${escapeHtml(row.why)}</p>` : ''}
+          ${row.example ? `<p class="import-question-why"><em>${escapeHtml(row.example)}</em></p>` : ''}
           <div class="import-measure-input">
             <input type="number" id="import-measure-${escapeHtml(row.id)}"
                    data-measure-value="${escapeHtml(row.id)}"
@@ -188,7 +188,7 @@
           <h4>Your map's own measurements<span>${
             count ? `${count} given` : 'optional'}</span></h4>
           <p class="side-note">${escapeHtml(interview.measurements_note
-            || 'Leave one blank and CartoVox decides it.')}</p>
+            || 'Leave one blank to let CartoVox decide.')}</p>
           ${rows.map(row => renderMeasurement(row, measured[row.id])).join('')}
         </div>`;
     }
@@ -220,12 +220,11 @@
                   data-import-answer="${escapeHtml(row.id)}" data-option="${escapeHtml(entry.id)}"
                   aria-pressed="${pressed ? 'true' : 'false'}"
                   title="${escapeHtml(entry.detail || '')}">
-            <strong>${escapeHtml(entry.label)}</strong>
-            <em>${escapeHtml(entry.detail || '')}</em></button>`;
+            <strong>${escapeHtml(entry.label)}</strong></button>`;
       }).join('');
       return `<fieldset class="import-question" data-import-question="${escapeHtml(row.id)}">
           <legend>${escapeHtml(row.title)}</legend>
-          <p class="import-question-why">${escapeHtml(row.why || '')}</p>
+          ${row.why ? `<p class="import-question-why" data-hint>${escapeHtml(row.why)}</p>` : ''}
           <div class="import-answers" role="group" aria-label="${escapeHtml(row.title)}">${buttons}</div>
         </fieldset>`;
     }
@@ -239,7 +238,7 @@
           <summary><span>What your map doesn't say</span>
             <b data-import-interview-summary>${escapeHtml(summary(interview, answers, options.measured))}</b></summary>
           <p class="side-note import-interview-note">${escapeHtml(interview.note
-            || 'Every answer is an ordinary setting on this sheet; unanswered questions keep the preset.')}</p>
+            || 'Each answer is an ordinary Advanced setting.')}</p>
           ${rows.map(row => renderQuestion(row, chosen(interview, answers, row.id))).join('')}
           ${renderMeasurements(interview, options.measured || {})}
         </details>`;

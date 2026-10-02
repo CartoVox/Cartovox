@@ -49,7 +49,9 @@ def test_the_sheet_searches_explains_and_keeps_the_year_in_step():
     assert 'id="settings-search"' in page
     assert 'id="settings-link-year" checked' in page
     assert "function applySettingsSearch()" in script
-    assert "function settingTooltip(" in script
+    # The hover line is the catalogue's short hint, not an essay on the name.
+    assert "help?.hint" in script
+    assert "function settingTooltip(" not in script
     assert "Works with" in script
     # Kepler in local days, the same constant world/celestial.py uses.
     assert "365.2568983" in script

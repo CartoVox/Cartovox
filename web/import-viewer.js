@@ -769,37 +769,34 @@
           status.textContent = state.statusOverride;
         } else if (status) {
           if (reviewing && state.addingName) {
-            status.textContent = 'Click the map where the missing name is written (on its dot, for a town), then type it and pick its kind · Esc cancels';
+            status.textContent = 'Click the map where the missing name is written, then type it · Esc cancels';
           } else if (reviewing) {
             const counts = nameCounts(state.labels);
-            status.textContent = `${counts.accepted} accepted, ${counts.rejected} rejected, ${counts.pending} to review · click a name to choose it, Shift-click to add to the choice · drag to pan`;
+            status.textContent = `${counts.accepted} accepted, ${counts.rejected} rejected, ${counts.pending} to review · Shift-click adds to the choice`;
           } else if (canFix && state.fixing) {
-            status.textContent = `Click a region to swap it between land and sea (green is land) · ${
-              state.regionFix.swapped} swapped · drag to pan · Ctrl/Cmd+Z undoes a swap`;
+            status.textContent = `Click a region to swap land and sea (green is land) · ${
+              state.regionFix.swapped} swapped`;
           } else if (!tracing) {
-            status.textContent = canFix
-              ? 'Scroll to zoom, drag to pan. Choose Swap regions to turn a wrongly read region into land or sea.'
-              : 'Scroll to zoom, drag to pan. Double-click resets the view.';
+            status.textContent = '';
           } else if (state.active && state.tool === 'pan') {
             const kind = state.active.kind === 'water' ? 'Water' : 'Land';
-            status.textContent = `${state.active.points.length} points so far · drag to move the map, then choose ${kind} to continue this outline · Close outline or Enter closes it, Esc cancels it`;
+            status.textContent = `${state.active.points.length} points so far · choose ${kind} to continue · Enter closes, Esc cancels`;
           } else if (state.active) {
-            status.textContent = `${state.active.points.length} points · finish where you started, click the first point, press Enter or Close outline · Esc cancels · right-drag or hold Space to pan`;
+            status.textContent = `${state.active.points.length} points · Close outline, Enter or the first point closes it · Esc cancels`;
           } else if (state.tool === 'edit' && state.polygons[state.selected]) {
             const kind = state.polygons[state.selected].kind === 'water' ? 'Water' : 'Land';
-            status.textContent = `${kind} outline ${state.selected + 1}, ${state.polygons[state.selected].points.length} points · drag a point to move it, a hollow midpoint to add one, double-click a point to remove it · drag inside to move the whole outline · Delete removes it`;
+            status.textContent = `${kind} outline ${state.selected + 1}, ${state.polygons[state.selected].points.length} points · drag a point to move it; a hollow midpoint adds one · Delete removes it`;
           } else if (state.tool === 'edit') {
             status.textContent = state.polygons.length
-              ? 'Edit: click an outline to show its points. Drag open map to pan.'
-              : 'Nothing to edit yet: draw an outline, or press Auto trace to start from the coastline CartoVox read.';
+              ? 'Click an outline to show its points.'
+              : 'Nothing to edit yet: draw an outline or press Auto trace.';
           } else if (state.polygons[state.selected]) {
             const kind = state.polygons[state.selected].kind === 'water' ? 'Water' : 'Land';
-            status.textContent = `${kind} outline ${state.selected + 1} selected · Delete removes it · Edit reshapes it · click open map to deselect`;
+            status.textContent = `${kind} outline ${state.selected + 1} selected · Delete removes it`;
           } else if (state.tool === 'pan') {
-            status.textContent = `Pan mode. Choose Land or Water to start an outline${
-              state.polygons.length ? '; click an outline to select it' : ''}.`;
+            status.textContent = '';
           } else {
-            status.textContent = `Drawing ${state.tool}: click to place corners or drag to sketch freehand. Right-drag or hold Space to pan.`;
+            status.textContent = `Drawing ${state.tool}: click for corners, drag to sketch.`;
           }
         }
         const opacity = node('import-viewer-opacity');
@@ -1294,7 +1291,7 @@
         const counts = polygonCounts(polygons);
         state.landMask = scratch.toDataURL?.('image/png') || state.landMask;
         requestDraw();
-        setStatusOnce(`Auto-traced ${counts.land} land and ${counts.water} water outlines at ${mw} × ${mh}. ${state.traceSummary.removed} small outlines removed. Drag points to correct them; Undo restores your earlier outlines.`);
+        setStatusOnce(`Auto-traced ${counts.land} land and ${counts.water} water outlines at ${mw} × ${mh}; ${state.traceSummary.removed} small ones removed.`);
         return true;
       }
 
@@ -1601,7 +1598,7 @@
         const result = traceResult();
         const callback = state.onTrace;
         if (typeof callback === 'function' && callback(result) === false) return false;
-        setStatusOnce('Coastline applied. Keep editing, or close this preview when ready.');
+        setStatusOnce('Coastline applied.');
         return true;
       }
 
@@ -1953,19 +1950,12 @@
         }
         const help = node('import-viewer-help');
         if (help) {
+          // One fact each mode cannot show, and nothing for inspecting.
           help.innerHTML = state.mode === 'trace'
-            ? '<strong>Land</strong> outlines become land; <strong>Water</strong> outlines cut lakes and inland seas out of them. '
-              + 'The faded map underneath is only a guide. Everything outside your outlines is ocean.'
+            ? 'Water outlines cut lakes out of land; everything outside is ocean.'
             : state.mode === 'labels'
-              ? 'Every name CartoVox read on your map, drawn where it was written. Correct the spelling and the kind, then '
-                + '<strong>Accept</strong> the ones to keep: settlements become towns at their dots, the rest are lettered on the world.'
-              : state.regionFix
-                ? 'The interpreted coastline is overlaid on your upload. Where a region is read the wrong way, '
-                  + 'choose <strong>Swap regions</strong> and click it to turn it into land or sea, then '
-                  + '<strong>Use this coastline</strong>. To draw it instead, close this and choose '
-                  + '<strong>Trace the coastline yourself</strong>.'
-                : 'The interpreted coastline is overlaid on your upload. If it is wrong, close this and choose '
-                  + '<strong>Trace the coastline yourself</strong>.';
+              ? 'Accepted settlements become towns at their dots.'
+              : '';
         }
         modal.classList.remove('hidden');
         state.open = true;

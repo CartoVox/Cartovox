@@ -107,28 +107,22 @@ def _relief_placement(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     return _question(
         "relief_placement",
         "Where should the mountains rise?",
-        ("Your map draws a coastline but no heights. " if silhouette else
-         "The land on your map is one flat colour, so it has no heights to read. ")
-        + "CartoVox borrows the relief a tectonic seed would have raised inside "
-        "that coastline; this decides where that relief gathers -- or leaves "
-        "the land flat for you to sculpt.",
+        ("Your map draws no heights" if silhouette else
+         "Your land is one flat colour")
+        + "; CartoVox borrows relief from a tectonic seed.",
         [
-            _keep("The borrowed relief stays wherever the seed put it."),
+            _keep("Wherever the seed put it."),
             _option("coastal", "Along the coasts",
-                    "A belt of ranges stands behind the shore, like the "
-                    "Andes, and the interior stays lower.",
+                    "A belt of ranges behind the shore, like the Andes.",
                     terrain_relief_placement="coastal"),
             _option("interior", "Deep inland",
-                    "The highest ground sits far from any coast, like the "
-                    "Himalaya, and the coasts stay low.",
+                    "Far from any coast, like the Himalaya.",
                     terrain_relief_placement="interior"),
             _option("lowland", "Low and rolling",
-                    "No great ranges: hills at most, wide plains, and "
-                    "rivers that wander.",
+                    "Hills at most, and wide plains.",
                     terrain_relief_placement="lowland"),
             _option("flat", "Nowhere: flat land I will sculpt",
-                    "The land is levelled to a low plain once it is built. "
-                    "Raise every hill and range yourself in the Sculptor.",
+                    "Levelled to a low plain for you to sculpt.",
                     land_relief="flat"),
         ])
 
@@ -140,21 +134,17 @@ def _land_heights(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     return _question(
         "land_heights",
         "Where do the land's heights come from?",
-        ("Your land is one flat colour: read as it stands it would be one flat "
-         "height, with no hills or ranges anywhere." if flat else
-         "Your land is shaded, and CartoVox reads lighter as higher.")
-        + " This decides whether the picture or the simulation shapes it.",
+        ("Your land is one flat colour: there are no hills to read." if flat else
+         "Your land is shaded; lighter reads as higher."),
         [
-            _keep("CartoVox raises its own relief inside your coastline, since "
-                  "the land has no shading to read." if flat else
-                  "Your shading becomes the land's heights."),
+            _keep("CartoVox raises its own relief inside your coastline." if flat else
+                  "Your shading becomes the heights."),
             _option("picture", "From my picture",
-                    "Read the land's tones as heights"
-                    + (", even though that leaves it flat." if flat else "."),
+                    "Read the tones as heights"
+                    + (", even though they are flat." if flat else "."),
                     terrain_land_heights="picture"),
             _option("generated", "Raised by CartoVox",
-                    "Keep only your coastline; hills and ranges come from a "
-                    "tectonic seed.",
+                    "Keep only your coastline; relief comes from a tectonic seed.",
                     terrain_land_heights="generated"),
         ])
 
@@ -166,21 +156,17 @@ def _sea_floor(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     return _question(
         "sea_floor",
         "Where do the sea's depths come from?",
-        ("Your sea is one flat colour, so the picture says nothing about how "
-         "deep it is." if flat else
-         "Your sea is shaded, and CartoVox reads darker as deeper.")
-        + " This decides whether the picture or the simulation shapes the sea floor.",
+        ("Your sea is one flat colour: there are no depths to read." if flat else
+         "Your sea is shaded; darker reads as deeper."),
         [
-            _keep("CartoVox shapes shelves, basins and trenches under your sea, "
-                  "since it has no shading to read." if flat else
-                  "Your shading becomes the sea's depths."),
+            _keep("CartoVox shapes shelves, basins and trenches." if flat else
+                  "Your shading becomes the depths."),
             _option("picture", "From my picture",
                     "Read the sea's tones as depths"
-                    + (", even though that leaves one flat sea floor." if flat else "."),
+                    + (", leaving a flat floor." if flat else "."),
                     terrain_sea_floor="picture"),
             _option("generated", "Shaped by CartoVox",
-                    "Keep your coastline and let a tectonic seed shape the "
-                    "shelves, ridges and trenches.",
+                    "Keep your coastline; a tectonic seed shapes the floor.",
                     terrain_sea_floor="generated"),
         ])
 
@@ -189,10 +175,8 @@ def _peak_height(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     if ctx["kind"] in METRIC_KINDS:
         return None
     ranges = ctx["painted_mountains"]
-    why = ("A picture has no scale of height. This sets how high the "
-           "highest ground of your world reaches"
-           + (", and how far the ranges you painted rise above the land "
-              "around them." if ranges else "."))
+    why = ("A picture has no height scale"
+           + ("; this also sets how high your painted ranges rise." if ranges else "."))
 
     def option(option_id, label, detail, land_max, range_height):
         settings = {"terrain_land_max_m": land_max}
@@ -205,16 +189,15 @@ def _peak_height(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
         "How high do the tallest peaks reach?",
         why,
         [
-            _keep("The preset's ceiling, about 6,500 m: Earth-like."),
+            _keep("The preset's ceiling, about 6,500 m."),
             option("gentle", "Gentle, under 3,000 m",
-                   "Old, worn uplands; passes are easy and snow is rare.",
+                   "Worn uplands; snow is rare.",
                    2500.0, 900.0),
             option("earthlike", "Earth-like, about 6,500 m",
-                   "Real mountain belts with snow lines and rain shadows.",
+                   "Snow lines and rain shadows.",
                    6500.0, 2000.0),
             option("towering", "Towering, near 10,000 m",
-                   "Ranges that wall off whole regions and hold ice year "
-                   "round.",
+                   "Ranges that wall off regions and hold ice.",
                    9500.0, 3200.0),
         ])
 
@@ -225,18 +208,14 @@ def _relief_character(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     return _question(
         "relief_character",
         "Is the land young and rugged, or old and worn?",
-        "The same heights can be spread evenly or piled into a few sharp "
-        "peaks. This shapes how the relief is distributed between lowland "
-        "and summit.",
+        "How heights spread between lowland and summit.",
         [
-            _keep("Heights spread evenly, as the preset has it."),
+            _keep("Heights spread evenly."),
             _option("rugged", "Young and rugged",
-                    "Most land stays low while a few peaks rise sharply: "
-                    "deep valleys, steep fronts.",
+                    "Mostly low, with a few sharp peaks.",
                     terrain_height_gamma=1.6),
             _option("worn", "Old and worn",
-                    "Broad uplands and rounded hills; the high ground is "
-                    "wide rather than sharp.",
+                    "Broad uplands and rounded hills.",
                     terrain_height_gamma=0.7),
         ])
 
@@ -247,18 +226,14 @@ def _sea_depth(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     return _question(
         "sea_depth",
         "How deep are the seas?",
-        "A map shows where the water is, not how deep. Depth decides "
-        "shelves, tides at the coast and how far the open ocean moderates "
-        "the climate.",
+        "A map shows where the water is, not how deep.",
         [
-            _keep("Earth-like deeps, about 8,000 m at the most."),
+            _keep("Earth-like, about 8,000 m at the most."),
             _option("shallow", "Shallow shelf seas",
-                    "Wide shelves and warm, tidal coasts; deeps of a few "
-                    "thousand metres.",
+                    "Wide shelves; deeps of a few thousand metres.",
                     terrain_ocean_depth_m=3000.0),
             _option("abyssal", "Abyssal oceans",
-                    "Steep drops off the coast into trenches over 10,000 m "
-                    "deep.",
+                    "Trenches over 10,000 m deep.",
                     terrain_ocean_depth_m=11000.0),
         ])
 
@@ -268,19 +243,16 @@ def _wetness(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     return _question(
         "wetness",
         "How wet is this world as a whole?",
-        "The planet's water budget: how much rain falls in a year, "
-        "everywhere, before winds and mountains decide where."
-        + (" The forests and deserts on your map still steer the local "
-           "climate on top of this." if steered else ""),
+        ("Yearly rain for the whole planet; your painted cover still steers it locally."
+         if steered else
+         "Yearly rain for the whole planet, before winds and mountains place it."),
         [
-            _keep("An Earth-like budget, about 1,100 mm a year."),
+            _keep("Earth-like, about 1,100 mm a year."),
             _option("dry", "Dry",
-                    "Steppe and desert spread; forests keep to the coasts "
-                    "and mountains.",
+                    "Steppe and desert spread.",
                     global_mean_precip_mm=750.0),
             _option("wet", "Wet",
-                    "Rainforest and marsh spread; deserts shrink to the "
-                    "driest rain shadows.",
+                    "Rainforest and marsh spread.",
                     global_mean_precip_mm=1500.0),
         ])
 
@@ -289,15 +261,14 @@ def _warmth(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     return _question(
         "warmth",
         "How warm is the age you are building?",
-        "A picture cannot say whether its poles are frozen. This shifts "
-        "the whole planet's temperature before the climate is solved.",
+        "Shifts the whole planet's temperature before the climate is solved.",
         [
             _keep("Temperate, as the preset has it."),
             _option("ice_age", "An ice age",
-                    "About 5 °C colder: ice caps reach far, tree lines drop.",
+                    "About 5 °C colder.",
                     atmospheric_greenhouse_c=-5.0),
             _option("hothouse", "A hothouse",
-                    "About 5 °C warmer: little ice, wider tropics.",
+                    "About 5 °C warmer.",
                     atmospheric_greenhouse_c=5.0),
         ])
 
@@ -310,19 +281,14 @@ def _class_steer(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     return _question(
         "class_steer",
         "How closely should the climate follow your colours?",
-        f"CartoVox solves a climate from the land and then steers it toward "
-        f"{source}: wetter under forest, drier under desert, colder under "
-        "ice. This is how far it goes.",
+        f"How far the solved climate bends toward {source}.",
         [
-            _keep("Part of the way, so painted regions and solved weather "
-                  "meet in the middle."),
+            _keep("Part of the way; the two meet in the middle."),
             _option("gently", "Gently",
-                    "A suggestion: the solved climate wins where the two "
-                    "disagree.",
+                    "The solved climate wins where they disagree.",
                     terrain_class_steer=0.5),
             _option("closely", "Closely",
-                    "Your colours largely decide: forest stays forest even "
-                    "in a rain shadow.",
+                    "Your colours largely decide.",
                     terrain_class_steer=1.5),
         ])
 
@@ -338,29 +304,17 @@ def _settlement_fill(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     return _question(
         "settlement_fill",
         "How much should CartoVox add to the places you already have?",
-        "Every town, city and capital you drew or pinned is kept and takes "
-        "the place of one CartoVox would have chosen. This decides how many "
-        "it still goes on to invent around them -- and whether it invents "
-        "any at all.",
+        "Places you drew or pinned are kept; this sets how many more are invented.",
         [
-            _keep("A fully settled world: hundreds of places, most of them "
-                  "small, so no region is empty."),
+            _keep("A fully settled world: hundreds of places."),
             _option("sparse", "Fewer, so mine stand out",
-                    "About a quarter as many invented places. Yours are the "
-                    "ones a reader finds first, with enough between them to "
-                    "make a journey.",
+                    "About a quarter as many invented places.",
                     n_secondary=5, n_towns=90),
             _option("mine_only", "Only the realms and places I make",
-                    "CartoVox invents no settlements and no realms at all: "
-                    "the places you drew and the realms you drew or named "
-                    "are the world's. If you drew none, it has none -- trace "
-                    "them later with the Sculptor's Realm and Settlement "
-                    "tools.",
+                    "Nothing invented; with none drawn, there are none.",
                     civilisation="authored", realm_source="authored"),
             _option("none", "No peoples at all",
-                    "A physical world: no settlements, realms, roads, sea "
-                    "lanes or city plans, and a much faster build. Anything "
-                    "you drew as a city is left out.",
+                    "No settlements, realms or roads; a much faster build.",
                     civilisation="none"),
         ])
 
@@ -421,11 +375,7 @@ def _measurements(ctx: Mapping[str, Any]) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = [
         _measure(
             "map_width", "How wide is your map, edge to edge?",
-            "A scale bar is the one measurement most maps already carry. "
-            "CartoVox reads a whole-world map as wrapping the planet, so its "
-            "width is the circumference, and the circumference sets how big "
-            "the world is -- which decides how far apart everything on it "
-            "ends up being.",
+            "A whole-world map's width is the circumference; it sets the world's size.",
             field="radius_km", low=500.0, high=250000.0, step=100.0,
             units=[_unit("km", "km", 1.0 / TAU),
                    _unit("mi", "miles", KM_PER_MILE / TAU)],
@@ -434,63 +384,51 @@ def _measurements(ctx: Mapping[str, Any]) -> List[Dict[str, Any]]:
     if ctx["kind"] not in METRIC_KINDS:
         rows.append(_measure(
             "peak_height_m", "How high is your highest peak?",
-            "If your world already has a number for this, type it and the "
-            "bucket above steps aside.",
+            "A number here overrides the choice above.",
             field="terrain_land_max_m", low=100.0, high=30000.0, step=100.0,
             units=[_unit("m", "m", 1.0), _unit("ft", "feet", 0.3048)],
             example="Everest is 8,849 m."))
         rows.append(_measure(
             "ocean_depth_m", "How deep is your deepest ocean?",
-            "Typed as a depth below sea level; CartoVox stores it as a "
-            "negative elevation. This sets the floor the abyssal plains "
-            "reach, which is what makes an ocean read as deep water rather "
-            "than a flooded shelf.",
+            "Depth below sea level of the abyssal plains.",
             field="abyssal_floor_m", low=200.0, high=15000.0, step=100.0,
             units=[_unit("m", "m", -1.0), _unit("ft", "feet", -0.3048)],
             example="Earth's abyssal plains sit near 5,600 m."))
     rows.append(_measure(
         "land_share", "How much of your world is land?",
-        "The share of the whole surface, not of your map. CartoVox solves "
-        "sea level to hit it, so this decides where your coastline sits "
-        "rather than being read off the picture.",
+        "Of the whole surface, not your map; sea level is solved for it.",
         field="target_land_fraction", low=2.0, high=90.0, step=1.0,
         units=[_unit("pct", "%", 0.01)],
         example="Earth is about 29%."))
     rows.extend([
         _measure(
             "axial_tilt", "What is your world's axial tilt?",
-            "Tilt is what makes seasons. At zero there are none; past about "
-            "54 degrees the poles are warmer than the equator across the "
-            "year.",
+            "No seasons at 0°; past about 54° the poles are warmest.",
             field="axial_tilt_deg", low=0.0, high=90.0, step=0.5, places=1,
             units=[_unit("deg", "°", 1.0)],
             example="Earth is 23.4°."),
         _measure(
             "day_length", "How long is a day?",
-            "The rotation period. A slow world has weak Coriolis force, so "
-            "its winds and rain bands reorganise into a few broad belts.",
+            "A slow world gets a few broad wind and rain belts.",
             field="day_length_hours", low=1.0, high=2000.0, step=0.5, places=1,
             units=[_unit("h", "hours", 1.0)],
             example="Earth is 24 h; CartoVox's default world is 26 h."),
         _measure(
             "year_length", "How long is a year, in your world's own days?",
-            "Local days per orbit. The calendar, the seasons and every "
-            "journey date are counted in these.",
+            "In local days; calendars and journey dates count in them.",
             field="year_length_days", low=2.0, high=100000.0, step=1.0,
             units=[_unit("d", "days", 1.0)],
             example="Earth is 365.25; CartoVox's default is 402."),
         _measure(
             "gravity", "What is surface gravity?",
-            "Gravity decides how tall a mountain can stand before it "
-            "spreads under its own weight, and how quickly rivers cut.",
+            "Only the tide model reads it for now.",
             field="gravity", low=0.5, high=40.0, step=0.1, places=2,
             units=[_unit("ms2", "m/s²", 1.0),
                    _unit("g", "× Earth", 9.80665)],
             example="Earth is 9.81 m/s²."),
         _measure(
             "pressure", "What is air pressure at sea level?",
-            "A thin atmosphere carries little heat and little rain; a thick "
-            "one evens the whole world out.",
+            "A thick atmosphere evens out heat; a thin one carries little rain.",
             field="surface_pressure_bar", low=0.05, high=20.0, step=0.05,
             places=2, units=[_unit("bar", "bar", 1.0)],
             example="Earth is 1 bar."),
@@ -521,12 +459,9 @@ def build_interview(kind: str, reading: Optional[Mapping[str, Any]] = None,
         "questions": questions,
         "measurements": measurements,
         "settings_fields": fields,
-        "note": ("Every answer is an ordinary setting on the Advanced "
-                 "settings sheet; unanswered questions keep the preset."),
+        "note": "Each answer is an ordinary Advanced setting.",
         "measurements_note": (
-            "Numbers you already have. Leave one blank and CartoVox decides "
-            "it, exactly as before; where a number and a choice above set the "
-            "same thing, your number wins."),
+            "Leave one blank to let CartoVox decide; a number beats a choice above."),
     }
 
 

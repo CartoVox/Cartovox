@@ -276,7 +276,8 @@ def test_the_controller_paints_undoes_persists_and_hands_a_heightfield_to_the_wo
     assert stroke["undo"] is False and stroke["redo"] is True
     assert stroke["status"].startswith(f"{stroke['land'] * 100:.1f}% land · 1 stroke")
     assert stroke["apply"].startswith("Use this drawing (")
-    assert "Raise open ocean" in stroke["hint"]
+    # A brush says only its keys; the tool's own tooltip names it.
+    assert stroke["hint"] == "[ ] brush size"
     assert result["idleHistory"] == 1, "a stroke that changed nothing costs no undo step"
     assert result["afterUndo"] == 0
     assert result["afterRedo"] == pytest.approx(stroke["land"])
@@ -714,7 +715,7 @@ def test_pan_pauses_an_outline_or_river_and_a_freehand_outline_closes_where_it_b
     """)
     assert result["before"] == 3
     assert result["paused"]["active"] == 3 and result["paused"]["outlines"] == 0
-    assert "choose Outline again to continue" in result["paused"]["hint"]
+    assert result["paused"]["hint"] == "Outline paused · Esc discards"
     assert result["panned"] == [40, 20]
     assert result["continued"] == 4
     assert result["finished"] == {"outlines": 1, "points": 4}
@@ -795,7 +796,7 @@ def test_ranges_and_rivers_stay_movable_over_the_sculpted_ground():
     assert result["raised"]["ranges"] == 1 and result["raised"]["selected"] == {"kind": "range", "index": 0}
     assert result["raised"]["at"][0] == pytest.approx(ground), "the ground is untouched"
     assert result["raised"]["at"][1] > ground + 0.1, "the picture shows the range"
-    assert result["raised"]["badge"] == "1" and "drag one to move it" in result["raised"]["hint"]
+    assert result["raised"]["badge"] == "1" and result["raised"]["hint"] == "2 points · Delete removes it"
     assert result["moved"]["points"] == [[200, 400], [400, 400]]
     assert result["moved"]["old"][1] == pytest.approx(ground), "the old place is lowland again"
     assert result["moved"]["now"][1] > ground + 0.1

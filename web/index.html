@@ -5093,9 +5093,7 @@
           </button>
           <div>
             <strong>Advanced world settings</strong>
-            <span id="settings-draft-status" role="status" aria-live="polite">
-              Overrides are kept while you move between Create screens.
-            </span>
+            <span id="settings-draft-status" role="status" aria-live="polite">No unsaved Advanced changes.</span>
           </div>
           <div class="settings-history">
             <button type="button" id="btn-settings-undo" class="btn btn-ghost btn-sm" disabled>Undo</button>
@@ -5127,10 +5125,7 @@
           <aside class="side-panel" data-collapsible data-collapse-label="Advanced settings">
             <div class="side-head">
               <h2>World settings</h2>
-              <p>Changes here shape the next world you generate, and only
-                 that one: the starting values and every saved world stay as
-                 they are. Opening a saved world never changes this pending
-                 recipe.</p>
+              <p>Shapes the next world only; saved worlds are untouched.</p>
             </div>
             <div class="side-actions">
               <button id="btn-settings-generate" class="btn btn-primary btn-block">Generate with these</button>
@@ -5141,7 +5136,7 @@
                    something, at exactly the spot an author goes looking for
                    Save. -->
               <button id="btn-settings-save-recipe" class="btn btn-ghost btn-block"
-                      title="Keeps the whole Create sheet: seed, changed settings, brief, nations, tectonic intent, map and output choices">Save as recipe</button>
+                      title="Saves the whole Create sheet, not just these settings">Save as recipe</button>
               <button id="btn-settings-reset" class="btn btn-ghost btn-block">Clear overrides</button>
               <button id="btn-settings-delete-recipe" class="btn btn-ghost btn-block" hidden>Delete this recipe</button>
               <div class="recipe-transfer">
@@ -5150,7 +5145,7 @@
                      or from a saved world (seed, brief, nations, plates, map
                      and output choices), or an older settings-only file. -->
                 <button id="btn-settings-import-recipe" class="btn btn-ghost btn-sm"
-                        title="Choose a recipe file: one exported from Create or from a saved world, or an older settings-only recipe file">Import from file</button>
+                        title="A recipe exported from Create or from a saved world">Import from file</button>
                 <input type="file" id="settings-recipe-file" accept="application/json,.json"
                        aria-label="Choose a recipe file to import" hidden>
               </div>
@@ -5163,35 +5158,33 @@
                 <ul id="settings-recipe-list" class="recipe-list" aria-label="Your saved recipes"></ul>
               </div>
             </div>
+            <!-- Each door: a picture CartoVox made (tools/build_door_art.py),
+                 a name, one action, and the rarer ways in as quiet links. -->
             <div class="heightfield-upload">
+              <img class="door-art" src="assets/create/door-import.webp" alt=""
+                   width="880" height="400" decoding="async">
               <span class="eyebrow">Existing map</span>
               <strong>Build a world from your map</strong>
-              <p data-hint>Upload a finished colour/physical map, transparent silhouette,
-                 8/16-bit heightmap, or numeric elevation grid. A GeoTIFF keeps its
-                 real metres, a shapefile (the <code>.zip</code> it came in, or the
-                 <code>.shp</code>) becomes its coastline, and an Azgaar Fantasy Map
-                 Generator export (<code>.json</code>) keeps the coastline you drew there.
-                 CartoVox shows the coastline it inferred before any simulation starts.
-                 The confirmed coastline replaces generated geography. Climate,
-                 terrain relief, rivers, biomes, settlements and lore are then
-                 simulated on top of it.</p>
               <label class="btn btn-ghost btn-sm heightfield-file-label"
-                     id="heightfield-drop" tabindex="0" role="button">
-                Choose an image, GeoTIFF, terrain grid, GeoJSON, shapefile, Azgaar .json, STL or OBJ — or drop one here
+                     id="heightfield-drop" tabindex="0" role="button"
+                     title="Image, GeoTIFF, height grid, GeoJSON, shapefile, Azgaar .json, STL or OBJ, or drop one">
+                Choose a map file…
                 <input id="terrain-heightfield-file" type="file" multiple
                        accept="image/png,image/jpeg,image/tiff,image/webp,image/bmp,image/gif,.npy,.npz,.csv,.tsv,.txt,.asc,.geojson,.json,.stl,.obj,.shp,.zip" hidden>
               </label>
+              <div id="terrain-heightfield-status" class="heightfield-status"></div>
               <!-- Several files of one map (scanned quarters, a continent drawn
                    across sheets): arranged and combined into one picture that
                    this same import then reads (import-mosaic.js). -->
-              <button type="button" class="btn btn-ghost btn-sm heightfield-mosaic-btn" id="btn-import-mosaic"
-                      title="Choose several map files that are parts of one world. Files that overlap place themselves; the rest you arrange as a grid, by latitude and longitude, or by hand.">Combine several map files…</button>
+              <div class="door-links">
+                <button type="button" class="text-btn heightfield-mosaic-btn" id="btn-import-mosaic"
+                        title="Parts of one map; overlapping files place themselves">Combine several files…</button>
+                <button type="button" class="text-btn" data-open-tracing-drafts>Resume tracing…</button>
+                <button id="btn-clear-heightfield" class="text-btn hidden" type="button">Remove imported map</button>
+              </div>
               <input id="terrain-mosaic-files" type="file" multiple hidden
                      accept="image/png,image/jpeg,image/tiff,image/webp,image/bmp,image/gif"
                      aria-label="Choose the map files to combine">
-              <div id="terrain-heightfield-status" class="heightfield-status">Generated terrain will be used.</div>
-              <button id="btn-clear-heightfield" class="text-btn hidden" type="button">Remove imported map</button>
-              <button type="button" class="text-btn" data-open-tracing-drafts>Resume tracing or load a draft file</button>
               <!-- The bench between choosing a file and getting a planet.
                    Without it a coastline read the wrong way round only
                    surfaced minutes later, in a world the author had not
@@ -5201,18 +5194,14 @@
                  through the same workshop as an upload, so the drawn world
                  gets the same coastline check and provenance as an import. -->
             <div class="heightfield-upload blank-canvas-entry">
+              <img class="door-art" src="assets/create/door-draw.webp" alt=""
+                   width="880" height="400" decoding="async">
               <span class="eyebrow">Blank canvas</span>
               <strong>Draw a world from scratch</strong>
-              <p data-hint>Start from an empty ocean. Raise continents, mountains and
-                 valleys with brushes, or scatter a seeded starting shape and
-                 sculpt it. CartoVox then reads the drawing exactly like an
-                 imported heightmap: your coastline and relief are kept, and
-                 climate, rivers, biomes, settlements and lore are simulated
-                 on top.</p>
               <button type="button" class="btn btn-ghost btn-sm btn-block"
                       id="btn-draw-world">Open the blank canvas</button>
             </div>
-            <div id="settings-override-count" class="side-note">No overrides — using preset defaults.</div>
+            <div id="settings-override-count" class="side-note" role="status">No overrides — using preset defaults.</div>
             <!-- What the preset supplied versus what you changed, and how far
                  those changes reach. Filled from /api/settings-help. -->
             <div id="settings-resolved" class="settings-resolved"></div>
@@ -5221,7 +5210,7 @@
                      aria-label="Search the advanced settings" autocomplete="off" spellcheck="false">
               <span id="settings-search-count" class="side-note" aria-live="polite"></span>
             </div>
-            <label class="settings-link-year" title="While on, changing the orbit, the star's mass or the day length sets the year length to what the orbit gives. Typing a year length yourself turns it off.">
+            <label class="settings-link-year" title="The orbit sets the year; typing a year yourself turns this off.">
               <input type="checkbox" id="settings-link-year" checked>
               <span>Keep the year in step with the orbit</span>
             </label>
@@ -6648,21 +6637,21 @@
           </label>
           <div class="import-viewer-group hidden" id="import-viewer-region-tools" role="group" aria-label="Swap regions">
             <span id="import-viewer-reading" class="side-note" data-keep-note></span>
-            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-fix-regions" aria-pressed="false" title="Click a region of the map to swap it between land and sea">Swap regions</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-fix-regions" aria-pressed="false" title="Click a region to swap it between land and sea">Swap regions</button>
             <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-region-undo" disabled title="Undo the last swap (Ctrl/Cmd+Z)">Undo swap</button>
           </div>
           <div class="import-viewer-group hidden" id="import-viewer-trace-tools" role="group" aria-label="Tracing tools">
             <button type="button" class="btn btn-ghost btn-sm" id="import-coast-run">Detect coastline</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-auto-trace" disabled title="Start from the coastline CartoVox read: every land and water outline it found, ready to edit. Replaces what is drawn; Undo brings it back.">Auto trace</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-auto-trace" disabled title="Outline the coastline CartoVox read; replaces what is drawn">Auto trace</button>
             <label>Trace smoothing <select id="import-viewer-detail"><option value="0.25">Fine</option><option value="0.75" selected>Balanced</option><option value="2">Smooth</option></select></label>
             <label>Minimum island area <input type="number" id="import-viewer-min-area" min="1" max="1000" value="1" style="width:5em"></label>
             <label><input type="checkbox" id="import-viewer-magnetic">Magnetic tracing</label>
-            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-tool-pan" aria-pressed="false" title="Pan (P): move the map; an outline in progress waits. Click an outline to select it.">Pan</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-tool-edit" aria-pressed="false" title="Edit (E): click an outline, then drag its points, pull new points from the hollow midpoints, double-click a point to remove it, or drag inside to move the whole outline.">Edit</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-tool-pan" aria-pressed="false" title="Pan (P): an outline in progress waits">Pan</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-tool-edit" aria-pressed="false" title="Edit (E): drag points; hollow midpoints add, double-click removes">Edit</button>
             <button type="button" class="btn btn-ghost btn-sm import-viewer-land" id="import-viewer-tool-land" aria-pressed="true" title="Land (L): outline a coast; click for corners, drag for detail">Land <b id="import-viewer-outline-count" class="world-canvas-count" hidden></b></button>
             <button type="button" class="btn btn-ghost btn-sm import-viewer-water" id="import-viewer-tool-water" aria-pressed="false" title="Water (W): outline a lake or inland sea inside land">Water</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-close-outline" disabled title="Close the outline in progress (Enter). Finishing where you started, or clicking the first point, closes it too.">Close outline</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-delete" disabled title="Remove the selected outline (Delete). Choose Pan and click an outline to select it.">Delete outline</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-close-outline" disabled title="Close outline (Enter)">Close outline</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-delete" disabled title="Delete outline (Delete)">Delete outline</button>
             <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-undo" title="Undo (Ctrl/Cmd+Z)">Undo</button>
             <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-redo" disabled title="Redo (Ctrl/Cmd+Shift+Z)">Redo</button>
             <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-clear" disabled title="Discard every outline">Clear</button>
@@ -6681,7 +6670,7 @@
               <h3 id="import-coast-title">Coastline preview</h3>
               <button type="button" class="btn btn-ghost btn-sm" id="import-coast-close" aria-label="Dismiss coastline preview">×</button>
             </div>
-            <p class="side-note">Green follows detected land. Review the islands and coast before applying.</p>
+            <p class="side-note">Green is detected land.</p>
             <label>Map reading <select id="import-coast-mode">
               <option value="auto">Auto</option><option value="colour">Colour map</option>
               <option value="line-art">Line drawing</option><option value="drawn-outline">Drawn outlines on paper</option><option value="light-land">Light land / dark water</option>
@@ -6697,7 +6686,6 @@
               <label>Smallest island (image pixels) <input type="number" id="import-coast-minimum" min="1" max="1000" value="4"></label>
               <label class="coast-detect-check"><input type="checkbox" id="import-coast-invert">Swap land and water</label>
               <label class="coast-detect-check"><input type="checkbox" id="import-coast-cleanup" checked>Reduce labels and texture</label>
-              <p class="side-note">Turn cleanup off to keep ambiguous tiny marks. A small island and map lettering can look alike.</p>
             </details>
             <div class="coast-detect-actions">
               <button type="button" class="btn btn-ghost btn-sm" id="import-coast-mark-water" aria-pressed="false">Mark water</button>
@@ -6716,11 +6704,11 @@
                 <button type="button" class="btn btn-ghost btn-sm" id="import-coast-undo-edit" disabled>Undo correction</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="import-coast-reset-edit" disabled>Reset corrections</button>
               </div>
-              <p class="side-note">Paint to fix the preview. Protect a finished region to keep it and its coastline through detection changes. Gold marks show protection.</p>
+              <p class="side-note">Gold marks protected regions.</p>
             </details>
             <p id="import-coast-status" class="side-note" role="status" aria-live="polite" data-keep-note></p>
             <button type="button" class="btn btn-primary btn-sm" id="import-coast-apply" disabled>Use detection for tracing</button>
-            <p class="side-note">Creates editable outlines from this preview. Undo restores your previous outlines. Detection runs locally.</p>
+            <p class="side-note">Undo restores your previous outlines.</p>
           </section>
           <section id="import-names-panel" class="coast-detect-panel import-names-panel" aria-labelledby="import-names-title" hidden>
             <div class="coast-detect-heading">
@@ -6728,13 +6716,13 @@
             </div>
             <p id="import-names-summary" class="side-note" role="status" aria-live="polite" data-keep-note></p>
             <div class="coast-detect-actions">
-              <button type="button" class="btn btn-ghost btn-sm" id="import-names-accept-sure" title="Accept every name still waiting that was read at least 90% surely">Accept the sure ones</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="import-names-accept-sure" title="Names read at least 90% surely">Accept the sure ones</button>
               <button type="button" class="btn btn-ghost btn-sm" id="import-names-merge" disabled title="Join the chosen readings into one name (M)">Merge chosen</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="import-names-split" disabled title="Split the chosen reading into two names, where the cursor is in its text or between its words (S)">Split chosen</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="import-names-add" aria-pressed="false" title="Click the map where a name the reader missed is written, then type it and pick its kind (N)">Add a missed name…</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="import-names-split" disabled title="Split at the cursor or between words (S)">Split chosen</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="import-names-add" aria-pressed="false" title="Add a missed name (N)">Add a missed name…</button>
             </div>
             <ol id="import-names-list" class="import-names-list" aria-label="Names read on the map"></ol>
-            <p class="side-note">Shift-click adds a name to the choice. A accepts the chosen names, R rejects them, S splits one in two, N adds a name the reader missed. Names are read on this computer; nothing is sent anywhere.</p>
+            <p class="side-note">A accepts, R rejects. Read on this computer; nothing is sent.</p>
           </section>
         </div>
         <div class="modal-foot import-viewer-foot">
@@ -6817,16 +6805,16 @@
             </div>
             <div class="wc-strip-group" id="world-canvas-strip-land" data-wc-group="land" role="group" aria-label="Land">
               <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-land" id="world-canvas-tool-land" aria-pressed="true" title="Land (1): raise open ocean into lowland">Land</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-water" id="world-canvas-tool-water" aria-pressed="false" title="Water (2): return land to open ocean">Water</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-islands" id="world-canvas-tool-islands" aria-pressed="false" title="Islands (I): scatter islets under the brush">Islands</button>
-              <span class="wc-strip-label">Outline</span> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-outline" id="world-canvas-tool-outline" aria-pressed="false" title="Outline (9): trace a coast, then fill it">Outline <b id="world-canvas-outline-count" class="world-canvas-count" hidden></b></button> <button type="button" class="btn btn-primary btn-sm" id="world-canvas-fill-land" disabled title="Turn every closed outline into land: lowland inside, a shallow shelf around it. Higher ground already inside is kept.">Fill land</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-fill-water" disabled title="Cut every closed outline down to water: a lake, an inland sea, or a strait.">Cut water</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-outline-clear" disabled title="Discard the drawn outlines without filling them">Discard</button>
+              <span class="wc-strip-label">Outline</span> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-outline" id="world-canvas-tool-outline" aria-pressed="false" title="Outline (9): trace a coast, then fill it">Outline <b id="world-canvas-outline-count" class="world-canvas-count" hidden></b></button> <button type="button" class="btn btn-primary btn-sm" id="world-canvas-fill-land" disabled title="Fill every closed outline with land">Fill land</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-fill-water" disabled title="Cut every closed outline to water">Cut water</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-outline-clear" disabled title="Discard the drawn outlines without filling them">Discard</button>
             </div>
             <div class="wc-strip-group" id="world-canvas-strip-relief" data-wc-group="relief" role="group" aria-label="Relief">
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-raise" aria-pressed="false" title="Raise (3): build hills; keep painting to go higher">Raise</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-lower" aria-pressed="false" title="Lower (4): carve valleys and basins">Lower</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-smooth" aria-pressed="false" title="Smooth (5): soften relief">Smooth</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-flatten" aria-pressed="false" title="Flatten (6): level ground to the height where the stroke began">Flatten</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-mountains" aria-pressed="false" title="Mountains (U): paint rugged, ridged high ground; keep painting to build it higher">Mountains</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-roughen" aria-pressed="false" title="Roughen (Y): break smooth ground into knolls and hollows">Roughen</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-range" id="world-canvas-tool-range" aria-pressed="false" title="Range (M): draw the spine of a mountain range; Enter or double-click raises it. Brush size sets its breadth, strength its height. Click a raised range to move or reshape it.">Range <b id="world-canvas-range-count" class="world-canvas-count" hidden></b></button>
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-bake-ranges" disabled title="Fold every range into the ground itself, so brushes edit the mountains like any other terrain. Undo brings the ranges back.">Bake ranges</button>
-              <span class="wc-strip-label">Whole coast</span> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-roughen" title="Break straight coasts into inlets and headlands. Only the shoreline moves; press again for more.">Roughen coasts</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-weather" title="Weather the land: steep slopes shed material into the valleys, so ranges gain foothills and painted edges soften.">Weather</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-raise" aria-pressed="false" title="Raise (3): build hills; keep painting to go higher">Raise</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-lower" aria-pressed="false" title="Lower (4): carve valleys and basins">Lower</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-smooth" aria-pressed="false" title="Smooth (5): soften relief">Smooth</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-flatten" aria-pressed="false" title="Flatten (6): level ground to the height where the stroke began">Flatten</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-mountains" aria-pressed="false" title="Mountains (U): paint rugged, ridged high ground; keep painting to build it higher">Mountains</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-roughen" aria-pressed="false" title="Roughen (Y): break smooth ground into knolls and hollows">Roughen</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-range" id="world-canvas-tool-range" aria-pressed="false" title="Range (M): draw a range's spine; size sets breadth, strength height">Range <b id="world-canvas-range-count" class="world-canvas-count" hidden></b></button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-bake-ranges" disabled title="Fold ranges into the ground so brushes can edit them">Bake ranges</button>
+              <span class="wc-strip-label">Whole coast</span> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-roughen" title="Break straight coasts into inlets and headlands">Roughen coasts</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-weather" title="Slopes shed into valleys: foothills form, painted edges soften">Weather</button>
             </div>
             <div class="wc-strip-group" id="world-canvas-strip-cover" data-wc-group="cover" role="group" aria-label="Cover">
-              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-forest" aria-pressed="false" title="Forest (F): paint forest over land as a leaning the climate and settlement models honour"><i class="wc-tool-swatch" style="background:#286e3a"></i>Forest</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-grassland" aria-pressed="false" title="Grassland (G): paint grassland over land as a leaning the climate and settlement models honour"><i class="wc-tool-swatch" style="background:#96ba58"></i>Grassland</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-desert" aria-pressed="false" title="Desert (D): paint desert over land as a leaning the climate and settlement models honour"><i class="wc-tool-swatch" style="background:#deba6e"></i>Desert</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-wetland" aria-pressed="false" title="Wetland (W): paint wetland over land as a leaning the climate and settlement models honour"><i class="wc-tool-swatch" style="background:#48968c"></i>Wetland</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-tundra" aria-pressed="false" title="Tundra (T): paint tundra over land as a leaning the climate and settlement models honour"><i class="wc-tool-swatch" style="background:#acbab0"></i>Tundra</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-ice" aria-pressed="false" title="Ice (N): paint ice over land as a leaning the climate and settlement models honour"><i class="wc-tool-swatch" style="background:#ecf4fa"></i>Ice</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-uncover" aria-pressed="false" title="Clear cover (X): erase painted cover so the simulation decides what grows here">Clear</button>
-              <span class="wc-strip-label">Region</span> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-region" id="world-canvas-tool-region" aria-pressed="false" title="Region (B): outline an area of cover that can be moved and reshaped later. It takes the cover chosen beside it.">Region <b id="world-canvas-region-count" class="world-canvas-count" hidden></b></button> <select id="world-canvas-region-cover" aria-label="Cover for regions" title="The cover a new region takes; changes the selected region too">
+              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-forest" aria-pressed="false" title="Forest (F): a leaning the simulation honours"><i class="wc-tool-swatch" style="background:#286e3a"></i>Forest</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-grassland" aria-pressed="false" title="Grassland (G): a leaning the simulation honours"><i class="wc-tool-swatch" style="background:#96ba58"></i>Grassland</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-desert" aria-pressed="false" title="Desert (D): a leaning the simulation honours"><i class="wc-tool-swatch" style="background:#deba6e"></i>Desert</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-wetland" aria-pressed="false" title="Wetland (W): a leaning the simulation honours"><i class="wc-tool-swatch" style="background:#48968c"></i>Wetland</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-tundra" aria-pressed="false" title="Tundra (T): a leaning the simulation honours"><i class="wc-tool-swatch" style="background:#acbab0"></i>Tundra</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-cover" id="world-canvas-tool-ice" aria-pressed="false" title="Ice (N): a leaning the simulation honours"><i class="wc-tool-swatch" style="background:#ecf4fa"></i>Ice</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-uncover" aria-pressed="false" title="Clear cover (X): erase painted cover so the simulation decides what grows here">Clear</button>
+              <span class="wc-strip-label">Region</span> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-region" id="world-canvas-tool-region" aria-pressed="false" title="Region (B): outline an area of the cover chosen beside it">Region <b id="world-canvas-region-count" class="world-canvas-count" hidden></b></button> <select id="world-canvas-region-cover" aria-label="Cover for regions" title="The cover a new region takes; changes the selected region too">
                 <option value="forest">Forest</option>
                 <option value="grassland">Grassland</option>
                 <option value="desert">Desert</option>
@@ -6838,20 +6826,19 @@
             <div class="wc-strip-group" id="world-canvas-strip-water" data-wc-group="water" role="group" aria-label="Water">
               <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-river" id="world-canvas-tool-river" aria-pressed="false" title="River (7): click or drag from source to sea; Enter finishes">River</button>
               <span class="wc-strip-label">Rivers</span> <select id="world-canvas-rivers-mode" aria-label="Whose rivers the world gets"
-                      title="Keep the rivers you draw and the world is cut to carry them, so the simulated rivers run where you drew them. Let CartoVox put them and your lines are kept as a record while the terrain, rainfall and slope decide where the water goes.">
+                      title="Kept rivers are cut in; otherwise yours are only a record">
                 <option value="author">Keep the ones I draw</option>
                 <option value="generated">Let CartoVox put them</option>
               </select>
             </div>
             <div class="wc-strip-group" id="world-canvas-strip-territory" data-wc-group="territory" role="group" aria-label="Realms">
-              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-realm" id="world-canvas-tool-realm" aria-pressed="false" title="Realm (K): draw a kingdom's border; Enter, a double-click or the first point closes it. At full border strength, land inside belongs to that realm and enclosed water is ignored.">Realm border</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-city" id="world-canvas-tool-city" aria-pressed="false" title="City (C): click to place a capital or town and name it. A capital anchors its realm; every name is locked.">City</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-road" id="world-canvas-tool-road" aria-pressed="false" title="Road (R): draw a road; Enter or double-click finishes. Each road is built as drawn and joins the towns at its ends; the Sculptor can remove or redraw it later.">Road</button>
+              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-realm" id="world-canvas-tool-realm" aria-pressed="false" title="Realm (K): draw a kingdom's border; land inside belongs to it">Realm border</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-city" id="world-canvas-tool-city" aria-pressed="false" title="City (C): place and name a capital or town">City</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-road" id="world-canvas-tool-road" aria-pressed="false" title="Road (R): built exactly as drawn, joining the towns at its ends">Road</button>
             </div>
             <div class="wc-strip-group" id="world-canvas-strip-annotate" data-wc-group="annotate" role="group" aria-label="Annotate">
               <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-label" id="world-canvas-tool-label" aria-pressed="false" title="Label (8): click to name a place, region, sea, range or river">Label</button>
             </div>
             <div class="wc-strip-group" id="world-canvas-strip-world" data-wc-group="world" role="group" aria-label="World">
-              <span class="wc-strip-label">Start</span> <select id="world-canvas-template" aria-label="Starting shape template"
-                      title="The shape the seed is poured into. Scattered leaves the noise alone; the others gather land where the name says.">
+              <span class="wc-strip-label">Start</span> <select id="world-canvas-template" aria-label="Starting shape template">
                 <option value="scatter">Scattered continents</option>
                 <option value="pangaea">Pangaea</option>
                 <option value="twin">Twin continents</option>
@@ -6861,7 +6848,7 @@
                 <option value="poles">Polar caps</option>
               </select> <input type="text" inputmode="numeric" class="world-canvas-seed" id="world-canvas-seed" placeholder="seed" aria-label="Starting-shape seed"> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-starter" title="Replace the canvas with a seeded starting shape to sculpt">Generate</button>
               <span class="wc-strip-label">Canvas</span> <select id="world-canvas-size" aria-label="Canvas size"
-                      title="How finely the world is drawn. Larger canvases hold finer coasts and take longer to fill, roughen and simulate; the very large one is not kept as a draft between sessions, so save it to a file.">
+                      title="Vast is not kept as a draft; save it to a file">
                 <option value="1024x512">Compact · 1024 × 512</option>
                 <option value="2048x1024">Detailed · 2048 × 1024</option>
                 <option value="3072x1536">Vast · 3072 × 1536</option>
@@ -6869,17 +6856,17 @@
                 <input type="checkbox" id="world-canvas-grid" checked>
                 <span class="switch-track"><span class="switch-thumb"></span></span>
                 <span class="switch-text"><strong>Graticule</strong></span>
-              </label> <button type="button" class="btn btn-ghost btn-sm world-canvas-hd-toggle" id="world-canvas-hd" aria-pressed="false" title="HD region (H): zoom into part of the world, then press to rebuild that patch at up to 8× the canvas detail, with crags added where the ground already has relief and the coast kept exactly. Sculpt it as normal; press again to fold it back into the world.">HD region</button>
+              </label> <button type="button" class="btn btn-ghost btn-sm world-canvas-hd-toggle" id="world-canvas-hd" aria-pressed="false" title="HD region (H): rebuild the zoomed patch at up to 8× detail">HD region</button>
             </div>
             <div class="wc-strip-group" id="world-canvas-strip-reference" data-wc-group="reference" role="group" aria-label="Reference">
               <div class="world-canvas-group world-canvas-trace" role="group" aria-label="Reference image">
               <label class="btn btn-ghost btn-sm" for="world-canvas-trace-file"
-                     title="Lay a reference image over the canvas at low opacity and trace its coasts. It is never saved into the world.">Trace image
+                     title="A reference image to trace over; never saved into the world">Trace image
                 <input type="file" id="world-canvas-trace-file" accept="image/*" hidden></label>
-              <input type="range" id="world-canvas-trace-opacity" min="0" max="1" step="0.05" value="0.5" aria-label="Reference image opacity" title="Reference image opacity">
+              <input type="range" id="world-canvas-trace-opacity" min="0" max="1" step="0.05" value="0.5" aria-label="Reference image opacity">
               <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-trace-clear" disabled title="Remove the reference image">Clear</button>
               <button type="button" class="btn btn-ghost btn-sm" id="coast-detect-run" disabled>Detect coastline</button>
-              <label title="With the Outline tool, click anchors to follow nearby reference-image edges. Drag for freehand control."><input type="checkbox" id="world-canvas-magnetic">Magnetic outlines</label>
+              <label title="Outline clicks snap to the reference image's edges"><input type="checkbox" id="world-canvas-magnetic">Magnetic outlines</label>
             </div>
             </div>
             <div class="wc-brush" id="world-canvas-brush">
@@ -6897,11 +6884,11 @@
                 <span>Hard edge</span>
                 <input type="range" id="world-canvas-hardness" min="0" max="1" step="0.05" value="0.5" aria-label="Brush edge hardness">
               </label>
-              <label class="world-canvas-slider wc-paint-only" title="Fray the brush's edge with noise: ragged coasts and broken ground without painting every inlet by hand">
+              <label class="world-canvas-slider wc-paint-only" title="Frays the brush edge: ragged coasts and broken ground">
                 <span>Rough edge</span>
                 <input type="range" id="world-canvas-rough" min="0" max="1" step="0.05" value="0" aria-label="Brush edge roughness">
               </label>
-              <label class="world-canvas-slider wc-relief-only" title="Which ground this brush may change, judged under the brush as you paint">
+              <label class="world-canvas-slider wc-relief-only">
                 <span>Affect</span>
                 <select id="world-canvas-affect" aria-label="Which ground the brush changes">
                   <option value="all">Land and water</option>
@@ -6909,10 +6896,10 @@
                   <option value="water">Water only</option>
                 </select>
               </label>
-              <label class="wc-relief-only world-canvas-keep-coast" title="Land stays land and water stays water, however far you raise or lower">
+              <label class="wc-relief-only world-canvas-keep-coast">
                 <input type="checkbox" id="world-canvas-keep-coast"> <span>Keep coastline</span>
               </label>
-              <label class="world-canvas-keep-coast" title="The world is a globe, so its east and west edges meet. On, a brush that crosses one edge carries on at the other; off, painting stops at the edge.">
+              <label class="world-canvas-keep-coast">
                 <input type="checkbox" id="world-canvas-wrap"> <span>Wrap east–west</span>
               </label>
             </div>
@@ -6931,7 +6918,7 @@
               <h3 id="coast-detect-title">Coastline preview</h3>
               <button type="button" class="btn btn-ghost btn-sm" id="coast-detect-close" aria-label="Dismiss coastline preview">×</button>
             </div>
-            <p class="side-note">Green follows detected land. Review the islands and coast before applying.</p>
+            <p class="side-note">Green is detected land.</p>
             <label>Map reading <select id="coast-detect-mode">
               <option value="auto">Auto</option><option value="colour">Colour map</option>
               <option value="line-art">Line drawing</option><option value="drawn-outline">Drawn outlines on paper</option><option value="light-land">Light land / dark water</option>
@@ -6947,7 +6934,6 @@
               <label>Smallest island (image pixels) <input type="number" id="coast-detect-minimum" min="1" max="1000" value="4"></label>
               <label class="coast-detect-check"><input type="checkbox" id="coast-detect-invert">Swap land and water</label>
               <label class="coast-detect-check"><input type="checkbox" id="coast-detect-cleanup" checked>Reduce labels and texture</label>
-              <p class="side-note">Turn cleanup off to keep ambiguous tiny marks. A small island and map lettering can look alike.</p>
             </details>
             <div class="coast-detect-actions">
               <button type="button" class="btn btn-ghost btn-sm" id="coast-detect-mark-water" aria-pressed="false">Mark water</button>
@@ -6966,11 +6952,11 @@
                 <button type="button" class="btn btn-ghost btn-sm" id="coast-detect-undo-edit" disabled>Undo correction</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="coast-detect-reset-edit" disabled>Reset corrections</button>
               </div>
-              <p class="side-note">Paint to fix the preview. Protect a finished region to keep it and its coastline through detection changes. Gold marks show protection.</p>
+              <p class="side-note">Gold marks protected regions.</p>
             </details>
             <p id="coast-detect-status" class="side-note" role="status" aria-live="polite" data-keep-note></p>
             <button type="button" class="btn btn-primary btn-sm" id="coast-detect-apply" disabled>Apply coastline</button>
-            <p class="side-note">Sets land and water, keeping existing land elevations. Undo restores your drawing. Detection runs locally.</p>
+            <p class="side-note">Keeps existing land heights; Undo restores your drawing.</p>
           </section>
           <!-- Inside an HD region: what the patch is, and the way back. -->
           <div id="world-canvas-hd-banner" class="world-canvas-hd-banner" hidden>
@@ -6983,7 +6969,7 @@
                place to drag it. Hidden at fit zoom, where it would only
                repeat the canvas. -->
           <div id="world-canvas-minimap" class="world-canvas-minimap" hidden
-               title="The whole canvas. Drag to move the view.">
+               title="Drag to move the view">
             <canvas id="world-canvas-minimap-canvas" width="220" height="110" aria-hidden="true"></canvas>
             <div class="world-canvas-minimap-frame" aria-hidden="true"></div>
           </div>
@@ -7009,8 +6995,7 @@
             <select id="world-canvas-city-realm" class="hidden" aria-label="Realm this city belongs to">
               <option value="">No realm</option>
             </select>
-            <select id="world-canvas-road-class" class="hidden" aria-label="Road rank"
-                    title="How the maps draw it: a trunk road as a highway, a road, a track as a path; a sea lane across the water.">
+            <select id="world-canvas-road-class" class="hidden" aria-label="Road rank">
               <option value="trunk">Trunk road · between capitals</option>
               <option value="spur" selected>Road</option>
               <option value="track">Track</option>
@@ -7027,14 +7012,14 @@
           <p id="world-canvas-hint" class="side-note"></p>
           <p id="world-canvas-status" class="world-canvas-status"></p>
           <p id="world-canvas-readout" class="world-canvas-readout" aria-live="off"></p>
-          <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-check" aria-expanded="false" aria-controls="world-canvas-checks" title="Check the drawing for rivers that run uphill, split or join two seas, and other things real geography rarely does">Geography</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-check" aria-expanded="false" aria-controls="world-canvas-checks" title="Find rivers that run uphill and other unlikely geography">Geography</button>
           <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-open" title="Reopen a drawing saved from this canvas">Open drawing</button>
           <input type="file" id="world-canvas-file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Choose a saved drawing">
           <select id="world-canvas-save-format" aria-label="Save drawing format">
             <option value="png">Heightmap PNG</option><option value="geojson">Land outlines GeoJSON</option>
             <option value="stl">Terrain STL</option><option value="obj">Terrain OBJ</option>
           </select>
-          <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-download" title="Save the drawing in the selected format">Save drawing</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-download">Save drawing</button>
           <button type="button" class="btn btn-primary" id="world-canvas-apply">Use this drawing</button>
         </div>
           </div>

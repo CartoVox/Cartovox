@@ -470,15 +470,17 @@
         const limit = hasRange
           ? `<span class="setting-range">${escapeHtml(field.min)} – ${
             escapeHtml(field.max)}</span>` : '';
-        const summary = (help && help.definition) || field.note || '';
+        /* The hover line only: a setting whose name, unit and range say
+           what it does has none, so it carries no mark. The full definition
+           is in the disclosure below and in search. */
+        const summary = help?.hint || '';
         return `
           <div class="setting-row ${dirty ? 'dirty' : ''} ${
             help ? `cost-${help.cost.id}` : ''}"
                data-setting-row="${escapeHtml(field.name)}"
                data-search="${escapeHtml(settingSearchText(field, label, help))}">
             <label class="setting-meta" for="${id}">
-              <span class="setting-name" title="${
-                escapeHtml(settingTooltip(field, label, help))}">${escapeHtml(label)}${
+              <span class="setting-name">${escapeHtml(label)}${
                 unitMarkup}${limit}</span>
               ${summary ? `<span class="setting-note">${
                 escapeHtml(summary)}</span>` : ''}
@@ -486,31 +488,6 @@
             ${control}
             ${renderSettingHelp(field, help)}
           </div>`;
-      }
-
-      /* Everything a hover can say about a setting in a few lines: what it
-         is, its range and default, what it changes, and what it pulls
-         against. "More information in tooltips, especially for advanced
-         settings" -- the facts were all loaded, just folded away. */
-      function settingTooltip(field, label, help) {
-        const lines = [label, `Setting ID: ${field.name}`];
-        const definition = help?.definition || field.note;
-        if (definition) lines.push(definition);
-        const unit = help?.unit?.label;
-        if (field.min !== null && field.min !== undefined) {
-          lines.push(`Range ${field.min} – ${field.max}${
-            unit && !['on/off', 'choice', 'text', 'dimensionless'].includes(unit)
-              ? ` ${unit}` : ''}. Default ${state.settingsBaseline[field.name]}.`);
-        }
-        if (help?.affects?.length) {
-          lines.push(`Changes: ${help.affects.map(item => item.name).join(', ')}.`);
-        }
-        if (help?.related?.length) {
-          lines.push(`Works with: ${help.related.map(item =>
-            settingLabel(item.field)).join(', ')}.`);
-        }
-        if (help?.cost?.label) lines.push(`Cost: ${help.cost.label}.`);
-        return lines.join('\n');
       }
 
       function settingSearchText(field, label, help) {
@@ -545,14 +522,17 @@
 
       function renderSettingCostBadge(help) {
         if (!help) return '';
-        return `<span class="setting-cost setting-cost-${help.cost.id}"
-                      title="${escapeHtml(help.cost.detail)}">${
+        return `<span class="setting-cost setting-cost-${help.cost.id}">${
           escapeHtml(help.cost.label)}</span>`;
       }
 
       function renderSettingHelp(field, help) {
         if (!help) return '';
         const open = state.settingsHelpOpen.has(field.name);
+        // Shown in full only here, where the author asked for it; a
+        // definition that is the hover line again adds nothing.
+        const full = help.definition || field.note || '';
+        const definition = full && full !== help.hint ? full : '';
         const chips = help.affects.map(affect =>
           `<span class="affect-chip kind-${affect.kind}" title="${
             escapeHtml(affect.detail)}">${escapeHtml(affect.name)}</span>`
@@ -568,9 +548,10 @@
             open ? 'open' : ''}>
             <summary>
               ${renderSettingCostBadge(help)}
-              <span class="setting-help-toggle">What does this change?</span>
+              <span class="setting-help-toggle sr-only">What does this change?</span>
             </summary>
             <div class="setting-help-body">
+              ${definition ? `<p class="help-definition">${escapeHtml(definition)}</p>` : ''}
               <p class="help-cost">${escapeHtml(help.cost.detail)}</p>
               ${chips
                 ? `<div class="help-line"><span class="help-label">Affects</span>${chips}</div>`
@@ -581,6 +562,7 @@
               <div class="setting-warnings" data-warnings="${field.name}">${
                 renderSettingWarnings(help)}</div>
               ${renderSettingProvenance(help)}
+              <p class="help-prov help-id">Setting ID: <code>${escapeHtml(field.name)}</code></p>
               ${renderSettingDemoSlot(field)}
             </div>
           </details>`;

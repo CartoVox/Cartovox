@@ -72,33 +72,21 @@ def options(result: Mapping[str, Any], *, filename: str = "", drawn: bool = Fals
     source = str(geometry.get("source") or "")
     rows = [
         {"id": "reconstruct", "label": LABELS["reconstruct"], "available": True,
-         "note": ("CartoVox reads your coastline and rebuilds the ground from it: "
-                  "heights are fitted to a real planet's, relief is raised where "
-                  "the map has none, and ice and rivers wear the surface.")},
+         "note": "Heights fitted to a real planet, then worn by ice and rivers."},
         {"id": "as_supplied", "label": LABELS["as_supplied"], "available": has_heights,
-         "note": ("Your coastline and heights come through as they are. Climate, "
-                  "rivers, biomes and settlements are simulated on them without "
-                  "reshaping them; rivers drawn on your map are not cut in, the "
-                  "water runs where your heights send it."),
+         "note": "Coastline and heights kept as they are; drawn rivers are not cut in.",
          "reason": (None if has_heights else
-                    "This map has no heights of its own to keep: read as a "
-                    "coastline, its relief is CartoVox's either way. Add a "
-                    "heightmap guide, or read it as a heightmap, to keep yours.")},
+                    "This map has no heights of its own; add a heightmap guide.")},
         {"id": "picture", "label": LABELS["picture"], "available": is_picture,
-         "note": ("The world is built from your map as usual and opens on your own "
-                  "picture, placed where the import put it, so pins, journeys and "
-                  "lore sit over the map you made."),
+         "note": "The world opens on your own picture; pins and journeys sit over it.",
          "reason": (None if is_picture else
-                    "Only a picture can be kept as the map; this file is data.")},
+                    "Only a picture can be kept as the map.")},
         {"id": "project", "label": LABELS["project"], "available": structured,
-         "note": ((("Your Azgaar world as it stands: its heights as supplied, its "
-                    if source == "azgaar" else "The file's ")
-                   + "states, towns, rivers and roads become this world's, and "
-                     "CartoVox invents no settlements or realms of its own beside them.")),
+         "note": (("Your Azgaar heights, states, towns, rivers and roads"
+                   if source == "azgaar" else "The file's states, towns, rivers and roads")
+                  + "; nothing is invented beside them."),
          "reason": (None if structured else
-                    "Only a project file that carries places -- an Azgaar full "
-                    "export, or a GeoJSON with named towns, borders, rivers or "
-                    "roads -- can be imported as its own world.")},
+                    "Needs a project file with places: an Azgaar export or named GeoJSON.")},
     ]
     if structured:
         rows[-1]["carries"] = structure

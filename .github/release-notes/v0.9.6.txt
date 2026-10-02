@@ -782,6 +782,8 @@ since Delta V4, which was shared with invited testers on 30 September
   is left is a cost, a consequence or a reason something is disabled. The
   few ideas you cannot guess (what a trade unit is, why a river is or is not
   drawn in a settlement, how a token clears fog) are on hover.
+- **Import and Draw are a picture and one button each.** The two ways to begin from your own geography lost their paragraphs: an existing map leads with a crop of a CartoVox illustrated plate and a single "Choose a map file…", the blank canvas with the same world sketched in ink and "Open the blank canvas". The accepted formats are on the button's hover; combining several files and resuming a tracing are quiet links underneath. The import review, its questions and the blank canvas say less too: each answer is its label, with what it sets on hover.
+- **Advanced settings explain only what you could not guess.** A setting whose name already says it (radius, tilt, the graticule) no longer carries an explanation at all; the rest have one short line on hover, at most fifteen words. The full definition, what a change reaches and the setting's ID are still one click away under its cost badge, and search still reads all of it. No setting, default or value changed.
 
 ## Safety
 

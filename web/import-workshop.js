@@ -214,7 +214,7 @@
                 formatShare(reach[0])}% to ${formatShare(reach[1])}% of the planet.`
               : `Anything from ${formatShare(reach[0])}% to ${formatShare(reach[1])}% is within reach.`}
             ${roomToTrim ? 'Trimming the ocean below raises that ceiling.' : ''}</p>` : ''}
-          <small>Type the share you want and CartoVox resizes the map to match. It measures land only, on the sphere, so ground near the poles does not count for more than it is.</small>
+          <small>Land only, measured on the sphere.</small>
         </label>`;
       }
 
@@ -256,9 +256,7 @@
         const mode = riverMode();
         const count = Number(reading.count || 0);
         if (!count && mode !== 'water') {
-          return '<p class="side-note import-river-none">No rivers were found '
-            + 'on this map. A river is read as the narrow water inside your '
-            + 'coastline; wide water stays a lake or a sea.</p>';
+          return '<p class="side-note import-river-none" data-keep-note>No rivers were found on this map.</p>';
         }
         const drawn = `${count} river${count === 1 ? '' : 's'} read from your sheet`;
         const choice = (value, title, detail) =>
@@ -272,19 +270,11 @@
                           data-import-rivers-field>
           <legend>The rivers on this map</legend>
           ${choice('author', 'Keep the rivers I drew',
-            `${drawn}, shown in blue over the map above. Each one is cut into `
-            + 'the world as a descending channel, so the simulated rivers run '
-            + 'where you drew them. The world reports how much of each line it took.')}
+            `${drawn}; each is cut in as a channel the water follows.`)}
           ${choice('generated', 'Let CartoVox put the rivers',
-            'Your lines still come out of the coastline, so your continent is '
-            + 'whole, but where the water runs is decided by the terrain, the '
-            + 'rainfall and the slope the simulation solves. The world reports '
-            + 'how near its own rivers came to yours.')}
+            'Your lines are a record; the terrain decides where water runs.')}
           ${choice('water', 'They are not rivers',
-            'Leave the blue as water. Right for a map whose narrow blue is '
-            + 'straits, fjords and inlets rather than a river system: your '
-            + 'coastline keeps every one of them.')}
-          <p class="side-note">Lakes and inland seas are left as water either way.</p>
+            'Leave the blue as water: straits, fjords and inlets.')}
         </fieldset>`;
       }
 
@@ -321,12 +311,11 @@
         return `<details class="import-names" data-import-names ${read ? 'open' : ''}>
           <summary><strong>Names on the map</strong><small>${read
             ? `${accepted} accepted of ${labels.length}` : 'optional'}</small></summary>
-          <p class="side-note">CartoVox can read the place names written on your picture with ${
-            escapeHtml(reading.engine_label || 'the text reader on this computer')}. Nothing is sent anywhere, and no name is used until you accept it: settlements become towns at their dots, a realm's name names the realm the world grows under it, and seas, ranges, rivers and regions are lettered where they were written.</p>
+          <p class="side-note">Read on this computer, never sent; no name is used until you accept it.</p>
           ${read ? `<p class="side-note" data-import-names-status>${escapeHtml(read.note || '')}${
             waiting ? ` ${waiting} still to review.` : ''}</p>` : ''}
           ${languages.length > 1 ? `<label class="import-names-language">Lettering
-            <select data-import-names-language title="The alphabet and language the names are written in">
+            <select data-import-names-language>
               ${languages.map(row => `<option value="${escapeHtml(row.id)}"${row.id === language ? ' selected' : ''}${
                 row.available ? '' : ' disabled'}>${escapeHtml(row.label)}${row.available ? '' : ' (not on this computer)'}</option>`).join('')}
             </select></label>` : ''}
@@ -387,7 +376,7 @@
           }, { control: button, working: 'Reading names…',
             region: button?.closest?.('[data-import-names]'),
             notice: { title: 'Reading the names on your map',
-              detail: 'The text reader on this computer reads the picture several times over, turned, to catch sloping names. A large map takes a minute.' } });
+              detail: 'A large map takes a minute.' } });
         } catch (error) {
           if (status) status.textContent = `Could not read the names: ${error.message}`;
           return false;
@@ -472,11 +461,9 @@
                  style="--range-fill:${rangeFill(cleanup.ocean_margin, 0, 1)}"
                  data-import-ocean-margin value="${cleanup.ocean_margin}">
           <small data-import-margin-note>${water
-            ? `Your sheet is ${Math.round(water * 100)}% water.`
-            : ''} ${removed
-            ? `${Math.round(removed * 100)}% of it is trimmed off before the map is placed, so the width above buys your land rather than your sea.`
-            : 'Trim it to spend the map width on your land rather than the sea you painted around it.'}
-            The coastline itself is never touched; CartoVox fills what it removes.</small>
+            ? `Your sheet is ${Math.round(water * 100)}% water${removed
+              ? `; ${Math.round(removed * 100)}% of it is trimmed` : ''}.`
+            : ''}</small>
         </label>`;
       }
 
@@ -496,7 +483,7 @@
             state.terrainImportUpload?.mosaic?.sections?.length
               ? ` <small>· combined from ${state.terrainImportUpload.mosaic.sections.filter(s => s.include !== false).length} files</small>` : ''}</span>
           ${state.terrainImportUpload?.mosaic?.sections?.some(s => s?.data_url)
-            ? '<button type="button" class="btn btn-ghost btn-sm" data-import-arrange title="Open the arrangement of the files this map was combined from, move any of them and combine again">Arrange sections</button>' : ''}
+            ? '<button type="button" class="btn btn-ghost btn-sm" data-import-arrange>Arrange sections</button>' : ''}
           <button type="button" class="btn btn-ghost btn-sm" data-import-replace>Change map</button>
           <!-- The way out. Generate sends an author here whenever an
                unchecked map is attached, and until this button existed the
@@ -741,12 +728,12 @@
         const followable = Boolean(guides.biome);
         return `<fieldset class="import-guides" data-import-guides>
           <legend>Guide layers <small>optional</small></legend>
-          <p class="side-note">Extra maps of the same area steer one part of the world. This map keeps the coastline.</p>
-          ${row('height', 'Heightmap', 'A grey image, white high and black low, or a grid in metres: CartoVox keeps these heights inside your coastline instead of simulating them.')}
-          ${row('biome', 'Biome or colour map', 'Painted forest, grassland, desert, wetland, tundra and ice, in any colours you can name in the reading below.')}
+          <p class="side-note">Extra maps of the same area; this map keeps the coastline.</p>
+          ${row('height', 'Heightmap', 'Heights kept inside your coastline instead of simulated.')}
+          ${row('biome', 'Biome or colour map', 'Painted forest, desert, ice and other cover.')}
           <label class="switch import-guide-follow ${followable ? '' : 'hidden'}">
             <input type="checkbox" data-import-guide-follow ${guides.follow_biomes !== false ? 'checked' : ''}>
-            <span>Follow the biome map <small>On, what you painted becomes those biomes, the kind chosen by the climate (forest in the cold is taiga, in the tropics rainforest). Off, the colours only lean the rainfall and warmth.</small></span>
+            <span>Follow the biome map <small>Off, the colours only lean rainfall and warmth.</small></span>
           </label>
           <input type="file" class="hidden" data-import-guide-file
                  accept=".png,.jpg,.jpeg,.tif,.tiff,.webp,.bmp,.gif,.npy,.npz,.csv,.tsv,.txt,.asc"
@@ -827,13 +814,12 @@
           ${data.source?.frame ? `<label class="import-frame-choice">
             <input type="checkbox" data-import-crop-frame ${cleanup.crop_frame ? 'checked' : ''}>
             <span>${data.source.frame.kind === 'sheet'
-              ? 'Use the sheet of paper <small>Squared up, without the table around it. Uncheck to use the whole photo.</small>'
-              : 'Use detected map area <small>Exclude the surrounding border. Uncheck to use the full image.</small>'}</span>
+              ? 'Use the sheet of paper'
+              : 'Use detected map area'}</span>
           </label>` : ''}
           <div class="import-generation-actions" aria-label="Generate from this coastline">
             <div class="import-generation-copy">
               <strong>Your coastline → a simulated world</strong>
-              <p class="side-note import-confirm-note">Confirm the preview, then generate with your current Create settings. The questions below are optional.</p>
             </div>
             <div class="import-generation-buttons">
               <button type="button" class="btn btn-ghost" data-confirm-import>Use this coastline</button>
@@ -842,8 +828,7 @@
                    generation settings", which is what an author looking for
                    the settings sheet clicks — and it leaves for Create. The
                    sheet is on the World settings tab above this panel. -->
-              <button type="button" class="btn btn-ghost btn-sm" data-import-continue disabled
-                      title="Return to Create: the world brief, seed, world size and the illustrated-atlas option">Back to the world brief</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-import-continue disabled>Back to the world brief</button>
             </div>
           </div>
           <div class="import-review-layout">
@@ -865,13 +850,9 @@
           ${data.placement ? `<p class="import-placement-summary" data-import-world-share>
             Imported land: <strong>${(data.placement.imported_land_fraction * 100).toFixed(2)}% of the planet</strong>.
             ${cleanup.complete_world && cleanup.completion_fill === 'generated'
-              ? 'Purple shows the area CartoVox will generate. Its additional land is not included in this percentage.'
-              : 'Blue shows ocean.'}
-            ${cleanup.complete_world
-              ? `Set that share directly, or size the map by width, beside the previews.${
-                data.placement.ocean_trim?.applied
-                  ? ` ${Math.round(data.placement.ocean_trim.water_removed * 100)}% of your sheet's own water was trimmed before placing.`
-                  : ''}`
+              ? 'Purple: land CartoVox will generate, not counted here.' : ''}
+            ${cleanup.complete_world && data.placement.ocean_trim?.applied
+              ? `${Math.round(data.placement.ocean_trim.water_removed * 100)}% of your sheet's water was trimmed.`
               : ''}
           </p>` : ''}
           ${upload?.drawn
@@ -886,12 +867,12 @@
               ${upload.drawn.rivers?.length || upload.drawn.labels?.length
                 ? `<em>${upload.drawn.rivers?.length
                   ? (upload.drawn.rivers_mode === 'generated'
-                    ? 'Your rivers were kept as a record: you asked CartoVox to decide where the water runs, and the finished world reports how near it came to your lines. '
-                    : 'Your rivers are cut into the world as descending channels, so the simulated rivers run where you drew them; the finished world reports how much of each line it took. ')
-                  : ''}Labels return as an overlay on the map.</em> `
+                    ? 'Rivers kept as a record. '
+                    : 'Rivers cut in as channels. ')
+                  : ''}${upload.drawn.labels?.length ? 'Labels return as an overlay.' : ''}</em> `
                 : ''}
               ${upload.drawn.restored
-                ? '<em>Carried by a world recipe; the canvas it was drawn on is not here.</em>'
+                ? '<em>Carried by a recipe; the canvas is not here.</em>'
                 : '<button type="button" class="text-btn" data-import-draw>Edit the drawing</button>'}</p>`
             : ''}
           ${state.terrainImportTrace
@@ -921,7 +902,6 @@
               <option value="land-water" ${cleanup.kind === 'land-water' ? 'selected' : ''}>Generate mountains, valleys and sea depths</option>
               <option value="heightfield" ${cleanup.kind !== 'land-water' ? 'selected' : ''}>Keep my elevations</option>
             </select>
-            <small>Generated relief keeps your land and water outline. Keep elevations preserves the heights you sculpted.</small>
           </label>` : `<label class="composer-field import-kind"><span>How should CartoVox read it?</span>
             <select data-import-kind>
               <option value="auto" ${cleanup.kind === 'auto' ? 'selected' : ''}>Auto-detect (recommended)</option>
@@ -958,8 +938,7 @@
                 .includes(data.using_kind) ? '' : 'terrain relief, '}climate, rivers, lakes, ${
             data.guides?.layers?.biome && data.guides.follow_biomes ? 'the biomes you did not paint' : 'biomes'},
             settlements, realms, names and lore${
-            data.reading?.readable ? ', steered toward the classes you confirm' : ''}. Text, borders, roads and icons in a
-            picture are not imported as editable data.</p>
+            data.reading?.readable ? ', steered toward the classes you confirm' : ''}.</p>
           ${renderOutcomes(data.outcomes)}
           ${renderGuides(data.guides)}
           ${renderImportReport(data.report, data.source)}
@@ -970,14 +949,13 @@
             <label class="import-extent-choice ${cleanup.complete_world ? 'is-selected' : ''}">
               <input type="radio" name="import-extent" value="region" data-import-extent
                 ${cleanup.complete_world ? 'checked' : ''}>
-              <span class="import-extent-copy"><strong>A region of a larger planet</strong>
-                <em>Resize your map within the world and choose what surrounds it.</em></span>
+              <span class="import-extent-copy"><strong>A region of a larger planet</strong></span>
             </label>
             <label class="import-extent-choice ${cleanup.complete_world ? '' : 'is-selected'}">
               <input type="radio" name="import-extent" value="planet" data-import-extent
                 ${cleanup.complete_world ? '' : 'checked'}>
               <span class="import-extent-copy"><strong>The whole planet</strong>
-                <em>The sheet wraps the globe: its left and right edges meet, its top and bottom are the poles.</em></span>
+                <em>Left and right edges meet; top and bottom are the poles.</em></span>
             </label>
             ${data.world_extent?.reason
               ? `<p class="side-note import-extent-reason">${escapeHtml(data.world_extent.reason)}</p>` : ''}
@@ -992,9 +970,7 @@
                        style="--range-fill:${rangeFill(cleanup.coverage_fraction, 0.05, coverageCeiling())}"
                        data-import-coverage value="${cleanup.coverage_fraction}">
                 ${coverageCeiling() < 0.895
-                  ? `<small>A sheet this tall stops at ${Math.round(coverageCeiling() * 100)}% of the world's width; any wider and its top and bottom would reach the poles.${
-                    data.placement?.ocean_trim?.applied ? ''
-                      : ' Trimming its ocean lets the land itself grow past that.'}</small>`
+                  ? `<small>A sheet this tall stops at ${Math.round(coverageCeiling() * 100)}%: any wider would reach the poles.</small>`
                   : ''}
               </label>
               ${renderOceanMargin(data.placement)}
@@ -1010,9 +986,8 @@
                 <input type="range" class="import-range" min="-60" max="60" step="1"
                        style="--range-fill:${rangeFill(cleanup.centre_latitude, -60, 60)}"
                        data-import-latitude value="${cleanup.centre_latitude}">
-                <small>Where the map sits between the equator and the poles: a temperate north at 45°N, a tropical realm near 0°.</small>
               </label>
-              <small>The confirmed coastline is protected. Surrounding terrain joins it through a gradual transition. Very small islands can disappear when the map is shrunk below the simulation's resolution.</small>
+              <small>Very small islands can vanish when the map is shrunk.</small>
             </div>
           </fieldset>
           ${interviewApi ? interviewApi.render(upload?.interview, cleanup.answers, { open: true, measured: cleanup.measurements }) : ''}
@@ -1023,18 +998,16 @@
           <h5>Correct the reading</h5>
           <label class="switch"><input type="checkbox" data-import-op="invert"
             ${cleanup.invert ? 'checked' : ''}>
-            <span class="switch-text"><strong>Invert</strong>
-              <em>If your land came out as sea.</em></span></label>
+            <span class="switch-text"><strong>Invert</strong></span></label>
           <label class="switch"><input type="checkbox" data-import-op="despeckle"
             ${cleanup.despeckle ? 'checked' : ''}>
-            <span class="switch-text"><strong>Remove small artifacts</strong>
-              <em>Drop stray marks and pinholes, while keeping major islands.</em></span></label>
+            <span class="switch-text"><strong>Remove small artifacts</strong></span></label>
           ${usesOceanPalette
             ? `<label class="composer-field"><span>Ocean colour tolerance · ${
               Math.round(cleanup.ocean_sensitivity * 100)}%</span>
                 <input type="range" min="0.08" max="0.45" step="0.01"
                        data-import-ocean value="${cleanup.ocean_sensitivity}">
-                <small>Raise this if coastal water is missing; lower it if coloured land becomes sea.</small></label>`
+                <small>Raise if water is missing; lower if land turns to sea.</small></label>`
             : `<label class="composer-field"><span>Sea level · ${
               Math.round(seaLevel * 100)}%${
                 seaSource && seaSource.method !== 'author' ? ' · read from your map' : ''}</span>
@@ -1044,12 +1017,12 @@
           </details>
           <details class="import-guidance"><summary>Which files work best?</summary>
             <ul>
-              <li><strong>Finished colour maps:</strong> CartoVox follows the dominant ocean around the edges and ignores most labels, borders and decorative relief.</li>
-              <li><strong>Land/water masks:</strong> use one clear land colour and one clear water colour.</li>
-              <li><strong>Heightmaps:</strong> grayscale, with dark low ground and bright high ground. A terrain export with its sea clipped flat is fine — CartoVox finds the water line in the tones and calibrates the heights so most of the land stays low.</li>
-              <li><strong>GeoJSON:</strong> longitude/latitude land polygons; holes become lakes. Points and lines do not define terrain.</li>
-              <li><strong>STL / OBJ:</strong> terrain with Z up in metres and sea level at zero. Rotate or rescale other meshes first; materials are not imported.</li>
-              <li>Use an edge-to-edge world map near a 2:1 ratio. Crop legends, frames and blank margins first.</li>
+              <li><strong>Colour maps:</strong> labels, borders and decorative relief are mostly ignored.</li>
+              <li><strong>Land/water masks:</strong> one clear colour for each.</li>
+              <li><strong>Heightmaps:</strong> dark low, bright high; a sea clipped flat is fine.</li>
+              <li><strong>GeoJSON:</strong> land polygons in longitude/latitude; holes become lakes.</li>
+              <li><strong>STL / OBJ:</strong> Z up in metres, sea level at zero.</li>
+              <li>Best: an edge-to-edge world map near 2:1, without legends or frames.</li>
             </ul>
           </details>
           </div>
@@ -1134,12 +1107,11 @@
               <img class="import-reading-overlay ${overlayOn ? '' : 'hidden'}" data-import-reading-overlay
                    src="${reading.overlay_data_url || ''}" alt="Classes CartoVox read from the colours">
             </div>
-            <p class="import-reading-summary">${escapeHtml(reading.summary || '')}
-              ${reading.readable ? '' : ' <em>Fewer than two land classes: correct the legend below if the map does carry them.</em>'}</p>
+            ${classChips ? '' : `<p class="import-reading-summary">${escapeHtml(reading.summary || '')}</p>`}
+            ${reading.readable ? '' : '<p class="import-reading-summary"><em>Fewer than two land classes read.</em></p>'}
             <div class="import-class-chips">${classChips}</div>
             <details class="import-legend" data-import-legend ${cleanup.legend_open || rows.some(row => row.from_legend) ? 'open' : ''}>
               <summary><strong>Legend</strong><span class="side-note" data-keep-note>${rows.length} colours · correct any guess</span></summary>
-              <p class="side-note">Each row is one colour in your map. CartoVox guessed its meaning from hue and lightness; pick the right class where it is wrong. Your choices travel with the import.</p>
               <div class="import-legend-rows">${legendRows}</div>
               <button type="button" class="text-btn" data-import-legend-reset>Reset to CartoVox's guesses</button>
             </details>
@@ -1542,10 +1514,6 @@
         if (next) next.disabled = false;
         const readiness = panel?.querySelector('.import-uncommitted');
         if (readiness) readiness.textContent = 'Ready to generate';
-        const note = panel?.querySelector('.import-confirm-note');
-        if (note) {
-          note.textContent = 'Ready. Generate world uses this interpreted coastline and your current Create settings.';
-        }
         const status = node('terrain-heightfield-status');
         if (status) {
           status.textContent = `${state.terrainImportUpload.name} · coastline confirmed`;
@@ -1741,7 +1709,8 @@
         const status = node('terrain-heightfield-status');
         const button = node('btn-clear-heightfield');
         if (input) input.value = '';
-        if (status) status.textContent = 'Generated terrain will be used.';
+        // Nothing attached says nothing: the card's own button is the state.
+        if (status) status.textContent = '';
         button?.classList.add('hidden');
         const panel = node('import-workshop');
         if (panel) {

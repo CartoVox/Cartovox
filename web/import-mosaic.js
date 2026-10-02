@@ -292,7 +292,7 @@
             </div>
             <div class="import-mosaic-toolbar">
               <button type="button" class="btn btn-primary btn-sm" data-mosaic-auto
-                      title="Find where the files overlap and place each one there">Place automatically</button>
+                      title="Places each file where it overlaps another">Place automatically</button>
               <details class="import-mosaic-grid" data-mosaic-grid>
                 <summary class="btn btn-ghost btn-sm">Arrange as a grid</summary>
                 <div class="import-mosaic-grid-body">
@@ -306,8 +306,7 @@
                   <button type="button" class="btn btn-ghost btn-sm" data-mosaic-grid-apply>Arrange</button>
                 </div>
               </details>
-              <button type="button" class="btn btn-ghost btn-sm" data-mosaic-coordinates disabled
-                      title="Place every file that says which latitudes and longitudes it covers">Place by latitude and longitude</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-mosaic-coordinates disabled>Place by latitude and longitude</button>
               <label class="import-mosaic-check"><input type="checkbox" data-mosaic-snap checked> Snap edges</label>
               <span class="import-mosaic-zoom" role="group" aria-label="Zoom">
                 <button type="button" class="btn btn-ghost btn-sm" data-mosaic-zoom="out" aria-label="Zoom out">&minus;</button>
@@ -321,7 +320,7 @@
             <div class="import-mosaic-body">
               <div class="import-mosaic-stage" data-mosaic-stage>
                 <canvas data-mosaic-canvas tabindex="0" aria-label="Arrangement of the map files. Drag a file to move it; arrow keys nudge the selected file."></canvas>
-                <p class="import-mosaic-hint">Drag to move · round handle turns · corner resizes · arrows nudge (Shift ×10) · [ ] turn · + − resize</p>
+                <p class="import-mosaic-hint">Round handle turns · corner resizes · arrows nudge</p>
               </div>
               <aside class="import-mosaic-side">
                 <p class="import-mosaic-status" data-mosaic-status role="status" aria-live="polite"></p>
@@ -334,7 +333,7 @@
               <fieldset class="import-mosaic-choice">
                 <legend>Where no file reaches</legend>
                 <label><input type="radio" name="mosaic-gaps" value="unknown" checked data-mosaic-gaps>
-                  Unknown: generated with the world around your map</label>
+                  Generated with the world around it</label>
                 <label><input type="radio" name="mosaic-gaps" value="sea" data-mosaic-gaps> Sea</label>
               </fieldset>
               <fieldset class="import-mosaic-choice">
@@ -342,7 +341,7 @@
                 <label><input type="radio" name="mosaic-blend" value="feather" checked data-mosaic-blend> Blend smoothly</label>
                 <label><input type="radio" name="mosaic-blend" value="best" data-mosaic-blend> Keep the sharper file</label>
               </fieldset>
-              <label class="import-mosaic-check" title="Scans often carry paper around the map, and a turned scan leaves plain wedges at its corners">
+              <label class="import-mosaic-check">
                 <input type="checkbox" data-mosaic-trim checked> Ignore plain black or white margins</label>
               <span class="import-mosaic-foot-actions">
                 <button type="button" class="btn btn-ghost" data-mosaic-cancel>Cancel</button>
@@ -1034,7 +1033,7 @@
           state.pairs = Array.isArray(previous.pairs) ? previous.pairs : null;
           state.extent = previous.extent || null;
           state.selected = state.sections.length ? 0 : -1;
-          setStatus('Your arrangement, as it was combined. Move any file and combine again.');
+          setStatus('Your arrangement, as it was combined.');
           refresh({ fit: true });
         } else if (options.files) {
           const added = await addFiles(options.files);

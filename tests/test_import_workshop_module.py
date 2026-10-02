@@ -111,7 +111,9 @@ def test_inspection_posts_the_cleanup_recipe_and_blocks_generation_until_confirm
     assert result["disabled"] is True
     assert result["title"] == "Confirm the interpreted coastline first"
     assert result["status"] == "coast.png · preview ready · not generated yet"
-    assert "Text, borders, roads and icons" in result["html"]
+    # What is kept and what is simulated still stands beside the preview.
+    assert "<strong>Kept:</strong>" in result["html"]
+    assert "<strong>Simulated:</strong>" in result["html"]
     assert result["original"] == "data:image/png;base64,AAAA"
 
 
@@ -191,7 +193,7 @@ def test_an_attached_map_can_be_dropped_from_the_panel_it_blocks_generation_in()
     assert result["asked"][0]["title"] == "Remove the imported map?"
     assert result["asked"][0]["confirmLabel"] == "Remove map"
     assert result["upload"] is None
-    assert result["status"] == "Generated terrain will be used."
+    assert result["status"] == ""
     # Create states which map its Generate button will build from, so every
     # arrival, confirmation and removal has to reach that row.
     assert result["contracts"] > 0
@@ -219,7 +221,8 @@ def test_confirmation_is_explicit_and_reenables_generation():
     assert result["title"] == ""
     assert result["button"] == {"text": "Coastline confirmed", "disabled": True}
     assert result["readiness"] == "Ready to generate"
-    assert "interpreted coastline" in result["note"]
+    # The band's own "Ready to generate" says it; no second sentence.
+    assert result["note"] == ""
     assert result["status"] == "coast.png · coastline confirmed"
     assert result["overrides"] == 1
 
@@ -412,7 +415,7 @@ def test_file_limits_clear_and_listener_disposal_are_one_lifecycle():
     assert result["accepted"] is True
     assert result["upload"] is None
     assert result["input"] == ""
-    assert result["status"] == "Generated terrain will be used."
+    assert result["status"] == ""
     assert result["clearHidden"] is True
     assert result["timerDelay"] == 250
     assert result["timers"] == 0

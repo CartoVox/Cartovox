@@ -162,8 +162,8 @@
         if (!recipes.length) {
           const empty = doc.createElement('p');
           empty.className = 'recipe-list-empty side-note';
-          empty.textContent = 'No saved recipes yet. Save as recipe keeps '
-            + 'this whole sheet here and in the World shape list.';
+          empty.textContent = 'No saved recipes yet.';
+          empty.dataset.keepNote = '';
           host.replaceChildren(empty);
           return recipes;
         }
