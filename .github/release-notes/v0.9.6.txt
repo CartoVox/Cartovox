@@ -475,19 +475,12 @@ since Delta V4, which was shared with invited testers on 30 September
   the one story hook the fewest of the others share, such as "two comparable
   continental powers" or "a broad tropical belt", so the cards differ in
   words as well as maps.
-- **Create shows one next step at a time.** A quiet line on the Create
-  strip says where you are on the way to a saved world: **Describe ›
-  Preview candidates › Choose › Build**. It reads the same answer as the
-  one brass button, so the two never disagree. With your brief written,
-  the brass button is **Find 6 strong matches**, not Preview this seed:
-  the search is the main road, and one seed is its own short path.
-- **The results area offers the search and nothing else until there are
-  results.** It used to offer Find 6 strong matches, Show 24 variations,
-  Shortlist filters and a second Find strong matches inside the empty box,
-  all at once. Now the search stands alone with its cost under it
-  ("Previews only · nothing is saved · about 45 s", following the search
-  depth you pick), and variations and the shortlist filters arrive with
-  the results they act on.
+- **Create shows one next step at a time.** With your brief written, the
+  brass button is **Find 12 strong matches**, not Preview this seed: the
+  search is the main road, and one seed is its own short path.
+- **The results offer the search and nothing else until there are
+  results.** Variations, the shortlist filters and Compare arrive with the
+  results they act on.
 - **I have a seed.** Under the search, for when you already know the seed
   you want: it puts you in the seed field and the step line becomes
   **Enter your seed › Preview it › Build**. Preview this seed draws a
@@ -822,13 +815,13 @@ since Delta V4, which was shared with invited testers on 30 September
   arrow on the header opens it, and CartoVox remembers how you left it.
   Wider windows show it open, as before.
 - **Sculpt terrain is in one place.** It was a button on the map's dock
-  and a second tile in the Tools menu. Now it is only on the dock, and
-  the Tools menu holds the views and Edit artwork.
+  and a second tile in the Tools menu. Now it is only on the map's
+  toolbar, and the Tools menu holds the views and Edit artwork.
 - **The Tools menu reads in two columns.** Inspect runs down the first
   column. Geography, Simulation and Artwork are stacked in the second, so
   no group is split across a half-filled row.
-- **Focus and Fullscreen are one button.** **Focus** on the World map's
-  dock puts the panels, map key and planet away and takes the map
+- **Focus and Fullscreen are one button.** **Focus**, at the World map's
+  bottom right, puts the panels, map key and planet away and takes the map
   fullscreen. **Exit focus**, Esc or the browser's own exit brings back
   both, with the panels as you left them. Focus is no longer remembered
   between sessions, because a browser only allows fullscreen after a
@@ -844,14 +837,6 @@ since Delta V4, which was shared with invited testers on 30 September
   standing until you had used the control. Costs, what is saved and what
   cannot be undone still stand. **Settings › Explanations › Always show**
   brings the sentences back.
-- **Create's step line and search are tidier.** The steps on the Create
-  strip are numbered and joined by a line: Describe, Preview candidates,
-  Choose, Build. The current step is marked in brass. The strip's fold
-  arrow now points up and down, so it no longer reads as a step after
-  Build. Above the results, Search depth and **Find 6 strong matches**
-  sit on one row. Under them, one line gives the cost of a search,
-  followed by **I have a seed**. When the window is too narrow for that
-  row beside the title, the search moves under the title.
 - **Write says less and trusts you more.** The Manuscript panels, the Compendium's sections and the Chronicle no longer open with paragraphs explaining bold, find and replace, trash, page setup or what a section is for. What stays standing is what you need to decide: counts, why a button is unavailable, and what a step will change in your saved work, each in a line. Your books, lore and history are untouched.
 - **CartoVox's own ideas explain themselves on hover.** Initialize from Lore, the continuity checks, the lexicon's roots, Rename everything and the import review each carry one short sentence behind the small "i" or on the button, instead of a block of text above it.
 - **Create says less and trusts you more.** The route cards, the world brief,
@@ -868,9 +853,9 @@ since Delta V4, which was shared with invited testers on 30 September
   "i" mark or tooltip instead of a paragraph on the sheet. Nothing about how
   worlds are generated changed.
 - **The app says less.** App settings, the Library, the welcome, the tool tour, Layout, the command palette, the manual and the empty workspaces lost the sentences that explained what every option was. What a setting costs, what it keeps and what cannot be undone still stand in one short line, and the few things only CartoVox does are explained when you hover them. The sheet number in each workspace's corner ("SHEET 2 · BRIEF") is gone too.
-- **Continue shows your world, not empty space.** Beside the map you are resuming, the Library now gives the world's own thesis and its figures (seed, land, continents and islands, highest peak, when it was made), with Scenes, Map gallery and Import project backup as quiet links, so Resume is the one thing that asks. The faded map behind it is gone, and a world card's delete button is red. An empty Library is unchanged.
+- **Continue shows your world, not empty space.** Beside the map you are resuming, the Library now gives the world's own thesis and its figures (seed, land, continents and islands, highest peak, when it was made), with Scenes, Map gallery and Import project backup beside them, so Resume is the one brass thing that asks. The faded map behind it is gone, and a world card's delete button is red. An empty Library is unchanged.
 - **The Export menu fits on one line per format.** Every row is now a short
-  name beside its format badge ("Vector map…", "Hexcrawl or hex map…", "Map
+  name beside its format badge ("Vector map", "Hexcrawl or hex map", "Map
   tiles"), with no subtitle underneath and no list of programs; the badge
   already says SVG, PDF, PNG or ZIP. The menu no longer wraps or scrolls at
   1280×720. The vector bundle still tells you what is inside it on hover.
@@ -882,7 +867,7 @@ since Delta V4, which was shared with invited testers on 30 September
   is left is a cost, a consequence or a reason something is disabled. The
   few ideas you cannot guess (what a trade unit is, why a river is or is not
   drawn in a settlement, how a token clears fog) are on hover.
-- **Import and Draw are a picture and one button each.** The two ways to begin from your own geography lost their paragraphs: an existing map leads with a crop of a CartoVox illustrated plate and a single "Choose a map file…", the blank canvas with the same world sketched in ink and "Open the blank canvas". The accepted formats are on the button's hover; combining several files and resuming a tracing are quiet links underneath. The import review, its questions and the blank canvas say less too: each answer is its label, with what it sets on hover.
+- **Import and Draw are a picture and one button each.** The two ways to begin from your own geography lost their paragraphs: an existing map leads with a crop of a CartoVox illustrated plate and a single "Choose a map file", the blank canvas with the same world sketched in ink and "Open the blank canvas". The accepted formats are on the button's hover; combining several files and resuming a tracing are quiet links underneath. The import review, its questions and the blank canvas say less too: each answer is its label, with what it sets on hover.
 - **Advanced settings explain only what you could not guess.** A setting whose name already says it (radius, tilt, the graticule) no longer carries an explanation at all; the rest have one short line on hover, at most fifteen words. The full definition, what a change reaches and the setting's ID are still one click away under its cost badge, and search still reads all of it. No setting, default or value changed.
 - **The map's tools stop explaining themselves.** The Tools menu, the Sculptor, Render Studio, the labs and the 3D terrain view lose the paragraphs that described what their own buttons do. What stands is state: what is pending, what is saved, what a choice costs. Anything particular to CartoVox stays one hover away, in a sentence. Hide controls in the Sculptor now leaves a single header row, and Show controls brings the rest back.
 - **Map layers is tidier.** The view's name heads the drawer, then one row with the count, Original and a Download menu; how the map was made is one quiet line that opens; the categories sit in an even two-column grid, and a count shows only when some views are missing. Every view, download and provenance file is where it was.
@@ -894,11 +879,10 @@ since Delta V4, which was shared with invited testers on 30 September
   a bar near the top. Where it sits and whether it shows are remembered;
   resetting your preferences puts it back. On a phone it stays docked
   along the bottom, as before.
-- **Zoom and Focus sit with the map's key, and the resolution reads at the
-  top right.** The bottom-left corner holds what you read and how you hold
-  the view: the scale, distance and coordinates, then zoom and Focus. The
-  drawing and simulation resolution is a quiet line in the empty band at
-  the top right, above the planet; its "?" explains it on hover.
+- **The resolution reads at the top right.** The drawing and simulation
+  resolution is a quiet line in the empty band at the top right, above the
+  planet; its "?" explains it on hover. The bottom-left corner keeps the
+  scale, distance and coordinates.
 - **No text is cut off any more.** Every button, menu item, tab, option and label now shows all of its words at 1440, 1280 and phone widths, in both themes: a name too long for its place wraps onto a second line, or the words were shortened, instead of trailing off into "…". The command palette, the map readout, Map layers on a phone, the App settings sections on a phone, the Draw canvas toolbar, the Compendium's Realms row, the atlas plate list and the Manuscript's book selector were the places it happened. Nothing was hidden to get there.
 - **Labels no longer end in "…".** "Choose a map file", "Vector map", "Bound atlas", "Hexcrawl or hex map", "Printable terrain or globe", "Run history", "Open Layout", "Combine several files" and the rest open the same dialogs as before; the dots read as words that had been cut off. Only things that are happening right now ("Saving…", "Reading the world's borders…") still trail off.
 
@@ -944,6 +928,9 @@ since Delta V4, which was shared with invited testers on 30 September
 
 ## Fixes
 
+- **"You have not tried N of these" fits a phone.** At phone width the
+  line ran past the screen's edge and opening its list slid the whole World
+  view sideways. It now sits at the right edge and its list opens on screen.
 - **Continue works straight after a search.** A fresh search could leave
   Continue greyed out with "The brief changed since this search" although
   nothing had been edited: the brief was compared in two different states.
