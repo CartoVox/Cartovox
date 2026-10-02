@@ -47,6 +47,70 @@ def test_travel_geometry_splits_at_the_dateline_without_losing_segments():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_route_is_drawn_in_the_projection_the_journey_sheet_was_asked_for():
+    """The sheet beneath the route is warped into the world's projection, so
+    every overlay point goes through the same lens -- not the stretched
+    grid -- and the polyline breaks where that projection tears."""
+    projection = (WEB / "map-projection.js").as_posix()
+    result = _run_travel(f"""
+        const lens = require({json.dumps(projection)});
+        const nodes = {{
+          'travel-map-image': {{}},
+          'travel-route-overlay': {{innerHTML: ''}},
+          'travel-map': {{getBoundingClientRect: () => ({{width: 1000, height: 500}})}},
+          'travel-map-stage': {{classList: {{toggle() {{}}}}, style: {{setProperty() {{}}}}}},
+        }};
+        const state = {{activeWorldId: 'w', mapPresentation: {{projection: 'equal-earth'}}}};
+        const controller = travel.create({{
+          document: {{getElementById: id => nodes[id] || null}},
+          window: {{AtlasMapProjection: lens, Image: class {{}}}}, state, storage: null,
+        }});
+        controller.setMapView('01_relief');
+        const route = [[150, 55], [170, 58], [179, 60], [-179, 60], [-160, 62]];
+        const oval = controller.svgGeometry(route);
+        const want = route.map(([lon, lat]) => lens.toFraction('equal-earth', lon, lat));
+        controller.renderGeometry({{coordinates: route}});
+        const svg = nodes['travel-route-overlay'].innerHTML;
+        const inland = [[99.4, 49.4], [120, 52], [141.6, 47.4]];
+        controller.fitRoute(inland, false);
+        const fit = nodes['travel-map-stage'].style.transform.match(/-?[0-9.]+/g).map(Number);
+        const ground = inland.map(([lon, lat]) => lens.toFraction('equal-earth', lon, lat));
+        state.mapPresentation = {{projection: 'gott'}};
+        controller.setMapView('01_relief');
+        const disks = controller.svgGeometry([[90, 3], [90, 1], [90, -1], [90, -3]]);
+        const dateline = controller.svgGeometry([[178, 40], [-178, 40], [-174, 40]]);
+        return {{oval, want, svg, fit, ground, src: nodes['travel-map-image'].src,
+                disks: disks.map(s => s.map(p => p.lat)),
+                dateline: dateline.map(s => s.map(p => p.lon))}};
+    """)
+    assert "projection=gott" in result["src"]
+    # The dateline still splits the oval sheet, now where Equal Earth puts it.
+    assert [[row["lon"] for row in segment] for segment in result["oval"]] == [
+        [150, 170, 179], [-179, -160],
+    ]
+    drawn = [row for segment in result["oval"] for row in segment]
+    for row, want in zip(drawn, result["want"]):
+        assert row["x"] == pytest.approx(want["x"] * 1000)
+        assert row["y"] == pytest.approx(want["y"] * 500)
+    # 150°E at 55°N is well inside the oval's edge, not at the stretched 916.7.
+    assert drawn[0]["x"] == pytest.approx(result["want"][0]["x"] * 1000)
+    assert drawn[0]["x"] < 900
+    start, end = result["want"][0], result["want"][-1]
+    assert f'class="travel-route-start" cx="{start["x"] * 1000:.2f}" cy="{start["y"] * 500:.2f}"' in result["svg"]
+    assert f'class="travel-route-end" cx="{end["x"] * 1000:.2f}" cy="{end["y"] * 500:.2f}"' in result["svg"]
+    # Fit centres the frame on the route where the sheet draws it, not on
+    # where the stretched grid would have put it (x 0.83, y 0.22).
+    tx, ty, scale = result["fit"]
+    xs = [row["x"] for row in result["ground"]]
+    ys = [row["y"] for row in result["ground"]]
+    assert (500 - tx) / scale == pytest.approx((min(xs) + max(xs)) / 2 * 1000, abs=0.5)
+    assert (250 - ty) / scale == pytest.approx((min(ys) + max(ys)) / 2 * 500, abs=0.5)
+    # On the Gott disks the equator is the tear and the dateline is not.
+    assert result["disks"] == [[3, 1], [-1, -3]]
+    assert result["dateline"] == [[178, -178, -174]]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_travel_lifecycle_registers_once_and_disposes_owned_listeners():
     result = _run_travel("""
         const changes = [];

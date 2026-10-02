@@ -344,10 +344,10 @@
       doc.querySelector?.('#travel-route-overlay .travel-weather-marks')?.remove();
       if (!encounters.length) return;
       const marks = encounters.map(row => {
-        const x = ((row.lon + 180) / 360 * 1000).toFixed(2);
-        const y = ((90 - row.lat) / 180 * 500).toFixed(2);
+        const at = sheetFraction(row);
+        if (!at) return '';
         const r = row.kind === 'cyclone' ? 5 : 3.5;
-        return `<circle class="travel-weather-mark${row.kind === 'frontal' ? ' is-frontal' : ''}" cx="${x}" cy="${y}" r="${r}"><title>day ${row.day}: ${escapeHtml(row.name || 'winter front')} · ${escapeHtml(row.category)} · ${row.distance_km} km</title></circle>`;
+        return `<circle class="travel-weather-mark${row.kind === 'frontal' ? ' is-frontal' : ''}" cx="${(at.x * 1000).toFixed(2)}" cy="${(at.y * 500).toFixed(2)}" r="${r}"><title>day ${row.day}: ${escapeHtml(row.name || 'winter front')} · ${escapeHtml(row.category)} · ${row.distance_km} km</title></circle>`;
       }).join('');
       el.overlay.insertAdjacentHTML('beforeend', `<g class="travel-weather-marks">${marks}</g>`);
     }
@@ -402,10 +402,28 @@
        without the title band the data sheets carry: the route and its
        markers are the furniture here. The lens is set so the route lands
        where the sheet puts the ground. */
+    let travelProjection = 'equirectangular';
+
     function presentedQuery(joiner = '?') {
       const projection = String(state.mapPresentation?.projection || 'equal-earth');
+      travelProjection = projection;
       win.AtlasMapProjection?.setActive?.(projection);
       return `${joiner}projection=${encodeURIComponent(projection)}&caption=0`;
+    }
+
+    /* Where a place sits on the journey sheet, as a share of its width and
+       height, in the projection the sheet was asked for (presentedQuery).
+       Not the active lens: the World map may have changed it since. */
+    function sheetFraction(place) {
+      const lens = win?.AtlasMapProjection || globalThis.AtlasMapProjection;
+      const lon = Number(place.lon);
+      const lat = Number(place.lat);
+      if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
+      if (lens?.toFraction) {
+        const point = lens.toFraction(travelProjection, lon, lat);
+        return point && Number.isFinite(point.x) && Number.isFinite(point.y) ? point : null;
+      }
+      return { x: (lon + 180) / 360, y: (90 - lat) / 180 };
     }
 
     /* Past 2x the drawing is just bigger pixels; a redrawn map is not. The
@@ -487,9 +505,8 @@
     function fitTravelRoute(coordinates, settle = true) {
       const el = travelElements();
       const box = el.map?.getBoundingClientRect();
-      const points = (coordinates || []).map(point => ({
-        x: (Number(point[0]) + 180) / 360, y: (90 - Number(point[1])) / 180,
-      })).filter(point => Number.isFinite(point.x) && Number.isFinite(point.y));
+      const points = (coordinates || [])
+        .map(point => sheetFraction({ lon: point[0], lat: point[1] })).filter(Boolean);
       if (!box || !box.width || points.length < 2) { resetTravelView(settle); return; }
       const xs = points.map(p => p.x); const ys = points.map(p => p.y);
       const minX = Math.min(...xs) * box.width, maxX = Math.max(...xs) * box.width;
@@ -667,17 +684,32 @@
       }
     }
 
+    /* A step tears where the sheet puts its two ends far further apart than
+       the ground between them: the dateline on the stretched and oval
+       sheets, the equator between the two Gott disks, a butterfly's cuts.
+       A route step is a few cells, so the margin is generous. */
+    function travelStepTears(a, b) {
+      const rad = Math.PI / 180;
+      const h = Math.sin((b.lat - a.lat) * rad / 2) ** 2
+        + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin((b.lon - a.lon) * rad / 2) ** 2;
+      const groundDeg = 2 * Math.asin(Math.min(1, Math.sqrt(h))) / rad;
+      const jump = Math.hypot(b.x - a.x, b.y - a.y);
+      return jump > 24 && jump > 6 * groundDeg * 1000 / 360;
+    }
+
     function travelSvgGeometry(coordinates) {
       const segments = [];
       let current = [];
       for (const point of coordinates || []) {
         const lon = Number(point[0]);
         const lat = Number(point[1]);
-        if (current.length && Math.abs(lon - current[current.length - 1].lon) > 180) {
+        const at = sheetFraction({ lon, lat });
+        const next = at ? { lon, lat, x: at.x * 1000, y: at.y * 500 } : null;
+        if (!next || (current.length && travelStepTears(current[current.length - 1], next))) {
           if (current.length > 1) segments.push(current);
           current = [];
         }
-        current.push({ lon, lat, x: (lon + 180) / 360 * 1000, y: (90 - lat) / 180 * 500 });
+        if (next) current.push(next);
       }
       if (current.length > 1) segments.push(current);
       return segments;
@@ -692,7 +724,10 @@
       }).join('');
       const first = route.coordinates[0];
       const last = route.coordinates[route.coordinates.length - 1];
-      const marker = (point, cls) => `<circle class="${cls}" cx="${((point[0] + 180) / 360 * 1000).toFixed(2)}" cy="${((90 - point[1]) / 180 * 500).toFixed(2)}" r="6"></circle>`;
+      const marker = (point, cls) => {
+        const at = sheetFraction({ lon: point[0], lat: point[1] });
+        return at ? `<circle class="${cls}" cx="${(at.x * 1000).toFixed(2)}" cy="${(at.y * 500).toFixed(2)}" r="6"></circle>` : '';
+      };
       el.overlay.innerHTML = polylines + marker(first, 'travel-route-start') + marker(last, 'travel-route-end');
       /* A world is huge and a journey is not: bring the road into view. */
       fitTravelRoute(route?.coordinates, true);
