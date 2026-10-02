@@ -19,6 +19,8 @@ def open_chronicle_with_a_war(province_page):
     page.locator("#world-dashboard .eyebrow").filter(has_text="Active r0001").wait_for(state="attached")
     province_page.open_workspace("write", "dossier")
     province_page.open_tab("chronicle")
+    # Selecting the era being read opens its editor.
+    province_page.open_chronicle_era_editor()
     expect(page.locator("#chronicle-era-title")).to_have_value("Founding Era")
     # "Year 1" on the era's label dates it; an end makes room for a war.
     expect(page.locator("#chronicle-era-start")).to_have_value("1")
@@ -26,6 +28,8 @@ def open_chronicle_with_a_war(province_page):
     page.get_by_role("button", name="Save era", exact=True).click()
     page.locator("#chronicle-status").filter(has_text="Historical era saved.").wait_for()
 
+    province_page.open_chronicle_event_editor()
+    expect(page.locator("#chronicle-event-heading")).to_have_text("New event")
     page.locator("#chronicle-event-type").select_option("war")
     page.locator("#chronicle-event-title").fill("The Salt War")
     page.locator("#chronicle-event-year").fill("20")
@@ -42,6 +46,8 @@ def open_chronicle_with_a_war(province_page):
     expect(page.locator("#chronicle-draw-status")).to_contain_text("3 points placed")
     page.locator("#chronicle-save-event").click()
     page.locator("#chronicle-status").filter(has_text="Historical event saved").wait_for()
+    # Saved, the Chronicle goes back to reading.
+    expect(page.locator("#chronicle-read")).to_be_visible()
     return page
 
 

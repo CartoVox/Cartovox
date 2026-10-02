@@ -1,0 +1,148 @@
+/* One row of place actions, the same wherever a place is selected.
+
+   A settlement could be inspected from a map click, written about from its
+   lore card, planned from its card or its dossier, and travelled to only by
+   finding it again in the Travel tab's list. Each surface offered its own
+   subset under its own words (design audit, 2026-10-02). This row is the
+   one set, in one order, under one set of names:
+
+     Inspect · Journey from here · Journey to here · Write lore · Plan this settlement
+
+   Every action is a shortcut to something the app already does -- the cell
+   inspector, the Travel tab's endpoints, the place-canon drawer, Settlement
+   Studio -- never a second implementation. A surface leaves out what it
+   already is (the cell inspector does not offer Inspect) and an action the
+   place cannot take (a peak has no street plan) is simply not offered.
+
+   The row is markup with data attributes; one delegated listener on the
+   document carries every click to the handlers app.js installs. The pure
+   parts run in Node for the unit tests. */
+(function attachAtlasPlaceActions(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasPlaceActions = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function placeActionsModule() {
+  'use strict';
+
+  // The settlement ids the catalogue, the travel lab and the lore share.
+  const SETTLEMENT_ID = /^[Cst][0-9]+$/;
+
+  const ACTIONS = Object.freeze([
+    Object.freeze({ id: 'inspect', label: 'Inspect',
+      title: 'Open the cell inspector on this place: its ground, climate, water and story layer' }),
+    Object.freeze({ id: 'journey-from', label: 'Journey from here',
+      title: 'Open Travel with this place as the start of the journey' }),
+    Object.freeze({ id: 'journey-to', label: 'Journey to here',
+      title: 'Open Travel with this place as the destination' }),
+    Object.freeze({ id: 'write', label: 'Write lore',
+      title: 'Write about this place; kept as canon through rebuilds' }),
+    Object.freeze({ id: 'plan', label: 'Plan this settlement',
+      title: 'Generate a street plan for this place from the world’s terrain, water and roads, and save it as a scene' }),
+  ]);
+
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, character => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[character]);
+  }
+
+  /* A place as the row needs it, from whichever shape a surface holds: a
+     lore feature, a cell reading's settlement, a gazetteer dossier. */
+  function normalise(place = {}) {
+    const raw = String(place.id ?? '').replace(/^cities:/, '');
+    const lat = Number(place.lat ?? place.latitude);
+    const lon = Number(place.lon ?? place.longitude);
+    return {
+      id: raw,
+      name: String(place.name || ''),
+      lat: Number.isFinite(lat) ? lat : null,
+      lon: Number.isFinite(lon) ? lon : null,
+      settlement: SETTLEMENT_ID.test(raw),
+    };
+  }
+
+  /* Which actions this place can take on this surface, in the row's order.
+     `omit` names actions the surface already is; `can` lets a host say an
+     action has nowhere to go (no travel tab, nothing to write in). */
+  function available(place, options = {}) {
+    const row = normalise(place);
+    const omit = new Set(options.omit || []);
+    const can = options.can || {};
+    const located = row.lat !== null && row.lon !== null;
+    return ACTIONS.filter(action => {
+      if (omit.has(action.id) || can[action.id] === false) return false;
+      if (action.id === 'inspect') return located;
+      if (action.id === 'write') return row.settlement || can.write === true;
+      // Journeys, plans and settlement lore are for settlements only.
+      return row.settlement;
+    }).map(action => action.id);
+  }
+
+  function planHref(place, worldId) {
+    const row = normalise(place);
+    return `/settlement-import.html?${new URLSearchParams({
+      world_id: String(worldId || ''), site: row.id, place: row.name,
+    }).toString()}`;
+  }
+
+  /* The row's markup. Plan this settlement stays a link, as it always was:
+     Settlement Studio is a page the app opens in its own frame. */
+  function rowHtml(place, options = {}) {
+    const row = normalise(place);
+    const ids = available(place, options);
+    if (!ids.length) return '';
+    const data = [
+      `data-place-id="${escapeHtml(row.id)}"`,
+      `data-place-name="${escapeHtml(row.name)}"`,
+      row.lat === null ? '' : `data-place-lat="${row.lat}"`,
+      row.lon === null ? '' : `data-place-lon="${row.lon}"`,
+    ].filter(Boolean).join(' ');
+    const controls = ids.map(id => {
+      const action = ACTIONS.find(entry => entry.id === id);
+      if (id === 'plan') {
+        return `<a class="btn btn-ghost btn-sm place-action" data-place-action="plan" href="${escapeHtml(planHref(place, options.worldId))}" title="${escapeHtml(action.title)}">${escapeHtml(action.label)}</a>`;
+      }
+      return `<button type="button" class="btn btn-ghost btn-sm place-action" data-place-action="${id}" title="${escapeHtml(action.title)}">${escapeHtml(action.label)}</button>`;
+    }).join('');
+    const label = row.name ? `What to do with ${row.name}` : 'What to do with this place';
+    return `<div class="place-actions" role="group" aria-label="${escapeHtml(label)}" ${data}>${controls}</div>`;
+  }
+
+  /* The place a clicked action belongs to, read back from its row. */
+  function placeFrom(control) {
+    const host = control?.closest?.('.place-actions');
+    if (!host) return null;
+    const lat = Number(host.dataset.placeLat);
+    const lon = Number(host.dataset.placeLon);
+    return {
+      id: host.dataset.placeId || '',
+      name: host.dataset.placeName || '',
+      lat: host.dataset.placeLat === undefined || !Number.isFinite(lat) ? null : lat,
+      lon: host.dataset.placeLon === undefined || !Number.isFinite(lon) ? null : lon,
+    };
+  }
+
+  /* One listener for every row on every surface. Handlers:
+     inspect(place), journey(place, 'from' | 'to'), write(place). A plan
+     link is left to the page, which already opens Settlement Studio. */
+  function install(doc, handlers = {}) {
+    if (!doc?.addEventListener) return () => {};
+    const onClick = event => {
+      const control = event.target?.closest?.('[data-place-action]');
+      if (!control || control.tagName === 'A') return;
+      const place = placeFrom(control);
+      if (!place) return;
+      const action = control.dataset.placeAction;
+      event.preventDefault?.();
+      if (action === 'inspect') handlers.inspect?.(place);
+      else if (action === 'journey-from') handlers.journey?.(place, 'from');
+      else if (action === 'journey-to') handlers.journey?.(place, 'to');
+      else if (action === 'write') handlers.write?.(place);
+    };
+    doc.addEventListener('click', onClick);
+    return () => doc.removeEventListener('click', onClick);
+  }
+
+  return { ACTIONS, SETTLEMENT_ID, normalise, available, planHref, rowHtml, placeFrom, install };
+}));

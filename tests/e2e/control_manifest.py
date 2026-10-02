@@ -36,7 +36,7 @@ CRITICAL_CONTROLS = (
         "Open Meridian Test World", "navigation", "committed world",
         "opens the fixture as the active world", "active world id"),
     ControlContract(
-        '#world-task-rail button[data-world-task="maps"]', "map", "Maps", "view_state",
+        '#world-task-rail button[data-world-task="maps"]', "map", "Map layers", "view_state",
         "active world", "shows or hides generated map choices",
         "per-panel layout"),
     ControlContract(
@@ -81,7 +81,7 @@ CRITICAL_CONTROLS = (
         "an active campaign", "downloads an Obsidian vault with only what players may know",
         "none"),
     ControlContract(
-        "#chronicle-save-era", "chronicle", "Save era", "persistence",
+        "#chronicle-save-era", "chronicle-edit", "Save era", "persistence",
         "active historical era", "saves authored era metadata",
         "historical_map.json"),
     ControlContract(

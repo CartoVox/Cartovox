@@ -62,6 +62,20 @@
         } catch (_error) { return {}; }
       }
 
+      /* A fresh open of a world: forget the map it was left on and treat
+         the next catalogue load as an arrival, so it shows the world's home
+         view even when the same world is opened again. */
+      function forgetView(worldId) {
+        if (homeViewShownFor === worldId) homeViewShownFor = null;
+        if (!worldId || !sessionStorage) return;
+        try {
+          const saved = rememberedViews();
+          if (!(worldId in saved)) return;
+          delete saved[worldId];
+          sessionStorage.setItem(MAP_VIEW_SESSION_KEY, JSON.stringify(saved));
+        } catch (_error) { /* nothing remembered, nothing to forget */ }
+      }
+
       function rememberView(worldId, viewId) {
         if (!worldId || !viewId || !sessionStorage) return;
         try {
@@ -1370,6 +1384,7 @@
       }
 
       const controller = Object.freeze({
+        forgetView,
         changeProjection, changeMapStyle, changeShallows, syncProjectionControl,
         init,
         dispose,

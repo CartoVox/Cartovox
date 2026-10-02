@@ -56,7 +56,7 @@
     { key: 'create.settings-groups', selector: '#settings-body', label: 'All advanced setting groups', note: 'Expert simulation and rendering controls', kind: 'expert' },
     { key: 'write.codex-content', selector: '#dossier-content', label: 'Compendium writing content', note: 'Generated and authored world reference material' },
     { key: 'write.chronicle-timeline', selector: '#tab-chronicle .chronicle-timeline-panel', label: 'Chronicle timeline', note: 'Era sequence and timeline navigation' },
-    { key: 'write.chronicle-details', selector: '#tab-chronicle .chronicle-lower', label: 'Chronicle detail editors', note: 'Events, relationships, and era metadata' },
+    { key: 'write.chronicle-details', selector: '#tab-chronicle .chronicle-lower', label: 'Chronicle legend and comparison', note: 'Event colours and what changed between two years' },
     { key: 'play.travel-results', selector: '#travel-results', label: 'Journey analysis results', note: 'Solved routes, time, risk, and alternatives' },
     { key: 'play.campaign-footer', selector: '#tab-campaign .campaign-player-footer', label: 'Campaign knowledge lists', note: 'Player-safe known and hidden information' },
   ]);

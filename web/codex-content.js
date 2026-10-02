@@ -401,8 +401,9 @@ function generateOverviewMarkdown(lore) {
   return `
 # ${lore.world_name}
 
-> Measured geography, suggested lore and your own decisions, gathered in one
-> place. Questions invite you to choose what becomes true in this world.
+> ${Helpers.PROVENANCE.measured} geography, ${Helpers.PROVENANCE.suggested.toLowerCase()} lore and
+> ${Helpers.PROVENANCE.canon.toLowerCase()}, gathered in one place. Questions invite
+> you to choose what becomes true in this world.
 
 ${questions.length ? `## Questions this world raises
 
@@ -605,16 +606,19 @@ ${authoredLoreMarkdown(['creature'], 'Your creatures and species')}
 }
 
 function generateTimelineMarkdown(lore) {
+  // The shared provenance words (shared-helpers.js): a proposal and a
+  // suggestion are both suggested; they differ in what is asked of you.
+  const words = Helpers.PROVENANCE;
   const statusLabel = status => ({
-    generated_proposal: 'Proposal · awaiting author acceptance',
-    generated_suggestion: 'Suggestion · not canon',
-    measured_foundation: 'Measured foundation',
-    author_canon: 'Author canon',
+    generated_proposal: `${words.suggested} · awaiting your acceptance`,
+    generated_suggestion: `${words.suggested} · not canon`,
+    measured_foundation: words.measured,
+    author_canon: words.canon,
   }[status] || (status ? status.replaceAll('_', ' ') : 'Legacy entry'));
   return `
 # History
 
-> Measured foundations are facts. Proposals remain outside canon until you accept, revise, or replace them.
+> ${words.measured} entries are facts. ${words.suggested} ones stay outside ${words.canon.toLowerCase()} until you accept, revise, or replace them.
 
 ${(lore.timeline || []).map(era => `
 ## ${era.era}

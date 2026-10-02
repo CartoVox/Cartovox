@@ -73,6 +73,39 @@ since Delta V4, which was shared with invited testers on 30 September
   The card shows the two to four findings that are most unusual for this
   world, so two worlds show different cards; a world whose saved data
   cannot support a finding simply leaves it out.
+- **The Chronicle reads as a timeline first.** Its column used to stack
+  Run history, the line of history, the era form and the event form one
+  under the other, so reading a year meant scrolling past the controls for
+  making and changing it. The column now has one switch with three
+  contexts. **Read** is where it opens: the year's (or the era's) events
+  beside the map and its year scale, which history and era you are
+  reading, and the border tracer's answer when you click a border, with no
+  editing control in view. **Edit** follows what you select: click an event
+  and its editor opens, with its kind, years, places and drawing, and
+  Delete and Accept beside it; **Edit this era** opens the era's. The line
+  of history (Branch from here, Make this canon, Delete branch) and the
+  base map live there too, under a sentence that says what your edits
+  change: canon, or only the branch you are on. **Run history…** is the one
+  way into a run, and says before you press it what a run changes: it
+  writes its years into the canon history, your own eras stay, events you
+  edited stay as you wrote them, events you deleted stay deleted, and
+  branches are not touched. Escape returns to Read, and focus goes back to
+  the event or button you came from; the arrow keys move along the switch.
+- **Every event says where it came from, in the same words.** The list and
+  the editor both read **From your history run**, **Your event** or
+  **From the lore** (with "awaiting acceptance" on a lore proposal). An
+  event you save is yours whatever it began as; the editor says when it was
+  edited from a run, and that it will stay as you wrote it when history is
+  run again. Deleting a run's event says it stays deleted.
+- **Unsaved work stays where you can see it.** Leaving Edit no longer
+  throws a half-written event away: Edit carries a dot, Read says which
+  event or era has unsaved changes with a **Continue editing** link, and
+  scrubbing the year keeps the draft in the era it was begun in. Choosing
+  another event, era or line of history while something is unsaved asks
+  first. Drawing stops when you leave Edit, so a click on the map in Read
+  asks the border's story instead of adding a point.
+- **On a phone the map comes first.** The Chronicle's map and year scale
+  now sit above its panel, rather than under a column of controls.
 
 ## Realms, towns and roads
 
@@ -123,6 +156,27 @@ since Delta V4, which was shared with invited testers on 30 September
   · 12 from your map", and a replicated GeoJSON or Azgaar world reads its
   file again in full, keeping its roads' origin and its provinces,
   cultures and realm details.
+- **One row of actions for a place.** A town's card on the map, the cell
+  inspector on a town, and a settlement's dossier in the Compendium now
+  share one row: **Inspect**, **Journey from here**, **Journey to here**,
+  **Write lore** and **Plan this settlement**. Each opens what was
+  already there: the cell inspector, Travel with that end filled in,
+  the Write about this place drawer, and Settlement Studio. Before, the
+  card had no way into the inspector or Travel, and the inspector had
+  none into Travel, the lore or a plan. On the card, Write about it is
+  now Write lore.
+- **Travel shows the whole name.** The From and To lists cut long names
+  short behind their tier and kind; the full name of each end is now
+  written under its list. The lists open a type-to-filter search once
+  they hold more than a dozen places, not forty.
+- **Pick a journey's ends on the map.** **Pick on map** beside From or To
+  draws every settlement on the journey map; click one to make it that
+  end. Esc cancels. It works in the world's own projection.
+- **Route assumptions fold away.** Season, objective and party size sit
+  under **Route assumptions**, with their values shown in its summary
+  ("Typical year · Balanced · party of 4"). From, To, Mode and Calculate
+  journey stay on top.
+
 ## Exports
 
 - **A plate across the date line shows both sides of it.** A realm astride
@@ -298,6 +352,53 @@ since Delta V4, which was shared with invited testers on 30 September
   Undo then refused because it could not find what it had written. The
   sync now writes to the file that is there, whichever way its name is
   spelled.
+- **The brass button is the one thing to do next.** With no world open,
+  the empty desk offers Open the Library; with no book, New book; with a
+  book and no chapter open, Resume the chapter you were last writing (or
+  Add chapter, if the book has none yet). While a chapter is open nothing
+  around the page is brass: New book stopped pulling the eye away from
+  the chapter you are in the middle of, and Save is a quiet button, since
+  an idle pause saves on its own.
+- **The book has one place in the column.** The selector and, beside it,
+  a **Manage** menu that starts, imports (a manuscript or a Scrivener
+  project), renames and trashes books — the same buttons, with the same
+  names and shortcuts, moved. Five chips no longer sit above the chapters,
+  so the chapter list starts just under the selector. With no book yet,
+  New book, Import book and Import Scrivener stand open under the
+  selector rather than behind the menu: a first book is not something to
+  go looking for.
+- **One toolbar, three labelled groups.** **Chapter tools** beside the
+  chapter's name (rename, duplicate, move, earlier copies, then the tools
+  you use while writing it — a note, a sprint, the reading lenses — and
+  Move to trash, last and set apart); **Format** (the marks you use
+  constantly, and a Format menu for headings, lists, rules, links, text
+  placement and maps); **Book tools** (read, outline, insights, export).
+  Every control keeps its name and its keyboard shortcut.
+- **Larger, easier toolbar text.** The toolbar's buttons and the focus and
+  zoom controls under the page were 11–12 px on 22–28 px; in Comfortable
+  density they are body-size text on 30–32 px controls. Compact density
+  keeps the tighter set.
+- **Save state in one place.** "Saved", "Unsaved changes" and "Saving…"
+  are shown on the status line under the page, after the word counts,
+  where nothing moves when the words change.
+- **The Compendium's sections are grouped.** The 22 sections sat in one
+  flat list with the export buttons running on underneath. They are now
+  under five headings in a fixed order — Overview & questions, World
+  reference, Your writing, Names & canon, and, last, Import & export,
+  which holds Import lore and every transfer in and out (the Obsidian
+  vault, Scrivener and Ellipsus transfers, realm handbooks,
+  WORLDBOOK.md). Every section keeps its place and its address; the one
+  search still reads across all of them.
+- **One set of words for where a fact came from.** The Compendium and the
+  Manuscript's world reference now say **Measured**, **Suggested** and
+  **Your canon** everywhere: the dossier badges (which said "derived",
+  "suggested" and "canon"), the mark on each Compendium entry ("Generated",
+  "Written by you"), Describe everything ("generated", "yours"), History
+  ("Measured foundation", "Author canon") and the lore editor's Suggested
+  lore switch. A dossier opens on the key to its marks: what the
+  simulation measured, or worked out from what it measured, is the
+  unmarked default, so a capital's dossier lost 33 "derived" badges and
+  the few marks left are the ones that matter.
 
 ## Terrain
 
@@ -570,6 +671,56 @@ since Delta V4, which was shared with invited testers on 30 September
 - **Text fields, searches and lists use 16px text on phone-width screens,**
   so a phone browser no longer zooms the whole page in when one takes
   focus. Desktop sizes are unchanged.
+- **Scenes and Settlement Studio look like the rest of the app.** Now
+  that they open inside the window, they use its titles (Newsreader, at
+  the shell's sizes; Settlement Studio's title was Archivo at 28px), its
+  fields and its two button sizes: page actions at the same height as the
+  rest of the app, in-panel controls one step smaller, and Compact density
+  reaches both pages. The 44px buttons are kept for phone widths, where
+  every control and field grows to a 44px touch target and text entry to
+  16px. Sections, settings groups and folds are a line of text with a
+  chevron rather than a box each; the scene editor's tool rail, inspector
+  and task panels are set apart by tone instead of outlines.
+- **One brass button per screen in Scenes.** The scene library's brass
+  action is Create scene; Back to the world is a quiet link-button now,
+  and New settlement from your world is a plain button beside the
+  imports. In an open scene the brass action is Preview composition, the
+  drawing of the finished scene; the fog, hotspot, parent, link, child
+  scene, isometric export and Render Studio buttons that were brass are
+  ordinary buttons there.
+- **Settlement Studio shows its path.** Under the title, a quiet line
+  reads Place, Review inherited conditions, Generate plan, Edit, Save as
+  scene, and marks where you are. The brass button follows it: Generate
+  settlement until there is a plan, Save as new scene while you edit it,
+  Open saved scene once it is saved. The recipe, file, report,
+  compatibility and import folds sit after the path under their own
+  heading, and where the water and roads came from (the saved world or a
+  street-level design assumption) is still said in words on the fold.
+- **The World map's controls say what they are for.** The two buttons
+  over the map are now **World overview** (the world's identity, checks
+  and what it means) and **Map layers** (which generated map is shown).
+  The dock's View menu is **Map appearance**, and Edit map is **Sculpt
+  terrain**, the name the Sculptor already had. In the Tools menu,
+  Render is **Edit artwork**. At 1200px and narrower the dock shortens
+  these to Appearance and Sculpt, so the scale key keeps its colour bar.
+- **Tools are grouped by task.** The Tools menu reads **Inspect**,
+  **Geography**, **Simulation** and **Artwork**, instead of three groups
+  named by consequence. Its tiles are shorter and drawn without frames,
+  so the open menu covers less of the map.
+- **Every tool says what it changes.** A line under each tool's header
+  says whether it **changes the saved world** (Sculpt terrain, with how
+  many changes are pending), **changes the current drawing** (Render
+  Studio, with whether the drawing is saved), or is a **temporary view**
+  that changes nothing (the inspector, the labs, Weather, Tectonics, the
+  Advisor, Landmarks, Deposits, the regional lens and Measure).
+- **Pin a tool to compare.** One tool panel is open at a time, as
+  before. **Pin** on a panel's header keeps it open: the next tool opens
+  beside it instead of replacing it. Closing the pinned panel lets go.
+  Pinning is for windows wider than 900px.
+- **The planet folds away on laptops.** At 1280px wide and narrower, the
+  Planet card starts folded to its header, so the map has the room. The
+  arrow on the header opens it, and CartoVox remembers how you left it.
+  Wider windows show it open, as before.
 
 ## Safety
 
@@ -613,6 +764,13 @@ since Delta V4, which was shared with invited testers on 30 September
 
 ## Fixes
 
+- **A world opens as itself.** Opening a world from the Library, Resume,
+  the world switcher or the command palette reopened whatever tool was last
+  open, usually the Sculptor with its settlements and landmarks marked, and
+  the map layer the last world was left on, even after a restart. A world
+  you open now shows its own home map, with no tool panel, no overlay and
+  nothing switched on. Moving between the World tabs while you work still
+  keeps what you had open.
 - **Seasonal rainfall says what it is.** The Seasonal precipitation map
   and the water-security map listed their source as rainfall in
   millimetres a year, but the saved seasonal values are relative rainfall,
@@ -686,3 +844,11 @@ since Delta V4, which was shared with invited testers on 30 September
   the same tab; the command palette, App settings and theme changes work
   from inside them. The players' view still opens in its own window, so
   it can go on the players' screen.
+- **Choosing an era in the era form works when reading by year.** It read
+  the year back and snapped to the era it had just left; it now reads the
+  year the chosen era begins.
+- **A draft's event kind survives the year scale.** Every redraw refilled
+  the kind list and reset an unsaved event to the first kind.
+- The Chronicle's status line says "1 era · 1 mapped or recorded event"
+  rather than "1 eras · 1 mapped or recorded events".
+

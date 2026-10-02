@@ -72,8 +72,12 @@ def test_chronicle_lifecycle_registers_once_disposes_and_stops_playback():
     # the history, its three actions and the history compared with (branches),
     # and the realms' growth: its switch and its two years; and Living
     # History: the empty map's Run button, then the run panel's run, another,
-    # stop, pin kind, add pin, pin list and the tracer's close (eight).
-    assert len(result["added"]) == 36
+    # stop, pin kind, add pin, pin list and the tracer's close (eight); and
+    # the three contexts: the panel switch (click and arrow keys), Edit this
+    # era, Continue editing, the Event and Era switch, the two editors'
+    # unsaved-change watchers, and the editor's Accept and Delete (ten). The
+    # Escape listener is on the document, which this fake does not offer.
+    assert len(result["added"]) == 46
     assert result["removed"][0] == ["clear", 47]
     assert result["removed"][1:] == [
         ["remove", row[1], row[2]] for row in reversed(result["added"])
@@ -136,3 +140,81 @@ def test_chronicle_module_owns_historical_routes_and_authoring_actions():
         assert f"action: '{action}'" in source
     assert "state.historicalDrawPoints" in source
     assert "state.chroniclePlaybackTimer" in source
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_every_event_says_where_it_came_from_in_one_set_of_words():
+    result = _run_chronicle("""
+        const words = status => chronicle.provenance({id: 'event_1', canon_status: status});
+        return {
+          run: words('living_history'),
+          yours: words('author_canon'),
+          unstated: words(undefined),
+          editedRun: chronicle.provenance({id: 'lh_y40-war', canon_status: 'author_canon'}),
+          lore: words('generated_suggestion'),
+          measured: words('measured_foundation'),
+          proposal: words('generated_proposal'),
+          notes: {
+            run: chronicle.provenanceNote({canon_status: 'living_history'}),
+            editedRun: chronicle.provenanceNote({id: 'lh_y40-war', canon_status: 'author_canon'}),
+            proposal: chronicle.provenanceNote({canon_status: 'generated_proposal'}),
+            fresh: chronicle.provenanceNote(null),
+          },
+          contexts: chronicle.CONTEXTS,
+        };
+    """)
+    assert result["run"] == {"kind": "run", "label": "From your history run"}
+    assert result["yours"]["label"] == result["unstated"]["label"] == "Your event"
+    # An edited run event is the author's, and the editor says what it was.
+    assert result["editedRun"]["label"] == "Your event"
+    assert result["editedRun"]["fromRun"] is True
+    assert result["lore"]["label"] == result["measured"]["label"] == "From the lore"
+    assert result["proposal"]["label"] == "From the lore · awaiting acceptance"
+    assert result["notes"]["run"].startswith("From your history run.")
+    assert "stays as you wrote it when history is run again" in result["notes"]["run"]
+    assert result["notes"]["editedRun"].startswith("Your event, edited from your history run.")
+    assert "not part of the history until you accept it" in result["notes"]["proposal"]
+    assert result["notes"]["fresh"] == "A new event of your own."
+    # Read is first: it is the context the Chronicle opens on.
+    assert result["contexts"] == ["read", "edit", "run"]
+
+
+def test_the_chronicle_panel_reads_first_and_editing_controls_live_in_edit():
+    """Read holds the year's events and the tracer and no editing control;
+    the editors and branch management are in Edit; the run is in Run history.
+    Every control kept its id when it moved."""
+    import re
+
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    start = index.index('<aside id="chronicle-panel"')
+    panel = index[start:index.index("</aside>", start)]
+
+    def section(name):
+        begin = panel.index(f'<section id="chronicle-{name}" class="chronicle-context')
+        ends = [panel.find(f'<section id="chronicle-{other}" class="chronicle-context', begin + 1)
+                for other in ("read", "edit", "run")]
+        ends = [end for end in ends if end > begin] + [panel.index('<p id="chronicle-status"')]
+        return panel[begin:min(ends)]
+
+    read, edit, run = section("read"), section("edit"), section("run")
+    tabs = panel[panel.index('id="chronicle-context-tabs"'):panel.index('<section id="chronicle-read"')]
+    assert re.findall(r'data-chronicle-context="(\w+)"', tabs) == ["read", "edit", "run"]
+    assert 'aria-selected="true">Read</button>' in tabs
+    assert "Run history…" in tabs
+    for control in ("chronicle-events", "chronicle-why", "chronicle-edit-era"):
+        assert f'id="{control}"' in read
+    assert "<input" not in read and "<select" not in read and "<textarea" not in read
+    for control in ("chronicle-event-title", "chronicle-save-event", "chronicle-era-title",
+                    "chronicle-save-era", "chronicle-branch", "chronicle-branch-add",
+                    "chronicle-branch-adopt", "chronicle-branch-delete", "chronicle-delete-event",
+                    "chronicle-add-era", "chronicle-sync", "chronicle-initialize"):
+        assert f'id="{control}"' in edit, control
+    for control in ("chronicle-history-run", "chronicle-history-pins", "chronicle-history-health",
+                    "chronicle-history-consequences"):
+        assert f'id="{control}"' in run, control
+    # The run says what it changes before it is pressed.
+    assert "events you edited stay as you wrote them" in run
+    assert 'class="chronicle-context hidden"' in edit and 'class="chronicle-context hidden"' in run
+    # Each id exists once: moved, never copied.
+    for control in re.findall(r'id="(chronicle-[\w-]+)"', panel):
+        assert index.count(f'id="{control}"') == 1, control

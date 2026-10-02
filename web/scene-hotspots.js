@@ -34,7 +34,7 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview, openView
         <label>From top (%)<input id="hotspot-y" type="number" min="0" max="100" step="any" value="50" required></label>
       </div></details>
       <div class="btn-row">
-        <button type="submit" id="hotspot-save" class="btn btn-primary">Save hotspot</button>
+        <button type="submit" id="hotspot-save" class="btn btn-secondary">Save hotspot</button>
         <button type="button" id="hotspot-cancel" class="btn btn-ghost">Cancel hotspot edit</button>
       </div>
     </form></details>

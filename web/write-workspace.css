@@ -83,8 +83,72 @@ body.write-workspace-ready #app #tab-manuscript .write-strip-marks.hidden { disp
 /* Nine marks in the width six used to take, so the chapter's name keeps
    the room it needs to be read. */
 body.write-workspace-ready #app #tab-manuscript .write-strip-marks > .btn {
-  min-width: 26px;
+  min-width: 28px;
   padding: 0 var(--space-1);
+}
+
+/* Functional text on the strip and under the page is body size, at a
+   control height a pointer finds without aiming: the marks, the three group
+   menus, the panel toggle, Save, Focus and the zoom were 12px and 11px on
+   28px and 22px. This is the manuscript's own toolbar, not a global change;
+   Compact density keeps the tighter set. */
+body.write-workspace-ready #app #tab-manuscript .write-strip-row :is(
+  .write-strip-marks > .btn, .write-menu-trigger, .write-panel-toggle, #manuscript-save) {
+  height: auto;
+  min-height: 32px;
+  font-size: var(--text-base);
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-menu-body :is(.btn, button, select, label) {
+  font-size: var(--text-base);
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-menu-body :is(.btn, select) {
+  height: auto;
+  min-height: 30px;
+}
+
+:root[data-ui-density="compact"] body.write-workspace-ready #app #tab-manuscript .write-strip-row :is(
+  .write-strip-marks > .btn, .write-menu-trigger, .write-panel-toggle, #manuscript-save) {
+  min-height: 28px;
+  font-size: var(--text-sm);
+}
+
+:root[data-ui-density="compact"] body.write-workspace-ready #app #tab-manuscript .write-menu-body :is(.btn, button, select, label) {
+  font-size: var(--text-sm);
+}
+
+:root[data-ui-density="compact"] body.write-workspace-ready #app #tab-manuscript .write-menu-body :is(.btn, select) {
+  min-height: 28px;
+}
+
+/* The save state, in the one place it is shown: last on the status line's
+   counts, so nothing before it moves when its words change. */
+body.write-workspace-ready #app #tab-manuscript .write-status .write-save-state {
+  min-width: 0;
+  font-size: inherit;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-status-counts > :empty {
+  display: none;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-rail-book select {
+  width: 100%;
+  max-width: none;
+}
+
+
+/* A quiet heading inside a menu, naming the half below it. */
+body.write-workspace-ready #app #tab-manuscript .write-menu-label {
+  grid-column: 1 / -1;
+  margin: var(--space-1) 0 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+  color: var(--ink-3);
+  font: 600 var(--text-xs)/1.4 var(--sans);
+  letter-spacing: .06em;
+  text-transform: uppercase;
 }
 
 /* Two menus: everything rarer than a mark, and the book itself. */
@@ -220,6 +284,11 @@ body.write-workspace-ready #app #tab-manuscript .write-chapter .write-menu-body 
   grid-column: 1 / -1;
 }
 
+/* The lenses are a list of their own under the two writing tools. */
+body.write-workspace-ready #app #tab-manuscript .write-chapter .write-menu-body > #manuscript-lens-menu {
+  grid-column: 1 / -1;
+}
+
 body.write-workspace-ready #app #tab-manuscript .write-chapter .write-menu-body > #manuscript-delete-chapter {
   margin-top: var(--space-1);
   border-top: 1px solid var(--line);
@@ -283,10 +352,29 @@ body.write-workspace-ready #app #tab-manuscript .write-status .manuscript-zoom-c
   margin: 0;
 }
 
+body.write-workspace-ready #app #tab-manuscript .write-status {
+  font-size: var(--text-sm);
+}
+
 body.write-workspace-ready #app #tab-manuscript .write-status .btn {
-  min-height: 22px;
+  height: auto;
+  min-height: 30px;
   padding: 0 var(--space-2);
+  font-size: var(--text-base);
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-status #manuscript-zoom-value {
+  font-size: var(--text-base);
+}
+
+:root[data-ui-density="compact"] body.write-workspace-ready #app #tab-manuscript .write-status {
   font-size: var(--text-xs);
+}
+
+:root[data-ui-density="compact"] body.write-workspace-ready #app #tab-manuscript .write-status .btn,
+:root[data-ui-density="compact"] body.write-workspace-ready #app #tab-manuscript .write-status #manuscript-zoom-value {
+  min-height: 24px;
+  font-size: var(--text-sm);
 }
 
 body.write-workspace-ready #app #tab-manuscript .write-status #manuscript-zoom-value {
@@ -370,20 +458,103 @@ body.write-workspace-ready #app #tab-manuscript .write-rail .manuscript-chapter-
   padding: 0 var(--space-2);
 }
 
-/* Start a book, bring one in, rename it, bin it: four chips under the
-   selector they act on, wrapping rather than stretching the column. */
-body.write-workspace-ready #app #tab-manuscript .write-rail-books {
-  display: flex;
-  flex-wrap: wrap;
+/* The Book group: the selector, and beside it a Manage menu that starts,
+   imports, renames and trashes books. One row, so the chapter list rises
+   to just under it. */
+body.write-workspace-ready #app #tab-manuscript .write-rail-book {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
   gap: 6px;
-  margin: var(--space-2) 0 0;
+  margin: 0 0 var(--space-1);
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-rail-book > label {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-rail-book-menu {
+  position: static;
+}
+
+/* As tall as the selector it sits beside. */
+body.write-workspace-ready #app #tab-manuscript .write-rail-book-menu > .write-menu-trigger {
+  min-height: 40px;
+  font-size: var(--text-base);
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-rail-book-menu > .write-rail-books {
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+}
+
+/* The menu hangs under the whole group, the column's width. A compact
+   window makes it the same bottom sheet as every other menu here. */
+@media (min-width: 900px) {
+  body.write-workspace-ready #app #tab-manuscript .write-rail-book-menu > .write-rail-books {
+    left: 0;
+    right: 0;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+  }
 }
 
 body.write-workspace-ready #app #tab-manuscript .write-rail-books > .btn {
-  flex: 1 1 auto;
+  justify-content: flex-start;
   min-width: 0;
+  height: auto;
+  min-height: 30px;
   padding: 0 10px;
+  font-size: var(--text-base);
   white-space: nowrap;
+}
+
+/* Trash book is the one that cannot be taken lightly: last, set apart. */
+body.write-workspace-ready #app #tab-manuscript .write-rail-books > #manuscript-delete-book {
+  margin-top: var(--space-1);
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--danger);
+}
+
+/* No book yet: the ways in stand open under the selector as a row, not
+   behind the menu. Renaming and trashing wait for a book to act on. */
+body.write-workspace-ready #app #tab-manuscript .write-rail-book-menu.is-inline {
+  grid-column: 1 / -1;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-rail-book-menu.is-inline > .write-menu-trigger,
+body.write-workspace-ready #app #tab-manuscript .write-rail-book-menu.is-inline #manuscript-rename-book,
+body.write-workspace-ready #app #tab-manuscript .write-rail-book-menu.is-inline #manuscript-delete-book {
+  display: none;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-rail-book-menu.is-inline > .write-rail-books {
+  position: static;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: none;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-rail-book-menu.is-inline > .write-rail-books > .btn {
+  flex: 1 1 auto;
+  justify-content: center;
+  width: auto;
+}
+
+/* The selector takes the whole row while the buttons stand open under it. */
+body.write-workspace-ready #app #tab-manuscript .write-rail-book.is-open-row {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* Wide windows give the chapter list the rest of the column. On compact the
@@ -420,7 +591,7 @@ body.write-workspace-ready #app #tab-manuscript .write-rail > .side-head {
 /* A narrower window: the row will wrap, but it should wrap once, not
    twice. The marks close up, the gaps halve and the title stops asking for
    room of its own. */
-@media (max-width: 1400px) {
+@media (max-width: 1520px) {
   body.write-workspace-ready #app #tab-manuscript .write-strip-row {
     gap: 6px var(--space-2);
     padding-left: var(--space-3);
@@ -453,7 +624,7 @@ body.write-workspace-ready #app #tab-manuscript .write-rail > .side-head {
 
 /* Narrower still: the title takes what it needs. The counts live on the
    status line under the page now, so nothing is lost by it. */
-@media (max-width: 1200px) {
+@media (max-width: 1280px) {
   body.write-workspace-ready #app #tab-manuscript .write-strip-identity {
     /* The basis, not the minimum, is what decides whether the row wraps. */
     flex: 1 1 130px;
@@ -685,8 +856,30 @@ body.write-workspace-ready #app #tab-manuscript .write-desk.is-split {
   .manuscript-empty-sample { max-width: 240px; }
 }
 
+/* A phone: the whole status line still fits on one line at 390px. */
+@media (max-width: 620px) {
+  body.write-workspace-ready #app #tab-manuscript .write-status {
+    gap: var(--space-2);
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
+  }
+
+  body.write-workspace-ready #app #tab-manuscript .write-status-counts,
+  body.write-workspace-ready #app #tab-manuscript .write-status-views {
+    gap: var(--space-2);
+  }
+
+  body.write-workspace-ready #app #tab-manuscript .write-status .btn {
+    padding: 0 6px;
+  }
+
+  body.write-workspace-ready #app #tab-manuscript .write-status #manuscript-zoom-value {
+    min-width: 36px;
+  }
+}
+
 /* Reflow, never clip. On a phone, or at 125% text, the marks row and the
-   status line ran past the right edge and took More and the zoom Reset with
+   status line ran past the right edge and took the Format menu and the zoom Reset with
    them. They wrap in their fixed order instead. */
 @media (max-width: 760px) {
   body.write-workspace-ready #app #tab-manuscript .write-strip-marks {

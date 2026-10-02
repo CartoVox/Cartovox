@@ -124,7 +124,8 @@ def test_codex_and_dashboard_keep_faith_and_history_outside_canon(
     assert "Capital 1 Rite" not in faith
     assert "Proposal · awaiting author acceptance" in history
     assert "Author decision:" in history
-    assert "data-chronicle-accept-event" in chronicle
+    # Accepting is editing: it is the event editor's button, not the list's.
+    assert "getElementById('chronicle-accept-event')" in chronicle
     assert "action: 'accept_proposal'" in chronicle
     assert "event.canon_status !== 'generated_proposal'" in chronicle
 

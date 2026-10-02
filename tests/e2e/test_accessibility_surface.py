@@ -42,6 +42,11 @@ def _open_surface(atlas_page, surface: str) -> None:
     elif surface == "chronicle":
         atlas_page.open_workspace("write", "dossier")
         atlas_page.open_tab("chronicle")
+    elif surface == "chronicle-edit":
+        # The Chronicle reads first; its editors open on a selection.
+        atlas_page.open_workspace("write", "dossier")
+        atlas_page.open_tab("chronicle")
+        atlas_page.open_chronicle_era_editor()
     elif surface == "codex":
         atlas_page.open_workspace("write", "dossier")
     else:  # pragma: no cover - a malformed manifest should be obvious

@@ -84,7 +84,22 @@
     return url;
   }
 
+  /* One vocabulary for where a fact came from, wherever the Compendium or
+     the Manuscript's world reference shows it: what the simulation measured
+     (or worked out from what it measured), what CartoVox suggested, and
+     what the author made canon. A dossier's badges, a Compendium page's
+     mark and the sentences that explain them use these words and no others
+     -- the Gazetteer had said "derived", "suggested" and "canon", the
+     Compendium "Generated" and "Written by you", the History "Author
+     canon", for the same three things. */
+  const PROVENANCE = Object.freeze({
+    measured: 'Measured',
+    suggested: 'Suggested',
+    canon: 'Your canon',
+  });
+
   return {
+    PROVENANCE,
     trackWork,
     confirmThen,
     appState,

@@ -191,7 +191,7 @@
         label: world.name || world.id,
         hint: pendingStatus(world)
           || [world.preset, world.seed ? `seed ${world.seed}` : ''].filter(Boolean).join(' · '),
-        run: () => { g('loadWorldIntoStudio')?.(world.id); after(() => go('studio'), 60); },
+        run: () => { g('loadWorldIntoStudio')?.(world.id, { fresh: true }); after(() => go('studio'), 60); },
       }));
     }
 

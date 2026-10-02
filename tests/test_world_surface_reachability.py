@@ -531,13 +531,16 @@ def test_the_right_edge_holds_one_panel_at_a_time():
     Opening a second while one was open used to put it behind the first, which
     read as the button doing nothing. Pairwise exclusions cannot keep up with
     the full set of inspectors, labs and workbenches, so the zone owns it.
+    The one exception is deliberate: a panel the author pinned stays open
+    beside the next (design audit, 2026-10-02).
     """
     block = PANEL_JS[PANEL_JS.index("const WORLD_PANEL_ZONES"):]
     block = block[:block.index("function setupWorkbenchToggles")]
     assert "right: Object.freeze([" in block
     assert "function claimWorldPanel(panelId, options = {})" in block
     assert "WORLD_PANEL_ZONES[zone].forEach" in block
-    assert "if (otherId !== panelId) hideWorldPanel(otherId, options)" in block
+    assert "if (otherId !== panelId && otherId !== pinnedPanelId) {" in block
+    assert "hideWorldPanel(otherId, options);" in block
     assert "'atlas:claim-world-panel'" in block
 
 
@@ -686,3 +689,20 @@ def test_inspecting_a_cell_claims_the_right_edge():
     helper = helper[:helper.index("function clearRightEdge")]
     assert "WORLD_PANEL_ZONES[zone].forEach" in helper
     assert "hideWorldPanel(otherId, options)" in helper
+
+
+def test_every_relabel_says_why_and_is_what_the_app_says():
+    """A visible relabel with no identity change cannot go through RENAMED,
+    so it is recorded in RELABELLED; the record is held to the same
+    standard: a reason, and the new words really on screen."""
+    relabelled = load_decisions().RELABELLED
+    assert relabelled
+    source = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in (ROOT / "web").glob("*.js")) + INDEX
+    for identity, (old, new, why) in relabelled.items():
+        assert why.strip(), f"{identity} was relabelled without a reason"
+        assert old != new, identity
+        assert new in source, (
+            f"{identity} is recorded as relabelled to {new!r}, which the app "
+            "does not say")

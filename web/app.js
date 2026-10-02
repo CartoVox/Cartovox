@@ -359,7 +359,7 @@ const libraryDomain = window.AtlasLibrary.create({
   fetch: (...args) => window.fetch(...args),
   requestConfirmation,
   announce: announceInteraction,
-  openWorld: worldId => loadWorldIntoStudio(worldId),
+  openWorld: worldId => loadWorldIntoStudio(worldId, { fresh: true }),
   figure,
   value: num,
   displayUnit,
@@ -386,7 +386,7 @@ const generationJobsDomain = window.AtlasGenerationJobs.create({
   generationModal: elements.generationModal,
   reattach: (worldId, options) => pollGenerationLogs(worldId, options),
   presentJob: job => generationRunnerDomain.presentJob(job),
-  openWorld: worldId => loadWorldIntoStudio(worldId),
+  openWorld: worldId => loadWorldIntoStudio(worldId, { fresh: true }),
   switchTab,
 });
 
@@ -571,6 +571,26 @@ const placeCanonDomain = window.AtlasPlaceCanon.create({
   load: () => loreEditorDomain.load(),
   openDossier: id => openGazetteerEntry(id),
   nameByMeaning: id => nameByMeaningDomain.show(id),
+});
+
+/* The place-action row (web/place-actions.js), wherever a place is
+   selected: each action is a door to what already exists. */
+window.AtlasPlaceActions?.install(document, {
+  inspect: place => focusWorldMapCoordinate(place.lat, place.lon,
+    state.activeLayer || 'relief', true, { label: place.name, glyph: '◆' }),
+  journey: (place, end) => {
+    state.travelInclude = [...new Set([...(state.travelInclude || []), place.id])];
+    switchTab('travel');
+    return travelDomain.planJourney(place.id, end);
+  },
+  write: place => {
+    // A mapped feature keeps its category (a place of power is written in
+    // its own bucket); a bare settlement id is enough for a town.
+    const feature = state.loreMapData?.features?.find(row => row.id === place.id)
+      || { id: place.id, name: place.name, category: 'settlements' };
+    if (!document.getElementById('tab-studio')?.classList.contains('active')) switchTab('studio');
+    return placeCanonDomain.show(feature);
+  },
 });
 
 // A name asked for by what it should mean (web/name-by-meaning.js); the one
@@ -947,7 +967,7 @@ const galleryDomain = window.AtlasGallery.create({
   state,
   fetch: (...args) => window.fetch(...args),
   escapeHtml,
-  openWorld: (worldId, options) => loadWorldIntoStudio(worldId, options),
+  openWorld: (worldId, options) => loadWorldIntoStudio(worldId, { fresh: true, ...options }),
   switchTab,
   formatDate: seconds => Formatting.dateStamp(seconds),
   logError: (...args) => console.error(...args),
@@ -959,7 +979,7 @@ galleryDomain.init();
 const exampleWorldDomain = window.CartoVoxExampleWorld.create({
   document,
   fetch: (...args) => window.fetch(...args),
-  openWorld: worldId => loadWorldIntoStudio(worldId),
+  openWorld: worldId => loadWorldIntoStudio(worldId, { fresh: true }),
   startJob: (worldId, options) => generationRunnerDomain.attach(worldId, options),
   reviewUnusable: () => {
     switchTab('archive');
@@ -1409,7 +1429,7 @@ const createGenerationControlsDomain =
     planetProfileName: () => planetClassificationDomain.profileName(),
     previewSeed,
     switchTab,
-    openWorld: worldId => loadWorldIntoStudio(worldId),
+    openWorld: worldId => loadWorldIntoStudio(worldId, { fresh: true }),
     rollBatch,
     triggerFullGeneration,
     // The foundation map row beside Generate: where it goes, and how it is
@@ -2317,7 +2337,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const priorWorldId = sceneWorld || localStorage.getItem('fantasymap.activeWorldId');
   if (priorWorldId && state.savedWorlds.some(world =>
     world.id === priorWorldId && (world.ready || world.legacy))) {
-    await loadWorldIntoStudio(priorWorldId, { restoreTab: false });
+    await loadWorldIntoStudio(priorWorldId, { restoreTab: false, fresh: true });
   }
 
   // Last, deliberately: opening a prior world resets the sheet, so anything
@@ -2640,7 +2660,7 @@ function setupDelegatedActions() {
         codexContentDomain.restoreReleasedEntry(control.dataset.entityId);
         break;
       case 'open-world':
-        loadWorldIntoStudio(control.dataset.worldId, { control });
+        loadWorldIntoStudio(control.dataset.worldId, { control, fresh: true });
         break;
       case 'favorite-world':
         toggleFavorite(
@@ -3155,6 +3175,15 @@ function claimWorldPanel(panelId, options = {}) {
 
 function clearRightEdge(options = {}) {
   return worldPanelDomain.clearRightEdge(options);
+}
+
+// The World shell's pin: one tool panel kept open beside the next.
+function pinWorldPanel(panelId) {
+  return worldPanelDomain.setPinnedPanel(panelId);
+}
+
+function pinnedWorldPanel() {
+  return worldPanelDomain.pinnedPanel();
 }
 
 function setWorkbenchOpen(panelId, open, options = {}) {
@@ -4035,6 +4064,11 @@ async function loadWorldIntoStudio(worldId, options = {}) {
       }
       cancelCandidatePreview({ hide: true });
       const changedWorld = state.activeWorldId !== world.id;
+      // An author opening a world (the Library, Resume, the switcher, the
+      // gallery, app start) gets it as it is: its home map, no tool panel,
+      // no overlay. A reload of the open world (an adopted rebuild draft)
+      // keeps where they were.
+      const fresh = options.fresh ?? changedWorld;
       if (changedWorld) discardWorldMapFocus();
       state.activeWorldId = world.id;
       opened = true;
@@ -4084,6 +4118,12 @@ async function loadWorldIntoStudio(worldId, options = {}) {
         elements.regionExplorer?.classList.add('hidden');
         closeLoreFeature();
       }
+      if (fresh) {
+        // Its home view, or the catalogue's default when it names none --
+        // never the layer the last world was left on.
+        mapCatalogDomain.forgetView?.(world.id);
+        state.activeLayer = null;
+      }
       await loadMapCatalog();
       await loadTravelLab({ force: true });
       await loadWorldExploration({ force: changedWorld });
@@ -4106,7 +4146,16 @@ async function loadWorldIntoStudio(worldId, options = {}) {
       loadLoreOverrides();
       vaultSyncDomain.refresh();
       loadAtlasPlates();
-      restoreWorldPanelArrangement();
+      if (fresh) {
+        worldPanelDomain.closeAllWorldTools();
+        setMapMeasureEnabled(false);
+        // The overlay choice stays saved for when the author turns it on
+        // again; it just does not greet them on open.
+        state.loreOverlayEnabled = false;
+        renderLoreOverlay();
+      } else {
+        restoreWorldPanelArrangement();
+      }
     
       if (options.restoreTab !== false) switchTab('studio');
       renderCapabilityTour();

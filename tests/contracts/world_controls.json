@@ -112,6 +112,7 @@
     "btn-export-dropdown": "PERSISTENT",
     "btn-floor-add": "MODE:render",
     "btn-focus-map": "PERSISTENT",
+    "btn-fold-planet": "NESTED:globe-panel",
     "btn-globe-background": "NESTED:globe-panel",
     "btn-globe-mode": "NESTED:globe-panel",
     "btn-group-collapse": "NESTED:render-group-controls",

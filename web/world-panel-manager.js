@@ -9,6 +9,12 @@
     'use strict';
 
     const PLANET_VISIBLE_KEY = 'cartovox.worldPlanetVisible';
+    /* At laptop widths the planet card starts folded to its header: a
+       268px globe plus the Tools menu took a third of a 1280px map. The
+       author's own choice there is remembered; above it the card opens as
+       it always has. */
+    const PLANET_FOLDED_KEY = 'cartovox.worldPlanetFolded';
+    const PLANET_FOLD_QUERY = '(max-width: 1280px)';
     const MAP_FOCUS_KEY = 'cartovox.worldMapFocused';
     const MAP_LIBRARY_ID = 'generated-map-library';
     const WORKBENCHES = Object.freeze([
@@ -45,6 +51,11 @@
     const RESTORABLE_RIGHT_PANELS = new Set([
       MAP_LIBRARY_ID, 'editor-toolbar', 'render-studio',
     ]);
+    /* One contextual tool panel at a time; a pinned one stays open beside
+       the next for comparison. The Map layers drawer is a mode, not a tool,
+       so it is not pinned. */
+    const PINNABLE_PANELS = new Set(
+      WORLD_PANEL_ZONES.right.filter(id => id !== MAP_LIBRARY_ID));
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -54,6 +65,7 @@
       const listeners = [];
       const initialized = new Set();
       let focusedWorldWorkspace = null;
+      let pinnedPanelId = null;
       let closingRightEdge = false;
       let libraryTimer = null;
 
@@ -118,11 +130,52 @@
       function setupPlanetToggle() {
         if (initialized.has('planet')) return controller;
         initialized.add('planet');
+        const fold = node('btn-fold-planet');
+        if (fold) {
+          applyPlanetFold(planetFoldIsPreferred());
+          listen(fold, 'click', handlePlanetFold);
+        }
         const button = node('btn-toggle-planet');
         if (!button) return controller;
         applyPlanetVisibility(planetIsVisible());
         listen(button, 'click', handlePlanetToggle);
         return controller;
+      }
+
+      function planetFoldIsPreferred() {
+        // Above laptop widths the card always starts open.
+        if (!win.matchMedia?.(PLANET_FOLD_QUERY)?.matches) return false;
+        try {
+          return !storage || storage.getItem(PLANET_FOLDED_KEY) !== 'false';
+        } catch (_error) {
+          return true;
+        }
+      }
+
+      function planetIsFolded() {
+        return Boolean(node('world-planet')?.classList?.contains('is-folded'));
+      }
+
+      function applyPlanetFold(folded) {
+        const planet = node('world-planet');
+        const button = node('btn-fold-planet');
+        planet?.classList?.toggle('is-folded', Boolean(folded));
+        if (button) {
+          button.setAttribute?.('aria-expanded', String(!folded));
+          button.setAttribute?.('aria-label',
+            folded ? 'Show the planet' : 'Fold the planet to its header');
+          button.title = folded
+            ? 'Show the globe and its measurements'
+            : 'Fold the planet to its header and give the map the room';
+        }
+        if (!folded) win.dispatchEvent?.(new context.Event('resize'));
+      }
+
+      function handlePlanetFold() {
+        const next = !planetIsFolded();
+        try { if (storage) storage.setItem(PLANET_FOLDED_KEY, String(next)); }
+        catch (_error) { /* private browsing: it works, it just will not last */ }
+        applyPlanetFold(next);
       }
 
       function handlePlanetToggle() {
@@ -179,7 +232,32 @@
         setMapLibraryOpen(true, options);
       }
 
+      function pinnedPanel() {
+        return pinnedPanelId;
+      }
+
+      /* Pin the open tool panel so the next one opens beside it, or pass
+         null to let go. Closing a pinned panel lets go of it too. */
+      function setPinnedPanel(panelId) {
+        const next = panelId && PINNABLE_PANELS.has(panelId)
+          && worldPanelIsOpen(panelId) ? panelId : null;
+        const previous = pinnedPanelId;
+        pinnedPanelId = next;
+        if (previous && previous !== next) {
+          node(previous)?.classList?.remove('is-world-pinned');
+        }
+        if (next) node(next)?.classList?.add('is-world-pinned');
+        doc.body?.classList?.toggle('world-has-pinned-panel', Boolean(next));
+        const Custom = win.CustomEvent || context.CustomEvent;
+        if (previous !== next && Custom) {
+          doc.dispatchEvent?.(new Custom(
+            'atlas:world-panel-pinned', { detail: { panelId: next } }));
+        }
+        return next;
+      }
+
       function hideWorldPanel(panelId, options = {}) {
+        if (panelId && panelId === pinnedPanelId) setPinnedPanel(null);
         if (panelId === MAP_LIBRARY_ID) {
           closeMapLibrary(options);
           return;
@@ -224,7 +302,9 @@
         const zone = worldPanelZone(panelId);
         if (!zone) return false;
         WORLD_PANEL_ZONES[zone].forEach(otherId => {
-          if (otherId !== panelId) hideWorldPanel(otherId, options);
+          if (otherId !== panelId && otherId !== pinnedPanelId) {
+            hideWorldPanel(otherId, options);
+          }
         });
         if (zone === 'right' && options.persist !== false) {
           rememberWorldRightPanel(panelId);
@@ -233,8 +313,10 @@
       }
 
       function clearRightEdge(options = {}) {
-        WORLD_PANEL_ZONES.right.forEach(
-          panelId => hideWorldPanel(panelId, options));
+        WORLD_PANEL_ZONES.right.forEach(panelId => {
+          if (options.keepPinned && panelId === pinnedPanelId) return;
+          hideWorldPanel(panelId, options);
+        });
         if (options.persist !== false) rememberWorldRightPanel(null);
       }
 
@@ -243,6 +325,9 @@
         for (const [buttonId, id] of WORKBENCHES) {
           const panel = node(id);
           const button = node(buttonId);
+          // A pinned workbench stays open beside the other.
+          if (id !== panelId && (!open || id === pinnedPanelId)) continue;
+          if (id === pinnedPanelId && !open) setPinnedPanel(null);
           const wanted = open && id === panelId;
           if (panel) panel.open = wanted;
           button?.setAttribute?.('aria-expanded', String(wanted));
@@ -329,6 +414,27 @@
         return true;
       }
 
+      /* Opening a world starts clean: no tool panel open and none
+         remembered to reopen. The arrangement memory only ever served the
+         same sitting (a panel kept while visiting another World tab); kept
+         across opens it reopened the Sculptor -- and its settlement markers
+         -- on every world the author opened afterwards, even after a
+         restart. Layout choices (focus, collapsed sides) are not tools and
+         are left alone. */
+      function closeAllWorldTools() {
+        setWorkbenchOpen(null, false, { persist: false });
+        WORLD_PANEL_ZONES.left.forEach(
+          panelId => hideWorldPanel(panelId, { persist: false }));
+        WORLD_PANEL_ZONES.bottom.forEach(
+          panelId => hideWorldPanel(panelId, { persist: false }));
+        clearRightEdge({ persist: true });
+        // Focus is a layout preference the author chose, not a tool: it
+        // still greets them.
+        if (!focusedWorldWorkspace && mapFocusIsPreferred()) {
+          focusWorldMap({ persist: false });
+        }
+      }
+
       function restoreWorldPanelArrangement() {
         if (focusedWorldWorkspace) return;
         const saved = win.atlasLayout?.panelArrangement?.('world');
@@ -382,7 +488,11 @@
         dispose,
         planetIsVisible,
         applyPlanetVisibility,
+        planetIsFolded,
+        applyPlanetFold,
         setupPlanetToggle,
+        pinnedPanel,
+        setPinnedPanel,
         worldPanelZone,
         worldPanelIsOpen,
         rememberWorldRightPanel,
@@ -401,6 +511,7 @@
         discardWorldMapFocus,
         focusWorldMap,
         restoreWorldPanelArrangement,
+        closeAllWorldTools,
         setupWorldPanelManager,
         closeCompactWorldPanelsAfterNavigation,
         setupWorkbenchToggles,
@@ -412,6 +523,9 @@
     return {
       create,
       PLANET_VISIBLE_KEY,
+      PLANET_FOLDED_KEY,
+      PLANET_FOLD_QUERY,
+      PINNABLE_PANELS,
       MAP_FOCUS_KEY,
       MAP_LIBRARY_ID,
       WORKBENCHES,

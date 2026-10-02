@@ -19,7 +19,7 @@ pytestmark = pytest.mark.e2e
 
 
 def open_more_menu(page):
-    """Reach a writing tool: the rarer ones live in the strip's More menu."""
+    """Reach a writing tool: the rarer marks live in the strip's Format menu."""
     if page.locator("#write-more").count():
         page.evaluate("document.getElementById('write-more').open = true")
     return page
@@ -48,10 +48,22 @@ def open_chapter_menu(page):
 
 
 def open_book_menu(page):
-    """Reach a book-level control: they live in the strip's Book menu."""
+    """Reach a book-level control: they live in the strip's Book tools menu."""
     menu = page.locator("#write-book-menu")
     if menu.count():
         page.evaluate("document.getElementById('write-book-menu').open = true")
+    return page
+
+
+def open_manage_books(page):
+    """Reach New book, Import book, Import Scrivener, Rename or Trash book.
+
+    With a book open they live in the column's Book group, behind Manage;
+    with no book they already stand open, and opening it again is harmless.
+    """
+    menu = page.locator("#write-rail-book-menu")
+    if menu.count():
+        page.evaluate("document.getElementById('write-rail-book-menu').open = true")
     return page
 
 
@@ -237,6 +249,7 @@ def test_manuscript_desk_plans_finds_recovers_and_persists(atlas_page):
         assert rail_toggle.get_attribute("aria-label") == "Show Manuscript chapters"
         rail_toggle.click()
 
+        open_manage_books(page)
         page.locator("#manuscript-new-book").click()
         _submit_text(page, "Create book", book)
         page.locator("#manuscript-book-select").wait_for(state="visible")
@@ -399,6 +412,7 @@ def test_manuscript_desk_plans_finds_recovers_and_persists(atlas_page):
 
         # The other door: a whole manuscript, which makes its own book and
         # keeps the chapters the reader found in it.
+        open_manage_books(page)
         with page.expect_file_chooser() as chooser:
             page.locator("#manuscript-import-book").click()
         chooser.value.set_files({
@@ -799,6 +813,7 @@ def test_a_scrivener_project_imports_as_a_book_both_ways(atlas_page, tmp_path):
     try:
         atlas_page.open_fixture_world()
         atlas_page.open_workspace("write", "manuscript")
+        open_manage_books(page)
         button = page.locator("#manuscript-import-scrivener")
         button.wait_for(state="visible")
         assert button.inner_text().strip() == "Import Scrivener"
@@ -806,6 +821,7 @@ def test_a_scrivener_project_imports_as_a_book_both_ways(atlas_page, tmp_path):
         import_and_check(name)
 
         # "Import book" with a zipped project, as a Mac's file dialog sends it.
+        open_manage_books(page)
         with page.expect_file_chooser() as chooser:
             page.locator("#manuscript-import-book").click()
         chooser.value.set_files({

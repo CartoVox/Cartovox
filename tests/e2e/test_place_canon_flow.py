@@ -15,7 +15,9 @@ def test_a_town_is_written_about_without_leaving_the_map(atlas_page, tmp_path):
     marker.wait_for(state="attached")
     marker.dispatch_event("click")
     card = page.locator("#lore-feature-card")
-    card.get_by_role("button", name="Write about it", exact=True).click()
+    # Write lore sits in the place-action row the card shares with the cell
+    # inspector and the dossier.
+    card.locator(".place-actions").get_by_role("button", name="Write lore", exact=True).click()
     drawer = page.locator("#place-canon-drawer")
     expect(drawer).to_be_visible()
     expect(drawer).to_contain_text("Write about this town")

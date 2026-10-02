@@ -580,6 +580,7 @@
       'cartovox.worldMapFocused',
       'cartovox.mapClassesCollapsed',
       'cartovox.worldPlanetVisible',
+      'cartovox.worldPlanetFolded',
       'cartovox.openSettingsGroups',
       'cartovox.generationOptions',
       'cartovox.creationChecklist',

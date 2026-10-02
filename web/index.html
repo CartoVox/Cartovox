@@ -3899,6 +3899,14 @@
                           title="Recentre" aria-label="Recentre planet globe">
                     <svg class="icon"><use href="#i-target"/></svg>
                   </button>
+                  <!-- Folds the card to this header. At laptop widths it
+                       starts folded (world-panel-manager.js). -->
+                  <button id="btn-fold-planet" class="icon-btn" type="button"
+                          aria-expanded="true" aria-controls="globe-container"
+                          aria-label="Fold the planet to its header"
+                          title="Fold the planet to its header and give the map the room">
+                    <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+                  </button>
                 </div>
               </div>
               <div id="globe-container" class="globe-viewport">
@@ -4785,29 +4793,54 @@
               <p>Route between named settlements using the saved terrain,
                  biomes, roads, realms, rivers, currents and seasons.</p>
             </div>
-            <label class="travel-field"><span>From</span>
-              <select id="travel-start" disabled><option value="">Open a world first</option></select>
-            </label>
-            <button type="button" id="travel-swap" class="btn btn-ghost btn-sm travel-swap">⇅ Swap endpoints</button>
-            <label class="travel-field"><span>To</span>
-              <select id="travel-end" disabled><option value="">Open a world first</option></select>
-            </label>
-            <div class="travel-pair">
-              <label class="travel-field"><span>Mode</span>
-                <select id="travel-mode" disabled><option value="">Open a world first</option></select>
+            <!-- Each endpoint: a searchable list (select-picker.js opens a
+                 filter field once it holds more than a dozen places), the
+                 whole chosen name under it -- the list truncates long names
+                 with their tier -- and a way to choose it on the map. -->
+            <div class="travel-endpoint">
+              <label class="travel-field"><span>From</span>
+                <select id="travel-start" disabled data-picker-threshold="12"><option value="">Open a world first</option></select>
               </label>
-              <label class="travel-field"><span>Season</span>
-                <select id="travel-season" disabled><option value="">Open a world first</option></select>
-              </label>
+              <div class="travel-endpoint-line">
+                <span id="travel-start-name" class="travel-endpoint-name"></span>
+                <button type="button" id="travel-pick-start" class="text-btn travel-pick"
+                        aria-pressed="false" aria-controls="travel-map" disabled
+                        title="Choose the start by clicking a settlement on the journey map">Pick on map</button>
+              </div>
             </div>
-            <div class="travel-pair">
-              <label class="travel-field"><span>Objective</span>
-                <select id="travel-profile" disabled><option value="">Open a world first</option></select>
+            <button type="button" id="travel-swap" class="btn btn-ghost btn-sm travel-swap">⇅ Swap endpoints</button>
+            <div class="travel-endpoint">
+              <label class="travel-field"><span>To</span>
+                <select id="travel-end" disabled data-picker-threshold="12"><option value="">Open a world first</option></select>
               </label>
+              <div class="travel-endpoint-line">
+                <span id="travel-end-name" class="travel-endpoint-name"></span>
+                <button type="button" id="travel-pick-end" class="text-btn travel-pick"
+                        aria-pressed="false" aria-controls="travel-map" disabled
+                        title="Choose the destination by clicking a settlement on the journey map">Pick on map</button>
+              </div>
+            </div>
+            <label class="travel-field"><span>Mode</span>
+              <select id="travel-mode" disabled><option value="">Open a world first</option></select>
+            </label>
+            <!-- What the route assumes beyond where and how: the season, what
+                 it optimises and how many travel. Their values stay readable
+                 in the summary while the controls are folded away. -->
+            <details id="travel-assumptions" class="travel-assumptions">
+              <summary>Route assumptions
+                <span id="travel-assumptions-summary" class="travel-assumptions-summary"></span></summary>
+              <div class="travel-pair">
+                <label class="travel-field"><span>Season</span>
+                  <select id="travel-season" disabled><option value="">Open a world first</option></select>
+                </label>
+                <label class="travel-field"><span>Objective</span>
+                  <select id="travel-profile" disabled><option value="">Open a world first</option></select>
+                </label>
+              </div>
               <label class="travel-field"><span>Party size</span>
                 <input id="travel-party-size" type="number" min="1" max="50" step="1" value="4" disabled>
               </label>
-            </div>
+            </details>
             <label class="travel-field"><span>Map beneath the route</span>
               <select id="travel-map-view" disabled
                       title="Which generated map the journey is drawn over. The route itself is solved from the saved simulation, whichever map you look at.">
@@ -5033,84 +5066,87 @@
       </section>
       <section id="tab-chronicle" class="tab-view">
         <div class="chronicle-layout">
-          <aside class="side-panel chronicle-controls" data-collapsible
-                 data-collapse-label="Chronicle controls">
-            <div class="side-head">
-              <span class="eyebrow">Human history on the map</span>
-              <h2>Turn eras into visible change</h2>
-              <p>Author wars, migrations, borders, settlement changes and routes above the simulated world.</p>
+          <!-- The Chronicle reads first (web/chronicle.js, "Three contexts").
+               One panel switch: Read is the default and holds no editing
+               control; Edit follows the selected event or era; Run history
+               is the one way into a new run. Every control keeps its id. -->
+          <aside id="chronicle-panel" class="side-panel chronicle-controls" data-collapsible data-collapse-icon-only="true"
+                 data-collapse-label="Chronicle panel" data-chronicle-context="read">
+            <div id="chronicle-context-tabs" class="chronicle-context-tabs" role="tablist" aria-label="Chronicle panel">
+              <button type="button" role="tab" id="chronicle-context-read" data-chronicle-context="read"
+                      aria-controls="chronicle-read" aria-selected="true">Read</button>
+              <button type="button" role="tab" id="chronicle-context-edit" data-chronicle-context="edit"
+                      aria-controls="chronicle-edit" aria-selected="false" tabindex="-1">Edit<i id="chronicle-draft-dot" class="chronicle-draft-dot hidden" aria-hidden="true"></i></button>
+              <button type="button" role="tab" id="chronicle-context-run" data-chronicle-context="run"
+                      aria-controls="chronicle-run" aria-selected="false" tabindex="-1">Run history…</button>
             </div>
-            <div class="chronicle-seed-actions">
-              <button type="button" id="chronicle-initialize" class="btn btn-primary btn-block">Initialize from Lore timeline</button>
-              <button type="button" id="chronicle-add-era"
-                      class="btn btn-ghost btn-sm" aria-label="Add historical era">
-                <span aria-hidden="true">＋</span> Add authored era
-              </button>
-              <button type="button" id="chronicle-sync" class="btn btn-ghost btn-sm">Refresh Lore events</button>
-            </div>
-            <section id="chronicle-history" class="chronicle-history" aria-labelledby="chronicle-history-title">
-              <span class="eyebrow">Living history</span>
-              <h3 id="chronicle-history-title">Run history</h3>
-              <p class="side-note">Press run and centuries happen to this world, decided by its own harvests, droughts, roads and neighbours. Nothing changes until you run it, and the simulation is never touched.</p>
-              <div class="chronicle-history-settings">
-                <label class="travel-field"><span>Years</span><input id="chronicle-history-span" type="number" min="100" max="600" step="50" value="400" inputmode="numeric"></label>
-                <label class="travel-field"><span>Tempo</span><select id="chronicle-history-tempo" aria-label="How eventful the years are"><option value="calm">Calm</option><option value="steady" selected>Steady</option><option value="turbulent">Turbulent</option></select></label>
-                <label class="travel-field"><span>From year</span><input id="chronicle-history-start" type="number" step="1" value="0" inputmode="numeric"></label>
+
+            <section id="chronicle-read" class="chronicle-context" role="tabpanel" aria-labelledby="chronicle-context-read">
+              <div class="chronicle-read-head">
+                <span class="eyebrow" id="chronicle-events-heading">Events in this era</span>
+                <button type="button" id="chronicle-edit-era" class="text-btn">Edit this era</button>
               </div>
-              <div class="chronicle-history-actions">
-                <button type="button" id="chronicle-history-run" class="btn btn-primary btn-sm">Run history</button>
-                <button type="button" id="chronicle-history-another" class="btn btn-ghost btn-sm" disabled>Try another history</button>
-                <button type="button" id="chronicle-history-cancel" class="btn btn-ghost btn-sm hidden">Stop</button>
-              </div>
-              <div id="chronicle-history-progress" class="chronicle-history-progress" role="progressbar" aria-label="History run progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
-              <p id="chronicle-history-status" class="side-note" role="status"></p>
-              <p id="chronicle-history-summary" class="side-note chronicle-history-summary">Nothing has been run.</p>
-              <div id="chronicle-history-health" class="chronicle-history-health"></div>
-              <details class="chronicle-history-pins">
-                <summary>Pins · facts every run must keep</summary>
-                <div id="chronicle-history-pins" class="chronicle-pin-list"></div>
-                <div id="chronicle-pin-form" class="chronicle-pin-form">
-                  <label class="travel-field"><span>Pin</span><select id="chronicle-pin-kind"></select></label>
-                  <label class="travel-field" data-pin-field="realm"><span>Realm</span><select id="chronicle-pin-realm"></select></label>
-                  <label class="travel-field" data-pin-field="other"><span>Other realm</span><select id="chronicle-pin-other"></select></label>
-                  <label class="travel-field" data-pin-field="settlement"><span>Settlement</span><select id="chronicle-pin-settlement"></select></label>
-                  <label class="travel-field" data-pin-field="name"><span>New realm’s name</span><input id="chronicle-pin-name" maxlength="120"></label>
-                  <label class="travel-field" data-pin-field="year"><span>Year</span><input id="chronicle-pin-year" type="number" step="1" inputmode="numeric"></label>
-                  <div class="chronicle-years">
-                    <label class="travel-field" data-pin-field="from_year"><span>From year</span><input id="chronicle-pin-from" type="number" step="1" inputmode="numeric" placeholder="the start"></label>
-                    <label class="travel-field" data-pin-field="to_year"><span>To year</span><input id="chronicle-pin-to" type="number" step="1" inputmode="numeric" placeholder="the end"></label>
-                  </div>
-                  <button type="button" id="chronicle-pin-add" class="btn btn-ghost btn-sm">Add pin</button>
-                </div>
-              </details>
+              <p id="chronicle-read-line" class="chronicle-read-line">No history yet</p>
+              <p id="chronicle-draft-note" class="chronicle-draft-note hidden" role="status"><span id="chronicle-draft-text"></span>
+                <button type="button" id="chronicle-draft-resume" class="text-btn">Continue editing</button></p>
+              <section id="chronicle-why" class="chronicle-why hidden" aria-labelledby="chronicle-why-title">
+                <div class="chronicle-why-head"><span class="eyebrow" id="chronicle-why-title">Why is this border here?</span>
+                  <button type="button" id="chronicle-why-close" class="icon-btn" data-panel-close aria-label="Close border's story">×</button></div>
+                <div id="chronicle-why-body" class="chronicle-why-body"></div>
+              </section>
+              <div id="chronicle-events" class="chronicle-event-list" role="list" aria-labelledby="chronicle-events-heading"></div>
             </section>
-            <div id="chronicle-editor" class="hidden">
-              <div class="chronicle-branch-row">
-                <label class="travel-field"><span>History</span><select id="chronicle-branch" aria-label="Which line of history"></select></label>
-                <div class="chronicle-branch-actions">
-                  <button type="button" id="chronicle-branch-add" class="btn btn-ghost btn-sm">Branch from here</button>
-                  <button type="button" id="chronicle-branch-adopt" class="btn btn-ghost btn-sm">Make this canon</button>
-                  <button type="button" id="chronicle-branch-delete" class="btn btn-ghost btn-sm">Delete branch</button>
+
+            <section id="chronicle-run" class="chronicle-context hidden" role="tabpanel" aria-labelledby="chronicle-context-run">
+              <section id="chronicle-history" class="chronicle-history" aria-labelledby="chronicle-history-title">
+                <span class="eyebrow">Living history</span>
+                <h3 id="chronicle-history-title" tabindex="-1">Run history</h3>
+                <p class="side-note">Press run and centuries happen to this world, decided by its own harvests, droughts, roads and neighbours. Nothing changes until you run it, and the simulation is never touched.</p>
+                <p id="chronicle-history-consequences" class="side-note chronicle-consequences">A run writes its years into the canon history as eras of their own, replacing the last run’s. Your own eras stay, events you edited stay as you wrote them, events you deleted stay deleted, and branches are not touched.</p>
+                <div class="chronicle-history-settings">
+                  <label class="travel-field"><span>Years</span><input id="chronicle-history-span" type="number" min="100" max="600" step="50" value="400" inputmode="numeric"></label>
+                  <label class="travel-field"><span>Tempo</span><select id="chronicle-history-tempo" aria-label="How eventful the years are"><option value="calm">Calm</option><option value="steady" selected>Steady</option><option value="turbulent">Turbulent</option></select></label>
+                  <label class="travel-field"><span>From year</span><input id="chronicle-history-start" type="number" step="1" value="0" inputmode="numeric"></label>
                 </div>
-              </div>
-              <div class="campaign-profile-row">
-                <label class="travel-field"><span>Era</span><select id="chronicle-era-select"></select></label>
-              </div>
-              <label class="travel-field"><span>Era title</span><input id="chronicle-era-title" maxlength="160"></label>
-              <label class="travel-field"><span>Date or age</span><input id="chronicle-era-year" maxlength="100"></label>
-              <div class="chronicle-years">
-                <label class="travel-field"><span>From year</span><input id="chronicle-era-start" type="number" step="1" inputmode="numeric"></label>
-                <label class="travel-field"><span>To year</span><input id="chronicle-era-end" type="number" step="1" inputmode="numeric"></label>
-              </div>
-              <label class="travel-field"><span>Era summary</span><textarea id="chronicle-era-summary" rows="3" maxlength="3000"></textarea></label>
-              <label class="travel-field"><span>Base map</span><select id="chronicle-base-map"></select></label>
-              <div class="chronicle-era-actions">
-                <button type="button" id="chronicle-save-era" class="btn btn-primary btn-block">Save era</button>
-                <button type="button" id="chronicle-delete-era" class="btn btn-ghost btn-sm">Delete era</button>
-              </div>
-              <details class="chronicle-event-editor" open>
-                <summary>Add or edit an event</summary>
-                <div>
+                <div class="chronicle-history-actions">
+                  <button type="button" id="chronicle-history-run" class="btn btn-primary btn-sm">Run history</button>
+                  <button type="button" id="chronicle-history-another" class="btn btn-ghost btn-sm" disabled>Try another history</button>
+                  <button type="button" id="chronicle-history-cancel" class="btn btn-ghost btn-sm hidden">Stop</button>
+                </div>
+                <div id="chronicle-history-progress" class="chronicle-history-progress" role="progressbar" aria-label="History run progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+                <p id="chronicle-history-status" class="side-note" role="status"></p>
+                <p id="chronicle-history-summary" class="side-note chronicle-history-summary">Nothing has been run.</p>
+                <div id="chronicle-history-health" class="chronicle-history-health"></div>
+                <details class="chronicle-history-pins">
+                  <summary>Pins · facts every run must keep</summary>
+                  <div id="chronicle-history-pins" class="chronicle-pin-list"></div>
+                  <div id="chronicle-pin-form" class="chronicle-pin-form">
+                    <label class="travel-field"><span>Pin</span><select id="chronicle-pin-kind"></select></label>
+                    <label class="travel-field" data-pin-field="realm"><span>Realm</span><select id="chronicle-pin-realm"></select></label>
+                    <label class="travel-field" data-pin-field="other"><span>Other realm</span><select id="chronicle-pin-other"></select></label>
+                    <label class="travel-field" data-pin-field="settlement"><span>Settlement</span><select id="chronicle-pin-settlement"></select></label>
+                    <label class="travel-field" data-pin-field="name"><span>New realm’s name</span><input id="chronicle-pin-name" maxlength="120"></label>
+                    <label class="travel-field" data-pin-field="year"><span>Year</span><input id="chronicle-pin-year" type="number" step="1" inputmode="numeric"></label>
+                    <div class="chronicle-years">
+                      <label class="travel-field" data-pin-field="from_year"><span>From year</span><input id="chronicle-pin-from" type="number" step="1" inputmode="numeric" placeholder="the start"></label>
+                      <label class="travel-field" data-pin-field="to_year"><span>To year</span><input id="chronicle-pin-to" type="number" step="1" inputmode="numeric" placeholder="the end"></label>
+                    </div>
+                    <button type="button" id="chronicle-pin-add" class="btn btn-ghost btn-sm">Add pin</button>
+                  </div>
+                </details>
+              </section>
+            </section>
+
+            <section id="chronicle-edit" class="chronicle-context hidden" role="tabpanel" aria-labelledby="chronicle-context-edit">
+              <p id="chronicle-edit-lead" class="side-note chronicle-consequences">Your eras and events sit above the simulated world; editing them never changes the simulation.</p>
+              <div id="chronicle-editor" class="hidden">
+                <div class="chronicle-edit-switch" role="group" aria-label="What to edit">
+                  <button type="button" id="chronicle-edit-focus-event" aria-pressed="true">Event</button>
+                  <button type="button" id="chronicle-edit-focus-era" aria-pressed="false">Era</button>
+                </div>
+                <section id="chronicle-event-block" class="chronicle-edit-block chronicle-event-editor" aria-labelledby="chronicle-event-heading">
+                  <h3 id="chronicle-event-heading" tabindex="-1">New event</h3>
+                  <p id="chronicle-event-provenance" class="chronicle-provenance-line"></p>
                   <label class="travel-field"><span>Event kind</span><select id="chronicle-event-type"></select></label>
                   <label class="travel-field"><span>Title</span><input id="chronicle-event-title" maxlength="180"></label>
                   <div class="chronicle-years">
@@ -5133,9 +5169,47 @@
                     <button type="button" id="chronicle-cancel-event" class="btn btn-ghost btn-sm">Clear</button>
                   </div>
                   <p id="chronicle-draw-status" class="side-note" role="status">Add a title, then draw its location or path.</p>
-                </div>
-              </details>
-            </div>
+                  <div class="chronicle-event-actions">
+                    <button type="button" id="chronicle-accept-event" class="btn btn-ghost btn-sm hidden">Accept into the history</button>
+                    <button type="button" id="chronicle-delete-event" class="btn btn-ghost btn-sm hidden">Delete event</button>
+                  </div>
+                </section>
+                <section id="chronicle-era-block" class="chronicle-edit-block hidden" aria-labelledby="chronicle-era-heading">
+                  <h3 id="chronicle-era-heading" tabindex="-1">Era</h3>
+                  <label class="travel-field"><span>Era</span><select id="chronicle-era-select"></select></label>
+                  <label class="travel-field"><span>Era title</span><input id="chronicle-era-title" maxlength="160"></label>
+                  <label class="travel-field"><span>Date or age</span><input id="chronicle-era-year" maxlength="100"></label>
+                  <div class="chronicle-years">
+                    <label class="travel-field"><span>From year</span><input id="chronicle-era-start" type="number" step="1" inputmode="numeric"></label>
+                    <label class="travel-field"><span>To year</span><input id="chronicle-era-end" type="number" step="1" inputmode="numeric"></label>
+                  </div>
+                  <label class="travel-field"><span>Era summary</span><textarea id="chronicle-era-summary" rows="3" maxlength="3000"></textarea></label>
+                  <div class="chronicle-era-actions">
+                    <button type="button" id="chronicle-save-era" class="btn btn-primary btn-block">Save era</button>
+                    <button type="button" id="chronicle-delete-era" class="btn btn-ghost btn-sm">Delete era</button>
+                  </div>
+                </section>
+                <section class="chronicle-edit-block chronicle-line-block" aria-labelledby="chronicle-line-title">
+                  <span class="eyebrow" id="chronicle-line-title">Line of history</span>
+                  <label class="travel-field"><span>History</span><select id="chronicle-branch" aria-label="Which line of history"></select></label>
+                  <p id="chronicle-branch-note" class="side-note chronicle-consequences"></p>
+                  <div class="chronicle-branch-actions">
+                    <button type="button" id="chronicle-branch-add" class="btn btn-ghost btn-sm">Branch from here</button>
+                    <button type="button" id="chronicle-branch-adopt" class="btn btn-ghost btn-sm">Make this canon</button>
+                    <button type="button" id="chronicle-branch-delete" class="btn btn-ghost btn-sm">Delete branch</button>
+                  </div>
+                  <label class="travel-field"><span>Base map</span><select id="chronicle-base-map"></select></label>
+                </section>
+              </div>
+              <div class="chronicle-seed-actions">
+                <button type="button" id="chronicle-initialize" class="btn btn-primary btn-block">Initialize from Lore timeline</button>
+                <button type="button" id="chronicle-add-era"
+                        class="btn btn-ghost btn-sm" aria-label="Add historical era">
+                  <span aria-hidden="true">＋</span> Add authored era
+                </button>
+                <button type="button" id="chronicle-sync" class="btn btn-ghost btn-sm">Refresh Lore events</button>
+              </div>
+            </section>
             <p id="chronicle-status" class="side-note" role="status">Open a world to build its historical map.</p>
           </aside>
 
@@ -5185,12 +5259,6 @@
               <p id="chronicle-history-hint" class="side-note chronicle-history-hint hidden">The political map follows the year. Click a border to ask why it is there.</p>
             </div>
             <div class="chronicle-lower">
-              <section id="chronicle-why" class="chronicle-why hidden" aria-labelledby="chronicle-why-title">
-                <div class="chronicle-why-head"><span class="eyebrow" id="chronicle-why-title">Why is this border here?</span>
-                  <button type="button" id="chronicle-why-close" class="icon-btn" data-panel-close aria-label="Close border's story">×</button></div>
-                <div id="chronicle-why-body" class="chronicle-why-body"></div>
-              </section>
-              <section><span class="eyebrow" id="chronicle-events-heading">Events in this era</span><div id="chronicle-events" class="chronicle-event-list"></div></section>
               <section id="chronicle-changes-panel" class="hidden"><span class="eyebrow" id="chronicle-changes-heading">Between the years</span><div id="chronicle-changes" class="chronicle-changes"></div></section>
               <section><span class="eyebrow">Playback legend</span><div id="chronicle-legend" class="chronicle-legend"></div></section>
             </div>
@@ -5359,75 +5427,53 @@
               <input type="text" id="codex-search" placeholder="Search the Compendium and lands">
             </div>
 
-            <nav class="codex-nav">
-              <span class="side-label">Sections</span>
-              <ul class="toc-list" id="codex-category-list">
-                <li><a href="#" class="codex-nav-link active" data-view="overview">Overview</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="questions">Questions this world raises</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="notes">Your canon</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="lore">Your lore</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="lore_import">Import lore</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="lands">Lands</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="gazetteer">Gazetteer</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="relations">Web of relations</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="companion">Reader’s companion</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="realms">Realms &amp; geopolitics</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="cultures">Cultures</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="timeline">History</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="religions">Faith questions</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="trade">Trade &amp; economy</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="places_of_power">Places of power</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="story_hooks">Story hooks</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="names">Naming studio</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="renames">Rename everything</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="lexicon">Lexicon</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="impact">Old names in your books</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="descriptions">Describe everything</a></li>
-                <li><a href="#" class="codex-nav-link" data-view="raw_dossier">Physical dossier</a></li>
-              </ul>
+            <!-- Five groups in a fixed order; a section never moves because
+                 of what it holds. The search above reads across all of
+                 them. Bringing pages in and taking the world out is its
+                 own group, last, after the lore editor. -->
+            <nav class="codex-nav" id="codex-category-list" aria-label="Compendium sections">
+              <div class="codex-nav-group" data-codex-group="overview" role="group" aria-labelledby="codex-group-overview">
+                <span class="side-label codex-nav-heading" id="codex-group-overview">Overview &amp; questions</span>
+                <ul class="toc-list">
+                  <li><a href="#" class="codex-nav-link active" data-view="overview">Overview</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="questions">Questions this world raises</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="story_hooks">Story hooks</a></li>
+                </ul>
+              </div>
+              <div class="codex-nav-group" data-codex-group="reference" role="group" aria-labelledby="codex-group-reference">
+                <span class="side-label codex-nav-heading" id="codex-group-reference">World reference</span>
+                <ul class="toc-list">
+                  <li><a href="#" class="codex-nav-link" data-view="lands">Lands</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="gazetteer">Gazetteer</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="realms">Realms &amp; geopolitics</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="cultures">Cultures</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="timeline">History</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="religions">Faith questions</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="trade">Trade &amp; economy</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="places_of_power">Places of power</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="relations">Web of relations</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="raw_dossier">Physical dossier</a></li>
+                </ul>
+              </div>
+              <div class="codex-nav-group" data-codex-group="writing" role="group" aria-labelledby="codex-group-writing">
+                <span class="side-label codex-nav-heading" id="codex-group-writing">Your writing</span>
+                <ul class="toc-list">
+                  <li><a href="#" class="codex-nav-link" data-view="lore">Your lore</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="companion">Reader’s companion</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="impact">Old names in your books</a></li>
+                </ul>
+              </div>
+              <div class="codex-nav-group" data-codex-group="canon" role="group" aria-labelledby="codex-group-canon">
+                <span class="side-label codex-nav-heading" id="codex-group-canon">Names &amp; canon</span>
+                <ul class="toc-list">
+                  <li><a href="#" class="codex-nav-link" data-view="notes">Your canon</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="names">Naming studio</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="lexicon">Lexicon</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="renames">Rename everything</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="descriptions">Describe everything</a></li>
+                </ul>
+              </div>
             </nav>
-
-            <div class="side-actions codex-export-actions">
-              <button id="btn-export-obsidian-zip" class="btn btn-primary btn-block">
-                <svg class="icon"><use href="#i-download"/></svg> Illustrated Obsidian vault (.zip)
-              </button>
-              <div class="writing-transfer vault-sync" id="vault-sync">
-                <label for="btn-vault-sync-folder">Bring your edited vault back</label>
-                <div class="writing-transfer-row">
-                  <button id="btn-vault-sync-folder" type="button" class="btn btn-ghost btn-sm">Choose folder</button>
-                  <button id="btn-vault-sync-zip" type="button" class="btn btn-ghost btn-sm">Choose .zip</button>
-                </div>
-                <input id="vault-sync-folder" type="file" hidden webkitdirectory multiple>
-                <input id="vault-sync-zip" type="file" hidden accept=".zip,application/zip">
-                <p id="vault-sync-status" class="side-note" role="status">
-                  Pages you changed in Obsidian are listed for you to review before anything is written.
-                </p>
-                <div id="vault-sync-kept" class="vault-sync-kept" hidden></div>
-              </div>
-              <button id="btn-export-scrivener" class="btn btn-ghost btn-block">
-                <svg class="icon"><use href="#i-download"/></svg> Scrivener transfer (.zip)
-              </button>
-              <button id="btn-export-ellipsus" class="btn btn-ghost btn-block">
-                <svg class="icon"><use href="#i-download"/></svg> Ellipsus transfer (.zip)
-              </button>
-              <button id="btn-export-handbooks-zip" class="btn btn-ghost btn-block">Realm handbooks (.zip)</button>
-              <button id="btn-export-markdown" class="btn btn-ghost btn-block">WORLDBOOK.md</button>
-              <div class="writing-transfer">
-                <label for="writing-import-source">Bring writing back into CartoVox</label>
-                <div class="writing-transfer-row">
-                  <select id="writing-import-source" aria-label="Writing app source">
-                    <option value="scrivener">From Scrivener</option>
-                    <option value="ellipsus">From Ellipsus</option>
-                  </select>
-                  <button id="btn-import-writing" class="btn btn-ghost btn-sm">Choose file</button>
-                </div>
-                <input id="writing-import-file" type="file" hidden
-                       accept=".docx,.md,.markdown,.opml,.rtf,.txt,.scriv,.zip">
-                <p id="writing-import-status" class="side-note" role="status">
-                  Originals are kept; imported text becomes an author-owned Compendium page.
-                </p>
-              </div>
-            </div>
 
             <!-- Lore editor: author edits that survive regeneration -->
             <details class="lore-editor" id="lore-editor">
@@ -5444,10 +5490,10 @@
                 </div>
 
                 <div class="le-group" id="le-generated-lore">
-                  <label>Generated lore</label>
+                  <label>Suggested lore</label>
                   <p class="side-note" id="le-generated-lore-note">The histories, faiths, governments, rulers, customs and story hooks CartoVox suggested. Names, capitals, territories and your own edits stay.</p>
                   <div class="le-row">
-                    <button id="le-generated-lore-toggle" type="button" class="btn btn-ghost btn-sm">Remove generated lore</button>
+                    <button id="le-generated-lore-toggle" type="button" class="btn btn-ghost btn-sm">Remove suggested lore</button>
                   </div>
                   <p class="side-note" id="le-generated-lore-status" role="status" aria-live="polite"></p>
                 </div>
@@ -5544,6 +5590,53 @@
                 </details>
               </div>
             </details>
+            <div class="codex-nav-group codex-transfer-group" data-codex-group="transfer" role="group" aria-labelledby="codex-group-transfer">
+              <span class="side-label codex-nav-heading" id="codex-group-transfer">Import &amp; export</span>
+              <ul class="toc-list">
+                <li><a href="#" class="codex-nav-link" data-view="lore_import">Import lore</a></li>
+              </ul>
+              <div class="side-actions codex-export-actions">
+                <button id="btn-export-obsidian-zip" class="btn btn-ghost btn-block">
+                  <svg class="icon"><use href="#i-download"/></svg> Illustrated Obsidian vault (.zip)
+                </button>
+                <div class="writing-transfer vault-sync" id="vault-sync">
+                  <label for="btn-vault-sync-folder">Bring your edited vault back</label>
+                  <div class="writing-transfer-row">
+                    <button id="btn-vault-sync-folder" type="button" class="btn btn-ghost btn-sm">Choose folder</button>
+                    <button id="btn-vault-sync-zip" type="button" class="btn btn-ghost btn-sm">Choose .zip</button>
+                  </div>
+                  <input id="vault-sync-folder" type="file" hidden webkitdirectory multiple>
+                  <input id="vault-sync-zip" type="file" hidden accept=".zip,application/zip">
+                  <p id="vault-sync-status" class="side-note" role="status">
+                    Pages you changed in Obsidian are listed for you to review before anything is written.
+                  </p>
+                  <div id="vault-sync-kept" class="vault-sync-kept" hidden></div>
+                </div>
+                <button id="btn-export-scrivener" class="btn btn-ghost btn-block">
+                  <svg class="icon"><use href="#i-download"/></svg> Scrivener transfer (.zip)
+                </button>
+                <button id="btn-export-ellipsus" class="btn btn-ghost btn-block">
+                  <svg class="icon"><use href="#i-download"/></svg> Ellipsus transfer (.zip)
+                </button>
+                <button id="btn-export-handbooks-zip" class="btn btn-ghost btn-block">Realm handbooks (.zip)</button>
+                <button id="btn-export-markdown" class="btn btn-ghost btn-block">WORLDBOOK.md</button>
+                <div class="writing-transfer">
+                  <label for="writing-import-source">Bring writing back into CartoVox</label>
+                  <div class="writing-transfer-row">
+                    <select id="writing-import-source" aria-label="Writing app source">
+                      <option value="scrivener">From Scrivener</option>
+                      <option value="ellipsus">From Ellipsus</option>
+                    </select>
+                    <button id="btn-import-writing" class="btn btn-ghost btn-sm">Choose file</button>
+                  </div>
+                  <input id="writing-import-file" type="file" hidden
+                         accept=".docx,.md,.markdown,.opml,.rtf,.txt,.scriv,.zip">
+                  <p id="writing-import-status" class="side-note" role="status">
+                    Originals are kept; imported text becomes an author-owned Compendium page.
+                  </p>
+                </div>
+              </div>
+            </div>
           </aside>
 
           <div class="dossier-content" id="dossier-content">
@@ -5568,7 +5661,7 @@
               <select id="manuscript-book-select" aria-label="Book"></select>
             </label>
             <div class="manuscript-book-actions">
-              <button type="button" id="manuscript-new-book" class="btn btn-primary btn-sm">New book</button>
+              <button type="button" id="manuscript-new-book" class="btn btn-ghost btn-sm">New book</button>
               <button type="button" id="manuscript-import-book" class="btn btn-ghost btn-sm"
                       title="Bring in a whole manuscript: CartoVox reads its chapter breaks and makes a book of them">Import book</button>
               <input id="manuscript-import-file" type="file" hidden
@@ -5642,10 +5735,10 @@
                   <button type="button" id="manuscript-side-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Show the world panel beside the chapter">World</button>
                   <button type="button" id="manuscript-search-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Search this book">Find</button>
                   <button type="button" id="manuscript-style-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Typography, editor zoom, and page setup">Style</button>
-                  <button type="button" id="manuscript-save" class="btn btn-primary btn-sm" disabled>Save</button>
+                  <button type="button" id="manuscript-save" class="btn btn-ghost btn-sm" disabled>Save</button>
                 </div>
               </header>
-              <div class="manuscript-format hidden" id="manuscript-format" role="toolbar" aria-label="Formatting">
+              <div class="manuscript-format hidden" id="manuscript-format" role="toolbar" aria-label="Format">
                 <button type="button" class="btn btn-ghost btn-sm" data-format="bold" title="Bold (Ctrl/Cmd+B)"><strong>B</strong></button>
                 <button type="button" class="btn btn-ghost btn-sm" data-format="italic" title="Italic (Ctrl/Cmd+I)"><em>I</em></button>
                 <button type="button" class="btn btn-ghost btn-sm" data-format="heading1" title="Chapter-level heading">H1</button>
@@ -7804,6 +7897,7 @@
   <script src="reader-packet.js" defer></script>
   <script src="narrative-impact.js" defer></script>
   <script src="place-canon.js" defer></script>
+  <script src="place-actions.js" defer></script>
   <script src="name-by-meaning.js" defer></script>
   <script src="lands-browser.js" defer></script>
   <script src="codex-content.js" defer></script>

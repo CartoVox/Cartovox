@@ -229,3 +229,73 @@ def test_focus_map_hides_the_visible_classes_legend_without_losing_its_state():
     assert "body.world-map-focused #tab-studio #map-layer-legend" in styles
     assert "visible-classes key" in (
         WEB / "world-panel-manager.js").read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_pinned_panel_stays_open_beside_the_next_and_lets_go_when_closed():
+    result = _run("""
+      const controller=panels.create(context);
+      controller.showWorldPanel('climate-lab-panel');
+      const pinned=controller.setPinnedPanel('climate-lab-panel');
+      controller.showWorldPanel('weather-year-panel');
+      const both=panels.WORLD_PANEL_ZONES.right.filter(id=>controller.worldPanelIsOpen(id));
+      // The workspace's own clear keeps the pin; Focus map's does not.
+      controller.clearRightEdge({persist:false,keepPinned:true});
+      const kept=panels.WORLD_PANEL_ZONES.right.filter(id=>controller.worldPanelIsOpen(id));
+      // Opening a workbench beside it keeps it too.
+      controller.setWorkbenchOpen('editor-toolbar',true);
+      const workbench=panels.WORLD_PANEL_ZONES.right.filter(id=>controller.worldPanelIsOpen(id));
+      const marked=nodes.get('climate-lab-panel').classes.has('is-world-pinned');
+      const flagged=body.classes.has('world-has-pinned-panel');
+      // Closing the pinned panel itself lets go of the pin.
+      controller.hideWorldPanel('climate-lab-panel');
+      const after={pinned:controller.pinnedPanel(),
+        marked:nodes.get('climate-lab-panel').classes.has('is-world-pinned'),
+        flagged:body.classes.has('world-has-pinned-panel')};
+      // The Map layers drawer is a mode, not a tool, and a closed panel
+      // cannot be pinned.
+      controller.showWorldPanel(panels.MAP_LIBRARY_ID);
+      const library=controller.setPinnedPanel(panels.MAP_LIBRARY_ID);
+      const closed=controller.setPinnedPanel('erosion-lab-panel');
+      process.stdout.write(JSON.stringify({pinned,both,kept,workbench,marked,
+        flagged,after,library,closed}));
+    """)
+    assert result["pinned"] == "climate-lab-panel"
+    assert result["both"] == ["climate-lab-panel", "weather-year-panel"]
+    assert result["kept"] == ["climate-lab-panel"]
+    assert result["workbench"] == ["editor-toolbar", "climate-lab-panel"]
+    assert result["marked"] is True and result["flagged"] is True
+    assert result["after"] == {"pinned": None, "marked": False, "flagged": False}
+    assert result["library"] is None and result["closed"] is None
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_planet_starts_folded_at_laptop_widths_and_remembers_the_author():
+    result = _run("""
+      nodes.set('btn-fold-planet',control('btn-fold-planet'));
+      const events=[];windowTarget.dispatchEvent=event=>events.push(event.type);
+      const queries=[];let laptop=true;
+      windowTarget.matchMedia=query=>{queries.push(query);return {matches:laptop};};
+      const first=panels.create(context);first.setupPlanetToggle();
+      const start={folded:first.planetIsFolded(),
+        expanded:nodes.get('btn-fold-planet')['aria-expanded']};
+      nodes.get('btn-fold-planet').click();
+      const opened={folded:first.planetIsFolded(),
+        stored:storage.get(panels.PLANET_FOLDED_KEY),resized:events.includes('resize')};
+      first.dispose();
+      // The author's choice holds at the next start...
+      nodes.get('world-planet').classes.add('is-folded');
+      const second=panels.create(context);second.setupPlanetToggle();
+      const remembered=second.planetIsFolded();
+      second.dispose();
+      // ...and above laptop widths the card always starts open.
+      storage.set(panels.PLANET_FOLDED_KEY,'true');laptop=false;
+      const third=panels.create(context);third.setupPlanetToggle();
+      process.stdout.write(JSON.stringify({start,opened,remembered,
+        wide:third.planetIsFolded(),query:queries[0]}));
+    """)
+    assert result["start"] == {"folded": True, "expanded": "false"}
+    assert result["opened"] == {"folded": False, "stored": "false", "resized": True}
+    assert result["remembered"] is False
+    assert result["wide"] is False
+    assert result["query"] == "(max-width: 1280px)"

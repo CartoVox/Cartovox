@@ -171,7 +171,8 @@ def test_revealing_respects_reduced_motion(atlas_page):
 # under the same kind of result list, in its own scrolling side panel.
 
 def _manuscript_world_panel(atlas_page):
-    from test_write_flow import _remove_manuscript_fixture, _submit_text, open_panel
+    from test_write_flow import (
+        _remove_manuscript_fixture, _submit_text, open_manage_books, open_panel)
 
     page = atlas_page.page
     book = f"Reveal {atlas_page.viewport['name']}"
@@ -179,6 +180,7 @@ def _manuscript_world_panel(atlas_page):
     _many_places(page)
     atlas_page.open_fixture_world()
     atlas_page.open_workspace("write", "manuscript")
+    open_manage_books(page)
     page.locator("#manuscript-new-book").click()
     _submit_text(page, "Create book", book)
     page.locator("#manuscript-new-chapter").click()

@@ -24,8 +24,15 @@
     realms: 0, cities: 1, places_of_power: 2, cultures: 3, religions: 4,
     novels: 5, '': 6, geography: 7, lands: 8,
   });
+  /* A fact the simulation measured, or worked out from what it measured, is
+     the unmarked default: a dossier is mostly measurements, and a badge on
+     every one of them (33 on a capital) buried the few that matter. What
+     CartoVox suggested and what the author made canon are marked, in the
+     shared words (shared-helpers.js PROVENANCE), and the dossier's first
+     line says so. A prompt is not a provenance; it keeps its own word. */
+  const PROVENANCE = Helpers.PROVENANCE;
   const STATUS_BADGES = Object.freeze({
-    derived: 'derived', suggestion: 'suggested', authored: 'canon', prompt: 'prompt',
+    suggestion: PROVENANCE.suggested, authored: PROVENANCE.canon, prompt: 'prompt',
   });
   const FIGURE_RE = /^(?:[0-9]{2}_[a-z0-9_]+|plates\/[A-Za-z0-9_.-]+|city_plans\/[A-Za-z0-9_.-]+|arms\/[A-Za-z0-9_-]+)\.png$/;
 
@@ -263,7 +270,8 @@
       const statuses = dossier.statuses || {};
       const sections = dossier.sections || [];
       const openIds = openAll ? new Set(sections.map(row => row.id)) : new Set(['name', 'climate', sections[0]?.id]);
-      const parts = [];
+      /* The key to the marks, in the words every other surface uses. */
+      const parts = [`<p class="ms-provenance-key">${esc(PROVENANCE.measured)} unless marked${badgeHtml('suggestion', statuses)} or${badgeHtml('authored', statuses)}</p>`];
       let placed = false;
       const place = () => {
         if (placed) return;
@@ -652,6 +660,21 @@
       body.textContent = page.markdown;
     }
 
+    /* A settlement's dossier carries the same place-action row as its lore
+       card and the cell inspector (place-actions.js), Plan this settlement
+       included. Writing is this dossier's own Edit, so the row leaves its
+       Write lore out rather than offer two doors to the same words. Without
+       the module (Node tests) the plan link stands alone, as it did. */
+    function placeRowHtml(dossier, worldId) {
+      const place = {
+        id: dossier.id, name: dossier.name || '',
+        lat: dossier.location?.lat, lon: dossier.location?.lon,
+      };
+      const actions = globalThis.AtlasPlaceActions;
+      if (actions) return actions.rowHtml(place, { worldId, omit: ['write'] });
+      return `<div class="place-actions"><a class="btn btn-ghost btn-sm" href="/settlement-import.html?${escapeHtml(new URLSearchParams({ world_id: worldId, site: String(dossier.id).replace(/^cities:/, ''), place: dossier.name || '' }).toString())}" title="Generate a street plan for this place from the world’s terrain, water and roads, and save it as a scene">Plan this settlement</a></div>`;
+    }
+
     function render() {
       if (!active()) return;
       const target = host();
@@ -695,9 +718,9 @@
               <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="map"${dossier.location && typeof focusMap === 'function' ? '' : ' disabled'} title="Show this place on the world map">Show on map</button>
               ${dossier.child_map && typeof openChildMap === 'function' ? `<button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="child-map" title="A regional child map framed on ${escapeHtml(dossier.child_map.name)}, its borders drawn in">Open a child map of ${escapeHtml(dossier.child_map.name)}</button>` : ''}
               ${view.worldId ? `<a class="btn btn-ghost btn-sm" href="/scene-studio.html?world_id=${encodeURIComponent(view.worldId)}&amp;article_id=${encodeURIComponent(dossier.id)}" title="Scenes whose link names this article">Linked scenes</a>` : ''}
-              ${view.worldId && dossier.kind === 'cities' ? `<a class="btn btn-ghost btn-sm" href="/settlement-import.html?${escapeHtml(new URLSearchParams({ world_id: view.worldId, site: String(dossier.id).replace(/^cities:/, ''), place: dossier.name || '' }).toString())}" title="Generate a street plan for this place from the world’s terrain, water and roads, and save it as a scene">Plan this settlement</a>` : ''}
               <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="back">Back to the index</button>
             </div>
+            ${view.worldId && dossier.kind === 'cities' ? placeRowHtml(dossier, view.worldId) : ''}
           </header>
           <div class="manuscript-dossier">${draw.dossierHtml(dossier)}</div>
           <div id="gazetteer-page"></div>

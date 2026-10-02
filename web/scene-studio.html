@@ -82,18 +82,18 @@
     } catch (_error) { /* the meta tag is cosmetic */ }
   }());
 </script>
-<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="survey-sheet.css"><link rel="stylesheet" href="interaction-state.css"><link rel="stylesheet" href="scene-studio.css"><link rel="stylesheet" href="scene-iso.css"><link rel="stylesheet" href="select-picker.css">
+<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="survey-sheet.css"><link rel="stylesheet" href="interaction-state.css"><link rel="stylesheet" href="studio-page.css"><link rel="stylesheet" href="scene-studio.css"><link rel="stylesheet" href="scene-iso.css"><link rel="stylesheet" href="select-picker.css">
 <script src="embedded-page.js"></script>
 <script src="render-lighting.js"></script>
 </head><body class="scene-page"><main>
-<header class="scene-header"><div><h1>Scenes and encounter maps</h1><p>Draw a room, settlement or encounter from scratch, or build a settlement from a town or city in one of your worlds.</p></div>
-<div class="btn-row"><a class="btn btn-primary" id="scene-back-world" hidden>Back to the world</a><a class="btn btn-ghost" href="/" id="scene-world-library">World Library</a></div></header>
+<header class="scene-header studio-head"><div><h1>Scenes and encounter maps</h1><p>Draw a room, settlement or encounter from scratch, or build a settlement from a town or city in one of your worlds.</p></div>
+<div class="btn-row"><a class="btn btn-ghost" id="scene-back-world" hidden>Back to the world</a><a class="btn btn-ghost" href="/" id="scene-world-library">World Library</a></div></header>
 <p id="scene-status" role="status" class="side-note">Opening scene library…</p>
 <p id="scene-filter" hidden><span></span> <a href="/scene-studio.html">Show all scenes</a> · <a id="scene-filter-back" href="/">Back to where you were</a></p>
 <section id="scene-library" aria-label="Scene library">
 <form id="scene-create" class="scene-create"><label>Scene name<input id="scene-name" maxlength="80" value="My scene" required></label>
 <label>Canvas<select id="scene-canvas"><option value="square">Square 1:1</option><option value="wide">Wide 2:1</option><option value="landscape">Landscape 3:2</option><option value="portrait">Portrait 2:3</option><option value="tall">Tall 1:2</option></select></label>
-<button type="submit" id="scene-create-submit" class="btn btn-primary" disabled>Create scene</button><a class="btn btn-primary" id="scene-settlement-from-world" href="/settlement-import.html" title="Choose a saved world and one of its towns or cities; its terrain, water and roads shape the plan, and the result is saved as a scene">New settlement from a world</a><label class="btn btn-ghost">Import scene backup<input id="scene-import" type="file" accept=".atlas-scene,.zip" hidden></label><label class="btn btn-ghost">Import scene tree<input id="scene-tree-import" type="file" accept=".atlas-scene-tree,.zip" hidden></label></form>
+<button type="submit" id="scene-create-submit" class="btn btn-primary" disabled>Create scene</button><a class="btn btn-secondary" id="scene-settlement-from-world" href="/settlement-import.html" title="Choose a saved world and one of its towns or cities; its terrain, water and roads shape the plan, and the result is saved as a scene">New settlement from a world</a><label class="btn btn-ghost">Import scene backup<input id="scene-import" type="file" accept=".atlas-scene,.zip" hidden></label><label class="btn btn-ghost">Import scene tree<input id="scene-tree-import" type="file" accept=".atlas-scene-tree,.zip" hidden></label></form>
 <p class="side-note">A settlement can also start from a blank setting, or from an SVG and GeoJSON you already have: <a href="/settlement-import.html" id="scene-settlement-studio">open Settlement Studio</a>.</p>
 <div id="scene-list" class="scene-list"></div><details><summary>Scene trash</summary><p class="side-note">Moved scenes remain here until restored. Their files are kept.</p><div id="scene-trash" class="scene-list"></div></details>
 </section>
@@ -121,12 +121,12 @@
 <label><input type="checkbox" id="scene-inherit-sun" value="sun"> Time of day and season (the sun)</label>
 <label><input type="checkbox" id="scene-inherit-lighting" value="lighting"> Lighting and darkness</label>
 <p id="scene-inherit-status" class="side-note" role="status">Ticked, this scene takes it from its parent; change it in this scene and it becomes its own.</p></fieldset>
-<button id="scene-map-open" class="btn btn-primary" type="button">Open scene map</button>
+<button id="scene-map-open" class="btn btn-secondary" type="button">Open scene map</button>
 <h3>Child scenes</h3><div id="scene-children" class="btn-row"></div>
 <details id="scene-child-options"><summary>Create a child scene</summary>
 <form id="scene-child-create" class="scene-create"><label>Child scene name<input id="scene-child-name" maxlength="80" placeholder="Tavern interior" required></label>
 <label>Child canvas<select id="scene-child-canvas"><option value="square">Square 1:1</option><option value="wide">Wide 2:1</option><option value="landscape">Landscape 3:2</option><option value="portrait">Portrait 2:3</option><option value="tall">Tall 1:2</option></select></label>
-<button id="scene-child-submit" class="btn btn-primary" type="submit">Create child scene</button></form>
+<button id="scene-child-submit" class="btn btn-secondary" type="submit">Create child scene</button></form>
 <p class="side-note">Export scene backup includes only this scene and its parent reference. Use Export scene tree to include connected active descendants. Single-scene imports need an explicit parent choice; tree imports reconnect parents within their package.</p></details>
 </section>
 <details id="scene-context" open><summary>World, region and place</summary>
@@ -137,7 +137,7 @@
 <label>Regional map (optional)<select id="scene-link-region" aria-label="Linked regional map" aria-describedby="scene-region-help"></select></label>
 <label>Mapped lore place (optional)<select id="scene-link-feature" aria-label="Linked lore place"></select></label>
 <label>Compendium article (optional)<select id="scene-link-article" aria-label="Linked Compendium article"></select></label>
-<button id="scene-link-save" class="btn btn-primary" type="button">Save link</button>
+<button id="scene-link-save" class="btn btn-secondary" type="button">Save link</button>
 </fieldset>
 <p id="scene-region-help" role="status"></p>
 <div class="btn-row scene-context-actions"><button id="scene-link-refresh" class="btn btn-ghost" type="button">Refresh map and place choices</button><a id="scene-region-create" class="btn btn-ghost" hidden>Create a regional map</a></div>

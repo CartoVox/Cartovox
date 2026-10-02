@@ -121,6 +121,11 @@
       return {
         start: doc.getElementById('travel-start'),
         end: doc.getElementById('travel-end'),
+        startName: doc.getElementById('travel-start-name'),
+        endName: doc.getElementById('travel-end-name'),
+        pickStart: doc.getElementById('travel-pick-start'),
+        pickEnd: doc.getElementById('travel-pick-end'),
+        assumptionsSummary: doc.getElementById('travel-assumptions-summary'),
         mode: doc.getElementById('travel-mode'),
         season: doc.getElementById('travel-season'),
         profile: doc.getElementById('travel-profile'),
@@ -534,6 +539,7 @@
         if (event.button !== 0 || !state.activeWorldId) return;
         const el = travelElements();
         view.drag = { x: event.clientX, y: event.clientY, vx: view.x, vy: view.y };
+        view.press = { x: event.clientX, y: event.clientY };
         el.stage?.classList.add('is-panning');
         el.stage?.setPointerCapture?.(event.pointerId);
       },
@@ -544,9 +550,17 @@
         clampTravelView();
         applyTravelView(false);
       },
-      pointerUp() {
+      pointerUp(event) {
         view.drag = null;
         travelElements().stage?.classList.remove('is-panning');
+        // A press that did not travel is a click: while an endpoint is
+        // being picked, it chooses the settlement under it.
+        const press = view.press;
+        view.press = null;
+        if (picking && press && event && Number.isFinite(event.clientX)
+            && Math.hypot(event.clientX - press.x, event.clientY - press.y) < 5) {
+          pickAt(event.clientX, event.clientY);
+        }
       },
       zoomIn() { zoomTravelAt(1.6, null, null, true); },
       zoomOut() { zoomTravelAt(1 / 1.6, null, null, true); },
@@ -559,7 +573,155 @@
       mapView(event) { applyTravelMapView(event.target.value); },
     };
 
+    /* --- endpoints -----------------------------------------------------------
+       The lists truncate a long name with its tier and kind, so the whole
+       chosen name is written under each; and an endpoint can be chosen on
+       the journey map, where the settlements are drawn while it is armed. */
+    function placeById(id) {
+      return (state.travelCatalog?.places || []).find(place => place.id === id) || null;
+    }
+
+    function endpointLine(place) {
+      if (!place) return '';
+      const flags = [place.tier, place.kind, place.port ? 'port' : null].filter(Boolean).join(' · ');
+      return `<strong>${escapeHtml(place.name)}</strong>${flags ? ` <span>${escapeHtml(flags)}</span>` : ''}`;
+    }
+
+    function syncEndpointNames() {
+      const el = travelElements();
+      if (el.startName) el.startName.innerHTML = endpointLine(placeById(el.start?.value));
+      if (el.endName) el.endName.innerHTML = endpointLine(placeById(el.end?.value));
+    }
+
+    function optionLabel(select) {
+      const option = select?.options?.[select.selectedIndex];
+      return option ? String(option.textContent || option.label || '').trim() : '';
+    }
+
+    /* The folded assumptions say what they hold. */
+    function syncAssumptions() {
+      const el = travelElements();
+      if (!el.assumptionsSummary) return;
+      if (!state.travelCatalog) { el.assumptionsSummary.textContent = ''; return; }
+      const size = Math.max(1, Math.floor(Number(el.partySize?.value || 4)) || 4);
+      el.assumptionsSummary.textContent = [
+        optionLabel(el.season), optionLabel(el.profile),
+        `party of ${size}`,
+      ].filter(Boolean).join(' · ');
+    }
+
+    let picking = null;
+
+    /* Where a place sits on the journey sheet, as a share of its width and
+       height, in the projection the sheet was asked for (presentedQuery).
+       Not the active lens: the World map may have changed it since. */
+    function sheetFraction(place) {
+      const lens = win?.AtlasMapProjection || globalThis.AtlasMapProjection;
+      const lon = Number(place.lon);
+      const lat = Number(place.lat);
+      if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
+      if (lens?.toFraction) {
+        const point = lens.toFraction(travelProjection, lon, lat);
+        return point && Number.isFinite(point.x) && Number.isFinite(point.y) ? point : null;
+      }
+      return { x: (lon + 180) / 360, y: (90 - lat) / 180 };
+    }
+
+    function pickLayer() {
+      const places = state.travelCatalog?.places || [];
+      const dots = places.map(place => {
+        const at = sheetFraction(place);
+        if (!at) return '';
+        return `<circle class="travel-pick-dot${place.tier === 'Capital' ? ' is-capital' : ''}" cx="${(at.x * 1000).toFixed(2)}" cy="${(at.y * 500).toFixed(2)}" r="3"><title>${escapeHtml(place.name)}</title></circle>`;
+      }).join('');
+      return `<g class="travel-pick-layer">${dots}</g>`;
+    }
+
+    function setPicking(which) {
+      const el = travelElements();
+      picking = which === 'start' || which === 'end' ? which : null;
+      el.pickStart?.setAttribute('aria-pressed', String(picking === 'start'));
+      el.pickEnd?.setAttribute('aria-pressed', String(picking === 'end'));
+      if (el.pickStart) el.pickStart.textContent = picking === 'start' ? 'Cancel' : 'Pick on map';
+      if (el.pickEnd) el.pickEnd.textContent = picking === 'end' ? 'Cancel' : 'Pick on map';
+      el.map?.classList?.toggle('is-picking', Boolean(picking));
+      doc.querySelector?.('#travel-route-overlay .travel-pick-layer')?.remove();
+      if (picking && el.overlay) el.overlay.insertAdjacentHTML?.('beforeend', pickLayer());
+      if (picking && el.note) {
+        el.note.textContent = `Click a settlement on the map for the ${picking === 'start' ? 'start' : 'destination'}. Esc cancels.`;
+      }
+    }
+
+    function chooseEndpoint(which, id) {
+      const el = travelElements();
+      const target = which === 'end' ? el.end : el.start;
+      if (!target || !placeById(id)) return false;
+      target.value = id;
+      refreshTravelModes();
+      return true;
+    }
+
+    /* The settlement nearest a click, if one is drawn close enough to it
+       on screen to have been meant. */
+    function pickAt(clientX, clientY) {
+      const el = travelElements();
+      const rect = el.stage?.getBoundingClientRect?.();
+      const which = picking;
+      if (!rect || !rect.width || !rect.height || !which) return null;
+      let best = null;
+      for (const place of state.travelCatalog?.places || []) {
+        const at = sheetFraction(place);
+        if (!at) continue;
+        const x = rect.left + at.x * rect.width;
+        const y = rect.top + at.y * rect.height;
+        const distance = Math.hypot(x - clientX, y - clientY);
+        if (!best || distance < best.distance) best = { place, distance };
+      }
+      if (!best || best.distance > 24) {
+        if (el.note) el.note.textContent = 'No settlement there. Click on or near one of the dots, or press Esc.';
+        return null;
+      }
+      chooseEndpoint(which, best.place.id);
+      setPicking(null);
+      if (el.note) {
+        el.note.textContent = `${which === 'start' ? 'Starting from' : 'Going to'} ${best.place.name}.`;
+      }
+      return best.place;
+    }
+
+    /* A journey asked for from a place elsewhere in the app (the place
+       actions): this place becomes one end, and the other end is left as it
+       was unless it is the same place. The journey is not solved; the
+       author chooses where it goes. */
+    async function planJourney(placeId, which = 'from') {
+      const id = String(placeId || '');
+      if (!id || !state.activeWorldId) return false;
+      state.travelInclude = [...new Set([...(state.travelInclude || []), id])];
+      await loadTravelLab();
+      const el = travelElements();
+      const place = placeById(id);
+      if (!place || !el.start || !el.end) {
+        if (el.note) el.note.textContent = 'That place is not a travel endpoint in this world.';
+        return false;
+      }
+      const end = which === 'to' ? 'end' : 'start';
+      const other = end === 'end' ? el.start : el.end;
+      chooseEndpoint(end, id);
+      if (other.value === id) {
+        const fallback = (state.travelCatalog?.places || []).find(row => row.id !== id);
+        if (fallback) other.value = fallback.id;
+        refreshTravelModes();
+      }
+      if (el.note) {
+        el.note.textContent = end === 'start'
+          ? `From ${place.name}. Choose where the journey goes, then Calculate journey.`
+          : `To ${place.name}. Choose where the journey starts, then Calculate journey.`;
+      }
+      return true;
+    }
+
     function resetTravelLab() {
+      setPicking(null);
       state.travelCatalog = null;
       state.travelResult = null;
       state.travelDisplayedAlternative = null;
@@ -569,8 +731,12 @@
       if (el.mode) el.mode.innerHTML = '<option value="">Open a world first</option>';
       if (el.season) el.season.innerHTML = '<option value="">Open a world first</option>';
       if (el.profile) el.profile.innerHTML = '<option value="">Open a world first</option>';
-      [el.start, el.end, el.mode, el.season, el.profile, el.partySize, el.swap, el.mapView]
+      [el.start, el.end, el.mode, el.season, el.profile, el.partySize, el.swap, el.mapView,
+        el.pickStart, el.pickEnd]
         .forEach(control => { if (control) control.disabled = true; });
+      if (el.startName) el.startName.innerHTML = '';
+      if (el.endName) el.endName.innerHTML = '';
+      if (el.assumptionsSummary) el.assumptionsSummary.textContent = '';
       resetTravelView(false);
       if (el.solve) el.solve.disabled = true;
       if (el.saveCampaign) el.saveCampaign.disabled = true;
@@ -608,6 +774,8 @@
       const keep = [...el.mode.options].find(option => option.value === prior && !option.disabled);
       el.mode.value = keep ? prior : ([...el.mode.options].find(option => !option.disabled)?.value || '');
       if (el.solve) el.solve.disabled = !start || !end || start.id === end.id || !el.mode.value;
+      syncEndpointNames();
+      syncAssumptions();
     }
 
     /* One catalog load at a time per world and set of included places: a
@@ -653,7 +821,9 @@
         catalog.includeKey = key;
         state.travelCatalog = catalog;
         state.travelResult = null;
-        [el.start, el.end, el.mode, el.season, el.profile, el.partySize, el.swap]
+        setPicking(null);
+        [el.start, el.end, el.mode, el.season, el.profile, el.partySize, el.swap,
+          el.pickStart, el.pickEnd]
           .forEach(control => { if (control) control.disabled = false; });
         const optionsHtml = catalog.places.map(placeOption).join('');
         el.start.innerHTML = optionsHtml;
@@ -729,6 +899,7 @@
         return at ? `<circle class="${cls}" cx="${(at.x * 1000).toFixed(2)}" cy="${(at.y * 500).toFixed(2)}" r="6"></circle>` : '';
       };
       el.overlay.innerHTML = polylines + marker(first, 'travel-route-start') + marker(last, 'travel-route-end');
+      if (picking) el.overlay.insertAdjacentHTML?.('beforeend', pickLayer());
       /* A world is huge and a journey is not: bring the road into view. */
       fitTravelRoute(route?.coordinates, true);
     }
@@ -990,6 +1161,18 @@
         el.end.value = start;
         refreshTravelModes();
       },
+      pickStart: () => setPicking(picking === 'start' ? null : 'start'),
+      pickEnd: () => setPicking(picking === 'end' ? null : 'end'),
+      assumptions: () => syncAssumptions(),
+      key: event => {
+        if (event.key !== 'Escape' || !picking) return;
+        event.preventDefault?.();
+        const which = picking;
+        setPicking(null);
+        const el = travelElements();
+        if (el.note) el.note.textContent = 'Picking cancelled.';
+        (which === 'start' ? el.pickStart : el.pickEnd)?.focus?.();
+      },
     };
 
     function init() {
@@ -1001,6 +1184,12 @@
       el.saveCampaign?.addEventListener('click', handlers.saveCampaign);
       el.results?.addEventListener('click', handlers.results);
       el.swap?.addEventListener('click', handlers.swap);
+      el.pickStart?.addEventListener('click', handlers.pickStart);
+      el.pickEnd?.addEventListener('click', handlers.pickEnd);
+      el.season?.addEventListener('change', handlers.assumptions);
+      el.profile?.addEventListener('change', handlers.assumptions);
+      el.partySize?.addEventListener('input', handlers.assumptions);
+      doc.addEventListener?.('keydown', handlers.key);
       el.map?.addEventListener('wheel', viewHandlers.wheel, { passive: false });
       el.stage?.addEventListener('pointerdown', viewHandlers.pointerDown);
       el.stage?.addEventListener('pointermove', viewHandlers.pointerMove);
@@ -1027,6 +1216,13 @@
       el.saveCampaign?.removeEventListener('click', handlers.saveCampaign);
       el.results?.removeEventListener('click', handlers.results);
       el.swap?.removeEventListener('click', handlers.swap);
+      el.pickStart?.removeEventListener('click', handlers.pickStart);
+      el.pickEnd?.removeEventListener('click', handlers.pickEnd);
+      el.season?.removeEventListener('change', handlers.assumptions);
+      el.profile?.removeEventListener('change', handlers.assumptions);
+      el.partySize?.removeEventListener('input', handlers.assumptions);
+      doc.removeEventListener?.('keydown', handlers.key);
+      setPicking(null);
       el.map?.removeEventListener('wheel', viewHandlers.wheel);
       el.stage?.removeEventListener('pointerdown', viewHandlers.pointerDown);
       el.stage?.removeEventListener('pointermove', viewHandlers.pointerMove);
@@ -1060,6 +1256,10 @@
       elevationChart: travelElevationChart,
       showRouteChoice: showTravelRouteChoice,
       showJourney: showTravelJourney,
+      planJourney,
+      setPicking,
+      pickAt,
+      picking: () => picking,
       solve: solveTravelRoute,
       loadWeather: loadRouteWeather,
       renderWeather: renderRouteWeather,

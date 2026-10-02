@@ -119,6 +119,12 @@ def test_map_travel_and_fullscreen_controls(atlas_page):
     start.select_option("C1")
     page.locator("#travel-end").select_option("s1")
     page.locator("#travel-mode").select_option("foot")
+    # Season, objective and party size are folded under Route assumptions,
+    # their values written in its summary.
+    assumptions = page.locator("#travel-assumptions")
+    assert assumptions.get_attribute("open") is None
+    assert "party of 4" in page.locator("#travel-assumptions-summary").inner_text()
+    assumptions.locator("summary").click()
     page.locator("#travel-season").select_option("annual")
     page.locator("#travel-profile").select_option("balanced")
     # The solver walks the whole saved grid: while it works the button says so
@@ -326,13 +332,16 @@ def test_focus_map_preference_survives_reload_and_can_be_restored(atlas_page):
     assert page.evaluate(
         "localStorage.getItem('cartovox.worldMapFocused')") == "false"
 
-    # A safe, user-chosen workbench arrangement survives a reload through the
-    # same preferences record used by the existing collapse controls.
+    # A tool panel is not an arrangement. It used to survive a reload through
+    # this same preferences record, and testers met the Sculptor (with its
+    # settlement markers) on every world they opened afterwards. Delta V5: a
+    # world opens with no tool open; Focus, a layout preference, still holds.
     atlas_page.open_world_tool("#btn-open-render")
     assert page.locator("#render-studio").evaluate("element => element.open")
     atlas_page.reload()
     atlas_page.open_workspace("world", "studio")
-    page.wait_for_function("document.querySelector('#render-studio').open")
+    page.wait_for_timeout(1000)
+    assert not page.locator("#render-studio").evaluate("element => element.open")
     assert not page.locator("#generated-map-library").is_visible()
 
 
@@ -407,9 +416,11 @@ def test_campaign_and_chronicle_persist_across_reload(atlas_page):
 
     atlas_page.open_workspace("write", "dossier")
     atlas_page.open_tab("chronicle")
+    # Read is where the era's events are; its editor opens on selecting it.
+    page.locator("#chronicle-events").get_by_text(
+        "Meridian Road opened", exact=True).wait_for(state="visible")
+    atlas_page.open_chronicle_era_editor()
     assert page.locator("#chronicle-era-title").input_value() == "Founding Era"
-    assert page.locator("#chronicle-events").get_by_text(
-        "Meridian Road opened", exact=True).count() == 1
 
     era_summary = page.locator("#chronicle-era-summary")
     original_era_summary = era_summary.input_value()
@@ -427,6 +438,7 @@ def test_campaign_and_chronicle_persist_across_reload(atlas_page):
     atlas_page.open_workspace("world", "studio")
     atlas_page.open_workspace("write", "dossier")
     atlas_page.open_tab("chronicle")
+    atlas_page.open_chronicle_era_editor()
     assert era_summary.input_value() == saved_era_summary
 
     # Adding an era uses both steps of the accessible modal, then permanent

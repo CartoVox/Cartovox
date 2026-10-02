@@ -375,7 +375,16 @@ body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-tool-gr
   text-transform: uppercase;
 }
 
-/* Edit map and Focus map keep their names and icons beside Fullscreen. */
+/* Dock labels in two lengths (world-workspace.js dockLabel): the whole
+   name where the row has room, its last word where the scale key would
+   otherwise lose its colour bar (1200px and narrower). */
+body.world-workspace-ready #app #tab-studio .world-dock-label-short { display: none; }
+@media (max-width: 1200px) {
+  body.world-workspace-ready #app #tab-studio .world-dock-label-full { display: none; }
+  body.world-workspace-ready #app #tab-studio .world-dock-label-short { display: inline; }
+}
+
+/* Sculpt terrain and Focus map keep their names and icons beside Fullscreen. */
 body.world-workspace-ready #app #tab-studio .map-hud-tools > .world-dock-edit { --icn: var(--icn-sculpt); }
 body.world-workspace-ready #app #tab-studio .map-hud-tools > .world-dock-edit,
 body.world-workspace-ready #app #tab-studio .map-hud-tools > #btn-focus-map {
@@ -395,10 +404,12 @@ body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-task-ac
   gap: var(--space-2);
   width: 100%;
   min-width: 0;
-  min-height: 48px;
+  /* Compact tiles told apart by tone, not frames: the menu sits over the
+     map, and at laptop widths every row of it is map the author loses. */
+  min-height: 36px;
   height: auto;
-  padding: var(--space-2) var(--space-2);
-  border: 1px solid var(--dock-line);
+  padding: 6px var(--space-2);
+  border: 1px solid transparent;
   background: var(--dock-bg-sunken);
   color: var(--dock-ink-2);
   font-size: var(--text-sm);
@@ -410,7 +421,7 @@ body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-task-ac
 body.world-workspace-ready #app #tab-studio .world-task-action:hover,
 body.world-workspace-ready #app #tab-studio .world-task-action[aria-pressed="true"],
 body.world-workspace-ready #app #tab-studio .world-task-action[aria-expanded="true"] {
-  border-color: var(--dock-accent-line);
+  border-color: transparent;
   background: var(--dock-accent-dim);
   color: var(--dock-accent-hi);
 }
@@ -1015,7 +1026,11 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
     width: auto;
     height: auto;
     max-width: none;
-    max-height: min(58dvh, 560px);
+    /* Never taller than the room under the World overview / Map layers
+       pill: a sheet that reached up behind it hid its own header, and with
+       it the line saying what the tool changes. */
+    max-height: min(58dvh, 560px, calc(100% - var(--world-drawer-top)
+      - var(--world-readout-clearance, var(--world-bar-clearance, 112px))));
   }
 
   /* The Sculptor is the one workbench worked *on* the plate: step 2 of its
@@ -1137,7 +1152,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
   body.world-workspace-ready #app #tab-studio .world-task-button span {
     font-size: var(--text-2xs);
   }
-  /* Focus map and Edit map keep their icons and accessible names; the labels go. */
+  /* Focus map and Sculpt terrain keep their icons and accessible names; the labels go. */
   body.world-workspace-ready #app #tab-studio .map-hud-tools > .world-dock-edit,
   body.world-workspace-ready #app #tab-studio .map-hud-tools > #btn-focus-map {
     width: 32px;
@@ -1170,6 +1185,18 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
      dock-first stack. */
   body.world-workspace-ready #app #tab-studio .map-dock-readout { grid-row: 1; }
   body.world-workspace-ready #app #tab-studio .map-dock { grid-row: 2; }
+}
+
+/* On a phone the dock's row holds Appearance, Export and Tools beside the
+   zoom and the icon buttons; "Appearance" is longer than "View" was, so the
+   two menu triggers drop their carets and some padding rather than let
+   Tools slide over Export. */
+@media (max-width: 420px) {
+  body.world-workspace-ready #app #tab-studio .map-dock-trigger {
+    gap: 0;
+    padding: 0 var(--space-2);
+  }
+  body.world-workspace-ready #app #tab-studio .map-dock-trigger::after { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1253,3 +1280,162 @@ body.world-workspace-ready #app #tab-studio #map-viewport > #weather-year-panel.
 
 /* A reading desk: its name, then plainly what it is for. */
 #app .cartographer-pack > summary .pack-subtitle { display: block; color: var(--ink-2); font-size: var(--text-sm); }
+
+/* The scope ledge (world-workspace.js addScopeLedges): one quiet line under
+   a tool's header that says what the tool operates on -- the saved world,
+   the current drawing, or a temporary view -- and, for the two that change
+   something, whether the change is pending or saved. Tone, not a frame. */
+body.world-workspace-ready #app #tab-studio :is(
+  .explorer-panel-head, .cell-inspector-head
+):has(> .world-tool-ledge) { flex-wrap: wrap; }
+
+body.world-workspace-ready #app #tab-studio :is(
+  #editor-toolbar, #render-studio
+) > summary:has(> .world-tool-ledge) { flex-wrap: wrap; }
+
+body.world-workspace-ready #app #tab-studio .world-tool-ledge {
+  order: 99;
+  flex: 1 0 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  color: var(--dock-ink-3);
+  font: 500 var(--text-xs)/1.4 var(--sans);
+  letter-spacing: .01em;
+  cursor: default;
+}
+
+body.world-workspace-ready #app #tab-studio #map-measure-panel > .world-tool-ledge {
+  flex-basis: 100%;
+  padding: 0 0 var(--space-1);
+}
+
+body.world-workspace-ready #app #tab-studio .world-tool-reading { min-width: 0; }
+
+body.world-workspace-ready #app #tab-studio .world-tool-scope {
+  color: var(--dock-ink-2);
+  font-weight: 600;
+}
+
+body.world-workspace-ready #app #tab-studio .world-tool-ledge[data-tool-scope="world"] .world-tool-scope,
+body.world-workspace-ready #app #tab-studio .world-tool-ledge[data-tool-scope="drawing"] .world-tool-scope {
+  color: var(--dock-ink);
+}
+
+/* Scope and state wrap as whole phrases: "version 1" never splits from "saved". */
+body.world-workspace-ready #app #tab-studio :is(.world-tool-scope, .world-tool-state) {
+  display: inline-block;
+  max-width: 100%;
+}
+body.world-workspace-ready #app #tab-studio .world-tool-state:not(:empty)::before {
+  content: '·';
+  margin: 0 6px;
+  color: var(--dock-ink-3);
+}
+
+body.world-workspace-ready #app #tab-studio .world-tool-ledge[data-tool-state="pending"] .world-tool-state {
+  color: var(--dock-accent-hi);
+}
+
+body.world-workspace-ready #app #tab-studio .world-tool-ledge[data-tool-state="error"] .world-tool-state {
+  color: var(--dock-danger);
+}
+
+/* The pin: a word, not a box, at the end of the line. */
+body.world-workspace-ready #app #tab-studio .world-tool-pin {
+  min-height: 0;
+  height: auto;
+  padding: 2px var(--space-2);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--dock-ink-3);
+  font: 600 var(--text-xs)/1.4 var(--sans);
+  cursor: pointer;
+}
+
+body.world-workspace-ready #app #tab-studio .world-tool-pin:hover,
+body.world-workspace-ready #app #tab-studio .world-tool-pin:focus-visible {
+  background: var(--dock-bg-hover);
+  color: var(--dock-ink);
+}
+
+body.world-workspace-ready #app #tab-studio .world-tool-pin[aria-pressed="true"] {
+  background: var(--dock-accent-dim);
+  color: var(--dock-accent-hi);
+}
+
+/* A workbench summary's × sat at the middle of a one-line header; with the
+   ledge under it, it stays level with the title. */
+body.world-workspace-ready #app #tab-studio :is(
+  #editor-toolbar, #render-studio
+) > summary:has(> .world-tool-ledge) > .workbench-close {
+  top: 6px;
+  transform: none;
+}
+
+body.world-workspace-ready #app #tab-studio :is(
+  #editor-toolbar, #render-studio
+) > summary:has(> .world-tool-ledge)::before {
+  top: 18px;
+}
+
+/* Pinned: the pinned panel keeps its place, and whatever opens next takes
+   the slot beside it, so the two can be read together and nothing moves. */
+@media (min-width: 900px) {
+  body.world-workspace-ready #app #tab-studio
+    .studio-layout[data-world-pinned] :is(
+      #world-context-panel,
+      #generated-map-library,
+      #editor-toolbar,
+      #render-studio
+    ):not(.is-world-pinned),
+  body.world-workspace-ready #app #tab-studio
+    .studio-layout[data-world-pinned] #map-viewport > :is(
+      #cell-inspector,
+      #lore-feature-card,
+      #deposits-panel,
+      #region-explorer,
+      #climate-lab-panel,
+      #weather-year-panel,
+      #director-audit-panel,
+      #erosion-lab-panel,
+      #planet-advisor-panel
+    ):not(.is-world-pinned) {
+    left: calc(var(--world-workspace-inset) * 2 + var(--world-workbench-width));
+  }
+}
+
+/* Below 900px tools are bottom sheets, one at a time; there is no room to
+   compare two, so there is no pin. */
+@media (max-width: 899px) {
+  body.world-workspace-ready #app #tab-studio .world-tool-pin { display: none; }
+}
+
+/* The planet folded to its header (world-panel-manager.js applyPlanetFold).
+   Laptop widths start here; the card keeps its width, so the preview
+   strip's "stop beside the planet" rule holds in either state. */
+body.world-workspace-ready #app #tab-studio #world-planet.is-folded :is(
+  .globe-viewport, .measurements
+),
+body.world-workspace-ready #app #tab-studio #world-planet.is-folded
+  .panel-head .btn-row > :not(#btn-fold-planet) {
+  display: none;
+}
+
+body.world-workspace-ready #app #tab-studio #world-planet.is-folded {
+  padding-bottom: var(--space-1);
+}
+
+/* The chevron points up to fold, down to open. */
+body.world-workspace-ready #app #tab-studio #btn-fold-planet .icon {
+  transform: rotate(-90deg);
+}
+
+body.world-workspace-ready #app #tab-studio #world-planet.is-folded #btn-fold-planet .icon {
+  transform: rotate(90deg);
+}

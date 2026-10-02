@@ -104,6 +104,49 @@
     return found;
   }
 
+  /* Where an event came from, in the same words wherever the Chronicle says
+     it: the list read beside the map, the editor's heading, and the
+     confirmation before one is deleted. An event the author saves is theirs,
+     whatever it began as, which is why an edited run event reads "Your event"
+     too; the editor says what it was edited from. */
+  const PROVENANCE = Object.freeze({
+    run: 'From your history run',
+    yours: 'Your event',
+    lore: 'From the lore',
+  });
+
+  function provenance(event) {
+    const status = event?.canon_status;
+    if (status === 'living_history') return {kind: 'run', label: PROVENANCE.run};
+    if (status === 'generated_proposal') {
+      return {kind: 'proposal', label: `${PROVENANCE.lore} · awaiting acceptance`};
+    }
+    if (!status || status === 'author_canon') {
+      return {kind: 'yours', label: PROVENANCE.yours, fromRun: String(event?.id || '').startsWith('lh_')};
+    }
+    return {kind: 'lore', label: PROVENANCE.lore};
+  }
+
+  /* What the editor says about the event it holds: where it came from, and
+     what saving or deleting it does. */
+  function provenanceNote(event) {
+    if (!event) return 'A new event of your own.';
+    const from = provenance(event);
+    if (from.kind === 'run') {
+      return `${PROVENANCE.run}. Saving a change makes it your event, and it stays as you wrote it when history is run again.`;
+    }
+    if (from.kind === 'proposal') {
+      return `${PROVENANCE.lore}, awaiting acceptance: it is not part of the history until you accept it.`;
+    }
+    if (from.kind === 'lore') return `${PROVENANCE.lore}. Saving a change makes it your event.`;
+    return from.fromRun
+      ? `${PROVENANCE.yours}, edited from your history run. It stays as you wrote it when history is run again.`
+      : `${PROVENANCE.yours}.`;
+  }
+
+  /* The panel's three contexts, Read first. */
+  const CONTEXTS = Object.freeze(['read', 'edit', 'run']);
+
   function create(context = {}) {
     const document = context.document || {};
     const state = context.state || {};
@@ -217,7 +260,155 @@ function chronicleElements() {
     branchAdopt: document.getElementById('chronicle-branch-adopt'),
     branchDelete: document.getElementById('chronicle-branch-delete'),
     compareBranch: document.getElementById('chronicle-compare-branch'),
+    panel: document.getElementById('chronicle-panel'),
+    contextTabs: Object.fromEntries(CONTEXTS.map(name =>
+      [name, document.getElementById(`chronicle-context-${name}`)])),
+    contexts: Object.fromEntries(CONTEXTS.map(name =>
+      [name, document.getElementById(`chronicle-${name}`)])),
+    contextTabList: document.getElementById('chronicle-context-tabs'),
+    draftDot: document.getElementById('chronicle-draft-dot'),
+    draftNote: document.getElementById('chronicle-draft-note'),
+    draftText: document.getElementById('chronicle-draft-text'),
+    draftResume: document.getElementById('chronicle-draft-resume'),
+    readLine: document.getElementById('chronicle-read-line'),
+    editEra: document.getElementById('chronicle-edit-era'),
+    focusEvent: document.getElementById('chronicle-edit-focus-event'),
+    focusEra: document.getElementById('chronicle-edit-focus-era'),
+    eventBlock: document.getElementById('chronicle-event-block'),
+    eraBlock: document.getElementById('chronicle-era-block'),
+    eventHeading: document.getElementById('chronicle-event-heading'),
+    eventProvenance: document.getElementById('chronicle-event-provenance'),
+    eraHeading: document.getElementById('chronicle-era-heading'),
+    acceptEvent: document.getElementById('chronicle-accept-event'),
+    deleteEvent: document.getElementById('chronicle-delete-event'),
+    branchNote: document.getElementById('chronicle-branch-note'),
+    editLead: document.getElementById('chronicle-edit-lead'),
   };
+}
+
+/* ---- Three contexts: Read (the default), Edit and Run history. Reading
+   holds no editing control; editing follows what is selected; a run is
+   reached from its own entry. A context never discards a draft: what was
+   being written stays in the editor, and Read says so. ---- */
+function chronicleContext() {
+  return CONTEXTS.includes(state.chronicleContext) ? state.chronicleContext : 'read';
+}
+
+/* Where focus goes back to when Escape returns to Read: the event row or
+   the button that opened the context, found again after any re-render. */
+let contextOpener = null;
+
+function setChronicleContext(name, {focus = null, opener = null} = {}) {
+  const el = chronicleElements();
+  const next = CONTEXTS.includes(name) ? name : 'read';
+  state.chronicleContext = next;
+  if (next !== 'read' && opener) contextOpener = opener;
+  // Drawing belongs to the editor: outside it a click on the map reads it.
+  if (next !== 'edit' && state.historicalDrawing) {
+    state.historicalDrawing = false;
+    if (el.drawStatus) el.drawStatus.textContent = `Stopped drawing · ${state.historicalDrawPoints.length} point${state.historicalDrawPoints.length === 1 ? '' : 's'} kept.`;
+  }
+  if (el.panel) {
+    el.panel.dataset.chronicleContext = next;
+    // A collapsed panel opens for the context it was asked to show.
+    if (el.panel.classList?.contains('is-panel-collapsed')) {
+      el.panel.querySelector?.(':scope > .panel-collapse-bar button')?.click();
+    }
+  }
+  CONTEXTS.forEach(key => {
+    const tab = el.contextTabs[key];
+    if (tab) {
+      tab.setAttribute('aria-selected', String(key === next));
+      tab.tabIndex = key === next ? 0 : -1;
+    }
+    el.contexts[key]?.classList?.toggle('hidden', key !== next);
+  });
+  if (focus === 'tab') el.contextTabs[next]?.focus?.();
+  else if (focus) focus.focus?.();
+  return next;
+}
+
+function returnToReading() {
+  const el = chronicleElements();
+  const opener = typeof contextOpener === 'function' ? contextOpener() : null;
+  contextOpener = null;
+  setChronicleContext('read', {focus: opener || el.contextTabs.read});
+}
+
+const eventRow = id => () => chronicleElements().events?.querySelector?.(
+  `[data-chronicle-edit-event="${String(id).replace(/["\\]/g, '\\$&')}"]`);
+
+/* What Edit shows: the event being written, or the era. */
+function setEditFocus(focus) {
+  const el = chronicleElements();
+  state.chronicleEditFocus = focus === 'era' ? 'era' : 'event';
+  const era = state.chronicleEditFocus === 'era';
+  el.eventBlock?.classList?.toggle('hidden', era);
+  el.eraBlock?.classList?.toggle('hidden', !era);
+  el.focusEvent?.setAttribute('aria-pressed', String(!era));
+  el.focusEra?.setAttribute('aria-pressed', String(era));
+}
+
+/* Open an editor: the event's, or the era's. */
+function openEditor(focus, {opener = null, field = null} = {}) {
+  const el = chronicleElements();
+  setEditFocus(focus);
+  setChronicleContext('edit', {opener,
+    focus: field || (focus === 'era' ? el.eraTitle : el.eventTitle)});
+}
+
+/* The era the era editor holds: the one with unsaved changes, else the one
+   chosen for editing, else the era being read. */
+function editingEra() {
+  const eras = state.historicalMapData?.eras || [];
+  const draft = eras.find(row => row.id === state.chronicleEraDraftId);
+  if (!draft) state.chronicleEraDraftId = null;
+  const chosen = eras.find(row => row.id === state.chronicleEraEditId);
+  if (!chosen) state.chronicleEraEditId = null;
+  return draft || chosen || activeHistoricalEra();
+}
+
+function editingEvent() {
+  if (!state.historicalEditingEventId) return null;
+  for (const era of state.historicalMapData?.eras || []) {
+    const found = (era.events || []).find(row => row.id === state.historicalEditingEventId);
+    if (found) return {event: found, era};
+  }
+  return null;
+}
+
+/* Unsaved work, said where it can be seen: a dot on Edit, a line in Read. */
+function renderDrafts() {
+  const el = chronicleElements();
+  const parts = [];
+  if (state.chronicleEventDirty) {
+    const title = String(el.eventTitle?.value || '').trim();
+    parts.push(title ? `the event “${title}”` : 'a new event');
+  }
+  const era = state.chronicleEraDraftId ? editingEra() : null;
+  if (era && state.chronicleEraDraftId) parts.push(`the era “${era.title}”`);
+  const text = parts.length ? `Unsaved changes to ${parts.join(' and ')}.` : '';
+  el.draftDot?.classList?.toggle('hidden', !text);
+  el.contextTabs.edit?.setAttribute('aria-label', text ? 'Edit · unsaved changes' : 'Edit');
+  if (el.draftText) el.draftText.textContent = text;
+  el.draftNote?.classList?.toggle('hidden', !text);
+}
+
+/* The event editor's heading and what it says about the event's source. */
+function renderEventHeading() {
+  const el = chronicleElements();
+  const found = editingEvent();
+  const event = found?.event || null;
+  const target = found?.era || (state.historicalMapData?.eras || []).find(row => row.id === state.historicalEditingEraId)
+    || activeHistoricalEra();
+  if (el.eventHeading) el.eventHeading.textContent = event ? event.title : 'New event';
+  if (el.eventProvenance) {
+    const from = event ? provenance(event) : {kind: 'new'};
+    el.eventProvenance.textContent = `${provenanceNote(event)}${target ? ` In ${target.title}.` : ''}`;
+    el.eventProvenance.dataset.provenance = from.kind;
+  }
+  el.deleteEvent?.classList?.toggle('hidden', !event);
+  el.acceptEvent?.classList?.toggle('hidden', event?.canon_status !== 'generated_proposal');
 }
 
 /* An input's whole year, or null when it is empty. */
@@ -304,6 +495,14 @@ async function loadHistoricalMap(options = {}) {
   }
   setChronicleStatus('Reading authored historical eras…');
   forgetGrowth();
+  // Another world: its Chronicle opens on Read with nothing half-written.
+  if (state.historicalMapData?.worldId !== state.activeWorldId) {
+    state.chronicleEraDraftId = null;
+    state.chronicleEraEditId = null;
+    clearChronicleEventForm();
+    contextOpener = null;
+    setChronicleContext('read');
+  }
   try {
     const response = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/historical-map`);
     const result = await response.json();
@@ -386,7 +585,9 @@ function chronicleDraftMarkup() {
   const points = state.historicalDrawPoints;
   if (!points.length) return '';
   const geometry = el.eventGeometry?.value || 'point';
-  const event = { title: 'Draft event', type: el.eventType?.value || 'other',
+  // An event being edited already carries its name on the map; only a new
+  // one is labelled a draft.
+  const event = { title: state.historicalEditingEventId ? '' : 'Draft event', type: el.eventType?.value || 'other',
     colour: '#ffffff', geometry: { type: geometry,
       coordinates: geometry === 'point' ? points[0] : points } };
   const handles = points.map(point => {
@@ -626,6 +827,9 @@ function renderChronicle() {
     el.changesPanel?.classList.add('hidden');
     el.position.textContent = 'Era 0 of 0'; el.year.textContent = 'Undated';
     el.events.innerHTML = '<p class="side-note">No events mapped yet.</p>';
+    if (el.eventsHeading) el.eventsHeading.textContent = 'Events in this era';
+    renderReadLine(null);
+    renderDrafts();
     el.legend.innerHTML = '';
     renderChronicleMap();
     setChronicleStatus(hasWorld ? 'Initialize from Lore to preserve its eras and event IDs.' : 'Open a world to build its historical map.');
@@ -636,18 +840,28 @@ function renderChronicle() {
   renderChronicleBranches();
   el.initialize.classList.add('hidden');
   el.sync.classList.remove('hidden');
-  el.eraSelect.innerHTML = data.eras.map((row, index) =>
-    `<option value="${escapeHtml(row.id)}" ${index === state.historicalEraIndex ? 'selected' : ''}>${escapeHtml(row.title)}</option>`).join('');
-  el.eraTitle.value = era.title;
-  el.eraYear.value = era.year_label;
-  if (el.eraStart) el.eraStart.value = Number.isFinite(era.start_year) ? String(era.start_year) : '';
-  if (el.eraEnd) el.eraEnd.value = Number.isFinite(era.end_year) ? String(era.end_year) : '';
-  el.eraSummary.value = era.summary || '';
+  // The era editor holds the era with unsaved changes, if there is one, so
+  // reading on to another year does not throw the changes away.
+  const editing = editingEra();
+  el.eraSelect.innerHTML = data.eras.map(row =>
+    `<option value="${escapeHtml(row.id)}" ${row.id === editing.id ? 'selected' : ''}>${escapeHtml(row.title)}</option>`).join('');
+  if (state.chronicleEraDraftId !== editing.id) {
+    el.eraTitle.value = editing.title;
+    el.eraYear.value = editing.year_label;
+    if (el.eraStart) el.eraStart.value = Number.isFinite(editing.start_year) ? String(editing.start_year) : '';
+    if (el.eraEnd) el.eraEnd.value = Number.isFinite(editing.end_year) ? String(editing.end_year) : '';
+    el.eraSummary.value = editing.summary || '';
+  }
+  if (el.eraHeading) el.eraHeading.textContent = editing.title;
   const views = chronicleMapViews();
   el.baseMap.innerHTML = views.map(view =>
     `<option value="${escapeHtml(view.id)}" ${view.id === data.base_map_view ? 'selected' : ''}>${escapeHtml(view.title)}</option>`).join('');
+  // Refilled on every render; a kind already chosen for a draft survives it.
+  const kind = el.eventType.value;
   el.eventType.innerHTML = (data.event_types || []).map(row =>
     `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`).join('');
+  if (kind && (data.event_types || []).some(row => row.id === kind)) el.eventType.value = kind;
+  renderEventHeading();
   el.heading.textContent = era.title;
   el.summary.textContent = era.summary || 'An authored era of the world.';
   const range = yearRange(data.eras);
@@ -698,19 +912,38 @@ function renderChronicle() {
   renderChronicleChanges();
   const yearText = event => Number.isFinite(event.year)
     ? ` · ${event.year}${Number.isFinite(event.end_year) ? `–${event.end_year}` : ''}` : '';
+  // Read holds no editing control: an event is a row to select, and
+  // selecting it opens its editor. Every row says where the event came from.
   el.events.innerHTML = listed.length ? listed.map(event => {
-    const pending = event.canon_status === 'generated_proposal';
-    const status = pending ? ' · awaiting acceptance'
-      : event.canon_status === 'author_canon' ? ' · author canon'
-      : event.canon_status === 'living_history' ? ' · from the history run' : '';
+    const from = provenance(event);
+    const selected = event.id === state.historicalEditingEventId;
     return `
-    <article><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"><i style="--event-colour:${escapeHtml(event.colour)}"></i><span><strong>${escapeHtml(event.title)}</strong><small>${escapeHtml(event.type)}${escapeHtml(yearText(event))} · ${event.geometry?.coordinates?.length ? 'mapped' : 'unplaced'}${eventMeasure(event)}${event.persistent ? ' · persists' : ''}${status}</small></span></button>${pending ? `<button type="button" class="chronicle-accept" data-chronicle-accept-event="${escapeHtml(event.id)}">Accept</button>` : ''}<button type="button" class="icon-btn" data-chronicle-delete-event="${escapeHtml(event.id)}" aria-label="Delete ${escapeHtml(event.title)}">×</button></article>`;
+    <article role="listitem"${selected ? ' class="is-selected"' : ''}><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}><i style="--event-colour:${escapeHtml(event.colour)}"></i><span><strong>${escapeHtml(event.title)}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(event.type)}${escapeHtml(yearText(event))} · ${event.geometry?.coordinates?.length ? 'mapped' : 'unplaced'}${eventMeasure(event)}${event.persistent ? ' · persists' : ''}</small></span></button></article>`;
   }).join('')
-    : `<p class="side-note">${byYear() ? 'Nothing recorded holds in this year.' : 'No events in this era. Add one from the author panel.'}</p>`;
+    : `<p class="side-note">${byYear() ? 'Nothing recorded holds in this year.' : 'No events in this era. Add one in Edit.'}</p>`;
+  renderReadLine(era);
+  renderDrafts();
   el.legend.innerHTML = (data.event_types || []).map(row =>
     `<span><i style="--event-colour:${escapeHtml(row.colour)}"></i>${escapeHtml(row.label)}</span>`).join('');
   renderChronicleMap();
-  setChronicleStatus(`${data.eras.length} eras · ${data.eras.reduce((sum, row) => sum + row.events.length, 0)} mapped or recorded events${skippedRecordNote(data)}`);
+  const eventCount = data.eras.reduce((sum, row) => sum + row.events.length, 0);
+  setChronicleStatus(`${data.eras.length} era${data.eras.length === 1 ? '' : 's'} · ${eventCount} mapped or recorded event${eventCount === 1 ? '' : 's'}${skippedRecordNote(data)}`);
+}
+
+/* Which history is being read, and which era of it. */
+function renderReadLine(era) {
+  const el = chronicleElements();
+  if (el.editEra) el.editEra.disabled = !era;
+  if (!el.readLine) return;
+  if (!era) {
+    el.readLine.textContent = state.activeWorldId ? 'No history yet.' : 'No world open.';
+    return;
+  }
+  const data = state.historicalMapData;
+  const line = (data?.branches || []).find(row => row.id === data.branch_id);
+  const which = !data?.branch_id || data.branch_id === 'canon'
+    ? 'Canon history' : `The branch “${line?.title || data.branch_id}”`;
+  el.readLine.textContent = `${which} · ${era.title}`;
 }
 
 /* The lines of history: canon and the author's branches. */
@@ -718,6 +951,12 @@ function renderChronicleBranches() {
   const el = chronicleElements();
   const data = state.historicalMapData;
   const lines = data?.branches || [];
+  if (el.branchNote) {
+    const line = lines.find(row => row.id === data?.branch_id);
+    el.branchNote.textContent = !data || data.branch_id === 'canon'
+      ? 'Your edits change the canon history. Branch from here to try a change without touching it.'
+      : `Your edits change only “${line?.title || 'this branch'}”; canon is not touched. Make this canon to adopt it, and the canon it replaces is kept as a branch.`;
+  }
   if (el.branch) {
     el.branch.innerHTML = lines.map(row => `<option value="${escapeHtml(row.id)}"${row.id === data.branch_id ? ' selected' : ''}>${escapeHtml(row.title)}${row.id === 'canon' ? '' : ` · ${row.event_count} events`}</option>`).join('');
   }
@@ -813,7 +1052,60 @@ function clearChronicleEventForm() {
   if (el.eventRenames) el.eventRenames.value = '';
   if (el.saveEvent) el.saveEvent.disabled = true;
   if (el.drawStatus) el.drawStatus.textContent = 'Add a title, then draw its location or path.';
+  state.chronicleEventDirty = false;
+  markSelectedEvent();
+  renderEventHeading();
+  renderDrafts();
   renderChronicleMap();
+}
+
+/* The row of the event in the editor reads as selected. */
+function markSelectedEvent() {
+  const list = chronicleElements().events;
+  (list?.querySelectorAll?.('article') || []).forEach(row => {
+    const button = row.querySelector('[data-chronicle-edit-event]');
+    const selected = Boolean(state.historicalEditingEventId)
+      && button?.dataset.chronicleEditEvent === state.historicalEditingEventId;
+    row.classList.toggle('is-selected', selected);
+    if (selected) button.setAttribute('aria-current', 'true');
+    else button?.removeAttribute('aria-current');
+  });
+}
+
+/* A new event's draft belongs to the era it was begun in, so reading on to
+   another year before saving it does not move it. */
+function markEventDraft() {
+  if (!state.chronicleEventDirty && !state.historicalEditingEventId && !state.historicalEditingEraId) {
+    state.historicalEditingEraId = activeHistoricalEra()?.id || null;
+  }
+  state.chronicleEventDirty = true;
+  renderDrafts();
+}
+
+async function mayDiscardEra(nextId = null) {
+  const draft = state.chronicleEraDraftId;
+  if (!draft || nextId === draft) return true;
+  const ok = Boolean(await requestConfirmation({
+    eyebrow: 'Chronicle',
+    title: `Discard your changes to the era “${editingEra()?.title || 'this era'}”?`,
+    description: 'They have not been saved.',
+    confirmLabel: 'Discard changes',
+  }));
+  if (ok) state.chronicleEraDraftId = null;
+  return ok;
+}
+
+/* Discarding unsaved work is asked, never assumed. */
+async function mayDiscardEvent(nextId = null) {
+  // Selecting the event already being written keeps it, and asks nothing.
+  if (!state.chronicleEventDirty || (nextId !== null && nextId === state.historicalEditingEventId)) return true;
+  const title = String(chronicleElements().eventTitle?.value || '').trim();
+  return Boolean(await requestConfirmation({
+    eyebrow: 'Chronicle',
+    title: title ? `Discard your changes to “${title}”?` : 'Discard the new event?',
+    description: 'They have not been saved.',
+    confirmLabel: 'Discard changes',
+  }));
 }
 
 function editChronicleEvent(event, era = null) {
@@ -839,6 +1131,11 @@ function editChronicleEvent(event, era = null) {
   el.drawStatus.textContent = state.historicalDrawPoints.length
     ? `${state.historicalDrawPoints.length} existing point${state.historicalDrawPoints.length === 1 ? '' : 's'} · draw again to replace geometry`
     : 'This event is unplaced. Draw it on the map.';
+  state.chronicleEventDirty = false;
+  markSelectedEvent();
+  renderEventHeading();
+  renderDrafts();
+  renderChronicleMap();
 }
 
 async function initializeChronicle() {
@@ -861,9 +1158,14 @@ async function addChronicleEra() {
   if (year === null) return;
   const el = chronicleElements();
   try {
+    if (!await mayDiscardEra()) return;
     await historicalMapCommand({
       action: 'add_era', era: { title, year_label: year },
     }, { control: [el.addEra, el.emptyAddEra], working: 'Adding…' });
+    // A new era is selected, and selecting an era opens its editor.
+    state.chronicleEraEditId = state.historicalMapData?.active_era_id || null;
+    renderChronicle();
+    openEditor('era', {opener: () => chronicleElements().editEra});
   } catch (error) { setChronicleStatus(error.message, true); }
 }
 
@@ -879,16 +1181,32 @@ function setupChronicle() {
       setChronicleStatus('Lore timeline events synchronized without replacing authored geometry.');
     } catch (error) { setChronicleStatus(error.message, true); }
   });
-  listen(el.eraSelect, 'change', () => {
-    const index = state.historicalMapData?.eras?.findIndex(row => row.id === el.eraSelect.value);
-    if (index >= 0) { state.historicalEraIndex = index; clearChronicleEventForm(); renderChronicle(); }
+  listen(el.eraSelect, 'change', async () => {
+    const eras = state.historicalMapData?.eras || [];
+    const index = eras.findIndex(row => row.id === el.eraSelect.value);
+    if (index < 0) return;
+    if (!await mayDiscardEra(eras[index].id)) { el.eraSelect.value = state.chronicleEraDraftId; return; }
+    state.historicalEraIndex = index;
+    state.chronicleEraEditId = eras[index].id;
+    // Read by year, choosing an era reads the year it begins.
+    const start = eraStarts([eras[index]])[0];
+    if (byYear() && Number.isFinite(start)) state.chronicleYear = start;
+    if (!state.chronicleEventDirty) clearChronicleEventForm();
+    renderChronicle();
   });
   listen(el.addEra, 'click', addChronicleEra);
   listen(el.emptyAddEra, 'click', addChronicleEra);
-  listen(document.getElementById('chronicle-empty-run-history'), 'click', () => history?.run(0));
+  listen(document.getElementById('chronicle-empty-run-history'), 'click', () => {
+    setChronicleContext('run', {focus: document.getElementById('chronicle-history-title'),
+      opener: () => document.getElementById('chronicle-empty-run-history')});
+    history?.run(0);
+  });
   listen(document.getElementById('chronicle-save-era'), 'click', async () => {
-    const era = activeHistoricalEra();
+    const era = editingEra();
     if (!era) return;
+    const draft = state.chronicleEraDraftId;
+    // Cleared first, so the render that follows the save shows the era as saved.
+    state.chronicleEraDraftId = null;
     try {
       await historicalMapCommand({ action: 'update_era', era_id: era.id, updates: {
         title: el.eraTitle.value, year_label: el.eraYear.value,
@@ -896,19 +1214,89 @@ function setupChronicle() {
         summary: el.eraSummary.value,
       }}, { control: document.getElementById('chronicle-save-era'), working: 'Saving…' });
       setChronicleStatus('Historical era saved.');
-    } catch (error) { setChronicleStatus(error.message, true); }
+    } catch (error) {
+      state.chronicleEraDraftId = draft;
+      renderDrafts();
+      setChronicleStatus(error.message, true);
+    }
   });
   listen(document.getElementById('chronicle-delete-era'), 'click', async () => {
-    const era = activeHistoricalEra();
+    const era = editingEra();
     if (!era) return;
     if (!await requestConfirmation({
       title: `Delete the “${era.title}” historical era?`,
-      description: 'The simulated world is not changed.',
+      description: 'Its events go with it. The simulated world is not changed.',
       confirmLabel: 'Delete era',
     })) return;
     try {
+      if (state.chronicleEraDraftId === era.id) state.chronicleEraDraftId = null;
       await historicalMapCommand({ action: 'delete_era', era_id: era.id },
         { control: document.getElementById('chronicle-delete-era'), working: 'Deleting…' });
+    } catch (error) { setChronicleStatus(error.message, true); }
+  });
+  /* The panel switch: Read, Edit, Run history. Arrow keys move along it. */
+  listen(el.contextTabList, 'click', event => {
+    const tab = event.target?.closest?.('[data-chronicle-context]');
+    if (!tab) return;
+    contextOpener = null;
+    setChronicleContext(tab.dataset.chronicleContext);
+  });
+  listen(el.contextTabList, 'keydown', event => {
+    const steps = {ArrowRight: 1, ArrowLeft: -1, Home: 'first', End: 'last'};
+    if (!(event.key in steps)) return;
+    event.preventDefault();
+    const index = CONTEXTS.indexOf(chronicleContext());
+    const step = steps[event.key];
+    const next = step === 'first' ? 0 : step === 'last' ? CONTEXTS.length - 1
+      : (index + step + CONTEXTS.length) % CONTEXTS.length;
+    contextOpener = null;
+    setChronicleContext(CONTEXTS[next], {focus: 'tab'});
+  });
+  listen(el.editEra, 'click', () => {
+    // "This era" is the one being read, unless another has unsaved changes.
+    state.chronicleEraEditId = activeHistoricalEra()?.id || null;
+    renderChronicle();
+    openEditor('era', {opener: () => chronicleElements().editEra});
+  });
+  listen(el.draftResume, 'click', () => openEditor(state.chronicleEventDirty ? 'event' : 'era',
+    {opener: () => chronicleElements().contextTabs.read}));
+  listen(el.focusEvent, 'click', () => setEditFocus('event'));
+  listen(el.focusEra, 'click', () => setEditFocus('era'));
+  // Unsaved work is noticed as it is typed, so Read can say it is there.
+  listen(el.eventBlock, 'input', markEventDraft);
+  listen(el.eraBlock, 'input', event => {
+    if (event.target === el.eraSelect) return;
+    state.chronicleEraDraftId = editingEra()?.id || null;
+    renderDrafts();
+  });
+  listen(el.acceptEvent, 'click', async () => {
+    const found = editingEvent();
+    if (!found) return;
+    try {
+      await historicalMapCommand({ action: 'accept_proposal', era_id: found.era.id, event_id: found.event.id },
+        { control: el.acceptEvent, working: 'Accepting…' });
+      setChronicleStatus('Proposal accepted into Chronicle author canon.');
+    } catch (error) { setChronicleStatus(error.message, true); }
+  });
+  listen(el.deleteEvent, 'click', async () => {
+    const found = editingEvent();
+    if (!found) return;
+    const from = provenance(found.event);
+    if (!await requestConfirmation({
+      eyebrow: 'Chronicle',
+      title: `Delete the event “${found.event.title}”?`,
+      description: from.kind === 'run' || from.fromRun
+        ? 'It leaves this era of the chronicle, and stays deleted when history is run again.'
+        : 'It leaves this era of the chronicle.',
+      confirmLabel: 'Delete event',
+    })) return;
+    try {
+      await historicalMapCommand({ action: 'delete_event', era_id: found.era.id, event_id: found.event.id },
+        { control: el.deleteEvent, working: 'Deleting…' });
+      clearChronicleEventForm();
+      contextOpener = null;
+      setChronicleContext('read', {focus: el.contextTabs.read});
+      setChronicleStatus(`“${found.event.title}” is deleted.`);
     } catch (error) { setChronicleStatus(error.message, true); }
   });
   listen(el.baseMap, 'change', async () => {
@@ -926,10 +1314,13 @@ function setupChronicle() {
     state.historicalDrawPoints = [];
     state.historicalDrawing = true;
     el.saveEvent.disabled = true;
-    el.drawStatus.textContent = `Click the map to draw a ${el.eventGeometry.value}.`;
+    el.drawStatus.textContent = `Click the map to draw a ${el.eventGeometry.value}. Escape stops drawing.`;
+    markEventDraft();
     renderChronicleMap();
   });
-  listen(document.getElementById('chronicle-cancel-event'), 'click', clearChronicleEventForm);
+  listen(document.getElementById('chronicle-cancel-event'), 'click', async () => {
+    if (await mayDiscardEvent()) clearChronicleEventForm();
+  });
   listen(el.saveEvent, 'click', async () => {
     const era = (state.historicalMapData?.eras || []).find(row => row.id === state.historicalEditingEraId)
       || activeHistoricalEra();
@@ -944,9 +1335,10 @@ function setupChronicle() {
       ? state.historicalDrawPoints[0] : state.historicalDrawPoints;
     const type = el.eventType.value;
     const typeRow = state.historicalMapData.event_types.find(row => row.id === type);
+    const saved = state.historicalEditingEventId || `event_${Date.now().toString(36)}`;
     try {
       await historicalMapCommand({ action: 'save_event', era_id: era.id, event: {
-        id: state.historicalEditingEventId || `event_${Date.now().toString(36)}`,
+        id: saved,
         type, title: el.eventTitle.value,
         description: el.eventDescription.value,
         participants: el.eventParticipants.value.split(',').map(value => value.trim()).filter(Boolean),
@@ -957,6 +1349,9 @@ function setupChronicle() {
         renames: String(el.eventRenames?.value || '').split(',').map(value => value.trim()).filter(Boolean),
       }}, { control: el.saveEvent, working: 'Saving…' });
       clearChronicleEventForm();
+      // Back to reading, on the event just saved when this year shows it.
+      contextOpener = null;
+      setChronicleContext('read', {focus: eventRow(saved)() || el.contextTabs.read});
       setChronicleStatus('Historical event saved to this era.');
     } catch (error) { setChronicleStatus(error.message, true); }
   });
@@ -970,7 +1365,11 @@ function setupChronicle() {
       const projection = typeof globalThis !== 'undefined' ? globalThis.AtlasMapProjection : null;
       const point = projection?.isActive?.() ? projection.activeFromFraction(fx, fy)
         : {lon: fx * 360 - 180, lat: 90 - fy * 180};
-      if (point && Number.isFinite(point.lon) && Number.isFinite(point.lat)) history.trace(point.lon, point.lat, year);
+      if (point && Number.isFinite(point.lon) && Number.isFinite(point.lat)) {
+        // A border's story is read, so it is told in Read.
+        if (chronicleContext() !== 'read') setChronicleContext('read');
+        history.trace(point.lon, point.lat, year);
+      }
       return;
     }
     if (!activeHistoricalEra()) return;
@@ -982,13 +1381,16 @@ function setupChronicle() {
     const required = el.eventGeometry.value === 'point' ? 1 : el.eventGeometry.value === 'line' ? 2 : 3;
     el.saveEvent.disabled = state.historicalDrawPoints.length < required;
     el.drawStatus.textContent = `${state.historicalDrawPoints.length} point${state.historicalDrawPoints.length === 1 ? '' : 's'} placed${el.saveEvent.disabled ? ` · ${required} required` : ' · ready to save or keep drawing'}`;
+    markEventDraft();
     renderChronicleMap();
   });
   listen(el.timeline, 'input', () => {
     stopChroniclePlayback();
     if (byYear()) state.chronicleYear = Number(el.timeline.value);
     else state.historicalEraIndex = Number(el.timeline.value);
-    clearChronicleEventForm();
+    // Reading on lets go of a selected event or era, never of unsaved work.
+    if (!state.chronicleEventDirty) clearChronicleEventForm();
+    state.chronicleEraEditId = null;
     renderChronicle();
   });
   listen(el.scale, 'change', () => {
@@ -1004,6 +1406,12 @@ function setupChronicle() {
   listen(el.compareBranch, 'change', renderChronicle);
   listen(el.branch, 'change', async () => {
     stopChroniclePlayback();
+    // Another history has other eras: unsaved work does not carry across.
+    if (!await mayDiscardEvent() || !await mayDiscardEra()) {
+      el.branch.value = state.historicalMapData?.branch_id || 'canon';
+      return;
+    }
+    state.chronicleEraDraftId = null;
     try {
       await historicalMapCommand({ action: 'activate_branch', branch_id: el.branch.value }, { region: el.image });
       clearChronicleEventForm();
@@ -1054,41 +1462,33 @@ function setupChronicle() {
   listen(el.growthEnd, 'change', saveRealmGrowth);
   listen(el.play, 'click', toggleChroniclePlayback);
   listen(el.events, 'click', async event => {
-    // Read by year, the list holds events of earlier eras too.
-    const id = event.target.closest('[data-chronicle-edit-event],[data-chronicle-accept-event],[data-chronicle-delete-event]');
-    const wanted = id && (id.dataset.chronicleEditEvent || id.dataset.chronicleAcceptEvent || id.dataset.chronicleDeleteEvent);
-    const era = (state.historicalMapData?.eras || []).find(row => (row.events || []).some(item => item.id === wanted))
-      || activeHistoricalEra();
-    const edit = event.target.closest('[data-chronicle-edit-event]');
-    const accept = event.target.closest('[data-chronicle-accept-event]');
-    const remove = event.target.closest('[data-chronicle-delete-event]');
-    if (accept && era) {
-      try {
-        await historicalMapCommand({
-          action: 'accept_proposal', era_id: era.id,
-          event_id: accept.dataset.chronicleAcceptEvent,
-        }, { control: accept, working: 'Accepting…' });
-        setChronicleStatus('Proposal accepted into Chronicle author canon.');
-      } catch (error) { setChronicleStatus(error.message, true); }
+    // Selecting an event opens its editor. Read by year, the list holds
+    // events of earlier eras too, so its era is looked up.
+    const edit = event.target?.closest?.('[data-chronicle-edit-event]');
+    if (!edit) return;
+    const id = edit.dataset.chronicleEditEvent;
+    const era = (state.historicalMapData?.eras || []).find(row => (row.events || []).some(item => item.id === id));
+    const row = era?.events.find(item => item.id === id);
+    if (!row) return;
+    if (await mayDiscardEvent(id)) {
+      if (id !== state.historicalEditingEventId || !state.chronicleEventDirty) editChronicleEvent(row, era);
+    }
+    openEditor('event', {opener: eventRow(state.historicalEditingEventId || id)});
+  });
+  /* Escape stops a drawing, and otherwise returns to Read. */
+  listen(document, 'keydown', event => {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    if (!document.getElementById('tab-chronicle')?.classList?.contains('active')) return;
+    if (event.target?.closest?.('dialog, [role="dialog"], [aria-modal="true"]')) return;
+    if (state.historicalDrawing) {
+      event.preventDefault();
+      state.historicalDrawing = false;
+      el.drawStatus.textContent = `Stopped drawing · ${state.historicalDrawPoints.length} point${state.historicalDrawPoints.length === 1 ? '' : 's'} kept.`;
       return;
     }
-    if (edit) {
-      const row = era?.events.find(item => item.id === edit.dataset.chronicleEditEvent);
-      if (row) editChronicleEvent(row, era);
-    }
-    if (remove && era) {
-      const row = (era.events || []).find(event => event.id === remove.dataset.chronicleDeleteEvent);
-      if (!await requestConfirmation({
-        eyebrow: 'Chronicle',
-        title: `Delete the event${row?.title ? ` “${row.title}”` : ''}?`,
-        description: 'It leaves this era of the chronicle.',
-        confirmLabel: 'Delete event',
-      })) return;
-      try {
-        await historicalMapCommand({ action: 'delete_event', era_id: era.id, event_id: remove.dataset.chronicleDeleteEvent },
-          { control: remove, working: 'Deleting…' });
-      } catch (error) { setChronicleStatus(error.message, true); }
-    }
+    if (chronicleContext() === 'read') return;
+    event.preventDefault();
+    returnToReading();
   });
   // Last, so disposing (which removes the history's listeners first) undoes
   // the setup in exactly the reverse order.
@@ -1120,10 +1520,13 @@ function setupChronicle() {
       draftMarkup: chronicleDraftMarkup,
       clearEventForm: clearChronicleEventForm,
       editEvent: editChronicleEvent,
+      context: chronicleContext,
+      setContext: setChronicleContext,
       history: () => history,
     });
     return controller;
   }
 
-  return { create, spans, yearRange, atYear, compareYears, compareLines, eraAt, growthReach };
+  return { create, spans, yearRange, atYear, compareYears, compareLines, eraAt, growthReach,
+           provenance, provenanceNote, PROVENANCE, CONTEXTS };
 }));

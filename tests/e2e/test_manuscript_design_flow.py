@@ -9,7 +9,7 @@ pytestmark = pytest.mark.e2e
 
 
 def open_more_menu(page):
-    """Reach a writing tool: the rarer ones live in the strip's More menu."""
+    """Reach a writing tool: the rarer marks live in the strip's Format menu."""
     if page.locator("#write-more").count():
         page.evaluate("document.getElementById('write-more').open = true")
     return page
