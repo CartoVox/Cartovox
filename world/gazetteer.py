@@ -71,6 +71,11 @@ KINDS: Tuple[Tuple[str, str, str], ...] = (
     ("oceans", "Ocean", "waters"),
     ("waters", "Sea or bay", "waters"),
     ("powers", "Place of power", "places"),
+    # Volcanoes, caves and coastal landforms read out of the saved fields
+    # (world/geosites.py): named, but not entries of the name registry.
+    ("volcanoes", "Volcano", "lands"),
+    ("caves", "Cave", "lands"),
+    ("coasts", "Coastal landform", "waters"),
     ("characters", "Character", "peoples"),
 )
 KIND_LABELS = {kind: label for kind, label, _group in KINDS}
@@ -78,7 +83,7 @@ KIND_LABELS = {kind: label for kind, label, _group in KINDS}
 KIND_RANK = {
     "characters": 0, "cities": 0, "world": 1, "extremes": 1, "realms": 1, "continents": 2, "ranges": 2, "rivers": 2,
     "powers": 2, "divisions": 3, "cultures": 3, "religions": 3, "tongues": 3, "deserts": 3, "lakes": 3, "oceans": 3,
-    "waters": 3, "biomes": 4, "lands": 5,
+    "waters": 3, "biomes": 4, "lands": 5, "volcanoes": 3, "coasts": 3, "caves": 4,
 }
 KIND_GROUPS = {kind: group for kind, _label, group in KINDS}
 GROUP_LABELS = {
@@ -901,6 +906,10 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
             row.get("lat"), row.get("lon"),
             world.page_for("places_of_power", str(name))))
 
+    for kind, site in _geosite_rows(world_dir):
+        entries.append(_entry(kind, str(site["id"]), str(site["name"]), _geosite_subtitle(site),
+                              site.get("lat"), site.get("lon")))
+
     # Author-made characters: their pages in codex/characters.
     try:
         from .manuscript.characters import list_characters
@@ -1586,7 +1595,8 @@ def _nearby_landmarks(world: _World, lat: Any, lon: Any, *, exclude_id: str = ""
     index = build_gazetteer_index(world.dir)
     rows = []
     for entry in index["entries"]:
-        if entry["kind"] not in ("ranges", "rivers", "lakes", "deserts", "waters", "oceans", "powers", "lands", "continents"):
+        if entry["kind"] not in ("ranges", "rivers", "lakes", "deserts", "waters", "oceans", "powers", "lands",
+                                 "continents", "volcanoes", "caves", "coasts"):
             continue
         if entry["id"] == exclude_id or entry["lat"] is None or entry["lon"] is None:
             continue
@@ -2899,6 +2909,98 @@ def _power_dossier(world: _World, fid: str) -> Dict[str, Any]:
     return _finish(world, dossier)
 
 
+#: gazetteer kind -> geosite family (world/geosites.py)
+GEOSITE_KINDS = {"volcanoes": "volcano", "caves": "cave", "coasts": "coast"}
+_GEOSITE_KIND_OF = {family: kind for kind, family in GEOSITE_KINDS.items()}
+
+
+def _geosite_rows(world_dir: str) -> List[Tuple[str, Dict[str, Any]]]:
+    """Every named volcano, cave and coastal landform with its gazetteer
+    kind; none for a world whose fields cannot be read."""
+    try:
+        from .geosites import world_geosites
+        # Read-only: the gazetteer writes nothing into the world folder, so
+        # the sites are kept in memory here rather than cached on disk.
+        sites = world_geosites(world_dir, write_cache=False).get("sites") or []
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    return [(_GEOSITE_KIND_OF[site["family"]], site) for site in sites
+            if site.get("name") and site.get("family") in _GEOSITE_KIND_OF]
+
+
+def _geosite_subtitle(site: Mapping[str, Any]) -> str:
+    bits = [str(site.get("kind_label") or "")]
+    if site.get("status"):
+        bits.append(str(site["status"]))
+    if site.get("length_km"):
+        bits.append(_km(site["length_km"]))
+    elif site.get("family") == "volcano" and site.get("elevation_m") is not None:
+        bits.append(_m(site["elevation_m"]))
+    return " · ".join(bit for bit in bits if bit)
+
+
+_STATE_WORDS = {
+    "active": "Active: erupting in living memory, or could at any time",
+    "dormant": "Dormant: quiet for centuries, not dead",
+    "extinct": "Extinct: the fire under it has gone",
+}
+
+
+def _geosite_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
+    from .geosites import KIND_NOTES
+    site = next((row for gk, row in _geosite_rows(world.dir)
+                 if gk == kind and str(row["id"]) == fid), None)
+    if site is None:
+        raise KeyError(f"No {KIND_LABELS[kind].lower()} {fid!r} in this world")
+    name = str(site["name"])
+    lat, lon = site.get("lat"), site.get("lon")
+    dossier = _base(kind, fid, name, _geosite_subtitle(site), lat, lon)
+    facts = [_fact("Kind", site.get("kind_label"), DERIVED, note=KIND_NOTES.get(site["kind"], ""))]
+    if site.get("status"):
+        facts.append(_fact("State", _STATE_WORDS.get(site["status"], site["status"]), DERIVED))
+    if site.get("reason"):
+        facts.append(_fact("Why here", site["reason"], DERIVED))
+    elevation = _num(site.get("elevation_m"))
+    if elevation is not None and site["family"] != "coast":
+        if site["family"] == "cave":
+            label = "Entrance at" if site["kind"] != "sinkholes" else "Ground level"
+        else:
+            label = "Summit" if elevation > 0 else "Summit below the sea"
+        facts.append(_fact(label, _m(abs(elevation))))
+    if site.get("age_myr") is not None:
+        facts.append(_fact("Age", f"about {_fmt(site['age_myr'], 1)} million years", DERIVED))
+    if site.get("length_km"):
+        word = "Known passages" if site["family"] == "cave" else "Length"
+        facts.append(_fact(word, _km(site["length_km"]),
+                           SUGGESTION if site["family"] == "cave" else DERIVED))
+    if site.get("depth_m"):
+        word = "Deepest point" if site["family"] == "cave" else "Greatest depth"
+        facts.append(_fact(word, _m(site["depth_m"]), SUGGESTION if site["family"] == "cave" else DERIVED))
+    if site.get("wall_m"):
+        facts.append(_fact("Walls rise to", _m(site["wall_m"]), DERIVED))
+    if site.get("area_km2"):
+        facts.append(_fact("Water at map scale", _km2(site["area_km2"]), DERIVED))
+    if site.get("islands"):
+        facts.append(_fact("Islands seen at map scale", str(site["islands"]), DERIVED))
+    if site.get("name_say") or site.get("name_meaning"):
+        dossier["pronunciation"] = {"say": site.get("name_say"), "gloss": site.get("name_meaning"),
+                                    "language": site.get("name_language")}
+    if site.get("name_meaning"):
+        facts.append(_fact("The name means", site["name_meaning"], DERIVED))
+    if site.get("name_language"):
+        facts.append(_fact("Tongue", str(site["name_language"]).title(), DERIVED))
+    town = site.get("nearest_settlement") or {}
+    if town.get("name"):
+        facts.append(_fact("Nearest settlement", f"{town['name']}, {_km(town.get('distance_km'))}", DERIVED))
+    title = {"volcano": "The volcano", "cave": "The cave", "coast": "The landform"}[site["family"]]
+    dossier["sections"].append(_section("geosite", title, facts))
+    _landmark_common(world, dossier, lat, lon, name=name, radius_km=200.0)
+    dossier["caveats"].append(
+        "Found by rules read over the saved geology and shore, not simulated eruptions, dissolution "
+        "or waves; a site is one cell of many kilometres.")
+    return _finish(world, dossier)
+
+
 def _land_dossier(world: _World, fid: str) -> Dict[str, Any]:
     region = world.regions_by_id.get(fid)
     if not region:
@@ -3299,6 +3401,8 @@ def build_gazetteer_entry(world_dir: str, entry_id: str, *,
         return _sea_dossier(world, kind, fid)
     if kind == "powers":
         return _power_dossier(world, fid)
+    if kind in GEOSITE_KINDS:
+        return _geosite_dossier(world, kind, fid)
     if kind == "characters":
         return _character_dossier(world, fid)
     raise KeyError(f"Unknown gazetteer kind {kind!r}")

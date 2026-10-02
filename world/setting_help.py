@@ -146,6 +146,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "terrain_import": "terrain_import",
     # Levels the land the tectonics (or an import) raised.
     "flat_land": "tectonics",
+    # Wears the shores the tectonics raised back by wave exposure.
+    "coastal_erosion": "tectonics",
     "map_intent": "climate",
     "orbit": "orbit",
     "climate": "climate",
@@ -1044,6 +1046,12 @@ DEFINITIONS: Dict[str, str] = {
                         "fringe of islands warped into a coastline. 0 leaves "
                         "the smooth edge of the continental crust; 2 doubles "
                         "every bay. 1 is how CartoVox draws coasts by default.",
+    "coastal_erosion": "How hard the sea wears the coasts it reaches. Soft "
+                       "capes facing a long stretch of open sea under the "
+                       "prevailing wind are cut back and soft shores hollow "
+                       "into bays, while exposed hard rock stands as cliffs; "
+                       "sheltered coasts barely change. 0 leaves every coast "
+                       "as the plates drew it.",
     "coast_margin_typing": "Keep coasts that face a subduction trench straighter "
                            "and rifted coasts bayed and island-strewn, so a "
                            "continent's outline says which way its plates move. "
@@ -1423,6 +1431,7 @@ HINTS: Dict[str, str] = {
     "continent_isolated_zones": "Zones ringed by 1,800 km of ocean with no sea lanes.",
     "coast_raggedness": "0 smooth, 1 the default, 2 doubles every bay.",
     "coast_margin_typing": "Trench-facing coasts stay straight, rifted ones bayed, showing plate motion.",
+    "coastal_erosion": "Wind-facing soft capes retreat, bays deepen, hard rock stands as cliffs.",
     "craton_max_latitude_deg": "How near the poles continents may start; 90 removes the limit.",
     # --- tectonics: relief ---
     "continental_base_m": "Height of continental crust before mountains are added.",
@@ -1965,6 +1974,7 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "name_forbidden_families": 12,
     "coast_raggedness": 17,
     "coast_margin_typing": 17,
+    "coastal_erosion": 27,
     "civilisation": 18,
     "realm_source": 24,
     "drawn_roads": 25,

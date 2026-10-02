@@ -23,6 +23,8 @@
       ruins: '<path d="M-4 4h8M-3 2.7V-3M0 2.7V-1.2M3 2.7V-3M-4-3h2M2-3h2"/>',
       shrine: '<path d="M-4 4h8M-3 2.8h6M-2.2 2.8V-.5M2.2 2.8V-.5M-3.5-.5h7L0-4.5Z"/>',
       dungeon: '<path d="M-4 3.8V.5a4 4 0 0 1 8 0v3.3ZM-1.2 3.8V1.1h2.4v2.7"/>',
+      volcano: '<path d="M-5 4.2-1.6-2.4h3.2L5 4.2ZM-1.6-2.4-.6-3.6M1.6-2.4.6-3.6M0-3.8V-6"/>',
+      coast: '<path d="M-5 3c1.2-1.2 2.3-1.2 3.4 0s2.3 1.2 3.4 0 2.3-1.2 3.2 0M-5-.2c1.2-1.2 2.3-1.2 3.4 0s2.3 1.2 3.4 0 2.3-1.2 3.2 0M-4.4-4.6h3.4L0-2.6"/>',
       pass: '<path d="M-5 3.8-2-2l2.1 3.5L2-1.2l3 5M0-4.5v3.2M-1.3-3.2h2.6"/>',
       regiment: '<path d="M-4-4 4 4M4-4-4 4M-4.6 1.8-1.8 4.6M4.6 1.8 1.8 4.6"/>',
       market: '<path d="M0-4.6v9.2M-4.4-2.6h8.8M-4.4-2.6-5.6 1a1.6 1.6 0 0 0 2.4 0ZM4.4-2.6 3.2 1a1.6 1.6 0 0 0 2.4 0ZM-2.4 4.6h4.8"/>',
@@ -729,6 +731,9 @@
         }
         if (action === 'codex' && feature.source === 'imported_lore') {
           context.openImportedNote?.(feature.batch_id,feature.page_id); return;
+        }
+        if (action === 'codex' && feature.gazetteer_id && context.openGazetteer) {
+          context.openGazetteer(feature.gazetteer_id); return;
         }
         if (action === 'codex') {
           state.activeCodexView = feature.codex_view || 'overview';

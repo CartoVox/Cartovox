@@ -71,7 +71,7 @@ def _integer_query(query: Query, name: str, default: str) -> int:
 
 DYNAMIC_MAP_OVERLAY_KEYS = (
     "rivers", "lakes", "graticule", "labels", "spread", "wild_crops",
-    "cradles", "arid_support",
+    "cradles", "arid_support", "tracks",
 )
 
 
@@ -1681,8 +1681,45 @@ def get_deposits(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def get_geosites(_world_id: str, world_dir: str, query: Query,
+                 _params: Mapping[str, str]) -> JsonResponse:
+    """Volcanoes, caves and coastal landforms read from the world's saved
+    fields, filtered by ``family`` and ``kind`` (repeatable or comma
+    separated) and ``status``; with ``lat`` and ``lon`` the ones within
+    ``radius_km`` of that point, nearest first."""
+    from world import geosites
+
+    try:
+        lat = query_value(query, "lat", "")
+        lon = query_value(query, "lon", "")
+        if lat or lon:
+            latitude, longitude = float(lat), float(lon)
+            reach = query_value(query, "radius_km", "")
+            radius = float(reach) if reach else None
+            if not (math.isfinite(latitude) and math.isfinite(longitude)
+                    and -90.0 <= latitude <= 90.0
+                    and (radius is None or 0.0 < radius <= 5000.0)):
+                raise ValueError("lat, lon and radius_km must be finite map coordinates")
+            return JsonResponse({
+                "schema_version": geosites.SCHEMA_VERSION,
+                "sites": geosites.near(world_dir, latitude, longitude,
+                                       radius_km=radius, limit=8),
+            })
+        return JsonResponse(geosites.route_payload(
+            world_dir,
+            families=_query_list(query, "family"),
+            kinds=_query_list(query, "kind"),
+            status=query_value(query, "status", "") or None,
+        ))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/deposits", "deposits", get_deposits),
+    _world_route("/api/worlds/{world_id}/geosites", "geosites", get_geosites),
     _world_route("/api/worlds/{world_id}/settlement-catalog", "settlement-catalog", get_settlement_catalog),
     _world_route("/api/worlds/{world_id}/settlement-context", "settlement-context", get_settlement_context),
     _world_route("/api/worlds/{world_id}/voxels", "voxels", get_voxels),

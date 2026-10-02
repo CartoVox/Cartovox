@@ -1,0 +1,258 @@
+"""The Volcanoes, Karst and Coastal landforms map views (world/geosites.py).
+
+Each is a dynamic view drawn from the saved fields like the rest of the
+catalogue: the plain relief underneath, a faint tint of the ground that makes
+the sites (an arc's volcanic front, a hotspot's swell, a rift, a geothermal
+province; for karst the sinkhole or cave-forming potential), and over it a
+symbol per site -- its shape the kind, its tone the state -- with the site's
+name beside it when names are on.
+
+Symbols, by kind: stratovolcano a cone, caldera a ring, shield a low dome,
+fissure field a cracked line, cinder cones three small cones, geyser field a
+spout, seamount a cone drawn in outline under the sea, guyot a flat-topped
+cone, atoll a broken ring; cave an arch, sinkhole field a ringed pit, lava tube
+a rust arch; fjord a notch, sound a channel, lagoon a filled oval, barrier
+islands a dashed line, cays a scatter of dots. State: active filled and inked,
+dormant filled pale, extinct in outline only.
+"""
+
+from __future__ import annotations
+
+import math
+import threading
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+from . import geosites
+
+#: view id -> the site families it draws
+VIEW_FAMILIES = {
+    "volcanoes": ("volcano",),
+    "karst": ("cave",),
+    "coastal_landforms": ("coast",),
+}
+#: The kinds each categorical view offers as classes. Atolls are coastal
+#: landforms but sit on a hotspot track, so the volcano view draws them too.
+VIEW_KINDS = {
+    "volcanoes": geosites.VOLCANO_VIEW_KINDS,
+    "coastal_landforms": geosites.COAST_KINDS,
+    "karst": geosites.CAVE_KINDS,
+}
+STATE_NOTE = "Filled: active · pale: dormant · outline: extinct."
+
+_INK = (38, 34, 30)
+_PAPER = (244, 238, 224)
+
+_LOCK = threading.Lock()
+_GROUND: Dict[Tuple[str, str], np.ndarray] = {}
+
+
+def _rgb(colour: str) -> Tuple[int, int, int]:
+    value = colour.lstrip("#")
+    return tuple(int(value[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def categories(world_dir: str, view_id: str) -> List[Dict[str, Any]]:
+    """The classes a view offers, in catalogue order, each with its colour
+    and a one-line note for the chip's hover."""
+    # Every kind, whether or not this world has one: the list must not change
+    # once the sites are measured, or a filter chosen before would name a
+    # class the renderer no longer knows (and listing the catalogue must not
+    # wait for the measuring).
+    del world_dir
+    rows = []
+    for index, kind in enumerate(VIEW_KINDS[view_id], 1):
+        rows.append({"key": kind, "label": geosites.KIND_LABELS[kind],
+                     "color": geosites.KIND_COLOURS[kind], "value": index,
+                     "default": True, "description": geosites.KIND_NOTES[kind]})
+    return rows
+
+
+def ground_classes(world_dir: str, view_id: str) -> np.ndarray:
+    """The faint ground tint under the symbols, as class values on the
+    native grid (0 = no tint); measured with the sites and cached beside
+    them (world/geosites.py volcanic_ground). The coastal view has none."""
+    if view_id == "volcanoes":
+        return geosites.cached_volcanic_ground(world_dir)
+    rows, cols = geosites.world_geosites(world_dir)["shape"]
+    return np.zeros((rows, cols), dtype=np.int16)
+
+
+def paint_ground(rgb: np.ndarray, values: np.ndarray, categories_: Sequence[Mapping[str, Any]],
+                 selected: Iterable[str]) -> np.ndarray:
+    """Tint the chosen classes' ground lightly, so the relief still reads."""
+    chosen = set(selected)
+    for row in categories_:
+        if row["key"] not in chosen:
+            continue
+        mask = values == int(row["value"])
+        if not mask.any():
+            continue
+        colour = np.array(_rgb(row["color"]), dtype=float)
+        rgb = np.where(mask[..., None], rgb * 0.62 + colour * 0.38, rgb)
+    return rgb
+
+
+def karst_native(world_dir: str) -> Dict[str, np.ndarray]:
+    """Sinkhole and cave-forming potential on the native grid."""
+    import os
+    key = (world_dir, "karst:" + geosites.fingerprint(world_dir))
+    with _LOCK:
+        held = _GROUND.get(key)
+    if held is not None:
+        return held
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        fields = {name: data[name] for name in geosites.FIELDS if name in data.files}
+    config = geosites._read_json(os.path.join(world_dir, "world_config.json")) or {}
+    out = geosites.karst_fields(fields, radius_km=float(config.get("radius_km", 6100.0) or 6100.0))
+    with _LOCK:
+        _GROUND[key] = out
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Symbols
+# ---------------------------------------------------------------------------
+
+def _mix(a: Tuple[int, int, int], b: Tuple[int, int, int], t: float) -> Tuple[int, int, int]:
+    return tuple(int(round(a[i] * (1.0 - t) + b[i] * t)) for i in range(3))
+
+
+def _symbol(draw: ImageDraw.ImageDraw, kind: str, status: Optional[str], x: float, y: float,
+            r: float, width: int) -> None:
+    colour = _rgb(geosites.KIND_COLOURS[kind])
+    if status == "active" or status is None:
+        fill, outline = colour, _INK
+    elif status == "dormant":
+        fill, outline = _mix(colour, _PAPER, 0.55), _mix(colour, _INK, 0.35)
+    else:
+        fill, outline = None, colour
+    line = max(1, width)
+    if kind == "stratovolcano":
+        draw.polygon([(x, y - r), (x + r, y + 0.8 * r), (x - r, y + 0.8 * r)],
+                     fill=fill, outline=outline, width=line)
+    elif kind == "caldera":
+        draw.ellipse((x - r, y - r, x + r, y + r), fill=None, outline=fill or outline,
+                     width=max(2, int(round(r * 0.45))))
+        if status != "extinct":
+            draw.ellipse((x - r, y - r, x + r, y + r), outline=outline, width=1)
+    elif kind == "shield":
+        draw.chord((x - 1.3 * r, y - 0.55 * r, x + 1.3 * r, y + 1.15 * r), 180, 360,
+                   fill=fill, outline=outline, width=line)
+    elif kind == "fissure":
+        pts = [(x - r, y + 0.5 * r), (x - 0.3 * r, y - 0.2 * r), (x + 0.2 * r, y + 0.3 * r),
+               (x + r, y - 0.5 * r)]
+        draw.line(pts, fill=outline if fill is None else _INK, width=line + 2)
+        draw.line(pts, fill=fill or outline, width=max(1, line))
+    elif kind == "cinder":
+        for dx, dy in ((-0.7, 0.35), (0.7, 0.35), (0.0, -0.45)):
+            cx, cy, s = x + dx * r, y + dy * r, 0.55 * r
+            draw.polygon([(cx, cy - s), (cx + s, cy + 0.8 * s), (cx - s, cy + 0.8 * s)],
+                         fill=fill, outline=outline, width=1)
+    elif kind == "geyser":
+        draw.ellipse((x - 0.5 * r, y, x + 0.5 * r, y + r), fill=fill, outline=outline, width=1)
+        for dx in (-0.55, 0.0, 0.55):
+            draw.line([(x + dx * 0.4 * r, y), (x + dx * r, y - r)], fill=outline if fill is None else fill,
+                      width=max(1, line))
+    elif kind == "seamount":
+        draw.polygon([(x, y - r), (x + r, y + 0.8 * r), (x - r, y + 0.8 * r)],
+                     fill=None if status != "active" else fill, outline=colour, width=line)
+    elif kind == "guyot":
+        draw.polygon([(x - 0.45 * r, y - 0.6 * r), (x + 0.45 * r, y - 0.6 * r),
+                      (x + r, y + 0.8 * r), (x - r, y + 0.8 * r)], fill=None, outline=colour, width=line)
+    elif kind == "atoll":
+        draw.arc((x - r, y - r, x + r, y + r), 30, 330, fill=colour, width=max(2, line + 1))
+    elif kind in ("karst_cave", "lava_tube"):
+        ink = colour if kind == "karst_cave" else _rgb(geosites.KIND_COLOURS["lava_tube"])
+        draw.chord((x - r, y - r, x + r, y + r), 180, 360, fill=_mix(ink, _PAPER, 0.25), outline=_INK, width=1)
+        draw.chord((x - 0.45 * r, y - 0.45 * r, x + 0.45 * r, y + 0.45 * r), 180, 360, fill=_INK)
+        draw.line([(x - r, y), (x + r, y)], fill=_INK, width=1)
+    elif kind == "sinkholes":
+        draw.ellipse((x - r, y - r, x + r, y + r), fill=_mix(colour, _PAPER, 0.3), outline=_INK, width=1)
+        draw.ellipse((x - 0.4 * r, y - 0.4 * r, x + 0.4 * r, y + 0.4 * r), fill=_INK)
+    elif kind == "fjord":
+        draw.line([(x - 0.8 * r, y - r), (x, y + r), (x + 0.8 * r, y - r)], fill=_INK, width=line + 2)
+        draw.line([(x - 0.8 * r, y - r), (x, y + r), (x + 0.8 * r, y - r)], fill=colour, width=line)
+    elif kind == "sound":
+        draw.line([(x - r, y), (x + r, y)], fill=_INK, width=line + 2)
+        draw.line([(x - r, y), (x + r, y)], fill=colour, width=line)
+        for end in (-1, 1):
+            draw.line([(x + end * r, y - 0.5 * r), (x + end * r, y + 0.5 * r)], fill=_INK, width=line)
+    elif kind == "lagoon":
+        draw.ellipse((x - r, y - 0.6 * r, x + r, y + 0.6 * r), fill=colour, outline=_INK, width=1)
+    elif kind == "barrier":
+        for dx in (-0.9, -0.15, 0.6):
+            draw.line([(x + dx * r, y), (x + (dx + 0.45) * r, y - 0.15 * r)], fill=_INK, width=line + 2)
+            draw.line([(x + dx * r, y), (x + (dx + 0.45) * r, y - 0.15 * r)], fill=colour, width=line)
+    elif kind == "cay":
+        for dx, dy in ((-0.6, 0.2), (0.1, -0.4), (0.6, 0.35)):
+            s = 0.3 * r
+            draw.ellipse((x + dx * r - s, y + dy * r - s, x + dx * r + s, y + dy * r + s),
+                         fill=colour, outline=_INK, width=1)
+    else:  # pragma: no cover - every kind has a symbol
+        draw.ellipse((x - r, y - r, x + r, y + r), fill=fill, outline=outline)
+
+
+def _font(size: int):
+    from .dynamic_maps import _region_label_font
+    return _region_label_font(size)
+
+
+def draw_sites(image: Image.Image, world_dir: str, view_id: str, selected: Iterable[str],
+               scale: int, *, labels: bool = True, tracks: bool = False) -> None:
+    """Symbols (and, with ``labels``, names) for the chosen kinds, and the
+    plumes' hotspot tracks with ``tracks``."""
+    result = geosites.world_geosites(world_dir)
+    rows, cols = result["shape"]
+    width, height = image.size
+    sx, sy = width / float(cols), height / float(rows)
+    draw = ImageDraw.Draw(image)
+    chosen = set(selected)
+    unit = max(1.0, sx)
+    if tracks and view_id == "volcanoes":
+        for track in result.get("tracks") or []:
+            pts = [((lon + 180.0) / 360.0 * width, (90.0 - lat) / 180.0 * height)
+                   for lon, lat in track.get("points") or []]
+            for (x0, y0), (x1, y1) in zip(pts[:-1], pts[1:]):
+                if abs(x1 - x0) > width / 2:
+                    continue
+                steps = max(2, int(math.hypot(x1 - x0, y1 - y0) / (4.0 * unit)))
+                for k in range(0, steps, 2):
+                    t0, t1 = k / steps, min((k + 1) / steps, 1.0)
+                    dash = [(x0 + (x1 - x0) * t0, y0 + (y1 - y0) * t0),
+                            (x0 + (x1 - x0) * t1, y0 + (y1 - y0) * t1)]
+                    # A pale dash on a dark casing reads on land and sea alike.
+                    draw.line(dash, fill=_INK, width=max(2, int(round(3 * unit))))
+                    draw.line(dash, fill=_PAPER, width=max(1, int(round(1.4 * unit))))
+    kinds = set(VIEW_KINDS[view_id]) & chosen
+    sites = [row for row in result.get("sites") or [] if row["kind"] in kinds]
+    # Live volcanoes over dead ones, so a crowded arc shows what still erupts.
+    order = {"active": 0, "dormant": 1, "extinct": 2, None: 1}
+    sites.sort(key=lambda row: (-order.get(row.get("status"), 1), row["id"]))
+    r = max(3.2, 3.6 * unit)
+    for row in sites:
+        x = (row["col"] + 0.5) * sx
+        y = (row["row"] + 0.5) * sy
+        _symbol(draw, row["kind"], row.get("status"), x, y, r, max(1, int(round(unit))))
+    if not labels:
+        return
+    font = _font(max(9, int(round(9.5 * unit))))
+    boxes: List[Tuple[float, float, float, float]] = []
+    for row in sorted(sites, key=lambda row: (order.get(row.get("status"), 1), row["id"])):
+        text = row.get("name")
+        if not text:
+            continue
+        x = (row["col"] + 0.5) * sx + r + 2 * unit
+        y = (row["row"] + 0.5) * sy - 6 * unit
+        box = draw.textbbox((x, y), text, font=font)
+        if box[2] > width:   # no room to the right of the symbol: set it left
+            x -= (box[2] - box[0]) + 2 * r + 4 * unit
+            box = draw.textbbox((x, y), text, font=font)
+        if box[0] < 0 or any(box[0] < b[2] + 2 and box[2] > b[0] - 2 and box[1] < b[3] + 1
+                                 and box[3] > b[1] - 1 for b in boxes):
+            continue
+        boxes.append(box)
+        draw.text((x, y), text, font=font, fill=_INK, stroke_width=max(1, int(round(unit))),
+                  stroke_fill=_PAPER)

@@ -460,6 +460,7 @@
           }
           renderCell(data);
           fillDeposits(lat, lon, version, worldId);
+          fillGeosites(lat, lon, version, worldId);
           if (options.selectionLabel) {
             if (elements.cellInspectorTitle) {
               elements.cellInspectorTitle.textContent =
@@ -520,6 +521,29 @@
                 <span>${escapeHtml(row.mineral_name)} · ${escapeHtml(row.grade)} · ${escapeHtml(row.worked ? 'worked' : 'undiscovered')} · ${escapeHtml(displayUnit('distance-km', row.distance_km, 0))}</span>
               </button></li>`).join('')}</ul>`
           : '<p class="cell-grid-note">No named deposit within reach of this cell.</p>';
+      }
+
+      /* Volcanoes, caves and coastal landforms within reach (world/geosites.py),
+         filled in after the cell like the deposits; each opens its dossier. */
+      async function fillGeosites(lat, lon, version, worldId) {
+        if (typeof context.geositesNear !== 'function') return;
+        let rows = null;
+        try {
+          rows = await context.geositesNear(lat, lon);
+        } catch (_) {
+          rows = null;
+        }
+        if (version !== inspectVersion || state.activeWorldId !== worldId) return;
+        const box = elements.cellInspectorBody?.querySelector?.('[data-cell-geosites]');
+        if (!box) return;
+        const named = (rows || []).filter(row => row.gazetteer_id);
+        box.innerHTML = named.length
+          ? `<h5>Landforms nearby</h5><ul class="cell-deposit-list">${named.map(row => `<li>
+              <button type="button" class="cell-deposit" data-cell-gazetteer="${escapeHtml(row.gazetteer_id)}">
+                <strong>${escapeHtml(row.name)}</strong>
+                <span>${escapeHtml([row.kind_label, row.status, displayUnit('distance-km', row.distance_km, 0)].filter(Boolean).join(' · '))}</span>
+              </button></li>`).join('')}</ul>`
+          : '';
       }
 
       function renderCell(data) {
@@ -599,7 +623,7 @@
             ['Plate', cellValue(s.plate_id == null ? null : `#${s.plate_id + 1}`)],
             ['Boundary', cellValue(s.boundary?.name)],
             ['Crust', s.continental_crust ? 'Continental' : 'Oceanic'],
-          ])}</section>
+          ])}${typeof context.geositesNear === 'function' ? '<div class="cell-deposits" data-cell-geosites></div>' : ''}</section>
           <section id="cell-section-climate" tabindex="-1"><h4>Climate &amp; ecology</h4>${cellRows([
             ['Biome', cellValue(e.biome)],
             ...(!isWater ? [['Köppen climate', cellValue(c.koppen?.code ? `${c.koppen.code} · ${c.koppen.name}` : null)]] : []),

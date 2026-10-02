@@ -263,6 +263,10 @@ def _features_document(world_dir: str) -> dict:
     # GeoJSON type, so one more GeoPackage layer.
     from world.deposits import geojson_features
     document["features"].extend(geojson_features(world_dir))
+    # Volcanoes, caves, coastal landforms and hotspot tracks
+    # (world/geosites.py), likewise one layer per type.
+    from world.geosites import geojson_features as geosite_features
+    document["features"].extend(geosite_features(world_dir))
     return document
 
 

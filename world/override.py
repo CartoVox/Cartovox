@@ -919,6 +919,18 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
              f"{seam_shift * 360.0 / grid.w:+.0f}° of longitude")
     elif frame_record.get("held"):
         step("  seam left where it is so the pinned longitudes still hold")
+    # Coasts worn back by the waves that reach them (0 skips this entirely).
+    # After the frame, so the seam a world was given does not move with the
+    # setting and the author's kept areas line up with the ground they hold.
+    from .coastal_erosion import apply_coastal_erosion, held_ground
+    elev, coastal_erosion_report = apply_coastal_erosion(
+        cfg, grid, elev, tec,
+        terrain_protection=held_ground(cfg, elev, terrain_import, terrain_protection))
+    if coastal_erosion_report:
+        land = tec.land
+        step(f"  coastal erosion: {coastal_erosion_report['cells_eroded']} shore "
+             f"cells cut back ({coastal_erosion_report['km2_lost']:,.0f} km²), "
+             f"{coastal_erosion_report['cliff_cells']} cliffs", phase="tectonics")
     step(f"  land {grid.cell_area_km2[land].sum() / grid.total_area_km2:.1%}, "
          f"relief {elev.min():.0f} m to {elev.max():.0f} m")
     # The first moment there is a world to look at, rather than a bar.
@@ -1166,6 +1178,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     # story pin, a name, the peoples or the written world, so it is measured
     # here, beside the world it describes.
     from .subcell import describe as _describe_detail
+    from .geosites import plume_records as _plume_records
     published: Dict[str, Any] = {
         "aquifers": {key: value for key, value in aquifers.items()
                      if key not in ("aquifer_map", "depth_to_water_m",
@@ -1176,6 +1189,9 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         "igneous_provinces": [
             {key: value for key, value in province.items() if key != "xyz"}
             for province in getattr(tec, "igneous_provinces", [])],
+        # The plumes behind the hotspot chains, so the volcano records
+        # (world/geosites.py) can draw their tracks; read-only.
+        "mantle_plumes": _plume_records(tec),
         # Declared, not silent: a reader should never mistake a drawn
         # shoreline for a resolved one.
         "data_map_detail": _describe_detail(
@@ -1189,6 +1205,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
                                if terrain_protection is not None else None),
         "geological_resources": resources.summary,
     }
+    if coastal_erosion_report:
+        published["coastal_erosion"] = coastal_erosion_report
     if ground_surface is not None:
         published["desert_ground"] = {
             "air": sand_air_report,
@@ -1690,6 +1708,8 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         stats["climate_zones"] = published["climate_zones"]
     if published.get("desert_ground"):
         stats["desert_ground"] = published["desert_ground"]
+    if published.get("coastal_erosion"):
+        stats["coastal_erosion"] = published["coastal_erosion"]
     stats["ridge_skeleton"] = published["ridge_skeleton"]
     stats["frame"] = frame_record
     stats["names"] = named
@@ -1717,6 +1737,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     stats["aquifers"] = published["aquifers"]
     stats["physiography"] = published["physiography"]
     stats["igneous_provinces"] = published["igneous_provinces"]
+    stats["mantle_plumes"] = published.get("mantle_plumes") or []
     if published["data_map_detail"]:
         stats["data_map_detail"] = {
             "scale": int(cfg.data_map_detail_scale),

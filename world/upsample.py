@@ -768,6 +768,46 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
                    "colors": ("#0e1f3d", "#15375f", "#1c5a7c", "#237f8a",
                               "#34a386", "#6cc47a", "#b5dd72")},
     },
+    # Volcanoes, caves and coastal landforms read back out of the saved
+    # fields as named sites (world/geosites.py, drawn by world/geosite_maps.py).
+    "volcanoes": {
+        "output": "__scaled_volcanoes.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land", "boundary_type"),
+        "primary_field": "volcanic_ground", "dynamic_filter": True,
+        "computed": "volcanoes", "recipe_version": 1,
+    },
+    "karst": {
+        "output": "__scaled_karst.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land", "bedrock_id", "precip_annual"),
+        "primary_field": "cave_potential", "dynamic_filter": True,
+        "dynamic_mode": "variants", "computed": "karst", "recipe_version": 1,
+        "variants": (
+            {
+                "key": "caves", "label": "Cave-forming potential",
+                "field": "cave_potential", "unit": "index",
+                "scalar": {"vmin": 0.0, "vmax": 0.5, "mask_ocean": True,
+                           "blend_start": 0.03, "blend_full": 0.18,
+                           "colors": ("#c9b6dd", "#a88cc8", "#8463ae",
+                                      "#5e418c", "#3a2560")},
+                "gradient": ("#a3a093", "#a88cc8", "#8463ae", "#5e418c", "#3a2560"),
+            },
+            {
+                "key": "sinkholes", "label": "Sinkhole potential",
+                "field": "sinkhole_potential", "unit": "index",
+                "scalar": {"vmin": 0.0, "vmax": 0.9, "mask_ocean": True,
+                           "blend_start": 0.03, "blend_full": 0.25,
+                           "colors": ("#b9dcc0", "#8cc6a0", "#55a07f",
+                                      "#2f8268", "#125445")},
+                "gradient": ("#a3a093", "#a9d3b2", "#64ad8a", "#2f8268", "#125445"),
+            },
+        ),
+    },
+    "coastal_landforms": {
+        "output": "__scaled_coastal_landforms.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land"),
+        "primary_field": "coastal_class", "dynamic_filter": True,
+        "computed": "coastal_landforms", "recipe_version": 1,
+    },
     "seasonal_range": {
         "output": "__scaled_seasonal_range.png", "renderer": "dynamic",
         "required_fields": (

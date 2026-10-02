@@ -323,6 +323,9 @@ def _view_categories(world_dir: str, view_id: str,
                    else faith_regions(world_dir))
         return [_category(row["key"], row["label"], row["color"], row["value"])
                 for row in (regions or {}).get("categories") or []]
+    if view_id in {"volcanoes", "coastal_landforms"}:
+        from .geosite_maps import categories as geosite_categories
+        return geosite_categories(world_dir, view_id)
     if view_id == "precipitation":
         return _precipitation_categories()
     if view_id == "biomes":
@@ -658,6 +661,14 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
                 "default": True,
             },
         ])
+    if view_id in {"volcanoes", "coastal_landforms"}:
+        overlays.append({"key": "labels", "label": "Names", "default": True})
+    if view_id == "volcanoes":
+        from .geosites import _read_json
+        summary = _read_json(os.path.join(world_dir, "world_summary.json")) or {}
+        if summary.get("mantle_plumes"):
+            overlays.append({"key": "tracks", "label": "Hotspot tracks",
+                             "default": True})
     if {"is_river", "drainage_km2"}.issubset(fields):
         overlays.append({
             "key": "rivers", "label": "Rivers",
@@ -665,7 +676,7 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
                 "river_regimes", "stream_order", "domestication", "koppen",
                 "sea_ice", "groundwater", "geological_survey",
                 "marine_zones", "fisheries", "languages", "faiths",
-                *_HAZARD_CATEGORY_VIEWS},
+                "volcanoes", "coastal_landforms", *_HAZARD_CATEGORY_VIEWS},
         })
     if "lake" in fields:
         overlays.append({
@@ -703,6 +714,9 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     if view_id == "geological_survey":
         from .geological_survey import READING_NOTE
         spec["reading_note"] = READING_NOTE
+    if view_id == "volcanoes":
+        from .geosite_maps import STATE_NOTE
+        spec["reading_note"] = STATE_NOTE
     for row in spec.get("categories", []):
         row["color"] = grade_hex(row["color"], style)
     for scale in [spec.get("value_scale")] + list(spec.get("variants", [])):
@@ -1423,7 +1437,8 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
         wanted = {"elevation", "land", str(variant["field"])}
     if computed in {"koppen", "sea_ice", "marine_zones", "fisheries",
                     "vegetation_types", "biodiversity", "uv_exposure",
-                    "languages", "faiths", "hazard"}:
+                    "languages", "faiths", "hazard",
+                    "volcanoes", "coastal_landforms"}:
         # Threshold categories are classified once on the native simulation
         # grid, then enlarged with nearest-neighbour semantics. This prevents
         # a high-density redraw from changing the scientific class boundary.
@@ -1477,6 +1492,17 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
         fields["land"] = calculated["scenario_land"]
         component = str(variant["field"])
         fields[component] = np.asarray(calculated[component])
+        return _FieldBundle(fields)
+
+    if computed == "karst":
+        if not world_dir:
+            raise ValueError("a saved world path is required for karst")
+        if not variant:
+            raise ValueError("karst requires a property variant")
+        from .geosite_maps import karst_native
+        component = str(variant["field"])
+        fields[component] = np.where(fields["land"], upsample_continuous(
+            np.asarray(karst_native(world_dir)[component], dtype=float), scale), 0.0)
         return _FieldBundle(fields)
 
     if computed == "species_ranges":
@@ -1609,6 +1635,12 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
                 fields[f"language_weight_{row['value']}"] = np.clip(
                     upsample_continuous(np.asarray(weight, dtype=float), scale),
                     0.0, 1.0)
+    elif computed in {"volcanoes", "coastal_landforms"}:
+        if not world_dir:
+            raise ValueError("a saved world path is required for named sites")
+        from .geosite_maps import ground_classes
+        fields[_VIEW_ARRAY[view_id]] = upsample_categorical(
+            ground_classes(world_dir, view_id), scale)
     return _FieldBundle(fields)
 
 
@@ -1643,7 +1675,7 @@ def _render_cached(data_path: str, data_mtime_ns: int,
                    graticule_enabled: bool, label_enabled: bool,
                    spread_enabled: bool, wild_crops_enabled: bool,
                    cradles_enabled: bool, arid_support_enabled: bool,
-                   scale: int) -> bytes:
+                   scale: int, tracks_enabled: bool = False) -> bytes:
     del data_mtime_ns, dependency_stamps  # cache-busting inputs
     world_dir = os.path.dirname(data_path)
     with np.load(data_path, allow_pickle=False) as data:
@@ -1684,6 +1716,11 @@ def _render_cached(data_path: str, data_mtime_ns: int,
         elif view_id == "languages":
             rgb = _paint_languages(rgb, shade, render_data, categories,
                                    selected, land)
+        elif view_id in {"volcanoes", "coastal_landforms"}:
+            from .geosite_maps import paint_ground
+            rgb = paint_ground(
+                rgb, np.asarray(render_data[_VIEW_ARRAY[view_id]]),
+                categories, selected)
         elif view_id == "domestication":
             rgb = _paint_domestication(
                 rgb, shade, render_data, categories, selected, land,
@@ -1758,6 +1795,13 @@ def _render_cached(data_path: str, data_mtime_ns: int,
         if view_id in _HAZARD_CATEGORY_VIEWS:
             from .hazard_maps import draw_marks
             draw_marks(image, world_dir, view_id, selected, scale)
+        if view_id in {"volcanoes", "coastal_landforms", "karst"}:
+            from .geosite_maps import VIEW_KINDS, draw_sites
+            chosen = (selected if view_id != "karst"
+                      else set(VIEW_KINDS["karst"]))
+            draw_sites(image, world_dir, view_id, chosen, scale,
+                       labels=label_enabled or view_id == "karst",
+                       tracks=tracks_enabled)
 
     output = BytesIO()
     image.save(output, format="PNG", compress_level=4)
@@ -1774,6 +1818,7 @@ def render_dynamic_map(world_dir: str, view_id: str,
                        wild_crops: bool | None = None,
                        cradles: bool | None = None,
                        arid_support: bool | None = None,
+                       tracks: bool | None = None,
                        variant: str | None = None,
                        origin: str | None = None,
                        season: str | None = None,
@@ -1831,12 +1876,14 @@ def render_dynamic_map(world_dir: str, view_id: str,
         cradles = bool(overlay_defaults.get("cradles", False))
     if arid_support is None:
         arid_support = bool(overlay_defaults.get("arid_support", False))
+    if tracks is None:
+        tracks = bool(overlay_defaults.get("tracks", False))
     if spec.get("mode") in {"scalar", "variants"}:
         # Scalar plates intentionally expose no contextual overlay controls;
         # their 1x dynamic source and cached density redraw must therefore use
         # the same clean field-only presentation.
         rivers = lakes = graticule = labels = False
-        spread = wild_crops = cradles = arid_support = False
+        spread = wild_crops = cradles = arid_support = tracks = False
     if selected_keys is None:
         selected_keys = [row["key"] for row in spec["categories"]
                          if row.get("default", True)]
@@ -1849,4 +1896,4 @@ def render_dynamic_map(world_dir: str, view_id: str,
         parameter_values["species"], selected,
         bool(rivers), bool(lakes), bool(graticule), bool(labels),
         bool(spread), bool(wild_crops), bool(cradles), bool(arid_support),
-        scale)
+        scale, bool(tracks))

@@ -180,6 +180,11 @@ class PlanetConfig:
     # plates move; off, every shore is equally ragged, as before 0.8.3.
     coast_raggedness: float = 1.0
     coast_margin_typing: bool = True
+    # Waves wear the shores they reach: a soft cape facing a long fetch of
+    # open sea under the prevailing wind is cut back to a wave-cut platform,
+    # soft shores between harder ground hollow into bays, and exposed hard
+    # rock stands as a cliff. 0 leaves every coast as the plates drew it.
+    coastal_erosion: float = 0.0
 
     # Keeps continental nuclei out of the polar caps. 90 = no limit. Land still
     # reaches roughly one craton radius (~15 deg) further poleward than this.
@@ -895,6 +900,7 @@ LIMITS = {
     "continent_cold_zones": (0, 12),
     "continent_isolated_zones": (0, 12),
     "coast_raggedness": (0.0, 2.0),
+    "coastal_erosion": (0.0, 2.0),
     "n_igneous_provinces": (0, 12),
     "igneous_province_km": (150.0, 3000.0),
     "igneous_province_height_m": (0.0, 4000.0),
@@ -1288,7 +1294,8 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    Sculptor's Road tool, with generated roads or without them).
 #: 26 adds drawn_sea_lanes (on lays the sea lanes the author drew or
 #:    imported, with generated lanes or without them).
-CONFIG_SCHEMA_VERSION = 26
+#: 27 adds coastal_erosion (0 keeps every world's coasts as they were).
+CONFIG_SCHEMA_VERSION = 27
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

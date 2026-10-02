@@ -61,6 +61,14 @@ CATEGORIES = (
      "default": True, "geometry": "line"},
     {"id": "drawn_cities", "label": "Placed cities", "colour": "#ffd8a8",
      "default": True, "geometry": "point"},
+    # Named volcanoes, caves and coastal landforms (world/geosites.py), so
+    # their names can stand on the relief and any other map.
+    {"id": "volcanoes", "label": "Volcanoes", "colour": "#d0614f",
+     "default": False, "geometry": "point"},
+    {"id": "caves", "label": "Caves", "colour": "#a48fc4",
+     "default": False, "geometry": "point"},
+    {"id": "coastal_landforms", "label": "Coastal landforms", "colour": "#6fb7c9",
+     "default": False, "geometry": "point"},
 )
 
 
@@ -138,6 +146,12 @@ def _icon(category: str, properties: Mapping[str, Any]) -> str:
         return "fleet" if properties.get("kind") == "fleet" else "regiment"
     if category == "markets":
         return "market"
+    if category == "volcanoes":
+        return "volcano"
+    if category == "caves":
+        return "dungeon"
+    if category == "coastal_landforms":
+        return "coast"
     if any(word in kind for word in ("fort", "citadel", "castle", "keep")):
         return "fortress"
     if any(word in kind for word in ("ruin", "lost", "abandoned")):
@@ -653,6 +667,25 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
                              + (f" Famous for {row['famous_for']}." if row.get("famous_for") else ""),
                   "canon_status": "author_canon" if row.get("authored") else "generated",
                   "codex_view": "realms"}))
+
+    # Volcanoes, caves and coastal landforms, each opening its dossier.
+    try:
+        from .geosites import GAZETTEER_KIND, world_geosites
+        geosite_rows = world_geosites(world_dir, write_cache=False).get("sites") or []
+    except (OSError, ValueError, KeyError, TypeError):
+        geosite_rows = []
+    overlay_category = {"volcano": "volcanoes", "cave": "caves", "coast": "coastal_landforms"}
+    for site in geosite_rows:
+        if not site.get("name"):
+            continue
+        state = f", {site['status']}" if site.get("status") else ""
+        row = _feature(
+            f"geosite_{site['id']}", str(site["name"]), overlay_category[site["family"]],
+            float(site["lat"]), float(site["lon"]), source="geosites",
+            properties={"kind": f"{site.get('kind_label')}{state}"},
+            lore={"summary": site.get("reason"), "canon_status": "generated"})
+        row["gazetteer_id"] = f"{GAZETTEER_KIND[site['family']]}:{site['id']}"
+        features.append(row)
 
     from .lore_import import mapped_pages
     imported, import_warnings = mapped_pages(world_dir)

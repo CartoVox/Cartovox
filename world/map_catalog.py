@@ -253,6 +253,9 @@ MAP_EVIDENCE_CLASS_BY_ID = {
     "uv_exposure": "heuristic",
     "languages": "heuristic",
     "faiths": "heuristic",
+    "volcanoes": "heuristic",
+    "karst": "heuristic",
+    "coastal_landforms": "heuristic",
 }
 
 EVIDENCE_CLASS_LIMITATIONS = {
@@ -311,6 +314,9 @@ MAP_SPECIFIC_LIMITATIONS = {
     "uv_exposure": "A rule over sun height and saved climate; assumes Earth-like ozone and a Sun-like spectrum.",
     "languages": "Families follow realm borders; dialects, scripts and minority tongues are the author's.",
     "faiths": "Only faiths the lore records; a generated world asks the question rather than invent one.",
+    "volcanoes": "Sites and states are read from plate boundaries, rock and relief; no eruption is simulated.",
+    "karst": "Potential from rock, rain, permeability and relief; caves are placed, not surveyed.",
+    "coastal_landforms": "Found from the saved shore at grid scale; inlets narrower than a cell are not seen.",
     "species_ranges": "Habitat envelopes from annual climate, soil, relief and rivers (sea species: depth, sea temperature and the fisheries index); not a census of where a species lives, nor a yield or herd-size forecast.",
 }
 
@@ -367,6 +373,21 @@ STATIC_MAP_VIEWS = (
         "id": "resources", "group": "terrain", "title": "Resource prospectivity",
         "filename": "19_resources.png", "inspectable": True, "legend": "resources",
         "description": "The strongest geological resource province, shaded by relative prospectivity.",
+    },
+    {
+        "id": "volcanoes", "group": "terrain", "title": "Volcanoes",
+        "filename": "__dynamic_volcanoes.png", "inspectable": True,
+        "description": "Named volcanoes by kind and state, with hotspot tracks.",
+    },
+    {
+        "id": "karst", "group": "terrain", "title": "Karst & caves",
+        "filename": "__dynamic_karst.png", "inspectable": True,
+        "description": "Where limestone dissolves into sinkholes and caves, with named cave systems.",
+    },
+    {
+        "id": "coastal_landforms", "group": "terrain", "title": "Coastal landforms",
+        "filename": "__dynamic_coastal_landforms.png", "inspectable": True,
+        "description": "Named fjords, sounds, lagoons, barrier islands, cays and atolls.",
     },
     {
         "id": "natural_regions", "group": "terrain",
@@ -917,6 +938,9 @@ VIEW_INVALIDATION_STAGES = {
     "uv_exposure": ("climate", "render"),
     "languages": ("settlement", "lore", "render"),
     "faiths": ("settlement", "lore", "render"),
+    "volcanoes": ("tectonics", "surface", "resources", "render"),
+    "karst": ("climate", "hydrology", "surface", "render"),
+    "coastal_landforms": ("tectonics", "glaciation", "tides", "render"),
     "floodplain_exposure": (
         "hydrology", "civilization", "settlement", "lore", "render"),
     "maritime_accessibility": (

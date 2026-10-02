@@ -1887,6 +1887,16 @@ const cellInspectorDomain = window.AtlasCellInspector.create({
   // Named mineral and gem deposits near the inspected cell (deposits-layer.js).
   depositsNear: (lat, lon) => depositsDomain.near(lat, lon),
   openDeposit: id => depositsDomain.reveal(id),
+  // Volcanoes, caves and coastal landforms near the inspected cell.
+  geositesNear: async (lat, lon) => {
+    const worldId = state.activeWorldId;
+    if (!worldId) return [];
+    const response = await window.fetch(
+      `/api/worlds/${encodeURIComponent(worldId)}/geosites?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error || 'Could not read landforms');
+    return state.activeWorldId === worldId ? (body.sites || []) : [];
+  },
   openCanon: place => {
     state.canonPlace = place;
     openCodexView('notes');
@@ -2144,6 +2154,8 @@ const worldExplorationDomain = window.AtlasWorldExploration.create({
   // A realm's or division's own child map, from its name on the map.
   openRegionChildMap: (id, name, control) => regionalProjectsDomain.openRegion(id, name, control),
   openImportedNote: (batch,page) => loreImportDomain.openMappedNote(batch,page),
+  // A volcano, cave or coastal landform opens its gazetteer dossier.
+  openGazetteer: id => gazetteerDomain.show(id),
   // A town or place of power written about in the drawer on the map.
   canWriteAbout: feature => Boolean(window.AtlasPlaceCanon.target(feature, state.activeWorldData?.lore)),
   writeAbout: feature => placeCanonDomain.show(feature),

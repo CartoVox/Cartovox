@@ -71,6 +71,9 @@ MAP_LIBRARY_VIEWS = (
     "monsoon", "tropical_cyclones", "storm_climate",
     # Life, culture and resources (2026-10-02 tester round).
     "vegetation_types", "biodiversity", "uv_exposure", "languages", "faiths",
+    # Volcanoes, karst and coastal landforms as named sites (2026-10-02
+    # tester round).
+    "volcanoes", "karst", "coastal_landforms",
 )
 
 # Decision-oriented maps and the landmark/route sheet joined after the
