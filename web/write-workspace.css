@@ -468,8 +468,12 @@ body.write-workspace-ready #app #tab-manuscript .write-rail-book {
   margin: 0 0 var(--space-1);
 }
 
+/* The selector takes the column's whole width, so a long book title is
+   shown whole rather than cut off; Manage sits on its caption's line. */
 body.write-workspace-ready #app #tab-manuscript .write-rail-book > label {
   display: grid;
+  grid-column: 1 / -1;
+  grid-row: 1;
   min-width: 0;
   margin: 0;
 }
@@ -478,10 +482,16 @@ body.write-workspace-ready #app #tab-manuscript .write-rail-book-menu {
   position: static;
 }
 
-/* As tall as the selector it sits beside. */
+body.write-workspace-ready #app #tab-manuscript .write-rail-book-menu:not(.is-inline) {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  z-index: 1;
+}
+
 body.write-workspace-ready #app #tab-manuscript .write-rail-book-menu > .write-menu-trigger {
-  min-height: 40px;
-  font-size: var(--text-base);
+  min-height: 0;
+  padding: 0 2px;
 }
 
 body.write-workspace-ready #app #tab-manuscript .write-rail-book-menu > .write-rail-books {
@@ -798,7 +808,11 @@ body.write-workspace-ready #app #tab-manuscript .write-desk.is-split {
   gap: 48px;
   place-items: center start;
   justify-content: center;
-  align-content: center;
+  /* Taller than the desk (a phone), it starts at the top and scrolls:
+     centred, its words and its one button were cut off at both ends. */
+  align-content: safe center;
+  min-height: 0;
+  overflow-y: auto;
   padding: var(--space-5);
   border: 0;
   outline: 0;

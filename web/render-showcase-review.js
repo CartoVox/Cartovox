@@ -277,7 +277,7 @@
       if (focus) {
         const previousFocus = focus.value;
         focus.replaceChildren();
-        option(focus, '', 'Choose the main area…');
+        option(focus, '', 'Choose the main area');
         for (const item of correctionDefinitions()) option(focus, item.id, item.label);
         focus.value = correctionAreaIds.includes(previousFocus) ? previousFocus : '';
       }

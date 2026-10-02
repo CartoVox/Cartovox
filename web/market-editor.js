@@ -243,7 +243,7 @@
                  aria-label="What ${escapeHtml(row.name)} is famous for"></label>
           <div class="le-market-goods">${goods.map(chip).join('')}</div>
           ${known(row)}
-          <select data-market-add aria-label="Add a good to ${escapeHtml(row.name)}"><option value="">Add a good…</option>${picker(goods)}</select>
+          <select data-market-add aria-label="Add a good to ${escapeHtml(row.name)}"><option value="">Add a good</option>${picker(goods)}</select>
           <textarea rows="2" maxlength="2000" data-market-notes aria-label="Notes on ${escapeHtml(row.name)}"
                     placeholder="Its fairs, its guilds, what is smuggled through it">${escapeHtml(row.notes || '')}</textarea>
         </div>`;

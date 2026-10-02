@@ -464,7 +464,7 @@
       button?.setAttribute('aria-pressed', String(state.regionLensArmed));
       if (button) {
         button.textContent = state.regionLensArmed
-          ? 'Choose centre…' : 'Regional lens';
+          ? 'Choose centre' : 'Regional lens';
       }
       if (state.regionLensArmed) {
         const view = currentMapView();
@@ -487,7 +487,7 @@
       button?.setAttribute('aria-pressed', String(state.climateExplainArmed));
       if (button) {
         button.textContent = state.climateExplainArmed
-          ? 'Choose climate cell…' : 'Explain climate';
+          ? 'Choose climate cell' : 'Explain climate';
       }
       if (state.climateExplainArmed) {
         const view = currentMapView();
@@ -611,7 +611,7 @@
       const radius = doc.getElementById('region-radius');
       const view = doc.getElementById('region-view');
       if (!preset || !radius || !view) return;
-      preset.innerHTML = '<option value="">Choose on map…</option>'
+      preset.innerHTML = '<option value="">Choose on map</option>'
         + (data.regions || []).map((row, index) =>
           `<option value="${index}">${escapeHtml(row.title)}</option>`).join('');
       const selectedRadius = Number(radius.value || 1400);

@@ -102,11 +102,11 @@
   const PAGE_ACTIONS = Object.freeze({
     overview: [['lore-new-world', 'Write lore for the whole world'], ['open-lore', 'Your lore']],
     notes: [['lore-new', 'Write a new entry'], ['open-lore', 'Your lore, by category']],
-    realms: [['describe-all', 'Describe every realm…']],
-    cultures: [['describe-all', 'Describe every culture…']],
-    religions: [['describe-all', 'Answer every faith question…']],
-    places_of_power: [['describe-all', 'Describe every place of power…']],
-    timeline: [['add-event', 'Add an event'], ['describe-all', 'Rewrite the eras…']],
+    realms: [['describe-all', 'Describe every realm']],
+    cultures: [['describe-all', 'Describe every culture']],
+    religions: [['describe-all', 'Answer every faith question']],
+    places_of_power: [['describe-all', 'Describe every place of power']],
+    timeline: [['add-event', 'Add an event'], ['describe-all', 'Rewrite the eras']],
     story_hooks: [['add-hook', 'Add a story hook']],
     trade: [['edit-trade', 'Edit the currency']],
   });

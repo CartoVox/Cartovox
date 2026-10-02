@@ -76,10 +76,6 @@
   font-style: italic;
   line-height: 1.4;
   color: var(--ink-2);
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 #app .library-continue-side { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
 #app .library-continue-facts {

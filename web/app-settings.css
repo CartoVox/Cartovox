@@ -373,11 +373,14 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
     transform: none;
   }
   .app-settings-body { grid-template-columns: minmax(0, 1fr); }
+  /* The sections wrap into rows: a row that scrolled sideways cut the
+     last name in half at the screen's edge. */
   .app-settings-rail {
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     flex: none;
-    overflow-x: auto;
+    overflow: visible;
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }

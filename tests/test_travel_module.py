@@ -165,9 +165,11 @@ def test_named_place_options_escape_identity_name_and_classification():
           kind: `realm's seat`, port: true,
         });
     """)
+    # The kind is written under the list, not in it: in the list it made
+    # the chosen entry too long to show whole (no text cut off, 2026-10-02).
     assert result == (
         '<option value="city&quot;&lt;&amp;">Harbor &lt;Nine&gt; — '
-        'city · realm&#039;s seat · port</option>'
+        'city · port</option>'
     )
 
 

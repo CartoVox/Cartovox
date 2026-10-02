@@ -1514,7 +1514,8 @@ a { color: inherit; text-decoration: none; }
   font-size: var(--text-xl);
   font-weight: 500;
   letter-spacing: 0;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  /* A long world name wraps; it is never cut short. */
+  overflow-wrap: break-word;
 }
 
 /* Figures read as figures: the number is the loud part, the label is quiet
@@ -1532,7 +1533,8 @@ a { color: inherit; text-decoration: none; }
   letter-spacing: .07em;
   text-transform: uppercase;
   color: var(--ink-3);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  /* A label too long for its cell wraps rather than losing its end. */
+  overflow-wrap: break-word;
 }
 .figure-value {
   font-size: var(--text-md);
@@ -2083,6 +2085,15 @@ a { color: inherit; text-decoration: none; }
   opacity: .24;
 }
 .layer-scroll-btn .icon { width: 14px; height: 14px; }
+@media (max-width: 899px) {
+  /* Under the column layout the views wrap as chips in a band that scrolls
+     down: scrolled sideways, the name at the edge was cut in half. */
+  #tab-studio #generated-map-library .layer-strip { grid-template-columns: minmax(0, 1fr); }
+  #tab-studio #generated-map-library .layer-scroll-btn { display: none; }
+  #tab-studio #generated-map-library .layer-bar {
+    flex-wrap: wrap; overflow-x: visible; overflow-y: auto; max-height: 132px;
+  }
+}
 .layer-scroll-prev .icon { transform: rotate(180deg); }
 .layer-btn {
   padding: var(--space-1) var(--space-3);
@@ -4074,7 +4085,8 @@ input[type=range]::-moz-range-thumb {
   font-size: var(--text-base);
   font-weight: 500;
   color: var(--ink);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  /* A plate's name (a realm's, often long) wraps rather than being cut. */
+  overflow-wrap: break-word;
 }
 .atlas-thumb em {
   font-style: normal;
@@ -4313,8 +4325,9 @@ input[type=range]::-moz-range-thumb {
   cursor: pointer;
   padding: var(--space-1) 0;
 }
-.le-row { display: flex; gap: 6px; }
-.le-row input { flex: 1; min-width: 0; }
+/* A row of actions wraps rather than pushing its last one out of the panel. */
+.le-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.le-row input { flex: 1 1 8rem; min-width: 0; }
 .le-group > label.le-check {
   display: flex; align-items: center; gap: 6px;
   font-size: var(--text-sm); font-weight: 400; letter-spacing: 0;
@@ -4852,7 +4865,9 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .atlas-deferred-list strong { display: block; color: var(--ink-2); font-size: var(--text-xs); }
 
 .modal-body { padding: 20px; overflow-y: auto; }
-.modal-foot { padding: 14px 20px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; }
+/* Buttons that do not fit one row wrap onto a second; they used to run off
+   the dialog's edge, cut ("e the terrain now" on a phone). */
+.modal-foot { padding: 14px 20px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; row-gap: var(--space-2); justify-content: flex-end; }
 
 .text-input-content { width: min(520px, 100%); }
 /* A name asked for by its meaning (web/name-by-meaning.js). */
@@ -7237,7 +7252,7 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .layer-strip { grid-template-columns: 38px minmax(0, 1fr) 38px; }
   .layer-scroll-btn { min-width: 38px; }
   .sculptor-body { align-items: flex-start; flex-direction: column; gap: 10px; padding-inline: var(--space-3); }
-  .tool-group { max-width: 100%; overflow-x: auto; }
+  .tool-group { max-width: 100%; flex-wrap: wrap; }
   .editor-tool-btn { min-height: 38px; }
   .atlas-viewport { min-height: 66vh; padding: 10px; }
   .travel-stage { padding: 22px 14px 72px; }
@@ -8380,10 +8395,8 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .celestial-designer > summary::marker { color: var(--accent); }
 .celestial-designer > summary .side-note {
   margin: 0;
-  overflow: hidden;
   text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
 }
 .celestial-intro { margin: 0; padding: 0 10px var(--space-2); }
 .celestial-controls {

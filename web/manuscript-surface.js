@@ -1119,7 +1119,7 @@
       const select = el(ids.figure);
       if (!select) return;
       const rows = view.figures || [];
-      select.innerHTML = '<option value="">Insert map…</option>' + rows.map(row =>
+      select.innerHTML = '<option value="">Insert map</option>' + rows.map(row =>
         `<option value="${escapeHtml(row.path)}">${escapeHtml(row.label)} · ${escapeHtml(row.kind)}</option>`).join('');
       select.disabled = rows.length === 0;
       const cover = el('manuscript-cover-map');

@@ -33,11 +33,15 @@ def test_the_compendium_still_answers_to_its_old_name():
     assert "score(query, cmd.keywords || '')" in body
 
 
-def test_the_name_keeps_its_share_of_the_row_and_the_hint_is_the_one_shortened():
+def test_the_name_keeps_its_share_of_the_row_and_neither_is_cut_off():
+    """A long name or hint wraps onto a second line; neither trails off into
+    an ellipsis (no text is cut off, 2026-10-02)."""
     row = re.search(r"\.cmdk-row \{([^}]*)\}", SURVEY).group(1)
     assert "grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr)" in row
-    hint = re.search(r"\.cmdk-hint \{([^}]*)\}", SURVEY).group(1)
-    assert "text-overflow: ellipsis" in hint and "max-width" not in hint
+    for name in ("cmdk-label", "cmdk-hint"):
+        rule = re.search(r"^\." + name + r" \{([^}]*)\}", SURVEY, re.M).group(1)
+        assert "text-overflow" not in rule and "nowrap" not in rule, name
+        assert "overflow-wrap" in rule, name
     assert ".cmdk-hint { max-width" not in SURVEY
 
 

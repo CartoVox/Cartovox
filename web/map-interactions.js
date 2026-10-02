@@ -634,7 +634,7 @@
         }
         if (!currentMapIsInspectable()) {
           elements.mapMouseCoords.textContent = state.activeWorldId
-            ? 'Composite or illustrated sheet · cell inspection is unavailable'
+            ? 'No cell readings on this sheet'
             : 'Preview only · generate this world for cell inspection';
           return;
         }

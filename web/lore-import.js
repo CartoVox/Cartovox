@@ -178,7 +178,7 @@
         const apply=button(`Merge ${bulkMerge.chosen.size} page${bulkMerge.chosen.size===1?'':'s'}`,applyBulkMerge,!bulkMerge.chosen.size);apply.id='lore-merge-all-apply';
         box.append(apply,button('Cancel',()=>{bulkMerge=null;message='Nothing was merged.';render();}));
       }else{
-        const start=button('Merge every exact match…',previewBulkMerge);start.id='lore-merge-all';box.append(start);
+        const start=button('Merge every exact match',previewBulkMerge);start.id='lore-merge-all';box.append(start);
         if(lastBulk?.id===opened.report.id){const undo=button(`Undo these ${lastBulk.count} merge${lastBulk.count===1?'':'s'}`,undoBulkMerge);undo.id='lore-merge-all-undo';box.append(undo);}
       }
       panel.append(box);

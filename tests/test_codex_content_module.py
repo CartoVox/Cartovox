@@ -340,7 +340,7 @@ def test_a_rebuild_release_names_the_kind_and_offers_notes_to_another_place():
     """)
     markdown = result["markdown"]
     assert "released lake name" in markdown and "No lake carries this name" in markdown
-    assert "Give to Stillwater" in markdown and "Give to another lake…" in markdown
+    assert "Give to Stillwater" in markdown and "Give to another lake" in markdown
     assert "1 of your notes has no place" in markdown and "history · 9 words" in markdown
     assert "The campaign The Ride had revealed it; the reveal was removed." in markdown
     assert {"uiAction": "restore-name", "entityId": "lakes:K1", "nameSuggestion": "Mere"} in result["actions"]

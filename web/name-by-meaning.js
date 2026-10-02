@@ -109,7 +109,7 @@
       if (!panel || !open) return;
       const kind = KIND_WORDS[result?.kind] || 'place';
       const tongue = result?.tongue || 'its tongue';
-      panel.querySelector('#name-meaning-title').textContent = `A name for ${open.canonical} that means…`;
+      panel.querySelector('#name-meaning-title').textContent = `A new name for ${open.canonical}`;
       panel.querySelector('#name-meaning-intro').textContent = result
         ? `${open.canonical} is a ${kind} named in ${tongue}. Each word you give is looked up in ${tongue}’s own roots, the ones its names are built from.`
         : `Say it in plain words: “black harbour”, “iron ford”, “wolf”. Each is looked up in the roots of the tongue ${open.canonical} is named in, the ones its names are built from.`;

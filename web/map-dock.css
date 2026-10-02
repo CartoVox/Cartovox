@@ -194,8 +194,10 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
    per tool opened this session. The current one is marked and keeps the
    panel's own ×; the others are a click away and carry a remove-tab mark.
    Drawn in the panel's own dark instrument tokens. */
+/* Many tabs wrap to a second row: scrolled sideways, the last one's name
+   was cut at the panel's edge. */
 #app #tab-studio .map-tool-tabs {
-  display: flex; align-items: stretch; overflow-x: auto; scrollbar-width: none;
+  display: flex; flex-wrap: wrap; align-items: stretch;
   border-bottom: 1px solid var(--dock-line); background: var(--dock-bg-sunken);
 }
 #app #tab-studio .map-tool-tabs::-webkit-scrollbar { display: none; }

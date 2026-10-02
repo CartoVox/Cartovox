@@ -523,7 +523,7 @@
       write.disabled = busy;
       write.addEventListener('click', () => { composing = composing || { title: '', text: '', category: 'note', scope: null };
         render(); doc.querySelector?.('[aria-label="Title of the new entry"]')?.focus(); });
-      const bring = element('button', 'Import lore…', { type: 'button', class: 'btn btn-ghost btn-sm' });
+      const bring = element('button', 'Import lore', { type: 'button', class: 'btn btn-ghost btn-sm' });
       bring.addEventListener('click', () => context.openView?.('lore_import'));
       bar.append(write, bring);
       page.append(bar);

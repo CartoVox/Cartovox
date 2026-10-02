@@ -3222,7 +3222,7 @@
             state.labels.length ? ` · ${state.labels.length} label${state.labels.length === 1 ? '' : 's'}` : ''}${
             state.realms.length ? ` · ${state.realms.length} realm${state.realms.length === 1 ? '' : 's'}` : ''}${
             state.cities.length ? ` · ${state.cities.length} cit${state.cities.length === 1 ? 'y' : 'ies'}` : ''} · ${
-            state.width}×${state.height} · sea level 0.50`;
+            state.width}×${state.height}`;
         }
         const hint = node('world-canvas-hint');
         if (hint) {

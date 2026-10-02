@@ -889,7 +889,7 @@
         if (elements.mapMouseCoords) {
           const points = visibleInteractionPoints(view);
           elements.mapMouseCoords.textContent = view.inspectable === false
-            ? 'Composite or illustrated sheet · cell inspection is unavailable'
+            ? 'No cell readings on this sheet'
             : (points.length
               ? `${points.length} clickable pin${points.length === 1 ? '' : 's'}`
               : turnHint('Hover for coordinates'));

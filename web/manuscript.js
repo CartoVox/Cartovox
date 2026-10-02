@@ -562,7 +562,7 @@
       const history = el(ids.history);
       if (history) {
         const copies = view.chapter.history || [];
-        history.innerHTML = '<option value="">Earlier copies…</option>' + copies.map(row =>
+        history.innerHTML = '<option value="">Earlier copies</option>' + copies.map(row =>
           `<option value="${escapeHtml(row.stamp)}">${escapeHtml(formatStamp(row.stamp))} · ${Number(row.bytes).toLocaleString()} bytes</option>`).join('');
         history.disabled = copies.length === 0;
       }

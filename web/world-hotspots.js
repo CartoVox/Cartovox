@@ -109,7 +109,7 @@
       const button = node('btn-add-hotspot');
       const world = armed && !armedMap;
       button?.setAttribute('aria-pressed', String(world));
-      if (button) button.textContent = world ? 'Choose its place…' : 'Hotspot';
+      if (button) button.textContent = world ? 'Choose its place' : 'Hotspot';
       if (!armedMap) context.hint?.(world ? 'Click the map where the hotspot goes · Escape cancels' : null);
       context.placingChanged?.();
     }

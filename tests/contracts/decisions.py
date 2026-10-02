@@ -567,14 +567,190 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
         "Choose an image, GeoTIFF, terrain grid, GeoJSON, shapefile, Azgaar "
         ".json, STL or OBJ — or drop one here", "Choose a map file",
         "Delta V5 (cut the explanations): the Import door's button wrapped "
-        "onto two lines listing formats; the list is its hover now."),
+        "onto two lines listing formats; the list is its hover now. No text "
+        "cut off (2026-10-02): no trailing ellipsis, which read as cut."),
     "btn-import-mosaic": (
         "Combine several map files…", "Combine several files",
         "Delta V5 (cut the explanations): a quiet link under the Import "
-        "door's one action, short enough to sit beside Resume tracing."),
+        "door's one action, short enough to sit beside Resume tracing; "
+        "without the trailing ellipsis, which read as cut off."),
     "data-open-tracing-drafts": (
         "Resume tracing or load a draft file", "Resume tracing",
         "Delta V5 (cut the explanations): the dialog it opens offers both; "
-        "the link only has to name the common one. No trailing ellipsis: "
-        "the user reads one on a label as text that was cut off."),
+        "the link only has to name the common one, with no trailing "
+        "ellipsis (it read as cut off)."),
+    "btn-dl-vector-map": (
+        "Vector map…", "Vector map",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "btn-dl-atlas-pdf": (
+        "Bound atlas…", "Bound atlas",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "btn-dl-hexcrawl": (
+        "Hexcrawl or hex map…", "Hexcrawl or hex map",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "btn-dl-print-stl": (
+        "Printable terrain or globe…", "Printable terrain or globe",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "chronicle-context-run": (
+        "Run history…", "Run history",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "data-theme-action:import": (
+        "Import…", "Import",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "data-theme-picker-system": (
+        "System picker…", "System picker",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "data-settings-layout:open": (
+        "Open Layout…", "Open Layout",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "btn-paint-clear": (
+        "Clear this layer's painting…", "Clear this layer's painting",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "manuscript-link-edit": (
+        "Link…", "Link",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "manuscript-replace-book": (
+        "Replace in whole book…", "Replace in whole book",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "import-names-add": (
+        "Add a missed name…", "Add a missed name",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "manuscript-export": (
+        "Export book…", "Export book",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "manuscript-figure": (
+        "Insert map…", "Insert map",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "manuscript-history": (
+        "Earlier copies…", "Earlier copies",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "region-preset": (
+        "Choose on map…", "Choose on map",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "render-showcase-focus": (
+        "Choose the main area…", "Choose the main area",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "render-scene-canvas:custom": (
+        "Other proportions…", "Other proportions",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "lore-merge-all": (
+        "Merge every exact match…", "Merge every exact match",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "lore-import-bring": (
+        "Import lore…", "Import lore",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "codex-describe-all": (
+        "Describe every realm…", "Describe every realm",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "codex-give-to": (
+        "Give to another ${escapeHtml(kind)}…", "Give to another ${escapeHtml(kind)}",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "import-read-names": (
+        "Read the names on this map…", "Read the names on this map",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "btn-region-lens:armed": (
+        "Choose centre…", "Choose centre",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "btn-climate-explain:armed": (
+        "Choose climate cell…", "Choose climate cell",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "btn-add-hotspot:armed": (
+        "Choose its place…", "Choose its place",
+        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
+        "read as words that had been cut off; the label opens the same "
+        "dialog without it."),
+    "brief-wetness:arid": (
+        "Arid — deserts common", "Arid",
+        "No text cut off (user, 2026-10-02): the chosen option was wider "
+        "than its select and showed cut off; the part after the dash "
+        "explained the obvious."),
+    "brief-wetness:varied": (
+        "Varied — Earth-like", "Earth-like",
+        "No text cut off (user, 2026-10-02): the chosen option was wider "
+        "than its select and showed cut off; the part after the dash "
+        "explained the obvious."),
+    "brief-wetness:lush": (
+        "Lush — few deserts", "Lush",
+        "No text cut off (user, 2026-10-02): the chosen option was wider "
+        "than its select and showed cut off; the part after the dash "
+        "explained the obvious."),
+    "brief-rivers:few": (
+        "A few dominant rivers", "A few dominant",
+        "No text cut off (user, 2026-10-02): the chosen option was wider "
+        "than its select and showed cut off; the part after the dash "
+        "explained the obvious."),
+    "brief-forests:natural": (
+        "As the climate grows them", "As climate allows",
+        "No text cut off (user, 2026-10-02): the chosen option was wider "
+        "than its select and showed cut off; the part after the dash "
+        "explained the obvious."),
+    "history-tectonic-tempo:gentle": (
+        "Gentle · slower drift", "Gentle",
+        "No text cut off (user, 2026-10-02): the chosen option was wider "
+        "than its select and showed cut off; the part after the dash "
+        "explained the obvious."),
+    "history-tectonic-tempo:measured": (
+        "Measured · Earthlike", "Earthlike",
+        "No text cut off (user, 2026-10-02): the chosen option was wider "
+        "than its select and showed cut off; the part after the dash "
+        "explained the obvious."),
+    "history-tectonic-tempo:restless": (
+        "Restless · faster change", "Restless",
+        "No text cut off (user, 2026-10-02): the chosen option was wider "
+        "than its select and showed cut off; the part after the dash "
+        "explained the obvious."),
+    "name-meaning-title": (
+        "A name that means…", "A new name",
+        "No text cut off (user, 2026-10-02): a title trailing off into an "
+        "ellipsis read as cut off; the eyebrow already says Name by meaning."),
 }

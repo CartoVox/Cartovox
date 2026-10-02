@@ -385,7 +385,7 @@
           return 'Preview only · generate this world for cell inspection';
         }
         if (view?.inspectable === false) {
-          return 'Composite or illustrated sheet · cell inspection is unavailable';
+          return 'No cell readings on this sheet';
         }
         return turnHint('Hover for coordinates');
       }

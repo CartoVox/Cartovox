@@ -1,0 +1,320 @@
+"""No text in CartoVox is ever cut off.
+
+The author (2026-10-02), on the build window's foot: "No text should ever be
+cut off in our app in any buttons or options. Make the button a bit large,
+or shorten text." A trailing "..." on a label reads as cut off too.
+
+This journey opens every workspace and its main panels, menus and dialogs on
+the fixture world -- at 1440 x 900, 1280 x 720 and 390 x 844, in the dark
+theme, and the light theme on the surfaces whose type differs -- and asks
+`clipped_text.js` for every button, option, tab, chip, label, menu item and
+heading whose words do not all show. It fails with the list: viewport,
+surface, selector, text and what is wrong.
+
+A real build's progress window and dock are not here: a build is minutes,
+not seconds. The audit that produced this guard (Delta V5, 2026-10-02) ran
+one at every viewport; `scan` is the same measurement it used.
+"""
+
+from __future__ import annotations
+
+from typing import Callable
+
+import pytest
+
+from clipped_text import USER_TEXT, format_rows, scan
+
+
+pytestmark = pytest.mark.e2e
+
+THEME_KEY = "cartovox.appPreferences.v1"
+SIZES = {"desktop": (1440, 900), "laptop": (1280, 720), "compact": (390, 844)}
+
+
+class Sweep:
+    """Visit surfaces, scan each, and keep every row (and every surface that
+    could not be reached, which is a hole in the guarantee, not a pass)."""
+
+    def __init__(self, atlas_page, theme: str):
+        self.atlas = atlas_page
+        self.page = atlas_page.page
+        self.theme = theme
+        self.rows: list[dict] = []
+        self.allowed: list[dict] = []
+        self.unreached: list[str] = []
+
+    def scan(self, surface: str) -> None:
+        self.page.wait_for_timeout(250)
+        for row in scan(self.page):
+            row.update(viewport=self.atlas.viewport["name"], theme=self.theme,
+                       surface=surface)
+            (self.allowed if row["userText"] else self.rows).append(row)
+
+    def visit(self, surface: str, steps: Callable[[], None]) -> None:
+        try:
+            steps()
+        except Exception as error:  # noqa: BLE001 - reported, not swallowed
+            self.unreached.append(f"{surface}: {str(error).splitlines()[0][:160]}")
+        finally:
+            self.home()
+
+    def home(self) -> None:
+        self.page.keyboard.press("Escape")
+        self.page.keyboard.press("Escape")
+        self.atlas.reload()
+
+    # -- helpers ---------------------------------------------------------
+    def click(self, selector: str) -> None:
+        self.page.locator(selector).first.click()
+        self.page.wait_for_timeout(250)
+
+    def world(self) -> None:
+        self.atlas.open_fixture_world()
+        self.page.wait_for_timeout(600)
+
+    def create(self) -> None:
+        page = self.page
+        self.atlas.open_workspace("create", "explorer")
+        if page.locator("#create-start-question").is_visible():
+            self.scan("create-start-question")
+            page.get_by_role("button", name="Generate a new world").click()
+            self.scan("create-purpose-question")
+            page.get_by_role("button", name="Writing and world building").click()
+        # A route chosen earlier in the sweep (Import/Draw) is remembered.
+        segment = page.locator('.create-route-segment[data-create-segment="generate"]')
+        if segment.is_visible() and segment.get_attribute("aria-pressed") != "true":
+            segment.click()
+        if not page.locator("#create-stage-describe").is_visible():
+            page.locator("#create-step-describe").click()
+        page.locator("#create-stage-describe").wait_for(state="visible")
+
+
+def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
+    page = atlas_page.page
+    sweep = Sweep(atlas_page, theme)
+    compact = atlas_page.viewport["name"] == "compact"
+
+    def library():
+        sweep.scan("library")
+
+    def settings():
+        page.locator("[data-app-settings-launcher]:visible").first.click()
+        dialog = page.locator("#app-settings")
+        dialog.wait_for(state="visible")
+        for section in dialog.locator("[data-settings-section]").evaluate_all(
+                "nodes => nodes.map(node => node.dataset.settingsSection)"):
+            dialog.locator(f'[data-settings-section="{section}"]').first.click()
+            sweep.scan(f"settings-{section}")
+
+    def palette():
+        page.keyboard.press("ControlOrMeta+k")
+        page.locator(".cmdk:not([hidden])").first.wait_for()
+        sweep.scan("palette")
+        page.locator(".cmdk-input").fill("map")
+        sweep.scan("palette-map")
+
+    def create():
+        sweep.create()
+        sweep.scan("create-describe")
+        for tab in ("story", "planet", "land", "peoples", "tongues",
+                    "tectonics", "limits"):
+            page.locator(f"#brief-tab-{tab}").click()
+            sweep.scan(f"create-brief-{tab}")
+        for step in ("candidates", "choose", "build"):
+            button = page.locator(f"#create-step-{step}")
+            if button.is_visible() and button.is_enabled():
+                button.click()
+                sweep.scan(f"create-{step}")
+
+    def doors():
+        sweep.create()
+        page.locator('.create-route-segment[data-create-segment="own"]').click()
+        page.locator("#create-doors .create-doors-cards").wait_for(state="visible")
+        sweep.scan("create-import-or-draw")
+        page.locator("#create-doors [data-open-tracing-drafts]").click()
+        page.locator("#tracing-drafts-modal").wait_for(state="visible")
+        sweep.scan("create-resume-tracing")
+
+    def deep_time():
+        atlas_page.open_workspace("create", "history")
+        sweep.scan("deep-time")
+
+    def world_map():
+        sweep.world()
+        sweep.scan("world-map")
+        for menu in ("#map-view-menu", "#map-tools-menu"):
+            page.locator(f"{menu} > summary").click()
+            sweep.scan(f"world{menu.replace('#map', '')}")
+            page.locator(f"{menu} > summary").click()
+        page.locator("#btn-export-dropdown").click()
+        page.locator("#export-dropdown-menu").wait_for(state="visible")
+        sweep.scan("world-export-menu")
+        page.keyboard.press("Escape")
+        for task in ("world", "maps"):
+            button = page.locator(f'.world-task-button[data-world-task="{task}"]').first
+            button.click()
+            sweep.scan(f"world-rail-{task}")
+            button.click()
+
+    def exports():
+        sweep.world()
+        for control, modal in (("btn-dl-vector-map", "vector-map-modal"),
+                               ("btn-dl-atlas-pdf", "atlas-pdf-modal"),
+                               ("btn-dl-hexcrawl", "hexcrawl-modal"),
+                               ("btn-dl-print-stl", "print-stl-modal")):
+            page.locator("#btn-export-dropdown").click()
+            page.locator(f"#{control}").click()
+            page.locator(f"#{modal}").wait_for(state="visible")
+            sweep.scan(f"export-{control}")
+            page.keyboard.press("Escape")
+            page.locator(f"#{modal}").wait_for(state="hidden")
+
+    def tools():
+        sweep.world()
+        ids = page.evaluate("""() => [...document.querySelectorAll(
+            '#map-tools-menu .map-dock-tool-list button')].map(b => b.id)
+            .filter(id => id && id !== 'btn-open-voxels')""")
+        for control in ids:
+            try:
+                atlas_page.open_world_tool(f"#{control}")
+            except Exception:  # noqa: BLE001 - a panel left open; start clean
+                sweep.home()
+                sweep.world()
+                atlas_page.open_world_tool(f"#{control}")
+            page.wait_for_timeout(300)
+            sweep.scan(f"tool-{control}")
+            page.keyboard.press("Escape")
+
+    def sculptor():
+        sweep.world()
+        atlas_page.open_world_tool("#btn-open-sculptor")
+        page.locator("#editor-toolbar[open]").wait_for(state="attached")
+        sweep.scan("sculptor")
+
+    def render():
+        sweep.world()
+        atlas_page.open_world_tool("#btn-open-render")
+        page.locator("#render-studio[open]").wait_for(state="attached")
+        sweep.scan("render-studio")
+
+    def tab(workspace: str, tab_id: str):
+        def steps():
+            sweep.world()
+            atlas_page.open_workspace(workspace, tab_id)
+            page.wait_for_timeout(500)
+            sweep.scan(tab_id)
+            for index, context in enumerate(
+                    page.locator(f"#tab-{tab_id} [role=tab]").all()[:8]):
+                if context.is_visible() and context.get_attribute("aria-selected") != "true":
+                    context.click()
+                    sweep.scan(f"{tab_id}-tab{index}")
+        return steps
+
+    def layout():
+        sweep.world()
+        page.locator("#layout-mobile-launcher" if compact else "#layout-launcher").click()
+        page.locator("#layout-drawer").wait_for(state="visible")
+        sweep.scan("layout-drawer")
+
+    def tour():
+        page.evaluate("() => localStorage.removeItem('cartovox.tourSeenVersion.v1')")
+        atlas_page.reload()
+        page.locator("#tour-modal:not(.hidden)").wait_for(state="visible")
+        for step in range(8):
+            sweep.scan(f"tour-{step}")
+            following = page.locator("#tour-next")
+            if not following.is_visible() or following.is_disabled():
+                break
+            following.click()
+        page.locator("#tour-modal [data-close-tour]").first.click()
+        page.evaluate("version => localStorage.setItem("
+                      "'cartovox.tourSeenVersion.v1', version)",
+                      atlas_page.server.version)
+
+    surfaces = [("library", library), ("settings", settings),
+                ("create", create), ("import-or-draw", doors),
+                ("world-map", world_map)]
+    if everything:
+        surfaces += [
+            ("palette", palette), ("deep-time", deep_time),
+            ("exports", exports), ("tools", tools), ("sculptor", sculptor),
+            ("render-studio", render),
+            ("atlas", tab("world", "atlas")), ("travel", tab("world", "travel")),
+            ("campaign", tab("world", "campaign")), ("scenes", tab("world", "scenes")),
+            ("manuscript", tab("write", "manuscript")),
+            ("compendium", tab("write", "dossier")),
+            ("chronicle", tab("write", "chronicle")),
+            ("layout", layout), ("tour", tour),
+        ]
+    for name, steps in surfaces:
+        sweep.visit(name, steps)
+    return sweep
+
+
+def _set_theme(atlas_page, theme: str) -> None:
+    atlas_page.page.evaluate(
+        """([key, theme]) => {
+          const prefs = JSON.parse(localStorage.getItem(key) || '{}');
+          prefs.appearance = { ...(prefs.appearance || {}), theme };
+          localStorage.setItem(key, JSON.stringify(prefs));
+        }""", [THEME_KEY, theme])
+    atlas_page.reload()
+
+
+def test_no_button_option_or_label_is_cut_off(atlas_page):
+    width, height = SIZES[atlas_page.viewport["name"]]
+    atlas_page.page.set_viewport_size({"width": width, "height": height})
+    atlas_page.viewport = {**atlas_page.viewport, "width": width, "height": height}
+
+    dark = _sweep(atlas_page, "dark", everything=True)
+    _set_theme(atlas_page, "parchment-light")
+    light = _sweep(atlas_page, "light", everything=False)
+
+    rows = dark.rows + light.rows
+    unreached = dark.unreached + light.unreached
+    problems = []
+    if rows:
+        problems.append(
+            f"{len(rows)} control(s) show cut-off text -- make the control "
+            "room or shorten the words; never hide the overflow:\n"
+            + format_rows(rows))
+    if unreached:
+        problems.append("Surfaces this journey could not reach (so could not "
+                        "check):\n  " + "\n  ".join(unreached))
+    assert not problems, "\n\n".join(problems)
+    # Deliberate shortening is only for the author's own words, and only
+    # where the whole of them is a hover away.
+    for row in dark.allowed + light.allowed:
+        assert row["userText"] in USER_TEXT, row
+
+
+def test_the_scan_sees_cut_text_and_spares_whole_text(atlas_page):
+    """The measurement itself: what it must catch, and what it must not."""
+    if atlas_page.viewport["name"] != "desktop":
+        pytest.skip("the measurement does not depend on the window")
+    page = atlas_page.page
+    page.evaluate("""() => {
+      const host = document.createElement('div');
+      host.id = 'clip-probe';
+      host.style.cssText = 'position:fixed;left:20px;top:20px;z-index:99999;'
+        + 'display:grid;gap:8px;background:#000;padding:8px;width:600px';
+      host.innerHTML = `
+        <button id="probe-ellipsis" style="width:80px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Printable terrain or globe</button>
+        <div style="width:90px;overflow:hidden"><button id="probe-cut" style="white-space:nowrap">Shape while it builds</button></div>
+        <button id="probe-dots">Vector map…</button>
+        <button id="probe-whole" style="width:200px">Vector map</button>
+        <button id="probe-wraps" style="width:80px">Printable terrain or globe</button>
+        <p aria-live="polite"><button id="probe-live">Saving…</button></p>
+        <select id="probe-select" style="width:70px"><option>As the climate grows them</option></select>
+        <button id="probe-hidden-text" style="width:20px;overflow:hidden;text-indent:-999px">Why this route</button>`;
+      document.body.appendChild(host);
+    }""")
+    found = {row["selector"]: row["problems"] for row in scan(page)
+             if row["selector"].startswith("#probe")}
+    assert "ellipsis" in found["#probe-ellipsis"]
+    assert any("cut by" in problem for problem in found["#probe-cut"])
+    assert "label ends in an ellipsis" in found["#probe-dots"]
+    assert any(problem.startswith("shows") for problem in found["#probe-select"])
+    for whole in ("#probe-whole", "#probe-wraps", "#probe-live", "#probe-hidden-text"):
+        assert whole not in found, (whole, found.get(whole))
+    page.evaluate("document.getElementById('clip-probe').remove()")

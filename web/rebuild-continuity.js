@@ -229,7 +229,7 @@
         const matches=candidates.filter(item=>JSON.stringify(item.after).toLowerCase().includes(needle));
         remembered.page=Math.max(0,Math.min(remembered.page,Math.ceil(matches.length/pageSize)-1));
         const start=remembered.page*pageSize;select.replaceChildren();
-        text(select,'option','Select a rebuilt record…').value='';
+        text(select,'option','Select a rebuilt record').value='';
         for(const item of matches.slice(start,start+pageSize)) text(select,'option',`${item.after.name} · ${item.after.tier} · ${item.after.id}`).value=item.review_key;
         select.value=[...select.options].some(option=>option.value===remembered.key)?remembered.key:'';
         select.disabled=saving || !matches.length;

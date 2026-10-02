@@ -238,12 +238,14 @@ body.world-workspace-ready #app #tab-studio .untried-tools-list.hidden { display
     left: auto;
     max-width: calc(100vw - var(--untried-tools-left) - var(--space-2));
   }
+  /* Short of room, the line takes two rows of the rail's height rather
+     than losing its end. */
   body.world-workspace-ready #app #tab-studio .untried-tools-toggle {
     min-width: 0;
+    white-space: normal;
   }
   body.world-workspace-ready #app #tab-studio #untried-tools-count {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    line-height: 1.15;
   }
   body.world-workspace-ready #app #tab-studio .untried-tools-list {
     right: 0;
@@ -1178,10 +1180,9 @@ body.world-workspace-ready #app #tab-studio .world-readout-line > #map-hover-rea
   height: auto;
   min-height: 0;
   max-height: none;
-  overflow: hidden;
   display: block;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* A long reading wraps; its end is never cut off. */
+  overflow-wrap: break-word;
   font-size: var(--text-xs);
   line-height: 1.35;
 }
@@ -1220,9 +1221,7 @@ body.world-workspace-ready #app #tab-studio .world-readout-line > #map-mouse-coo
   height: auto;
   min-height: 0;
   max-height: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
   font-size: var(--text-xs);
   line-height: 1.35;
 }

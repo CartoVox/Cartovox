@@ -41,7 +41,7 @@ def test_a_name_is_found_by_what_it_means_and_kept_with_that_meaning(atlas_page,
     card.get_by_role("button", name="Name it by meaning").click()
     dialog = page.locator("#name-meaning-modal")
     expect(dialog).to_be_visible()
-    expect(page.locator("#name-meaning-title")).to_have_text("A name for Westhaven that means…")
+    expect(page.locator("#name-meaning-title")).to_have_text("A new name for Westhaven")
     page.locator("#name-meaning-words").fill("wolf harbour north")
     page.locator("#name-meaning-find").click()
 

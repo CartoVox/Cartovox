@@ -591,7 +591,7 @@
                 <button type="button" class="btn btn-ghost btn-sm"
                         data-theme-action="create">New theme</button>
                 <button type="button" class="btn btn-ghost btn-sm"
-                        data-theme-action="import">Import…</button>
+                        data-theme-action="import">Import</button>
                 <input type="file" id="custom-theme-file" accept="application/json,.json"
                        aria-label="Choose a theme file to import" hidden>
               </div>
@@ -637,7 +637,7 @@
                   <input type="text" id="custom-theme-picker-hex" class="custom-theme-hex"
                          maxlength="7" spellcheck="false" placeholder="#rrggbb" aria-label="Hex value">
                   <button type="button" class="btn btn-ghost btn-sm" data-theme-picker-system
-                          title="Your system's colour dialog">System picker…</button>
+                          title="Your system's colour dialog">System picker</button>
                 </div>
               </div>
               <div class="settings-options">
@@ -750,7 +750,7 @@
               <p class="settings-hint" id="settings-layout-summary" data-keep-note></p>
               <div class="settings-options">
                 <button type="button" class="btn btn-ghost btn-sm"
-                        data-settings-layout="open">Open Layout…</button>
+                        data-settings-layout="open">Open Layout</button>
                 <button type="button" class="btn btn-ghost btn-sm"
                         data-settings-layout="show-everything">Show all panels</button>
                 <button type="button" class="btn btn-ghost btn-sm"
@@ -1352,16 +1352,16 @@
                       <select id="brief-temperature"><option value="cold">Cold</option><option value="temperate" selected>Temperate</option><option value="warm">Warm</option></select>
                     </label>
                     <label class="brief-field"><span>Rainfall</span>
-                      <select id="brief-wetness"><option value="arid">Arid — deserts common</option><option value="varied" selected>Varied — Earth-like</option><option value="lush">Lush — few deserts</option></select>
+                      <select id="brief-wetness"><option value="arid">Arid</option><option value="varied" selected>Earth-like</option><option value="lush">Lush</option></select>
                     </label>
                     <label class="brief-field"><span>Seasons</span>
                       <select id="brief-seasons"><option value="gentle">Gentle</option><option value="varied" selected>Varied</option><option value="extreme">Extreme</option></select>
                     </label>
                     <label class="brief-field"><span>Great rivers</span>
-                      <select id="brief-rivers"><option value="few">A few dominant rivers</option><option value="several" selected>Several</option><option value="many">Many river systems</option></select>
+                      <select id="brief-rivers"><option value="few">A few dominant</option><option value="several" selected>Several</option><option value="many">Many river systems</option></select>
                     </label>
                     <label class="brief-field"><span>Forests</span>
-                      <select id="brief-forests"><option value="open">Open country</option><option value="natural" selected>As the climate grows them</option><option value="abundant">Heavily forested</option></select>
+                      <select id="brief-forests"><option value="open">Open country</option><option value="natural" selected>As climate allows</option><option value="abundant">Heavily forested</option></select>
                     </label>
                   </div>
                   <!-- Climates with a place, proposed by the thesis reading
@@ -2278,9 +2278,9 @@
               </label>
               <label class="brief-field"><span>Tectonic tempo</span>
                 <select id="history-tectonic-tempo">
-                  <option value="gentle">Gentle · slower drift</option>
-                  <option value="measured" selected>Measured · Earthlike</option>
-                  <option value="restless">Restless · faster change</option>
+                  <option value="gentle">Gentle</option>
+                  <option value="measured" selected>Earthlike</option>
+                  <option value="restless">Restless</option>
                 </select>
               </label>
               <label class="brief-field"><span>Generated crust target</span>
@@ -3242,7 +3242,7 @@
                         <label>One coherent visual style <select id="render-showcase-coherence"><option value="1">1 · blocked</option><option value="2">2 · weak</option><option value="3" selected>3 · usable</option><option value="4">4 · strong</option><option value="5">5 · showcase ready</option></select></label>
                         <label>Useful at the table <select id="render-showcase-usefulness"><option value="1">1 · blocked</option><option value="2">2 · weak</option><option value="3" selected>3 · usable</option><option value="4">4 · strong</option><option value="5">5 · showcase ready</option></select></label>
                         <label>Verdict <select id="render-showcase-verdict"><option value="needs-work">Needs work</option><option value="ready">Ready</option></select></label>
-                        <label>Next correction area <select id="render-showcase-focus" aria-describedby="render-showcase-focus-help"><option value="">Choose the main area…</option></select></label>
+                        <label>Next correction area <select id="render-showcase-focus" aria-describedby="render-showcase-focus-help"><option value="">Choose the main area</option></select></label>
                       </div>
                       <p id="render-showcase-focus-help" class="side-note">The cohort ranks these across all six maps.</p>
                       <label>Correction note <textarea id="render-showcase-notes" rows="3" maxlength="1200" placeholder="Name the strongest result and the next specific visual correction." required></textarea></label>
@@ -3352,7 +3352,7 @@
                         <button id="btn-paint-seed" type="button" class="btn btn-ghost btn-sm">New seed</button>
                       </div>
                     </div>
-                    <button id="btn-paint-clear" type="button" class="btn btn-ghost btn-sm" disabled>Clear this layer's painting…</button>
+                    <button id="btn-paint-clear" type="button" class="btn btn-ghost btn-sm" disabled>Clear this layer's painting</button>
                     <p id="render-paint-status" class="side-note" role="status"></p>
                   </details>
                   <details class="render-scene-controls">
@@ -3362,7 +3362,7 @@
                     <button id="btn-scene-create" type="button" class="btn btn-ghost btn-sm">Use scene paper and add layout</button>
                     <div class="render-row">
                       <label>Paper <input id="render-scene-background" type="color" value="#ddd3bd"></label>
-                      <label>Canvas proportions <select id="render-scene-canvas"><option value="wide">Wide 2:1</option><option value="landscape">Landscape 3:2</option><option value="square">Square 1:1</option><option value="portrait">Portrait 2:3</option><option value="tall">Tall 1:2</option><option value="custom">Other proportions…</option></select></label>
+                      <label>Canvas proportions <select id="render-scene-canvas"><option value="wide">Wide 2:1</option><option value="landscape">Landscape 3:2</option><option value="square">Square 1:1</option><option value="portrait">Portrait 2:3</option><option value="tall">Tall 1:2</option><option value="custom">Other proportions</option></select></label>
                       <label id="render-scene-ratio-label" hidden>Width to height <input id="render-scene-ratio" type="text" inputmode="numeric" placeholder="16:9" pattern="[1-9][0-9]?:[1-9][0-9]?" title="Two whole numbers, width first, between 1:2 and 2:1 — such as 16:9, 4:3 or 5:4"></label>
                       <label>Coordinates <select id="render-scene-space"><option value="auto">Follow map layers</option><option value="local">Local scene units</option></select></label>
                       <label>Grid <select id="render-scene-grid"><option value="square">Square</option><option value="hex">Hex</option><option value="none">None</option></select></label>
@@ -4404,7 +4404,7 @@
                           aria-label="Close regional lens">×</button>
                 </div>
                 <div class="region-controls">
-                  <label><span>Named region</span><select id="region-preset"><option value="">Choose on map…</option></select></label>
+                  <label><span>Named region</span><select id="region-preset"><option value="">Choose on map</option></select></label>
                   <label><span>Radius</span><select id="region-radius"></select></label>
                   <label><span>Map</span><select id="region-view"></select></label>
                 </div>
@@ -4522,7 +4522,7 @@
                               <a href="#" id="btn-dl-vector-map" class="export-item is-featured" role="menuitem"
                                  data-tip="Named layers, editable paths and live text names">
                                 <span class="export-item-text">
-                                  <span class="export-item-title">Vector map…</span>
+                                  <span class="export-item-title">Vector map</span>
                                 </span>
                                 <span class="export-badge">SVG · PDF</span>
                               </a>
@@ -4540,7 +4540,7 @@
                               </a>
                               <a href="#" id="btn-dl-atlas-pdf" class="export-item" role="menuitem">
                                 <span class="export-item-text">
-                                  <span class="export-item-title">Bound atlas…</span>
+                                  <span class="export-item-title">Bound atlas</span>
                                 </span>
                                 <span class="export-badge">PDF</span>
                               </a>
@@ -4556,7 +4556,7 @@
                               <h3 class="export-group-title" id="export-group-table">Games and tabletop</h3>
                               <a href="#" id="btn-dl-hexcrawl" class="export-item" role="menuitem">
                                 <span class="export-item-text">
-                                  <span class="export-item-title">Hexcrawl or hex map…</span>
+                                  <span class="export-item-title">Hexcrawl or hex map</span>
                                 </span>
                                 <span class="export-badge">ZIP · PNG</span>
                               </a>
@@ -4587,7 +4587,7 @@
                               </div>
                               <a href="#" id="btn-dl-print-stl" class="export-item" role="menuitem">
                                 <span class="export-item-text">
-                                  <span class="export-item-title">Printable terrain or globe…</span>
+                                  <span class="export-item-title">Printable terrain or globe</span>
                                 </span>
                                 <span class="export-badge">STL</span>
                               </a>
@@ -4954,8 +4954,8 @@
             </div>
             <!-- Each endpoint: a searchable list (select-picker.js opens a
                  filter field once it holds more than a dozen places), the
-                 whole chosen name under it -- the list truncates long names
-                 with their tier -- and a way to choose it on the map. -->
+                 whole chosen place under it -- the list gives only its name
+                 and tier -- and a way to choose it on the map. -->
             <div class="travel-endpoint">
               <label class="travel-field"><span>From</span>
                 <select id="travel-start" disabled data-picker-threshold="12"><option value="">Open a world first</option></select>
@@ -5223,7 +5223,7 @@
               <button type="button" role="tab" id="chronicle-context-edit" data-chronicle-context="edit"
                       aria-controls="chronicle-edit" aria-selected="false" tabindex="-1">Edit<i id="chronicle-draft-dot" class="chronicle-draft-dot hidden" aria-hidden="true"></i></button>
               <button type="button" role="tab" id="chronicle-context-run" data-chronicle-context="run"
-                      aria-controls="chronicle-run" aria-selected="false" tabindex="-1">Run history…</button>
+                      aria-controls="chronicle-run" aria-selected="false" tabindex="-1">Run history</button>
             </div>
 
             <section id="chronicle-read" class="chronicle-context" role="tabpanel" aria-labelledby="chronicle-context-read">
@@ -5526,7 +5526,7 @@
                     <option value="lake">Lake</option>
                     <option value="water">Sea or bay</option>
                     <option value="desert">Desert</option>
-                    <option value="region">Natural region (hills, mountains, plains…)</option>
+                    <option value="region">Natural region (hills, mountains, plains)</option>
                   </select>
                   <select id="le-rename-target"></select>
                   <input id="le-rename-new" type="text" placeholder="New name">
@@ -5669,7 +5669,7 @@
               <button type="button" id="manuscript-insights-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Counts, rhythm, reused words and dialogue">Insights</button>
               <button type="button" id="manuscript-outline-toggle" class="btn btn-ghost btn-sm" aria-pressed="false">Outline</button>
               <select id="manuscript-export" class="manuscript-history manuscript-export" aria-label="Export the book" disabled>
-                <option value="">Export book…</option>
+                <option value="">Export book</option>
                 <option value="docx">Word document (.docx)</option>
                 <option value="docx-insights">Word + Insights report (.docx)</option>
                 <option value="markdown">Markdown (.md)</option>
@@ -5742,7 +5742,7 @@
                 <button type="button" class="btn btn-ghost btn-sm" data-format="scene" title="Scene break; Plan tracks each scene's place and day">Scene</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-format="break" title="Rule">* * *</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-format="link" title="Link a world page; or type [[ and a name">[[ ]]</button>
-                <button type="button" id="manuscript-link-edit" class="btn btn-ghost btn-sm">Link…</button>
+                <button type="button" id="manuscript-link-edit" class="btn btn-ghost btn-sm">Link</button>
                 <details class="ms-layout-menu"><summary>Place text</summary><div>
                   <button type="button" data-format="align-left">Align left</button>
                   <button type="button" data-format="align-center">Center</button>
@@ -5770,7 +5770,7 @@
                   <label><input type="checkbox" id="manuscript-lens-passive" data-lens="passive">Passive voice</label>
                 </div></details>
                 <select id="manuscript-figure" class="manuscript-history manuscript-figure" aria-label="Insert a map or city plan" disabled>
-                  <option value="">Insert map…</option>
+                  <option value="">Insert map</option>
                 </select>
                 <span class="manuscript-format-gap"></span>
                 <button type="button" class="btn btn-ghost btn-sm" data-format="undo" title="Undo (Ctrl/Cmd+Z)">Undo</button>
@@ -5951,7 +5951,7 @@
                       <button type="button" id="manuscript-find-next" class="btn btn-ghost btn-sm" title="Ctrl/Cmd+G">Find next</button>
                       <button type="button" id="manuscript-replace-one" class="btn btn-ghost btn-sm">Replace</button>
                       <button type="button" id="manuscript-replace-all" class="btn btn-ghost btn-sm">Replace all in chapter</button>
-                      <button type="button" id="manuscript-replace-book" class="btn btn-ghost btn-sm danger">Replace in whole book…</button>
+                      <button type="button" id="manuscript-replace-book" class="btn btn-ghost btn-sm danger">Replace in whole book</button>
                     </div>
                   </section>
                   <form id="manuscript-side-style" class="manuscript-side-style hidden" aria-label="Book style" onsubmit="return false">
@@ -6911,7 +6911,7 @@
               <button type="button" class="btn btn-ghost btn-sm" id="import-names-accept-sure" title="Names read at least 90% surely">Accept the sure ones</button>
               <button type="button" class="btn btn-ghost btn-sm" id="import-names-merge" disabled title="Join the chosen readings into one name (M)">Merge chosen</button>
               <button type="button" class="btn btn-ghost btn-sm" id="import-names-split" disabled title="Split at the cursor or between words (S)">Split chosen</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="import-names-add" aria-pressed="false" title="Add a missed name (N)">Add a missed name…</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="import-names-add" aria-pressed="false" title="Add a missed name (N)">Add a missed name</button>
             </div>
             <ol id="import-names-list" class="import-names-list" aria-label="Names read on the map"></ol>
             <p class="side-note">A accepts, R rejects. Read on this computer; nothing is sent.</p>
@@ -7254,7 +7254,7 @@
         <div class="modal-head">
           <div>
             <span class="eyebrow">Name by meaning</span>
-            <h2 id="name-meaning-title">A name that means…</h2>
+            <h2 id="name-meaning-title">A new name</h2>
           </div>
           <button type="button" class="close-modal" data-name-meaning-close data-panel-close aria-label="Close name by meaning">&times;</button>
         </div>

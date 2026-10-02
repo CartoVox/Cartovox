@@ -184,10 +184,13 @@ def test_coordinates_and_hover_share_one_stable_readout(page):
           reading.textContent = 'A much longer saved-cell description '.repeat(12);
           const after = host.getBoundingClientRect();
           const coordinateAfter = coordinates.getBoundingClientRect();
+          const longClipped = reading.scrollWidth > reading.clientWidth + 1
+            || reading.scrollHeight > reading.clientHeight + 1;
           const box = rect => ({x: rect.x, bottom: rect.bottom, width: rect.width, height: rect.height});
           return {
             sameParent: coordinates.parentElement === host && reading.parentElement === host,
             clipped,
+            longClipped,
             coordinateBefore: {x: coordinateBox.x, y: coordinateBox.y},
             coordinateAfter: {x: coordinateAfter.x, y: coordinateAfter.y},
             whiteSpace: style.whiteSpace,
@@ -197,17 +200,18 @@ def test_coordinates_and_hover_share_one_stable_readout(page):
           };
         }""")
         assert result["sameParent"]
-        assert result["whiteSpace"] == "nowrap"
         # A real reading is shown whole: it was cut to "Sub…" when the line
         # was a fixed 430px with the scale bar at its end (Delta V3 tester).
         assert not result["clipped"], result
         # The line grows from a fixed corner -- its left and bottom edges and
-        # the coordinates stay put as the reading changes -- and a reading
-        # too long for the room takes one more row at most, never a third.
-        assert result["coordinateBefore"] == result["coordinateAfter"]
+        # the coordinates' column stay put as the reading changes -- and a
+        # reading too long for the room wraps rather than being cut off (no
+        # text is cut off anywhere, 2026-10-02), so a long one may lift the
+        # coordinates by the rows it needs.
+        assert result["coordinateBefore"]["x"] == result["coordinateAfter"]["x"]
         assert result["before"]["x"] == result["after"]["x"]
         assert result["before"]["bottom"] == result["after"]["bottom"]
-        assert result["after"]["height"] <= 48
+        assert not result["longClipped"], result
         assert "click to inspect" not in result["coordinate"].lower()
 
 

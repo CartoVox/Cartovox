@@ -896,6 +896,8 @@ since Delta V4, which was shared with invited testers on 30 September
   the view: the scale, distance and coordinates, then zoom and Focus. The
   drawing and simulation resolution is a quiet line in the empty band at
   the top right, above the planet; its "?" explains it on hover.
+- **No text is cut off any more.** Every button, menu item, tab, option and label now shows all of its words at 1440, 1280 and phone widths, in both themes: a name too long for its place wraps onto a second line, or the words were shortened, instead of trailing off into "…". The command palette, the map readout, Map layers on a phone, the App settings sections on a phone, the Draw canvas toolbar, the Compendium's Realms row, the atlas plate list and the Manuscript's book selector were the places it happened. Nothing was hidden to get there.
+- **Labels no longer end in "…".** "Choose a map file", "Vector map", "Bound atlas", "Hexcrawl or hex map", "Printable terrain or globe", "Run history", "Open Layout", "Combine several files" and the rest open the same dialogs as before; the dots read as words that had been cut off. Only things that are happening right now ("Saving…", "Reading the world's borders…") still trail off.
 
 ## Safety
 

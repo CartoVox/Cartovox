@@ -574,8 +574,8 @@
     };
 
     /* --- endpoints -----------------------------------------------------------
-       The lists truncate a long name with its tier and kind, so the whole
-       chosen name is written under each; and an endpoint can be chosen on
+       The lists give a place's name and tier; the whole chosen place, kind
+       and all, is written under each; and an endpoint can be chosen on
        the journey map, where the settlements are drawn while it is armed. */
     function placeById(id) {
       return (state.travelCatalog?.places || []).find(place => place.id === id) || null;
@@ -739,8 +739,11 @@
       if (el.weatherSeed) el.weatherSeed.value = '';
     }
 
+    /* The list names a place and its tier; its kind ("rain-fed agrarian
+       heartland") is in the line under the list, so the chosen entry fits
+       the list rather than being cut off in it. */
     function placeOption(place) {
-      const flags = [place.tier, place.kind, place.port ? 'port' : null].filter(Boolean).join(' · ');
+      const flags = [place.tier, place.port ? 'port' : null].filter(Boolean).join(' · ');
       return `<option value="${escapeHtml(place.id)}">${escapeHtml(place.name)} — ${escapeHtml(flags)}</option>`;
     }
 

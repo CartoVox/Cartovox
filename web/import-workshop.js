@@ -320,9 +320,9 @@
             </select></label>` : ''}
           <div class="import-generation-buttons">
             <button type="button" class="btn btn-ghost btn-sm" data-import-read-names>${
-              read ? 'Read the names again…' : 'Read the names on this map…'}</button>
+              read ? 'Read the names again' : 'Read the names on this map'}</button>
             ${read ? `<button type="button" class="btn btn-ghost btn-sm" data-import-review-names ${
-              labels.length ? '' : 'disabled'}>Review ${labels.length} name${labels.length === 1 ? '' : 's'}…</button>` : ''}
+              labels.length ? '' : 'disabled'}>Review ${labels.length} name${labels.length === 1 ? '' : 's'}</button>` : ''}
           </div>
         </details>`;
       }

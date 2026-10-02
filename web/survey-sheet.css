@@ -697,7 +697,8 @@ body {
 #app .nation-brief-panel > summary .side-note,
 #app .brief-group > summary .side-note,
 #app .director-panel > summary .side-note {
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  /* A long summary wraps under itself; it is never cut off. */
+  overflow-wrap: break-word;
   min-width: 0; flex: 1 1 0; text-align: right;
 }
 #app .celestial-designer[open] > *:not(summary),
@@ -1510,8 +1511,8 @@ body {
 .cmdk-list { min-height: 0; overflow-y: auto; padding: 6px; }
 .cmdk-group { padding: 10px 10px var(--space-1); color: var(--ink-3); font-size: var(--text-2xs); font-weight: 650; letter-spacing: .1em; text-transform: uppercase; }
 .cmdk-row {
-  /* The name always keeps at least its half of the row; a long hint is
-     what gets shortened, never the thing being named. */
+  /* The name always keeps at least its half of the row. Neither is ever
+     shortened: a long name or hint wraps onto a second line instead. */
   display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; gap: var(--space-3);
   width: 100%; min-height: 36px; padding: 6px 10px;
   border: 0; border-radius: var(--r); background: transparent; color: var(--ink);
@@ -1519,8 +1520,8 @@ body {
 }
 .cmdk-row.is-cursor { background: var(--accent-dim); }
 .cmdk-row.is-cursor .cmdk-label { color: var(--accent-hi); }
-.cmdk-label { font-size: var(--text-base); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cmdk-hint { color: var(--ink-3); font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+.cmdk-label { font-size: var(--text-base); font-weight: 500; overflow-wrap: break-word; }
+.cmdk-hint { color: var(--ink-3); font-size: var(--text-xs); overflow-wrap: break-word; text-align: right; }
 .cmdk-empty { padding: 28px var(--space-3); color: var(--ink-3); text-align: center; font-size: var(--text-base); }
 .cmdk-foot { padding: var(--space-2) 14px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: var(--text-xs); }
 body.cmdk-open .ui-tip { display: none; }
@@ -1857,8 +1858,7 @@ body.cmdk-open .ui-tip { display: none; }
 #app .world-canvas-foot,
 #app .world-canvas-content .modal-foot { padding: var(--space-2) var(--space-4); }
 #app .wc-desk .world-canvas-foot { padding: var(--space-1) var(--space-3); flex-wrap: nowrap; }
-#app .wc-desk .world-canvas-foot .side-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-#app .wc-desk .world-canvas-status, #app .wc-desk .world-canvas-readout { white-space: nowrap; }
+#app .wc-desk .world-canvas-foot .side-note { min-width: 0; overflow-wrap: break-word; }
 #app .wc-strip .btn-sm { min-height: 28px; padding: 0 var(--space-2); font-size: var(--text-sm); white-space: nowrap; }
 #app .wc-strip .world-canvas-slider input { width: 76px; }
 #app .wc-strip #world-canvas-radius { width: 150px; }
@@ -2214,7 +2214,7 @@ body.cmdk-open .ui-tip { display: none; }
 #app .build-timings p { margin: 0 0 6px; font-size: var(--text-base); color: var(--ink-2); }
 #app .build-timing-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
 #app .build-timing-list li { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(60px, 1fr) auto; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--ink-2); }
-#app .build-timing-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#app .build-timing-label { overflow-wrap: break-word; }
 #app .build-timing-bar { display: block; height: 6px; border-radius: 0; background: var(--bg-sunken); overflow: hidden; }
 #app .build-timing-bar i { display: block; height: 100%; background: var(--accent); border-radius: 0; }
 #app .build-timing-value { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ink-3); }
@@ -2430,6 +2430,10 @@ body.cmdk-open .ui-tip { display: none; }
 /* The brush's own controls wrap to a second row rather than scroll: a
    scrolled-off Rough edge or Wrap switch reads as a control that is missing. */
 #app .wc-brush.is-active { flex-wrap: wrap; row-gap: var(--space-1); overflow-x: visible; }
+/* So do a tool's own buttons: scrolled, "Discard" read as "Discar". */
+#app .wc-strip-group.is-active,
+#app .wc-strip-group > .world-canvas-group { flex-wrap: wrap; row-gap: var(--space-1); }
+#app .wc-strip-group.is-active { overflow-x: visible; }
 #app .wc-brush .world-canvas-keep-coast { display: inline-flex; }
 #app .wc-brush .world-canvas-keep-coast.wc-relief-only { display: none; }
 #app .wc-brush.is-relief .world-canvas-keep-coast.wc-relief-only { display: inline-flex; }
@@ -2634,18 +2638,31 @@ body.cmdk-open .ui-tip { display: none; }
    where there is room for one row. A phone-width sheet keeps the wrapping
    foot above, or Save and Use this drawing would be cut off the edge. */
 #app .wc-desk .world-canvas-readout {
-  flex: 0 0 30ch; width: 30ch; max-width: 100%; overflow: hidden;
-  text-overflow: ellipsis; font-variant-numeric: tabular-nums;
+  flex: 0 0 30ch; width: 30ch; max-width: 100%; overflow-wrap: break-word;
+  font-variant-numeric: tabular-nums;
 }
 #app .wc-desk .world-canvas-foot > button,
 #app .wc-desk .world-canvas-foot > select { flex: 0 0 auto; }
 @media (min-width: 900px) {
   #app .wc-desk .world-canvas-foot { flex-wrap: nowrap; overflow: hidden; }
   #app .wc-desk .world-canvas-foot .side-note { flex: 1 1 0; min-width: 0; }
-  #app .wc-desk .world-canvas-status {
-    flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  /* The notes, the status and the readout wrap rather than lose their
+     ends. Two lines fit in the height the foot's buttons already take, so
+     a longer status does not move them. */
+  #app .wc-desk .world-canvas-foot :is(.side-note, .world-canvas-status, .world-canvas-readout) {
+    line-height: 1.3;
   }
+  #app .wc-desk .world-canvas-status { flex: 0 1 auto; min-width: 0; overflow-wrap: break-word; }
   #app .wc-desk #world-canvas-apply { min-width: 15.5rem; font-variant-numeric: tabular-nums; }
+}
+/* A laptop's foot has no room for the notes beside the buttons: the hint
+   was squeezed to "[ ] brus/h". There the buttons always take a row of
+   their own under the notes -- always, so the foot never changes shape. */
+@media (min-width: 900px) and (max-width: 1400px) {
+  #app .wc-desk .world-canvas-foot { flex-wrap: wrap; row-gap: var(--space-1); }
+  #app .wc-desk .world-canvas-foot::before { content: ''; order: 1; flex: 0 0 100%; height: 0; }
+  #app .wc-desk .world-canvas-foot > :is(button, select) { order: 2; }
+  #app .wc-desk #world-canvas-check { margin-left: auto; }
 }
 /* Stacked second map (2026-09-23 round): Split / Stack, opacity, Multiply. */
 #app .map-split-modes { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--dock-line-strong); border-radius: var(--r); }

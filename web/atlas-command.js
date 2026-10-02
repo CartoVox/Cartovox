@@ -162,10 +162,14 @@
 
     /* --- the catalogue of commands ---------------------------------------- */
     /* A control's words, without the "i" mark the hint layer appends to
-       it: that mark is a button for the pointer, not part of the name. */
+       it: that mark is a button for the pointer, not part of the name. Nor
+       are a select's options: a label wrapping its select read as "Paint
+       tool BrushEraserScatter stamps". Nor is a dock button's narrow-screen
+       short name ("Map appearanceAppearance"). */
     function plainCaption(node) {
       const copy = node.cloneNode(true);
-      copy.querySelectorAll?.('.hint-mark, .ui-tip').forEach(mark => mark.remove());
+      copy.querySelectorAll?.('.hint-mark, .ui-tip, select, datalist, textarea, .world-dock-label-short')
+        .forEach(mark => mark.remove());
       return String(copy.textContent || '').replace(/\s+/g, ' ').trim();
     }
 

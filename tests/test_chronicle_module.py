@@ -200,7 +200,7 @@ def test_the_chronicle_panel_reads_first_and_editing_controls_live_in_edit():
     tabs = panel[panel.index('id="chronicle-context-tabs"'):panel.index('<section id="chronicle-read"')]
     assert re.findall(r'data-chronicle-context="(\w+)"', tabs) == ["read", "edit", "run"]
     assert 'aria-selected="true">Read</button>' in tabs
-    assert "Run history…" in tabs
+    assert ">Run history</button>" in tabs
     for control in ("chronicle-events", "chronicle-why", "chronicle-edit-era"):
         assert f'id="{control}"' in read
     assert "<input" not in read and "<select" not in read and "<textarea" not in read

@@ -934,7 +934,7 @@ function releasedNamesSection(world, actionTargets) {
 <div class="name-alternatives">${options.join('')}</div>
 ${trustedActionLink(actionTargets, {
     uiAction: 'restore-name', entityId: `${row.bucket || 'cities'}:`, nameSuggestion: row.name,
-  }, `Give to another ${escapeHtml(kind)}…`, 'btn btn-ghost btn-sm')}
+  }, `Give to another ${escapeHtml(kind)}`, 'btn btn-ghost btn-sm')}
 </article>`;
   };
   const waiting = rows.filter(row => !row.held_by).length;
@@ -987,7 +987,7 @@ function releasedEntriesSection(world, actionTargets) {
 <p>What you wrote for this ${escapeHtml(kind)} (${escapeHtml(summary)}) is held here: the ${escapeHtml(kind)} was not found when the world was rebuilt.</p>
 ${trustedActionLink(actionTargets, {
     uiAction: 'restore-entry', entityId: String(row.index),
-  }, `Give to another ${escapeHtml(kind)}…`, 'btn btn-ghost btn-sm')}
+  }, `Give to another ${escapeHtml(kind)}`, 'btn btn-ghost btn-sm')}
 </article>`;
   };
   const waiting = rows.filter(row => row.entry && !row.held_by).length;

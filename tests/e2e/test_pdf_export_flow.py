@@ -15,7 +15,7 @@ def test_pdf_plan_options_progress_and_download_form_one_flow(atlas_page,
     page = atlas_page.page
     atlas_page.open_fixture_world()
     page.locator('#btn-export-dropdown').click()
-    page.get_by_text('Bound atlas…', exact=True).click()
+    page.get_by_text('Bound atlas', exact=True).click()
 
     modal = page.locator('#atlas-pdf-modal')
     expect(modal).to_be_visible()
@@ -55,7 +55,7 @@ def test_a_print_shop_binding_is_chosen_in_the_same_setup(atlas_page, tmp_path):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     page.locator('#btn-export-dropdown').click()
-    page.get_by_text('Bound atlas…', exact=True).click()
+    page.get_by_text('Bound atlas', exact=True).click()
     expect(page.locator('#atlas-pdf-limitations')).to_contain_text('sRGB')
 
     page.locator('#atlas-pdf-edges').select_option('bleed')

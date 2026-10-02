@@ -123,7 +123,7 @@ def test_a_workbooks_sheets_are_chosen_and_exact_matches_merged(atlas_page, tmp_
     records = download(page, "Export typed lore records (JSON)", tmp_path / "records.json")["records"]
     assert records[0]["fields"] == {"Founded": "2024-03-01"}
 
-    page.get_by_role("button", name="Merge every exact match…", exact=True).click()
+    page.get_by_role("button", name="Merge every exact match", exact=True).click()
     review = page.locator("#lore-merge-all-review")
     expect(review).to_contain_text("Westreach is Westreach")
     expect(review).to_contain_text("Eastmark is Eastmark")

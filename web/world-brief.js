@@ -150,8 +150,8 @@
       }
 
       /* The label of what a select currently holds, shortened to the part
-         before its explanation: "Varied — Earth-like" reads as "Varied" on
-         a one-line summary. */
+         before any explanation after a dash, dot or bracket, for a one-line
+         summary. */
       function chosenLabel(id) {
         const node = doc.getElementById?.(id);
         if (!node) return '';
