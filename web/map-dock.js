@@ -129,10 +129,8 @@
       if (badge) dock.prepend(badge);
       const exportGroup = el('btn-export-dropdown')?.closest('.dropdown-container');
       let viewPanel;
+      // The trigger already says Map appearance; the popover repeats no title.
       [viewMenu, viewPanel] = menu('View', 'map-view-menu');
-      const title = make('strong', 'map-dock-panel-title');
-      title.textContent = 'Map appearance';
-      viewPanel.appendChild(title);
       // All presentation controls remain the original DOM nodes.
       for (const node of [...view.children]) if (node !== exportGroup) viewPanel.appendChild(node);
       view.appendChild(viewMenu);

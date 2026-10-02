@@ -253,16 +253,16 @@
           <div class="realms-actions">
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="change" aria-expanded="${state.open}">Change</button>
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="clear"${cleared || busy || setting.civilisation === 'none' ? ' disabled' : ''}
-              title="Keep every town, road and port; found only the realms you draw (the Sculptor's Realm tool) or describe in the nation brief.">Clear generated realms</button>
+              title="Towns, roads and ports stay; only your own realms are founded">Clear generated realms</button>
           </div>
           <div class="realms-form"${state.open ? '' : ' hidden'}>
             <label>Realms
               <select data-realms-field="realms"${choice.towns === 'none' ? ' disabled' : ''}>${options(REALMS, choice.realms)}</select></label>
             <label>Towns and settlements
               <select data-realms-field="towns">${options(TOWNS, choice.towns)}</select></label>
-            <label title="Generated roads join the towns by the cheapest ground. Your own roads (drawn with the Sculptor's Road tool or on the blank canvas, or brought by an imported map) are built with either of the first two.">Roads
+            <label title="Your own roads are built with either of the first two">Roads
               <select data-realms-field="roads">${options(ROADS, choice.roads)}</select></label>
-            <label title="Shipping lanes between the world's ports. Sea lanes you draw with the Road tool, or that an imported map brought, are laid with either of the first two.">Sea lanes
+            <label title="Your own sea lanes are laid with either of the first two">Sea lanes
               <select data-realms-field="lanes">${options(LANES, choice.lanes)}</select></label>
             <p class="side-note realms-cost" data-realms-cost>${escape(costText(state.price))}</p>
             <button type="button" class="btn btn-primary btn-sm" data-realms-action="apply"${changed(setting) && !busy ? '' : ' disabled'}>Rebuild the peoples</button>

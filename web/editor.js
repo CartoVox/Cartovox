@@ -809,7 +809,7 @@ class MapEditor {
     let profile = window.AtlasSculptPreview?.toolProfile(this.activeTool) || {
       name: 'Explore map', controls: [],
       description: 'Pan and inspect without adding terrain edits.',
-      instruction: 'Choose a brush to paint the ground, or a shape to place one.',
+      instruction: '',
     };
     if (this.activeTool === 'select' && this.relocatingFeature) {
       profile = {
@@ -849,11 +849,10 @@ class MapEditor {
       const polygon = strokeShape.querySelector('option[value="polygon"]');
       if (polygon) polygon.disabled = this.activeTool === 'cliff';
       strokeShape.value = this.brushShape();
+      // The gesture line under the tool's name already says how each
+      // stroke shape is drawn.
       const hint = document.getElementById('editor-stroke-shape-hint');
-      if (hint) hint.textContent = ({
-        line: 'Drag from end to end; hold Shift to snap the angle',
-        polygon: 'Click each corner; click the first again or press Enter to fill it',
-      })[this.brushShape()] || 'Paint as the hand moves';
+      if (hint) hint.textContent = '';
     }
     document.querySelectorAll('#sculpt-control-grid [data-sculpt-control]')
       .forEach(control => {
@@ -871,13 +870,19 @@ class MapEditor {
     const instruction = document.getElementById('sculpt-tool-instruction');
     const intensityLabel = document.getElementById('editor-intensity-label');
     if (name) name.textContent = profile.name;
-    if (description) description.textContent = profile.description;
+    // The tool's buttons already say what it does (their tips); the card
+    // names the tool and gives its pointer grammar in one line. The longer
+    // description stays in the node for readers that ask for it.
+    if (description) {
+      description.textContent = profile.description;
+      description.hidden = true;
+    }
     if (instruction) instruction.textContent = profile.instruction;
     const minimize = document.getElementById('btn-minimize-sculptor');
     if (minimize) {
       const minimized = document.getElementById('editor-toolbar')?.classList
         .contains('is-minimized');
-      minimize.textContent = minimized ? `Show controls · ${profile.name}` : 'Hide controls';
+      minimize.textContent = minimized ? 'Show controls' : 'Hide controls';
       minimize.setAttribute('aria-pressed', String(Boolean(minimized)));
     }
     if (intensityLabel) intensityLabel.textContent = profile.intensityLabel || 'Height';
@@ -895,6 +900,12 @@ class MapEditor {
         || window.AtlasSculptPreview?.gestureHint(this.activeTool) || '';
       hint.classList.toggle('is-live', Boolean(narration));
       hint.hidden = !hint.textContent;
+    }
+    // One line of how-to, not two: the gesture line when the tool has one,
+    // its instruction otherwise. Explore needs neither.
+    if (instruction) {
+      instruction.hidden = this.activeTool === 'view'
+        || Boolean(hint && !hint.hidden) || !instruction.textContent;
     }
     if (!this.settlementFitShown()) {
       document.getElementById('settlement-fit-overlay')?.classList.add('hidden');
@@ -927,23 +938,19 @@ class MapEditor {
       const woodland = (this.pendingEdits.elevation_nudges || [])
         .filter(op => op.enabled !== false && op.mode === 'stroke'
           && this.isWoodlandTool(op.tool)).length;
-      const count = `${terrain + regions} pending edit${terrain + regions === 1 ? '' : 's'} — `;
+      const count = `${terrain + regions} pending edit${terrain + regions === 1 ? '' : 's'}`;
       text = !woodland
-        ? `${count}the map shows the ground they make. Review & re-simulate when it looks right.`
+        ? count
         : woodland === terrain + regions
-          ? `${count}the hatching marks where you asked for forest (green) or `
-            + 'clearing (brown). The ground does not move; Quick look previews the '
-            + 'woodland and Review & re-simulate grows it.'
-          : `${count}the map shows the ground they make, and hatching marks painted `
-            + 'forest (green) and clearings (brown). Review & re-simulate when it looks right.';
-    } else if (this.isBrushTool()) {
-      text = `${profile.name}: drag on the map to paint. Nothing is saved until you apply.`;
-    } else if (this.activeTool === 'view') {
-      text = 'Choose a brush to paint the ground, or a shape to place one.';
+          ? `${count} — the hatching marks where you asked for forest (green) or clearing (brown)`
+          : `${count} — hatching marks painted forest (green) and clearings (brown)`;
     } else {
-      text = profile?.instruction || '';
+      // At rest the line is silent: the active tool card says how to use
+      // the tool, and the header says nothing is pending.
+      text = '';
     }
     status.textContent = text;
+    status.hidden = !text;
   }
 
   mapCoordinate(event, clamp) {
@@ -3007,7 +3014,7 @@ class MapEditor {
       const keepActions = document.getElementById('feature-selection-keep-actions');
       if (keepActions) keepActions.hidden = true;
       if (namingActions) namingActions.hidden = true;
-      if (next) next.textContent = 'Choose a generated feature to see the actions available for it.';
+      if (next) next.textContent = '';
       return;
     }
     name.textContent = this.selectedFeature.name || 'Selected feature';
@@ -4165,8 +4172,8 @@ class MapEditor {
     count.textContent = String(this.appliedEdits.length);
     const changes = this.appliedChangeCount();
     if (status) status.textContent = changes
-      ? `${changes} change${changes === 1 ? '' : 's'} pending. Nothing changes until Apply & re-simulate.`
-      : 'These durable operations are replayed whenever this world is rebuilt. Select one to see its footprint.';
+      ? `${changes} change${changes === 1 ? '' : 's'} pending.`
+      : 'Replayed on every rebuild.';
     list.replaceChildren(...this.appliedEdits.map(operation => {
       const item = document.createElement('li');
       item.classList.toggle('is-disabled', operation.enabled === false);
@@ -4252,6 +4259,7 @@ class MapEditor {
 
     const preview = document.getElementById('editor-impact-preview');
     if (preview) {
+      preview.hidden = false;
       preview.textContent = `${repair.title || 'Guided repair'} prepared. ` +
         `${repair.guidance || 'Click once on the inspected area, then review the pending edit.'} ` +
         'Nothing has been changed yet.';
@@ -4995,9 +5003,7 @@ class MapEditor {
     statement.textContent = generator?.title
       ? `Drawn on the saved map, terrain only. ${generator.title}, so applying `
         + 're-simulates different ground from its seed and replays your edits onto it.'
-      : 'Drawn on the saved map, terrain only. Applying re-simulates the world '
-        + 'from its seed and replays your edits; rivers, climate, biomes and '
-        + 'places follow.';
+      : 'Drawn on the saved map, terrain only.';
     if (this.previewApplying) {
       summary.textContent = `Applying ${previewCount} reviewed change${previewCount === 1 ? '' : 's'}… the live terrain stays until it finishes.`;
       return;
@@ -5911,8 +5917,10 @@ class MapEditor {
     const preview = document.getElementById('editor-impact-preview');
     if (preview) {
       preview.classList.remove('guided-repair');
+      // With nothing pending the header already says so.
+      preview.hidden = !count;
       if (!count) {
-        preview.textContent = 'Nothing is changed until you apply. Terrain edits then rebuild climate, rivers, biomes, settlements, routes, names, lore, and maps.';
+        preview.textContent = '';
         preview.classList.remove('has-edits');
       } else {
         const parts = [];

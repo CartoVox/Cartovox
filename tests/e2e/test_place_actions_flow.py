@@ -26,8 +26,8 @@ def test_a_town_card_journeys_to_travel_and_the_other_end_is_picked_on_the_map(a
     assert [text.strip() for text in row.locator(".place-action").all_inner_texts()] == [
         "Inspect", "Journey from here", "Journey to here", "Write lore",
         "Plan this settlement"]
-    # The card states what it operates on.
-    expect(card.locator(".world-tool-scope")).to_have_text("Temporary view")
+    # A view's line carries no words, only the pin.
+    expect(card.locator(".world-tool-scope")).to_have_text("")
 
     row.get_by_role("button", name="Journey to here", exact=True).click()
     page.locator("#tab-travel.active").wait_for(state="visible")
@@ -68,7 +68,7 @@ def test_the_cell_inspector_offers_the_row_without_inspect(atlas_page):
     expect(row).to_be_visible()
     assert [text.strip() for text in row.locator(".place-action").all_inner_texts()] == [
         "Journey from here", "Journey to here", "Write lore", "Plan this settlement"]
-    expect(inspector.locator(".world-tool-state")).to_have_text("reads the saved world")
+    expect(inspector.locator(".world-tool-state")).to_have_text("")
 
 
 def test_tools_are_grouped_by_task_and_a_pin_keeps_one_beside_the_next(atlas_page):
@@ -85,7 +85,7 @@ def test_tools_are_grouped_by_task_and_a_pin_keeps_one_beside_the_next(atlas_pag
     page.locator("#btn-climate-lab").click()
     lab = page.locator("#climate-lab-panel")
     expect(lab).to_be_visible()
-    expect(lab.locator(".world-tool-scope")).to_have_text("Temporary view")
+    expect(lab.locator(".world-tool-scope")).to_have_text("")
     lab.get_by_role("button", name="Pin", exact=True).click()
     expect(lab.locator(".world-tool-pin")).to_have_attribute("aria-pressed", "true")
 
@@ -93,7 +93,7 @@ def test_tools_are_grouped_by_task_and_a_pin_keeps_one_beside_the_next(atlas_pag
     page.locator(".world-dock-edit").click()
     sculptor = page.locator("#editor-toolbar")
     expect(sculptor).to_have_attribute("open", "")
-    expect(sculptor.locator(".world-tool-scope")).to_have_text("Changes the saved world")
+    expect(sculptor.locator(".world-tool-scope")).to_have_text("Edits the world")
     expect(sculptor.locator(".world-tool-state")).to_have_text("nothing pending")
     expect(lab).to_be_visible()
     first, second = lab.bounding_box(), sculptor.bounding_box()

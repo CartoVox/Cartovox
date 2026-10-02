@@ -588,11 +588,7 @@ def weather_events(world_dir: str, seed: Any = None, steps: Any = DEFAULT_STEPS,
                           if strongest else None),
         },
         "events": events,
-        "note": ("A plausible year drawn from this world's climate with weather "
-                 f"seed {seed_value}. Storms are sampled where the solved sea and "
-                 "winds allow them and steered by the solved winds; none of "
-                 "this is a forecast, and re-rolling the seed never touches "
-                 "the world."),
+        "note": f"A plausible year from weather seed {seed_value}; not a forecast.",
     }
 
 

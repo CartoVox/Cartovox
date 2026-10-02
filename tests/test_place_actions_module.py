@@ -154,13 +154,14 @@ def test_every_tool_says_what_it_operates_on():
     assert kinds.pop("editor-toolbar") == "world"
     assert kinds.pop("render-studio") == "drawing"
     assert set(kinds.values()) == {"view"}
-    assert result["names"] == {"world": "Changes the saved world",
-                               "drawing": "Changes the current drawing",
-                               "view": "Temporary view"}
+    # A view says nothing: that it changes nothing is plain (cut pass).
+    assert result["names"] == {"world": "Edits the world",
+                               "drawing": "Edits the drawing",
+                               "view": ""}
     assert result["sculpt"] == [
         {"state": "clean", "text": "nothing pending"},
-        {"state": "pending", "text": "1 change pending · apply to rebuild"},
-        {"state": "pending", "text": "12 changes pending · apply to rebuild"},
+        {"state": "pending", "text": "1 change pending"},
+        {"state": "pending", "text": "12 changes pending"},
     ]
     assert [row["state"] for row in result["drawing"]] == [
         "saved", "saved", "pending", "pending", "error", ""]

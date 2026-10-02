@@ -89,7 +89,8 @@
       const direction = selected(); if (!direction) return;
       chosen = direction.id;
       node('render-art-direction-name').textContent = direction.label;
-      node('render-art-direction-note').textContent = direction.note;
+      // The swatches and the preview show the look; no description.
+      node('render-art-direction-note').textContent = '';
       node('render-art-direction-best').textContent = `Best for: ${direction.best_for}.`;
       const swatches = node('render-art-direction-swatches'); swatches.replaceChildren();
       direction.swatches.forEach((color, index) => {

@@ -1294,15 +1294,15 @@
       if (badge && viewGroup && badge.parentElement !== viewGroup) {
         viewGroup.insertBefore(badge, viewGroup.firstChild);
       }
-      hudButton('btn-map-minimap', 'Minimap', 'Minimap: the whole world with your view drawn on it. Drag to move.')
+      hudButton('btn-map-minimap', 'Minimap', 'The whole world with your view on it')
         ?.addEventListener('click', () => setMinimap(!mini.on));
-      hudButton('btn-map-split', 'Split view', 'Split view: a second map view on the same stage, divided where you drag.')
+      hudButton('btn-map-split', 'Split view', 'A second map view, divided where you drag')
         ?.addEventListener('click', () => setSplit(!split.on));
-      hudButton('btn-map-timeline', 'Time strip', 'Time strip: scrub Chronicle eras and Deep Time frames over the map.')
+      hudButton('btn-map-timeline', 'Time strip', 'Scrub Chronicle eras and Deep Time frames')
         ?.addEventListener('click', () => setTimeline(!time.on));
-      hudButton('btn-map-hd', 'HD region', 'HD region: choose a rectangle and it is re-simulated at up to 8× the saved grid, laid over the map in place. Press again to leave.')
+      hudButton('btn-map-hd', 'HD region', 'Re-simulate a rectangle at up to 8× the saved grid')
         ?.addEventListener('click', toggleHd);
-      hudButton('btn-map-grid', 'Grid', 'Grid: cycle a square graticule, a hex grid sized in this world\'s kilometres, or none.')
+      hudButton('btn-map-grid', 'Grid', 'Square graticule, hex grid in kilometres, or none')
         ?.addEventListener('click', cycleGrid);
       doc.addEventListener('keydown', onHdKey, true);
       doc.addEventListener('cartovox:map-turned', onMapTurned);

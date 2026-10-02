@@ -179,8 +179,7 @@ def audit(world_dir: str, intent: Optional[Mapping[str, Any]] = None
         return {
             "schema_version": SCHEMA_VERSION,
             "directed": False,
-            "summary": "This world was not directed by an authored brief. "
-                       "Its saved tectonics are shown below.",
+            "summary": "This world was not directed by an authored brief.",
             "tectonics": tectonics,
             "counts": {verdict: 0 for verdict in VERDICTS},
             "findings": [],

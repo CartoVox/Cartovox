@@ -28,7 +28,9 @@ def test_generated_tectonics_and_weather_icon(atlas_page):
     assert weather.evaluate("el => getComputedStyle(el, '::before').maskImage") != "none"
     atlas_page.open_world_tool('#btn-director-audit')
     overview = page.locator("#director-world-tectonics")
-    overview.get_by_text("Recorded when this world was generated.", exact=True).wait_for()
+    # The saved model's own scope is the reading; no provenance sentence.
+    overview.get_by_text("single kinematic snapshot", exact=True).wait_for()
+    assert "Recorded when this world was generated." not in overview.inner_text()
     assert "ridge" in overview.inner_text()
     assert "850 km" in overview.inner_text()
     page.wait_for_function("""() => {

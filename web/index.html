@@ -2269,20 +2269,28 @@
                      href="#" target="_blank" rel="noopener" aria-disabled="true">
                     <svg class="icon"><use href="#i-open"/></svg> <span>Original</span>
                   </a>
-                  <a id="btn-download-current-map" class="btn btn-ghost btn-sm disabled"
-                     href="#" download aria-disabled="true">
-                    <svg class="icon"><use href="#i-download"/></svg> <span>Original PNG</span>
-                  </a>
-                  <label class="map-download-key hidden" id="map-download-key-field"
-                         title="Draw this map's key -- its colour scale or classes and the choices it was drawn with -- under the downloaded picture. The map on screen does not change.">
-                    <input type="checkbox" id="map-download-key"> <span>Key on the image</span>
-                  </label>
-                  <button type="button" id="btn-download-map-provenance"
-                          class="btn btn-ghost btn-sm" disabled
-                          title="Download this map's evidence, scale, sources, and limitations as JSON">
-                    <svg class="icon"><use href="#i-download"/></svg>
-                    <span>Provenance JSON</span>
-                  </button>
+                  <!-- The downloads share one quiet menu (cut pass, 2026-10-02). -->
+                  <details class="map-download-menu" id="map-download-menu" data-layout-label="Map layers: Download menu">
+                    <summary class="btn btn-ghost btn-sm">
+                      <svg class="icon"><use href="#i-download"/></svg> <span>Download</span>
+                    </summary>
+                    <div class="map-download-menu-list">
+                      <a id="btn-download-current-map" class="btn btn-ghost btn-sm disabled"
+                         href="#" download aria-disabled="true">
+                        <svg class="icon"><use href="#i-download"/></svg> <span>Original PNG</span>
+                      </a>
+                      <label class="map-download-key hidden" id="map-download-key-field"
+                             title="Draws the map's key under the downloaded picture.">
+                        <input type="checkbox" id="map-download-key"> <span>Key on the image</span>
+                      </label>
+                      <button type="button" id="btn-download-map-provenance"
+                              class="btn btn-ghost btn-sm" disabled
+                              title="Sources, scale and limits of this map">
+                        <svg class="icon"><use href="#i-download"/></svg>
+                        <span>Provenance JSON</span>
+                      </button>
+                    </div>
+                  </details>
                 </div>
               </div>
               <div class="map-evidence-toolbar">
@@ -2323,9 +2331,6 @@
                         <option value="all">All map methods</option>
                       </select>
                     </label>
-                    <p class="map-evidence-footnote">
-                      Method describes provenance, not a quality or confidence score.
-                    </p>
                   </div>
                 </details>
               </div>
@@ -2362,13 +2367,12 @@
                 Sculpt terrain
                 <span id="pending-edits-count" class="badge badge-accent" style="display:none;"></span>
                 <button id="btn-minimize-sculptor" type="button" class="btn btn-ghost btn-sm"
-                        aria-pressed="false" aria-controls="editor-toolbar"
-                        title="Clear the map while keeping the selected tool active">Hide controls</button>
+                        aria-pressed="false" aria-controls="editor-toolbar">Hide controls</button>
                 <button id="btn-close-sculptor" class="icon-btn workbench-close" type="button"
                         data-panel-close aria-label="Close Sculptor"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
               </summary>
               <div class="sculptor-body">
-                <p id="sculpt-status" class="sculpt-status" role="status">Choose a tool, then paint or place it on the map.</p>
+                <p id="sculpt-status" class="sculpt-status" role="status" hidden></p>
                 <div class="sculpt-workbench">
                   <section class="sculpt-tool-shelf" aria-label="Terrain tools">
                     <div class="sculpt-tool-group" data-tool-group="navigate">
@@ -2435,8 +2439,8 @@
                     <div class="sculpt-active-tool">
                       <span class="eyebrow">Active tool</span>
                       <strong id="sculpt-tool-name">Explore map</strong>
-                      <p id="sculpt-tool-description">Pan and inspect without adding terrain edits.</p>
-                      <small id="sculpt-tool-instruction">Choose a build, carve, or refine tool to begin.</small>
+                      <p id="sculpt-tool-description" hidden>Pan and inspect without adding terrain edits.</p>
+                      <small id="sculpt-tool-instruction" hidden></small>
                       <small id="sculpt-gesture-hint" class="sculpt-gesture-hint"
                              hidden></small>
                     </div>
@@ -2457,7 +2461,7 @@
                           <option value="line">Straight line</option>
                           <option value="polygon">Polygon</option>
                         </select>
-                        <output id="editor-stroke-shape-hint">Paint as the hand moves</output>
+                        <output id="editor-stroke-shape-hint"></output>
                       </label>
                       <label class="slider" data-sculpt-control="radius" hidden>
                         <span title="Brush radius on the ground. [ and ] resize; Shift-drag on the map resizes too.">Size</span>
@@ -2561,7 +2565,7 @@
                         <p class="side-note" id="editor-realm-hint" role="status" aria-live="polite">Realms traced on this world. Founding them rebuilds only the peoples.</p>
                         <ul class="realm-authoring-list" id="editor-realm-list" aria-label="Realms you drew"></ul>
                         <button type="button" class="btn btn-ghost btn-sm" id="editor-realm-found" disabled>Found the realms you drew</button>
-                        <small id="editor-realm-status" role="status" aria-live="polite">Only the peoples are rebuilt; terrain, climate and rivers stay as they are.</small>
+                        <small id="editor-realm-status" role="status" aria-live="polite"></small>
                       </div>
                       <div class="road-authoring-control" id="editor-road-control"
                            data-sculpt-control="road" hidden>
@@ -2578,7 +2582,7 @@
                           <option value="track">Track</option>
                           <option value="sea_lane">Sea lane · between harbours</option>
                         </select>
-                        <small id="editor-road-hint" role="status" aria-live="polite">Click each point of the road; an end on or beside a town joins the town, by the same rule the rebuild uses. Enter or a double-click finishes, Backspace takes back a point. Rank Sea lane draws a sea lane between harbours.</small>
+                        <small id="editor-road-hint" role="status" aria-live="polite"></small>
                       </div>
                       <div class="settlement-authoring-control"
                            data-sculpt-control="settlement" hidden>
@@ -2596,8 +2600,6 @@
                           <input id="editor-settlement-fit" type="checkbox" checked>
                           Show where settlements fit
                         </label>
-                        <small>Green land takes a settlement; dimmed land is below 20% suitability.
-                          A shore or river mouth counts the ground just inland.</small>
                       </div>
                     </div>
                     <!-- The Landmarks overlay stays on the map in Sculpt, so a town
@@ -2621,7 +2623,7 @@
                                 class="icon-btn" aria-label="Clear selected feature">×</button>
                       </div>
                       <strong id="feature-selection-name">Choose a feature</strong>
-                      <small id="feature-selection-detail">Click the map to inspect editable targets.</small>
+                      <small id="feature-selection-detail"></small>
                       <div id="feature-selection-choices" class="feature-selection-choices"
                            role="group" aria-label="Features at the selected location"></div>
                       <button type="button" id="feature-selection-remove"
@@ -2684,7 +2686,7 @@
                                   class="btn btn-secondary btn-sm">Rename everywhere</button>
                         </div>
                       </div>
-                      <p id="feature-selection-next">Choose a generated feature to see the actions available for it.</p>
+                      <p id="feature-selection-next"></p>
                     </section>
                   </section>
                 </div>
@@ -2708,26 +2710,24 @@
                     <span class="is-process"><i></i>Reshape</span>
                   </div>
                   <strong id="sculpt-preview-summary">Loading the saved terrain…</strong>
-                  <small id="sculpt-preview-statement">Drawn on the saved map, terrain only. Applying re-simulates the world from its seed and replays your edits; rivers, climate, biomes and places follow.</small>
+                  <small id="sculpt-preview-statement">Drawn on the saved map, terrain only.</small>
                 </aside>
                 <!-- A coarse run of climate, rivers and biomes over the
                      pending edits: what the ground will do to the world,
                      in seconds, before the full rebuild. -->
                 <details id="sculpt-quick-look" class="sculpt-quick-look">
                   <summary>Quick look: rain, rivers and biomes</summary>
-                  <p class="side-note" data-keep-note>Solves the world coarsely with your pending edits, in a few seconds, and shows what changes. Nothing is saved.</p>
+                  <p class="side-note" data-keep-note>A coarse solve of your pending edits, in seconds.</p>
                   <div class="btn-row"><button type="button" id="btn-sculpt-quick-look" class="btn btn-secondary btn-sm">Run a quick look</button></div>
                   <div id="sculpt-quick-look-result" class="sculpt-quick-look-result" aria-live="polite"></div>
                 </details>
-                <div id="editor-impact-preview" class="editor-impact-preview" aria-live="polite">
-                  Nothing is changed until you apply. Terrain edits then rebuild climate, rivers, biomes, settlements, routes, names, lore, and maps.
-                </div>
+                <div id="editor-impact-preview" class="editor-impact-preview" aria-live="polite" hidden></div>
                 <ol id="sculpt-pending-list" class="sculpt-pending-list"
                     aria-label="Pending author edits"></ol>
                 <details id="applied-edits-panel" class="applied-edits-panel" hidden>
                   <summary><span>Applied author edits</span>
                     <span id="applied-edits-count" class="badge"></span></summary>
-                  <p id="applied-edits-status">These durable operations are replayed whenever this world is rebuilt. Select one to see its footprint.</p>
+                  <p id="applied-edits-status">Replayed on every rebuild.</p>
                   <ol id="applied-edits-list" aria-label="Applied author edits"></ol>
                 </details>
                 <!-- What the pending batch would actually rebuild, what it
@@ -2736,7 +2736,7 @@
                 <div id="editor-edit-plan" class="edit-plan" aria-live="polite"></div>
                 <details id="rebuild-drafts-panel" class="rebuild-drafts-panel">
                   <summary>Compare a rebuilt world before keeping it</summary>
-                  <p>Build a separate draft from these edits. Compare the completed terrain, water, climate and maps, then save it as a new world or discard it. The original world and its scene links stay in place. This runs the full simulation and copies the project to disk.</p>
+                  <p>Builds a separate draft to compare, then keep as a new world or discard. Runs the full simulation.</p>
                   <div class="btn-row"><button type="button" id="btn-build-draft" class="btn btn-secondary btn-sm">Build comparison draft</button><button type="button" id="btn-refresh-drafts" class="btn btn-ghost btn-sm">Refresh drafts</button></div>
                   <p id="rebuild-draft-status" role="status"></p>
                   <div id="rebuild-draft-list"></div>
@@ -2813,8 +2813,7 @@
                       <button id="btn-object-undo" type="button" class="btn btn-ghost btn-sm" disabled>Undo</button>
                       <button id="btn-object-redo" type="button" class="btn btn-ghost btn-sm" disabled>Redo</button>
                     </div>
-                    <p id="render-command-history-status" class="side-note" role="status" aria-live="polite">No document edits to undo. Undo steps are kept with each saved map and return when it is opened again.</p>
-                    <p class="side-note">One history covers artwork, captions, drawing and export layers, appearance, recipes, place lettering, canvas settings, output settings and textures. On the canvas use Ctrl/Command+Z to undo and Ctrl/Command+Shift+Z or Ctrl+Y to redo.</p>
+                    <p id="render-command-history-status" class="side-note" role="status" aria-live="polite"></p>
                   </section>
                   <details><summary>Saved versions</summary>
                     <label>Version <select id="map-document-history" aria-label="Saved map version"></select></label>
@@ -2824,15 +2823,9 @@
                 </section>
                 <fieldset id="render-composition-controls" class="render-composition-controls">
                 <section class="render-scope" aria-labelledby="render-scope-title">
-                  <strong id="render-scope-title">One custom map or scene per render</strong>
-                  <p data-hint>Render Studio uses the controls below. It does not use whichever Map Library view is currently selected.
-                    Creates: a viewable map or scene
-                    at the chosen size, plus separate editable PNG layers for every checked
-                    ingredient, with its coastline, water, borders, contours and graticule also
-                    as editable vectors (geography.svg). Does not: it does not render every Map Library map, overwrite those
-                    maps, re-run the world, or add simulation detail below a saved cell.</p>
-                  <p class="render-map-detail-help">Want a higher-detail version of the selected Map Library map instead?
-                    <button type="button" id="btn-render-map-detail" class="text-btn">Close Render Studio and use Map detail</button>.
+                  <strong id="render-scope-title" hidden></strong>
+                  <p class="render-map-detail-help">
+                    <button type="button" id="btn-render-map-detail" class="text-btn">Sharper library map? Use Map detail</button>
                   </p>
                 </section>
 
@@ -2844,7 +2837,6 @@
                   <section id="render-art-direction-panel" class="render-art-direction" aria-labelledby="render-art-direction-heading">
                     <span class="eyebrow">Coordinate the whole look</span>
                     <h5 id="render-art-direction-heading">Art direction</h5>
-                    <p class="side-note" data-keep-note>Choose one visual language before tuning individual layers. Preview is temporary; Apply creates one Undo step and keeps your content and positions.</p>
                     <div class="render-row render-art-direction-actions">
                       <label>Visual direction <select id="render-art-direction"></select></label>
                       <button type="button" id="btn-render-art-direction-preview" class="btn btn-ghost btn-sm">Preview direction</button>
@@ -2860,7 +2852,7 @@
                       <summary>What applying changes</summary>
                       <p id="render-art-direction-scope" class="side-note"></p>
                       <label><input id="render-art-direction-objects" type="checkbox" checked> Harmonize editable vector artwork colors, shadows and line weight</label>
-                      <p class="side-note">Imported images, textures, masks, geometry, labels, light positions and world data stay intact. Use Undo immediately if this direction does not suit the map.</p>
+                      <p class="side-note">Images, labels, geometry and world data stay as they are.</p>
                     </details>
                     <p id="render-art-direction-status" class="side-note" role="status"></p>
                   </section>
@@ -2876,7 +2868,7 @@
                       <p id="render-showcase-next" class="render-showcase-next"></p>
                       <p id="render-showcase-gap" class="side-note"></p>
                     </section>
-                    <p class="side-note">Choose the brief that matches this map. CartoVox enables its review layers and produces three temporary previews from the same content, so differences come from art direction rather than different geography or artwork.</p>
+                    <p class="side-note">Three previews from the same content, one per direction.</p>
                     <div class="render-row">
                       <label>Map brief <select id="render-showcase-brief"></select></label>
                       <label>Direction to keep <select id="render-showcase-direction"></select></label>
@@ -2904,7 +2896,7 @@
                         <label>Verdict <select id="render-showcase-verdict"><option value="needs-work">Needs work</option><option value="ready">Ready</option></select></label>
                         <label>Next correction area <select id="render-showcase-focus" aria-describedby="render-showcase-focus-help"><option value="">Choose the main area…</option></select></label>
                       </div>
-                      <p id="render-showcase-focus-help" class="side-note">Choose the one area that should drive the next editor improvement. The cohort ranks these choices across all six maps.</p>
+                      <p id="render-showcase-focus-help" class="side-note">The cohort ranks these across all six maps.</p>
                       <label>Correction note <textarea id="render-showcase-notes" rows="3" maxlength="1200" placeholder="Name the strongest result and the next specific visual correction." required></textarea></label>
                       <button type="button" id="btn-render-showcase-retain" class="btn btn-primary btn-sm">Retain review and create bundle</button>
                     </fieldset>
@@ -2924,7 +2916,7 @@
                     <button type="button" id="btn-render-export-recipe" class="btn btn-ghost btn-sm">Export recipe</button>
                     <label class="render-import-label">Import recipe <input id="render-import-recipe" type="file" accept=".json,application/json"></label>
                   </div>
-                  <p id="render-recipe-status" class="side-note" role="status">Choose a recipe, then customize its layers. Recipes change the drawing of your saved world.</p>
+                  <p id="render-recipe-status" class="side-note" role="status"></p>
                 </section>
 
                 <div class="render-row">
@@ -2961,25 +2953,23 @@
                 </details>
 
                 <h5>Included export layers</h5>
-                <p class="side-note render-layer-help">Layers are ingredients in this one composition, not Map Library maps. For example, selecting Biomes at 4K creates a 4096 × 2048 biome PNG layer; it does not reproduce the framed Biomes library sheet.</p>
-                <p class="side-note">Top layer first. Use the arrows to change stacking order; open Style for opacity, colors, line widths and sizes. Preview composition to see your changes.</p>
+                <p class="side-note render-layer-help">Layers are ingredients in this one composition, not Map Library maps.</p>
                 <div id="render-layers" class="render-layers render-layer-stack"></div>
 
                 <details class="render-appearance render-object-editor">
                   <summary>Draw and arrange</summary>
-                  <p class="side-note">Add artwork to this composition. These objects do not change terrain, settlements or world lore.</p>
                   <button id="btn-object-background" type="button" class="btn btn-ghost btn-sm">Load map background</button>
                   <p id="render-object-bg-status" class="side-note" role="status"></p>
                   <details id="render-editable-terrain-panel" class="render-guided-action">
                     <summary>Make generated terrain editable</summary>
-                    <p class="side-note">Turn a bounded selection of mountain and forest symbols from saved terrain into individual native vectors. CartoVox places them from relief, volcanic ground, biome, canopy, wetlands and snowline. The simulation stays unchanged.</p>
+                    <p class="side-note">Turns mountain and forest symbols into editable vectors; the simulation is unchanged.</p>
                     <div class="render-row">
                       <label>Terrain to convert <select id="render-editable-terrain-mode"><option value="both">Mountains and forests</option><option value="mountains">Mountains, hills and volcanoes</option><option value="forests">Trees and wetland reeds</option></select></label>
                       <label>Editable detail <select id="render-editable-terrain-amount"><option value="light">Light · up to 120 objects</option><option value="balanced" selected>Balanced · up to 300 objects</option><option value="rich">Rich · up to 600 objects</option></select></label>
                     </div>
                     <button id="btn-render-editable-terrain" type="button" class="btn btn-ghost btn-sm">Create editable terrain</button>
                     <button id="btn-render-editable-terrain-refresh" type="button" class="btn btn-ghost btn-sm" hidden title="Vectors you have not changed move onto the rebuilt ground; the ones you changed stay as they are">Follow the rebuilt world</button>
-                    <p id="render-editable-terrain-status" class="side-note" role="status">Available on geographic world maps. New vectors go on their own drawing layer and the converted procedural layers turn off to prevent duplicate artwork. Undo restores everything in one step.</p>
+                    <p id="render-editable-terrain-status" class="side-note" role="status">Geographic world maps only.</p>
                   </details>
                   <div class="render-row">
                     <label>Canvas tool <select id="render-object-mode"><option value="select">Select and move</option><option value="place">Place stamp or shape</option><option value="structure" disabled>Place loaded structure</option><option value="light">Place or move a light</option><option value="sight">Check line of sight</option><option value="path">Draw path / wall</option><option value="polygon">Draw polygon</option><option value="curve">Draw smooth curve</option><option value="curve-polygon">Draw smooth polygon</option><option value="brush">Freehand brush</option><option value="paint">Paint and scatter stamps</option><option value="eraser">Erase earlier artwork in active layer</option><option value="mask-erase">Hide parts of selected object</option><option value="mask-restore">Restore selected object mask</option><option value="layer-mask-erase">Hide parts of active layer</option><option value="layer-mask-restore">Restore active layer mask</option><option value="vertices">Edit drawing points</option></select></label>
@@ -2987,7 +2977,7 @@
                   </div>
                   <details class="render-painting">
                     <summary>Painting</summary>
-                    <p class="side-note">Paint colour, rub it out, or scatter the Illustrated map's own mountains and trees, or your own artwork, along a stroke, on the active drawing layer. Painted mountains and trees take the colours the map's look gives its own. A pen's pressure changes the size and strength of each stroke. Strokes are kept as paths, so every export size redraws them sharply and a stamp stroke scatters the same way every time.</p>
+                    <p class="side-note">Strokes are kept as paths, so every export size redraws them sharply.</p>
                     <div class="render-row">
                       <label>Paint tool <select id="render-paint-tool"><option value="brush">Brush</option><option value="erase">Eraser</option><option value="stamp">Scatter stamps</option><option value="pick">Pick colour from the map</option></select></label>
                       <label>Opacity (%) <input id="render-paint-opacity" type="number" min="0" max="100" step="5" value="80"></label>
@@ -3019,7 +3009,7 @@
                   </details>
                   <details class="render-scene-controls">
                     <summary>Scenes and encounter layouts</summary>
-                    <p class="side-note">Compose a flat encounter or interior on a wide, square or portrait canvas. Scene paper replaces the geographic background; an independent grid layer stays above floors. Output size sets the longest edge. Positions stay at the same canvas percentages when proportions change. Scene exports use author units from the top-left corner, with no geographic coordinates. Existing artwork is kept.</p>
+                    <p class="side-note">Scene paper replaces the geographic background; output size sets the longest edge.</p>
                     <label>Starting layout <select id="render-scene-template"><option value="blank">Scene paper</option><option value="hall">Keep interior</option><option value="camp">Woodland encounter</option><option value="village">Village square</option></select></label>
                     <button id="btn-scene-create" type="button" class="btn btn-ghost btn-sm">Use scene paper and add layout</button>
                     <div class="render-row">
@@ -3042,7 +3032,7 @@
                     <p id="render-scene-status" class="side-note" role="status"></p>
                     <details class="render-scene-sun">
                       <summary>Height and shadow</summary>
-                      <p class="side-note">Give shapes a height and they cast shadows from one sun, so a standing tower and a collapsed wall tell themselves apart. Heights are yours, not measured: a shape twice as tall throws a shadow twice as long. Nothing is tilted — every footprint stays on the square it is on.</p>
+                      <p class="side-note">Shapes with a height cast shadows from one sun.</p>
                       <label><input id="render-scene-sun-enabled" type="checkbox"> Height and shadow</label>
                       <div class="render-row">
                         <label>Light from (°) <input id="render-scene-sun-azimuth" type="number" min="0" max="360" step="5"></label>
@@ -3056,7 +3046,7 @@
                   </details>
                   <details class="render-art-library">
                     <summary>Custom art library</summary>
-                    <p class="side-note">Import one or several PNG, JPEG or WebP images of up to 24 MiB. Each stamp keeps a working copy of 512 pixels per side, embedded in recipes (up to 96 assets, 8 MiB total); a larger image also keeps its original, up to 4,096 pixels per side, with this world's maps, and big stamps on large sheets are drawn from it.</p>
+                    <p class="side-note">PNG, JPEG or WebP up to 24 MiB; 96 per map, 8 MiB in all.</p>
                     <label>Import artwork <input id="render-art-upload" type="file" accept="image/png,image/jpeg,image/webp" multiple></label>
                     <label>Search names, packs and tags <input id="render-art-search" type="search"></label>
                     <div class="render-row"><label>Filter pack <select id="render-art-pack-filter"><option value="">All packs</option></select></label>
@@ -3079,7 +3069,7 @@
                     <label>Import CartoVox art pack <input id="render-art-import" type="file" accept="application/json,.json"></label>
                     <p id="render-art-status" class="side-note" role="status"></p>
                     <details id="artwork-library-panel" class="structure-library artwork-library"><summary>Shared artwork across maps</summary>
-                      <p>Save the selected map artwork for other worlds and scenes. Imports above belong to this map; saved copies here are shared on this device.</p>
+                      <p class="side-note">Shared on this device with other worlds and scenes.</p>
                       <button id="artwork-library-save" type="button" class="btn btn-ghost btn-sm">Save selected artwork to shared library</button>
                       <label>Find shared artwork <input id="artwork-library-search" type="search" placeholder="Name, pack, tags or source"></label>
                       <label>Artwork library view <select id="artwork-library-filter"><option value="active">Saved artwork</option><option value="trash">Trash</option></select></label>
@@ -3105,8 +3095,8 @@
                       <button id="artwork-library-export-all" type="button" class="btn btn-ghost btn-sm">Export whole artwork library</button>
                       <button id="artwork-library-painted" type="button" class="btn btn-ghost btn-sm" title="Seventeen painted mountains, trees, dunes and places, in this map's look, kept at 1,024 pixels for print.">Add painted stamps to the library</button>
                       <label>Import artwork library file <input id="artwork-library-import" type="file" accept=".json,application/json"></label>
-                      <p>Texture selected shapes needs visible, unlocked, filled shapes. Identical images in this map are reused. Add, stamp and texture actions support Undo. Each map still allows 96 images / 8 MiB.</p>
-                      <p>500 saved entries / 128 MiB including trash. Export whole artwork library writes every saved entry (not the trash) to one file; importing it, or an art pack, skips what is already here. World and scene backups include map copies, not this shared catalog. Images remain reduced PNGs, at most 512 pixels per side. Source labels describe where a copy was saved, not its license.</p>
+                      <p class="side-note">Textures need visible, unlocked, filled shapes. 96 images / 8 MiB per map.</p>
+                      <p class="side-note">500 entries / 128 MiB including trash. Backups carry map copies, not this library.</p>
                     </details>
                   </details>
                   <div class="render-row">
@@ -3116,14 +3106,14 @@
                     <label title="Drawing points, dragged vertices and moved objects settle on the nearest line of the reference map image: its coasts, rivers, borders and colour edges. Hold Alt to place freely."><input id="render-object-reference-snap" type="checkbox" disabled> Snap to reference map lines</label>
                     <label>Brush / wall width <input id="render-object-brush-width" type="number" min="0.25" max="40" step="0.25" value="5"></label>
                   </div>
-                  <details><summary>Artwork snapping behavior</summary><p>Align dragged objects or complete groups to visible artwork edges and centers. Hold Alt to bypass artwork snapping. Uses authoring frames, including rotated bounds, rather than image transparency or shadows. Grid snapping still applies; artwork alignment takes priority nearby. Snap to reference map lines does the same for the reference image under the artwork: clicked drawing points, dragged vertices and a moved object's centre settle on its nearest inked line or colour edge, unless another drawing's vertex is closer to hand. These switches last for the open map.</p></details>
+                  <details><summary>Artwork snapping behavior</summary><p class="side-note">Alt bypasses snapping. Lasts while this map is open.</p></details>
                   <div class="render-row">
                     <label>Brush color <input id="render-brush-color" type="color" value="#567b43"></label>
                     <label>Brush strength <input id="render-brush-opacity" type="number" min="0" max="1" step="0.05" value="1"></label>
                     <label>Brush softness (px at 1K) <input id="render-brush-blur" type="number" min="0" max="20" step="0.5" value="0"></label>
                   </div>
                   <details><summary>Object mask brush</summary>
-                    <p class="side-note">Select an unlocked object, then choose an erase or restore mask tool. Masks follow its transforms; restoring reveals only its original pixels. Erase earlier artwork instead creates a separate eraser in the object stack.</p>
+                    <p class="side-note">Masks follow the object’s transforms; restoring reveals only its own pixels.</p>
                     <div class="render-row">
                       <label>Mask diameter (% of base object width) <input id="render-mask-width" type="number" min="1" max="100" value="25"></label>
                       <label>Mask softness (%) <input id="render-mask-softness" type="number" min="0" max="100" value="50"></label>
@@ -3133,7 +3123,6 @@
                     <button id="btn-mask-clear" type="button" class="btn btn-ghost btn-sm">Clear selected object mask</button>
                   </details>
                   <details><summary>Curve and point editing</summary>
-                    <p class="side-note">Choose Edit drawing points to move anchors and their curve handles. Smoothing replaces handles; straightening keeps anchors. Split adds an anchor without changing a curve's shape. Removing an anchor reconnects its neighbors.</p>
                     <label>Active anchor <select id="render-curve-anchor"></select></label>
                     <div class="render-row">
                       <label>Anchor from left (%) <input id="render-anchor-x" type="number" min="0" max="100" step="any"></label>
@@ -3152,7 +3141,7 @@
                     <button id="btn-object-finish" type="button" class="btn btn-ghost btn-sm">Finish drawing</button>
                     <button id="btn-object-cancel" type="button" class="text-btn">Cancel drawing</button>
                   </div>
-                  <p id="render-drawing-status" class="side-note" role="status">Click points for paths and polygons, then finish. Drag for freehand brush strokes. Edit drawing points by dragging their handles. With the canvas focused: arrow keys nudge the selection (Shift for larger steps), Delete removes it, Enter finishes a drawing and Escape cancels it.</p>
+                  <p id="render-drawing-status" class="side-note" role="status">Arrows nudge · Delete removes · Enter finishes · Esc cancels</p>
                   <details class="render-drawing-layers" open><summary>Drawing layers</summary>
                     <label>Active drawing layer <select id="render-drawing-layer" aria-describedby="render-layer-status"></select></label>
                     <div class="render-row">
@@ -3172,12 +3161,12 @@
                       <label><input id="render-layer-locked" type="checkbox"> Lock layer</label>
                     </div>
                     <details id="render-layer-appearance"><summary>Layer appearance and mask</summary>
-                      <p class="side-note">These controls affect the active layer as one finished sheet. Opacity and blending apply after its objects are combined. Erasers and masks stay inside this layer, so they cannot cut artwork on other layers.</p>
+                      <p class="side-note">Erasers and masks stay inside this layer.</p>
                       <div class="render-row">
                         <label>Layer opacity (0–1) <input id="render-layer-opacity" type="number" min="0" max="1" step="0.05" value="1"></label>
                         <label>Blend with layers below <select id="render-layer-blend"><option value="normal">Normal</option><option value="multiply">Multiply — darken</option><option value="screen">Screen — lighten</option></select></label>
                       </div>
-                      <p class="side-note">To paint the layer mask, choose “Hide parts of active layer” or “Restore active layer mask” under All canvas tools, then drag on the canvas.</p>
+                      <p class="side-note">Paint the mask with Hide parts or Restore under All canvas tools.</p>
                       <div class="render-row">
                         <label>Mask diameter (% of canvas width) <input id="render-layer-mask-width" type="number" min="0.1" max="100" step="0.1" value="10"></label>
                         <label>Mask softness (%) <input id="render-layer-mask-softness" type="number" min="0" max="100" value="50"></label>
@@ -3187,21 +3176,20 @@
                       <button id="btn-layer-mask-clear" type="button" class="btn btn-ghost btn-sm">Clear active layer mask</button>
                     </details>
                     <p id="render-layer-status" role="status"></p>
-                    <p class="side-note">Top layer first. Raising an object stays within its layer. Removing a layer moves its objects to Base. Undo restores layer order, appearance, masks and objects.</p>
                     <details id="render-layer-tree-controls"><summary>Layer tree</summary>
-                      <p class="side-note">Every layer with the groups inside it and their objects, top of the stack first. Drag a row above or below another to restack it, or onto a group or layer to put it inside; a layer dragged above or below another layer changes the layer order. With a row focused, Alt and the Up or Down arrow move it one place among its neighbours. Undo takes any move back.</p>
+                      <p class="side-note">Drag rows to restack or nest; Alt+Up/Down moves one place among its neighbours.</p>
                       <div id="render-layer-tree" role="tree" aria-label="Drawing layers, groups and objects" aria-describedby="render-layer-tree-status"></div>
                       <div class="render-row">
                         <label>New group name <input id="render-tree-group-name" type="text" maxlength="80" placeholder="Leave blank for an automatic name"></label>
                         <button id="btn-tree-group-add" type="button" class="btn btn-ghost btn-sm">Add empty group</button>
                         <button id="btn-tree-group-remove" type="button" class="text-btn">Remove empty group</button>
                       </div>
-                      <p class="side-note">An empty group goes inside the focused group, or at the top of the focused or active layer. It stays until you drop artwork into it or remove it.</p>
+                      <p class="side-note">An empty group goes inside the focused group, or at the top of the active layer.</p>
                       <p id="render-layer-tree-status" role="status" aria-live="polite"></p>
                     </details>
                   </details>
                   <details id="render-lighting-controls" class="render-lighting-controls"><summary>Lighting and atmosphere</summary>
-                    <p class="side-note">Choose a mood, then place lights only where the scene needs them. Lighting is a saved export layer above artwork and below the encounter grid; it does not change world climate or simulate visibility.</p>
+                    <p class="side-note">Lighting is an export layer; it does not change climate or visibility.</p>
                     <div class="render-row">
                       <label>Starting mood <select id="render-lighting-preset"><option value="warm">Warm interior</option><option value="moon">Moonlit exterior</option><option value="dusk">Dusk</option><option value="off">Daylight — lighting off</option></select></label>
                       <button id="btn-lighting-preset" type="button" class="btn btn-ghost btn-sm">Apply mood</button>
@@ -3234,7 +3222,7 @@
                     <p id="render-lighting-status" class="side-note" role="status"></p>
                   </details>
                   <details id="render-reference-controls"><summary>Reference map image</summary>
-                    <p>Trace or annotate a full-detail raster image. This reference is saved with the map, separate from smaller stamp artwork.</p>
+                    <p class="side-note">A full-detail image to trace, saved with the map.</p>
                     <label>Import reference map <input id="render-reference-import" type="file" accept="image/png,image/jpeg"></label>
                     <label>Add another reference map <input id="render-reference-add" type="file" accept="image/png,image/jpeg" disabled></label>
                     <ol id="render-reference-list" class="render-reference-list" aria-label="Reference images, top first" hidden></ol>
@@ -3256,8 +3244,8 @@
                       <button id="btn-reference-align" type="button" class="btn btn-ghost btn-sm">Align reference landmarks</button>
                     </div>
                     <p id="render-reference-geographic-info" role="status"></p>
-                    <p>Geographic calibration matches image landmarks to world locations on the whole-world longitude/latitude sheet. Say which projection the image itself is drawn in (Plate Carrée, Mercator, Robinson, Mollweide, Sinusoidal or Equal Earth) and it is drawn onto the sheet through that projection; a map that crosses the date line keeps its two halves together. Warp bends a hand-drawn map through every control point (at least four) and checks each point against the others. Calibration never changes terrain. Regional and local sheets use canvas alignment instead.</p>
-                    <p>Align two image landmarks with two canvas destinations to set position, rotation and scale together. The preview stays temporary until you apply it.</p>
+                    <p class="side-note">Pins image landmarks to world places through the image’s own projection. Terrain is unchanged.</p>
+                    <p class="side-note">Two landmarks set position, rotation and scale together.</p>
                     <label><input id="render-reference-visible" type="checkbox"> Show reference in editor</label>
                     <label><input id="render-reference-export" type="checkbox"> Include reference beneath exported artwork</label>
                     <div class="render-row"><label>Reference opacity <input id="render-reference-opacity" type="number" min="0" max="1" step="0.05" value="0.5"></label></div>
@@ -3269,12 +3257,11 @@
                     </div></details>
                     <button id="btn-reference-apply" type="button" class="btn btn-ghost btn-sm">Apply reference settings</button>
                     <p id="render-reference-status" role="status" aria-live="polite"></p>
-                    <p>Up to six images, each up to 8 MiB before and after PNG conversion, 8192 pixels per side and 16 million pixels. Aspect ratio and transparency are preserved. The file's own title, author, description, copyright, software, date and print density are kept with it and travel into backups and SVG exports; editable source layers are not imported. Export inclusion uses the Stamps and shapes layer; its filters and opacity apply. Editor visibility and export inclusion are independent. Recipes, backups and render manifests always retain the reference; the export checkbox controls rendered PNG/SVG artwork.</p>
+                    <p class="side-note">Up to six images, 8 MiB and 8,192 px per side each.</p>
                   </details>
                   <div id="render-object-viewport"><svg id="render-object-canvas" viewBox="0 0 1000 500" tabindex="0" role="application" aria-label="Map decoration canvas. Arrow keys nudge the selected objects, Shift for larger steps, Delete removes them, Enter finishes a drawing and Escape cancels it." aria-describedby="render-drawing-status render-transform-help render-transform-status"></svg></div>
                   <div id="render-reference-alignment" hidden>
                     <div id="render-reference-geographic-inputs" hidden>
-                      <p>Click a world destination on the canvas, or enter its coordinates below. Latitude is north positive; longitude is east positive.</p>
                       <div class="render-row">
                         <label>Destination latitude <input id="render-reference-latitude" type="number" min="-90" max="90" step="any" value="0"></label>
                         <label>Destination longitude <input id="render-reference-longitude" type="number" min="-180" max="180" step="any" value="0"></label>
@@ -3297,7 +3284,7 @@
                       </select></label>
                       <label>Image central meridian (°) <input id="render-reference-meridian" type="number" min="-180" max="180" step="any" placeholder="From the points"></label>
                     </div>
-                    <p>Blue markers are image landmarks; orange markers are destinations; purple dashes run from a destination to where the calibration puts its landmark. Click to choose. Arrow keys move the crosshair by 1% of the sheet (Shift: 5%); Enter chooses it. Backspace goes back; Escape cancels. When calibrating to the world, add up to twelve control points to a fit, or forty to a warp: a fit reports each point's miss from three points on, and a warp checks each point against the warp the others make.</p>
+                    <p class="side-note">Blue: image landmarks · orange: destinations. A warp checks each point against the warp the others make.</p>
                     <button id="btn-reference-align-back" type="button" class="btn btn-ghost btn-sm">Back one alignment point</button>
                     <button id="btn-reference-align-add" type="button" class="btn btn-ghost btn-sm" hidden>Add another control point</button>
                     <button id="btn-reference-align-apply" type="button" class="btn btn-primary btn-sm">Apply reference alignment</button>
@@ -3307,10 +3294,9 @@
                     <p id="render-style-preview-status" role="status" aria-live="polite"></p>
                     <button id="btn-style-apply" type="button" class="btn btn-primary btn-sm">Apply style to selection</button>
                     <button id="btn-style-cancel" type="button" class="btn btn-ghost btn-sm">Cancel style preview</button>
-                    <p>The editor shows the proposed style. Apply to save it; Escape cancels. Export and saved-map actions use the current artwork until Apply.</p>
                   </div>
                   <p id="render-side-handle-help" role="status"></p>
-                  <p id="render-transform-help">Place or drag objects here. Use Preview composition for final layer order and color filters. In Select and move, drag corner handles to resize proportionally from the opposite corner, side handles to change width or height, or the circular handle to rotate. Side handles follow shared object axes; mixed-angle selections keep corner handles. Shift snaps rotation to 15°; Escape cancels. Focus a handle and use arrow keys to resize by 5% or rotate by 5° (Shift: 10% or 15°). Handles require a complete visible, unlocked selection, including every group member. Choose a custom origin under Transform pivot below. Exact positions and transforms are also available.</p>
+                  <p class="side-note" id="render-transform-help">Shift snaps rotation to 15°; arrow keys resize or rotate a focused handle.</p>
                   <p id="render-transform-status" role="status" aria-live="polite"></p>
                   <p id="render-art-snap-status" role="status"></p>
                   <div class="btn-row">
@@ -3328,7 +3314,6 @@
                     <button id="btn-object-next" type="button" class="btn btn-ghost btn-sm">Next objects</button>
                     <button id="btn-object-reveal" type="button" class="text-btn">Show active object</button>
                   </div>
-                  <p class="side-note">Search and paging only change this list. Selection actions also include selected objects on other pages.</p>
                   <label><input id="render-object-multi" type="checkbox"> Add to selection (or Shift-click)</label>
                   <div class="btn-row render-selection-actions">
                     <button id="btn-object-group" type="button" class="btn btn-ghost btn-sm">Group selection</button>
@@ -3359,13 +3344,13 @@
                       <button id="btn-arrange-spread" type="button" class="btn btn-ghost btn-sm">Spread overlapping items apart</button>
                     </div>
                     <p id="render-arrange-status" role="status"></p>
-                    <p>Groups move as one item. Active object or group stays fixed; Canvas moves the whole selection together. Equal gaps and equal center spacing always use the selection and keep the two outer items fixed; spread them farther apart if there is not enough room. A fixed gap keeps the first item where it is and lines the rest up after it, the same distance apart whichever direction, measured edge to edge. Spread moves only items that overlap, the shortest way apart, until each pair is at least the gap apart.</p>
-                    <p>Edges use rotated object bounds, without handle padding, shadows or stroke widths. Undo restores the entire arrangement. To arrange objects within a group, ungroup them first.</p>
+                    <p class="side-note">A fixed gap keeps the first item in place and lines the rest up after it.</p>
+                    <p class="side-note">To arrange inside a group, ungroup it first.</p>
                   </details>
                   <details class="render-structures"><summary>Reusable structures</summary>
-                    <p class="side-note">Select a building, room or collection of objects and save it as a portable structure. Load the file in any map, then place copies. Only referenced art is included; map backgrounds, captions and lore stay with their map.</p>
+                    <p class="side-note">Save a selection as a portable structure to place in any map.</p>
                     <details id="render-kit-panel" class="render-kit"><summary>Original artwork kits</summary>
-                      <p>Thirty-two original top-down pieces across village exteriors, room furnishings, landscapes and fortifications, made from editable vector parts. Choose a kit and palette, load a piece, then use Place on canvas or Place at center below. Loading and browsing leave your map unchanged.</p>
+                      <p class="side-note">Thirty-two editable vector pieces: villages, rooms, landscapes and fortifications.</p>
                       <div class="render-row">
                         <label>Artwork kit <select id="render-kit-collection" aria-label="Artwork kit"><option value="village">Village exteriors</option><option value="interiors">Rooms and furnishings</option><option value="terrain">Terrain and landscape</option><option value="fortifications">Stone fortifications</option></select></label>
                         <label>Kit category <select id="render-kit-category" aria-label="Kit category"><option value="all">All pieces</option><option value="buildings">Buildings</option><option value="street">Street features</option><option value="landscape">Landscape</option></select></label>
@@ -3373,7 +3358,7 @@
                       </div>
                       <div id="render-kit-grid" class="render-kit-grid"></div>
                       <p id="render-kit-status" role="status"></p>
-                      <p>Kit and palette changes affect browsing until you load a piece again. Placed copies keep their colors. Ungroup a copy to recolor or reshape its parts; save your variant to the structure library. These are map illustrations, with no automatic interiors or building lore. Placing them does not change generated terrain, water or vegetation. Fortifications are independent illustrations; walls do not join automatically and gates have no open/closed behavior.</p>
+                      <p class="side-note">Placed copies keep their colours; ungroup one to reshape its parts.</p>
                     </details>
                     <label>Structure name <input id="render-structure-name" maxlength="80" value="My structure"></label>
                     <div class="btn-row">
@@ -3392,7 +3377,7 @@
                     </div>
                     <p id="render-structure-status" role="status"></p>
                     <details id="structure-links-panel" class="structure-links"><summary>Linked copies</summary>
-                      <p class="side-note">A copy placed from the saved structure library stays linked to it. When the saved structure changes, update the copy: it keeps its place, turn, size, tint and any part you recoloured; other changes to single parts are replaced. A copy whose saved structure is gone keeps drawing its last version.</p>
+                      <p class="side-note">A copy stays linked to its saved structure and can follow its changes.</p>
                       <label>Linked copy <select id="structure-links-list" size="4"></select></label>
                       <p id="structure-links-info"></p>
                       <div class="render-row">
@@ -3412,10 +3397,10 @@
                       </div>
                       <p id="structure-links-status" role="status"></p>
                       <button id="btn-structure-links-undo-remote" type="button" class="btn btn-ghost btn-sm" hidden>Undo the update in other maps</button>
-                      <p class="side-note">Save this copy to the library takes the copy's parts, and any other selected objects, as the saved structure's new version. Undo covers updates on this map; updates to other saved maps are new versions in their history, and Undo the update in other maps puts back any nobody has saved since.</p>
+                      <p class="side-note">Saves the copy’s parts as the structure’s new version.</p>
                     </details>
                     <details id="structure-library-panel" class="structure-library"><summary>Saved structure library</summary>
-                      <p class="side-note" data-keep-note>Shared by all worlds and scenes on this device. Save a selection using Structure name above, or save the loaded structure. Library copies include their artwork and survive reloads.</p>
+                      <p class="side-note" data-keep-note>Shared by all worlds and scenes on this device.</p>
                       <label>Tags for new library copy <input id="structure-library-save-tags" maxlength="160" placeholder="Keep, furniture, woodland"></label>
                       <div class="btn-row">
                         <button id="btn-library-save-selection" type="button" class="btn btn-ghost btn-sm">Save selection to library</button>
@@ -3446,12 +3431,12 @@
                       <p id="structure-library-status" role="status"></p>
                       <button id="btn-library-export-all" type="button" class="btn btn-ghost btn-sm">Export whole structure library</button>
                       <label>Import structure library file <input id="structure-library-import" type="file" accept=".json,application/json"></label>
-                      <p class="side-note">100 entries and 256 MiB including trash. Removal never changes placed map objects. Export whole structure library writes every saved structure (not the trash) to one file; importing it, or a single structure file, on another device skips what is already there. Map backups carry placed copies, not the shared library catalog.</p>
+                      <p class="side-note">100 entries / 256 MiB including trash. Removing one never changes placed copies.</p>
                     </details>
-                    <p class="side-note">Copies keep hidden objects and locks. Original inner groups are preserved. Uncheck grouping to place separate outer groups. Object masks travel with structures; Erase earlier artwork objects cannot be included. Loaded pieces are session-only until placed, exported or saved to the library.</p>
+                    <p class="side-note">Loaded pieces last this session until placed, exported or saved.</p>
                   </details>
                   <details id="render-object-style-controls"><summary>Copy artwork style</summary>
-                    <p>Apply any pending object-field edits, then copy the active object's style and select the objects or complete groups to restyle. The copied values stay available while this editor is open.</p>
+                    <p class="side-note">Copy the active object’s style, then select what to restyle.</p>
                     <div class="render-row"><button id="btn-style-copy" type="button" class="btn btn-ghost btn-sm">Copy active object style</button><button id="btn-style-clear" type="button" class="btn btn-ghost btn-sm">Clear copied style</button></div>
                     <p id="render-style-source" role="status"></p>
                     <fieldset><legend>Style properties to paste</legend>
@@ -3465,7 +3450,6 @@
                     <button id="btn-style-preview" type="button" class="btn btn-ghost btn-sm">Preview style on selection</button>
                     <p id="render-style-status" role="status" aria-live="polite"></p>
                     <details id="style-library-panel" class="style-library"><summary>Saved styles</summary>
-                      <p class="side-note">Name the copied style to keep it for every map and scene. Using a saved style makes it the copied style above; nothing changes until you preview and apply it.</p>
                       <div class="render-row">
                         <label>Name <input id="style-library-save-name" type="text" maxlength="80" placeholder="Coastal ink, dashed"></label>
                         <label>Tags <input id="style-library-save-tags" type="text" maxlength="160" placeholder="coast, rivers"></label>
@@ -3494,12 +3478,12 @@
                         <label>Import saved styles <input id="style-library-import" type="file" accept=".json,application/json"></label>
                       </div>
                       <p id="style-library-status" role="status"></p>
-                      <p class="side-note" data-keep-note>Up to 500 saved styles, including trash, kept on this computer beside the structure and artwork libraries. Map backups carry the styled artwork, not the library.</p>
+                      <p class="side-note" data-keep-note>Up to 500 styles, kept on this computer.</p>
                     </details>
-                    <p>Color and line settings affect vector artwork. Image pixels, textures and masks stay with each target; layer filters and textures may override colors. Names, placement, groups, visibility and locks are preserved. Blending is excluded unless selected above.</p>
+                    <p class="side-note">Colour and line settings affect vector artwork only.</p>
                   </details>
                   <details id="render-group-controls"><summary>Nested groups</summary>
-                    <p>Grouping keeps existing groups inside the new group, up to eight levels. Ungroup removes one level and keeps inner groups. Enter a group to select, arrange or transform its contents independently.</p>
+                    <p class="side-note">Groups nest up to eight levels; Ungroup removes one.</p>
                     <div class="render-row">
                       <button id="btn-group-enter" type="button" class="btn btn-ghost btn-sm">Edit selected group</button>
                       <button id="btn-group-parent" type="button" class="btn btn-ghost btn-sm">Select parent group</button>
@@ -3508,7 +3492,7 @@
                     <p id="render-group-status" role="status"></p>
                     <label>Find artwork groups <input id="render-group-search" type="search" placeholder="Search group names or parent paths"></label>
                     <div class="render-row"><button id="btn-group-expand" type="button" class="btn btn-ghost btn-sm">Expand all groups</button><button id="btn-group-collapse" type="button" class="btn btn-ghost btn-sm">Collapse all groups</button><button id="btn-group-reveal" type="button" class="btn btn-ghost btn-sm">Show selected group</button></div>
-                    <p id="render-group-tree-help">Use Up/Down or Home/End to focus rows, Right to expand or focus its first child, Left to collapse or focus its parent, and Enter or Space to select. Arrow navigation stays on the current page.</p>
+                    <p id="render-group-tree-help"></p>
                     <div id="render-group-tree" role="tree" aria-label="Artwork group hierarchy" aria-describedby="render-group-list-status render-group-tree-help"></div>
                     <div class="render-row"><button id="btn-group-prev" type="button" class="btn btn-ghost btn-sm">Previous groups</button><button id="btn-group-next" type="button" class="btn btn-ghost btn-sm">Next groups</button></div>
                     <p id="render-group-list-status" role="status"></p>
@@ -3532,11 +3516,10 @@
                     </details>
                     <div id="render-group-root-drop">Top level — drop a group here to remove its parent</div>
                     <p id="render-group-move-status" role="status" aria-live="polite"></p>
-                    <p>Drag a group row onto another group to make it the parent, or use Move selected group with the keyboard. The source and destination artwork/layers must be unlocked. Hidden members travel with their group. Moves keep positions, layer order and inner groups; Undo restores ancestry. Empty ancestors disappear because groups exist through their objects. Self/descendant moves and paths deeper than eight levels are rejected.</p>
-                    <p>Select a row to select all its descendants, including hidden or locked objects. Edit selected group enters its contents. Names can be changed while locked; locks continue to protect artwork. Blank names use numbered defaults. Search shows matching parent paths even inside collapsed branches; clear it to restore the tree. Up to 100 shown groups appear per page. Collapse state is temporary for this open map and does not affect artwork, Undo, saves or exports.</p>
+                    <p class="side-note">Drag a group onto another to nest it; both must be unlocked.</p>
                   </details>
                   <details id="render-clip-controls"><summary>Clipping masks</summary>
-                    <p>Save a drawn shape as a mask, then cut objects or a whole group to it. A mask stays where it was drawn on the sheet while the artwork beneath it moves, and one mask can clip any number of objects and groups. Masks travel with the map, its exports and its recipes.</p>
+                    <p class="side-note">A mask stays where it was drawn while the artwork beneath it moves.</p>
                     <div class="render-row">
                       <label>Mask name <input id="render-clip-name" type="text" maxlength="80" placeholder="Leave blank for an automatic name"></label>
                       <button id="btn-clip-save" type="button" class="btn btn-ghost btn-sm">Save selected shape as a mask</button>
@@ -3555,7 +3538,7 @@
                     <p id="render-clip-status" role="status" aria-live="polite"></p>
                   </details>
                   <details id="render-pivot-controls"><summary>Transform pivot</summary>
-                    <p>Choose the fixed point for scaling and rotation. Side handles stretch along an axis through this point. The pivot stays fixed while you edit this selection; changing the selection resets it unless you keep it, and changing the map or canvas shape always does. It may sit off the canvas, up to one sheet beyond any edge (−100% to 200%).</p>
+                    <p class="side-note">The fixed point for scaling and rotation; it may sit off the canvas.</p>
                     <div class="render-row">
                       <button id="btn-pivot-pick" type="button" class="btn btn-ghost btn-sm">Pick pivot on canvas</button>
                       <button id="btn-pivot-selection" type="button" class="btn btn-ghost btn-sm">Use selection center</button>
@@ -3569,7 +3552,7 @@
                     </div></details>
                     <label><input id="render-pivot-keep" type="checkbox"> Keep this pivot when the selection changes</label>
                     <p id="render-pivot-status" role="status">Automatic origins: opposite edges for pointer resize, selection center for rotation.</p>
-                    <p>The pivot is an editor guide, excluded from saved artwork and exports. Focus its crosshair and use arrow keys to move it; Shift moves farther. Escape cancels canvas placement. Object Undo restores transformed artwork.</p>
+                    <p class="side-note">An editor guide only; never exported.</p>
                   </details>
                   <div class="render-row">
                     <label>Selection scale <input id="render-selection-scale" type="number" min="0.25" max="4" step="0.05" value="1"></label>
@@ -3577,7 +3560,6 @@
                     <button id="btn-selection-transform" type="button" class="btn btn-ghost btn-sm">Transform selection</button>
                   </div>
                   <label><input id="render-object-lock" type="checkbox"> Lock selected object</label>
-                  <p class="side-note">Selection actions move, duplicate, stack and delete together. Properties below edit the active object. Use Shift-click or Add to selection to select several objects.</p>
                   <fieldset id="render-object-fields" disabled>
                     <div class="render-row">
                       <label>Object name <input id="render-object-name" maxlength="80" required></label>
@@ -3610,8 +3592,8 @@
                     <div class="render-row">
                       <label>Height in scene units <input id="render-object-height" type="number" min="0" max="500" step="0.5"></label>
                     </div>
-                    <p class="side-note">Height is how tall the thing is, in the scene's own units — not a drawing effect. Turn on Height and shadow under Scenes and encounter layouts, and every shape with a height throws a shadow of the right length in the same direction. Zero means it lies on the floor.</p>
-                    <p class="side-note">Textures color the filled shape and its strokes, or the stroke of an open path. Softness and shadow distances are pixels at 1K, scaled for export. Blend modes and erasers affect only the Stamps and shapes layer. Erasers remove earlier artwork; raising, hiding or deleting an eraser changes what it removes.</p>
+                    <p class="side-note">Height in the scene’s own units; shapes with a height cast shadows.</p>
+                    <p class="side-note">Softness and shadow distances are pixels at 1K, scaled for export.</p>
                     <label><input id="render-object-no-fill" type="checkbox"> No fill</label>
                     <label><input id="render-object-flip" type="checkbox"> Flip horizontally</label>
                     <label><input id="render-object-visible" type="checkbox"> Visible</label>
@@ -3623,12 +3605,11 @@
                     <button id="btn-object-down" type="button" class="btn btn-ghost btn-sm">Lower object</button>
                     <button id="btn-object-delete" type="button" class="text-btn">Delete object</button>
                   </div>
-                  <p class="side-note">Objects are saved with recipes. Render bundles include this decoration layer as editable objects.svg as well as PNG artwork.</p>
                 </details>
 
                 <details class="render-appearance">
                   <summary>Place label editing</summary>
-                  <p class="side-note">Atlas tries several sides around each place, keeps higher-level names first and omits lower-level names that still collide. Change the map-wide amount first, then promote or move only the exceptions. Settlement positions and canonical names stay in the world.</p>
+                  <p class="side-note">Change the map-wide amount first, then move only the exceptions.</p>
                   <div class="render-row">
                     <label>Map label amount <select id="render-place-density"><option value="spacious">Spacious — fewer names, more separation</option><option value="balanced" selected>Balanced — recommended</option><option value="detailed">Detailed — more names, tighter separation</option></select></label>
                     <label>Show places <select id="render-place-filter"><option value="all">All saved places</option><option value="placed">Placed on this map</option><option value="omitted">Omitted from this map</option><option value="edited">Changed in this composition</option><option value="primary">Primary labels</option></select></label>
@@ -3661,10 +3642,10 @@
 
                 <details class="render-appearance">
                   <summary>Titles and captions</summary>
-                  <p class="side-note">Add a saved feature below for a strong starting point, or add free text. Every result is an editable caption. Use Preview composition to inspect lettering. Recipes preserve these controls; bundles include editable captions.svg. Place names remain in the Labels layer.</p>
+                  <p class="side-note">Start from a saved feature, or add free text.</p>
                   <details id="render-feature-label-panel" class="render-guided-action">
                     <summary>Label a saved map feature</summary>
-                    <p class="side-note">CartoVox reads this world automatically. Realm and terrain names follow interior paths through their saved footprints; river, road and sea-lane names follow saved geography. Adding a label does not rename or change the feature.</p>
+                    <p class="side-note">Names follow the feature’s saved path; adding one never renames it.</p>
                     <div class="render-row">
                       <label>Feature family <select id="render-feature-label-group"></select></label>
                       <label>Saved feature <select id="render-feature-label-select"></select></label>
@@ -3678,7 +3659,6 @@
                   <div class="btn-row">
                     <button type="button" id="btn-render-add-caption" class="btn btn-ghost btn-sm">Add caption</button>
                   </div>
-                  <p class="side-note">Caption changes use the document Undo and Redo controls above.</p>
                 </details>
 
                 <h5>Textures</h5>
@@ -3696,7 +3676,7 @@
                 <label class="render-position-control">Click preview to position
                   <select id="render-position-target"><option value="">Preview only</option></select>
                 </label>
-                <p class="side-note">Choose a caption or map element, then click the preview. You can also enter exact percentages in its controls.</p>
+                <p class="side-note">Choose an element, then click the preview to place it.</p>
                 <img id="render-preview-img" class="render-preview-img hidden" alt="Render preview">
                 <div id="render-list" class="render-list"></div>
                 </fieldset>
@@ -3750,7 +3730,7 @@
                   <button id="btn-fold-planet" class="icon-btn" type="button"
                           aria-expanded="true" aria-controls="globe-container"
                           aria-label="Fold the planet to its header"
-                          title="Fold the planet to its header and give the map the room">
+                          title="Fold the planet card">
                     <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
                   </button>
                 </div>
@@ -3909,9 +3889,7 @@
                        aria-live="polite"></div>
 
                   <h5>Review bundle</h5>
-                  <p class="side-note" data-keep-note>Seed, resolved configuration, the fitted
-                    response and every located check, written beside this world.
-                    Nothing is sent anywhere.</p>
+                  <p class="side-note">Seed, settings and every check, written beside this world.</p>
                   <button type="button" id="btn-climate-review"
                           class="btn btn-ghost btn-sm">Write the bundle</button>
                   <div id="climate-lab-review" class="side-note" aria-live="polite"></div>
@@ -3925,7 +3903,7 @@
                     <strong>A year in motion</strong></div>
                   <button id="btn-weather-year-enlarge" class="btn btn-ghost btn-sm" type="button"
                           aria-pressed="false" aria-label="Enlarge the weather map"
-                          title="Float the weather map over the world, large (Esc returns it)">Enlarge</button>
+                          >Enlarge</button>
                   <button id="btn-close-weather-year" class="icon-btn" type="button" data-panel-close
                           aria-label="Close weather year">×</button>
                 </div>
@@ -3976,7 +3954,7 @@
                       <input id="weather-year-seed" type="number" min="0" max="2147483647"
                              step="1" aria-label="Weather seed"></label>
                     <button id="btn-weather-year-randomize" class="btn btn-ghost btn-sm"
-                            type="button" title="Draw a new year with a random weather seed; the world itself is untouched">Randomize</button>
+                            type="button" title="A new year from a random weather seed">Randomize</button>
                     <label class="weather-year-field"><span>Storms</span>
                       <select id="weather-year-frequency" aria-label="Storm frequency">
                         <option value="0.5">Rare</option>
@@ -3999,9 +3977,9 @@
                     <label class="weather-year-toggle"><input id="weather-year-storms-toggle"
                         type="checkbox" checked> Show storms</label>
                     <button id="btn-weather-year-save" class="btn btn-ghost btn-sm" type="button"
-                            title="Keep this seed and these dials beside the world, so the same year greets you next time and the Travel tab plans by it">Save sheet</button>
+                            title="Keeps this year with the world; Travel plans by it">Save sheet</button>
                     <button id="btn-weather-year-forget" class="btn btn-ghost btn-sm" type="button"
-                            title="Forget the saved sheet; the world returns to its own seed and the normal dials">Forget</button>
+                            title="Back to the world's own seed and dials">Forget</button>
                     <span id="weather-year-sheet-status" class="side-note weather-year-sheet-status"
                           role="status" aria-live="polite"></span>
                   </div>
@@ -4336,9 +4314,9 @@
                       </select>
                       <span id="map-style-swatches" class="map-style-swatches" aria-hidden="true"></span>
                     </label>
-                    <span id="map-style-note" class="map-style-note" role="status" aria-live="polite">Physical rendering and map colors, saved with this world.</span>
+                    <span id="map-style-note" class="map-style-note" role="status" aria-live="polite"></span>
                     <label class="map-detail-control" for="map-shallows-select"
-                           title="How the sea next to a coast is coloured. Soft shallows or a flat sea remove the bright ring around imported coastlines.">
+                           title="How the sea beside a coast is coloured">
                       <span>Shallows</span>
                       <select id="map-shallows-select" disabled>
                         <option value="glow">Shelf glow</option>
@@ -4348,7 +4326,7 @@
                     </label>
                   </div>
                   <label id="map-projection-control" class="map-detail-control map-projection-control"
-                         title="How this world's whole-world sheets are drawn. The stretched grid is the simulation's own; the others keep land its natural shape.">
+                         title="Stretched is the simulation's own grid; the others keep land's shape">
                     <span>Projection</span>
                     <select id="map-projection-select" aria-label="Map projection" disabled>
                       <option value="equirectangular" selected>Stretched</option>
@@ -4381,43 +4359,43 @@
                           aria-pressed="false" title="Measure great-circle distances">Measure</button>
                   <button id="btn-lore-overlay" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="lore-overlay-panel"
-                          title="Show roads, sea lanes, settlements, passes, places of power, and author landmarks">Landmarks</button>
+                          title="Roads, settlements, passes and landmarks">Landmarks</button>
                   <button id="btn-deposits" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="deposits-panel"
-                          title="Pinpoint mineral and gem deposits: tin, silver, amethyst and more, placed from this world's own rock">Deposits</button>
+                          title="Mineral and gem deposits from this world's rock">Deposits</button>
                   <button id="btn-climate-explain" class="hud-action" type="button"
                           aria-pressed="false"
-                          title="Choose a map cell and explain its measured climate causes">Explain climate</button>
+                          title="Click a cell to see what shapes its climate">Explain climate</button>
                   <button id="btn-add-hotspot" class="hud-action" type="button"
                           aria-pressed="false"
-                          title="Put a hotspot on the map that opens a scene, a Compendium article or a manuscript chapter">Hotspot</button>
+                          title="A spot that opens a scene, article or chapter">Hotspot</button>
                   <button id="btn-region-lens" class="hud-action" type="button"
-                          title="A temporary close view centred where you choose. For the regions the simulation found, open the Lands gazetteer; for a map you annotate, open it as a child map."
+                          title="A temporary close view; not the Lands gazetteer, not a child map"
                           aria-pressed="false" aria-controls="region-explorer">Regional lens</button>
                   <button id="btn-climate-lab" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="climate-lab-panel"
-                          title="Test how this world's climate answers a changed season, tilt or ocean">Climate Lab</button>
+                          title="Test the climate against a changed season, tilt or ocean">Climate Lab</button>
                   <button id="btn-weather-year" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="weather-year-panel"
-                          title="Play a year of this world's weather: rain, wind, pressure, storms, ice and tides as a world-wide radar loop">Weather</button>
+                          title="A year of weather as a radar loop">Weather</button>
                   <button id="btn-director-audit" class="hud-action" type="button"
                           aria-expanded="false" aria-controls="director-audit-panel"
-                          title="Inspect this world's generated plates, boundaries and tectonic constraints">Tectonics</button>
+                          title="This world's plates and boundaries">Tectonics</button>
                   <button id="btn-erosion-lab" class="hud-action" type="button"
                           aria-pressed="false"
                           aria-controls="erosion-lab-panel"
                           title="See what erosion moved, and what it approximates">Erosion Lab</button>
                   <button id="btn-planet-advisor" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="planet-advisor-panel"
-                          title="Planet Advisor: could this world exist? Its plates, rivers, climate and biomes checked against each other, the places people would thrive, and the civilization chain from soil to polity as maps">Advisor</button>
+                          title="Could this world exist? Plates, rivers and climate cross-checked">Advisor</button>
                   <button id="btn-report-map" class="hud-action" type="button"
                           title="Report something wrong with this map">Report</button>
                   <button id="btn-turn-world" class="hud-action" type="button"
                           aria-pressed="false"
-                          title="Turn the world: drag sideways to move the meridian the sheet is cut at, so a continent split across the edges can be brought to the middle. While this is on, dragging turns the world instead of panning it.">Turn world</button>
+                          title="Drag sideways to move where the sheet is cut">Turn world</button>
                   <div class="zoom-controls">
                     <button id="btn-zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
-                    <button id="btn-zoom-reset" title="Actual size, and the world turned back to its own centre" aria-label="Actual size and recentre the world">1:1</button>
+                    <button id="btn-zoom-reset" title="Actual size, centred on the world's own meridian" aria-label="Actual size and recentre the world">1:1</button>
                     <button id="btn-zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
                   </div>
                 </div>
@@ -7487,16 +7465,15 @@
         <label>Camera<select id="voxel-camera"><option value="perspective">Perspective</option><option value="orthographic">Orthographic</option></select></label>
         <section class="voxel-inspector" aria-labelledby="voxel-inspector-title">
           <h3 id="voxel-inspector-title">Inspect terrain</h3>
-          <p id="voxel-inspection" aria-live="polite">Click or tap terrain to read its saved cell.</p>
+          <p id="voxel-inspection" aria-live="polite">Click terrain to read its cell.</p>
           <label>Region span<select id="voxel-span"><option value="90">90° · continent</option><option value="45" selected>45° · region</option><option value="15">15° · local</option><option value="5">5° · close detail</option></select></label>
           <button type="button" class="btn btn-ghost btn-sm" id="voxel-region" disabled>Explore selected region</button>
         </section>
         <div class="voxel-setting-pair"><button type="button" id="voxel-export" class="btn btn-primary btn-sm" disabled>Save PNG</button><button type="button" id="voxel-retry" class="btn btn-ghost btn-sm">Reload terrain</button></div>
         <p id="voxel-stats" class="voxel-note"></p>
-        <p class="voxel-note">A visual model of saved terrain, with exaggerated relief. Detail samples the simulation; it cannot add geographic detail beyond the source. Small features may disappear at lower detail.</p>
       </aside>
     </div>
-    <footer id="voxel-controls-help" class="voxel-footer">Drag to orbit · right-drag or Shift-drag to pan · scroll to zoom · two fingers pan &amp; pinch · arrow keys orbit · +/− zoom · Enter inspects center · Home resets</footer>
+    <footer id="voxel-controls-help" class="voxel-footer">Drag to orbit · right-drag pans · scroll zooms · Enter inspects · Home resets</footer>
   </dialog>
 
 

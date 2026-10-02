@@ -313,9 +313,7 @@
             </label>
             <select id="cell-why-target" class="input">${options}</select>
             <div id="cell-why-here-content">${whyHereDetail(preferred)}</div>
-            <p id="cell-why-here-status" class="cell-grid-note" role="status">
-              ${escapeHtml(whyHere.persistence || '')}
-            </p>
+            <p id="cell-why-here-status" class="cell-grid-note" role="status"></p>
             <div id="cell-why-canon-link">${state.loreOverrides?.notes?.[preferred.canon_slug]
               ? canonLink(preferred) : ''}</div>
           </section>`;
@@ -351,7 +349,7 @@
         }
         if (action !== 'accept') authorDrafts.set(draftKey, authorText);
         const status = doc.getElementById?.('cell-why-here-status');
-        if (status) status.textContent = 'Saving to the regeneration-safe Compendium layer…';
+        if (status) status.textContent = 'Saving to the Compendium…';
         try {
           const endpoint = `/api/worlds/${encodeURIComponent(worldId)}/lore_overrides`;
           const currentResponse = await fetchRequest(endpoint);

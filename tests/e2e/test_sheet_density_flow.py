@@ -90,7 +90,7 @@ def test_a_saved_sheet_is_drawn_again_denser_on_request(atlas_page, tmp_path):
     # It opens as the world saved it: the durable file, Original chosen.
     assert select.input_value() == "original"
     assert select.is_enabled()
-    _wait_for_tip(page, "draw this sheet again")
+    _wait_for_tip(page, "redraw this sheet")
 
     select.select_option("2")
     page.wait_for_function("""() => {
@@ -105,6 +105,8 @@ def test_a_saved_sheet_is_drawn_again_denser_on_request(atlas_page, tmp_path):
         "#map-resolution-summary").inner_text()
     page.locator("#map-viewport").screenshot(path=str(tmp_path / "tides-2x.png"))
     _close_view(page)
+    # The downloads share the Map layers drawer's Download menu.
+    page.locator("#map-download-menu > summary").click()
     with page.expect_download() as download:
         page.locator("#btn-download-current-map").click()
     assert download.value.suggested_filename == "16_tidal_range@2x.png"

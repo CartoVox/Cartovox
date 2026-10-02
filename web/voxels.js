@@ -24,8 +24,8 @@
     let gesture = null, supportsEdges = true;
     const pointers = new Map(), listeners = [], canvasBindings = [];
     const legends = {
-      natural: 'Natural colors from saved biomes, elevation and temperature, with rock and snow at altitude.',
-      biomes: 'Saved biome colors. Click terrain for its biome name.',
+      natural: '',
+      biomes: '',
       elevation: 'Green lowlands → brown mountains → pale summits. Blue-gray seafloor.',
       realms: 'Each territory has a distinct color. Unclaimed land uses elevation colors.',
       temperature: 'Blue −30 °C → cream 10 °C → red 40 °C. End colors include values beyond this range.',
@@ -190,10 +190,10 @@
       detailNote();
       $('top').textContent = planet ? 'North pole' : 'Top view';
       $('horizon').textContent = planet ? 'Horizon' : 'Low angle';
-      $('surface-note').textContent = planet ? 'A complete globe. Inspect a place, then explore its region as a landscape.'
-        : voxel ? 'Fine, stepped relief with softly lit faces. Height step controls the terraces.'
-        : 'Continuous slopes and blended natural colors on a rectangular relief model.';
-      $('controls-help').textContent = `Drag or arrow keys to orbit · ${planet ? 'right-drag also rotates the globe · north stays up, and the compass reads the centre of the view' : 'right-drag or Shift-drag to pan'} · scroll or +/− to zoom · pinch to zoom · Enter inspects center · Home resets`;
+      // The style's name says what it looks like; the view shows it.
+      $('surface-note').textContent = '';
+      $('surface-note').hidden = true;
+      $('controls-help').textContent = `Drag to orbit · ${planet ? 'right-drag turns the globe' : 'right-drag pans'} · scroll zooms · Enter inspects · Home resets`;
     }
     function geometryEstimate(cells) {
       // Bytes per cell of GPU/worker geometry: continuous surfaces share
@@ -204,16 +204,17 @@
     function detailNote() {
       const detail = Number($('detail').value);
       const cells = data ? data.width * data.height : Math.min(detail * Math.ceil(detail / 2), geometry.LIMITS.samples);
-      let note = detail > 512 ? `For higher-end machines: about ${geometryEstimate(cells)} of terrain geometry in memory, plus ${Math.max(1, Math.round(cells * 19 / 1048576))} MB of saved samples.`
-        : 'Higher detail reveals more of the saved terrain.';
+      // A cost worth weighing above Ultra; otherwise only what loaded.
+      let note = detail > 512 ? `About ${geometryEstimate(cells)} of geometry in memory, plus ${Math.max(1, Math.round(cells * 19 / 1048576))} MB of samples.`
+        : '';
       if (data) {
         const native = data.window_width && data.window_height
           && data.width === data.window_width && data.height === data.window_height;
-        note += ` Loaded ${data.width.toLocaleString()} × ${data.height.toLocaleString()} samples.`;
-        if (native) note += ' All source cells in this view are shown; a higher preset cannot add detail.';
-        else if (Math.max(data.width, data.height) < detail) note += ' This view is limited by the total sample budget.';
-      } else note += ' Actual detail is limited by the saved world and a 2.1 million sample budget.';
-      $('detail-note').textContent = note;
+        // The stats line below already gives the loaded sample count.
+        if (native) note += ' Every source cell is shown.';
+        else if (Math.max(data.width, data.height) < detail) note += ' Limited by the sample budget.';
+      }
+      $('detail-note').textContent = note.trim();
     }
     function discardTerrain() {
       disposeObject(group); group = null; water = null; marker = null; atmosphere = null; meshData = null;
@@ -355,7 +356,8 @@
       if (selection) showSelection(selection);
       $('stats').textContent = `${data.width} × ${data.height} samples · ${result.faces.toLocaleString()} ${result.surface === 'voxel' ? 'exposed faces' : 'triangles'}. Source: ${data.source_width} × ${data.source_height} cells. ${region ? 'Regional view.' : 'Whole world.'}`;
       detailNote();
-      $('legend').textContent = legends[$('mode').value];
+      $('legend').textContent = legends[$('mode').value] || '';
+      $('legend').hidden = !$('legend').textContent;
       $('export').disabled = false;
       $('dialog').dataset.ready = 'true';
       status(''); invalidate();
@@ -418,7 +420,7 @@
       discardTerrain();
       $('region').disabled = true; $('export').disabled = true;
       $('dialog').dataset.ready = 'false';
-      $('inspection').textContent = 'Click or tap terrain to read its saved cell.';
+      $('inspection').textContent = 'Click terrain to read its cell.';
       $('stats').textContent = '';
       $('whole').disabled = !region;
       status('Loading saved terrain…'); invalidate();
@@ -597,7 +599,7 @@
       if ($('surface').value === 'planet' && region) {
         region = null;
         load();
-      } else if (data) { selection = null; $('region').disabled = true; $('inspection').textContent = 'Click or tap terrain to read its saved cell.'; build(previous !== $('surface').value); }
+      } else if (data) { selection = null; $('region').disabled = true; $('inspection').textContent = 'Click terrain to read its cell.'; build(previous !== $('surface').value); }
       else load();
     });
     listen($('detail'), 'change', load);

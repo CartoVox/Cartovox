@@ -286,8 +286,8 @@
           elements.mapDetailControl.title = !mapCapability
             ? unavailableCopy(view)
             : mapCapability.mode === 'sheet_redraw'
-              ? 'Choose the drawing density. 2x to 4x draw this sheet again from the saved world, two to four times its saved size.'
-              : 'Choose the drawing density. Filters and context overlays are preserved.';
+              ? '2x to 4x redraw this sheet from the saved world'
+              : 'Drawing density; filters stay as they are';
         }
         if (!state.mapDetailPending && !mapCapability) setStatus('');
       }

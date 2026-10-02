@@ -202,7 +202,7 @@
         </section>
         <section class="advisor-section">
           <h4>The civilization chain</h4>
-          <p class="advisor-chain-note">Soils → crops → farming → water → settlement → trade → polity. Each rung is a map this world carries; read the chain off the ground.</p>
+          <p class="advisor-chain-note">Soils → crops → farming → water → settlement → trade → polity.</p>
           <div class="advisor-chain">${chain}</div>
         </section>
         <section class="advisor-section advisor-more">

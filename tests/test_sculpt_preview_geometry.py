@@ -121,7 +121,7 @@ def test_tool_profiles_explain_intent_and_only_show_relevant_controls():
     """)
     assert result["view"]["controls"] == []
     assert result["select"]["controls"] == []
-    assert "exact feature" in result["select"]["instruction"]
+    assert "Click a marker" in result["select"]["instruction"]
     assert result["pin"]["controls"] == []
     assert result["mountain"]["controls"] == ["radius", "intensity"]
     assert result["land"]["controls"] == [

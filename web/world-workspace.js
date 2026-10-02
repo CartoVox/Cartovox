@@ -26,7 +26,7 @@
       Object.freeze({ id: 'world', label: 'World overview', icon: 'i-globe',
         title: "The world's identity, checks and what it means" }),
       Object.freeze({ id: 'maps', label: 'Map layers', icon: 'i-atlas',
-        title: 'Choose which generated map is shown; the world is unchanged' }),
+        title: 'Choose which generated map is shown' }),
     ]);
     // Listed in the Tools menu's order: TOOL_GROUPS below names them by
     // position, so each control is written once.
@@ -82,30 +82,31 @@
     const PRIMARY_PANELS = Object.freeze(Object.keys(PANEL_TASK).filter(
       id => !['world-context-panel', 'map-measure-panel'].includes(id)));
 
-    /* What each tool operates on, said in a line under its header (design
-       audit, 2026-10-02): the saved world, the current drawing, or only a
-       temporary view. The two that change something also say whether their
-       changes are pending or saved, read from the state they already show
-       (the Sculptor's pending badge, Render Studio's save line). */
+    /* What a changing tool operates on, said in a line under its header
+       (design audit, 2026-10-02), with whether its changes are pending or
+       saved, read from the state it already shows (the Sculptor's pending
+       badge, Render Studio's save line). A view says nothing: that it
+       changes nothing is plain from it being a view, so its line carries
+       only the pin (cut pass, 2026-10-02). */
     const SCOPE_NAMES = Object.freeze({
-      world: 'Changes the saved world',
-      drawing: 'Changes the current drawing',
-      view: 'Temporary view',
+      world: 'Edits the world',
+      drawing: 'Edits the drawing',
+      view: '',
     });
     const TOOL_SCOPES = Object.freeze({
       'editor-toolbar': Object.freeze({ kind: 'world' }),
       'render-studio': Object.freeze({ kind: 'drawing' }),
-      'cell-inspector': Object.freeze({ kind: 'view', note: 'reads the saved world' }),
-      'lore-overlay-panel': Object.freeze({ kind: 'view', note: 'shows saved places; changes nothing' }),
-      'lore-feature-card': Object.freeze({ kind: 'view', note: 'reads the saved world' }),
-      'deposits-panel': Object.freeze({ kind: 'view', note: 'a map layer; changes nothing' }),
-      'region-explorer': Object.freeze({ kind: 'view', note: 'a close look; nothing is saved' }),
-      'climate-lab-panel': Object.freeze({ kind: 'view', note: 'the world is unchanged' }),
-      'weather-year-panel': Object.freeze({ kind: 'view', note: 'the world is unchanged; Save keeps a weather sheet' }),
-      'director-audit-panel': Object.freeze({ kind: 'view', note: 'reads the saved world' }),
-      'erosion-lab-panel': Object.freeze({ kind: 'view', note: 'reads the saved world' }),
-      'planet-advisor-panel': Object.freeze({ kind: 'view', note: 'reads the saved world' }),
-      'map-measure-panel': Object.freeze({ kind: 'view', note: 'measurements stay in this browser' }),
+      'cell-inspector': Object.freeze({ kind: 'view' }),
+      'lore-overlay-panel': Object.freeze({ kind: 'view' }),
+      'lore-feature-card': Object.freeze({ kind: 'view' }),
+      'deposits-panel': Object.freeze({ kind: 'view' }),
+      'region-explorer': Object.freeze({ kind: 'view' }),
+      'climate-lab-panel': Object.freeze({ kind: 'view' }),
+      'weather-year-panel': Object.freeze({ kind: 'view' }),
+      'director-audit-panel': Object.freeze({ kind: 'view' }),
+      'erosion-lab-panel': Object.freeze({ kind: 'view' }),
+      'planet-advisor-panel': Object.freeze({ kind: 'view' }),
+      'map-measure-panel': Object.freeze({ kind: 'view' }),
     });
     // Where each changing tool already shows its own state.
     const SCOPE_SOURCES = Object.freeze({
@@ -118,7 +119,7 @@
       const count = Number.parseInt(String(badgeText || '').trim(), 10);
       return count > 0
         ? { state: 'pending',
-          text: `${count} change${count === 1 ? '' : 's'} pending · apply to rebuild` }
+          text: `${count} change${count === 1 ? '' : 's'} pending` }
         : { state: 'clean', text: 'nothing pending' };
     }
 
@@ -138,7 +139,7 @@
       if (!scope) return null;
       const reading = scope.kind === 'world' ? sculptScopeState(sourceText)
         : scope.kind === 'drawing' ? drawingScopeState(sourceText)
-          : { state: 'view', text: scope.note || 'changes nothing' };
+          : { state: 'view', text: '' };
       return { kind: scope.kind, name: SCOPE_NAMES[scope.kind], ...reading };
     }
 
@@ -531,7 +532,6 @@
         if (viewSummary) {
           viewSummary.replaceChildren(...dockLabel('Map appearance', 'Appearance'));
           viewSummary.setAttribute('aria-label', 'Map appearance');
-          viewSummary.title = 'How the map is drawn: look, projection, detail, borders and map aids. The world is unchanged.';
           viewSummary.nextElementSibling?.setAttribute?.('aria-label', 'Map appearance options');
         }
         for (const [panelId, label] of Object.entries(TOOL_LABELS)) {
@@ -540,12 +540,6 @@
           if (text) text.textContent = label;
           else if (control) control.textContent = label;
         }
-        // The trigger already says Tools; the popover only explains it.
-        const head = element('p', 'world-task-copy',
-          'Views change nothing; Edit artwork changes a drawing. '
-          + 'Sculpt terrain, which changes the world, is on the dock.');
-        head.id = 'world-tools-copy';
-        toolList.prepend(head);
         let taken = 0;
         const order = TOOL_GROUPS.map(group => {
           const ids = ACTIONS.tools.slice(taken, taken + group.count);
@@ -663,7 +657,7 @@
         sculptor.replaceChildren(...dockLabel(TOOL_LABELS['editor-toolbar'], 'Sculpt'));
         sculptor.setAttribute('aria-label', TOOL_LABELS['editor-toolbar']);
         sculptor.dataset.worldEditMap = '';
-        sculptor.title = 'Sculpt terrain: raise and lower the ground, place settlements and pins, describe regions. Changes the saved world when applied.';
+        sculptor.title = 'Reshape the ground and place towns; changes the saved world.';
         tools.insertBefore(sculptor, focus);
       }
 
@@ -706,6 +700,8 @@
         for (const panelId of Object.keys(TOOL_SCOPES)) {
           const panel = node(panelId);
           if (!panel || panel.querySelector(':scope .world-tool-ledge')) continue;
+          // A view that cannot be pinned would carry an empty line.
+          if (TOOL_SCOPES[panelId].kind === 'view' && !pinnable(panelId)) continue;
           const ledge = element('div', 'world-tool-ledge');
           ledge.id = `${panelId}-scope`;
           ledge.setAttribute('role', 'note');
@@ -755,6 +751,19 @@
         syncPins();
       }
 
+      /* Map layers' Download menu folds when a download is chosen or the
+         author clicks elsewhere, as the dock's own menus do. */
+      function wireDownloadMenu() {
+        const menu = node('map-download-menu');
+        if (!menu) return;
+        listen(menu, 'click', event => {
+          if (event.target.closest?.('a, button')) menu.open = false;
+        });
+        listen(doc, 'pointerdown', event => {
+          if (menu.open && !menu.contains(event.target)) menu.open = false;
+        }, true);
+      }
+
       function pinnable(panelId) {
         const allowed = win.AtlasWorldPanelManager?.PINNABLE_PANELS;
         return allowed ? allowed.has(panelId) : PANEL_TASK[panelId] === 'tools';
@@ -772,6 +781,7 @@
 
         layout.prepend(rail);
         composeDockMenus();
+        wireDownloadMenu();
         addScopeLedges();
         wireWorkbenchCloses();
         rehomeFocusAction();

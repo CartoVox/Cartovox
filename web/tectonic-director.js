@@ -1074,10 +1074,10 @@
             alt="Saved tectonic plate map for this world">` : ''}
           ${saved.map_available ? `<button type="button" class="btn btn-ghost btn-sm"
             data-director-saved-map>Show tectonic plates on map</button>` : ''}
-          <p>${saved.available
-            ? (saved.source === 'provenance' ? 'Recorded when this world was generated.'
-              : 'Read from saved plate and boundary fields. Original motion details were not saved.')
-            : 'This world has no saved tectonic records.'}</p>
+          ${saved.available && saved.source === 'provenance' ? ''
+            : `<p>${saved.available
+              ? 'Read from saved plate and boundary fields; motion details were not saved.'
+              : 'This world has no saved tectonic records.'}</p>`}
           ${scope.kind ? `<h4>${escapeHtml(scope.kind)}</h4>` : ''}
           ${scope.boundary_basis ? `<p>${escapeHtml(scope.boundary_basis)}</p>` : ''}
           ${scope.relief_basis ? `<p>${escapeHtml(scope.relief_basis)}</p>` : ''}

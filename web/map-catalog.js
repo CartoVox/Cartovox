@@ -711,13 +711,16 @@
             const entries = mapLibraryEntriesForGroup(group.id);
             const available = entries.filter(entry => entry.available).length;
             const selected = group.id === state.activeMapGroup;
+            // A full category needs no count; a short one says how short.
+            const count = available < entries.length
+              ? `<span class="map-category-count">${available}/${entries.length}</span>` : '';
             return `<button type="button" class="map-category-btn ${selected ? 'active' : ''}"
                             data-map-group="${escapeHtml(group.id)}" role="tab"
                             aria-selected="${selected}" tabindex="${selected ? '0' : '-1'}"
                             aria-controls="layer-bar"
                             title="${escapeHtml(group.description || group.title)}">
                       ${escapeHtml(group.title)}
-                      <span class="map-category-count">${available}/${entries.length}</span>
+                      ${count}
                     </button>`;
           }).join('');
         }
@@ -731,8 +734,10 @@
         const availableCount = allEntries.filter(
           entry => entry.available).length;
         if (elements.mapViewCount) {
-          elements.mapViewCount.textContent =
-            `${availableCount} of ${allEntries.length} views`;
+          // A count says something only when some views are missing.
+          elements.mapViewCount.textContent = availableCount < allEntries.length
+            ? `${availableCount} of ${allEntries.length} views`
+            : `${allEntries.length} views`;
         }
         // Never silently fewer maps than the author remembers: the library
         // ends in "More maps · N", which shows them here (surface-depth.js
@@ -1134,10 +1139,11 @@
           .filter(color => /^#[0-9a-f]{6}$/i.test(color))
           .map(color => `<i style="--swatch:${color}"></i>`).join('');
         const note = node('map-style-note');
+        // State only: saving, or why the look cannot change. The look itself
+        // is on the map; it needs no description (cut pass, 2026-10-02).
         if (note) note.textContent = presentationSaving ? 'Saving map appearance…'
-          : active ? `${active.note} Relief, live maps and legends update together.`
-          : presentation ? 'Saved numerical map fields are needed to change this world’s colors.'
-          : 'Open a world to choose its map colors.';
+          : presentation && !active ? 'This world has no map fields to recolour.'
+          : '';
       }
 
       /* A new projection or map look is only done when the redrawn picture

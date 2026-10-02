@@ -472,7 +472,8 @@ def test_palette_save_keeps_filters_refreshes_controls_and_cleans_up_listeners()
     assert result['style'] == 'dusk' and result['projection'] == 'robinson'
     assert result['selected'] == ['forest'] and result['rivers'] is False
     assert result['listeners'] == 0 and result['disabled'] is False
-    assert 'Slate' in result['note']
+    # The look is on the map; the note carries state only.
+    assert result['note'] == ''
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

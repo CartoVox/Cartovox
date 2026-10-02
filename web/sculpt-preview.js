@@ -115,12 +115,12 @@
     view: {
       name: 'Explore map', kind: 'view', controls: [],
       description: 'Pan and inspect without adding terrain edits.',
-      instruction: 'Choose a brush to paint the ground, or a shape to place one.',
+      instruction: '',
     },
     select: {
       name: 'Select a feature', kind: 'select', controls: [],
       description: 'Reads terrain, water, ecology, settlements, routes, realms and magical regions under one map point.',
-      instruction: 'Click a marker or the map, then choose the exact feature to edit; drag a settlement’s marker to move it.',
+      instruction: 'Click a marker or the map; drag a settlement to move it.',
     },
     raise: {
       name: 'Raise', kind: 'paint', stroke: 'raise', invert: 'lower',
@@ -268,7 +268,7 @@
     level: {
       name: 'Level all land', kind: 'world', controls: ['target', 'level'],
       description: 'Levels every piece of land to a low plain that rises from the shore to the Target height inland, so you can raise your own hills and ranges on it. The coastline and the sea stay, and a faint trace of the old relief keeps rivers draining.',
-      instruction: 'Set the plain\'s height (20 to 3,000 m), then press Level all land. It is one edit: Undo, Hide or remove it like any other. Edits after it build on the plain.',
+      instruction: 'Set the plain\'s height, then press Level all land. One edit; Undo works.',
       defaults: { target: 200 },
     },
     preserve: {
@@ -284,7 +284,7 @@
     pin: {
       name: 'Add story pin', kind: 'place', controls: [],
       description: 'Authors a named landmark without changing elevation.',
-      instruction: 'Click the map, then name and describe the landmark. It is saved on Apply.',
+      instruction: 'Click the map, then name the landmark.',
     },
     region: {
       name: 'Describe a region', kind: 'region', controls: ['region'],
@@ -301,9 +301,8 @@
       description: 'Trace a realm\'s border, name it and place its capital. It is saved '
         + 'in the world\'s nation brief and founded inside the border you drew; the land '
         + 'inside is its own. Only the peoples are rebuilt, so the terrain stays exactly as it is.',
-      instruction: 'Click each corner of the border and close it on the first (Enter also '
-        + 'closes it). Name the realm, then click inside the border where its capital '
-        + 'stands, or press Enter to let CartoVox choose the best ground.',
+      instruction: 'Click the border\'s corners and close it; name it; click its capital '
+        + '(Enter chooses).',
     },
     road: {
       name: 'Draw a road', kind: 'road', controls: ['road'],
@@ -311,14 +310,13 @@
         + 'drew it, every rebuild keeps it, and it is built even on a world whose '
         + 'generated roads are off. Applying it rebuilds only the peoples, so the terrain '
         + 'stays exactly as it is.',
-      instruction: 'Click each point of the road. A point beside a town joins the road to '
-        + 'the town. Enter or a double-click finishes, Backspace takes back a point, '
-        + 'Escape abandons it.',
+      instruction: 'Click each point · an end by a town joins it · Enter finishes · '
+        + 'Backspace takes one back',
     },
     settlement: {
       name: 'Place settlement', kind: 'place', controls: ['settlement'],
       description: 'Adds a deliberate settlement before roads, realms, names, lore and maps are rebuilt.',
-      instruction: 'Choose its rank, then click a land site with at least 20% settlement suitability.',
+      instruction: 'Click green land; dimmed land is under 20% suitable.',
     },
   });
 

@@ -485,7 +485,7 @@ def test_a_newly_completed_render_opens_automatically_when_viewable():
     assert "viewOutput(finished)" in poller
 
 
-def test_render_studio_explains_its_scope_before_the_controls():
+def test_render_studio_offers_map_detail_before_the_controls():
     panel = INDEX[
         INDEX.index('<details class="render-studio"'):
         INDEX.index('id="map-resolution-badge"')
@@ -494,18 +494,14 @@ def test_render_studio_explains_its_scope_before_the_controls():
         panel.index('class="render-scope"'):
         panel.index('id="render-honesty"')
     ]
-    assert "One custom map or scene per render" in scope
-    assert "does not use whichever Map Library view" in scope
-    assert "Creates" in scope and "Does not" in scope
-    assert "does not render every Map Library map" in scope
-    assert "add simulation detail below a saved cell" in scope
-    assert "Close Render Studio and use Map detail" in scope
+    # The scope essay was cut (2026-10-02); the way to Map detail stays.
+    assert 'id="btn-render-map-detail"' in scope
+    assert "Use Map detail" in scope
 
 
 def test_render_studio_names_layers_as_export_ingredients_and_summarises_output():
     assert "Included export layers" in INDEX
     assert "Layers are ingredients in this one composition" in INDEX
-    assert "selecting Biomes at 4K creates a 4096 × 2048 biome PNG layer" in INDEX
     assert 'id="render-output-summary"' in INDEX
     planner = RENDER_UI[
         RENDER_UI.index("async function refreshPlan"):

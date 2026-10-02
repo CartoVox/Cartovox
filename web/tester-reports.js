@@ -89,10 +89,8 @@
           const strong = doc.createElement('strong');
           strong.textContent = section.label;
           text.appendChild(strong);
-          const note = doc.createElement('small');
-          note.textContent = section.note;
-          text.appendChild(doc.createElement('br'));
-          text.appendChild(note);
+          // What a section holds is its label; the note is the label's tip.
+          if (section.note && row.dataset) row.dataset.tip = section.note;
           row.append(box, text);
           host.appendChild(row);
         });
@@ -307,8 +305,7 @@
           if (where) {
             where.textContent = place
               ? `Reporting ${place.latitude.toFixed(3)}, ${place.longitude.toFixed(3)}`
-                + ` on the ${place.layer} layer. Everything reproducible about this`
-                + ' moment is collected for you.'
+                + ` on the ${place.layer} layer.`
               : 'No particular place — reporting the world as a whole.';
           }
           doc.getElementById?.('report-shot')?.classList.toggle(

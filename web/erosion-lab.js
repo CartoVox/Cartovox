@@ -101,18 +101,19 @@
           slider.dataset.erosionStep = String(control.step);
           showControlValue(slider, value);
 
+          // What the control means folds behind its mark; the model's limit
+          // stands only where it changes what the preview shows, as the
+          // badge's tip (cut pass, 2026-10-02).
           const plain = doc.createElement('p');
           plain.className = 'side-note';
           plain.textContent = control.plain;
-          const limit = doc.createElement('p');
-          limit.className = 'erosion-limit';
-          limit.textContent = control.honest_limit;
 
-          block.append(head, slider, plain, limit);
+          block.append(head, slider, plain);
           if (control.preview === false) {
             const badge = doc.createElement('span');
             badge.className = 'erosion-badge';
             badge.textContent = 'not in this preview';
+            badge.dataset.tip = control.honest_limit || '';
             block.appendChild(badge);
           }
           host.appendChild(block);

@@ -166,9 +166,9 @@
           redo.title = value.redoLabel ? `Redo ${value.redoLabel} (Ctrl/Command+Shift+Z)` : 'No document edit to redo';
         }
         const status = doc.getElementById?.('render-command-history-status');
-        if (status) status.textContent = value.lastAction || keptHistoryNotice
-          || (value.undoLabel ? `${value.undoCount} edit${value.undoCount === 1 ? '' : 's'} available. Next undo: ${value.undoLabel}.`
-            : 'No document edits to undo. Undo steps are kept with each saved map and return when it is opened again.');
+        // The Undo button names the next step; the line only reports what
+        // just happened or was restored.
+        if (status) status.textContent = value.lastAction || keptHistoryNotice || '';
       }
 
       /* A copy of the appearance that shares its strings (artwork is
@@ -730,9 +730,7 @@
             const empty = doc.createElement('div');
             empty.className = 'empty-state';
             const note = doc.createElement('p');
-            note.textContent = 'No render bundles for this world yet. '
-              + 'Create render bundle saves the current composition here, '
-              + 'with each layer as its own image.';
+            note.textContent = 'No render bundles for this world yet.';
             empty.appendChild(note);
             host.appendChild(empty);
           }

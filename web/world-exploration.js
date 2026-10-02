@@ -244,8 +244,10 @@
         </g>` : '';
       svg.innerHTML = tintMarkup + areaFills + routeMarkup + areaMarkup + markerMarkup + draftMarkup;
       syncLoreOverlay();
+      // The server's note explains the overlay; the panel keeps the line
+      // for the one state worth saying (a map it cannot place on).
       const note = doc.getElementById('lore-overlay-note');
-      if (note) note.textContent = data.note || '';
+      if (note) note.textContent = '';
       refreshLoreOverlayVisibility();
     }
 

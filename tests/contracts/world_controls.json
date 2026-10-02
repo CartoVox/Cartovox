@@ -338,6 +338,7 @@
     "map-document-name": "MODE:render",
     "map-document-select": "MODE:render",
     "map-download-key": "MODE:export",
+    "map-download-menu": "MODE:library",
     "map-evidence-filter": "MODE:library",
     "map-projection-select": "MODE:view",
     "map-resolution-toggle": "PERSISTENT",

@@ -276,8 +276,8 @@
         if (message) { host.textContent = message; return; }
         const sheet = year.sheet;
         host.textContent = sheet?.saved
-          ? `Saved sheet: seed ${sheet.seed}${sheet.label ? ` · ${sheet.label}` : ''} · the Travel tab plans by it`
-          : 'Not saved: this year lives only in this session';
+          ? `Saved sheet: seed ${sheet.seed}${sheet.label ? ` · ${sheet.label}` : ''}`
+          : 'Not saved';
         const forget = node('btn-weather-year-forget');
         if (forget) forget.disabled = !sheet?.saved;
       }

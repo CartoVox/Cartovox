@@ -282,8 +282,9 @@ def test_high_end_presets_explain_native_resolution_and_keep_recovery(atlas_page
         for detail in ['768', '1024', '1536', '2048']:
             page.locator('#voxel-detail').select_option(detail)
             ready(page)
-            expect(page.locator('#voxel-detail-note')).to_contain_text('All source cells')
-            expect(page.locator('#voxel-detail-note')).to_contain_text('48 × 24')
+            expect(page.locator('#voxel-detail-note')).to_contain_text('Every source cell')
+            # The sample count is the stats line's; the note keeps cost and limits.
+            expect(page.locator('#voxel-stats')).to_contain_text('48 × 24')
     page.locator('#voxel-surface').select_option('voxel')
     ready(page)
     expect(page.locator('#voxel-detail')).to_have_value('2048')
@@ -336,7 +337,7 @@ def test_maximum_detail_renders_and_can_be_replaced_with_low_detail(atlas_page, 
     page.locator('#voxel-detail').select_option('2048')
     expect(page.locator('#voxel-dialog')).to_have_attribute('data-ready', 'true', timeout=90_000)
     expect(page.locator('#voxel-stats')).to_contain_text('2048 × 1024 samples')
-    expect(page.locator('#voxel-detail-note')).to_contain_text('All source cells')
+    expect(page.locator('#voxel-detail-note')).to_contain_text('Every source cell')
     minimum_triangles = 8_000_000 if surface == 'planet' else 4_000_000
     page.wait_for_function(f'highDetailRenderer.info.render.triangles > {minimum_triangles}', timeout=60_000)
     artifact = Path('out/test-artifacts/voxel-high-resolution')

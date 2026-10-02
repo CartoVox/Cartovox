@@ -755,6 +755,5 @@ def catalog() -> Dict[str, Any]:
         "template": TEMPLATE_PATH,
         "template_fields": list(TEMPLATE_FIELDS),
         "privacy": (
-            "Reports are written beside your world and never sent anywhere. "
-            "Place names and screenshots are off unless you turn them on."),
+            "Reports are written beside your world and never sent anywhere."),
     }

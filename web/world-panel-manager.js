@@ -151,7 +151,7 @@
             folded ? 'Show the planet' : 'Fold the planet to its header');
           button.title = folded
             ? 'Show the globe and its measurements'
-            : 'Fold the planet to its header and give the map the room';
+            : 'Fold the planet card';
         }
         if (!folded) win.dispatchEvent?.(new context.Event('resize'));
       }

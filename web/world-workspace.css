@@ -282,15 +282,6 @@ body.world-workspace-ready #app #tab-studio #map-tools-menu > .map-dock-popover 
   gap: 6px;
 }
 
-body.world-workspace-ready #app #tab-studio .world-task-copy {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 2px 2px 6px;
-  color: var(--dock-ink-3);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-}
-
 body.world-workspace-ready #app #tab-studio .map-dock-menu.is-active > summary {
   color: var(--dock-accent-hi);
   box-shadow: inset 0 -2px 0 var(--dock-accent-hi);
@@ -335,7 +326,7 @@ body.world-workspace-ready #app #tab-studio #btn-view-render-studio { --icn: var
    two-column grid whose icons sit on that left edge (the hover tone
    reaches out into the popover's padding instead). Borders and places
    fold away at the bottom. */
-body.world-workspace-ready #app #tab-studio #map-view-menu > .map-dock-popover .map-style-note {
+body.world-workspace-ready #app #tab-studio #map-view-menu > .map-dock-popover .map-style-note:empty {
   display: none;
 }
 body.world-workspace-ready #app #tab-studio #map-view-menu > .map-dock-popover .map-detail-control {
@@ -464,10 +455,6 @@ body.world-workspace-ready #app #tab-studio #map-tools-menu > .map-dock-tool-lis
 body.world-workspace-ready #app #tab-studio .map-dock-tool-list > * {
   break-inside: avoid;
   margin-bottom: var(--space-1);
-}
-body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-task-copy {
-  column-span: all;
-  margin-bottom: var(--space-2);
 }
 body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-task-action {
   display: flex;
@@ -743,6 +730,185 @@ body.world-workspace-ready #app #tab-studio #generated-map-library
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* Map layers, tidied (cut pass, 2026-10-02): every row shares the drawer's
+   14px edges; no frames, tone only; the view's name, then one row of count,
+   Original and a Download menu; provenance as one quiet line that opens;
+   the categories as an even two-column set; then the views. */
+body.world-workspace-ready #app #tab-studio #generated-map-library .map-browser-summary {
+  display: grid;
+  gap: var(--space-2);
+  padding: 14px 14px var(--space-2);
+  border: 0;
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library .map-view-copy {
+  display: block;
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library
+  .map-view-copy > :is(.eyebrow, #active-map-view-description) { display: none; }
+body.world-workspace-ready #app #tab-studio #generated-map-library .map-browser-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library #map-view-count {
+  margin-right: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dock-ink-3);
+  font: 500 var(--text-xs)/1.4 var(--mono);
+  white-space: nowrap;
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library
+  .map-browser-actions :is(.btn, .map-download-menu > summary) {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--dock-ink-2);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library
+  .map-browser-actions :is(.btn, .map-download-menu > summary):hover {
+  background: var(--dock-bg-hover);
+  color: var(--dock-ink);
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library .map-download-menu {
+  position: relative;
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library .map-download-menu > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
+  cursor: pointer;
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library .map-download-menu > summary::-webkit-details-marker { display: none; }
+body.world-workspace-ready #app #tab-studio #generated-map-library .map-download-menu[open] > summary {
+  background: var(--dock-bg-hover);
+  color: var(--dock-ink);
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library .map-download-menu-list {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  right: 0;
+  display: grid;
+  min-width: 190px;
+  padding: var(--space-1);
+  background: var(--dock-bg-raised);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 18%, transparent);
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library .map-download-menu-list > * {
+  justify-content: flex-start;
+  width: 100%;
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library .map-download-key {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  padding: 0 var(--space-2);
+  color: var(--dock-ink-2);
+  font-size: var(--text-sm);
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library .map-download-key.hidden { display: none; }
+
+/* Provenance: one quiet line that opens; no frame, no emblem. */
+body.world-workspace-ready #app #tab-studio #generated-map-library .map-evidence-toolbar {
+  padding: 0 14px var(--space-2);
+  border: 0;
+  background: transparent;
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library .active-map-evidence {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library .active-map-evidence > summary {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0;
+  gap: var(--space-2);
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library .active-map-evidence > summary::before,
+body.world-workspace-ready #app #tab-studio #generated-map-library
+  :is(.map-evidence-symbol, .map-evidence-kicker, .map-evidence-disclosure > span) { display: none; }
+body.world-workspace-ready #app #tab-studio #generated-map-library .map-evidence-summary-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library .map-evidence-method-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  color: var(--dock-ink-3);
+  font-size: var(--text-xs);
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library
+  :is(.map-evidence-class, .map-projection-badge) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  overflow: visible;
+  max-width: none;
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library .map-evidence-class { color: var(--dock-ink-2); }
+body.world-workspace-ready #app #tab-studio #generated-map-library .map-projection-badge::before {
+  content: '·';
+  margin-right: var(--space-2);
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library .map-evidence-disclosure {
+  display: inline-flex;
+  color: var(--dock-ink-3);
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library .map-evidence-details {
+  padding: var(--space-2) 0 0;
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library .map-evidence-facts > div {
+  border: 0;
+  background: var(--dock-bg-sunken);
+}
+
+/* Categories: an even two-column set, same height, tone not frames. */
+body.world-workspace-ready #app #tab-studio #generated-map-library .map-category-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  margin: 0;
+  padding: 0 14px var(--space-2);
+  overflow: visible;
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library .map-category-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  min-width: 0;
+  height: 30px;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: var(--dock-bg-sunken);
+  color: var(--dock-ink-2);
+  white-space: nowrap;
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library .map-category-btn:hover {
+  background: var(--dock-bg-hover);
+  color: var(--dock-ink);
+}
+body.world-workspace-ready #app #tab-studio #generated-map-library .map-category-btn.active {
+  background: var(--dock-accent-dim);
+  color: var(--dock-accent-hi);
 }
 
 /* Narrow, stable bottom instrumentation ------------------------------- */
@@ -1428,9 +1594,30 @@ body.world-workspace-ready #app #tab-studio .world-tool-ledge {
   cursor: default;
 }
 
-body.world-workspace-ready #app #tab-studio #map-measure-panel > .world-tool-ledge {
-  flex-basis: 100%;
-  padding: 0 0 var(--space-1);
+/* A view's line holds only the pin, so the pin sits in the header row,
+   just before the close button, instead of taking a row of its own. */
+body.world-workspace-ready #app #tab-studio .world-tool-ledge[data-tool-scope="view"] {
+  flex: 0 0 auto;
+  display: flex;
+  margin-left: auto;
+}
+body.world-workspace-ready #app #tab-studio .world-tool-ledge[data-tool-scope="view"] > .world-tool-reading {
+  display: none;
+}
+body.world-workspace-ready #app #tab-studio :is(
+  .explorer-panel-head, .cell-inspector-head
+):has(> .world-tool-ledge[data-tool-scope="view"]) {
+  flex-wrap: nowrap;
+}
+body.world-workspace-ready #app #tab-studio :is(
+  .explorer-panel-head, .cell-inspector-head
+):has(> .world-tool-ledge[data-tool-scope="view"]) > :is(.icon-btn, [data-panel-close], .cell-inspector-actions) {
+  order: 100;
+}
+
+/* Hide controls leaves one header row; the line returns with Show controls. */
+body.world-workspace-ready #app #tab-studio #editor-toolbar.is-minimized > summary > .world-tool-ledge {
+  display: none;
 }
 
 body.world-workspace-ready #app #tab-studio .world-tool-reading { min-width: 0; }
@@ -1559,7 +1746,7 @@ body.world-workspace-ready #app #tab-studio #world-planet.is-folded #btn-fold-pl
   transform: rotate(90deg);
 }
 
-body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-task-copy + .world-tool-group,
+body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-tool-group:first-child,
 body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-tool-group[data-tool-break] {
   margin-top: 0;
 }

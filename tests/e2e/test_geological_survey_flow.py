@@ -44,6 +44,8 @@ def test_geological_survey_controls_and_download(atlas_page, tmp_path):
       return new URL(img.src).searchParams.get('labels') === '0'
         && img.complete && img.naturalWidth > 0;
     }""")
+    # The downloads share the Map layers drawer's Download menu.
+    page.locator("#map-download-menu > summary").click()
     with page.expect_download() as download:
         page.locator("#btn-download-current-map").click()
     output = tmp_path / "geological-survey.png"

@@ -1012,9 +1012,6 @@
             ${actions.length ? `<span class="health-check-actions">${actions.join('')}</span>` : ''}
           </div>`;
         };
-        const raise = findings.length
-          ? `<p class="health-raise">Each finding below opens to say what it checked, what it costs and what to do about it. <strong>Prepare repair</strong> stages a fix in the Sculptor where one exists; the rest are settings to change before regenerating, or model limits to accept.</p>`
-          : '';
 
         return `<details class="simulation-health health-${escapeHtml(report.status || 'healthy')}" ${findings.length ? 'open' : ''}>
           <summary>
@@ -1041,7 +1038,6 @@
             ${comparison.introduced?.length ? `<small class="health-comparison-detail is-negative">New: ${comparison.introduced.map(item => escapeHtml(item.title || item.id)).join(', ')}</small>` : ''}
             ${comparison.attempted_repairs?.length ? `<div class="health-repair-outcomes">${comparison.attempted_repairs.map(item => `<span class="is-${escapeHtml(item.outcome || 'unchanged')}"><strong>${escapeHtml(item.title || item.check_id)}</strong> ${escapeHtml(item.outcome || 'unchanged')}</span>`).join('')}</div>` : ''}
           </div>` : ''}
-          ${raise}
           ${findings.length ? `<div class="health-checks">${findings.map(checkButton).join('')}</div>`
             : `<p class="health-clear">No blocking or review-level anomalies detected.${independentQuestions
               ? ` ${independentQuestions} independent plausibility question${independentQuestions === 1 ? '' : 's'} ${independentQuestions === 1 ? 'remains' : 'remain'}; ${independentQuestions === 1 ? 'it does' : 'they do'} not affect this score.`
