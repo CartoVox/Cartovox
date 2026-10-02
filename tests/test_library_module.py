@@ -104,10 +104,15 @@ def test_library_render_keeps_identity_status_and_unknown_seed_contracts():
     assert result["count"] == 1
     assert result["quickstartHidden"] is True
     assert "&lt;Safe &amp; Sound&gt;" in result["html"]
-    assert "Status:Saved" in result["html"]
+    assert 'card-status">Saved<' in result["html"]
     assert "Revision:" not in result["html"]
     assert "r0001" not in result["html"]
     assert 'card-sub' not in result["html"]
+    # The measured figures are the card's small print, and an unknown seed
+    # leaves no bare hash behind.
+    assert 'class="card-details"' in result["html"]
+    assert "2 continents" in result["html"] and "12 M km²" in result["html"]
+    assert 'title="Seed"' not in result["html"]
 
 
 def test_library_loads_before_app_and_app_keeps_private_shims():
@@ -207,3 +212,63 @@ def test_a_failed_project_card_says_what_went_wrong_escaped():
     """)
     assert "It stopped during “Simulating climate”: solve &lt;b&gt;diverged&lt;/b&gt; Review the transcript." in result
     assert "<b>diverged</b>" not in result
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_continue_leads_with_the_world_last_open_or_last_saved():
+    """A returning author meets their work first (design audit, October
+    2026): the world they last had open, else the one saved most recently;
+    a run still generating has nothing to resume."""
+    result = _run_library("""
+        function section() {
+          return {
+            innerHTML: '', hidden: true, props: {},
+            classList: {add() {}, remove() {}},
+            style: {setProperty(k, v) { this.v = v; }, removeProperty() {}},
+            querySelectorAll() { return []; },
+          };
+        }
+        const worlds = [
+          {id: 'old', name: 'Old', ready: true, updated_at: 100, stats: {}},
+          {id: 'new', name: 'New <one>', ready: true, updated_at: 300, stats: {}},
+          {id: 'busy', name: 'Busy', project_status: 'generating', updated_at: 900, stats: {}},
+        ];
+        const run = state => {
+          const node = section();
+          const controller = library.create({
+            document: {getElementById: id => id === 'library-continue' ? node : null},
+            state, elements: {}, value: String, displayUnit: () => '',
+          });
+          controller.render(worlds);
+          return node;
+        };
+        const latest = run({});
+        const open = run({activeWorldId: 'old'});
+        const empty = section();
+        library.create({
+          document: {getElementById: id => id === 'library-continue' ? empty : null},
+          state: {}, elements: {},
+        }).render([]);
+        return {latest: latest.innerHTML, latestHidden: latest.hidden,
+                desk: latest.style.v, open: open.innerHTML, emptyHidden: empty.hidden};
+    """)
+    assert result["latestHidden"] is False
+    assert "New &lt;one&gt;" in result["latest"] and "Busy" not in result["latest"]
+    assert 'data-ui-action="open-world" data-world-id="new">Resume</button>' in result["latest"]
+    assert "Last saved" in result["latest"] and "Open now" not in result["latest"]
+    assert "world_" not in result["desk"] and "/api/worlds/new/file/02_biomes.png" in result["desk"]
+    assert 'data-world-id="old">Resume' in result["open"] and "Open now" in result["open"]
+    assert result["emptyHidden"] is True
+
+
+def test_the_library_head_and_the_trash_follow_the_resume_first_order():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    page = index[index.index('<section id="tab-archive"'):index.index('<section id="tab-gallery"')]
+    # Continue comes first; the welcome is moved below the shelf by
+    # library.js only when there are worlds.
+    assert page.index('id="library-continue"') < page.index('class="home-hero"')
+    assert '<details id="trash-section" class="trash-section">' in page
+    assert 'id="trash-count"' in page
+    source = (WEB / "library.js").read_text(encoding="utf-8")
+    assert "page.insertBefore(hero, anchor)" in source
+    assert "const anchor = returning ? trash : head;" in source

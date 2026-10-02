@@ -57,8 +57,22 @@
         warning: doc?.getElementById('trash-warning'),
         empty: doc?.getElementById('btn-trash-empty'),
         refresh: doc?.getElementById('btn-trash-refresh'),
+        count: doc?.getElementById('trash-count'),
+        section: doc?.getElementById('trash-section'),
       };
     }
+
+    /* A trash row names what kind of project it held, not its status key. */
+    const TRASH_KINDS = Object.freeze({
+      completed: 'Saved world',
+      generating: 'Unfinished generation',
+      interrupted: 'Interrupted generation',
+      failed: 'Failed generation',
+      incomplete: 'Incomplete project',
+      cancelled: 'Cancelled generation',
+      editing: 'Interrupted rebuild',
+    });
+    const trashKind = status => TRASH_KINDS[status] || 'Project';
 
     function renderQuickstartCard() {
       const card = doc?.getElementById('quickstart-card');
@@ -77,6 +91,133 @@
       const stage = String(failure.stage || '').replace(/…$/, '').trim();
       return `It stopped${stage ? ` during “${stage}”` : ''}: ${failure.error}`
         + (failure.advice ? ` ${failure.advice}` : '');
+    }
+
+    const PENDING = ['generating', 'editing', 'interrupted', 'failed', 'incomplete'];
+    const isPending = w => PENDING.includes(w?.project_status);
+
+    function statusLabelFor(w) {
+      return w.project_status === 'generating'
+        ? 'Generation in progress'
+        : w.project_status === 'editing' ? 'Rebuilding edits'
+        : w.project_status === 'interrupted' ? 'Generation interrupted'
+        : w.project_status === 'failed' ? 'Generation failed'
+        : w.project_status === 'incomplete' ? 'Incomplete project'
+        : w.legacy ? 'Migration ready' : 'Saved';
+    }
+
+    /* A date in the device's own clock, so a shelf of worlds reads in order. */
+    function when(stamp) {
+      const seconds = Number(stamp) || 0;
+      if (!seconds) return '';
+      try {
+        return new Date(seconds * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+      } catch (_error) { return new Date(seconds * 1000).toLocaleString(); }
+    }
+    const lastActivity = w => Number(w.updated_at) || Number(w.created_at) || 0;
+
+    /* Every card shows the same picture of its world: the biomes sheet,
+       stretched edge to edge and without its title band. It used to be the
+       relief in the world's chosen projection and style, so the card changed
+       whenever the author tried another lens in the map viewer. */
+    function coverFor(w) {
+      const encodedWorldId = encodeURIComponent(w.id);
+      const showcase = w.showcase;
+      const coverUrl = showcase && design?.imageUrl(w.id, showcase.style?.cover_image);
+      return {
+        showcase,
+        book: showcase?.kind === 'book' && design ? design.coverHtml(w.id, showcase, showcase.style) : '',
+        thumb: coverUrl || `/api/worlds/${encodedWorldId}/file/02_biomes.png?caption=0`,
+        fallback: `/api/worlds/${encodedWorldId}/file/01_relief.png?caption=0`,
+        desk: `/api/worlds/${encodedWorldId}/file/02_biomes.png?caption=0`,
+      };
+    }
+
+    function wireThumbFallbacks(rootNode) {
+      // One fallback, then stop. A partial project with neither image must
+      // not turn its card into an unbounded request loop.
+      rootNode?.querySelectorAll?.('img[data-thumb-fallback]')
+        .forEach(img => {
+          img.addEventListener('error', () => {
+            const fallback = img.getAttribute('data-thumb-fallback');
+            img.removeAttribute('data-thumb-fallback');
+            if (fallback && img.getAttribute('src') !== fallback) {
+              img.src = fallback;
+              return;
+            }
+            img.removeAttribute('src');
+            img.closest('.card-media, .library-continue-media')?.classList.add('card-media-missing');
+          }, { once: false });
+        });
+    }
+
+    /* The world a returning author most likely wants back: the one they last
+       had open, else the one most recently saved. A run still generating has
+       nothing to resume yet. */
+    function continueWorld(worlds) {
+      const usable = (worlds || []).filter(w => !isPending(w) && (w.ready || w.legacy));
+      if (!usable.length) return null;
+      let stored = null;
+      try { stored = globalThis.localStorage?.getItem?.('fantasymap.activeWorldId') || null; } catch (_error) { stored = null; }
+      const wanted = state.activeWorldId || stored;
+      return usable.find(w => w.id === wanted)
+        || usable.slice().sort((a, b) => lastActivity(b) - lastActivity(a))[0];
+    }
+
+    function renderContinue(worlds) {
+      const section = doc?.getElementById?.('library-continue');
+      if (!section) return;
+      const world = continueWorld(worlds);
+      if (!world) {
+        section.hidden = true;
+        section.innerHTML = '';
+        section.classList.remove('has-desk-map');
+        section.style.removeProperty('--desk-map');
+        return;
+      }
+      const cover = coverFor(world);
+      const worldId = escapeHtml(world.id);
+      const name = escapeHtml(world.name || world.id);
+      const saved = when(lastActivity(world));
+      const openNow = state.activeWorldId === world.id;
+      section.innerHTML = `
+        <button type="button" class="library-continue-media${cover.book ? ' has-book-cover' : ''}"
+                aria-label="Resume ${name}" tabindex="-1"
+                data-ui-action="open-world" data-world-id="${worldId}">
+          ${cover.book || `<img src="${escapeHtml(cover.thumb)}" alt="" data-thumb-fallback="${escapeHtml(cover.fallback)}">`}
+        </button>
+        <div class="library-continue-body">
+          <img class="library-continue-logo" src="brand-logo.png" alt="" width="64" height="64" decoding="async">
+          <span class="eyebrow">Continue</span>
+          <h2 id="library-continue-name">${name}</h2>
+          <p class="library-continue-when">${openNow ? 'Open now · ' : ''}${saved ? `Last saved ${escapeHtml(saved)}` : escapeHtml(statusLabelFor(world))}</p>
+          <div class="library-continue-actions">
+            <button type="button" class="btn btn-primary" data-ui-action="open-world" data-world-id="${worldId}">Resume</button>
+          </div>
+        </div>`;
+      // The ambient desk: the world being resumed, faint and drifting behind
+      // the greeting.
+      section.style.setProperty('--desk-map', `url("${cover.desk}")`);
+      section.classList.add('has-desk-map');
+      section.hidden = false;
+      wireThumbFallbacks(section);
+    }
+
+    /* A returning author meets their work first; the four ways in follow the
+       shelf as a compact row. An empty library keeps the full welcome. */
+    function arrangeLibrary(worlds) {
+      const tab = doc?.getElementById?.('tab-archive');
+      const page = tab?.querySelector?.('.page');
+      const hero = page?.querySelector?.('.home-hero');
+      const head = page?.querySelector?.('.page-head');
+      const trash = page?.querySelector?.('.trash-section');
+      if (!tab || !page || !hero || !head || !trash) return;
+      const returning = (worlds || []).length > 0;
+      tab.classList.toggle('is-returning', returning);
+      hero.classList.toggle('is-compact', returning);
+      hero.setAttribute('aria-labelledby', returning ? 'home-start-title' : 'home-heading');
+      const anchor = returning ? trash : head;
+      if (hero.nextElementSibling !== anchor) page.insertBefore(hero, anchor);
     }
 
     function renderArchiveGrid(worlds) {
@@ -101,44 +242,30 @@
         return;
       }
 
-      // The newest generation wears a stamp, and every card says when it was
-      // generated in the device's own clock, so a shelf of worlds reads in order.
+      // The newest generation wears a stamp.
       const newestCreated = Math.max(0, ...worlds
-        .filter(w => !['generating', 'editing', 'interrupted', 'failed', 'incomplete'].includes(w.project_status))
+        .filter(w => !isPending(w))
         .map(w => Number(w.created_at) || 0));
-      const generatedAt = w => {
-        const stamp = Number(w.created_at) || 0;
-        if (!stamp) return '';
-        try {
-          return new Date(stamp * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-        } catch (_error) { return new Date(stamp * 1000).toLocaleString(); }
-      };
       elements.archiveGrid.innerHTML = worlds.map(w => {
         const stats = w.stats || {};
         const isNewest = newestCreated > 0 && Number(w.created_at) === newestCreated;
-        const encodedWorldId = encodeURIComponent(w.id);
         const worldId = escapeHtml(w.id);
-        // Every card shows the same picture of its world: the biomes sheet,
-        // stretched edge to edge and without its title band. It used to be
-        // the relief in the world's chosen projection and style, so the card
-        // changed whenever the author tried another lens in the map viewer.
-        const showcase = w.showcase;
-        const coverUrl = showcase && design?.imageUrl(w.id, showcase.style?.cover_image);
-        const thumbUrl = escapeHtml(coverUrl ||
-          `/api/worlds/${encodedWorldId}/file/02_biomes.png?caption=0`);
-        const fallbackUrl = escapeHtml(
-          `/api/worlds/${encodedWorldId}/file/01_relief.png?caption=0`);
-        const pending = ['generating', 'editing', 'interrupted', 'failed',
-          'incomplete'].includes(w.project_status);
-        const statusLabel = w.project_status === 'generating'
-          ? 'Generation in progress'
-          : w.project_status === 'editing' ? 'Rebuilding edits'
-          : w.project_status === 'interrupted' ? 'Generation interrupted'
-          : w.project_status === 'failed' ? 'Generation failed'
-          : w.project_status === 'incomplete' ? 'Incomplete project'
-          : w.legacy ? 'Migration ready' : 'Saved';
-        const continentLabel = Number(stats.continent_count) === 1
-          ? 'Continent' : 'Continents';
+        const cover = coverFor(w);
+        const showcase = cover.showcase;
+        const pending = isPending(w);
+        const statusLabel = statusLabelFor(w);
+        const saved = when(lastActivity(w));
+        const continents = Number(stats.continent_count);
+        // The measured figures are the card's small print: who the world is
+        // comes first, then when it was last touched, then these.
+        const details = [
+          w.seed === null || w.seed === undefined ? ''
+            : `<span title="Seed">#${escapeHtml(w.seed)}</span>`,
+          stats.continent_count != null && Number.isFinite(continents)
+            ? `<span>${escapeHtml(context.value(stats.continent_count))} ${continents === 1 ? 'continent' : 'continents'}</span>` : '',
+          stats.total_land_mkm2 != null
+            ? `<span title="Land area">${escapeHtml(context.displayUnit('million-area-km2', stats.total_land_mkm2, 2))}</span>` : '',
+        ].filter(Boolean);
         return `
           <article class="world-card${pending ? ' world-card-pending' : ''}">
             <div class="card-media${showcase?.kind === 'book' ? ' has-book-cover' : ''}">
@@ -146,7 +273,7 @@
                 : `<button class="card-media-open" type="button"
                            aria-label="Open ${escapeHtml(w.name)}"
                            data-ui-action="open-world" data-world-id="${worldId}">
-                     ${showcase?.kind === 'book' && design ? design.coverHtml(w.id, showcase, showcase.style) : `<img src="${thumbUrl}" alt="" data-thumb-fallback="${fallbackUrl}">`}
+                     ${cover.book || `<img src="${escapeHtml(cover.thumb)}" alt="" data-thumb-fallback="${escapeHtml(cover.fallback)}">`}
                    </button>`}
               ${pending ? '' : `<button class="card-fav ${w.is_favorite ? 'starred' : ''}"
                       title="${w.is_favorite ? 'Remove from favourites' : 'Add to favourites'}"
@@ -158,19 +285,12 @@
             <div class="card-body">
               <div class="card-title-row">
                 <h3 class="card-title">${escapeHtml(w.name)}${isNewest ? ' <span class="card-new" title="The most recently generated world">New</span>' : ''}</h3>
-                ${w.seed === null || w.seed === undefined ? ''
-                  : `<span class="card-sub">#${escapeHtml(w.seed)}</span>`}
               </div>
-              <div class="figures">
-                ${context.figure(continentLabel, context.value(stats.continent_count))}
-                ${context.figure('Land area', context.displayUnit(
-                  'million-area-km2', stats.total_land_mkm2, 2))}
-                ${context.figure('Status', statusLabel)}
-                ${generatedAt(w) ? context.figure('Generated', generatedAt(w)) : ''}
-              </div>
+              <p class="card-activity"><span class="card-status">${escapeHtml(statusLabel)}</span>${saved && !pending ? ` · <time>${escapeHtml(saved)}</time>` : ''}</p>
+              ${details.length ? `<p class="card-details">${details.join('<span aria-hidden="true"> · </span>')}</p>` : ''}
               <div class="card-actions">
                 ${pending ? '<button class="btn btn-primary" disabled>Unavailable until committed</button>'
-                  : `<button class="btn btn-primary" data-ui-action="open-world" data-world-id="${worldId}">Open</button>`}
+                  : `<button class="btn btn-ghost" data-ui-action="open-world" data-world-id="${worldId}">Open</button>`}
                 ${w.legacy && !pending ? `<button class="btn btn-ghost" data-ui-action="migrate-world" data-world-id="${worldId}">Adopt safely</button>` : ''}
                 ${w.project_status === 'generating'
                   ? `<button class="icon-btn" title="Cancel generation before removing this project" aria-label="Delete unavailable while ${escapeHtml(w.name)} is generating" disabled>
@@ -185,22 +305,7 @@
           </article>
         `;
       }).join('');
-
-      // One fallback, then stop. A partial project with neither image must not
-      // turn its card into an unbounded request loop.
-      elements.archiveGrid.querySelectorAll('img[data-thumb-fallback]')
-        .forEach(img => {
-          img.addEventListener('error', () => {
-            const fallback = img.getAttribute('data-thumb-fallback');
-            img.removeAttribute('data-thumb-fallback');
-            if (fallback && img.getAttribute('src') !== fallback) {
-              img.src = fallback;
-              return;
-            }
-            img.removeAttribute('src');
-            img.closest('.card-media')?.classList.add('card-media-missing');
-          }, { once: false });
-        });
+      wireThumbFallbacks(elements.archiveGrid);
     }
 
     function render(worlds) {
@@ -208,7 +313,9 @@
       if (elements.archiveCount) {
         elements.archiveCount.textContent = state.savedWorlds.length;
       }
+      renderContinue(state.savedWorlds);
       renderArchiveGrid(state.savedWorlds);
+      arrangeLibrary(state.savedWorlds);
       renderQuickstartCard();
     }
 
@@ -228,8 +335,17 @@
       if (el.warning) {
         el.warning.textContent = data?.warning || '';
         el.warning.classList.toggle('hidden', !data?.warning);
+        // A warning about the trash's size is not folded away.
+        if (data?.warning && el.section && 'open' in el.section) el.section.open = true;
       }
       if (el.empty) el.empty.disabled = !entries.length;
+      // The folded Trash still says what it holds, so recovery is never a
+      // guess about whether opening it is worth the click.
+      if (el.count) {
+        el.count.textContent = entries.length
+          ? `${entries.length} recoverable · ${formatBytes(data?.total_bytes)}`
+          : 'Nothing to recover';
+      }
 
       if (!entries.length) {
         el.list.innerHTML = '<p class="side-note">Trash is empty.</p>';
@@ -241,7 +357,7 @@
         <div class="trash-row">
           <div class="trash-row-main">
             <strong>${escapeHtml(entry.name || entry.world_id)}</strong>
-            <span>${escapeHtml(entry.project_status)} · ${formatBytes(entry.size_bytes)} · ${escapeHtml(formatExpiry(entry))}</span>
+            <span>${escapeHtml(trashKind(entry.project_status))} · ${formatBytes(entry.size_bytes)} · ${escapeHtml(formatExpiry(entry))}</span>
           </div>
           <div class="btn-row">
             <button type="button" class="btn btn-ghost btn-sm" data-trash-restore="${escapeHtml(entry.entry_id)}">Restore</button>
@@ -510,6 +626,10 @@
           }
           if (state.activeWorldId === worldId) context.clearActiveWorld();
           await loadArchive();
+          // Show where it went: the folded Trash opens on the project that
+          // was just put there.
+          const section = trashElements().section;
+          if (section && 'open' in section) section.open = true;
         }, {
           control: cardControl('delete-world', worldId),
           notice: { title: 'Still moving the project to Trash', detail: 'A large project folder takes a moment to move. It stays recoverable from Trash.' },

@@ -1480,6 +1480,9 @@ def world_plate_records(world_id: str, world_dir: str) -> dict:
                 "url": f"/api/worlds/{world_id}/file/plates/{filename}",
                 "preview_url": f"/api/worlds/{world_id}/plate-preview/plates/{filename}",
             })
+    # A style is shown by the name the map viewer gives it ("Swiss analytical
+    # relief"), never by its file key ("imhof"); the key stays the id.
+    from world.map_catalog import STYLE_DESCRIPTIONS, STYLE_TITLES
     styles = []
     styles_dir = os.path.join(world_dir, "styles")
     if os.path.isdir(styles_dir):
@@ -1488,6 +1491,9 @@ def world_plate_records(world_id: str, world_dir: str) -> dict:
                 key = filename.replace("style_", "").replace(".png", "")
                 styles.append({
                     "key": key,
+                    "title": STYLE_TITLES.get(
+                        key, key.replace("_", " ").strip().capitalize()),
+                    "description": STYLE_DESCRIPTIONS.get(key, ""),
                     "file": filename,
                     "url": f"/api/worlds/{world_id}/styles/{key}",
                     "preview_url": f"/api/worlds/{world_id}/plate-preview/styles/{filename}",

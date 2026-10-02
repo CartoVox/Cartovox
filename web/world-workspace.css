@@ -1208,3 +1208,48 @@ body.world-workspace-ready #app #tab-studio #map-viewport > #weather-year-panel.
 #app #weather-year-panel.is-enlarged .weather-year-stage canvas { width: 100%; height: auto; }
 #app #weather-year-panel .explorer-panel-head { display: flex; align-items: center; gap: var(--space-2); }
 #app #weather-year-panel .explorer-panel-head > div { flex: 1 1 auto; min-width: 0; }
+
+/* ===================================================== Atlas: plates first */
+/* The sidebar opens on the sheets: a scale selector (All / World /
+   Continents / Regions / Cities, with counts), a name search once there are
+   many, then the sheets grouped by scale. Map styles follow as picture
+   presets, and the reading desks close the column as an optional set. */
+#app .atlas-sheet-bar { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-3) 0; }
+#app .atlas-sheet-bar[hidden], #app .atlas-sheet-search[hidden] { display: none; }
+#app .atlas-sheet-kinds { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+#app .atlas-sheet-kinds button,
+#app .atlas-lettering button {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: var(--control-h-sm);
+  padding: 0 10px;
+  border: 0; border-radius: 0;
+  background: var(--sheet-3);
+  color: var(--ink-2);
+  font: 500 var(--text-sm) var(--sans);
+  cursor: pointer;
+}
+#app .atlas-sheet-kinds button span { font: 400 var(--text-xs) var(--mono); color: var(--ink-3); }
+#app .atlas-sheet-kinds button:hover,
+#app .atlas-lettering button:not(:disabled):hover { background: var(--sheet-4); color: var(--ink); }
+#app .atlas-sheet-kinds button[aria-pressed="true"],
+#app .atlas-lettering button[aria-pressed="true"] { background: var(--accent-dim); color: var(--accent-hi); }
+#app .atlas-sheet-kinds button[aria-pressed="true"] span { color: inherit; }
+#app .atlas-sheet-search input { width: 100%; }
+#app .atlas-sheet-card[hidden], #app #atlas-plate-list .thumb-group[hidden] { display: none; }
+
+/* One lettering switch, beside the plate it changes. Disabled, not hidden,
+   on a sheet drawn in one lettering only, so nothing in the head moves. */
+#app .atlas-lettering { display: inline-flex; gap: 2px; margin-left: var(--space-2); }
+#app .atlas-lettering button { align-items: center; min-height: 26px; font-size: var(--text-xs); }
+#app .atlas-lettering button:disabled { cursor: default; opacity: .45; }
+#app #tab-atlas .panel-head .title-group { flex-wrap: wrap; row-gap: var(--space-1); }
+
+/* Map styles are chosen by their picture: two columns of real previews of
+   this world, each named the way the map viewer names it. */
+#app #atlas-style-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+#app #atlas-style-list .atlas-thumb { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 6px; }
+#app #atlas-style-list .atlas-thumb img { width: 100%; height: auto; aspect-ratio: 2 / 1; object-fit: cover; }
+#app #atlas-style-list .atlas-thumb span { font-size: var(--text-sm); white-space: normal; line-height: 1.3; }
+
+/* A reading desk: its name, then plainly what it is for. */
+#app .cartographer-pack > summary .pack-subtitle { display: block; color: var(--ink-2); font-size: var(--text-sm); }

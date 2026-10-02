@@ -169,6 +169,165 @@
         </div>`;
     }
 
+    /* --- the sheet selector -------------------------------------------- */
+    /* The Atlas leads with its sheets. They are grouped by scale, can be
+       narrowed to one scale or found by name, and every sheet is shown in
+       the one lettering chosen beside the plate (Labeled / No labels). */
+    const SHEET_ORDER = ['world', 'continent', 'region', 'city'];
+    const SHEET_HEADING = Object.freeze({
+      world: 'The world', continent: 'Continents', region: 'Regions', city: 'City plans',
+    });
+    const SHEET_FILTER = Object.freeze({
+      world: 'World', continent: 'Continents', region: 'Regions', city: 'Cities',
+    });
+    /* What the badge beside the plate's title says, never the record key. */
+    const KIND_LABEL = Object.freeze({
+      world: 'World', continent: 'Continent', region: 'Region', city: 'City plan',
+      style: 'Map style', 'cartographer pack': 'Reading desk',
+    });
+    /* Past this many sheets a name search earns its place. */
+    const SEARCH_FROM = 12;
+    const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six',
+      'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+    const countWord = count => NUMBER_WORDS[count] || String(count);
+    const sheetView = { worldId: null, kind: 'all', query: '', lettering: 'named', sheets: [], current: null };
+
+    function buildSheets(plates) {
+      const sheets = [];
+      const bySource = new Map();
+      (plates || []).forEach(plate => {
+        const kind = SHEET_ORDER.includes(plate.kind) ? plate.kind : 'region';
+        const source = plate.source_file || String(plate.file || '')
+          .replace(/-unlabelled\.png$/i, '.png');
+        let sheet = bySource.get(source);
+        if (!sheet) {
+          sheet = {
+            source,
+            title: String(plate.title || source)
+              .replace(/ — (?:named|labeled|no labels)$/i, ''),
+            kind,
+            variants: {},
+          };
+          bySource.set(source, sheet);
+          sheets.push(sheet);
+        }
+        sheet.variants[plate.variant === 'unlabelled' ? 'unlabelled' : 'named'] = plate;
+      });
+      return sheets;
+    }
+
+    /* The variant a sheet shows: the chosen lettering when it has it. */
+    function sheetPlate(sheet, lettering = sheetView.lettering) {
+      return sheet.variants[lettering] || sheet.variants.named || sheet.variants.unlabelled;
+    }
+
+    function sheetMatches(sheet) {
+      if (sheetView.kind !== 'all' && sheet.kind !== sheetView.kind) return false;
+      const query = sheetView.query.trim().toLowerCase();
+      return !query || sheet.title.toLowerCase().includes(query);
+    }
+
+    function sheetCardHtml(sheet) {
+      const plate = sheetPlate(sheet);
+      const both = Boolean(sheet.variants.named && sheet.variants.unlabelled);
+      return `
+        <div class="atlas-sheet-card" data-atlas-sheet="${escapeHtml(sheet.source)}" data-atlas-kind="${escapeHtml(sheet.kind)}">
+          <button type="button" class="atlas-thumb" data-url="${escapeHtml(plate.url)}" data-title="${escapeHtml(plate.title)}" data-kind="${escapeHtml(sheet.kind)}" data-atlas-sheet-open="${escapeHtml(sheet.source)}">
+            <img src="${escapeHtml(plate.preview_url || plate.url)}" alt="" loading="lazy">
+            <span>${escapeHtml(sheet.title)}</span>
+            ${both || sheet.kind === 'city' ? '' : `<em>${sheet.variants.unlabelled ? 'No labels only' : 'Labeled only'}</em>`}
+          </button>
+        </div>`;
+    }
+
+    function renderSheetBar() {
+      const bar = doc.getElementById?.('atlas-sheet-bar');
+      const kinds = doc.getElementById?.('atlas-sheet-kinds');
+      const searchLabel = doc.getElementById?.('atlas-sheet-search-label');
+      const search = doc.getElementById?.('atlas-sheet-search');
+      if (!bar || !kinds) return;
+      const sheets = sheetView.sheets;
+      const counts = {};
+      sheets.forEach(sheet => { counts[sheet.kind] = (counts[sheet.kind] || 0) + 1; });
+      const present = SHEET_ORDER.filter(kind => counts[kind]);
+      if (sheetView.kind !== 'all' && !counts[sheetView.kind]) sheetView.kind = 'all';
+      // A single scale needs no selector; the bar only appears when it helps.
+      bar.hidden = present.length < 2 && sheets.length <= SEARCH_FROM;
+      kinds.innerHTML = [['all', 'All', sheets.length],
+        ...present.map(kind => [kind, SHEET_FILTER[kind], counts[kind]])]
+        .map(([kind, label, count]) => `<button type="button" data-atlas-sheet-kind="${kind}"
+            aria-pressed="${sheetView.kind === kind}">${label} <span>${count}</span></button>`).join('');
+      if (searchLabel) searchLabel.hidden = sheets.length <= SEARCH_FROM;
+      if (search && search.value !== sheetView.query) search.value = sheetView.query;
+    }
+
+    /* Filtering hides what does not match; it never reorders what does. */
+    function applySheetFilter() {
+      const list = doc.getElementById?.('atlas-plate-list');
+      if (!list) return;
+      let shown = 0;
+      list.querySelectorAll('.atlas-sheet-card').forEach(card => {
+        const sheet = sheetView.sheets.find(row => row.source === card.dataset.atlasSheet);
+        const match = Boolean(sheet && sheetMatches(sheet));
+        card.hidden = !match;
+        if (match) shown += 1;
+      });
+      list.querySelectorAll('.thumb-group[data-atlas-group]').forEach(heading => {
+        const kind = heading.dataset.atlasGroup;
+        heading.hidden = !sheetView.sheets.some(sheet => sheet.kind === kind && sheetMatches(sheet));
+      });
+      const none = list.querySelector('[data-atlas-sheet-none]');
+      if (none) none.hidden = shown > 0;
+      doc.querySelectorAll?.('[data-atlas-sheet-kind]').forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.atlasSheetKind === sheetView.kind));
+      });
+    }
+
+    function syncLetteringControl() {
+      const sheet = sheetView.current
+        && sheetView.sheets.find(row => row.source === sheetView.current);
+      const both = Boolean(sheet?.variants.named && sheet?.variants.unlabelled);
+      const shown = sheet ? (sheetPlate(sheet).variant === 'unlabelled' ? 'unlabelled' : 'named') : sheetView.lettering;
+      doc.querySelectorAll?.('[data-atlas-lettering]').forEach(button => {
+        button.disabled = !both;
+        button.setAttribute('aria-pressed', String(button.dataset.atlasLettering === shown));
+      });
+      const group = doc.getElementById?.('atlas-lettering');
+      if (group) {
+        group.title = both ? ''
+          : sheet ? 'This sheet was drawn in one lettering only'
+            : 'Choose a plate to change its lettering';
+      }
+    }
+
+    function showSheet(source) {
+      const sheet = sheetView.sheets.find(row => row.source === source);
+      if (!sheet) return;
+      const plate = sheetPlate(sheet);
+      const list = doc.getElementById?.('atlas-plate-list');
+      const thumb = list && Array.from(list.querySelectorAll('[data-atlas-sheet-open]'))
+        .find(button => button.dataset.atlasSheetOpen === source);
+      sheetView.current = source;
+      showAtlasPlate(plate.url, sheet.title, sheet.kind, thumb || null, { keepSheet: true });
+      syncLetteringControl();
+    }
+
+    function setLettering(lettering) {
+      sheetView.lettering = lettering === 'unlabelled' ? 'unlabelled' : 'named';
+      const list = doc.getElementById?.('atlas-plate-list');
+      list?.querySelectorAll('[data-atlas-sheet-open]').forEach(button => {
+        const sheet = sheetView.sheets.find(row => row.source === button.dataset.atlasSheetOpen);
+        if (!sheet) return;
+        const plate = sheetPlate(sheet);
+        button.dataset.url = plate.url;
+        button.dataset.title = plate.title;
+        const image = button.querySelector('img');
+        if (image) image.src = plate.preview_url || plate.url;
+      });
+      if (sheetView.current) showSheet(sheetView.current);
+      else syncLetteringControl();
+    }
+
     async function loadAtlasPlates() {
       const version = ++loadVersion;
       removeListeners(renderListeners);
@@ -180,7 +339,12 @@
       if (!worldId) {
         list.innerHTML = '<div class="empty-state"><p>Generate a world with Atlas checked, or open one from the library.</p></div>';
         if (styles) styles.innerHTML = '';
-        if (packs) packs.innerHTML = '<div class="empty-state"><p>Open a world to assemble its cartographer packs.</p></div>';
+        if (packs) packs.innerHTML = '<div class="empty-state"><p>Open a world to assemble its reading desks.</p></div>';
+        sheetView.sheets = [];
+        sheetView.current = null;
+        const bar = doc.getElementById('atlas-sheet-bar');
+        if (bar) bar.hidden = true;
+        syncLetteringControl();
         return;
       }
       try {
@@ -193,104 +357,67 @@
         const deferredAction = renderAtlasDeferredCard(data.atlas_render, data.author_regions)
           + renderCityPlansCard(data.city_plans);
         const variantAction = renderMissingAtlasVariantCard(plates);
+        sheetView.sheets = buildSheets(plates);
+        sheetView.current = null;
+        // A filter belongs to the world it was typed for; the lettering is
+        // a reading preference and carries over.
+        if (sheetView.worldId !== worldId) {
+          sheetView.worldId = worldId;
+          sheetView.kind = 'all';
+          sheetView.query = '';
+        }
+        renderSheetBar();
         if (!plates.length) {
           list.innerHTML = deferredAction || '<div class="empty-state"><p>This world has no illustrated plates. Generate again with Atlas checked.</p></div>';
         } else {
-          const order = ['world', 'continent', 'region', 'city'];
-          const heading = {
-            world: 'The world', continent: 'Continents', region: 'Regions',
-            city: 'City plans',
-          };
-          const groups = new Map();
-          plates.forEach(plate => {
-            const kind = order.includes(plate.kind) ? plate.kind : 'region';
-            if (!groups.has(kind)) groups.set(kind, []);
-            const sheets = groups.get(kind);
-            const source = plate.source_file || String(plate.file || '')
-              .replace(/-unlabelled\.png$/i, '.png');
-            let sheet = sheets.find(row => row.source === source);
-            if (!sheet) {
-              sheet = {
-                source,
-                title: String(plate.title || source)
-                  .replace(/ — (?:named|labeled|no labels)$/i, ''),
-                kind,
-                variants: [],
-              };
-              sheets.push(sheet);
-            }
-            sheet.variants.push(plate);
-          });
-          let index = 0;
-          let firstPlate = null;
           list.innerHTML = deferredAction + variantAction
-            + order.filter(kind => groups.has(kind)).map(kind => `
-              <span class="thumb-group">${heading[kind]}</span>
-              ${groups.get(kind).map(sheet => {
-                const selected = sheet.variants.find(
-                  plate => plate.variant === 'named') || sheet.variants[0];
-                if (!firstPlate) firstPlate = selected;
-                const active = index++ === 0;
-                return `
-                <div class="atlas-sheet-card" data-atlas-sheet="${escapeHtml(sheet.source)}">
-                  <button class="atlas-thumb ${active ? 'active' : ''}" data-url="${escapeHtml(selected.url)}" data-title="${escapeHtml(selected.title)}" data-kind="${escapeHtml(selected.kind)}">
-                    <img src="${escapeHtml(selected.preview_url || selected.url)}" alt="${escapeHtml(selected.title)}" loading="lazy">
-                    <span>${escapeHtml(sheet.title)}</span>
-                    <em>${escapeHtml(selected.kind)}</em>
-                  </button>
-                  ${sheet.variants.length > 1 ? `<div class="atlas-variant-toggle" aria-label="${escapeHtml(sheet.title)} lettering">
-                    ${sheet.variants.map(variant => `<button type="button" data-atlas-variant
-                      data-url="${escapeHtml(variant.url)}" data-preview-url="${escapeHtml(variant.preview_url || '')}" data-title="${escapeHtml(variant.title)}"
-                      data-kind="${escapeHtml(variant.kind)}" aria-pressed="${variant === selected}">
-                      ${variant.variant === 'unlabelled' ? 'No labels' : 'Labeled'}
-                    </button>`).join('')}
-                  </div>` : ''}
-                </div>`;
-              }).join('')}
-            `).join('');
-          list.querySelectorAll('.atlas-thumb').forEach(button => {
-            listenForRender(button, 'click', () => showAtlasPlate(
-              button.dataset.url, button.dataset.title,
-              button.dataset.kind, button));
-          });
-          list.querySelectorAll('[data-atlas-variant]').forEach(button => {
-            listenForRender(button, 'click', () => {
-              const card = button.closest('.atlas-sheet-card');
-              const thumb = card?.querySelector('.atlas-thumb');
-              if (!thumb) return;
-              thumb.dataset.url = button.dataset.url;
-              thumb.dataset.title = button.dataset.title;
-              thumb.dataset.kind = button.dataset.kind;
-              const image = thumb.querySelector('img');
-              if (image) {
-                image.src = button.dataset.previewUrl || button.dataset.url;
-                image.alt = button.dataset.title;
-              }
-              card.querySelectorAll('[data-atlas-variant]').forEach(control => {
-                control.setAttribute('aria-pressed', String(control === button));
-              });
-              showAtlasPlate(button.dataset.url, button.dataset.title,
-                button.dataset.kind, thumb);
-            });
-          });
+            + SHEET_ORDER.filter(kind => sheetView.sheets.some(sheet => sheet.kind === kind))
+              .map(kind => `
+              <span class="thumb-group" data-atlas-group="${kind}">${SHEET_HEADING[kind]}</span>
+              ${sheetView.sheets.filter(sheet => sheet.kind === kind).map(sheetCardHtml).join('')}
+            `).join('')
+            + '<p class="side-note" data-atlas-sheet-none hidden>No sheet matches.</p>';
+          applySheetFilter();
           // The gallery can ask for one sheet by URL; it wins over the first
-          // plate once, then the request is spent.
+          // plate once, then the request is spent. A no-label sheet asked
+          // for turns the lettering to No labels.
           const wanted = takePendingPlate(worldId);
-          const wantedThumb = wanted && Array.from(list.querySelectorAll('.atlas-thumb'))
-            .find(button => button.dataset.url === wanted);
-          const wantedVariant = !wantedThumb && wanted && Array.from(
-            list.querySelectorAll('[data-atlas-variant]'))
-            .find(button => button.dataset.url === wanted);
-          if (wantedThumb) {
-            showAtlasPlate(wantedThumb.dataset.url, wantedThumb.dataset.title,
-              wantedThumb.dataset.kind, wantedThumb);
-          } else if (wantedVariant) {
-            wantedVariant.click();
-          } else if (firstPlate) {
-            showAtlasPlate(firstPlate.url, firstPlate.title, firstPlate.kind,
-              list.querySelector('.atlas-thumb'));
+          let opened = null;
+          if (wanted) {
+            for (const sheet of sheetView.sheets) {
+              const variant = Object.keys(sheet.variants)
+                .find(key => sheet.variants[key].url === wanted);
+              if (variant) {
+                sheetView.lettering = variant;
+                opened = sheet.source;
+                break;
+              }
+            }
           }
+          if (opened) setLettering(sheetView.lettering);
+          const first = opened || sheetView.sheets.find(sheetMatches)?.source
+            || sheetView.sheets[0]?.source;
+          if (first) showSheet(first);
         }
+        listenForRender(list, 'click', event => {
+          const open = event.target?.closest?.('[data-atlas-sheet-open]');
+          if (open) showSheet(open.dataset.atlasSheetOpen);
+        });
+        listenForRender(doc.getElementById('atlas-sheet-kinds'), 'click', event => {
+          const button = event.target?.closest?.('[data-atlas-sheet-kind]');
+          if (!button) return;
+          sheetView.kind = button.dataset.atlasSheetKind;
+          applySheetFilter();
+        });
+        listenForRender(doc.getElementById('atlas-sheet-search'), 'input', event => {
+          sheetView.query = String(event.target?.value || '');
+          applySheetFilter();
+        });
+        listenForRender(doc.getElementById('atlas-lettering'), 'click', event => {
+          const button = event.target?.closest?.('[data-atlas-lettering]');
+          if (!button || button.disabled) return;
+          setLettering(button.dataset.atlasLettering);
+        });
         listenForRender(doc.getElementById('btn-render-city-plans'),
           'click', () => renderCityPlans());
         listenForRender(doc.getElementById('btn-render-deferred-atlas'),
@@ -302,13 +429,23 @@
             labelOutput: 'unlabelled', missingOnly: true,
           }));
         if (styles) {
-          styles.innerHTML = (data.styles || []).map(style => `
-            <button class="atlas-thumb" data-url="${escapeHtml(style.url)}" data-title="${escapeHtml(style.key)}" data-kind="style">
-              <img src="${escapeHtml(style.url)}" alt="${escapeHtml(style.key)}">
-              <span>${escapeHtml(style.key)}</span>
-              <em>style</em>
-            </button>
-          `).join('');
+          // Each style by its own name and its own small preview; the count
+          // in the heading is whatever this world actually has.
+          const styleRows = data.styles || [];
+          const note = doc.getElementById('atlas-style-note');
+          if (note) {
+            note.textContent = styleRows.length
+              ? `The same world drawn in ${countWord(styleRows.length)} cartographic style${styleRows.length === 1 ? '' : 's'}.`
+              : 'No style renders were drawn for this world.';
+          }
+          styles.innerHTML = styleRows.map(style => {
+            const title = style.title || style.key;
+            return `
+            <button type="button" class="atlas-thumb" data-url="${escapeHtml(style.url)}" data-title="${escapeHtml(title)}" data-kind="style"${style.description ? ` title="${escapeHtml(style.description)}"` : ''}>
+              <img src="${escapeHtml(style.preview_url || style.url)}" alt="" loading="lazy">
+              <span>${escapeHtml(title)}</span>
+            </button>`;
+          }).join('');
           styles.querySelectorAll('.atlas-thumb').forEach(button => {
             listenForRender(button, 'click', () => showAtlasPlate(
               button.dataset.url, button.dataset.title, 'style', button));
@@ -336,7 +473,7 @@
             return { response: answer, data: await answer.json() };
           }, { region: packs, notice: false });
           if (!response.ok) {
-            throw new Error(data.error || 'Could not assemble cartographer packs');
+            throw new Error(data.error || 'Could not assemble the reading desks');
           }
           if (version !== loadVersion || state.activeWorldId !== worldId) return;
           state.cartographerPacks = data;
@@ -507,9 +644,10 @@
       const target = doc.getElementById('atlas-pack-list');
       if (!target || !state.cartographerPacks) return;
       target.innerHTML = (state.cartographerPacks.packs || []).map(
-        (pack, index) => `
-          <details class="cartographer-pack" style="--pack-accent:${escapeHtml(pack.accent)}" ${index === 0 ? 'open' : ''}>
+        pack => `
+          <details class="cartographer-pack" style="--pack-accent:${escapeHtml(pack.accent)}">
             <summary><strong>${escapeHtml(pack.name)}</strong>
+              ${pack.subtitle ? `<small class="pack-subtitle">${escapeHtml(pack.subtitle)}</small>` : ''}
               <span>${pack.available_count}/${pack.view_count} maps ready · ${escapeHtml(pack.motto)}</span></summary>
             <p>${escapeHtml(pack.description)}</p>
             <div class="pack-view-list">${(pack.views || []).filter(
@@ -554,7 +692,11 @@
       }
     }
 
-    function showAtlasPlate(url, title, kind, button) {
+    function showAtlasPlate(url, title, kind, button, options = {}) {
+      if (!options.keepSheet && sheetView.current) {
+        sheetView.current = null;
+        syncLetteringControl();
+      }
       const image = doc.getElementById('atlas-plate-img');
       const titleNode = doc.getElementById('atlas-plate-title');
       const kindNode = doc.getElementById('atlas-plate-kind');
@@ -568,7 +710,7 @@
         image.src = url;
       }
       if (titleNode) titleNode.textContent = title || 'Plate';
-      if (kindNode) kindNode.textContent = kind || '';
+      if (kindNode) kindNode.textContent = KIND_LABEL[kind] || kind || '';
       if (fullLink) {
         fullLink.href = url;
         fullLink.classList.toggle('hidden', !url);

@@ -31,6 +31,7 @@
     write: 'Write',
   });
   const LAYOUT_REGION_CATALOG = Object.freeze([
+    { key: 'home.continue', selector: '#library-continue', label: 'Continue where you left off', note: 'The world you last worked in, with one Resume' },
     { key: 'home.welcome', selector: '#tab-archive .home-hero', label: 'Welcome and start shortcuts', note: 'Starting points for a new or imported world' },
     { key: 'home.library-heading', selector: '#tab-archive .page-head', label: 'World Library heading', note: 'Library title and project import action' },
     { key: 'home.library', selector: '#archive-grid', label: 'Saved world library', note: 'Committed worlds and project actions' },

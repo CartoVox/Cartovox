@@ -78,8 +78,12 @@ def _drawn_at(world_dir: str, relative: str) -> int:
         return 0
 
 
-def _style_title(key: str) -> str:
-    return key.replace("_", " ").strip().title() + " style"
+def _style_title(style: Mapping[str, Any]) -> str:
+    """The style's own display name, as the Atlas tab and map viewer show it."""
+    title = str(style.get("title") or "").strip()
+    if title:
+        return title
+    return str(style.get("key") or "").replace("_", " ").strip().capitalize() + " style"
 
 
 def world_gallery_items(world: Mapping[str, Any], world_dir: str,
@@ -125,7 +129,7 @@ def world_gallery_items(world: Mapping[str, Any], world_dir: str,
         items.append({
             **base,
             "kind": "style",
-            "title": _style_title(str(style.get("key") or "")),
+            "title": _style_title(style),
             "variant": "named",
             "file": str(style.get("file") or ""),
             "sheet": f"{world_id}:styles:{style.get('key')}",

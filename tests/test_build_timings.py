@@ -182,5 +182,6 @@ def test_previews_are_rebuildable_cache_and_never_touch_the_plate(tmp_path):
         "/api/worlds/world_professionalization/plate-preview/")
         for row in listing.body["plates"])
     browser = (WEB / "atlas-browser.js").read_text(encoding="utf-8")
-    assert "selected.preview_url || selected.url" in browser
+    assert "plate.preview_url || plate.url" in browser
+    assert "style.preview_url || style.url" in browser
     assert 'loading="lazy"' in browser

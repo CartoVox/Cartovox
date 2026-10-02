@@ -1,0 +1,207 @@
+/* =====================================================================
+   Library: resume first.
+
+   A returning author meets the world they were last working in — its map,
+   its name, when it was last saved and one Resume — then the shelf, then a
+   compact row of ways to start something new, then the folded Trash. An
+   empty library keeps the full welcome with the large mark (library.js
+   decides which, and moves the welcome below the shelf when there are
+   worlds). Loaded after survey-sheet.css, so these rules win where they
+   overlap it.
+   ===================================================================== */
+
+/* --- continue ------------------------------------------------------------ */
+#app .library-continue[hidden] { display: none; }
+#app .library-continue {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 1fr);
+  gap: var(--space-5) 40px;
+  align-items: center;
+  margin: 0 0 28px;
+  padding: 0 0 28px;
+  border-bottom: 1px solid var(--rule-2);
+}
+#app .library-continue > * { position: relative; z-index: 1; }
+
+/* The ambient desk: the world being resumed, faint and drifting, bleeding in
+   from the top of the sheet and fading before the shelf. It used to drift
+   behind the welcome; the welcome is for an empty library now, and an empty
+   library has no world to drift. */
+#app .library-continue::before {
+  content: '';
+  position: absolute;
+  top: -28px; bottom: -8px; inset-inline: -36px;
+  z-index: 0;
+  background: var(--desk-map, none) center 40% / cover no-repeat;
+  filter: saturate(.5) contrast(.9);
+  /* A mask reads only alpha, so any token serves as the ink. */
+  -webkit-mask-image: linear-gradient(180deg, color-mix(in srgb, var(--ink) 95%, transparent) 0%, color-mix(in srgb, var(--ink) 55%, transparent) 55%, transparent 100%);
+          mask-image: linear-gradient(180deg, color-mix(in srgb, var(--ink) 95%, transparent) 0%, color-mix(in srgb, var(--ink) 55%, transparent) 55%, transparent 100%);
+  opacity: 0;
+  transition: opacity 1.2s ease;
+  pointer-events: none;
+}
+#app .library-continue.has-desk-map::before { opacity: .16; animation: desk-drift 90s ease-in-out infinite alternate; }
+html[data-app-theme="parchment-light"] #app .library-continue.has-desk-map::before { opacity: .12; }
+@media (prefers-reduced-motion: reduce) { #app .library-continue.has-desk-map::before { animation: none; } }
+html[data-motion="reduced"] #app .library-continue.has-desk-map::before { animation: none; }
+
+#app .library-continue-media {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+  background: var(--sheet-3);
+  box-shadow: inset 0 1px 0 var(--lift-edge), var(--lift-shadow);
+  cursor: pointer;
+}
+#app .library-continue-media img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#app .library-continue-media.has-book-cover { aspect-ratio: auto; max-height: 360px; }
+
+#app .library-continue-body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); min-width: 0; }
+/* The mark, at a reading size: the title page's imprint, not its subject. */
+#app .library-continue-logo {
+  width: 64px; height: 64px;
+  margin-bottom: var(--space-1);
+  filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--shadow-ink) 55%, transparent));
+  user-select: none; -webkit-user-drag: none;
+}
+:root[data-app-theme="parchment-light"] #app .library-continue-logo {
+  content: url("brand-logo-light.png");
+}
+#app .library-continue-body h2 {
+  margin: 0;
+  max-width: 100%;
+  font-family: var(--serif);
+  font-size: var(--text-5xl);
+  font-weight: 500;
+  line-height: 1.1;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+#app .library-continue-when { margin: 0; font-family: var(--mono); font-size: var(--text-sm); color: var(--ink-3); }
+#app .library-continue-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+#app .library-continue-actions .btn { min-width: 160px; }
+
+/* --- the shelf -------------------------------------------------------------- */
+/* Every card is the same size now: the feature plate at the head of the shelf
+   was the world to resume, and Continue says that plainly above it. */
+#app .world-card .card-activity { margin: 0; font-size: var(--text-sm); color: var(--ink-2); }
+#app .world-card .card-activity time { font-family: var(--mono); font-size: var(--text-xs); color: var(--ink-3); }
+#app .world-card .card-details {
+  display: flex; flex-wrap: wrap; gap: 0 var(--space-1);
+  margin: 0;
+  font-family: var(--mono); font-size: var(--text-xs); color: var(--ink-3);
+}
+
+/* --- head actions reflow, never clip ---------------------------------------- */
+/* The title keeps its line; the actions wrap beneath it in their fixed order
+   with their labels showing. At 390px the row of three used to run 468px wide
+   and push Import project backup past the right edge. */
+#app #tab-archive .page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+}
+#app #tab-archive .page-head > div:first-child { min-width: 0; }
+#app #tab-archive .page-head .btn-row { flex-wrap: wrap; justify-content: flex-end; min-width: 0; max-width: 100%; }
+@media (max-width: 620px) {
+  #app #tab-archive .page-head { align-items: stretch; }
+  #app #tab-archive .page-head .btn-row { flex-basis: 100%; justify-content: flex-start; }
+  #app #tab-archive .page-head .btn-row .btn { flex: 1 1 auto; }
+}
+/* A label longer than the narrowest screen wraps inside its button. */
+#app #tab-archive .page-head .btn-row .btn { max-width: 100%; white-space: normal; text-align: center; }
+
+/* --- start something new (returning) ------------------------------------- */
+#app .home-start-title { display: none; }
+#app .home-hero.is-compact {
+  display: block;
+  margin: 36px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+#app .home-hero.is-compact::before { display: none; }
+#app .home-hero.is-compact .home-hero-logo,
+#app .home-hero.is-compact .home-hero-intro { display: none; }
+#app .home-hero.is-compact .home-start-title {
+  display: block;
+  margin: 0 0 var(--space-3);
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rule-2);
+  font-family: var(--serif);
+  font-size: var(--text-xl);
+  font-weight: 500;
+  color: var(--ink);
+}
+#app .home-hero.is-compact .home-start-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-2) var(--space-4);
+  padding-top: 0;
+}
+#app .home-hero.is-compact .home-start-card,
+#app .home-hero.is-compact .home-start-card:last-child {
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  padding: var(--space-2) 6px var(--space-2) 2px;
+  border-top: 0;
+  border-bottom: 1px solid var(--rule);
+}
+#app .home-hero.is-compact .home-start-card strong { font-size: var(--text-md); }
+#app .home-hero.is-compact .home-start-card small { font-size: var(--text-xs); }
+
+/* --- trash, folded ---------------------------------------------------------- */
+#app .trash-section { margin-top: 36px; padding-top: 0; border-top: 0; }
+#app .trash-summary {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-2) 0 10px;
+  border-bottom: 1px solid var(--rule-2);
+  cursor: pointer;
+  list-style: none;
+}
+#app .trash-summary::-webkit-details-marker { display: none; }
+#app .trash-summary::before {
+  content: '▸';
+  width: 1em;
+  font: 400 var(--text-xs)/1 var(--mono);
+  color: var(--ink-3);
+}
+#app .trash-section[open] > .trash-summary::before { content: '▾'; }
+#app .trash-summary h2 { margin: 0; font-family: var(--serif); font-size: var(--text-xl); font-weight: 500; color: var(--ink); }
+#app .trash-count { font-family: var(--mono); font-size: var(--text-xs); color: var(--ink-3); }
+#app .trash-summary:hover h2 { color: var(--brass); }
+#app .trash-section > .trash-head { padding: var(--space-3) 0 0; border: 0; align-items: center; }
+#app .trash-section > .trash-head::after { display: none; }
+#app .trash-section > .trash-head .side-note { margin-top: 0; }
+
+/* --- narrow ----------------------------------------------------------------- */
+@media (max-width: 820px) {
+  #app .library-continue {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+    margin-bottom: 20px;
+    padding-bottom: 20px;
+  }
+  #app .library-continue::before { display: none; }
+  #app .library-continue-logo { display: none; }
+  #app .library-continue-body h2 { font-size: var(--text-4xl); }
+  #app .library-continue-actions,
+  #app .library-continue-actions .btn { width: 100%; }
+  #app .home-hero.is-compact { margin-top: 28px; }
+}
+
+/* Resume is the one brass action on a returning Library; each card opens
+   with a quiet tone a step off the card's own. */
+#app .world-card .card-actions .btn-ghost { background: var(--sheet-4); color: var(--ink); }
+#app .world-card .card-actions .btn-ghost:hover { background: color-mix(in srgb, var(--ink) 14%, var(--sheet-4)); }

@@ -242,6 +242,7 @@
   <link rel="stylesheet" href="/world-workspace.css">
   <link rel="stylesheet" href="/create-workspace.css">
   <link rel="stylesheet" href="/write-workspace.css">
+  <link rel="stylesheet" href="/library-workspace.css">
   <link rel="stylesheet" href="/manuscript-design.css">
   <link rel="stylesheet" href="/manuscript-insights.css">
   <link rel="stylesheet" href="/manuscript-scenes.css">
@@ -4701,18 +4702,20 @@
       <section id="tab-atlas" class="tab-view">
         <div class="atlas-layout">
           <aside class="side-panel" data-collapsible data-collapse-label="Atlas plates">
+            <!-- The sheets lead: choose one by scale, find one by name. The
+                 reading desks are an optional collection further down. -->
             <div class="side-head">
-              <span class="eyebrow">Cartographer packs</span>
-              <h2>Choose a reading desk</h2>
-              <p>Curated map and lore combinations for a particular kind of work.</p>
-            </div>
-            <div id="atlas-pack-list" class="cartographer-pack-list">
-              <div class="empty-state"><p>Open a world to assemble its cartographer packs.</p></div>
-            </div>
-            <div class="side-head">
+              <span class="eyebrow">Illustrated atlas</span>
               <h2>Plates</h2>
-              <p>World, continent and regional sheets. The drawing language
-                 changes with the scale.</p>
+              <p>World, continent, regional and city sheets. The drawing
+                 language changes with the scale.</p>
+            </div>
+            <div id="atlas-sheet-bar" class="atlas-sheet-bar" hidden>
+              <div id="atlas-sheet-kinds" class="atlas-sheet-kinds" role="group" aria-label="Show sheets"></div>
+              <label id="atlas-sheet-search-label" class="atlas-sheet-search" hidden>
+                <span class="sr-only">Find a sheet</span>
+                <input id="atlas-sheet-search" type="search" placeholder="Find a sheet by name" autocomplete="off">
+              </label>
             </div>
             <div id="atlas-plate-list" class="thumb-list">
               <div class="empty-state">
@@ -4721,10 +4724,17 @@
               </div>
             </div>
             <div class="side-head side-head-sub">
-              <h2>Ink styles</h2>
-              <p>The same world interpreted through seven cartographic styles.</p>
+              <h2>Map styles</h2>
+              <p id="atlas-style-note">The same world drawn in each cartographic style it has.</p>
             </div>
             <div id="atlas-style-list" class="thumb-list"></div>
+            <div class="side-head side-head-sub">
+              <h2>Reading desks</h2>
+              <p>Optional sets of maps and lore chosen for one kind of work.</p>
+            </div>
+            <div id="atlas-pack-list" class="cartographer-pack-list">
+              <div class="empty-state"><p>Open a world to assemble its reading desks.</p></div>
+            </div>
           </aside>
 
           <div class="atlas-stage">
@@ -4732,6 +4742,13 @@
               <div class="title-group">
                 <h2 id="atlas-plate-title">No plate selected</h2>
                 <span id="atlas-plate-kind" class="badge"></span>
+                <!-- Lettering lives in one place for every sheet: here,
+                     beside the plate it changes. The choice carries from
+                     sheet to sheet, and the thumbnails follow it. -->
+                <div id="atlas-lettering" class="atlas-lettering" role="group" aria-label="Lettering">
+                  <button type="button" data-atlas-lettering="named" aria-pressed="true" disabled>Labeled</button>
+                  <button type="button" data-atlas-lettering="unlabelled" aria-pressed="false" disabled>No labels</button>
+                </div>
               </div>
               <div class="btn-row">
                 <div class="zoom-controls">
@@ -5221,9 +5238,10 @@
           <aside class="side-panel" data-collapsible data-collapse-label="Advanced settings">
             <div class="side-head">
               <h2>World settings</h2>
-              <p>These override the Python defaults for the next generate. They
-                 are not written back to <code>config.py</code>. Opening a saved
-                 world never changes this pending recipe.</p>
+              <p>Changes here shape the next world you generate, and only
+                 that one: the starting values and every saved world stay as
+                 they are. Opening a saved world never changes this pending
+                 recipe.</p>
             </div>
             <div class="side-actions">
               <button id="btn-settings-generate" class="btn btn-primary btn-block">Generate with these</button>
@@ -6056,14 +6074,21 @@
       <!-- ------------------------------------------------- Library ---- -->
       <section id="tab-archive" class="tab-view active">
         <div class="page">
+          <!-- A returning author meets their work first (library.js fills
+               this and moves the welcome below the shelf); an empty library
+               keeps the full welcome. -->
+          <section id="library-continue" class="library-continue"
+                   aria-labelledby="library-continue-name" hidden></section>
           <section class="home-hero" aria-labelledby="home-heading">
             <img class="home-hero-logo" src="brand-logo.png" alt="" width="168" height="168" decoding="async">
-            <div>
+            <div class="home-hero-intro">
               <span class="eyebrow">Your worldbuilding desk</span>
-              <h1 id="home-heading">Pick up where you left off—or begin a new world.</h1>
-              <p>Recent projects stay one click away. Start from a generated seed,
-                 an existing map, or a geological history.</p>
+              <h1 id="home-heading">Begin a new world.</h1>
+              <p>Start from a generated seed, an existing map, a drawing of
+                 your own, or a geological history. Finished worlds are kept
+                 here with all their plates.</p>
             </div>
+            <h2 id="home-start-title" class="home-start-title">Start something new</h2>
             <div class="home-start-actions" data-extension-slot="home-start-actions">
               <button type="button" class="home-start-card" data-open-tab="explorer" data-create-choice="generate">
                 <svg class="icon"><use href="#i-generate"/></svg>
@@ -6100,12 +6125,14 @@
           </header>
           <div id="archive-grid" class="card-grid"></div>
 
-          <section class="trash-section" aria-labelledby="trash-heading">
+          <!-- Trash folds away but always says how much it can give back. -->
+          <details id="trash-section" class="trash-section">
+            <summary id="trash-summary" class="trash-summary">
+              <h2 id="trash-heading">Trash</h2>
+              <span id="trash-count" class="trash-count">Nothing to recover</span>
+            </summary>
             <header class="trash-head">
-              <div>
-                <h2 id="trash-heading">Trash</h2>
-                <p id="trash-policy" class="side-note"></p>
-              </div>
+              <p id="trash-policy" class="side-note"></p>
               <div class="btn-row">
                 <button id="btn-trash-refresh" type="button" class="btn btn-ghost btn-sm">Refresh</button>
                 <button id="btn-trash-empty" type="button" class="btn btn-ghost btn-sm">Empty trash</button>
@@ -6114,7 +6141,7 @@
             <p id="trash-warning" class="trash-warning hidden" role="status"></p>
             <p id="trash-status" class="side-note" role="status"></p>
             <div id="trash-list" class="trash-list"></div>
-          </section>
+          </details>
         </div>
       </section>
 

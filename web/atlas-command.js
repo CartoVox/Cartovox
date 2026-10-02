@@ -756,22 +756,6 @@
       chip.classList.toggle('is-empty', !id);
     }
 
-    /* --- the ambient desk ----------------------------------------------- */
-    let deskKey = null;
-    function syncDesk() {
-      const hero = doc.querySelector('.home-hero');
-      if (!hero) return;
-      // The latest world with a map: a run still generating has none yet.
-      const world = worlds().find(row => row.id === activeWorld())
-        || worlds().find(row => !pendingStatus(row));
-      const key = world ? world.id : '';
-      if (key === deskKey) return;
-      deskKey = key;
-      if (!world) { hero.style.removeProperty('--desk-map'); hero.classList.remove('has-desk-map'); return; }
-      hero.style.setProperty('--desk-map', `url("/api/worlds/${encodeURIComponent(world.id)}/file/02_biomes.png?caption=0")`);
-      hero.classList.add('has-desk-map');
-    }
-
     /* --- keys -------------------------------------------------------------- */
     function typingContext(target) {
       if (!target || target.nodeType !== 1) return false;
@@ -921,7 +905,6 @@
 
     function tick() {
       syncChip();
-      syncDesk();
       syncUnderline();
       syncMeta();
       decorateTooltips();

@@ -325,3 +325,10 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 @media (prefers-reduced-motion: reduce) {
   #app #tab-studio #export-dropdown-menu .export-menu-scroll { transition: none; }
 }
+
+/* Reflow, never clip: at the narrowest widths the dock's tool row wraps onto
+   a second line rather than pushing Fullscreen past the edge of the map. */
+@media (max-width: 420px) {
+  #app #tab-studio .map-dock-actions,
+  #app #tab-studio .map-dock .map-hud-tools { flex-wrap: wrap; }
+}

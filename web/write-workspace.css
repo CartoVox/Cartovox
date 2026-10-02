@@ -684,3 +684,18 @@ body.write-workspace-ready #app #tab-manuscript .write-desk.is-split {
   #app #manuscript-empty.manuscript-empty { grid-template-columns: minmax(0, 300px); gap: var(--space-5); }
   .manuscript-empty-sample { max-width: 240px; }
 }
+
+/* Reflow, never clip. On a phone, or at 125% text, the marks row and the
+   status line ran past the right edge and took More and the zoom Reset with
+   them. They wrap in their fixed order instead. */
+@media (max-width: 760px) {
+  body.write-workspace-ready #app #tab-manuscript .write-strip-marks {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  body.write-workspace-ready #app #tab-manuscript .write-status,
+  body.write-workspace-ready #app #tab-manuscript .write-status-views {
+    flex-wrap: wrap;
+  }
+}

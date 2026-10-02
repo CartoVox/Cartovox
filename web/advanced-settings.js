@@ -277,10 +277,12 @@
         if (!body) return;
         const groups = state.settingsSchema || [];
         /* Group names arrive as the config's own section banners, in
-           capitals. The sheet reads them in sentence case. */
+           capitals ("IDENTITY AND GRID", "TECTONICS — plates"). The sheet
+           reads them in sentence case: every word lowered, the first raised.
+           Lowering only the long words left "Identity And Grid" and
+           "Presentation OF The Sphere". */
         const groupTitle = name => {
-          const text = String(name || '').replace(/\b([A-Z]{3,})\b/g,
-            word => word.charAt(0) + word.slice(1).toLowerCase());
+          const text = String(name || '').trim().toLowerCase();
           return text.charAt(0).toUpperCase() + text.slice(1);
         };
         if (nav) {

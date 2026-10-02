@@ -124,7 +124,7 @@ def test_items_carry_the_atlas_tab_records_and_a_preview_for_each_kind(tmp_path)
     assert city["kind"] == "city" and city["title"] == "Tonoshima — city plan"
     assert city["preview_url"].endswith("/plate-preview/city_plans/01-tonoshima.png")
     style = items[("world_aaa", "style_tolkien.png")]
-    assert style["kind"] == "style" and style["title"] == "Tolkien style"
+    assert style["kind"] == "style" and style["title"] == "Tolkien sepia", "the display name, not the file key"
     assert style["url"] == "/api/worlds/world_aaa/styles/tolkien"
     assert style["preview_url"] == "/api/worlds/world_aaa/plate-preview/styles/style_tolkien.png"
     for row in items.values():

@@ -289,7 +289,7 @@ COLOUR_LITERAL_BUDGET = {
     "app-settings.css": 6, "dashboard-shell.css": 1,
     "manuscript-design.css": 3, "map-dock.css": 4, "scene-player.css": 4,
     "scene-studio.css": 6, "settlement-import.css": 7, "styles.css": 251,
-    "survey-sheet.css": 76, "voxels.css": 13, "world-workspace.css": 9,
+    "survey-sheet.css": 68, "voxels.css": 13, "world-workspace.css": 9,
 }
 
 #: What a colour literal is allowed to paint. The audit kept literals only

@@ -176,3 +176,28 @@ def test_fit_fills_the_stage_and_enlarges_a_small_plate_up_to_the_zoom_cap():
     assert result["large"] == ["1000px", "Fit"]     # still shrinks to fit
     assert result["narrowed"] == "500px"            # follows the stage
     assert result["disconnected"] is True
+
+
+def test_the_atlas_leads_with_its_sheets_and_counts_styles_from_data():
+    """Design audit, October 2026: the reading desks used to open the column
+    before the plates, and the style heading said "seven" over eight."""
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    atlas = index[index.index('<section id="tab-atlas"'):index.index('<section id="tab-travel"')]
+    assert atlas.index('id="atlas-sheet-bar"') < atlas.index('id="atlas-plate-list"') \
+        < atlas.index('id="atlas-style-list"') < atlas.index('id="atlas-pack-list"')
+    assert "seven" not in atlas.lower()
+    # One lettering switch, in the plate's head, for every sheet.
+    head = atlas[atlas.index('class="atlas-stage"'):]
+    assert 'data-atlas-lettering="named"' in head and 'data-atlas-lettering="unlabelled"' in head
+    source = (WEB / "atlas-browser.js").read_text(encoding="utf-8")
+    assert "atlas-variant-toggle" not in source
+    assert "countWord(styleRows.length)" in source
+    assert "style.title || style.key" in source
+
+
+def test_every_reading_desk_says_plainly_what_it_is_for():
+    from world.cartographer_packs import PACKS
+    assert all(pack.get("subtitle") for pack in PACKS)
+    by_id = {pack["id"]: pack["subtitle"] for pack in PACKS}
+    assert by_id["royal_surveyor"] == "Physical geography"
+    assert by_id["bluewater_navigator"] == "Maritime routes"

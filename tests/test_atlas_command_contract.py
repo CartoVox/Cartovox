@@ -56,6 +56,6 @@ def test_map_measurement_has_one_persistent_owner():
 
 def test_world_chip_names_the_world_without_repeating_its_revision():
     body = PALETTE[PALETTE.index("function syncChip()"):
-                   PALETTE.index("/* --- the ambient desk")]
+                   PALETTE.index("/* --- keys")]
     assert "active_revision" not in body
     assert "world-chip-rev" not in PALETTE

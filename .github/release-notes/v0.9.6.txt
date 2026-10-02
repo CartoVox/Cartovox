@@ -195,6 +195,27 @@ since Delta V4, which was shared with invited testers on 30 September
   the book and the Cost line says what it adds: binding is seconds, not
   minutes (twelve Draft plates bound in 4.1 s, six full publication
   plates in 7–8 s), and the book is about the size of its plates.
+- **The Atlas leads with its sheets.** The column opens on the plates,
+  with a selector by scale (All, World, Continents, Regions, Cities, each
+  with its count) and, once a world has more than a dozen sheets, a name
+  search. The reading desks come last, as an optional set.
+- **Labeled or no labels, in one place.** One switch beside the plate's
+  title changes its lettering, the choice carries from sheet to sheet, and
+  the thumbnails follow it. It is greyed, not hidden, on a sheet drawn in
+  one lettering only. (Each sheet used to carry its own pair of buttons.)
+- **Map styles by name and by picture.** Styles are named the way the
+  map viewer names them (Swiss analytical relief, Antique nautical,
+  Black & white print…) instead of their file keys (imhof, nautical,
+  ink), shown as real previews of your world, and counted from what the
+  world actually has: the Atlas said "seven styles" while worlds had
+  eight. The Map gallery names them the same way.
+- **Every reading desk says plainly what it is for** under its name:
+  Royal Surveyor, physical geography; Bluewater Navigator, maritime
+  routes; Field Naturalist, climate and ecology; Court Chronicler, realms
+  and history; Monastery Copyist, printable bases; Forbidden Archivist,
+  dark and supernatural. None opens by itself.
+- The badge beside a plate's title reads World, Continent, Region, City
+  plan, Map style or Reading desk, not the record's key.
 
 ## Writing and the Compendium
 
@@ -451,6 +472,43 @@ since Delta V4, which was shared with invited testers on 30 September
   Create, Settings, the map, the Atlas, the Manuscript and Scene Studio),
   so it can no longer drift unnoticed while only the dark theme is
   checked.
+- **The Library opens on the world you were working in.** With saved
+  worlds, the first thing on the page is **Continue**: that world's map,
+  large, its name, when it was last saved and one **Resume**. It is the
+  world you last had open, or else the one most recently saved. The last
+  world's map still drifts faintly behind it, and the CartoVox mark sits
+  beside its name at a smaller size. The full welcome, with the large mark
+  and the four ways in, is kept for an empty library.
+- **Start something new is a compact row below your worlds.** Generate,
+  Import a map, Draw and Deep Time are all still there, one line each,
+  after the shelf rather than in front of it.
+- **Every world card is the same size**, and says who the world is first:
+  its name, whether it is saved and when. The seed, continent count and
+  land area are the card's small print. Each card's Open is quiet now, so
+  Resume is the one brass button on the page.
+- **Trash folds away but still says what it holds** ("2 recoverable ·
+  1.4 GB", or "Nothing to recover"). It opens by itself on the project you
+  just moved there, and whenever it has a warning about its size. Its rows
+  say what kind of project each was ("Saved world", "Interrupted
+  generation") instead of a status key.
+- **Header actions wrap instead of running off the screen.** On a phone
+  the Library's three actions measured 468 px across a 390 px screen and
+  pushed Import project backup out of sight. They now wrap beneath the
+  title in the same order, with their labels showing, at 320 px, 390 px
+  and with text at 125%.
+- **The same rule everywhere else.** The section tabs (Map, Atlas,
+  Travel, Campaign, Scenes; Chronicle, Compendium, Manuscript) wrap onto a
+  second line on the narrowest screens and the bar grows to hold them;
+  Create's "Show shortlist filters", the Planet card's buttons, the
+  Manuscript's More menu and zoom Reset, and the map dock's Fullscreen
+  all stay on screen at 320 px and at 125% text.
+- **Advanced settings explains itself to authors.** The note at its head
+  said the values "override the Python defaults" and are "not written back
+  to config.py". It now says what they do: they shape the next world you
+  generate, and only that one.
+- **Settings sections read in sentence case:** "Identity and grid",
+  "Presentation of the sphere", "Tectonics — plates", instead of
+  "Identity And Grid" and "Presentation OF The Sphere".
 
 ## Safety
 

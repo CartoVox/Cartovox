@@ -1696,24 +1696,11 @@ body.cmdk-open .ui-tip { display: none; }
   position: sticky; bottom: -6px; z-index: 1; background: var(--bg-panel); }
 #app .world-chip-foot .btn { flex: 1; }
 
-/* The ambient desk: the latest world, faint and drifting, behind the greeting. */
-#app .home-hero::before {
-  content: ''; position: absolute; inset: -6%; z-index: 0;
-  background: var(--desk-map, none) center / cover no-repeat;
-  opacity: 0; filter: saturate(.55) contrast(.9);
-  -webkit-mask-image: linear-gradient(100deg, rgba(0,0,0,.05) 30%, rgba(0,0,0,.9) 75%);
-          mask-image: linear-gradient(100deg, rgba(0,0,0,.05) 30%, rgba(0,0,0,.9) 75%);
-  transition: opacity 1.2s ease;
-  pointer-events: none;
-}
-#app .home-hero.has-desk-map::before { opacity: .22; animation: desk-drift 90s ease-in-out infinite alternate; }
-:root[data-app-theme="parchment-light"] #app .home-hero.has-desk-map::before { opacity: .16; }
+/* The ambient desk drifts behind Continue now (library-workspace.css). */
 @keyframes desk-drift {
   from { transform: translate3d(0, 0, 0) scale(1); }
   to { transform: translate3d(-2.5%, 1.5%, 0) scale(1.06); }
 }
-@media (prefers-reduced-motion: reduce) { #app .home-hero.has-desk-map::before { animation: none; } }
-:root[data-motion="reduced"] #app .home-hero.has-desk-map::before { animation: none; }
 
 /* ============================================================ map extras == */
 :where(:root):not(:has(> .scene-page)) {
@@ -3676,21 +3663,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
   #app .home-hero h1 { margin-top: 10px; max-width: 16ch; font-size: var(--text-6xl); line-height: 1.1; letter-spacing: -.01em; }
   #app .home-hero > div:first-child > p { margin-top: 14px; max-width: 44ch; font-family: var(--serif); font-style: italic; font-size: var(--text-lg); line-height: 1.45; color: var(--ink-2); }
 
-  /* The most recent world is the plate at the top of the shelf. */
-  #app #archive-grid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: var(--space-4); }
-  #app #archive-grid > .world-card:first-child {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: minmax(0, 1.45fr) minmax(300px, .8fr);
-  }
-  #app #archive-grid > .world-card:first-child .card-media { aspect-ratio: 2 / 1; }
-  #app #archive-grid > .world-card:first-child .card-body { padding: 22px var(--space-5) 22px; justify-content: center; gap: var(--space-3); }
-  #app #archive-grid > .world-card:first-child .card-title { font-size: var(--text-5xl); white-space: normal; line-height: 1.1; }
-  #app #archive-grid > .world-card:first-child .figures { grid-template-columns: 1fr; gap: 0; margin: var(--space-1) 0 6px; }
-  #app #archive-grid > .world-card:first-child .figure { flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--space-4); padding: 6px 0; border-bottom: 1px solid var(--rule); }
-  #app #archive-grid > .world-card:first-child .figure:first-child { border-top: 1px solid var(--rule); }
-  #app #archive-grid > .world-card:first-child .card-actions { margin-top: 2px; }
-  #app #archive-grid > .world-card:first-child .card-actions .btn { flex: 0 1 220px; }
 
   #app .trash-section { margin-top: 36px; }
   #app #trash-policy { font-size: var(--text-sm); }
@@ -4130,11 +4102,6 @@ html[data-motion="reduced"] #app .tab-view.active { animation: none; }
   #app .home-start-card small { font-size: var(--text-sm); }
 
   #app #archive-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-3); }
-  #app #archive-grid > .world-card:first-child { grid-template-columns: minmax(0, 560px) minmax(280px, 1fr); }
-  #app #archive-grid > .world-card:first-child .card-body { padding: var(--space-4) 20px; gap: var(--space-2); }
-  #app #archive-grid > .world-card:first-child .card-title { font-size: var(--text-3xl); }
-  #app #archive-grid > .world-card:first-child .figure { padding: var(--space-1) 0; }
-  #app #archive-grid > .world-card:first-child .card-actions .btn { flex: 0 1 180px; height: var(--control-h-sm); }
   #app .world-card .card-body { padding: 10px var(--space-3) var(--space-3); gap: var(--space-2); }
   #app .card-title { font-size: var(--text-lg); }
   #app .figure-value { font-size: var(--text-sm); }
@@ -4216,9 +4183,8 @@ html[data-motion="reduced"] #app .tab-view.active { animation: none; }
 #app #tab-archive .page-head .btn-primary { border-color: transparent; background: var(--sheet-3); }
 
 /* ============================================= the library's desk and mark */
-/* The last world drifts behind the greeting again, bleeding in from the top
-   of the sheet and fading out before the shelf: a wash on the paper, not a
-   picture in a box. The lockup sits beside the greeting at a reading size. */
+/* The lockup sits beside the empty library's greeting at a reading size. The
+   last world's drifting desk moved to Continue (library-workspace.css). */
 @media (min-width: 821px) {
   #app .home-hero { grid-template-columns: auto minmax(0, 1fr) minmax(360px, .9fr); gap: 36px; align-items: center; position: relative; }
   #app .home-hero-logo {
@@ -4228,28 +4194,9 @@ html[data-motion="reduced"] #app .tab-view.active { animation: none; }
     filter: drop-shadow(0 10px 22px rgba(0, 0, 0, .55));
   }
   #app .home-hero > div:first-of-type > p { margin-top: 10px; max-width: 44ch; font-family: var(--serif); font-style: italic; font-size: var(--text-md); line-height: 1.45; color: var(--ink-2); }
-  #app .home-hero::before, #app .home-hero.has-desk-map::before {
-    display: block;
-    content: '';
-    position: absolute;
-    top: -28px; left: -36px; right: -36px; bottom: -8px;
-    inset-inline: -36px;
-    z-index: 0;
-    background: var(--desk-map, none) center 40% / cover no-repeat;
-    filter: saturate(.5) contrast(.9);
-    -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .55) 55%, transparent 100%);
-            mask-image: linear-gradient(180deg, rgba(0, 0, 0, .95) 0%, rgba(0, 0, 0, .55) 55%, transparent 100%);
-    opacity: 0;
-    transition: opacity 1.2s ease;
-    pointer-events: none;
-  }
-  #app .home-hero.has-desk-map::before { opacity: .16; animation: desk-drift 90s ease-in-out infinite alternate; }
-  html[data-app-theme="parchment-light"] #app .home-hero.has-desk-map::before { opacity: .12; }
   #app .home-hero > * { position: relative; z-index: 1; }
   #app .home-hero-logo { z-index: 1; }
 }
-@media (prefers-reduced-motion: reduce) { #app .home-hero.has-desk-map::before { animation: none; } }
-html[data-motion="reduced"] #app .home-hero.has-desk-map::before { animation: none; }
 
 /* ============================================================== stability */
 /* A control whose label swaps must not move its neighbours: the two panel
@@ -4367,12 +4314,6 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
   letter-spacing: .12em;
   text-transform: uppercase;
   font-stretch: 88%;
-}
-/* Generated is the fourth fact; give its local date and time the whole card. */
-#app .world-card .figures > .figure:nth-child(4) { grid-column: 1 / -1; }
-#app .world-card .figures > .figure:nth-child(4) .figure-value {
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 /* the purpose plates */
@@ -4519,4 +4460,28 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
 @media (max-width: 899px) {
   #app .lexicon-layout { grid-template-columns: minmax(0, 1fr); }
   #app .lexicon-detail { position: static; }
+}
+
+/* ======================================================== reflow, never clip */
+/* Header action rows wrap in their fixed order at narrow widths and enlarged
+   text instead of running past the right edge (design audit, October 2026):
+   the context tabs (Map / Atlas / Travel / Campaign / Scenes, and Write's
+   three) and Create's results actions. The sliding
+   underline is hidden below 821px, so a wrapped row has nothing to misplace. */
+@media (max-width: 820px) {
+  #app .context-nav-row .nav-tabs { flex-wrap: wrap; overflow-x: visible; }
+}
+#app .roll-actions { flex-wrap: wrap; }
+/* The Planet card's head keeps one line (a taller card would cover the map
+   it floats over): at narrow widths its four buttons close up instead, and
+   the title, not a button, gives way first. */
+@media (max-width: 420px) {
+  #app #tab-studio #world-planet .panel-head { gap: 6px; padding-inline: var(--space-2); }
+  #app #tab-studio #world-planet .panel-head > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #app #tab-studio #world-planet .panel-head .btn-row { flex: none; gap: 0; }
+}
+/* A wrapped tab row grows its own band rather than spilling over the header
+   or under the sheet. Unwrapped, the band keeps its height. */
+@media (max-width: 820px) {
+  #app { grid-template-rows: var(--header-h) minmax(var(--context-nav-h), auto) minmax(0, 1fr); }
 }

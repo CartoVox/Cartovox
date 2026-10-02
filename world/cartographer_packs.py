@@ -7,9 +7,12 @@ from typing import Any, Dict, Iterable, Mapping
 
 CARTOGRAPHER_PACK_SCHEMA_VERSION = 1
 
+#: Each desk keeps its imaginative name; ``subtitle`` says plainly what kind
+#: of work it is for, and is what the Atlas prints under the name.
 PACKS = (
     {
         "id": "royal_surveyor", "name": "Royal Surveyor",
+        "subtitle": "Physical geography",
         "motto": "Measure first; name second.", "accent": "#d7b15e",
         "description": "A physical and geological reference desk for borders, engineering, mining, and disputed terrain.",
         "primary_view": "style_modern",
@@ -18,6 +21,7 @@ PACKS = (
     },
     {
         "id": "bluewater_navigator", "name": "Bluewater Navigator",
+        "subtitle": "Maritime routes",
         "motto": "Every coast is a decision.", "accent": "#61b4c4",
         "description": "Sea routes, harbours, winds, tides, currents, islands, and the powers that command them.",
         "primary_view": "style_nautical",
@@ -26,6 +30,7 @@ PACKS = (
     },
     {
         "id": "field_naturalist", "name": "Field Naturalist",
+        "subtitle": "Climate and ecology",
         "motto": "Climate leaves a handwriting.", "accent": "#83ae72",
         "description": "Ecology, rainfall, ice inheritance, soil, and the environmental limits of settlement.",
         "primary_view": "biomes",
@@ -34,6 +39,7 @@ PACKS = (
     },
     {
         "id": "court_chronicler", "name": "Court Chronicler",
+        "subtitle": "Realms and history",
         "motto": "A frontier is a story told by power.", "accent": "#c47e78",
         "description": "Realms, capitals, roads, sacred anomalies, and the story hooks that turn geography into history.",
         "primary_view": "style_realms",
@@ -42,6 +48,7 @@ PACKS = (
     },
     {
         "id": "monastery_copyist", "name": "Monastery Copyist",
+        "subtitle": "Printable bases",
         "motto": "Leave room for the author's hand.", "accent": "#d8d1bf",
         "description": "Quiet printable bases for annotation, painting, hand lettering, and table use.",
         "primary_view": "style_ink",
@@ -50,6 +57,7 @@ PACKS = (
     },
     {
         "id": "forbidden_archivist", "name": "Forbidden Archivist",
+        "subtitle": "Dark and supernatural",
         "motto": "Record what the daylight refuses.", "accent": "#bd6382",
         "description": "A grim interpretation centred on supernatural pressure, isolation, resources, and dangerous journeys.",
         "primary_view": "style_grimdark",
@@ -75,7 +83,7 @@ def build_cartographer_packs(map_catalog: Mapping[str, Any] | Iterable[dict]) ->
             view = by_id.get(view_id)
             views.append({
                 "id": view_id,
-                "title": (view or {}).get("title") or view_id.replace("_", " ").title(),
+                "title": (view or {}).get("title") or view_id.replace("_", " ").capitalize(),
                 "available": bool((view or {}).get("available")),
                 "url": (view or {}).get("url"),
                 "description": (view or {}).get("description"),
