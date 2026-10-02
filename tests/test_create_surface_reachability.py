@@ -250,7 +250,8 @@ def test_brief_is_still_the_biggest_surface_in_create():
     track 2: the Compare tab's two and the shortlist tray's button folded
     into step 2's rail (Compare N, Back to the grid), the filters' fold
     button went, and step 2 and 3 gained Search again, the rail's depth,
-    Copy the seed and Preview on the map.
+    Copy the seed and Preview on the map. 168 from the whole-screen round:
+    Choose's globe, a canvas the author can turn.
     """
     counts = {name: len(_identified(_tab_markup(a, b))) for name, a, b in TABS}
     committed = sum(len(table) for table in HOME.values())
@@ -619,7 +620,7 @@ def test_the_ask_lives_on_the_edge_and_the_answer_owns_the_canvas():
     stage (Candidates), so each has the whole sheet when it is on screen.
     """
     describe_start = INDEX.index('<div id="create-stage-describe"')
-    stage_start = INDEX.index('<div class="candidate-stage create-stage"', describe_start)
+    stage_start = INDEX.index('<div class="candidate-stage create-stage create-framed"', describe_start)
     ask = INDEX[describe_start:stage_start]
     answer = INDEX[stage_start:INDEX.index('<div id="create-stage-choose"', stage_start)]
 
@@ -692,20 +693,26 @@ def test_the_way_to_an_existing_map_is_a_segment_not_a_link():
 
 
 def test_the_shortlist_stands_in_the_rail_beside_the_grid():
-    """Step 2's rail (Delta V5): the search's depth and its result, Search
-    again, the variations of the chosen world, the shortlist's filter, sort
-    and taste, and Compare -- type and space beside the grid, nothing folded
-    behind a button, nothing framed. The way on is the stage's foot."""
-    stage = INDEX[INDEX.index('<div class="candidate-stage create-stage"'):]
+    """Step 2 on the shared frame (Delta V5, the whole-screen round): the
+    head row holds the search -- what passed, its depth, taste, Search again
+    -- and how the grid is shown (filter, sort); the side panel the spread,
+    the chosen world, its variations, Compare and Clear decisions. Nothing
+    folded behind a button, nothing framed. The way on is the stage's foot."""
+    stage = INDEX[INDEX.index('<div class="candidate-stage create-stage create-framed"'):]
     stage = stage[:stage.index('<div id="create-stage-choose"')]
-    rail = stage[stage.index('<aside class="candidate-rail"'):]
+    head = stage[stage.index('<header class="create-stage-head candidate-stage-head">'):]
+    head = head[:head.index("</header>")]
+    for control in ("candidate-search-summary", "candidate-filter", "candidate-sort",
+                    "candidate-taste-influence", "candidate-search-depth",
+                    "btn-search-again"):
+        assert f'id="{control}"' in head, control
+    rail = stage[stage.index('<aside class="candidate-rail'):]
     rail = rail[:rail.index("</aside>")]
-    for control in ("candidate-search-depth", "candidate-search-summary",
-                    "btn-search-again", "btn-roll-similar", "candidate-filter",
-                    "candidate-sort", "candidate-taste-influence",
-                    "btn-clear-curation", "btn-open-compare", "compare-count"):
+    for control in ("candidate-spread", "candidate-detail", "btn-roll-similar",
+                    "btn-clear-curation", "btn-open-compare", "compare-count",
+                    "candidate-taste-summary"):
         assert f'id="{control}"' in rail, control
-    assert "data-collapsible" not in rail
+    assert "data-collapsible" not in stage
     assert 'id="btn-toggle-shortlist-filters"' not in INDEX
     foot = stage[stage.rindex('<div class="create-stage-foot">'):]
     assert 'id="btn-create-to-choose"' in foot

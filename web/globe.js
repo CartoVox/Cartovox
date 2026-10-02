@@ -13,9 +13,18 @@
  * initialise with a fallback size and resize the moment the tab is shown.
  */
 class PlanetGlobe {
-  constructor(canvasId, containerId) {
+  /* `options.ids` names the controls this globe answers to: the World
+     map's planet card has its status, coordinates and four buttons; a
+     small globe elsewhere (Create's Choose) passes none and is only turned
+     by hand or by its own spin. */
+  constructor(canvasId, containerId, options = {}) {
     this.canvas = document.getElementById(canvasId);
     this.container = document.getElementById(containerId);
+    this.options = options;
+    this.ids = Object.assign({
+      status: 'globe-status', hud: 'globe-coords', spin: 'btn-toggle-spin',
+      background: 'btn-globe-background', mode: 'btn-globe-mode', reset: 'btn-reset-globe',
+    }, options.ids || {});
     // Turning by itself is motion nobody asked for: an author who reduces
     // motion (the app's setting or the system's) starts with a still planet,
     // and the spin button turns it on.
@@ -190,8 +199,12 @@ class PlanetGlobe {
     this._syncDiskRotation();
   }
 
+  _control(key) {
+    return this.ids[key] ? document.getElementById(this.ids[key]) : null;
+  }
+
   _statusEl() {
-    return document.getElementById('globe-status');
+    return this._control('status');
   }
 
   /* The hints layer turns a control's title into data-tip once at load and
@@ -278,14 +291,16 @@ class PlanetGlobe {
       this._recentreDisks(e.clientX, e.clientY);
     });
 
+    // A small globe in a scrolling panel leaves the wheel to the panel.
     this.canvas.addEventListener('wheel', (e) => {
+      if (this.options.wheel === false) return;
       if (this.mode === 'disks' || !this.camera) return;
       e.preventDefault();
       this.camera.position.z += e.deltaY * 0.0015;
       this.camera.position.z = Math.max(1.35, Math.min(3.8, this.camera.position.z));
     }, { passive: false });
 
-    const btnSpin = document.getElementById('btn-toggle-spin');
+    const btnSpin = this._control('spin');
     if (btnSpin) {
       /* Say which way it is set. This was an unlabelled icon with a title
          and a class nothing styled, so an author could not tell rotation was
@@ -304,21 +319,21 @@ class PlanetGlobe {
         this._syncSpinButton();
       });
     }
-    const btnBackground = document.getElementById('btn-globe-background');
+    const btnBackground = this._control('background');
     if (btnBackground) {
       btnBackground.addEventListener('click', () => {
         this.setLightBackground(!this.lightBackground);
       });
       this._syncBackgroundButton();
     }
-    const btnMode = document.getElementById('btn-globe-mode');
+    const btnMode = this._control('mode');
     if (btnMode) {
       btnMode.addEventListener('click', () => {
         this.setMode(this.mode === 'disks' ? 'sphere' : 'disks');
       });
       this._syncModeButton();
     }
-    const btnReset = document.getElementById('btn-reset-globe');
+    const btnReset = this._control('reset');
     if (btnReset) {
       btnReset.addEventListener('click', () => {
         if (!this.sphere || !this.camera) return;
@@ -360,7 +375,7 @@ class PlanetGlobe {
   }
 
   _syncBackgroundButton() {
-    const btn = document.getElementById('btn-globe-background');
+    const btn = this._control('background');
     if (!btn) return;
     btn.classList.toggle('active', this.lightBackground);
     btn.setAttribute('aria-pressed', String(this.lightBackground));
@@ -369,7 +384,7 @@ class PlanetGlobe {
   }
 
   _syncModeButton() {
-    const btn = document.getElementById('btn-globe-mode');
+    const btn = this._control('mode');
     if (!btn) return;
     const disks = this.mode === 'disks';
     btn.classList.toggle('active', disks);
@@ -492,7 +507,7 @@ class PlanetGlobe {
   }
 
   _updateHud() {
-    const hud = document.getElementById('globe-coords');
+    const hud = this._control('hud');
     if (!hud || !this.sphere) return;
     let lon;
     let lat;

@@ -95,6 +95,7 @@
       "checklist-shortcut:seed": "MODE:checklist",
       "checklist-shortcut:shape": "MODE:checklist",
       "composer-options": "MODE:build",
+      "create-choose-globe-canvas": "MODE:choose",
       "create-cost-details": "MODE:build",
       "create-make-atlas": "MODE:build",
       "create-make-full": "MODE:build",

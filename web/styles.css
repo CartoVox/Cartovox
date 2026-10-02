@@ -5627,13 +5627,15 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .candidate-more > summary::-webkit-details-marker { display: none; }
 .candidate-more > summary::marker { content: ''; }
 .candidate-more > summary .icon { width: 16px; height: 16px; }
-/* The menu opens upward: the row it hangs from is the last thing in the
-   card, and a downward menu fell outside the card's clipped boundary. */
+/* The menu opens downward, over the card's own map: the row it hangs
+   from rides the top of the map, and the grid's pane clips anything that
+   leaves the card. On a card it hangs from the whole row, as wide as the
+   card, so a phone's two-across card still holds it. */
 .candidate-more > div {
   position: absolute;
   z-index: 25;
+  top: 100%;
   right: 0;
-  bottom: calc(100% + 6px);
   display: grid;
   gap: var(--space-1);
   width: 180px;
@@ -5644,6 +5646,8 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
   background: var(--bg-panel);
   box-shadow: var(--shadow-2);
 }
+.candidate-card-tools .candidate-more { position: static; }
+.candidate-card-tools .candidate-more > div { left: 0; width: auto; }
 .candidate-more > div .btn {
   width: 100%;
   height: var(--control-h-sm);

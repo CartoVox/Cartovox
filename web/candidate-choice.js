@@ -43,6 +43,12 @@
       const searchSummary = context.searchSummary || (() => '');
       const seedValue = context.seedValue || (() => null);
       const copyText = context.copyText || (async () => { throw new Error('no clipboard'); });
+      // What the steps show beside the choice (candidate-view.js): the
+      // spread, the side panel's detail, Choose's sharp map, globe and
+      // neighbours. Optional, so the choice works without it.
+      const view = context.view || null;
+      // The action bar's line (create-workspace.js setStepStatus).
+      const setStepStatus = context.setStepStatus || (() => false);
       const listeners = [];
       let initialized = false;
       let syncing = false;
@@ -255,10 +261,15 @@
         const budget = node('brief-budget');
         if (depth && budget && depth.value !== budget.value) depth.value = budget.value;
         const button = continueButton();
+        const blocked = !world ? NOT_CHOSEN : stale() ? STALE : '';
         if (button) {
           button.textContent = world ? `Continue with ${name} →` : 'Continue →';
-          setDisabled(button, !world || stale(), world ? STALE : NOT_CHOSEN);
+          setDisabled(button, Boolean(blocked), blocked || STALE);
         }
+        // The bar says what the way on is waiting for, and nothing once it
+        // is not waiting.
+        setStepStatus('candidates', !(state.candidateWorlds?.length) ? ''
+          : !world ? 'Choose a world to continue' : blocked);
       }
 
       /* Step 3 ------------------------------------------------------------ */
@@ -288,7 +299,8 @@
         if (!world) {
           const seed = seedValue();
           const last = state.lastPreview;
-          subject = last && seed !== null && Number(last.seed) === seed ? last.data : null;
+          subject = last && seed !== null && Number(last.seed) === seed ? last.data
+            : view?.sharpFor?.(seed) || null;
         }
         const title = node('create-choose-title');
         if (title) title.textContent = world ? nameOf(world) : 'Your seed';
@@ -339,6 +351,9 @@
           look.hidden = kind !== 'candidate';
           if (world && look.dataset) look.dataset.seed = String(world.seed);
         }
+        setStepStatus('choose', kind === 'seed' && seedValue() === null
+          ? 'Enter a whole-number seed to continue' : '');
+        view?.syncChoose?.(kind, world);
         return kind;
       }
 
@@ -347,9 +362,10 @@
         syncing = true;
         try {
           const compareOpen = Boolean(state.candidateCompareOpen);
-          const view = viewName();
-          renderHead(view, compareOpen);
-          renderRail(view, compareOpen);
+          const shown = viewName();
+          renderHead(shown, compareOpen);
+          renderRail(shown, compareOpen);
+          view?.syncCandidates?.();
           return renderChoose();
         } finally {
           syncing = false;

@@ -135,6 +135,13 @@
         }
       }
 
+      function resultsOnScreen() {
+        const tab = doc.getElementById?.('tab-explorer');
+        const stage = doc.querySelector?.('#create-foundry [data-create-stage="candidates"]');
+        return Boolean(tab?.classList?.contains?.('active') && stage && !stage.hidden
+          && doc.visibilityState !== 'hidden');
+      }
+
       async function search(count = 12, baseSeed = null) {
         if (!initialized || state.isScanning) return null;
         const contractSeed = generationSeedValue();
@@ -218,7 +225,9 @@
             control?.focus?.({ preventScroll: true });
             announce('warning', 'Two of your checks disagree', conflicts.join(' '),
               'Edit Must have or Avoid, then search again.');
-          } else {
+          } else if (!resultsOnScreen()) {
+            // Only when the author is elsewhere: on the Candidates step the
+            // twelve cards are the news, and the toast sat on Continue.
             const shown = currentWorlds().length;
             announce(
               'completed',
@@ -409,6 +418,33 @@
         };
       }
 
+      /* The same six figures as numbers, for placing a world on the
+         spread and for what a set spans. Null where it was not measured. */
+      const FIGURE_KEYS = Object.freeze([
+        Object.freeze({ key: 'continents', label: 'Major continents', short: 'Continents' }),
+        Object.freeze({ key: 'largest', label: 'Largest landmass', short: 'Largest landmass', unit: '%' }),
+        Object.freeze({ key: 'land', label: 'Land', short: 'Land', unit: '%' }),
+        Object.freeze({ key: 'islands', label: 'Islands', short: 'Islands' }),
+        Object.freeze({ key: 'seas', label: 'Inner seas', short: 'Inner seas', unit: ' M km²' }),
+        Object.freeze({ key: 'coast', label: 'Coast complexity', short: 'Coast complexity' }),
+      ]);
+
+      function figureValues(world) {
+        const stats = world?.stats || {};
+        const metrics = world?.metrics || {};
+        const number = raw => (raw === null || raw === undefined || raw === ''
+          || !Number.isFinite(Number(raw)) ? null : Number(raw));
+        const share = number(metrics.largest_land_share);
+        return {
+          continents: number(metrics.major_continent_count ?? stats.continent_count),
+          largest: share === null ? null : Math.round(share * 100),
+          land: number(stats.land_fraction_pct),
+          islands: number(metrics.island_count ?? stats.island_count),
+          seas: number(metrics.inland_sea_area_mkm2),
+          coast: number(metrics.coast_complexity),
+        };
+      }
+
       function isSelected(world) {
         return state.candidateSelected !== null && state.candidateSelected !== undefined
           && Number(state.candidateSelected) === Number(world?.seed);
@@ -417,7 +453,10 @@
       /* A card is one radio of the step's choice: the map, a short name,
          three numbers and the fit. Clicking it chooses the world. Compare,
          the favourite star and the "…" menu sit beside the radio, never in
-         it. Building is step 4's, so no card carries a build button. */
+         it. Building is step 4's, so no card carries a build button. A note
+         or a rejection is a mark with its words on hover, so every card in
+         a row stays the same height; the chosen world's side panel shows
+         them whole. */
       function cardMarkup(world, focusable = false) {
         const contract = world.contract || {};
         const checked = state.compareSeeds.has(Number(world.seed));
@@ -434,15 +473,17 @@
             checked ? ' selected-compare' : ''}${
             decision.rejected ? ' candidate-rejected' : ''}" data-seed="${seed}">
             <button type="button" class="candidate-pick" role="radio"
-                    aria-checked="${selected}" tabindex="${selected || focusable ? 0 : -1}"
+                    aria-checked="${selected}" tabindex="${selected || focusable ? 0 : -1}"${
+                    selected || focusable ? ' data-create-autofocus' : ''}
                     data-seed="${seed}">
               <span class="card-media">${world.thumbnail
                 ? `<img src="${thumbnail}" alt="">`
                 : '<span class="candidate-image-missing">Preview image expired</span>'}</span>
               <span class="candidate-name">${name}</span>
               <span class="candidate-numbers">
-                <span><b>${escapeHtml(continents)}</b> ${continents === 1 ? 'continent' : 'continents'}</span>
-                <span><b>${escapeHtml(facts.islands)}</b> islands</span>
+                <span><b>${escapeHtml(continents)}</b> <i data-short="cont.">${
+                  continents === 1 ? 'continent' : 'continents'}</i></span>
+                <span><b>${escapeHtml(facts.islands)}</b> <i data-short="isl.">islands</i></span>
                 <span data-tip="Share of the land in the largest landmass">largest <b>${
                   escapeHtml(facts.largest)}</b></span>
               </span>
@@ -475,11 +516,39 @@
               </div></details>
             </div>
             ${decision.rejected
-              ? `<p class="candidate-reason">Rejected${decision.reason
-                ? `: ${escapeHtml(decision.reason)}` : ''}</p>`
+              ? `<p class="candidate-reason"${decision.reason
+                ? ` data-tip="${escapeHtml(decision.reason)}"` : ''}>Rejected</p>`
               : decision.note
-                ? `<p class="candidate-note">${escapeHtml(decision.note)}</p>` : ''}
+                ? `<p class="candidate-note" data-tip="${escapeHtml(decision.note)}">Note</p>` : ''}
           </article>`;
+      }
+
+      /* The set on screen, as the grid shows it: filtered and sorted by the
+         shortlist's own controls. The spread and Choose's neighbours read the
+         same list, so all three agree. */
+      function visibleWorlds(worlds = currentWorlds()) {
+        const visible = (worlds || []).slice().filter(world => {
+          const decision = state.candidateCuration[String(world.seed)] || {};
+          if (state.candidateFilter === 'favorites') return !!decision.favorite;
+          if (state.candidateFilter === 'kept') return !decision.rejected;
+          if (state.candidateFilter === 'rejected') return !!decision.rejected;
+          return true;
+        });
+        visible.sort((left, right) => {
+          if (state.candidateSort === 'diversity') {
+            return Number(right.nearest_selected_distance || 0)
+              - Number(left.nearest_selected_distance || 0);
+          }
+          if (state.candidateSort === 'land') {
+            return Number(right.stats?.land_fraction_pct || 0)
+              - Number(left.stats?.land_fraction_pct || 0);
+          }
+          if (state.candidateSort === 'seed') {
+            return Number(left.seed) - Number(right.seed);
+          }
+          return byBriefMatch(left, right);
+        });
+        return visible;
       }
 
       /* The grid shows the twelve, or the 24 variations, filtered and sorted
@@ -509,27 +578,7 @@
           onChange();
           return [];
         }
-        let visible = worlds.slice().filter(world => {
-          const decision = state.candidateCuration[String(world.seed)] || {};
-          if (state.candidateFilter === 'favorites') return !!decision.favorite;
-          if (state.candidateFilter === 'kept') return !decision.rejected;
-          if (state.candidateFilter === 'rejected') return !!decision.rejected;
-          return true;
-        });
-        visible.sort((left, right) => {
-          if (state.candidateSort === 'diversity') {
-            return Number(right.nearest_selected_distance || 0)
-              - Number(left.nearest_selected_distance || 0);
-          }
-          if (state.candidateSort === 'land') {
-            return Number(right.stats?.land_fraction_pct || 0)
-              - Number(left.stats?.land_fraction_pct || 0);
-          }
-          if (state.candidateSort === 'seed') {
-            return Number(left.seed) - Number(right.seed);
-          }
-          return byBriefMatch(left, right);
-        });
+        const visible = visibleWorlds(worlds);
         if (!visible.length) {
           renderProductState(elements.seedGrid, {
             kind: 'empty',
@@ -566,8 +615,10 @@
           card.classList.toggle('is-selected', selected);
           const pick = card.querySelector('.candidate-pick');
           pick?.setAttribute('aria-checked', String(selected));
-          pick?.setAttribute('tabindex',
-            selected || (!anySelected && index === 0) ? '0' : '-1');
+          const stop = selected || (!anySelected && index === 0);
+          pick?.setAttribute('tabindex', stop ? '0' : '-1');
+          // The step's first control: arriving on Candidates focuses it.
+          pick?.toggleAttribute?.('data-create-autofocus', stop);
         });
         for (const pick of doc.querySelectorAll?.('#compare-grid .compare-pick') || []) {
           const selected = isSelected({ seed: pick.dataset.seed });
@@ -764,9 +815,12 @@
         fitSummary,
         checkRow,
         figures,
+        figureValues,
+        FIGURE_KEYS,
         candidateName,
         findCandidate,
         currentWorlds,
+        visibleWorlds,
         pool,
         resetFilter,
         isInitialized: () => initialized,

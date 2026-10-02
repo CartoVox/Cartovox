@@ -464,6 +464,11 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
         "Build →", "Continue to Build →",
         "Delta V5 Create flow, track 2: Choose's way on is a button, brass "
         "once building is what is left."),
+    "candidate-taste-influence": (
+        "Taste influence", "Taste",
+        "Delta V5 Create, the whole-screen round (2026-10-02): the control "
+        "moved into step 2's head row beside Depth and Search again, the "
+        "search it steers; its tip still says what it does."),
     "storage-backups-include-cache": (
         "Include display cache in project backups (larger files; the cache "
         "is otherwise rebuilt after import)",

@@ -85,21 +85,17 @@
         const target = doc.getElementById?.('candidate-taste-summary');
         if (!target) return;
         const profile = tasteProfile();
-        /* Nothing to report until the author has favourited or rejected a
-           world: what taste does is the Taste influence control's own tip. */
-        if (profile.influence === 'off') {
-          target.innerHTML = '<strong>Taste guidance off.</strong>';
+        /* The counts that steer the next search, once there are any; the
+           Taste control beside the search says how hard (and what it does,
+           on hover), so this does not say it again. */
+        if (profile.influence === 'off'
+            || (!profile.liked.length && !profile.rejected.length)) {
+          target.textContent = '';
           return;
         }
-        if (!profile.liked.length && !profile.rejected.length) {
-          target.innerHTML = '';
-          return;
-        }
-        target.innerHTML = `<strong>${escapeHtml(profile.influence)} guidance:`
-          + `</strong> ${profile.liked.length} favourite${
-            profile.liked.length === 1 ? '' : 's'} and ${
-            profile.rejected.length} rejection${
-            profile.rejected.length === 1 ? '' : 's'} steer the next search.`;
+        target.textContent = `Steering by ${profile.liked.length} favourite${
+          profile.liked.length === 1 ? '' : 's'} · ${
+          profile.rejected.length} rejected`;
       }
 
       function save() {

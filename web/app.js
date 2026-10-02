@@ -1964,6 +1964,28 @@ const candidateResultsDomain = window.AtlasCandidateResults.create({
   onChange: () => candidateChoiceDomain.sync(),
 });
 
+/* What steps 2 and 3 show beside the choice: the spread, the chosen
+   world's detail, the larger look at a card, Choose's sharp map, its globe
+   and its neighbours. */
+const candidateViewDomain = window.AtlasCandidateView.create({
+  document,
+  window,
+  Image: window.Image,
+  state,
+  elements: { seedGrid: elements.seedGrid },
+  results: candidateResultsDomain,
+  escapeHtml,
+  fetch: (...args) => window.fetch(...args),
+  Globe: typeof PlanetGlobe === 'function' ? PlanetGlobe : null,
+  select: seed => candidateChoiceDomain.select(seed),
+  collectBrief,
+  collectSettingsOverrides,
+  briefSignature: () => createGenerationControlsDomain.briefSignature(),
+  seedValue: generationSeedValue,
+  onSharp: () => candidateChoiceDomain.renderChoose(),
+  onChooseShown: () => candidateChoiceDomain.sync(),
+});
+
 /* Choosing on Create's steps 2 and 3: the selection, the rail, Choose. */
 const candidateChoiceDomain = window.AtlasCandidateChoice.create({
   document,
@@ -1984,6 +2006,9 @@ const candidateChoiceDomain = window.AtlasCandidateChoice.create({
   searchSummary: candidateSearchSummary,
   seedValue: generationSeedValue,
   copyText: text => navigator.clipboard.writeText(text),
+  view: candidateViewDomain,
+  setStepStatus: (step, text) =>
+    window.AtlasCreateWorkspaceController?.setStepStatus?.(step, text),
 });
 
 const candidatePreviewDomain = window.AtlasCandidatePreview.create({
@@ -2329,6 +2354,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupBriefComposer();
   setupCandidateWorkspace();
   setupCandidateResults();
+  candidateViewDomain.init();
   candidateChoiceDomain.init();
   setupCandidatePreview();
   setupGeologicHistory();

@@ -1338,17 +1338,44 @@ body.create-workspace-ready #app #tab-explorer[data-create-detour="true"] :is(.b
 }
 
 /* Step 2 · Candidates -----------------------------------------------------
-   The grid of twelve (or 24 variations) beside a quiet rail; the way on in
-   the stage's foot. Tone, not frames: a card is a shade lighter than the
-   sheet, the chosen one carries the brass outline. Nothing moves on hover or
-   click. */
-body.create-workspace-ready #app #tab-explorer .candidate-stage-head {
-  min-height: 30px;
-  margin-bottom: var(--space-3);
-}
-
+   The grid of twelve (or 24 variations) in the main area, every card on
+   screen; the side panel holds the spread of the set, the chosen world
+   whole and the shortlist; the head the search and how the grid is shown;
+   the bar the way on. Tone, not frames: a card is a shade lighter than the
+   sheet, the chosen one carries the brass outline. Nothing moves on hover
+   or click. */
 body.create-workspace-ready #app #tab-explorer .candidate-stage-head > h2 {
   flex: 0 1 auto;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-stage-head > .candidate-rail-count {
+  margin: 0;
+  color: var(--ink-3);
+  font: 400 var(--text-xs)/1.3 var(--mono);
+  white-space: nowrap;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-stage-head > .candidate-rail-count:empty { display: none; }
+
+body.create-workspace-ready #app #tab-explorer .candidate-head-tools {
+  margin-left: auto;
+  gap: var(--space-2) var(--space-4);
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-head-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink-3);
+  font: 500 var(--text-xs)/1 var(--sans);
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-head-field select {
+  width: auto;
+  height: var(--control-h-sm);
+  min-height: var(--control-h-sm);
+  padding-block: 0;
+  font-size: var(--text-sm);
 }
 
 body.create-workspace-ready #app #tab-explorer .candidate-view-back,
@@ -1371,33 +1398,39 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   display: none !important;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-board {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 196px;
-  align-items: start;
-  gap: var(--space-5);
-  width: 100%;
-}
-
-/* Variations and the shortlist act on results, so before there are any
-   the stage holds only the search's progress and its empty state. */
-body.create-workspace-ready #app #tab-explorer:not([data-create-results="true"]) .candidate-board {
-  grid-template-columns: minmax(0, 1fr);
+/* Before there are results the stage holds only the search's progress and
+   its empty state, across the whole frame. */
+body.create-workspace-ready #app #tab-explorer:not([data-create-results="true"]) .candidate-main {
+  grid-column: 1 / -1;
 }
 
 body.create-workspace-ready #app #tab-explorer:not([data-create-results="true"]) .candidate-rail {
   display: none;
 }
 
+body.create-workspace-ready #app #tab-explorer:not([data-create-results="true"]) .candidate-head-tools {
+  display: none;
+}
+
+/* The Import/Draw doors share this stage; while they hold it, it keeps
+   its margins and scrolls as it did before the frame. */
+body.create-workspace-ready #app #tab-explorer:is([data-create-show-foundry="false"], [data-create-pending-path="import"], [data-create-pending-path="draw"], .create-doors-open) .candidate-stage.create-framed {
+  padding: var(--space-4) var(--create-margin) 0;
+  overflow-y: auto;
+}
+
+/* The main pane: the grid, or the comparison, and the larger look. */
 body.create-workspace-ready #app #tab-explorer .candidate-main {
-  min-width: 0;
+  position: relative;
+  padding: var(--space-1);
 }
 
 /* Twelve fills every row at four, three or two across, and so do 24. */
 body.create-workspace-ready #app #tab-explorer .candidate-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-4) var(--space-3);
+  align-content: start;
+  gap: var(--space-3);
 }
 
 body.create-workspace-ready #app #tab-explorer .candidate-grid > :not(.candidate-card) {
@@ -1409,6 +1442,7 @@ body.create-workspace-ready #app #tab-explorer .candidate-card {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  container-type: inline-size;
   overflow: visible;
   border: 0;
   border-radius: 0;
@@ -1418,7 +1452,7 @@ body.create-workspace-ready #app #tab-explorer .candidate-card {
   transition: background-color .12s ease;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-card:hover {
+body.create-workspace-ready #app #tab-explorer .candidate-card:is(:hover, .is-spotlit) {
   border: 0;
   background: var(--sheet-3);
   box-shadow: none;
@@ -1430,6 +1464,10 @@ body.create-workspace-ready #app #tab-explorer .candidate-card.is-selected {
   outline-offset: 2px;
 }
 
+body.create-workspace-ready #app #tab-explorer .candidate-card.candidate-rejected .card-media {
+  opacity: .45;
+}
+
 body.create-workspace-ready #app #tab-explorer .candidate-pick {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1438,7 +1476,7 @@ body.create-workspace-ready #app #tab-explorer .candidate-pick {
     "name fit"
     "numbers numbers";
   align-items: baseline;
-  gap: 6px var(--space-2);
+  gap: var(--space-1) var(--space-2);
   width: 100%;
   margin: 0;
   padding: 0 0 6px;
@@ -1456,6 +1494,7 @@ body.create-workspace-ready #app #tab-explorer .candidate-pick .card-media {
   display: block;
   aspect-ratio: 2 / 1;
   max-height: none;
+  margin-bottom: 2px;
   cursor: inherit;
 }
 
@@ -1469,7 +1508,7 @@ body.create-workspace-ready #app #tab-explorer .candidate-pick .card-media img {
 body.create-workspace-ready #app #tab-explorer .candidate-name {
   grid-area: name;
   min-width: 0;
-  padding-left: 10px;
+  padding-left: var(--space-2);
   overflow: hidden;
   font: 600 var(--text-sm)/1.25 var(--sans);
   white-space: nowrap;
@@ -1477,9 +1516,8 @@ body.create-workspace-ready #app #tab-explorer .candidate-name {
 }
 
 body.create-workspace-ready #app #tab-explorer .candidate-fit {
-  grid-area: fit;
   margin: 0;
-  padding: 0 10px 0 0;
+  padding: 0;
   border: 0;
   background: transparent;
   color: var(--ok);
@@ -1487,17 +1525,25 @@ body.create-workspace-ready #app #tab-explorer .candidate-fit {
   white-space: nowrap;
 }
 
+body.create-workspace-ready #app #tab-explorer .candidate-pick .candidate-fit {
+  grid-area: fit;
+  padding-right: var(--space-2);
+}
+
 body.create-workspace-ready #app #tab-explorer .candidate-fit.review { color: var(--warning); }
 body.create-workspace-ready #app #tab-explorer .candidate-fit.failed { color: var(--danger); }
 
+/* Three numbers on one quiet line. */
 body.create-workspace-ready #app #tab-explorer .candidate-numbers {
   grid-area: numbers;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 10px;
-  padding: 0 10px;
+  gap: 0 var(--space-2);
+  min-width: 0;
+  padding: 0 var(--space-2);
+  overflow: hidden;
   color: var(--ink-3);
   font: 400 var(--text-xs)/1.35 var(--sans);
+  white-space: nowrap;
 }
 
 body.create-workspace-ready #app #tab-explorer .candidate-numbers b {
@@ -1505,68 +1551,201 @@ body.create-workspace-ready #app #tab-explorer .candidate-numbers b {
   font: 500 var(--text-xs)/1.35 var(--mono);
 }
 
+body.create-workspace-ready #app #tab-explorer .candidate-numbers i {
+  font-style: normal;
+}
+
+/* A card narrower than its three numbers' words shortens the words. */
+@container (max-width: 199px) {
+  body.create-workspace-ready #app #tab-explorer .candidate-numbers i[data-short] {
+    font-size: 0;
+  }
+
+  body.create-workspace-ready #app #tab-explorer .candidate-numbers i[data-short]::after {
+    content: attr(data-short);
+    font-size: var(--text-xs);
+  }
+}
+
 body.create-workspace-ready #app #tab-explorer .candidate-card .card-fav {
   top: 6px;
   right: 6px;
 }
 
+/* The card's tools ride the top of its map beside the star, shown under
+   the pointer or focus, and while the card is in the comparison or its
+   menu is open; the star stays wherever it was set. */
 body.create-workspace-ready #app #tab-explorer .candidate-card-tools {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  min-height: 28px;
-  padding: 0 6px 0 10px;
+  min-height: 32px;
+  padding: 0 36px 0 var(--space-2);
+  background: linear-gradient(to bottom, var(--map-scrim-veil), transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s ease;
 }
 
+body.create-workspace-ready #app #tab-explorer .candidate-card-tools > * {
+  pointer-events: auto;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-card-tools > button,
+body.create-workspace-ready #app #tab-explorer .candidate-card-tools summary {
+  --ink: var(--dock-ink);
+  --ink-3: var(--dock-ink-2);
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-card:is(:hover, :focus-within, .selected-compare) .candidate-card-tools,
+body.create-workspace-ready #app #tab-explorer .candidate-card-tools:has(details[open]) {
+  opacity: 1;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-card:not(:hover, :focus-within) .card-fav:not(.starred) {
+  opacity: 0;
+}
+
+/* A note or a rejection is a mark at the foot of the map; its words are
+   on hover and whole in the side panel. */
 body.create-workspace-ready #app #tab-explorer .candidate-card :is(.candidate-note, .candidate-reason) {
+  position: absolute;
+  top: calc(50cqw - 22px);
+  left: 6px;
   margin: 0;
-  padding: 0 10px var(--space-2);
-  overflow: hidden;
-  color: var(--ink-3);
-  font-size: var(--text-xs);
-  line-height: 1.35;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  padding: 2px 6px;
+  background: var(--map-scrim-veil);
+  color: var(--dock-ink-2);
+  font: 500 var(--text-2xs)/1.3 var(--sans);
+  letter-spacing: .04em;
+  text-transform: uppercase;
 }
 
-/* The rail: the search, the shortlist and Compare, in type and space. */
+/* The larger look at the card under the pointer or focus: twice its size,
+   beside it, over the grid; it takes no clicks. */
+body.create-workspace-ready #app #tab-explorer .candidate-peek {
+  position: absolute;
+  z-index: 30;
+  display: grid;
+  gap: 6px;
+  padding: var(--space-2);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-2);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s ease;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-peek.is-open { opacity: 1; }
+body.create-workspace-ready #app #tab-explorer .candidate-peek.is-instant { transition: none; }
+
+body.create-workspace-ready #app #tab-explorer .candidate-peek img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  object-fit: cover;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-peek-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font: 600 var(--text-sm)/1.25 var(--sans);
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-peek-numbers {
+  color: var(--ink-2);
+  font: 400 var(--text-xs)/1.4 var(--sans);
+}
+
+/* The side panel: the spread, the ways to more worlds, the chosen world
+   (the part that scrolls when it is long), the shortlist at the foot. */
 body.create-workspace-ready #app #tab-explorer .candidate-rail {
-  position: sticky;
-  top: 0;
-  display: grid;
-  align-content: start;
-  gap: var(--space-5);
-  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-rail-group {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-2);
-  min-width: 0;
+body.create-workspace-ready #app #tab-explorer .candidate-rail > :not(.candidate-detail) {
+  flex: none;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-rail-field {
+body.create-workspace-ready #app #tab-explorer .candidate-spread {
   display: grid;
   gap: var(--space-1);
-  width: 100%;
-  color: var(--ink-3);
-  font: 500 var(--text-xs)/1.2 var(--sans);
-}
-
-body.create-workspace-ready #app #tab-explorer .candidate-rail-field select {
-  width: 100%;
-  min-width: 0;
-}
-
-body.create-workspace-ready #app #tab-explorer .candidate-rail-count {
   margin: 0;
-  color: var(--ink-2);
-  font: 400 var(--text-xs)/1.35 var(--mono);
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-rail-count:empty { display: none; }
+body.create-workspace-ready #app #tab-explorer .candidate-spread-plot {
+  position: relative;
+  height: 92px;
+  background: var(--sheet-2);
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-spread-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -6px 0 0 -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink-3);
+  box-sizing: content-box;
+  cursor: pointer;
+}
+
+/* A larger target than the dot it draws. */
+body.create-workspace-ready #app #tab-explorer .candidate-spread-dot::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-spread-dot:is(:hover, .is-spotlit) {
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--sheet-2), 0 0 0 3px var(--ink-3);
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-spread-dot.is-selected {
+  z-index: 1;
+  background: var(--brass, var(--accent));
+  box-shadow: 0 0 0 2px var(--sheet-2), 0 0 0 3px var(--brass, var(--accent));
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-spread-dot.is-rejected:not(.is-selected) {
+  opacity: .35;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-spread-axes {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--ink-3);
+  font: 400 var(--text-2xs)/1.3 var(--mono);
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-spread-y::before { content: '↑ '; }
+body.create-workspace-ready #app #tab-explorer .candidate-spread-x::after { content: ' →'; }
+
+body.create-workspace-ready #app #tab-explorer .candidate-rail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-rail-actions > #btn-open-compare {
+  margin-left: auto;
+}
 
 body.create-workspace-ready #app #tab-explorer .candidate-rail-action small {
   margin-left: 6px;
@@ -1577,6 +1756,7 @@ body.create-workspace-ready #app #tab-explorer .candidate-rail-action small {
 
 body.create-workspace-ready #app #tab-explorer #btn-roll-similar {
   gap: 6px;
+  min-width: 0;
   text-align: left;
 }
 
@@ -1593,15 +1773,6 @@ body.create-workspace-ready #app #tab-explorer .candidate-rail-action[aria-disab
   cursor: not-allowed;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-taste-summary {
-  margin: 0;
-  color: var(--ink-3);
-  font-size: var(--text-xs);
-  line-height: 1.35;
-}
-
-body.create-workspace-ready #app #tab-explorer .candidate-taste-summary:empty { display: none; }
-
 body.create-workspace-ready #app #tab-explorer #btn-open-compare .candidate-compare-count {
   margin-left: 6px;
   color: var(--ink-3);
@@ -1611,6 +1782,80 @@ body.create-workspace-ready #app #tab-explorer #btn-open-compare .candidate-comp
 body.create-workspace-ready #app #tab-explorer #btn-open-compare.is-open {
   color: var(--ink);
 }
+
+/* The chosen world, whole -- or, before one is chosen, what the set spans. */
+body.create-workspace-ready #app #tab-explorer .candidate-detail {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-detail > * {
+  flex: none;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-detail-map {
+  aspect-ratio: 2 / 1;
+  background: var(--sheet-2);
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-detail[data-detail="set"] .candidate-detail-map {
+  display: none;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-detail-map img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-detail-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-detail-head > strong {
+  min-width: 0;
+  color: var(--ink);
+  font: 500 var(--text-lg)/1.25 var(--display, var(--serif));
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-detail[data-detail="set"] .candidate-detail-head > strong {
+  color: var(--ink-3);
+  font: 500 var(--text-xs)/1.25 var(--sans);
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-controls {
+  display: contents;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-rail-field {
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+  color: var(--ink-3);
+  font: 500 var(--text-xs)/1.2 var(--sans);
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-rail-field select {
+  width: 100%;
+  min-width: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-taste-summary {
+  flex: 1 0 100%;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink-3);
+  font: 400 var(--text-xs)/1.35 var(--mono);
+}
+
+body.create-workspace-ready #app #tab-explorer .candidate-taste-summary:empty { display: none; }
 
 /* The way on: the one brass button on the step, named for the world. */
 body.create-workspace-ready #app #tab-explorer .candidate-stage .create-stage-foot > .candidate-continue {
@@ -1716,30 +1961,51 @@ body.create-workspace-ready #app #tab-explorer .candidate-compare-clear {
 }
 
 /* Step 3 · Choose ----------------------------------------------------------
-   The chosen world large, beside its seed, its numbers and its whole fit. */
-body.create-workspace-ready #app #tab-explorer .create-choose {
-  display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(250px, 1fr);
-  align-items: start;
-  gap: var(--space-5);
-  width: 100%;
+   The chosen world as large as the main area allows at 2:1, its neighbours
+   beneath; beside it the seed, a globe of the same map, the numbers and
+   the whole fit. The sharp map lands over the soft one in the same box. */
+body.create-workspace-ready #app #tab-explorer .create-choose-main {
+  --choose-strip-h: 128px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  min-height: 0;
+  container-type: size;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-main:has(> .create-choose-neighbours[hidden]) {
+  --choose-strip-h: 0px;
 }
 
 body.create-workspace-ready #app #tab-explorer .create-choose-map {
+  position: relative;
   display: grid;
   place-items: center;
+  flex: none;
+  width: min(100cqw, (100cqh - var(--choose-strip-h)) * 2);
   margin: 0;
   aspect-ratio: 2 / 1;
+  overflow: hidden;
   background: var(--sheet-2);
 }
 
 body.create-workspace-ready #app #tab-explorer .create-choose-map img {
+  position: absolute;
+  inset: 0;
   display: block;
-  grid-area: 1 / 1;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
+
+body.create-workspace-ready #app #tab-explorer .create-choose-sharp {
+  opacity: 0;
+  transition: opacity .24s ease;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-sharp.is-in { opacity: 1; }
+body.create-workspace-ready #app #tab-explorer .create-choose-sharp.is-instant { transition: none; }
 
 body.create-workspace-ready #app #tab-explorer .create-choose-empty {
   grid-area: 1 / 1;
@@ -1747,11 +2013,149 @@ body.create-workspace-ready #app #tab-explorer .create-choose-empty {
   font-size: var(--text-sm);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-facts {
+body.create-workspace-ready #app #tab-explorer .create-choose[data-preview="loading"] .create-choose-empty {
+  visibility: hidden;
+}
+
+/* Sharpening, or why it could not: a quiet line in the map's corner. */
+body.create-workspace-ready #app #tab-explorer .create-choose-preview-state {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 2px var(--space-2);
+  background: var(--map-scrim-veil);
+  color: var(--dock-ink-2);
+  font: 400 var(--text-xs)/1.4 var(--mono);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-preview-state:empty { display: none; }
+
+body.create-workspace-ready #app #tab-explorer .create-choose-retry {
+  min-height: 0;
+  padding: 0;
+  color: var(--dock-ink);
+  font: 500 var(--text-xs)/1.4 var(--sans);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* The neighbours: the rest of the chosen world's set, one row that scrolls
+   sideways when it is longer than the map is wide. */
+body.create-workspace-ready #app #tab-explorer .create-choose-neighbours {
   display: grid;
-  align-content: start;
-  gap: var(--space-4);
+  flex: none;
+  gap: var(--space-1);
+  width: 100%;
   min-width: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-neighbours-title {
+  margin: 0;
+  color: var(--ink-3);
+  font: 500 var(--text-xs)/1.3 var(--sans);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-strip {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-1);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-neighbour {
+  display: grid;
+  flex: 0 0 120px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "map map"
+    "name fit";
+  align-items: baseline;
+  gap: var(--space-1) 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  text-align: left;
+  cursor: pointer;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-neighbour-map {
+  grid-area: map;
+  display: block;
+  aspect-ratio: 2 / 1;
+  background: var(--sheet-2);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-neighbour-map img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-neighbour:hover .create-choose-neighbour-map img {
+  filter: brightness(1.12);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-neighbour.is-selected {
+  color: var(--ink);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-neighbour.is-selected .create-choose-neighbour-map {
+  outline: 2px solid var(--brass, var(--accent));
+  outline-offset: 2px;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-neighbour.is-rejected .create-choose-neighbour-map {
+  opacity: .45;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-neighbour-name {
+  grid-area: name;
+  min-width: 0;
+  overflow: hidden;
+  font: 600 var(--text-xs)/1.3 var(--sans);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-neighbour .candidate-fit {
+  grid-area: fit;
+  font-size: var(--text-2xs);
+}
+
+/* The side: the seed first, the globe, the numbers, the fit, the hooks. */
+body.create-workspace-ready #app #tab-explorer .create-choose-facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-facts > * {
+  flex: none;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-choose-globe {
+  position: relative;
+  align-self: center;
+  width: min(100%, 184px);
+  aspect-ratio: 1;
+  overflow: hidden;
+}
+
+/* The renderer sizes the canvas to the box; the box never to the canvas. */
+body.create-workspace-ready #app #tab-explorer .create-choose-globe canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  cursor: grab;
 }
 
 body.create-workspace-ready #app #tab-explorer .create-choose-seed {
@@ -1872,16 +2276,10 @@ body.create-workspace-ready #app #tab-explorer .create-choose-note {
   font-size: var(--text-sm);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
-}
-
 body.create-workspace-ready #app #tab-explorer .create-choose-actions small {
   color: var(--ink-3);
   font-size: var(--text-xs);
+  white-space: nowrap;
 }
 
 #app #header-seed-input.is-create-next-field {
@@ -1929,28 +2327,30 @@ body.create-workspace-ready #app #tab-explorer .create-stage-foot > .btn-ghost.c
   color: var(--ink-2);
 }
 
-/* Laptop and tablet: three across; the rail folds under the grid below
-   900px, where the step's foot keeps the way on in reach. */
+/* Laptop and tablet: three across. */
 @media (max-width: 1099px) {
   body.create-workspace-ready #app #tab-explorer .candidate-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
+/* Compact: the frame is one column and the stage a page, so Choose's map
+   takes the width instead of the height left over. */
 @media (max-width: 899px) {
-  body.create-workspace-ready #app #tab-explorer .candidate-board,
-  body.create-workspace-ready #app #tab-explorer .create-choose {
-    grid-template-columns: minmax(0, 1fr);
+  body.create-workspace-ready #app #tab-explorer .candidate-main {
+    padding: 0;
   }
 
-  body.create-workspace-ready #app #tab-explorer .candidate-rail {
-    position: static;
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-    gap: var(--space-4);
+  body.create-workspace-ready #app #tab-explorer .create-choose-main {
+    container-type: normal;
+  }
+
+  body.create-workspace-ready #app #tab-explorer .create-choose-map {
+    width: 100%;
   }
 }
 
-/* Phone: two across. */
+/* Phone: two across; a finger has no hover, so a card's tools stand. */
 @media (max-width: 760px) {
   body.create-workspace-ready #app #tab-explorer .candidate-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1959,6 +2359,13 @@ body.create-workspace-ready #app #tab-explorer .create-stage-foot > .btn-ghost.c
 
   body.create-workspace-ready #app #tab-explorer .candidate-numbers {
     gap: 0 6px;
+  }
+
+  /* The head's controls take their own lines under the title. */
+  body.create-workspace-ready #app #tab-explorer .candidate-head-tools {
+    flex: 1 1 100%;
+    margin-left: 0;
+    white-space: normal;
   }
 
   body.create-workspace-ready #app #tab-explorer .compare-table {
@@ -1973,6 +2380,17 @@ body.create-workspace-ready #app #tab-explorer .create-stage-foot > .btn-ghost.c
   body.create-workspace-ready #app #tab-explorer .compare-table tbody th,
   body.create-workspace-ready #app #tab-explorer .compare-table thead :is(th, td):first-child {
     width: 96px;
+  }
+}
+
+@media (hover: none) {
+  body.create-workspace-ready #app #tab-explorer .candidate-card-tools,
+  body.create-workspace-ready #app #tab-explorer .candidate-card:not(:hover, :focus-within) .card-fav:not(.starred) {
+    opacity: 1;
+  }
+
+  body.create-workspace-ready #app #tab-explorer .candidate-peek {
+    display: none;
   }
 }
 

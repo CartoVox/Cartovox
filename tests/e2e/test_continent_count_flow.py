@@ -51,8 +51,11 @@ def test_thirty_continents_in_five_zones_reach_the_measured_card(atlas_page):
     page.locator('#btn-create-seed-shortcut').click()
     page.locator('#create-stage-choose').wait_for(state='visible')
     page.locator('#header-seed-input').fill('991')
+    # Choose draws its own sharp map of the seed too (a smaller first pass);
+    # the World map's preview is the full-size one.
     with page.expect_response(
-            lambda response: response.url.endswith('/api/preview'),
+            lambda response: response.url.endswith('/api/preview')
+            and (response.request.post_data_json or {}).get('width') == 720,
             timeout=120_000) as pending:
         page.get_by_role('button', name='Preview this seed', exact=True).click()
     sent = pending.value.request.post_data_json

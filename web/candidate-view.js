@@ -1,0 +1,846 @@
+/* CartoVox: what Create's steps 2 and 3 show beside the choice itself.
+
+   Step 2 (Candidates): the spread -- every card of the set placed by the two
+   figures that differ most across it, a dot choosing its card -- the chosen
+   world's detail in the side panel (or, before one is chosen, what the set
+   spans), and a larger look at the card under the pointer or focus.
+
+   Step 3 (Choose): the map made sharp on arrival (the quick rough preview,
+   with the card's soft image standing in until it lands, in the same box),
+   a globe of the same map, and the neighbours strip -- the rest of the set,
+   to swap to without going back.
+
+   candidate-results.js owns the sets and the card markup, candidate-choice.js
+   owns the selection and Choose's facts; this module only draws. */
+(function attachAtlasCandidateView(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasCandidateView = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this,
+  function candidateViewModule() {
+    'use strict';
+
+    // How long the pointer rests on a card before its larger look opens.
+    const PEEK_DELAY_MS = 260;
+    // A typed seed is previewed once typing pauses.
+    const SEED_PAUSE_MS = 500;
+    // Sharp previews kept for swapping back and forth on Choose.
+    const SHARP_CACHE = 12;
+    // Two passes: about three seconds, then the World map preview's size.
+    const SHARP_PASSES = Object.freeze([
+      Object.freeze({ width: 480, height: 240 }),
+      Object.freeze({ width: 720, height: 360 }),
+    ]);
+
+    function create(context = {}) {
+      const doc = context.document || {};
+      const win = context.window || {};
+      const state = context.state || {};
+      const elements = context.elements || {};
+      const results = context.results || {};
+      const escapeHtml = context.escapeHtml || (value => String(value));
+      const request = context.fetch;
+      const ImageConstructor = context.Image;
+      const Globe = context.Globe || null;
+      const select = context.select || (() => false);
+      const collectBrief = context.collectBrief || (() => null);
+      const collectSettingsOverrides = context.collectSettingsOverrides || (() => ({}));
+      const briefSignature = context.briefSignature || (() => '');
+      const seedValue = context.seedValue || (() => null);
+      const onSharp = context.onSharp || (() => {});
+      const listeners = [];
+      const sharpCache = new Map();
+      let initialized = false;
+      let peekTimer = null;
+      let peekCard = null;
+      let seedTimer = null;
+      // The sharp map on screen (seed+brief and width), the world Choose
+      // shows, the one last asked for, and the queue of one.
+      let shown = { key: '', width: 0 };
+      let subjectKey = '';
+      let requestedKey = '';
+      let queued = null;
+      let pumping = false;
+      let chooseSubject = null;
+      let globe = null;
+      let globeTexture = '';
+      let chooseObserver = null;
+      let globeObserver = null;
+
+      function node(id) {
+        return doc.getElementById?.(id) || null;
+      }
+
+      function listen(target, type, handler, options) {
+        if (!target?.addEventListener) return;
+        target.addEventListener(type, handler, options);
+        listeners.push([target, type, handler, options]);
+      }
+
+      function reducedMotion() {
+        return doc.documentElement?.getAttribute?.('data-motion') === 'reduced'
+          || Boolean(win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+      }
+
+      function nameOf(world) {
+        return world ? results.candidateName?.(world) || 'This world' : '';
+      }
+
+      function chosen() {
+        return results.findCandidate?.(state.candidateSelected) || null;
+      }
+
+      function figureLabel(key) {
+        return (results.FIGURE_KEYS || []).find(item => item.key === key) || { key, label: key, short: key };
+      }
+
+      /* The spread ------------------------------------------------------- */
+
+      /* The two figures that tell this set apart best: a figure scores by
+         how widely the middle half of its values spreads around their median
+         (so one outlier cannot carry an axis), discounted by how many worlds
+         share a value (ten worlds with no inner sea would put ten dots on a
+         single point). */
+      function spreadAxes(worlds) {
+        const keys = (results.FIGURE_KEYS || []).map(item => item.key);
+        const scored = keys.map(key => {
+          const values = worlds.map(world => results.figureValues?.(world)?.[key])
+            .filter(value => value !== null && value !== undefined && Number.isFinite(value));
+          if (values.length < Math.max(3, worlds.length - 1)) return { key, score: 0 };
+          const sorted = values.slice().sort((a, b) => a - b);
+          const at = share => {
+            const index = (sorted.length - 1) * share;
+            const low = Math.floor(index);
+            return sorted[low] + (sorted[Math.ceil(index)] - sorted[low]) * (index - low);
+          };
+          const spread = at(0.75) - at(0.25);
+          const distinct = new Set(values.map(value => Number(value.toPrecision(3)))).size;
+          const variation = spread / Math.max(Math.abs(at(0.5)), 1e-6);
+          return { key, score: distinct < 3 ? 0 : variation * (distinct / values.length) };
+        }).filter(item => item.score > 0.04)
+          .sort((left, right) => right.score - left.score);
+        return scored.length >= 2 ? [scored[0].key, scored[1].key] : null;
+      }
+
+      function formatFigure(key, value, unit = true) {
+        if (value === null || value === undefined) return '—';
+        const label = figureLabel(key);
+        const rounded = Math.abs(value) >= 10 || Number.isInteger(value)
+          ? String(Math.round(value)) : value.toFixed(1);
+        return `${rounded}${unit ? label.unit || '' : ''}`;
+      }
+
+      /* "8–63", "27–73%", "0.9–10 M km²": the unit once, at the end. */
+      function formatRange(key, low, high) {
+        return low === high ? formatFigure(key, low)
+          : `${formatFigure(key, low, false)}–${formatFigure(key, high)}`;
+      }
+
+      function renderSpread() {
+        const figure = node('candidate-spread');
+        const plot = node('candidate-spread-plot');
+        if (!figure || !plot) return false;
+        const worlds = results.visibleWorlds?.() || [];
+        const axes = worlds.length >= 3 ? spreadAxes(worlds) : null;
+        figure.hidden = !axes;
+        if (!axes) {
+          plot.innerHTML = '';
+          return false;
+        }
+        const [xKey, yKey] = axes;
+        const points = worlds.map(world => ({ world, values: results.figureValues(world) }))
+          .filter(point => point.values[xKey] !== null && point.values[yKey] !== null);
+        const range = key => {
+          const values = points.map(point => point.values[key]);
+          return [Math.min(...values), Math.max(...values)];
+        };
+        const [xMin, xMax] = range(xKey);
+        const [yMin, yMax] = range(yKey);
+        const place = (value, low, high) => (high > low ? (value - low) / (high - low) : 0.5);
+        // Dots that would land on one another step aside along the row.
+        const taken = new Map();
+        const chosenSeed = Number(state.candidateSelected);
+        const anyChosen = points.some(point => Number(point.world.seed) === chosenSeed);
+        plot.innerHTML = points.map((point, index) => {
+          const x = place(point.values[xKey], xMin, xMax);
+          const y = place(point.values[yKey], yMin, yMax);
+          const cell = `${Math.round(x * 24)}:${Math.round(y * 8)}`;
+          const crowd = taken.get(cell) || 0;
+          taken.set(cell, crowd + 1);
+          const nudge = crowd ? (crowd % 2 ? 1 : -1) * Math.ceil(crowd / 2) * 2.2 : 0;
+          const left = Math.min(100, Math.max(0, 4 + x * 92 + nudge));
+          const top = 6 + (1 - y) * 86;
+          const seed = escapeHtml(point.world.seed);
+          const name = nameOf(point.world);
+          const selected = Number(point.world.seed) === chosenSeed;
+          const decision = state.candidateCuration?.[String(point.world.seed)] || {};
+          const label = `${name}: ${figureLabel(xKey).label} ${formatFigure(xKey, point.values[xKey])}, ${
+            figureLabel(yKey).label} ${formatFigure(yKey, point.values[yKey])}`;
+          return `<button type="button" class="candidate-spread-dot${selected ? ' is-selected' : ''}${
+            decision.rejected ? ' is-rejected' : ''}${decision.favorite ? ' is-favourite' : ''}"
+            role="radio" aria-checked="${selected}" tabindex="${selected || (!anyChosen && index === 0) ? 0 : -1}"
+            data-seed="${seed}" style="left:${left.toFixed(2)}%;top:${top.toFixed(2)}%"
+            aria-label="${escapeHtml(label)}" data-tip="${escapeHtml(label)}"></button>`;
+        }).join('');
+        const axis = (id, key, low, high) => {
+          const out = node(id);
+          if (out) {
+            out.textContent = `${figureLabel(key).short} ${formatRange(key, low, high)}`;
+          }
+        };
+        axis('candidate-spread-x', xKey, xMin, xMax);
+        axis('candidate-spread-y', yKey, yMin, yMax);
+        if (figure.dataset) {
+          figure.dataset.x = xKey;
+          figure.dataset.y = yKey;
+        }
+        return true;
+      }
+
+      function onSpreadClick(event) {
+        const dot = event.target?.closest?.('.candidate-spread-dot');
+        if (dot) select(dot.dataset.seed, { from: 'spread' });
+      }
+
+      function onSpreadKey(event) {
+        const dot = event.target?.closest?.('.candidate-spread-dot');
+        if (!dot) return;
+        const dots = [...(node('candidate-spread-plot')?.querySelectorAll?.('.candidate-spread-dot') || [])];
+        const index = dots.indexOf(dot);
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+        if (!step) return;
+        event.preventDefault?.();
+        const next = dots[(index + step + dots.length) % dots.length];
+        if (!next) return;
+        select(next.dataset.seed, { from: 'spread' });
+        node('candidate-spread-plot')?.querySelector?.(
+          `.candidate-spread-dot[data-seed="${next.dataset.seed}"]`)?.focus?.();
+      }
+
+      /* A dot and its card answer to each other under the pointer. */
+      function spotlight(seed, on) {
+        const key = String(seed);
+        for (const item of doc.querySelectorAll?.(
+          '#seed-grid .candidate-card, #candidate-spread-plot .candidate-spread-dot') || []) {
+          if (item.dataset.seed === key) item.classList.toggle('is-spotlit', on);
+        }
+      }
+
+      /* The side panel's detail ------------------------------------------- */
+
+      function figureRows(subject) {
+        const facts = results.figures?.(subject);
+        if (!facts) return '';
+        const rows = [
+          ['Major continents', facts.continents ?? '—'],
+          ['Largest landmass', facts.largest],
+          ['Land', facts.land],
+          ['Islands', facts.islands],
+          ['Inner seas', facts.seas],
+          ['Coast complexity', facts.coast],
+        ];
+        return rows.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${
+          escapeHtml(value)}</dd></div>`).join('');
+      }
+
+      /* What a set spans, figure by figure: the side panel before a world
+         is chosen. */
+      function rangeRows(worlds) {
+        return (results.FIGURE_KEYS || []).map(item => {
+          const values = worlds.map(world => results.figureValues?.(world)?.[item.key])
+            .filter(value => value !== null && value !== undefined);
+          if (!values.length) return '';
+          const text = formatRange(item.key, Math.min(...values), Math.max(...values));
+          return `<div><dt>${escapeHtml(item.label)}</dt><dd>${escapeHtml(text)}</dd></div>`;
+        }).join('');
+      }
+
+      function renderDetail() {
+        const host = node('candidate-detail');
+        if (!host) return null;
+        const world = chosen();
+        const image = node('candidate-detail-image');
+        const name = node('candidate-detail-name');
+        const fit = node('candidate-detail-fit');
+        const figures = node('candidate-detail-figures');
+        const checks = node('candidate-detail-checks');
+        const stories = node('candidate-detail-stories');
+        const note = node('candidate-detail-note');
+        if (host.dataset) host.dataset.detail = world ? 'chosen' : 'set';
+        if (!world) {
+          const worlds = results.visibleWorlds?.() || [];
+          if (image) {
+            image.hidden = true;
+            image.removeAttribute?.('src');
+          }
+          if (name) name.textContent = worlds.length ? `Across the ${worlds.length}` : '';
+          if (fit) {
+            fit.textContent = '';
+            fit.className = 'candidate-fit';
+          }
+          if (figures) figures.innerHTML = rangeRows(worlds);
+          if (checks) checks.innerHTML = '';
+          if (stories) stories.innerHTML = '';
+          if (note) note.hidden = true;
+          return 'set';
+        }
+        const picture = world.thumbnail || '';
+        if (image) {
+          image.hidden = !picture;
+          if (picture && image.getAttribute?.('src') !== picture) image.src = picture;
+          image.alt = picture ? `Map of ${nameOf(world)}` : '';
+        }
+        if (name) name.textContent = nameOf(world);
+        const summary = results.fitSummary?.(world.contract || {});
+        if (fit) {
+          fit.textContent = summary?.text || '';
+          fit.className = `candidate-fit ${summary?.tone || ''}`.trim();
+        }
+        if (figures) figures.innerHTML = figureRows(world);
+        if (checks) {
+          checks.innerHTML = (world.contract?.checks || [])
+            .map(check => results.checkRow?.(check) || '').join('');
+        }
+        if (stories) {
+          stories.innerHTML = (world.story_affordances || []).map(story =>
+            `<li>${escapeHtml(story)}</li>`).join('');
+        }
+        if (note) {
+          const decision = state.candidateCuration?.[String(world.seed)] || {};
+          const taste = world.taste?.applied ? world.taste.explanation : '';
+          const text = decision.rejected
+            ? `Rejected${decision.reason ? `: ${decision.reason}` : ''}`
+            : decision.note || taste || '';
+          note.textContent = text;
+          note.hidden = !text;
+        }
+        return 'chosen';
+      }
+
+      /* The larger look --------------------------------------------------- */
+
+      function peekHost() {
+        return node('candidate-peek');
+      }
+
+      function hidePeek() {
+        if (peekTimer) win.clearTimeout?.(peekTimer);
+        peekTimer = null;
+        peekCard = null;
+        const peek = peekHost();
+        if (peek && !peek.hidden) {
+          peek.hidden = true;
+          peek.classList?.remove('is-open');
+        }
+      }
+
+      function showPeek(card) {
+        const peek = peekHost();
+        const pane = peek?.parentElement;
+        const world = results.findCandidate?.(card?.dataset?.seed);
+        if (!peek || !pane || !world || state.candidateCompareOpen) return false;
+        const facts = results.figures?.(world) || {};
+        const summary = results.fitSummary?.(world.contract || {});
+        peek.innerHTML = `${world.thumbnail
+          ? `<img src="${escapeHtml(world.thumbnail)}" alt="">` : ''}<span class="candidate-peek-head"><strong>${
+          escapeHtml(nameOf(world))}</strong><span class="candidate-fit ${escapeHtml(summary?.tone || '')}">${
+          escapeHtml(summary?.text || '')}</span></span><span class="candidate-peek-numbers">${
+          escapeHtml(facts.continents ?? '—')} continents · ${escapeHtml(facts.islands)} islands · ${
+          escapeHtml(facts.largest)} in the largest landmass · ${escapeHtml(facts.land)} land</span>`;
+        // Twice the card, beside it on whichever side has room; never wider
+        // than half the pane, never past its visible edge.
+        const paneBox = pane.getBoundingClientRect();
+        const cardBox = card.getBoundingClientRect();
+        const width = Math.round(Math.min(cardBox.width * 2, paneBox.width * 0.56, 520));
+        peek.style.width = `${width}px`;
+        peek.hidden = false;
+        const height = peek.offsetHeight || Math.round(width / 2 + 56);
+        const gap = 12;
+        const cardLeft = cardBox.left - paneBox.left + pane.scrollLeft;
+        const cardTop = cardBox.top - paneBox.top + pane.scrollTop;
+        let left = cardLeft + cardBox.width + gap;
+        if (left + width > pane.scrollLeft + pane.clientWidth) left = cardLeft - width - gap;
+        left = Math.max(pane.scrollLeft, left);
+        const lowest = pane.scrollTop + pane.clientHeight - height - 4;
+        const top = Math.max(pane.scrollTop + 4, Math.min(cardTop, lowest));
+        peek.style.left = `${Math.round(left)}px`;
+        peek.style.top = `${Math.round(top)}px`;
+        peek.classList?.toggle('is-instant', reducedMotion());
+        peek.classList?.add('is-open');
+        peekCard = card;
+        return true;
+      }
+
+      function onCardOver(event) {
+        if (event.pointerType === 'touch') return;
+        const card = event.target?.closest?.('.candidate-card');
+        if (!card || card === peekCard) return;
+        if (peekTimer) win.clearTimeout?.(peekTimer);
+        spotlight(card.dataset.seed, true);
+        // Already open: follow the pointer at once, the way a tooltip does.
+        if (peekCard) {
+          showPeek(card);
+          return;
+        }
+        peekTimer = win.setTimeout?.(() => showPeek(card), PEEK_DELAY_MS);
+      }
+
+      function onCardOut(event) {
+        const card = event.target?.closest?.('.candidate-card');
+        if (!card) return;
+        const into = event.relatedTarget?.closest?.('.candidate-card');
+        if (into === card) return;
+        spotlight(card.dataset.seed, false);
+        if (!into) hidePeek();
+      }
+
+      function onCardFocus(event) {
+        const pick = event.target?.closest?.('.candidate-pick');
+        if (!pick || !pick.matches?.(':focus-visible')) return;
+        const card = pick.closest('.candidate-card');
+        if (card) showPeek(card);
+      }
+
+      function onCardBlur(event) {
+        const into = event.relatedTarget?.closest?.('#seed-grid .candidate-pick');
+        if (!into) hidePeek();
+      }
+
+      /* Step 3: sharp map, globe, neighbours ------------------------------ */
+
+      /* On screen: its stage shown, and Create itself the tab in view. */
+      function chooseVisible() {
+        const stage = node('create-stage-choose');
+        return Boolean(stage && !stage.hidden && stage.getClientRects?.().length);
+      }
+
+      function sharpKeyFor(subject) {
+        return subject ? `${subject.seed}|${subject.preset}|${briefSignature()}` : '';
+      }
+
+      /* A world's sharp maps by width; the largest is shown, the first one
+         drawn gives the seed path its numbers (so they do not change when
+         the larger one lands). */
+      function remember(key, width, data) {
+        const entry = Object.assign({}, sharpCache.get(key) || {}, { [width]: data });
+        sharpCache.delete(key);
+        sharpCache.set(key, entry);
+        while (sharpCache.size > SHARP_CACHE) sharpCache.delete(sharpCache.keys().next().value);
+      }
+
+      function largest(entry) {
+        const widths = Object.keys(entry || {}).map(Number).sort((a, b) => b - a);
+        return widths.length ? { width: widths[0], data: entry[widths[0]] } : null;
+      }
+
+      function sharpFor(seed) {
+        if (seed === null || seed === undefined) return null;
+        const preset = state.activePreset || 'balanced';
+        const entry = sharpCache.get(`${seed}|${preset}|${briefSignature()}`);
+        const first = SHARP_PASSES.find(pass => entry?.[pass.width]);
+        return first ? entry[first.width] : null;
+      }
+
+      /* The first pass in about three seconds; the second, the size the World
+         map's own preview draws, only when the box is wide enough to show
+         the difference. */
+      function passesFor() {
+        const box = node('create-choose-image')?.parentElement?.clientWidth || 0;
+        return box * (win.devicePixelRatio || 1) > SHARP_PASSES[0].width * 1.2
+          ? SHARP_PASSES : SHARP_PASSES.slice(0, 1);
+      }
+
+      function setPreviewState(mode, text = '') {
+        const host = node('create-choose');
+        if (host?.dataset) host.dataset.preview = mode;
+        const line = node('create-choose-preview-state');
+        if (!line) return;
+        line.textContent = text;
+        if (mode === 'failed') {
+          const retry = doc.createElement?.('button');
+          if (retry) {
+            retry.type = 'button';
+            retry.className = 'text-btn create-choose-retry';
+            retry.textContent = 'Try again';
+            line.appendChild(retry);
+          }
+        }
+      }
+
+      function showSharp(data, key, width) {
+        const sharp = node('create-choose-sharp');
+        if (!sharp || !data?.thumbnail) return;
+        if (shown.key === key && shown.width === width && !sharp.hidden) return;
+        const refining = shown.key === key && !sharp.hidden;
+        shown = { key, width };
+        sharp.src = data.thumbnail;
+        sharp.alt = node('create-choose-image')?.alt || 'Map of this seed';
+        sharp.hidden = false;
+        if (!refining) {
+          // From the soft image beneath, on the next frame; a larger pass of
+          // the same map replaces the smaller one in place.
+          sharp.classList?.toggle('is-instant', reducedMotion());
+          sharp.classList?.remove('is-in');
+          const reveal = () => sharp.classList?.add('is-in');
+          if (win.requestAnimationFrame) win.requestAnimationFrame(reveal);
+          else reveal();
+        }
+        node('create-choose-empty')?.setAttribute?.('hidden', '');
+        if (host()?.dataset?.preview !== 'sharp') setPreviewState('sharp');
+        wrapGlobe(data.thumbnail);
+      }
+
+      function host() {
+        return node('create-choose');
+      }
+
+      function clearSharp() {
+        shown = { key: '', width: 0 };
+        const sharp = node('create-choose-sharp');
+        if (sharp) {
+          sharp.hidden = true;
+          sharp.classList?.remove('is-in');
+          sharp.removeAttribute?.('src');
+        }
+      }
+
+      async function decode(url) {
+        if (!ImageConstructor) return;
+        await new Promise((resolve, reject) => {
+          const image = new ImageConstructor();
+          image.onload = resolve;
+          image.onerror = () => reject(new Error('The preview image could not be decoded.'));
+          image.src = url;
+        });
+      }
+
+      async function fetchPreview(subject, pass) {
+        const response = await request('/api/preview', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            seed: subject.seed,
+            preset: subject.preset,
+            width: pass.width,
+            height: pass.height,
+            brief: collectBrief(),
+            overrides: collectSettingsOverrides(),
+          }),
+        });
+        const data = await response.json();
+        if (!response.ok || typeof data?.thumbnail !== 'string'
+            || !data.thumbnail.startsWith('data:image/')) {
+          throw new Error(data?.error || 'The preview returned no map.');
+        }
+        await decode(data.thumbnail);
+        return data;
+      }
+
+      /* The quick rough map (the request "Preview this seed" makes), drawn
+         for the world on screen and swapped into the soft image's box, so
+         nothing moves when it lands. One request at a time: swapping
+         through the neighbours queues only the last one, and a map that
+         lands after the author moved on is kept for when they come back. */
+      function sharpen(subject) {
+        if (!subject || !request || !initialized) return false;
+        queued = subject;
+        if (!pumping) pump();
+        return true;
+      }
+
+      async function pump() {
+        pumping = true;
+        try {
+          while (queued && initialized) {
+            const subject = queued;
+            queued = null;
+            const key = sharpKeyFor(subject);
+            const current = () => initialized && sharpKeyFor(chooseSubject) === key;
+            const passes = passesFor();
+            for (const [index, pass] of passes.entries()) {
+              if (queued && sharpKeyFor(queued) !== key) break;
+              let data = sharpCache.get(key)?.[pass.width] || null;
+              if (!data) {
+                if (current() && shown.key !== key) setPreviewState('loading', 'Sharpening…');
+                try {
+                  data = await fetchPreview(subject, pass);
+                  remember(key, pass.width, data);
+                } catch (_error) {
+                  // A larger pass that fails leaves the smaller one standing.
+                  if (current() && shown.key !== key) {
+                    setPreviewState('failed', 'Could not sharpen this map.');
+                  }
+                  break;
+                }
+              }
+              if (!current()) break;
+              showSharp(data, key, pass.width);
+              if (index === 0) onSharp({ seed: Number(subject.seed), preset: subject.preset, data });
+            }
+          }
+        } finally {
+          pumping = false;
+        }
+      }
+
+      function wrapGlobe(url) {
+        const host = node('create-choose-globe');
+        if (!host || !Globe || !url) return false;
+        if (!chooseVisible()) return false;
+        host.hidden = false;
+        if (!globe) {
+          if (win.ResizeObserver) {
+            globeObserver = new win.ResizeObserver(() => globe?.onResize?.());
+            globeObserver.observe(host);
+          }
+          try {
+            globe = new Globe('create-choose-globe-canvas', 'create-choose-globe', {
+              ids: { status: null, hud: null, spin: null, background: null, mode: null, reset: null },
+              wheel: false,
+            });
+          } catch (_error) {
+            globe = null;
+          }
+          if (!globe?.ready) {
+            // No WebGL here: the map beside it says everything the globe would.
+            host.hidden = true;
+            globe = null;
+            return false;
+          }
+        }
+        // Sized to its box now that the box is on screen.
+        globe.onResize?.();
+        if (globeTexture !== url) {
+          globeTexture = url;
+          globe.updateTexture?.(url);
+        }
+        return true;
+      }
+
+      function neighbourSet(world) {
+        if (!world) return { worlds: [], title: '' };
+        const seed = Number(world.seed);
+        const variations = Array.isArray(state.candidateVariations) ? state.candidateVariations : [];
+        if (variations.some(item => Number(item.seed) === seed)) {
+          const parent = results.findCandidate?.(state.candidateVariationParent);
+          return {
+            worlds: results.visibleWorlds?.(variations) || variations,
+            title: `Variations of ${nameOf(parent) || 'this world'}`,
+          };
+        }
+        const matches = Array.isArray(state.candidateWorlds) ? state.candidateWorlds : [];
+        const shown = results.visibleWorlds?.(matches) || matches;
+        // A chosen world the shortlist filter hides is still its own set's.
+        const worlds = shown.some(item => Number(item.seed) === seed)
+          ? shown : matches;
+        return { worlds, title: `The ${worlds.length} ${worlds.length === 1 ? 'match' : 'matches'}` };
+      }
+
+      function renderNeighbours(world) {
+        const section = node('create-choose-neighbours');
+        const strip = node('create-choose-strip');
+        if (!section || !strip) return 0;
+        const { worlds, title } = neighbourSet(world);
+        section.hidden = worlds.length < 2;
+        if (section.hidden) {
+          strip.innerHTML = '';
+          return 0;
+        }
+        const heading = node('create-choose-neighbours-title');
+        if (heading) heading.textContent = title;
+        const chosenSeed = Number(world.seed);
+        strip.innerHTML = worlds.map(item => {
+          const seed = escapeHtml(item.seed);
+          const selected = Number(item.seed) === chosenSeed;
+          const decision = state.candidateCuration?.[String(item.seed)] || {};
+          const fit = results.fitSummary?.(item.contract || {});
+          return `<button type="button" class="create-choose-neighbour${selected ? ' is-selected' : ''}${
+            decision.rejected ? ' is-rejected' : ''}" role="radio" aria-checked="${selected}"
+            tabindex="${selected ? 0 : -1}" data-seed="${seed}"><span class="create-choose-neighbour-map">${
+            item.thumbnail ? `<img src="${escapeHtml(item.thumbnail)}" alt="">` : ''}</span><span
+            class="create-choose-neighbour-name">${escapeHtml(nameOf(item))}</span><span
+            class="candidate-fit ${escapeHtml(fit?.tone || '')}">${escapeHtml(fit?.text || '')}</span></button>`;
+        }).join('');
+        // The chosen one in view, centred where the strip allows, by
+        // scrolling the strip alone (never the page).
+        const current = strip.querySelector?.('.create-choose-neighbour.is-selected');
+        if (current && strip.clientWidth && strip.scrollWidth > strip.clientWidth) {
+          const start = current.offsetLeft - strip.offsetLeft;
+          const end = start + current.offsetWidth;
+          if (start < strip.scrollLeft || end > strip.scrollLeft + strip.clientWidth) {
+            strip.scrollLeft = Math.max(0, start - (strip.clientWidth - current.offsetWidth) / 2);
+          }
+        }
+        return worlds.length;
+      }
+
+      function onNeighbourClick(event) {
+        const item = event.target?.closest?.('.create-choose-neighbour');
+        if (!item || item.classList.contains('is-selected')) return;
+        select(item.dataset.seed, { from: 'neighbours' });
+        node('create-choose-strip')?.querySelector?.(
+          `.create-choose-neighbour[data-seed="${item.dataset.seed}"]`)?.focus?.({ preventScroll: true });
+      }
+
+      function onNeighbourKey(event) {
+        const item = event.target?.closest?.('.create-choose-neighbour');
+        if (!item) return;
+        const items = [...(node('create-choose-strip')?.querySelectorAll?.('.create-choose-neighbour') || [])];
+        const index = items.indexOf(item);
+        const next = { ArrowRight: items[index + 1], ArrowLeft: items[index - 1],
+          Home: items[0], End: items[items.length - 1] }[event.key];
+        if (!next) return;
+        event.preventDefault?.();
+        select(next.dataset.seed, { from: 'neighbours' });
+        node('create-choose-strip')?.querySelector?.(
+          `.create-choose-neighbour[data-seed="${next.dataset.seed}"]`)?.focus?.({ preventScroll: true });
+      }
+
+      /* Choose was redrawn: `subject` is the world or seed it shows. */
+      function syncChoose(kind, world) {
+        let subject = null;
+        if (kind === 'candidate' && world) {
+          subject = { seed: Number(world.seed), preset: world.preset || state.activePreset || 'balanced' };
+        } else {
+          const seed = seedValue();
+          if (seed !== null && seed !== undefined && Number.isFinite(Number(seed))) {
+            subject = { seed: Number(seed), preset: state.activePreset || 'balanced' };
+          }
+        }
+        const previous = chooseSubject;
+        chooseSubject = subject;
+        renderNeighbours(kind === 'candidate' ? world : null);
+        const key = sharpKeyFor(subject);
+        if (key !== subjectKey) {
+          subjectKey = key;
+          if (seedTimer) {
+            win.clearTimeout?.(seedTimer);
+            seedTimer = null;
+          }
+          // Its own sharp map at once if it was drawn before, else its soft
+          // one until the sharp one lands.
+          const best = largest(sharpCache.get(key));
+          if (best) showSharp(best.data, key, best.width);
+          else {
+            clearSharp();
+            setPreviewState(subject ? 'soft' : 'none');
+            // No picture of this one yet: the globe does not go on showing
+            // the last.
+            const soft = node('create-choose-image');
+            const globeHost = node('create-choose-globe');
+            if (globeHost && !(soft && !soft.hidden && soft.getAttribute?.('src'))) {
+              globeHost.hidden = true;
+              globeTexture = '';
+            }
+          }
+        }
+        if (!subject || !chooseVisible()) return subject;
+        const soft = node('create-choose-image');
+        if (!shown.key && soft && !soft.hidden && soft.getAttribute?.('src')) {
+          wrapGlobe(soft.getAttribute('src'));
+        }
+        if (requestedKey === key) return subject;
+        const go = () => {
+          requestedKey = key;
+          sharpen(subject);
+        };
+        if (kind === 'candidate' || !previous || previous.seed === subject.seed) go();
+        else {
+          // A seed being typed: once the typing pauses.
+          seedTimer = win.setTimeout?.(() => {
+            seedTimer = null;
+            if (chooseVisible() && sharpKeyFor(chooseSubject) === key) go();
+          }, SEED_PAUSE_MS);
+        }
+        return subject;
+      }
+
+      function onChooseShown() {
+        if (!chooseVisible()) return;
+        context.onChooseShown?.();
+        if (globe) globe.onResize?.();
+      }
+
+      /* Step 2 was redrawn. */
+      function syncCandidates() {
+        renderSpread();
+        renderDetail();
+        if (peekCard && !peekCard.isConnected) hidePeek();
+      }
+
+      function init() {
+        if (initialized) return controller;
+        initialized = true;
+        const grid = elements.seedGrid || node('seed-grid');
+        listen(grid, 'pointerover', onCardOver);
+        listen(grid, 'pointerout', onCardOut);
+        listen(grid, 'focusin', onCardFocus);
+        listen(grid, 'focusout', onCardBlur);
+        listen(grid, 'click', () => hidePeek());
+        listen(grid?.parentElement, 'scroll', hidePeek);
+        const plot = node('candidate-spread-plot');
+        listen(plot, 'click', onSpreadClick);
+        listen(plot, 'keydown', onSpreadKey);
+        listen(plot, 'pointerover', event => {
+          const dot = event.target?.closest?.('.candidate-spread-dot');
+          if (dot) spotlight(dot.dataset.seed, true);
+        });
+        listen(plot, 'pointerout', event => {
+          const dot = event.target?.closest?.('.candidate-spread-dot');
+          if (dot) spotlight(dot.dataset.seed, false);
+        });
+        const strip = node('create-choose-strip');
+        listen(strip, 'click', onNeighbourClick);
+        listen(strip, 'keydown', onNeighbourKey);
+        listen(node('create-choose-preview-state'), 'click', event => {
+          if (event.target?.closest?.('.create-choose-retry') && chooseSubject) {
+            requestedKey = sharpKeyFor(chooseSubject);
+            sharpen(chooseSubject);
+          }
+        });
+        // Choose comes into view by its step or by Create's tab: either way
+        // its map is drawn sharp then, and not while nobody can see it.
+        const frame = node('create-choose');
+        if (frame && win.IntersectionObserver) {
+          chooseObserver = new win.IntersectionObserver(entries => {
+            if (entries.some(entry => entry.isIntersecting)) onChooseShown();
+          });
+          chooseObserver.observe(frame);
+        }
+        return controller;
+      }
+
+      function dispose() {
+        if (!initialized) return;
+        initialized = false;
+        queued = null;
+        hidePeek();
+        if (seedTimer) win.clearTimeout?.(seedTimer);
+        chooseObserver?.disconnect?.();
+        chooseObserver = null;
+        globeObserver?.disconnect?.();
+        globeObserver = null;
+        listeners.splice(0).forEach(([target, type, handler, options]) =>
+          target.removeEventListener?.(type, handler, options));
+      }
+
+      const controller = Object.freeze({
+        init,
+        dispose,
+        syncCandidates,
+        syncChoose,
+        renderSpread,
+        renderDetail,
+        showPeek,
+        hidePeek,
+        sharpen,
+        sharpFor,
+        spreadAxes,
+        isInitialized: () => initialized,
+      });
+      return controller;
+    }
+
+    return { create, PEEK_DELAY_MS, SHARP_PASSES };
+  }));

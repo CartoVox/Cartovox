@@ -1,6 +1,7 @@
 """Browser journey: twelve real candidates, one chosen, compared, varied,
 carried to Choose and built as a real Quick world -- Create's steps 2 to 4
-(Delta V5, tracks 2 and 3)."""
+(Delta V5, tracks 2 and 3, and the whole-screen round: the spread, the side
+panel's detail, the larger look, Choose's sharp map, globe and neighbours)."""
 from __future__ import annotations
 
 import re
@@ -59,6 +60,35 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
     onward = page.locator("#btn-create-to-choose")
     assert onward.inner_text() == "Continue →" and onward.is_disabled()
     assert page.locator("#create-step-choose").get_attribute("aria-disabled") == "true"
+    status = page.locator('.create-actionbar-status[data-create-status="candidates"]')
+    assert status.inner_text() == "Choose a world to continue"
+    # All twelve on screen at 1440x900 without the sheet or the stage
+    # scrolling; the side panel says what the set spans until one is chosen.
+    assert page.evaluate("""() => {
+      const stage = document.querySelector('#tab-explorer .candidate-stage');
+      const main = document.querySelector('.candidate-main').getBoundingClientRect();
+      const last = [...document.querySelectorAll('#seed-grid .candidate-card')].pop()
+        .getBoundingClientRect();
+      return stage.scrollHeight <= stage.clientHeight + 1 && last.bottom <= main.bottom
+        && document.scrollingElement.scrollHeight <= document.scrollingElement.clientHeight + 1;
+    }""")
+    assert page.locator("#candidate-detail").get_attribute("data-detail") == "set"
+    assert page.locator("#candidate-detail-name").inner_text() == "Across the 12"
+    # The spread: a dot for every card, placed by two figures, and a dot
+    # chooses its card.
+    dots = page.locator("#candidate-spread-plot .candidate-spread-dot")
+    assert dots.count() == 12
+    spread = page.locator("#candidate-spread")
+    assert spread.get_attribute("data-x") != spread.get_attribute("data-y")
+    first_dot = dots.first.get_attribute("data-seed")
+    dots.first.click()
+    assert page.locator(f'#seed-grid .candidate-pick[data-seed="{first_dot}"]').get_attribute(
+        "aria-checked") == "true"
+    # A card under the pointer shows a larger look beside it.
+    page.locator("#seed-grid .candidate-card").nth(5).hover()
+    page.locator("#candidate-peek").wait_for(state="visible")
+    assert page.locator("#candidate-peek img").count() == 1
+    page.mouse.move(2, 2)
 
     # A click chooses; arrows move the choice; the way on names it.
     third = page.locator("#seed-grid .candidate-pick").nth(2)
@@ -66,6 +96,12 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
     name = third.locator(".candidate-name").inner_text()
     assert re.fullmatch(r"World [A-L]", name)
     assert onward.inner_text() == f"Continue with {name} →"
+    assert status.inner_text() == ""
+    # The side panel is the chosen world, whole.
+    assert page.locator("#candidate-detail").get_attribute("data-detail") == "chosen"
+    assert page.locator("#candidate-detail-name").inner_text() == name
+    assert page.locator("#candidate-detail-image").is_visible()
+    assert page.locator("#candidate-detail-checks li").count() >= 1
     page.keyboard.press("ArrowRight")
     chosen = _chosen(page)
     assert chosen.count() == 1
@@ -113,6 +149,34 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
     assert page.locator("#create-choose-checks li").count() >= 1
     assert page.locator("#btn-choose-preview").is_visible()
     assert "btn-primary" in (page.locator("#btn-create-to-build").get_attribute("class") or "")
+    # The map is drawn sharp on arrival, in the soft image's box, with a
+    # globe of the same map beside it.
+    box = page.locator(".create-choose-map").bounding_box()
+    with page.expect_response(lambda response: response.url.endswith("/api/preview"),
+                              timeout=SEARCH_TIMEOUT) as pending:
+        page.wait_for_function(
+            "document.getElementById('create-choose').dataset.preview === 'sharp'",
+            timeout=SEARCH_TIMEOUT)
+    assert pending.value.ok
+    sharp = page.locator("#create-choose-sharp")
+    assert sharp.is_visible()
+    assert sharp.evaluate("img => img.naturalWidth") >= 480
+    assert page.locator(".create-choose-map").bounding_box() == box
+    assert page.locator("#create-choose-globe").is_visible()
+    # Its neighbours: the twelve, this one marked; one click swaps to
+    # another without going back.
+    neighbours = page.locator("#create-choose-strip .create-choose-neighbour")
+    assert neighbours.count() == 12
+    assert page.locator('#create-choose-strip [aria-checked="true"]').get_attribute(
+        "data-seed") == seed
+    other = page.locator('#create-choose-strip .create-choose-neighbour:not(.is-selected)').first
+    other_seed = other.get_attribute("data-seed")
+    other_name = other.locator(".create-choose-neighbour-name").inner_text()
+    other.click()
+    assert page.locator("#create-choose-title").inner_text() == other_name
+    assert page.locator("#create-chosen-seed").inner_text() == other_seed
+    page.locator(f'#create-choose-strip [data-seed="{seed}"]').click()
+    assert page.locator("#create-chosen-seed").inner_text() == seed
 
     # Back to Describe and forward again: nothing chosen is lost.
     atlas_page.open_create_step("describe")

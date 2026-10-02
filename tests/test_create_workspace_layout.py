@@ -463,7 +463,9 @@ def test_choose_holds_the_seed_beside_its_map_and_its_preview(page):
     picture = _rect(page, ".create-choose-map")
     assert picture["width"] >= 600, "the world large"
     assert picture["x"] + picture["width"] <= seed["x"], "the seed beside it"
-    assert seed["y"] < preview["y"]
+    # Preview this seed is the step's own way around it, in the head row.
+    assert page.locator("#create-stage-choose > .create-stage-head #btn-quick-preview").count() == 1
+    assert preview["y"] + preview["height"] <= picture["y"]
     assert page.locator("#btn-create-to-build").is_visible()
     assert page.locator("#btn-create-to-build").inner_text() == "Continue to Build →"
 
@@ -927,18 +929,25 @@ def test_every_land_shape_choice_has_its_own_picture():
 # Step 2 · Candidates and step 3 · Choose, with the real cards
 # --------------------------------------------------------------------------
 
+PIXEL = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
+         "+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+
+
 def _cards(page, count=12, selected=None, compare=()):
     """Render `count` candidates with candidate-results.js and wire
-    candidate-choice.js to them, the way app.js does."""
+    candidate-choice.js and candidate-view.js to them, the way app.js does.
+    The quick preview answers from `window.previewDelay` ms later, and every
+    request it got is kept in `window.previewCalls`."""
     _publish(page, "describe candidates", progress="choose")
     page.locator("#create-step-candidates").click()
     page.add_script_tag(path=str(WEB / "candidate-results.js"))
     page.add_script_tag(path=str(WEB / "candidate-choice.js"))
-    page.evaluate("""([count, selected, compare]) => {
+    page.add_script_tag(path=str(WEB / "candidate-view.js"))
+    page.evaluate("""([count, selected, compare, pixel]) => {
       const worlds = Array.from({ length: count }, (_, i) => ({
-        seed: 1000 + i, preset: 'balanced', thumbnail: '',
+        seed: 1000 + i, preset: 'balanced', thumbnail: pixel,
         stats: { continent_count: 3, land_fraction_pct: 31 },
-        metrics: { island_count: 12 + i, largest_land_share: .4,
+        metrics: { island_count: 12 + i, largest_land_share: .3 + (i % 5) * .05,
           major_continent_count: 3 + (i % 3), coast_complexity: 40 },
         contract: { score: 100, passed: true,
           checks: [{ scored: true, passed: true, label: 'Major continent variety' }] },
@@ -960,8 +969,29 @@ def _cards(page, count=12, selected=None, compare=()):
         rounded: number => String(number), displayUnit: () => '1.5 M km²',
         onChange: () => window.choice?.sync() });
       results.init();
+      window.previewCalls = [];
+      window.previewDelay = 0;
+      window.view = AtlasCandidateView.create({ document, window, state, elements, results,
+        Image: window.Image,
+        escapeHtml: value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+          .replaceAll('"', '&quot;'),
+        select: seed => window.choice.select(seed),
+        briefSignature: () => window.briefNow || '',
+        seedValue: () => Number(elements.headerSeedInput.value),
+        onSharp: () => window.choice.renderChoose(),
+        onChooseShown: () => window.choice.sync(),
+        fetch: async (url, options) => {
+          const body = JSON.parse(options.body);
+          window.previewCalls.push({ url, seed: body.seed, width: body.width });
+          await new Promise(resolve => setTimeout(resolve, window.previewDelay));
+          return { ok: true, json: async () => ({ seed: body.seed, thumbnail: pixel,
+            stats: { continent_count: 4, land_fraction_pct: 30 },
+            metrics: { island_count: 9, largest_land_share: .5, major_continent_count: 4 },
+            contract: { checks: [] }, story_affordances: ['Four rival shores'] }) };
+        } });
+      window.view.init();
       window.choice = AtlasCandidateChoice.create({ document, window, state, elements,
-        results, chosenSeed: () => state.candidateSelected ?? null,
+        results, view: window.view, chosenSeed: () => state.candidateSelected ?? null,
         briefSignature: () => window.briefNow || '',
         seedValue: () => Number(elements.headerSeedInput.value),
         // The disabled control keeps its reason where a test can read it.
@@ -969,12 +999,13 @@ def _cards(page, count=12, selected=None, compare=()):
           control.disabled = Boolean(disabled);
           if (disabled) control.dataset.reason = reason; else delete control.dataset.reason;
         } },
-        searchSummary: result => `${result.pass_count} of ${result.budget} passed` });
+        searchSummary: result => `${result.pass_count} of ${result.budget} passed`,
+        setStepStatus: (step, text) => AtlasCreateWorkspaceController.setStepStatus(step, text) });
       window.choice.init();
       results.render();
       window.candidateState = state;
       window.results = results;
-    }""", [count, selected, list(compare)])
+    }""", [count, selected, list(compare), PIXEL])
     _frames(page)
 
 
@@ -1016,29 +1047,175 @@ def test_twelve_and_twenty_four_fill_every_row(browser, width, height, across):
         page.close()
 
 
-def test_the_rail_stands_beside_the_grid_and_folds_under_it_when_narrow(browser):
+def _scrolls(page):
+    """Whether the sheet or the stage scrolls, and which panes do."""
+    return page.evaluate("""() => {
+      const stage = [...document.querySelectorAll('#create-foundry .create-stage')]
+        .find(item => !item.hidden);
+      const panes = [...stage.querySelectorAll('*')].filter(el => {
+        const style = getComputedStyle(el);
+        return /(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1;
+      }).map(el => el.id || el.className);
+      const sheet = document.scrollingElement;
+      return { sheet: sheet.scrollHeight > sheet.clientHeight + 1,
+        stage: stage.scrollHeight > stage.clientHeight + 1, panes };
+    }""")
+
+
+def test_the_step_is_one_frame_head_main_side_and_bar(browser):
+    """Step 2 on the shared frame (Delta V5, the whole-screen round): the
+    head holds the search and how the grid is shown, the main area the
+    twelve -- all of them on screen at 1440x900, nothing scrolling -- the
+    side panel the spread, the chosen world and the ways to more worlds,
+    and the bar the way on. Type and space, no frames."""
     page = _open(browser, width=1440, height=900)
     try:
         _cards(page)
-        grid, rail = _rect(page, "#seed-grid"), _rect(page, ".candidate-rail")
-        assert rail["x"] >= grid["x"] + grid["width"], "beside"
-        assert rail["width"] <= 220, "a rail, not a column"
-        for control in ("candidate-search-depth", "btn-search-again", "btn-roll-similar",
-                        "candidate-filter", "candidate-sort", "candidate-taste-influence",
-                        "btn-open-compare", "candidate-search-summary"):
-            assert page.locator(f".candidate-rail #{control}").count() == 1, control
+        head = page.locator(".candidate-stage > .create-stage-head")
+        for control in ("candidate-search-summary", "candidate-filter", "candidate-sort",
+                        "candidate-taste-influence", "candidate-search-depth",
+                        "btn-search-again"):
+            assert head.locator(f"#{control}").count() == 1, control
+        rail = page.locator(".candidate-rail")
+        for control in ("candidate-spread", "candidate-detail", "btn-roll-similar",
+                        "btn-open-compare", "compare-count", "btn-clear-curation",
+                        "candidate-taste-summary"):
+            assert rail.locator(f"#{control}").count() == 1, control
         assert page.locator("#candidate-search-summary").inner_text() == "30 of 36 passed"
-        # No frames: the rail is type and space.
-        style = page.locator(".candidate-rail").evaluate(
+        main, side = _rect(page, ".candidate-main"), _rect(page, ".candidate-rail")
+        assert side["x"] >= main["x"] + main["width"], "beside"
+        # One gutter between them, the frame's.
+        assert abs(side["x"] - (main["x"] + main["width"]) - 24) <= 1
+        # The twelve are all on screen and nothing scrolls.
+        last = _rect(page, "#seed-grid .candidate-card:last-child")
+        assert last["y"] + last["height"] <= main["y"] + main["height"]
+        assert _scrolls(page) == {"sheet": False, "stage": False, "panes": []}
+        style = rail.evaluate(
             "el => { const s = getComputedStyle(el); return [s.borderTopWidth, s.backgroundColor]; }")
         assert style[0] == "0px" and style[1] in ("rgba(0, 0, 0, 0)", "transparent")
+        # The bar: Back, the line saying what the way on waits for, the way on.
+        assert page.locator('.create-actionbar-status[data-create-status="candidates"]').inner_text() == (
+            "Choose a world to continue")
+        page.locator("#seed-grid .candidate-pick").first.click()
+        assert page.locator('.create-actionbar-status[data-create-status="candidates"]').inner_text() == ""
         page.set_viewport_size({"width": 820, "height": 1000})
         _frames(page)
-        grid, rail = _rect(page, "#seed-grid"), _rect(page, ".candidate-rail")
-        assert rail["y"] >= grid["y"] + grid["height"], "under the grid"
-        # The way on stays at the foot of the screen.
+        grid, side = _rect(page, "#seed-grid"), _rect(page, ".candidate-rail")
+        assert side["y"] >= grid["y"] + grid["height"], "under the grid"
         foot = _rect(page, "#btn-create-to-choose")
         assert foot["y"] + foot["height"] <= 1000
+    finally:
+        page.close()
+
+
+def test_the_spread_places_the_set_by_what_differs_and_a_dot_chooses(browser):
+    page = _open(browser, width=1440, height=900)
+    try:
+        _cards(page)
+        spread = page.locator("#candidate-spread")
+        assert spread.is_visible()
+        dots = page.locator("#candidate-spread-plot .candidate-spread-dot")
+        assert dots.count() == 12
+        # Islands (12 to 23) and continents (3 to 5) spread widest around
+        # their middles; the largest landmass (30 to 50%) less, land not at all.
+        assert {spread.get_attribute("data-x"), spread.get_attribute("data-y")} == {
+            "islands", "continents"}
+        axes = page.locator(".candidate-spread-axes").inner_text()
+        assert "Islands 12–23" in axes and "Continents 3–5" in axes
+        # Every dot inside the plot.
+        plot = _rect(page, "#candidate-spread-plot")
+        for box in dots.evaluate_all(
+                "els => els.map(el => { const r = el.getBoundingClientRect();"
+                " return [r.x + r.width / 2, r.y + r.height / 2]; })"):
+            assert plot["x"] <= box[0] <= plot["x"] + plot["width"]
+            assert plot["y"] <= box[1] <= plot["y"] + plot["height"]
+        dot = page.locator('#candidate-spread-plot .candidate-spread-dot[data-seed="1004"]')
+        assert "World E" in dot.get_attribute("aria-label")
+        dot.click()
+        assert page.locator('#seed-grid .candidate-pick[data-seed="1004"]').get_attribute(
+            "aria-checked") == "true"
+        assert page.locator("#btn-create-to-choose").inner_text() == "Continue with World E →"
+        chosen = page.locator('#candidate-spread-plot .candidate-spread-dot[aria-checked="true"]')
+        assert chosen.get_attribute("data-seed") == "1004"
+        # Hovering a card lights its dot.
+        page.locator('#seed-grid .candidate-card[data-seed="1007"]').hover()
+        assert "is-spotlit" in (page.locator(
+            '#candidate-spread-plot .candidate-spread-dot[data-seed="1007"]').get_attribute(
+            "class") or "")
+        # Fewer than three worlds, or none that differ, is no spread at all.
+        page.evaluate("() => { window.candidateState.candidateFilter = 'favorites';"
+                      " window.candidateState.candidateCuration = { '1001': { favorite: true } };"
+                      " window.results.render(); }")
+        assert not spread.is_visible()
+        assert page.script_errors == []
+    finally:
+        page.close()
+
+
+def test_the_side_panel_is_the_chosen_world_or_what_the_set_spans(browser):
+    page = _open(browser, width=1440, height=900)
+    try:
+        _cards(page)
+        detail = page.locator("#candidate-detail")
+        assert detail.get_attribute("data-detail") == "set"
+        assert page.locator("#candidate-detail-name").inner_text() == "Across the 12"
+        figures = dict(zip(page.locator("#candidate-detail-figures dt").all_inner_texts(),
+                           page.locator("#candidate-detail-figures dd").all_inner_texts()))
+        assert figures["Islands"] == "12–23" and figures["Land"] == "31%"
+        assert not page.locator("#candidate-detail-image").is_visible()
+        before = _rect(page, "#seed-grid .candidate-card:nth-child(3)")
+        page.locator("#seed-grid .candidate-pick").nth(2).click()
+        assert detail.get_attribute("data-detail") == "chosen"
+        assert page.locator("#candidate-detail-name").inner_text() == "World C"
+        assert page.locator("#candidate-detail-image").is_visible()
+        assert page.locator("#candidate-detail-fit").inner_text() == "1 of 1 ✓"
+        assert page.locator("#candidate-detail-figures dt").count() == 6
+        assert page.locator("#candidate-detail-checks li").count() == 1
+        assert page.locator("#candidate-detail-stories li").count() == 1
+        # The grid does not move when the side panel fills.
+        assert _rect(page, "#seed-grid .candidate-card:nth-child(3)") == before
+        # A note is a mark on the card and whole in the side panel.
+        page.evaluate("() => { window.candidateState.candidateCuration = { '1002': { note: 'Harbour city here' } };"
+                      " window.results.render(); }")
+        card = page.locator('#seed-grid .candidate-card[data-seed="1002"]')
+        assert card.locator(".candidate-note").text_content() == "Note"
+        assert card.locator(".candidate-note").get_attribute("data-tip") == "Harbour city here"
+        assert page.locator("#candidate-detail-note").inner_text() == "Harbour city here"
+        heights = page.evaluate("""() => [...document.querySelectorAll('#seed-grid .candidate-card')]
+          .slice(0, 4).map(card => Math.round(card.getBoundingClientRect().height))""")
+        assert len(set(heights)) == 1, "a note does not make its card taller than its row"
+        assert page.script_errors == []
+    finally:
+        page.close()
+
+
+def test_a_card_under_the_pointer_shows_a_larger_look_beside_it(browser):
+    page = _open(browser, width=1440, height=900)
+    try:
+        _cards(page)
+        card = page.locator('#seed-grid .candidate-card[data-seed="1001"]')
+        card.hover()
+        peek = page.locator("#candidate-peek")
+        peek.wait_for(state="visible")
+        box, look = _rect(page, '#seed-grid .candidate-card[data-seed="1001"]'), _rect(
+            page, "#candidate-peek")
+        assert look["width"] >= box["width"] * 1.5, "larger than the card"
+        overlap = not (look["x"] >= box["x"] + box["width"] or look["x"] + look["width"] <= box["x"]
+                       or look["y"] >= box["y"] + box["height"]
+                       or look["y"] + look["height"] <= box["y"])
+        assert not overlap, "beside the card, never over it"
+        main = _rect(page, ".candidate-main")
+        assert look["x"] + look["width"] <= main["x"] + main["width"] + 1
+        assert "World B" in peek.inner_text()
+        assert peek.evaluate("el => getComputedStyle(el).pointerEvents") == "none"
+        # The last column opens to the left.
+        page.locator('#seed-grid .candidate-card[data-seed="1003"]').hover()
+        right = _rect(page, '#seed-grid .candidate-card[data-seed="1003"]')
+        look = _rect(page, "#candidate-peek")
+        assert look["x"] + look["width"] <= right["x"]
+        page.mouse.move(5, 5)
+        peek.wait_for(state="hidden")
+        assert page.script_errors == []
     finally:
         page.close()
 
@@ -1208,38 +1385,150 @@ def test_a_stale_shortlist_says_why_it_cannot_go_on(browser):
 
 def test_a_typed_seed_gets_the_same_view_once_previewed(browser):
     """"I have a seed": Choose shows the seed field where a chosen world
-    shows its seed, and once the seed is previewed, the same map, numbers
-    and fit a candidate gets."""
+    shows its seed, previews the seed by itself, and shows the same map,
+    numbers and fit a candidate gets -- or the World map's own preview of
+    that seed when there is one."""
     page = _open(browser, width=1440, height=900)
     try:
         _cards(page)
+        page.evaluate("() => { window.previewDelay = 400; }")
         _publish(page, "describe candidates choose build", path="seed", progress="build")
         page.locator("#create-step-choose").click()
-        page.locator("#header-seed-input").fill("60613")
         page.evaluate("() => window.choice.renderChoose()")
+        assert page.locator("#header-seed-input").input_value() == "60613"
         assert page.locator("#create-choose-title").inner_text() == "Your seed"
         assert page.locator("#header-seed-input").is_visible()
         assert not page.locator("#create-chosen-seed-row").is_visible()
-        assert page.locator("#create-choose-empty").is_visible()
         assert page.locator("#btn-quick-preview").is_visible()
         assert not page.locator("#btn-choose-preview").is_visible()
-        pixel = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
-                 "+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+        # No neighbours: a typed seed has no set.
+        assert not page.locator("#create-choose-neighbours").is_visible()
+        page.wait_for_function(
+            "document.getElementById('create-choose').dataset.preview === 'sharp'")
+        calls = page.evaluate("window.previewCalls")
+        assert calls[0]["seed"] == 60613 and calls[0]["width"] == 480
+        assert page.locator("#create-choose-sharp").is_visible()
+        assert not page.locator("#create-choose-empty").is_visible()
+        assert page.locator("#create-choose-figures dt").count() == 6
+        assert page.locator("#create-choose-stories li").inner_text() == "Four rival shores"
+        # The World map's preview of the same seed, when there is one, is
+        # what the numbers come from.
         page.evaluate("""pixel => { window.candidateState.lastPreview = { seed: 60613,
           data: { thumbnail: pixel, stats: { continent_count: 4, land_fraction_pct: 30 },
             metrics: { island_count: 9, largest_land_share: .5, major_continent_count: 4 },
             contract: { checks: [{ scored: true, passed: false, label: 'Three continents',
               actual: '4 major continents', target: 'exactly 3' }] },
             story_affordances: ['Four rival shores'] } };
-          window.choice.renderChoose(); }""", pixel)
-        assert page.locator("#create-choose-image").is_visible()
-        assert not page.locator("#create-choose-empty").is_visible()
-        assert page.locator("#create-choose-figures dt").count() == 6
+          window.choice.renderChoose(); }""", PIXEL)
         assert page.locator("#create-choose-checks li.miss").count() == 1
-        # A different seed in the field is not the one previewed.
+        # A different seed in the field is not the one previewed: its own
+        # preview follows once the typing pauses.
+        before = len(page.evaluate("window.previewCalls"))
         page.locator("#header-seed-input").fill("60614")
         page.evaluate("() => window.choice.renderChoose()")
-        assert not page.locator("#create-choose-image").is_visible()
+        assert not page.locator("#create-choose-sharp").is_visible()
+        assert page.locator("#create-choose-checks li").count() == 0
+        page.wait_for_function(
+            "document.getElementById('create-choose').dataset.preview === 'sharp'")
+        calls = page.evaluate("window.previewCalls")[before:]
+        assert [call["seed"] for call in calls][:1] == [60614]
+        assert page.script_errors == []
+    finally:
+        page.close()
+
+
+def test_choose_draws_the_world_sharp_in_the_soft_ones_place(browser):
+    """Entering Choose asks for the quick preview by itself: the card's soft
+    image stands in, the sharp map lands in the same box (nothing moves), a
+    second, larger pass follows where the box is wide enough, and the globe
+    and the neighbours come with it."""
+    page = _open(browser, width=1440, height=900)
+    try:
+        _cards(page, selected=1002)
+        page.evaluate("() => { window.previewDelay = 300; }")
+        _publish(page, "describe candidates choose build", progress="build")
+        page.locator("#create-step-choose").click()
+        _frames(page, 2)
+        host = page.locator("#create-choose")
+        assert host.get_attribute("data-preview") == "loading"
+        assert page.locator("#create-choose-image").is_visible(), "the soft image stands in"
+        assert page.locator("#create-choose-preview-state").inner_text() == "Sharpening…"
+        box = _rect(page, ".create-choose-map")
+        page.wait_for_function("document.getElementById('create-choose').dataset.preview === 'sharp'")
+        assert page.locator("#create-choose-sharp").is_visible()
+        assert _rect(page, ".create-choose-map") == box, "the sharp map lands in the same box"
+        assert page.locator("#create-choose-preview-state").inner_text() == ""
+        page.wait_for_function("window.previewCalls.length === 2")
+        calls = page.evaluate("window.previewCalls")
+        assert [(call["seed"], call["width"]) for call in calls] == [(1002, 480), (1002, 720)]
+        # The whole Choose stage fits: nothing scrolls at 1440x900.
+        assert _scrolls(page) == {"sheet": False, "stage": False, "panes": []}
+        # The neighbours: the twelve, this one marked; one click swaps.
+        strip = page.locator("#create-choose-strip .create-choose-neighbour")
+        assert strip.count() == 12
+        assert page.locator("#create-choose-neighbours-title").inner_text() == "The 12 matches"
+        assert page.locator('#create-choose-strip [aria-checked="true"]').get_attribute(
+            "data-seed") == "1002"
+        page.wait_for_function("window.previewCalls.length === 2")
+        strip.nth(5).click()
+        assert page.locator("#create-choose-title").inner_text() == "World F"
+        assert page.locator("#create-chosen-seed").inner_text() == "1005"
+        assert host.get_attribute("data-preview") in ("soft", "loading")
+        assert _rect(page, ".create-choose-map") == box
+        # Back to the first: its sharp map was kept, so it is there at once.
+        page.locator('#create-choose-strip [data-seed="1002"]').click()
+        assert host.get_attribute("data-preview") == "sharp"
+        # Swapping quickly asks for one map at a time, the last one asked.
+        page.evaluate("() => { window.previewDelay = 200; window.previewCalls.length = 0; }")
+        for seed in ("1007", "1008", "1009", "1010"):
+            page.locator(f'#create-choose-strip [data-seed="{seed}"]').click()
+        page.wait_for_function("document.getElementById('create-choose').dataset.preview === 'sharp'"
+                               " && window.choice && document.getElementById('create-chosen-seed')"
+                               ".textContent === '1010'")
+        seeds = [call["seed"] for call in page.evaluate("window.previewCalls")]
+        assert 1010 in seeds
+        assert 1008 not in seeds and 1009 not in seeds, "the ones passed over are not drawn"
+        assert len(seeds) <= 4, "one at a time: the first in flight, then the last"
+        # The preview offers one view (relief), so there are no view tabs.
+        assert page.locator("#create-choose [role=tablist]").count() == 0
+        assert page.script_errors == []
+    finally:
+        page.close()
+
+
+def test_choose_fits_the_laptop_without_the_sheet_scrolling(browser):
+    page = _open(browser, width=1280, height=720)
+    try:
+        _cards(page, selected=1002)
+        _publish(page, "describe candidates choose build", progress="build")
+        page.locator("#create-step-choose").click()
+        page.wait_for_function("document.getElementById('create-choose').dataset.preview === 'sharp'")
+        scroll = _scrolls(page)
+        assert not scroll["sheet"] and not scroll["stage"]
+        picture, strip = _rect(page, ".create-choose-map"), _rect(page, "#create-choose-neighbours")
+        foot = _rect(page, "#create-stage-choose > .create-stage-foot")
+        assert strip["y"] + strip["height"] <= foot["y"], "the neighbours above the bar"
+        assert picture["width"] == pytest.approx(picture["height"] * 2, abs=2)
+        assert page.script_errors == []
+    finally:
+        page.close()
+
+
+def test_arriving_on_candidates_focuses_the_chosen_card(browser):
+    """The step's first meaningful control is the choice itself: the chosen
+    card, or the first before one is chosen, so the arrows work at once.
+    (The step bar keeps focus on itself; Back and the way on move it.)"""
+    page = _open(browser, width=1440, height=900)
+    try:
+        _cards(page, selected=1002)
+        _publish(page, "describe candidates choose build", progress="build")
+        page.locator("#create-step-choose").click()
+        page.locator("#btn-create-back-choose").click()
+        assert page.evaluate("document.activeElement.dataset.seed") == "1002"
+        page.locator("#seed-grid .candidate-pick").nth(4).click()
+        page.locator("#btn-create-to-choose").click()
+        page.locator("#btn-create-back-choose").click()
+        assert page.evaluate("document.activeElement.dataset.seed") == "1004"
         assert page.script_errors == []
     finally:
         page.close()
