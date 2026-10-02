@@ -209,6 +209,43 @@ def run_city_plans(handle: JobHandle, spec: CityPlansSpec) -> None:
 
 
 @dataclass(frozen=True)
+class LivingHistorySpec:
+    world_dir: str
+    body: Mapping[str, Any]
+
+
+def run_living_history(handle: JobHandle, spec: LivingHistorySpec) -> None:
+    """Advance the world's realms through the years asked for (world/living_history.py)."""
+    from .history_engine import Stopped
+    from .living_history import run_history
+
+    world_dir = spec.world_dir
+    try:
+        result = run_history(world_dir, spec.body, progress=handle.progress,
+                             stop=handle.stop_requested, log=handle.log)
+        span = int(spec.body.get("span") or 400)
+        current = load_manifest(world_dir) or {}
+        record_revision(
+            world_dir, kind="living_history",
+            label=f"Ran {span} years of Living History",
+            resolved_config=_saved_config(world_dir),
+            brief=current.get("brief"),
+            extra={"living_history": {"events": result.get("events"), "key": result.get("key")}},
+        )
+        handle.complete(
+            f"{span} years of history: {result.get('events', 0)} events, "
+            f"{result.get('realms_alive', 0)} realms standing",
+            outputs={"living_history": {key: result.get(key) for key in (
+                "events", "kinds", "realms_alive", "realms_total", "health", "pins", "chronicle", "timings")}},
+            clear_atlas_phase=False)
+    except (Stopped, GenerationCancelled) as exc:
+        handle.cancelled(exc, "History stopped; run it again with the same settings to carry on from the last "
+                              "checkpoint.", "[cancelled] Living History stopped by the author")
+    except Exception as exc:
+        handle.fail(exc, f"History failed: {exc}")
+
+
+@dataclass(frozen=True)
 class DeferredAtlasSpec:
     world_dir: str
     quality: str

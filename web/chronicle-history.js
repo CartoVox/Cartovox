@@ -1,0 +1,557 @@
+/* Living History in the Chronicle: run centuries of history, scrub its years,
+   and ask why a border is where it is.
+
+   The server runs the history (world/living_history.py) as a job and keeps
+   its event log; this module shows it. A run arrives once as parcel outlines
+   and ownership keyframes (GET history/eras), so scrubbing the Chronicle's
+   year scale redraws the political map without asking the server anything:
+   the owners in a year are the keyframe before it plus the few changes
+   since. Clicking a border asks the server's tracer (GET history/why), which
+   walks back through the events that made it to the ground it runs along.
+
+   Pure helpers (ownersAt, capitalsAt, townsAt, politicalMarkup) are exported
+   so they run under node in the tests. */
+(function attachAtlasChronicleHistory(root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.AtlasChronicleHistory = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function chronicleHistoryModule() {
+  'use strict';
+  const Helpers = typeof module !== 'undefined' && module.exports
+    ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+
+  const finite = value => typeof value === 'number' && Number.isFinite(value);
+  /* The tracer tells this many changes of hands before folding the rest. */
+  const WHY_STEPS = 5;
+  const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c]));
+
+  /* The last index in a sorted list whose key is at most `value`. */
+  function lastAtMost(list, value, key) {
+    let lo = 0;
+    let hi = list.length - 1;
+    let found = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (key(list[mid]) <= value) { found = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    return found;
+  }
+
+  /* Who held each parcel at the end of `year`: the keyframe before it, then
+     the changes since (a keyframe at K holds every change before K). */
+  function ownersAt(owners, year) {
+    const frames = owners?.keyframes || [];
+    const k = lastAtMost(frames, year, frame => frame.year);
+    const base = k >= 0 ? frames[k] : null;
+    const owner = (base ? base.owner : owners?.initial || []).slice();
+    const floor = base ? base.year : -Infinity;
+    const changes = owners?.changes || [];
+    let start = 0;
+    if (base) start = lastAtMost(changes, floor - 1, row => row[0]) + 1;
+    for (let index = start; index < changes.length; index += 1) {
+      const [when, parcel, realm] = changes[index];
+      if (when > year) break;
+      if (when >= floor) owner[parcel] = realm;
+    }
+    return owner;
+  }
+
+  /* Each realm's capital parcel in `year` (realm index -> parcel). */
+  function capitalsAt(capitals, year) {
+    const out = new Map();
+    (capitals || []).forEach(([when, realm, parcel]) => { if (when <= year) out.set(realm, parcel); });
+    return out;
+  }
+
+  /* The towns whose story the run changed, as they stood in `year`. */
+  function townsAt(towns, year) {
+    return (towns || []).map(town => {
+      if (finite(town.founded) && town.founded > year) return null;
+      let name = town.name;
+      (town.names || []).forEach(([when, called]) => { if (when === null || when <= year) name = called; });
+      const ended = finite(town.ended) && town.ended <= year;
+      const grown = (town.history || []).some(([when, what]) => what === 'grown' && when <= year);
+      return {id: town.id, name, lon: town.lon, lat: town.lat, ended, endedYear: town.ended, grown,
+              founded: town.founded};
+    }).filter(Boolean);
+  }
+
+  function covers(eras, year) {
+    return Boolean(eras) && finite(year) && year >= eras.start_year && year <= eras.end_year;
+  }
+
+  /* Path strings for every parcel ring and shared edge, in one projection. */
+  function geometryPaths(eras, annotations) {
+    const ring = points => annotations.segments(points.concat([points[0]]), annotations.projectWorld)
+      .map(run => `M${run.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join('L')}Z`).join('');
+    const line = points => annotations.segments(points, annotations.projectWorld)
+      .map(run => `M${run.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join('L')}`).join('');
+    return {
+      parcels: (eras.geometry?.parcels || []).map(rings => rings.map(ring).join('')),
+      edges: (eras.geometry?.edges || []).map(([a, b, lines]) => ({a, b, d: lines.map(line).join('')})),
+    };
+  }
+
+  /* The political map of one year, as SVG markup for the Chronicle overlay. */
+  function politicalMarkup(eras, year, {annotations, paths, highlight = null, labels = 24} = {}) {
+    if (!covers(eras, year) || !annotations) return '';
+    const geometry = paths || geometryPaths(eras, annotations);
+    const owner = ownersAt(eras.owners, year);
+    const realms = eras.realms || [];
+    const byRealm = new Map();
+    owner.forEach((realm, parcel) => {
+      if (realm < 0) return;
+      if (!byRealm.has(realm)) byRealm.set(realm, []);
+      byRealm.get(realm).push(parcel);
+    });
+    const fills = [...byRealm.entries()].map(([realm, parcels]) => {
+      const row = realms[realm] || {};
+      const colour = /^#[0-9a-f]{6}$/i.test(row.colour || '') ? row.colour : '#999999';
+      return `<path fill="${colour}" stroke="${colour}" d="${parcels.map(p => geometry.parcels[p] || '').join('')}"><title>${escape(row.name)}</title></path>`;
+    }).join('');
+    let borders = '';
+    let frontier = '';
+    geometry.edges.forEach(edge => {
+      const a = owner[edge.a];
+      const b = owner[edge.b];
+      if (a === b) return;
+      if (a >= 0 && b >= 0) borders += edge.d;
+      else frontier += edge.d;
+    });
+    const roads = (eras.roads || []).filter(road => finite(road.year) && road.year <= year && road.line?.length > 1)
+      .map(road => `<path class="history-road" d="${road.line.length ? annotations.segments(road.line, annotations.projectWorld)
+        .map(run => `M${run.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join('L')}`).join('') : ''}"><title>${escape(road.name)} · built ${road.year}</title></path>`).join('');
+    const towns = townsAt(eras.towns, year).map(town => {
+      const {x, y} = annotations.projectWorld(town.lon, town.lat);
+      const title = town.ended ? `${town.name} · ended ${town.endedYear}`
+        : `${town.name}${finite(town.founded) ? ` · founded ${town.founded}` : ''}${town.grown ? ' · a regional centre' : ''}`;
+      return `<g class="history-town${town.ended ? ' is-ended' : ''}${town.grown ? ' is-grown' : ''}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="${town.grown ? 3.4 : 2.6}"></circle><title>${escape(title)}</title></g>`;
+    }).join('');
+    // Realm names at their capitals, the largest first, so a crowded year
+    // shows the realms that matter rather than whichever came last.
+    const centres = eras.centres || [];
+    const capitals = capitalsAt(eras.capitals, year);
+    const named = [...byRealm.entries()]
+      .map(([realm, parcels]) => ({realm, parcels, area: parcels.reduce((sum, p) => sum + (centres[p]?.[2] || 0), 0)}))
+      .sort((left, right) => right.area - left.area).slice(0, labels)
+      .map(({realm, parcels}) => {
+        const seat = capitals.has(realm) && owner[capitals.get(realm)] === realm ? capitals.get(realm) : parcels[0];
+        const centre = centres[seat];
+        if (!centre) return '';
+        const {x, y} = annotations.projectWorld(centre[0], centre[1]);
+        return `<text class="history-realm-label" x="${x.toFixed(1)}" y="${y.toFixed(1)}">${escape(realms[realm]?.name)}</text>`;
+      }).join('');
+    const edge = highlight?.length
+      ? `<path class="history-why-edge" d="${highlight.map(points => annotations.segments(points, annotations.projectWorld)
+        .map(run => `M${run.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join('L')}`).join('')).join('')}"></path>` : '';
+    return `<g class="history-political" data-year="${year}"><g class="history-realms">${fills}</g>`
+      + `<path class="history-frontier" d="${frontier}"></path><path class="history-borders" d="${borders}"></path>`
+      + `${roads}${towns}<g class="history-labels">${named}</g>${edge}</g>`;
+  }
+
+  function create(context = {}) {
+    const document = context.document || {};
+    const state = context.state || {};
+    const request = context.fetch;
+    const annotations = context.annotations
+      || (typeof globalThis !== 'undefined' ? globalThis.AtlasMapAnnotations : null)
+      || (typeof require === 'function' ? require('./map-annotations.js') : null);
+    const escapeHtml = context.escapeHtml || escape;
+    const requestConfirmation = context.requestConfirmation || (async () => true);
+    const setTimer = context.setTimeout || ((...args) => globalThis.setTimeout(...args));
+    const onRun = context.onRun || (() => {});
+    const onLoad = context.onLoad || (() => {});
+    const redraw = context.redraw || (() => {});
+    const trackWork = (task, options) => Helpers.trackWork(task, options, document);
+    const listeners = [];
+    const data = {worldId: null, status: null, eras: null, paths: null, pathsKey: '', why: null, polling: 0,
+                  running: false, loading: null};
+
+    function listen(target, type, handler) {
+      if (!target || typeof target.addEventListener !== 'function') return;
+      target.addEventListener(type, handler);
+      listeners.push([target, type, handler]);
+    }
+
+    function el() {
+      const get = id => document.getElementById?.(id);
+      return {
+        panel: get('chronicle-history'), span: get('chronicle-history-span'), tempo: get('chronicle-history-tempo'),
+        start: get('chronicle-history-start'), run: get('chronicle-history-run'), another: get('chronicle-history-another'),
+        cancel: get('chronicle-history-cancel'), progress: get('chronicle-history-progress'),
+        status: get('chronicle-history-status'), summary: get('chronicle-history-summary'),
+        health: get('chronicle-history-health'), pins: get('chronicle-history-pins'),
+        pinKind: get('chronicle-pin-kind'), pinRealm: get('chronicle-pin-realm'), pinOther: get('chronicle-pin-other'),
+        pinSettlement: get('chronicle-pin-settlement'), pinName: get('chronicle-pin-name'),
+        pinYear: get('chronicle-pin-year'), pinFrom: get('chronicle-pin-from'), pinTo: get('chronicle-pin-to'),
+        pinAdd: get('chronicle-pin-add'), pinForm: get('chronicle-pin-form'),
+        why: get('chronicle-why'), whyBody: get('chronicle-why-body'), whyClose: get('chronicle-why-close'),
+        hint: get('chronicle-history-hint'),
+      };
+    }
+
+    const worldUrl = suffix => `/api/worlds/${encodeURIComponent(state.activeWorldId)}/${suffix}`;
+
+    async function getJson(url, options) {
+      const response = await request(url, options);
+      const body = await response.json();
+      if (!response.ok) {
+        const error = new Error(body.error || 'The history could not be read');
+        error.status = response.status;
+        throw error;
+      }
+      return body;
+    }
+
+    function setStatus(message, isError = false) {
+      const target = el().status;
+      if (!target) return;
+      target.textContent = message || '';
+      target.classList?.toggle('is-error', Boolean(isError));
+    }
+
+    async function load({force = false} = {}) {
+      const worldId = state.activeWorldId;
+      if (!worldId || typeof request !== 'function') {
+        Object.assign(data, {worldId: null, status: null, eras: null, why: null});
+        render();
+        return;
+      }
+      if (data.worldId === worldId && data.status && !force) { render(); return; }
+      if (data.worldId !== worldId) Object.assign(data, {eras: null, paths: null, pathsKey: '', why: null});
+      data.worldId = worldId;
+      try {
+        const status = await getJson(worldUrl('history'));
+        if (state.activeWorldId !== worldId) return;
+        data.status = status;
+        if (status.has_run) {
+          const eras = await getJson(worldUrl('history/eras'));
+          if (state.activeWorldId !== worldId) return;
+          if (eras.key !== data.eras?.key) Object.assign(data, {paths: null, pathsKey: ''});
+          data.eras = eras;
+        } else data.eras = null;
+      } catch (error) {
+        data.status = null;
+        data.eras = null;
+        setStatus(error.message, true);
+      }
+      render();
+      if (data.eras) onLoad(data);
+      redraw();
+    }
+
+    /* The political overlay for a year, or '' when the run does not reach it. */
+    function markup(year) {
+      if (!covers(data.eras, year) || !annotations) return '';
+      const projection = (typeof globalThis !== 'undefined' && globalThis.AtlasMapProjection?.isActive?.())
+        ? `${globalThis.AtlasMapProjection.activeId?.()}:${globalThis.AtlasMapProjection.centreLongitude?.()}` : 'plain';
+      const key = `${data.eras.key}|${projection}`;
+      if (data.pathsKey !== key) {
+        data.paths = geometryPaths(data.eras, annotations);
+        data.pathsKey = key;
+      }
+      const highlight = data.why?.found && data.why.year === year ? data.why.edge : null;
+      return politicalMarkup(data.eras, year, {annotations, paths: data.paths, highlight});
+    }
+
+    const active = year => covers(data.eras, year);
+    const range = () => (data.eras ? {min: data.eras.start_year, max: data.eras.end_year} : null);
+
+    function pinText(pin) { return pin.text || pin.kind; }
+
+    function renderPins() {
+      const target = el().pins;
+      if (!target) return;
+      const pins = data.status?.pins || [];
+      const outcomes = new Map((data.status?.pin_outcomes || []).map(row => [row.id, row]));
+      target.innerHTML = pins.length ? pins.map(pin => {
+        const outcome = outcomes.get(pin.id);
+        const said = !outcome ? 'not yet run'
+          : outcome.status === 'held_by_pin' ? `held by your pin · changed ${outcome.forced} outcome${outcome.forced === 1 ? '' : 's'}`
+          : outcome.status === 'broken' ? `could not hold · ${outcome.reason}`
+          : outcome.status === 'outside' ? 'outside the years run' : 'held without help';
+        return `<article class="chronicle-pin is-${escapeHtml(outcome?.status || 'new')}"><span><strong>${escapeHtml(pinText(pin))}</strong><small>${escapeHtml(said)}</small></span><button type="button" class="icon-btn" data-history-unpin="${escapeHtml(pin.id)}" aria-label="Remove the pin “${escapeHtml(pinText(pin))}”">×</button></article>`;
+      }).join('') : '<p class="side-note">No pins. A pin is a fact every run must keep: a realm that never falls, a border that holds, a city that endures.</p>';
+    }
+
+    function renderPinForm() {
+      const e = el();
+      const status = data.status;
+      if (!status || !e.pinKind) return;
+      if (!e.pinKind.options?.length || e.pinKind.dataset?.filled !== 'yes') {
+        e.pinKind.innerHTML = (status.pin_kinds || []).map(row => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`).join('');
+        if (e.pinKind.dataset) e.pinKind.dataset.filled = 'yes';
+      }
+      const realms = (status.realms || []).map(row => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.name)}</option>`).join('');
+      if (e.pinRealm && e.pinRealm.dataset?.world !== data.worldId) {
+        e.pinRealm.innerHTML = realms;
+        if (e.pinOther) {
+          e.pinOther.innerHTML = realms;
+          // Two realms are asked for; offer two different ones.
+          if ((status.realms || []).length > 1) e.pinOther.selectedIndex = 1;
+        }
+        if (e.pinSettlement) e.pinSettlement.innerHTML = (status.settlements || []).map(row => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.name)}</option>`).join('');
+        if (e.pinRealm.dataset) e.pinRealm.dataset.world = data.worldId;
+      }
+      const kind = (status.pin_kinds || []).find(row => row.id === e.pinKind.value) || (status.pin_kinds || [])[0];
+      const needs = new Set(kind?.needs || []);
+      if (kind?.id === 'border_holds') { needs.add('from_year'); needs.add('to_year'); }
+      (e.pinForm?.querySelectorAll?.('[data-pin-field]') || []).forEach(field => {
+        field?.classList?.toggle('hidden', !needs.has(field.dataset.pinField));
+      });
+    }
+
+    function renderHealth() {
+      const target = el().health;
+      if (!target) return;
+      const health = data.status?.health;
+      if (!health) { target.innerHTML = ''; return; }
+      const label = {pass: 'Plausible', warning: 'Worth a look', error: 'Implausible'}[health.status] || health.status;
+      target.innerHTML = `<details><summary><i class="history-health-dot is-${escapeHtml(health.status)}"></i>${escapeHtml(label)} · ${health.summary.pass} of ${health.checks.length} checks pass</summary>`
+        + health.checks.map(check => `<p class="history-check is-${escapeHtml(check.status)}"><strong>${escapeHtml(check.title)}</strong> ${escapeHtml(check.message)}<small>${escapeHtml(check.expectation)}</small></p>`).join('')
+        + '</details>';
+    }
+
+    function renderSummary() {
+      const target = el().summary;
+      if (!target) return;
+      const status = data.status;
+      if (!status?.has_run) {
+        target.textContent = 'Nothing has been run. The world stays as the simulation drew it until you press Run.';
+        return;
+      }
+      const params = status.params || {};
+      const tempo = (status.tempos || []).find(row => row.id === params.tempo)?.label || params.tempo;
+      const stale = (status.stale || []).map(why => why === 'world' ? 'the world was rebuilt since' : 'your pins changed since').join(' and ');
+      target.textContent = `${params.span} years from year ${params.start_year} · ${tempo} · ${status.event_count} events · `
+        + `${status.realms_alive} realms standing at the end.`
+        + (stale ? ` Out of date: ${stale}. Run it again to bring it up to date; the same world and pins always give the same history.` : '');
+      target.classList?.toggle('is-stale', Boolean(stale));
+    }
+
+    function render() {
+      const e = el();
+      if (!e.panel) return;
+      const hasWorld = Boolean(state.activeWorldId);
+      if (e.run) e.run.disabled = !hasWorld || data.running;
+      if (e.another) e.another.disabled = !hasWorld || data.running || !data.status?.has_run;
+      if (e.cancel) e.cancel?.classList?.toggle('hidden', !data.running);
+      if (e.progress) e.progress?.classList?.toggle('is-running', data.running);
+      if (data.status?.params && document.activeElement !== e.span && e.span && !data.running && e.span.dataset?.world !== data.worldId) {
+        e.span.value = String(data.status.params.span);
+        if (e.tempo) e.tempo.value = data.status.params.tempo;
+        if (e.start) e.start.value = String(data.status.params.start_year);
+        if (e.span.dataset) e.span.dataset.world = data.worldId;
+      }
+      renderSummary();
+      renderHealth();
+      renderPins();
+      renderPinForm();
+      renderWhy();
+      if (e.hint) e.hint?.classList?.toggle('hidden', !data.eras);
+    }
+
+    function params(variant) {
+      const e = el();
+      const read = (input, fallback) => {
+        const number = Math.round(Number(String(input?.value ?? '').trim() || fallback));
+        return Number.isFinite(number) ? number : fallback;
+      };
+      return {span: Math.max(100, Math.min(600, read(e.span, 400))), tempo: e.tempo?.value || 'steady',
+              start_year: read(e.start, 0), variant};
+    }
+
+    async function run(variant = Number(data.status?.params?.variant || 0)) {
+      if (!state.activeWorldId || data.running) return;
+      const worldId = state.activeWorldId;
+      const body = params(variant);
+      data.running = true;
+      render();
+      setProgress(0, 'Starting the run…');
+      try {
+        await getJson(worldUrl('history/run'), {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                                 body: JSON.stringify(body)});
+        poll(worldId, ++data.polling);
+      } catch (error) {
+        data.running = false;
+        render();
+        setStatus(error.message, true);
+      }
+    }
+
+    function setProgress(percent, text) {
+      const e = el();
+      if (e.progress) {
+        e.progress.style?.setProperty?.('--history-progress', `${Math.max(0, Math.min(100, percent))}%`);
+        e.progress.setAttribute?.('aria-valuenow', String(Math.round(percent)));
+      }
+      setStatus(text);
+    }
+
+    function poll(worldId, ticket) {
+      setTimer(async () => {
+        if (ticket !== data.polling || state.activeWorldId !== worldId) { data.running = false; render(); return; }
+        try {
+          const job = await getJson(`/api/generate/status?world_id=${encodeURIComponent(worldId)}&since=0`);
+          if (job.kind && job.kind !== 'living_history') throw new Error('Another job is running on this world');
+          if (job.status === 'running' || job.status === 'queued') {
+            setProgress(Number(job.progress) || 0, job.current_step || 'Running…');
+            poll(worldId, ticket);
+            return;
+          }
+          data.running = false;
+          if (job.status === 'completed') {
+            setProgress(100, '');
+            await load({force: true});
+            await onRun(data);
+          } else {
+            setStatus(job.status === 'cancelled'
+              ? 'Stopped. Run again with the same settings to carry on from the last checkpoint.'
+              : (job.error || 'The run failed.'), job.status !== 'cancelled');
+          }
+          render();
+        } catch (error) {
+          data.running = false;
+          render();
+          setStatus(error.message, true);
+        }
+      }, 450);
+    }
+
+    async function cancel() {
+      if (!data.running || !state.activeWorldId) return;
+      try {
+        await getJson('/api/generate/cancel', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                               body: JSON.stringify({world_id: state.activeWorldId})});
+        setStatus('Stopping at the end of this year…');
+      } catch (error) { setStatus(error.message, true); }
+    }
+
+    async function savePins(pins, control) {
+      try {
+        const status = await trackWork(() => getJson(worldUrl('history/pins'), {
+          method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({pins}),
+        }), {control, working: 'Saving…', notice: false});
+        data.status = {...status, pin_outcomes: data.status?.pin_outcomes || [], has_run: data.status?.has_run,
+                       params: data.status?.params, health: data.status?.health,
+                       event_count: data.status?.event_count, realms_alive: data.status?.realms_alive,
+                       stale: [...new Set([...(data.status?.stale || []).filter(why => why !== 'pins'),
+                                           ...(data.status?.has_run ? ['pins'] : [])])]};
+        render();
+        setStatus(data.status.has_run ? 'Pin saved. Run history again for it to take hold.' : 'Pin saved.');
+      } catch (error) { setStatus(error.message, true); }
+    }
+
+    function addPin() {
+      const e = el();
+      const kind = e.pinKind?.value;
+      if (!kind) return;
+      const value = input => {
+        const text = String(input?.value ?? '').trim();
+        return text === '' ? null : text;
+      };
+      const pin = {kind};
+      const visible = field => !field?.closest?.('[data-pin-field]')?.classList?.contains('hidden');
+      if (visible(e.pinRealm)) pin.realm = value(e.pinRealm);
+      if (visible(e.pinOther)) pin.other = value(e.pinOther);
+      if (visible(e.pinSettlement)) pin.settlement = value(e.pinSettlement);
+      if (visible(e.pinName)) pin.name = value(e.pinName);
+      if (visible(e.pinYear)) pin.year = value(e.pinYear);
+      if (visible(e.pinFrom)) pin.from_year = value(e.pinFrom);
+      if (visible(e.pinTo)) pin.to_year = value(e.pinTo);
+      const pins = (data.status?.pins || []).map(row => ({...row}));
+      pins.push(pin);
+      return savePins(pins, e.pinAdd);
+    }
+
+    function removePin(id, control) {
+      const pins = (data.status?.pins || []).filter(row => row.id !== id);
+      return savePins(pins, control);
+    }
+
+    /* Why is this border here? */
+    async function trace(lon, lat, year) {
+      if (!active(year) || !state.activeWorldId) return null;
+      const worldId = state.activeWorldId;
+      try {
+        const why = await getJson(`${worldUrl('history/why')}?lon=${lon.toFixed(3)}&lat=${lat.toFixed(3)}&year=${year}`);
+        if (state.activeWorldId !== worldId) return null;
+        data.why = why;
+      } catch (error) {
+        data.why = {found: false, message: error.message};
+      }
+      renderWhy();
+      redraw();
+      return data.why;
+    }
+
+    function renderWhy() {
+      const e = el();
+      if (!e.why || !e.whyBody) return;
+      const why = data.why;
+      e.why?.classList?.toggle('hidden', !why);
+      if (!why) { e.whyBody.innerHTML = ''; return; }
+      if (!why.found) { e.whyBody.innerHTML = `<p class="side-note">${escapeHtml(why.message)}</p>`; return; }
+      // Newest first, back towards the ground: each change of hands with the
+      // pressure that tripped it, the rest of its chain folded away.
+      const shown = (why.steps || []).slice(0, WHY_STEPS);
+      const steps = shown.map(step => {
+        const [first, ...rest] = step.causes || [];
+        const more = rest.map(cause => `<p><span>${escapeHtml(cause.label)}</span> ${escapeHtml(cause.value)}</p>`).join('')
+          + (step.consequence ? `<p><span>Then</span> ${escapeHtml(step.consequence)}</p>` : '');
+        return `<li><strong>Year ${step.year} — ${escapeHtml(step.title)}</strong>`
+          + `<small>${escapeHtml([...new Set(step.places || [])].join('; '))}</small>`
+          + (first ? `<p><span>${escapeHtml(first.label)}</span> ${escapeHtml(first.value)}</p>` : '')
+          + (more ? `<details><summary>The whole chain</summary>${more}</details>` : '') + '</li>';
+      }).join('');
+      const earlier = (why.steps || []).length - shown.length;
+      e.whyBody.innerHTML = `<p class="history-why-lead">The border between <strong>${escapeHtml(why.border.a.name)}</strong> and <strong>${escapeHtml(why.border.b.name)}</strong> in year ${why.year}.</p>`
+        + (steps ? `<ol class="history-why-steps">${steps}</ol>` : '<p class="side-note">No event of the run moved it.</p>')
+        + (earlier > 0 ? `<p class="side-note">…and ${earlier} earlier change${earlier === 1 ? '' : 's'} of hands on these two provinces.</p>` : '')
+        + `<p class="history-why-origin">${escapeHtml(why.origin)}</p><p class="history-why-ground">${escapeHtml(why.geography?.text || '')}</p>`;
+    }
+
+    function clearWhy() { data.why = null; renderWhy(); redraw(); }
+
+    function init() {
+      const e = el();
+      listen(e.run, 'click', () => {
+        if (!data.status?.has_run) { run(0); return; }
+        Promise.resolve(requestConfirmation({
+          eyebrow: 'Living history', title: 'Run the history again?',
+          description: 'The run’s events in the Chronicle are replaced by the new run’s. Events you edited stay as you wrote them, events you deleted stay deleted, and your pins hold.',
+          confirmLabel: 'Run history',
+        })).then(ok => { if (ok) run(Number(data.status?.params?.variant || 0)); });
+      });
+      listen(e.another, 'click', () => {
+        Promise.resolve(requestConfirmation({
+          eyebrow: 'Living history', title: 'Try another history?',
+          description: 'The same world and pins, another roll of the years. Events you edited stay as you wrote them.',
+          confirmLabel: 'Run another history',
+        })).then(ok => { if (ok) run(Number(data.status?.params?.variant || 0) + 1); });
+      });
+      listen(e.cancel, 'click', cancel);
+      listen(e.pinKind, 'change', renderPinForm);
+      listen(e.pinAdd, 'click', addPin);
+      listen(e.pins, 'click', event => {
+        const button = event.target?.closest?.('[data-history-unpin]');
+        if (button) removePin(button.dataset.historyUnpin, button);
+      });
+      listen(e.whyClose, 'click', clearWhy);
+      render();
+    }
+
+    function dispose() {
+      while (listeners.length) {
+        const [target, type, handler] = listeners.pop();
+        target.removeEventListener?.(type, handler);
+      }
+      data.polling += 1;
+    }
+
+    return Object.freeze({init, dispose, load, render, markup, active, range, trace, clearWhy, run, cancel,
+                          data: () => data});
+  }
+
+  return {create, ownersAt, capitalsAt, townsAt, covers, politicalMarkup, geometryPaths};
+}));

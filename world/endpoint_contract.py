@@ -211,6 +211,7 @@ SERVICE_OWNER_RULES = (
     ("/hotspots", "world.world_hotspots"),
     ("/regional-projects", "world.regional_projects"),
     ("/historical-map", "world.historical_maps"),
+    ("}/history", "world.living_history"),
     ("/climate-", "world.climate_lab"),
     ("/weather-year/route", "world.weather_route"),
     ("/weather-year/sheet", "world.weather_sheet"),
@@ -381,6 +382,7 @@ JOB_CONTROL_SUFFIXES = (
     "/atlas/render-deferred", "/atlas/render-unlabelled",
     "/atlas/render-variants", "/erosion-lab/accept", "/generated-lore", "/civilisation", "/naming-families",
     "/render-studio/render", "/reseed", "/resimulate", "/restore", "/upgrade-resolution", "/rebuild-drafts",
+    "/history/run",
 )
 
 

@@ -67,6 +67,59 @@ since Delta V4, which was shared with invited testers on 30 September
   The card shows the two to four findings that are most unusual for this
   world, so two worlds show different cards; a world whose saved data
   cannot support a finding simply leaves it out.
+- **Press run, and centuries happen to your world.** The Chronicle has a
+  **Run history** panel: pick 100 to 600 years, a tempo (Calm, Steady or
+  Turbulent) and the year to start from, and press run. It is a job like
+  any other (progress as it goes, Stop at any point), and it takes a few
+  seconds, because it does not re-simulate the planet: it advances the
+  realms over the world as it was solved. Nothing about a world changes
+  until you run it, and the terrain, climate and rivers are never touched.
+- **Every event has its reasons.** Wars, annexations, secessions,
+  collapses, famines, plagues, migrations, roads built, towns founded,
+  grown and abandoned all come from the world's own pressures: the
+  harvest of a dry year on ground whose rain swings a third from year to
+  year, a granary that ran out, a treasury counted in years of revenue, a
+  frontier 1,400 km from the capital, an old rivalry, the road a conquest
+  followed. Each event says so, with the numbers ("Ashur's usual grain
+  surplus (12% above need) became a shortfall of 9% after the drought of
+  309 … Vellmark's treasury held 4.1 years of revenue; Ashur's was empty …
+  The advance followed the Kesh–Ashur road, built in year 287").
+- **Scrub the years and watch the borders move.** Read by year, the
+  Chronicle's year scale redraws the political map of that year over the
+  relief: realms appear and vanish, borders move, roads are built, towns
+  are founded and abandoned. A world with a run opens its Chronicle by
+  year at the run's first year.
+- **Why is this border here?** Click a border on the year's map and the
+  Chronicle walks back through the events that put it there, each with
+  the pressure that tripped it, and ends at the ground the line runs
+  along: the ridge, the great river, or the empty country between two
+  peoples' farmland.
+- **Pins: facts every run must keep.** A realm never falls, a realm is
+  never annexed by another, a border holds between two years, a realm
+  ends in a given year, a new realm (with your name) is founded at a
+  settlement in a given year, a settlement endures. A run treats them as
+  hard constraints and says, pin by pin, whether it held on its own or
+  only because your pin forced the outcome ("held by your pin").
+- **The Chronicle is the consequence, and stays yours.** A run's notable
+  events are filed into the Chronicle a century to an era, marked "from
+  the history run". Edit any of them like any Chronicle entry: an event
+  you edited is kept word for word when you run again, an event you
+  deleted stays deleted, and eras you wrote yourself are never touched.
+  The Continuity Check reads the places a run ends and the names it
+  changes, so a chapter set after a town was abandoned, or one that uses a
+  town's new name before the conquest that gave it, is flagged.
+- **Plausible by measurement.** Every run carries a history health report
+  in the style of the simulation's: no realm balloons in its first fifty
+  years, none swallows the world, realms rise and fall, borders move and
+  famines, plagues and wars come at Earth-like pre-modern rates. A realm's
+  reach is measured against the world's own: a world whose simulation drew
+  continent-wide realms keeps larger ones than a world of city-states.
+- **The same world and pins give the same history.** Runs are seeded from
+  the world, so running again gives the same years; **Try another
+  history** rolls them differently. Lengthening a run keeps the years it
+  already had, and a stopped run carries on from its last checkpoint.
+  When the world is rebuilt or your pins change, the panel says the run
+  is out of date until you run it again.
 
 ## Exports
 

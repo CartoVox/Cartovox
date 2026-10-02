@@ -611,6 +611,43 @@ def get_historical_map(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def get_living_history(_world_id: str, world_dir: str, _query: Query,
+                       _params: Mapping[str, str]) -> JsonResponse:
+    """The Run History panel: the last run, its health, staleness and the pins."""
+    from world.living_history import history_status
+    try:
+        return JsonResponse(history_status(world_dir))
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_living_history_eras(_world_id: str, world_dir: str, _query: Query,
+                            _params: Mapping[str, str]) -> JsonResponse:
+    """Parcel outlines and ownership by year, for redrawing any year in the browser."""
+    from world.living_history import history_eras
+    try:
+        return JsonResponse(history_eras(world_dir))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc), "reason": "no_history_run"}, 404)
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_living_history_why(_world_id: str, world_dir: str, query: Query,
+                           _params: Mapping[str, str]) -> JsonResponse:
+    """Why is this border here? The events behind it, back to the ground."""
+    from world.living_history import why_border
+    try:
+        lon = _finite_query(query, "lon", "0")
+        lat = _finite_query(query, "lat", "0")
+        year = _integer_query(query, "year", "0")
+        return JsonResponse(why_border(world_dir, lon, lat, year))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc), "reason": "no_history_run"}, 404)
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def get_climate_why(_world_id: str, world_dir: str, query: Query,
                     _params: Mapping[str, str]) -> JsonResponse:
     from world.climate_explain import explain
@@ -1686,6 +1723,9 @@ WORLD_READ_ROUTES = (
                  "regional-projects", get_regional_projects),
     _world_route("/api/worlds/{world_id}/historical-map", "historical-map",
                  get_historical_map),
+    _world_route("/api/worlds/{world_id}/history", "history", get_living_history),
+    _world_route("/api/worlds/{world_id}/history/eras", "history/eras", get_living_history_eras),
+    _world_route("/api/worlds/{world_id}/history/why", "history/why", get_living_history_why),
     _world_route("/api/worlds/{world_id}/climate-why", "climate-why",
                  get_climate_why),
     _world_route("/api/worlds/{world_id}/cell", "cell", get_cell),

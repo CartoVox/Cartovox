@@ -258,6 +258,38 @@ def post_city_plans_render(world_id: str, world_dir: str, _body: Body,
 
 
 # ---------------------------------------------------------------------------
+# Living History
+# ---------------------------------------------------------------------------
+
+def post_living_history(world_id: str, world_dir: str, body: Body,
+                        context: Context) -> JsonResponse:
+    """Run centuries of history over the saved world (world/living_history.py)."""
+    from world.history_engine import RunParams
+    if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
+        return JsonResponse({
+            "error": "This world has no saved numerical fields; rebuild it once to run its history.",
+            "status": "history_unavailable",
+        }, 409)
+    try:
+        params = RunParams.read(body or {})
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    seed = saved_world_seed(world_dir)
+    if seed is None:
+        return JsonResponse(dict(NO_SEED_ERROR), 409)
+    manifest = load_manifest(world_dir) or {}
+    spec = job_runners.LivingHistorySpec(world_dir, params.as_dict())
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=seed,
+        preset=str(manifest.get("preset") or "balanced"),
+        first_line=f"[   0.0s] running {params.span} years of history for {world_id}",
+        first_step="Reading the saved world…",
+        runner=lambda handle: job_runners.run_living_history(handle, spec),
+        kind="living_history", cancellable=True, world_dir=world_dir,
+        memory_class=LIGHT_MEMORY))
+
+
+# ---------------------------------------------------------------------------
 # Render Studio
 # ---------------------------------------------------------------------------
 
@@ -1635,6 +1667,7 @@ WORLD_JOB_ROUTES = (
                  "player-atlas/render", post_player_atlas_render),
     _world_route("/api/worlds/{world_id}/city-plans/render",
                  "city-plans/render", post_city_plans_render),
+    _world_route("/api/worlds/{world_id}/history/run", "history/run", post_living_history),
     _world_route("/api/worlds/{world_id}/render-studio/render",
                  "render-studio/render", post_render_studio_render),
     JobRoute("/api/worlds/{world_id}/revisions/{path}/restore",

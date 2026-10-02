@@ -4977,6 +4977,42 @@
               </button>
               <button type="button" id="chronicle-sync" class="btn btn-ghost btn-sm">Refresh Lore events</button>
             </div>
+            <section id="chronicle-history" class="chronicle-history" aria-labelledby="chronicle-history-title">
+              <span class="eyebrow">Living history</span>
+              <h3 id="chronicle-history-title">Run history</h3>
+              <p class="side-note">Press run and centuries happen to this world, decided by its own harvests, droughts, roads and neighbours. Nothing changes until you run it, and the simulation is never touched.</p>
+              <div class="chronicle-history-settings">
+                <label class="travel-field"><span>Years</span><input id="chronicle-history-span" type="number" min="100" max="600" step="50" value="400" inputmode="numeric"></label>
+                <label class="travel-field"><span>Tempo</span><select id="chronicle-history-tempo" aria-label="How eventful the years are"><option value="calm">Calm</option><option value="steady" selected>Steady</option><option value="turbulent">Turbulent</option></select></label>
+                <label class="travel-field"><span>From year</span><input id="chronicle-history-start" type="number" step="1" value="0" inputmode="numeric"></label>
+              </div>
+              <div class="chronicle-history-actions">
+                <button type="button" id="chronicle-history-run" class="btn btn-primary btn-sm">Run history</button>
+                <button type="button" id="chronicle-history-another" class="btn btn-ghost btn-sm" disabled>Try another history</button>
+                <button type="button" id="chronicle-history-cancel" class="btn btn-ghost btn-sm hidden">Stop</button>
+              </div>
+              <div id="chronicle-history-progress" class="chronicle-history-progress" role="progressbar" aria-label="History run progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+              <p id="chronicle-history-status" class="side-note" role="status"></p>
+              <p id="chronicle-history-summary" class="side-note chronicle-history-summary">Nothing has been run.</p>
+              <div id="chronicle-history-health" class="chronicle-history-health"></div>
+              <details class="chronicle-history-pins">
+                <summary>Pins · facts every run must keep</summary>
+                <div id="chronicle-history-pins" class="chronicle-pin-list"></div>
+                <div id="chronicle-pin-form" class="chronicle-pin-form">
+                  <label class="travel-field"><span>Pin</span><select id="chronicle-pin-kind"></select></label>
+                  <label class="travel-field" data-pin-field="realm"><span>Realm</span><select id="chronicle-pin-realm"></select></label>
+                  <label class="travel-field" data-pin-field="other"><span>Other realm</span><select id="chronicle-pin-other"></select></label>
+                  <label class="travel-field" data-pin-field="settlement"><span>Settlement</span><select id="chronicle-pin-settlement"></select></label>
+                  <label class="travel-field" data-pin-field="name"><span>New realm’s name</span><input id="chronicle-pin-name" maxlength="120"></label>
+                  <label class="travel-field" data-pin-field="year"><span>Year</span><input id="chronicle-pin-year" type="number" step="1" inputmode="numeric"></label>
+                  <div class="chronicle-years">
+                    <label class="travel-field" data-pin-field="from_year"><span>From year</span><input id="chronicle-pin-from" type="number" step="1" inputmode="numeric" placeholder="the start"></label>
+                    <label class="travel-field" data-pin-field="to_year"><span>To year</span><input id="chronicle-pin-to" type="number" step="1" inputmode="numeric" placeholder="the end"></label>
+                  </div>
+                  <button type="button" id="chronicle-pin-add" class="btn btn-ghost btn-sm">Add pin</button>
+                </div>
+              </details>
+            </section>
             <div id="chronicle-editor" class="hidden">
               <div class="chronicle-branch-row">
                 <label class="travel-field"><span>History</span><select id="chronicle-branch" aria-label="Which line of history"></select></label>
@@ -5055,6 +5091,8 @@
                             class="btn btn-primary btn-sm">Initialize from Lore</button>
                     <button type="button" id="chronicle-empty-add-era"
                             class="btn btn-ghost btn-sm">Add first authored era</button>
+                    <button type="button" id="chronicle-empty-run-history"
+                            class="btn btn-ghost btn-sm">Run history</button>
                   </div>
                 </div>
               </div>
@@ -5073,8 +5111,14 @@
                        aria-label="The year the realms reached their borders"></label>
                 <p id="chronicle-growth-note" class="side-note hidden" role="status"></p>
               </div>
+              <p id="chronicle-history-hint" class="side-note chronicle-history-hint hidden">The political map follows the year. Click a border to ask why it is there.</p>
             </div>
             <div class="chronicle-lower">
+              <section id="chronicle-why" class="chronicle-why hidden" aria-labelledby="chronicle-why-title">
+                <div class="chronicle-why-head"><span class="eyebrow" id="chronicle-why-title">Why is this border here?</span>
+                  <button type="button" id="chronicle-why-close" class="icon-btn" aria-label="Close the border's story">×</button></div>
+                <div id="chronicle-why-body" class="chronicle-why-body"></div>
+              </section>
               <section><span class="eyebrow" id="chronicle-events-heading">Events in this era</span><div id="chronicle-events" class="chronicle-event-list"></div></section>
               <section id="chronicle-changes-panel" class="hidden"><span class="eyebrow" id="chronicle-changes-heading">Between the years</span><div id="chronicle-changes" class="chronicle-changes"></div></section>
               <section><span class="eyebrow">Playback legend</span><div id="chronicle-legend" class="chronicle-legend"></div></section>
@@ -7619,6 +7663,7 @@
   <script src="campaign.js" defer></script>
   <script src="campaign-fog.js" defer></script>
   <script src="campaign-table.js" defer></script>
+  <script src="chronicle-history.js" defer></script>
   <script src="chronicle.js" defer></script>
   <script src="gazetteer.js" defer></script>
   <script src="prose-analysis.js" defer></script>

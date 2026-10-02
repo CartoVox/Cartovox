@@ -16,6 +16,7 @@
     erosion: ['Applying erosion', 'Erosion complete', 'Erosion failed', 'Erosion stopped'],
     resolution_upgrade: ['Building full resolution', 'Full-resolution world ready', 'Resolution upgrade failed', 'Resolution upgrade stopped'],
     render_studio: ['Rendering a map', 'Map render ready', 'Map rendering failed', 'Map rendering stopped'],
+    living_history: ['Running history', 'History written', 'History run failed', 'History run stopped'],
   });
   const ATLAS = ['Rendering the atlas', 'Atlas ready', 'Atlas rendering failed', 'Atlas rendering stopped'];
 
@@ -65,7 +66,9 @@
           : 'Requested atlas sheets are saved. View them in Atlas; the simulation was not re-run.'
         : job.kind === 'city_plans'
           ? 'City plans are saved. View them in Atlas; the simulation was not re-run.'
-          : 'Requested outputs are saved.',
+          : job.kind === 'living_history'
+            ? 'The run is in the Chronicle: scrub its years to watch the borders move. The simulation was not re-run.'
+            : 'Requested outputs are saved.',
       recovery: sheets
         ? 'Completed sheets remain saved. Review the error and retry the rendering action.'
         : 'Review the error and saved output status before retrying. Your recipe remains available.',

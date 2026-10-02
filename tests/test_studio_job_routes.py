@@ -62,8 +62,9 @@ def test_job_registry_is_unique_governed_and_matches_examples():
     # campaign's player atlas; 16 since a saved world chooses its realms and
     # settlements (`/civilisation`, a rebuild from the peoples onward); 17
     # since it chooses the language families it names in
-    # (`/naming-families`, a rebuild from the names onward).
-    assert len(keys) == len(set(keys)) == 17
+    # (`/naming-families`, a rebuild from the names onward); 18 since a
+    # world's history can be run (`/history/run`, Living History).
+    assert len(keys) == len(set(keys)) == 18
     inventory = {row["pattern"] for row in route_inventory()
                  if row["method"] == "POST"}
     assert set(keys) <= inventory

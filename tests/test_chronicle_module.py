@@ -70,8 +70,10 @@ def test_chronicle_lifecycle_registers_once_disposes_and_stops_playback():
     assert result["lifecycle"] is True
     # 18, plus the reading scale and the compared year (read by year), and
     # the history, its three actions and the history compared with (branches),
-    # and the realms' growth: its switch and its two years.
-    assert len(result["added"]) == 28
+    # and the realms' growth: its switch and its two years; and Living
+    # History: the empty map's Run button, then the run panel's run, another,
+    # stop, pin kind, add pin, pin list and the tracer's close (eight).
+    assert len(result["added"]) == 36
     assert result["removed"][0] == ["clear", 47]
     assert result["removed"][1:] == [
         ["remove", row[1], row[2]] for row in reversed(result["added"])

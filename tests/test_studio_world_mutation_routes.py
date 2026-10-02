@@ -30,8 +30,9 @@ def _dispatch(root: Path, suffix: str = "", body=None):
 def test_mutation_registry_is_unique_governed_and_matches_examples():
     keys = [(route.method, route.pattern) for route in WORLD_MUTATION_ROUTES]
     # 10 before World-map hotspots gained their PATCH, 11 before a world's
-    # Lexicon could change a root (PATCH lexicon).
-    assert len(keys) == len(set(keys)) == 12
+    # Lexicon could change a root (PATCH lexicon); 13 once Living History's
+    # pins could be set (PATCH history/pins).
+    assert len(keys) == len(set(keys)) == 13
     inventory = {
         (row["method"], row["pattern"]) for row in route_inventory()
     }

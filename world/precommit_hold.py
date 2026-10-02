@@ -37,6 +37,7 @@ NOT_RESTORED = frozenset({
     "world_summary.json", "world_lore.json", "city_plans.json", "render_manifest.json",
     "terrain_import_recipe.json", "tectonic_intent.json", "history.json",
     "geologic_foundation.json", "entity_identities.json", "identity_review.json",
+    "history_pins.json",
 })
 
 

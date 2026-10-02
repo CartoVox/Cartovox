@@ -139,6 +139,18 @@
     let initialized = false;
     const ownedListeners = [];
     const trackWork = (task, options) => Helpers.trackWork(task, options, document);
+    /* Living History (web/chronicle-history.js): the run panel, the political
+       map of the scrubbed year, and the border tracer. */
+    const HistoryModule = context.historyModule
+      || (typeof globalThis !== 'undefined' ? globalThis.AtlasChronicleHistory : null)
+      || (typeof require === 'function' ? require('./chronicle-history.js') : null);
+    const history = context.history || (HistoryModule ? HistoryModule.create({
+      document, state, fetch: request, annotations, escapeHtml, requestConfirmation,
+      setTimeout: context.setTimeout,
+      onRun: () => afterHistoryRun(),
+      onLoad: () => openOnTheRun(),
+      redraw: () => renderChronicleMap(),
+    }) : null);
 
     function listen(target, type, handler, options) {
       if (!target || typeof target.addEventListener !== 'function') return;
@@ -301,6 +313,7 @@ async function loadHistoricalMap(options = {}) {
     const activeIndex = result.eras.findIndex(row => row.id === result.active_era_id);
     state.historicalEraIndex = activeIndex >= 0 ? activeIndex : Math.max(0, result.eras.length - 1);
     renderChronicle();
+    history?.load({force: Boolean(options.force)});
   } catch (error) {
     state.historicalMapData = null;
     renderChronicle();
@@ -411,7 +424,11 @@ function renderChronicleMap() {
     return;
   }
   const views = chronicleMapViews();
-  const view = views.find(row => row.id === data.base_map_view)
+  const shownYear = byYear() ? chronicleYearNow() : null;
+  // The present-day realms sheet would draw today's borders under the run's
+  // borders of the year; the relief sheet carries the run instead.
+  const wanted = historyShown(shownYear) && data.base_map_view === 'style_realms' ? 'relief' : data.base_map_view;
+  const view = views.find(row => row.id === wanted)
     || views.find(row => row.id === 'style_realms')
     || views.find(row => row.id === 'relief') || views[0];
   if (view) {
@@ -425,9 +442,40 @@ function renderChronicleMap() {
     el.empty?.classList.remove('hidden');
   }
   const events = visibleChronicleEvents();
-  el.overlay.innerHTML = growthMarkup() + events.map(row =>
+  const year = byYear() ? chronicleYearNow() : null;
+  const political = historyShown(year) ? history.markup(year) : '';
+  // The run's political map replaces the realms-growing shading: both are
+  // the realms in a year, and the run's is what happened.
+  el.overlay.innerHTML = (political || growthMarkup()) + events.map(row =>
     chronicleEventGeometry(row.event, row.historical, row.change)).join('') + chronicleDraftMarkup();
+  el.overlay.classList?.toggle('is-history', Boolean(political));
   renderGrowthNote();
+}
+
+/* The run's political map is shown for a year the run covers, read by year. */
+function historyShown(year) {
+  return Boolean(history) && byYear() && Number.isFinite(year) && history.active(year);
+}
+
+/* A world with a history run opens its Chronicle by year, at the run's first
+   year, unless the author has chosen how to read it this session. */
+function openOnTheRun() {
+  const range = history?.range();
+  if (!range || state.chronicleScaleChosen || state.chronicleScale === 'year') return;
+  state.chronicleScale = 'year';
+  state.chronicleYear = range.min;
+  renderChronicle();
+}
+
+/* After a run: read the Chronicle it wrote, by year, from the run's first year. */
+async function afterHistoryRun() {
+  await loadHistoricalMap({force: true});
+  const range = history?.range();
+  if (range) {
+    state.chronicleScale = 'year';
+    state.chronicleYear = range.min;
+  }
+  renderChronicle();
 }
 
 /* ---- The realms grow: the simulation drew each realm by flooding out
@@ -550,6 +598,7 @@ function saveRealmGrowth() {
 }
 
 function renderChronicle() {
+  history?.render();
   const data = state.historicalMapData;
   // Read by year, the era shown is the one the year falls in.
   if (byYear()) {
@@ -610,7 +659,10 @@ function renderChronicle() {
     else delete el.scale.dataset.disabledReason;
   }
   el.compare?.closest('.chronicle-compare')?.classList.toggle('hidden', !byYear());
-  el.growthToggle?.closest('.chronicle-growth-controls')?.classList.toggle('hidden', !byYear());
+  // A history run draws the realms of each year itself; growing them from
+  // their seats would be a second, contradicting answer.
+  el.growthToggle?.closest('.chronicle-growth-controls')?.classList.toggle('hidden',
+    !byYear() || historyShown(chronicleYearNow()));
   if (el.growthToggle && !growthPending) {
     const setting = data.realm_growth || {};
     el.growthToggle.checked = Boolean(setting.enabled);
@@ -649,7 +701,8 @@ function renderChronicle() {
   el.events.innerHTML = listed.length ? listed.map(event => {
     const pending = event.canon_status === 'generated_proposal';
     const status = pending ? ' · awaiting acceptance'
-      : event.canon_status === 'author_canon' ? ' · author canon' : '';
+      : event.canon_status === 'author_canon' ? ' · author canon'
+      : event.canon_status === 'living_history' ? ' · from the history run' : '';
     return `
     <article><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"><i style="--event-colour:${escapeHtml(event.colour)}"></i><span><strong>${escapeHtml(event.title)}</strong><small>${escapeHtml(event.type)}${escapeHtml(yearText(event))} · ${event.geometry?.coordinates?.length ? 'mapped' : 'unplaced'}${eventMeasure(event)}${event.persistent ? ' · persists' : ''}${status}</small></span></button>${pending ? `<button type="button" class="chronicle-accept" data-chronicle-accept-event="${escapeHtml(event.id)}">Accept</button>` : ''}<button type="button" class="icon-btn" data-chronicle-delete-event="${escapeHtml(event.id)}" aria-label="Delete ${escapeHtml(event.title)}">×</button></article>`;
   }).join('')
@@ -832,6 +885,7 @@ function setupChronicle() {
   });
   listen(el.addEra, 'click', addChronicleEra);
   listen(el.emptyAddEra, 'click', addChronicleEra);
+  listen(document.getElementById('chronicle-empty-run-history'), 'click', () => history?.run(0));
   listen(document.getElementById('chronicle-save-era'), 'click', async () => {
     const era = activeHistoricalEra();
     if (!era) return;
@@ -907,7 +961,19 @@ function setupChronicle() {
     } catch (error) { setChronicleStatus(error.message, true); }
   });
   listen(el.overlay, 'pointerdown', event => {
-    if (!state.historicalDrawing || !activeHistoricalEra()) return;
+    if (!state.historicalDrawing) {
+      const year = byYear() ? chronicleYearNow() : null;
+      if (!historyShown(year)) return;
+      const rect = el.overlay.getBoundingClientRect();
+      const fx = (event.clientX - rect.left) / rect.width;
+      const fy = (event.clientY - rect.top) / rect.height;
+      const projection = typeof globalThis !== 'undefined' ? globalThis.AtlasMapProjection : null;
+      const point = projection?.isActive?.() ? projection.activeFromFraction(fx, fy)
+        : {lon: fx * 360 - 180, lat: 90 - fy * 180};
+      if (point && Number.isFinite(point.lon) && Number.isFinite(point.lat)) history.trace(point.lon, point.lat, year);
+      return;
+    }
+    if (!activeHistoricalEra()) return;
     const rect = el.overlay.getBoundingClientRect();
     const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
     const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
@@ -928,6 +994,7 @@ function setupChronicle() {
   listen(el.scale, 'change', () => {
     stopChroniclePlayback();
     state.chronicleScale = el.scale.value;
+    state.chronicleScaleChosen = true;
     // Reading by year starts where the chosen era begins.
     const era = activeHistoricalEra();
     if (byYear()) state.chronicleYear = spans([era]).map(row => row.start).concat(era?.start_year ?? []).filter(Number.isFinite)[0] ?? null;
@@ -1023,12 +1090,16 @@ function setupChronicle() {
       } catch (error) { setChronicleStatus(error.message, true); }
     }
   });
+  // Last, so disposing (which removes the history's listeners first) undoes
+  // the setup in exactly the reverse order.
+  history?.init();
   return controller;
 }
 
 
     function dispose() {
       stopChroniclePlayback();
+      history?.dispose();
       while (ownedListeners.length) {
         const listener = ownedListeners.pop();
         listener.target.removeEventListener?.(
@@ -1049,6 +1120,7 @@ function setupChronicle() {
       draftMarkup: chronicleDraftMarkup,
       clearEventForm: clearChronicleEventForm,
       editEvent: editChronicleEvent,
+      history: () => history,
     });
     return controller;
   }

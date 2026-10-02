@@ -57,6 +57,9 @@ AUTHORITATIVE_FILES = (
     "world_hotspots.json",
     "regional_projects.json",
     "historical_map.json",
+    # The author's Living History pins (world/history_pins.py); the run itself
+    # (history_run.json) is rebuildable and stays out.
+    "history_pins.json",
 )
 
 

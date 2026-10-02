@@ -237,6 +237,13 @@ def _resume_action(kind: str, world_id: str,
                 "note": ("Completed plates were kept; deferred plates can be "
                          "rendered from the saved world."),
             }
+    if kind == "living_history":
+        return {
+            "resumable": True,
+            "route": f"/api/worlds/{world_id}/history/run",
+            "note": ("Run history again with the same settings and pins; it "
+                     "carries on from the last checkpoint."),
+        }
     if kind == "render_studio":
         return {
             "resumable": True,

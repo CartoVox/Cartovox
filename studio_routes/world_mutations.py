@@ -356,6 +356,16 @@ def patch_presentation(_world_id: str, world_dir: str, body: Body,
                          "shallows_options": shallows_options()})
 
 
+def patch_history_pins(_world_id: str, world_dir: str, body: Body,
+                       _params: Mapping[str, str]) -> JsonResponse:
+    """Replace the world's Living History pins (the whole list, validated)."""
+    from world.living_history import save_pins_request
+    try:
+        return JsonResponse(save_pins_request(world_dir, body))
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def patch_world(world_id: str, _world_dir: str, body: Body,
                 _params: Mapping[str, str]) -> JsonResponse:
     from world.manager import update_world
@@ -369,6 +379,7 @@ def patch_world(world_id: str, _world_dir: str, body: Body,
 WORLD_MUTATION_ROUTES = (
     _world_route("/api/worlds/{world_id}/historical-map", "historical-map",
                  patch_historical_map),
+    _world_route("/api/worlds/{world_id}/history/pins", "history/pins", patch_history_pins),
     _world_route("/api/worlds/{world_id}/regional-projects",
                  "regional-projects", patch_regional_projects),
     _world_route("/api/worlds/{world_id}/campaigns", "campaigns",
