@@ -939,6 +939,10 @@ since Delta V4, which was shared with invited testers on 30 September
 
 ## Fixes
 
+- **Empty lists and loading lines say so again.** With explanations on
+  hover, a line such as "No sessions yet." or "Reading the tongues…" that
+  was a list's only content folded behind an **i**, and the list looked
+  blank. A note that is all its container holds now always stands.
 - **A world opens as itself.** Opening a world from the Library, Resume,
   the world switcher or the command palette reopened whatever tool was last
   open, usually the Sculptor with its settlements and landmarks marked, and

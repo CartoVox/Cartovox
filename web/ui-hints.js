@@ -92,7 +92,25 @@
     // counting it would fold the note, find a button inside, unfold it, and
     // fold it again on the next scan -- a note flickering at the scan rate.
     if (element.querySelector('button:not(.hint-mark), a, input, select, textarea')) return false;
+    // A note that is the only thing in its container is the container's
+    // content -- "No sessions yet.", "Reading the tongues…", "Trash is
+    // empty." -- a state, not an explanation of a control beside it. Folded,
+    // a list said nothing at all (the gate caught one: Narrative impact).
+    if (isSoleContent(element)) return false;
     return true;
+  }
+
+  function isSoleContent(note) {
+    const parent = note.parentElement;
+    if (!parent) return false;
+    // The parent's own words ("How did you get there? <span>optional</span>",
+    // a button's label) make the note an aside to them.
+    const ownText = Array.from(parent.childNodes).some(node =>
+      node.nodeType === 3 && node.textContent.trim());
+    if (ownText) return false;
+    return Array.from(parent.children).every(child => child === note
+      || child.matches('.hint-mark, [hidden], template, script, style')
+      || (!child.textContent.trim() && !child.querySelector('img, svg, canvas, input, select, textarea, button')));
   }
 
   /* The label the mark should sit next to. Prefer the note's own previous

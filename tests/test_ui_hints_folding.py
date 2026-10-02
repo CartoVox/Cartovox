@@ -308,3 +308,23 @@ def test_explanations_live_on_hover_unless_the_author_asks_to_see_them(browser):
 def test_asking_a_control_to_explain_itself_is_not_using_it():
     source = (ROOT / "web/untried-tools.js").read_text(encoding="utf-8")
     assert "if (target?.closest?.('.hint-mark')) return;" in source
+
+
+def test_a_note_that_is_its_containers_only_content_is_a_state_and_stands(page):
+    """"No sessions yet.", "Reading the tongues…": a list's only line is what
+    the list says, not an explanation of a control beside it. Folded behind
+    a mark, the list said nothing (the gate caught Narrative impact)."""
+    result = page.evaluate("""() => {
+      const host = document.createElement('div');
+      host.innerHTML = '<div id="sole-list"><p class="side-note">No sessions yet.</p></div>'
+        + '<label id="with-words">How did you get there? <span class="side-note">optional</span></label>'
+        + '<div id="beside"><strong>Seed</strong><p class="side-note">Any whole number.</p></div>';
+      document.body.appendChild(host);
+      const read = sel => AtlasUiHints.isHintSource(document.querySelector(sel));
+      const out = {sole: read('#sole-list > .side-note'),
+                   words: read('#with-words > .side-note'),
+                   beside: read('#beside > .side-note')};
+      host.remove();
+      return out;
+    }""")
+    assert result == {"sole": False, "words": True, "beside": True}
