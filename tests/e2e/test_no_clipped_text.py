@@ -96,6 +96,22 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
 
     def library():
         sweep.scan("library")
+        # The Continue hero, with a description as long as an author writes:
+        # it is shown whole, never clamped to three lines and an ellipsis.
+        hero = page.locator("#library-continue")
+        hero.wait_for(state="visible")
+        page.evaluate("""() => {
+          const lead = document.querySelector('#library-continue .library-continue-lead');
+          let thesis = lead.querySelector('.library-continue-thesis');
+          if (!thesis) {
+            thesis = document.createElement('p');
+            thesis.className = 'library-continue-thesis';
+            lead.querySelector('h2')?.after(thesis);
+          }
+          thesis.textContent = 'One great continent, ancient and eroded, with a vast '
+            + 'arid interior and a ring of wet coasts where every realm crowds the sea. '.repeat(4);
+        }""")
+        sweep.scan("library-continue")
 
     def settings():
         page.locator("[data-app-settings-launcher]:visible").first.click()
@@ -306,6 +322,7 @@ def test_the_scan_sees_cut_text_and_spares_whole_text(atlas_page):
         <button id="probe-wraps" style="width:80px">Printable terrain or globe</button>
         <p aria-live="polite"><button id="probe-live">Saving…</button></p>
         <select id="probe-select" style="width:70px"><option>As the climate grows them</option></select>
+        <p id="probe-clamp" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;width:120px">One great continent, ancient and eroded, with a vast arid interior and a ring of wet coasts</p>
         <button id="probe-hidden-text" style="width:20px;overflow:hidden;text-indent:-999px">Why this route</button>`;
       document.body.appendChild(host);
     }""")
@@ -315,6 +332,7 @@ def test_the_scan_sees_cut_text_and_spares_whole_text(atlas_page):
     assert any("cut by" in problem for problem in found["#probe-cut"])
     assert "label ends in an ellipsis" in found["#probe-dots"]
     assert any(problem.startswith("shows") for problem in found["#probe-select"])
+    assert "line clamp" in found["#probe-clamp"]
     for whole in ("#probe-whole", "#probe-wraps", "#probe-live", "#probe-hidden-text"):
         assert whole not in found, (whole, found.get(whole))
     page.evaluate("document.getElementById('clip-probe').remove()")

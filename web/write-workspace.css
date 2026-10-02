@@ -486,7 +486,9 @@ body.write-workspace-ready #app #tab-manuscript .write-rail-book-menu:not(.is-in
   grid-column: 2;
   grid-row: 1;
   align-self: start;
-  z-index: 1;
+  /* No z-index: on a grid item it makes a stacking context, and the
+     menu's phone sheet then sat under the side panel. Later in the source
+     than the selector, it paints over it anyway. */
 }
 
 body.write-workspace-ready #app #tab-manuscript .write-rail-book-menu > .write-menu-trigger {
