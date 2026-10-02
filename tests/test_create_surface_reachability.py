@@ -20,12 +20,35 @@ So every interactive element in `#tab-explorer`, `#tab-history` and
 
 A control in none of those fails by name. A table entry with no control fails
 too, so the overhaul can neither drop a feature nor grow one unnoticed.
+
+Where the table lives now
+-------------------------
+    tests/contracts/create_controls.json  generated -- never edit it
+    tests/contracts/decisions.py          hand-written -- CREATE's panels,
+                                          per-control homes, mode triggers,
+                                          and RETIRED / RENAMED with reasons
+
+Each control's home is inferred from the nearest panel decisions.py declares
+around it (`.brief-panel` is MODE:brief, `#brief-group-land` gives
+NESTED:brief-group-land). After adding, moving or removing a control:
+
+    python3 scripts/update_contracts.py
+    git diff tests/contracts/        # review what moved, then commit it
+
+A control with no declared panel around it, or one that went with no
+recorded reason, is listed under `needs_decision` and fails here by name.
 """
 
 from __future__ import annotations
 
 import re
 from pathlib import Path
+
+from scripts.update_contracts import (
+    COMMAND, CREATE_TABS as TABS, check_manifest, committed_manifest,
+    create_control_elements as _control_elements,
+    create_control_sites, create_identity_of as _identity_of,
+    create_tab_markup, load_decisions, selectors_in_use)
 
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
@@ -41,313 +64,39 @@ STYLES = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
 SURVEY = (ROOT / "web" / "survey-sheet.css").read_text(encoding="utf-8")
 SHELL_CSS = (ROOT / "web" / "dashboard-shell.css").read_text(encoding="utf-8")
 
-#: Create's three tabs, each bounded by the next section. Matching
-#: `</section>` fails here: these nest.
-TABS = (("brief", "tab-explorer", "tab-history"),
-        ("deep-time", "tab-history", "tab-compare"),
-        ("compare", "tab-compare", "tab-studio"))
-
-#: What counts as a stable identity. An id is the usual one; the rest are
-#: attributes the app already dispatches on, so a control carrying one is as
-#: findable as one with an id. Widening this list is how a control stops being
-#: anonymous -- not by deleting it from the table.
-IDENTITY = (
-    r'\bid="([\w-]+)"',
-    r'data-(ui-action)="([\w-]+)"',
-    r'data-(capability-task)="([\w-]+)"',
-    r'data-(checklist-shortcut)="([\w-]+)"',
-    r'data-(director-map-tool)="([\w-]+)"',
-    r'data-(open-tab)="([\w-]+)"',
-    r'data-(desktop-open)="([\w-]+)"',
-)
-
-#: Valueless dispatch attributes. `data-open-manual` is a flag, not a value,
-#: so the pattern above cannot see it and the control read as anonymous.
-IDENTITY_FLAGS = ("data-open-manual", "data-open-tracing-drafts",
-                  "data-settings-reset-all")
-
-#: `canvas` is here because two of Create's surfaces are drawn on rather than
-#: clicked through -- the Deep Time mask and the director map. Leaving them
-#: out would let a mode lose the only thing it is for.
-CONTROL_TAGS = ("button", "select", "input", "textarea", "details", "a",
-                "canvas")
-
 PERSISTENT = "PERSISTENT"
+
+DECISIONS = load_decisions().CREATE
 
 
 def _tab_markup(start_id: str, end_id: str) -> str:
-    return INDEX[INDEX.index(f'<section id="{start_id}"'):
-                 INDEX.index(f'<section id="{end_id}"')]
-
-
-def _identity_of(element: str) -> str | None:
-    ident = re.search(IDENTITY[0], element)
-    if ident:
-        return ident.group(1)
-    for pattern in IDENTITY[1:]:
-        attr = re.search(pattern, element)
-        if attr:
-            return f"{attr.group(1)}:{attr.group(2)}"
-    for flag in IDENTITY_FLAGS:
-        if re.search(rf"\b{flag}\b", element):
-            return flag.replace("data-", "", 1)
-    # An unnamed control cannot be classified, so it cannot be moved safely.
-    # Reported by the anonymity test below rather than skipped in silence.
-    return None
-
-
-def _control_elements(markup: str):
-    """Every element an author can act on, as raw opening tags.
-
-    `svg` is included only when it takes focus. The director map is an svg
-    with `tabindex="0"` that plates are placed on by clicking it; the couple
-    of hundred decorative icons are not, and must not drown the table.
-    """
-    for tag in CONTROL_TAGS:
-        for match in re.finditer(rf"<{tag}\b[^>]*>", markup):
-            yield tag, match
-    for match in re.finditer(r"<svg\b[^>]*>", markup):
-        if "tabindex" in match.group(0):
-            yield "svg", match
+    return create_tab_markup(start_id, end_id, INDEX)
 
 
 def _identified(markup: str) -> set[str]:
-    found = set()
-    for _tag, match in _control_elements(markup):
-        name = _identity_of(match.group(0))
-        if name:
-            found.add(name)
-    return found
+    return set(create_control_sites(markup))
 
 
-# --------------------------------------------------------------------------
-# Brief. The tab the overhaul is aimed at.
-# --------------------------------------------------------------------------
-BRIEF = {
-    # --- the route chooser, before anything is resolved -------------------
-    # `create-start` is the first thing Create shows. Its own choices are
-    # rendered from the server catalog, so they are held by their own test
-    # below rather than named here.
-    "create-start-back": "MODE:start",
-    "create-start-skip": "MODE:start",
-
-    # --- always on screen once a route resolves ---------------------------
-    "create-route-change": PERSISTENT,
-    "create-route-why": PERSISTENT,
-    "brief-domestication-hearths": PERSISTENT,
-    # The strip names both halves of the world shape and opens the step that
-    # decides them; the picker itself moved into that step, beside the pills
-    # it duplicates and the recipes it loads.
-    "header-preset-open": PERSISTENT,
-    "header-preset-select": PERSISTENT,
-    "header-seed-input": PERSISTENT,
-    "btn-quick-preview": PERSISTENT,
-    "btn-generate-full": PERSISTENT,
-    # Priority fix 4: one control resets every pending Create input.
-    "btn-reset-create-defaults": PERSISTENT,
-    # The foundation-map row. Standing markup, shown by state rather than
-    # summoned by a trigger: an imported or drawn map outlives the run it was
-    # brought in for, so the row is on screen for exactly as long as a map is
-    # attached, and these are the only two ways to review or drop it.
-    "btn-create-remove-map": PERSISTENT,
-    "btn-roll-batch": PERSISTENT,
-    "brief-budget": PERSISTENT,
-    "composer-options": PERSISTENT,
-    "create-output-details": PERSISTENT,
-    "create-cost-details": PERSISTENT,
-    "btn-open-checklist": PERSISTENT,
-    "btn-checklist-mode": "MODE:checklist",
-    "btn-expert-mode": "MODE:checklist",
-    # The guide's own close button (tester round 2026-09-23).
-    "btn-close-checklist": "MODE:checklist",
-    "celestial-designer": PERSISTENT,
-    "btn-open-celestial-advanced": "NESTED:celestial-designer",
-    # On the first-world card, which stays until a world of the author's own
-    # exists. The only door to the example world inside Create.
-    "btn-example-world": PERSISTENT,
-
-    # --- generation options, behind the composer's own disclosure ---------
-    "header-tier-sketch": "NESTED:composer-options",
-    "header-tier-quick": "NESTED:composer-options",
-    "header-tier-full": "NESTED:composer-options",
-    "header-atlas": "NESTED:composer-options",
-    "header-atlas-world": "NESTED:composer-options",
-    "header-atlas-continents": "NESTED:composer-options",
-    "header-atlas-regions": "NESTED:composer-options",
-    "header-atlas-follow-regions": "NESTED:composer-options",
-    # The Atlas Edition: bind the plates into a book once they are drawn.
-    "header-atlas-edition": "NESTED:composer-options",
-    "header-atlas-quality": "NESTED:composer-options",
-    # Arrived in main's atlas-output work. Classified here on the way in,
-    # which is the test doing its job on someone else's change.
-    "header-atlas-label-output": "NESTED:composer-options",
-    "header-atlas-label-profile": "NESTED:composer-options",
-    "header-lake-display-profile": "NESTED:composer-options",
-    "header-map-projection": "NESTED:composer-options",
-    "open-manual": "NESTED:composer-options",
-
-    # --- the optional setup guide -----------------------------------------
-    "checklist-shortcut:shape": "MODE:checklist",
-    "checklist-shortcut:variations": "MODE:checklist",
-
-    # --- the brief itself --------------------------------------------------
-    "brief-thesis": "MODE:brief",
-    "btn-brief-example": "MODE:brief",
-    # Prints the phrase tables the thesis reading is built from. It sits
-    # beside the example because both answer "what do I type here".
-    "btn-brief-vocabulary": "MODE:brief",
-    "brief-story-frame": "MODE:brief",
-    "brief-must-have": "MODE:brief",
-    "brief-avoid": "MODE:brief",
-    "nation-brief-panel": "MODE:brief",
-    "director-panel": "MODE:brief",
-    "btn-advanced-settings": "MODE:brief",
-
-    # --- the world constraints, in four named panels ----------------------
-    # They used to be one `.brief-grid` behind a single "Detailed world
-    # constraints" collapsible: twenty selects in one 969px block that said
-    # nothing about itself. Each panel is a `details` standing in the brief,
-    # summarising its own current answers, and every control hangs off the
-    # panel that holds it.
-    "brief-group-land": "MODE:brief",
-    "brief-group-climate": "MODE:brief",
-    "brief-group-peoples": "MODE:brief",
-    "brief-group-languages": "MODE:brief",
-    "brief-geology-age": "NESTED:brief-group-land",
-    "brief-coasts": "NESTED:brief-group-land",
-    "brief-land": "NESTED:brief-group-land",
-    "brief-mountains": "NESTED:brief-group-land",
-    "brief-temperature": "NESTED:brief-group-climate",
-    "brief-wetness": "NESTED:brief-group-climate",
-    "brief-seasons": "NESTED:brief-group-climate",
-    "brief-rivers": "NESTED:brief-group-climate",
-    "brief-forests": "NESTED:brief-group-climate",
-    "brief-lore": "NESTED:brief-group-peoples",
-    "brief-magic": "NESTED:brief-group-peoples",
-    "brief-maritime": "NESTED:brief-group-peoples",
-    "brief-magic-source": "NESTED:brief-group-peoples",
-    "brief-magic-cost": "NESTED:brief-group-peoples",
-    "brief-family-relation": "NESTED:brief-group-languages",
-    "brief-family-min": "NESTED:brief-group-languages",
-    "brief-family-max": "NESTED:brief-group-languages",
-    "brief-family-allowed": "NESTED:brief-group-languages",
-    "brief-family-forbidden": "NESTED:brief-group-languages",
-    "brief-name-length": "NESTED:brief-group-languages",
-    "brief-apostrophes": "NESTED:brief-group-languages",
-    "btn-add-tongue": "NESTED:brief-group-languages",
-
-    # --- nations, cultures and tongues ------------------------------------
-    # Which realms the world invents, moved beside the realms an author
-    # names ("Realms & settlements", once "Civilisation" in Peoples & magic).
-    "brief-density": "NESTED:nation-brief-panel",
-    "btn-add-realm": "NESTED:nation-brief-panel",
-    "btn-define-tongue": "NESTED:nation-brief-panel",
-    "btn-check-realms": "NESTED:nation-brief-panel",
-
-    # --- the tectonic director, today embedded in the brief ---------------
-    # Step 3 of docs/redesign/create-redesign-plan.md moves this whole group
-    # to Deep Time, where its tab already is. When it goes, these entries
-    # move with it and this test fails until they do.
-    "director-map-tool:select": "NESTED:director-panel",
-    "director-map-tool:plate": "NESTED:director-panel",
-    "director-map-tool:craton": "NESTED:director-panel",
-    "director-map-tool:motion": "NESTED:director-panel",
-    "director-map-tool:margin": "NESTED:director-panel",
-    "director-map-tool:delete": "NESTED:director-panel",
-    "director-map-margin-kind": "NESTED:director-panel",
-    "director-map": "NESTED:director-panel",
-    "btn-director-check": "NESTED:director-panel",
-    "btn-director-undo": "NESTED:director-panel",
-    "btn-director-reset": "NESTED:director-panel",
-    "btn-director-clear": "NESTED:director-panel",
-    "btn-director-apply": "NESTED:director-panel",
-
-    # --- the candidates ----------------------------------------------------
-    "btn-roll-similar": "MODE:candidates",
-    "btn-toggle-shortlist-filters": "MODE:candidates",
-    "candidate-filter": "NESTED:btn-toggle-shortlist-filters",
-    "candidate-sort": "NESTED:btn-toggle-shortlist-filters",
-    "candidate-taste-influence": "NESTED:btn-toggle-shortlist-filters",
-    "btn-clear-curation": "NESTED:btn-toggle-shortlist-filters",
-
-    # --- the shortlist -----------------------------------------------------
-    "shortlist-tray-compare": "MODE:shortlist",
-}
-
-DEEP_TIME = {
-    "history-seed": PERSISTENT,
-    "history-duration": PERSISTENT,
-    "history-lookahead": PERSISTENT,
-    "history-lookahead-0": PERSISTENT,
-    "history-lookahead-100": PERSISTENT,
-    "history-lookahead-200": PERSISTENT,
-    "history-lookahead-400": PERSISTENT,
-    "history-saved": PERSISTENT,
-    "history-resolution": PERSISTENT,
-    "history-plates": PERSISTENT,
-    "history-tectonic-tempo": PERSISTENT,
-    "history-land-fraction": PERSISTENT,
-    "history-star-luminosity": PERSISTENT,
-    "history-orbital-distance": PERSISTENT,
-    "history-milankovitch": PERSISTENT,
-    "history-feedback-model": PERSISTENT,
-    "btn-open-history-editor": PERSISTENT,
-    "btn-open-history-editor-stage": PERSISTENT,
-    "btn-run-history": PERSISTENT,
-
-    "history-brush": "MODE:mask",
-    "history-outline": "MODE:mask",
-    "history-fill": "MODE:mask",
-    "history-eraser": "MODE:mask",
-    "history-place-plates": "MODE:mask",
-    "history-paint-plates": "MODE:mask",
-    "history-plate-fill": "MODE:mask",
-    "history-plate-clear": "MODE:mask",
-    "history-show-plates": "MODE:mask",
-    "history-adopt-plates": "MODE:mask",
-    "history-plate-canvas": "MODE:mask",
-    "history-brush-size": "MODE:mask",
-    "history-undo": "MODE:mask",
-    "history-redo": "MODE:mask",
-    "history-clear": "MODE:mask",
-    "history-generated": "MODE:mask",
-    "history-mask-canvas": "MODE:mask",
-    "history-drawing-help": "MODE:mask",
-    "btn-close-history-editor": "MODE:mask",
-
-    "history-timeline": "MODE:playback",
-    "history-play-toggle": "MODE:playback",
-    "history-play-speed": "MODE:playback",
-    "history-play-loop": "MODE:playback",
-    "btn-edit-history-foundation": "MODE:playback",
-    "btn-select-era": "MODE:playback",
-    "btn-promote-era": "MODE:playback",
-}
-
-COMPARE = {
-    "ui-action:clear-comparison": PERSISTENT,
-    "open-tab:explorer": PERSISTENT,
-}
-
-HOME = {"brief": BRIEF, "deep-time": DEEP_TIME, "compare": COMPARE}
+#: Where each control lives, per tab, as committed. Read raw so the layout
+#: tests below still run while the manifest is stale;
+#: test_the_manifest_is_what_the_markup_generates holds it to the source.
+MANIFEST = committed_manifest("create")
+HOME = MANIFEST["tabs"]
+BRIEF, DEEP_TIME, COMPARE = HOME["brief"], HOME["deep-time"], HOME["compare"]
 
 #: Every mode must be summonable from something that is itself always on
-#: screen, or from a control reached from one. A mode with no trigger is a
-#: feature nobody can find.
-MODE_TRIGGERS = {
-    "MODE:start": "create-route-change",
-    "MODE:checklist": "btn-open-checklist",
-    "MODE:brief": "btn-toggle-brief-panel",
-    "MODE:candidates": "btn-roll-batch",
-    "MODE:shortlist": "shortlist-tray",
-    "MODE:mask": "history-mask-canvas",
-    "MODE:playback": "btn-run-history",
-}
+#: screen, or from a control reached from one. Hand-written, in decisions.py.
+MODE_TRIGGERS = DECISIONS["mode_triggers"]
 
 
 # --------------------------------------------------------------------------
 # The contract
 # --------------------------------------------------------------------------
+
+def test_the_manifest_is_what_the_markup_generates():
+    """Homes, counts and pending decisions all match a fresh generation."""
+    check_manifest("create")
+
 
 def test_every_create_control_declares_where_it_is_reached():
     """The whole point: an overhaul cannot silently drop an option."""
@@ -357,9 +106,11 @@ def test_every_create_control_declares_where_it_is_reached():
         for control in sorted(found - set(HOME[name])):
             orphans.append(f"{name}/{control}")
     assert orphans == [], (
-        "these Create controls have no declared home, so the overhaul may "
-        "have orphaned them or they were added without being placed: "
-        + ", ".join(orphans))
+        f"{len(orphans)} Create controls have no home in "
+        "tests/contracts/create_controls.json, so the overhaul may have "
+        "orphaned them or they were added without being placed: "
+        + ", ".join(orphans) + f". Run `{COMMAND}`, review "
+        "`git diff tests/contracts/`, and commit.")
 
 
 def test_the_table_does_not_outlive_the_markup():
@@ -370,7 +121,10 @@ def test_the_table_does_not_outlive_the_markup():
         for control in sorted(set(HOME[name]) - found):
             stale.append(f"{name}/{control}")
     assert stale == [], (
-        "these are classified but no longer in the markup: " + ", ".join(stale))
+        f"{len(stale)} are classified but no longer in the markup: "
+        + ", ".join(stale) + ". Record each in RETIRED (why) or RENAMED "
+        "(what it became, and why) in tests/contracts/decisions.py, then run "
+        f"`{COMMAND}` and commit the diff.")
 
 
 def test_every_mode_can_be_summoned():
@@ -379,7 +133,9 @@ def test_every_mode_can_be_summoned():
     for table in HOME.values():
         declared |= {home for home in table.values() if home.startswith("MODE:")}
     missing = sorted(declared - set(MODE_TRIGGERS))
-    assert missing == [], f"these modes have no named trigger: {missing}"
+    assert missing == [], (
+        f"these modes have no named trigger: {missing}; add them to "
+        "CREATE['mode_triggers'] in tests/contracts/decisions.py")
 
 
 def test_every_nested_parent_is_itself_classified():
@@ -395,6 +151,23 @@ def test_every_nested_parent_is_itself_classified():
     assert dangling == [], (
         "these controls hang off a parent that is not classified: "
         + ", ".join(dangling))
+
+
+def test_every_declared_panel_still_encloses_something():
+    """A panel rule nothing matches is a decision about markup that has gone,
+    and would silently re-home the next control that reuses the name."""
+    used, present = set(), set()
+    for _name, start_id, end_id in TABS:
+        sites = create_control_sites(_tab_markup(start_id, end_id))
+        used |= selectors_in_use(sites)
+        present |= set(sites)
+    unused = sorted(set(DECISIONS["panels"]) - used)
+    assert unused == [], (
+        "these CREATE panels in tests/contracts/decisions.py enclose no "
+        f"control any more: {unused}")
+    gone = sorted(set(DECISIONS["controls"]) - present)
+    assert gone == [], (
+        f"these CREATE per-control decisions name controls that are gone: {gone}")
 
 
 def test_no_control_is_anonymous():
@@ -436,60 +209,44 @@ def test_the_route_choices_come_from_the_catalog_not_the_markup():
 def test_brief_is_still_the_biggest_surface_in_create():
     """The baseline the overhaul is measured against.
 
-    Not a rule -- a tripwire. If Brief grows past this while the plan is
-    being executed, something is being added faster than it is being moved,
-    and the numbers in docs/redesign/create-redesign-plan.md are stale.
+    Not a rule -- a tripwire. If Brief grows while the plan is being
+    executed, something is being added faster than it is being moved, and
+    the numbers in docs/redesign/create-redesign-plan.md are stale. Every
+    control is a line in tests/contracts/create_controls.json, so growth
+    shows up in `git diff tests/contracts/` as the lines that grew it; the
+    reason belongs in the commit.
+
+    The plan was written against 96. How it reached 147 by 2026-10-01: two
+    contract disclosures; the vocabulary disclosure beside the thesis (it
+    prints the phrase tables the thesis reading is built from, because
+    testers were mapping them by feeding the reading isolated sentences); the
+    Deep Time look-ahead and the saved-histories select (a tester could
+    neither see past the present nor reopen an earlier history), with the
+    four look-ahead buttons standing over the hidden select because the
+    drop-down froze the app on Windows; the two deliberate celestial
+    controls; the Create-wide reset; the Deep Time feedback model; the thesis
+    example button; the draw-your-own and resume-tracing doors beside the
+    import door; the two doors into Tongues; the four constraint panels that
+    replaced one grid of twenty always-open selects; the two extra tier
+    radios where a Quick checkbox used to be (a third tier does not fit in a
+    boolean); the example-world door on the first-world card; the two buttons
+    on the foundation-map row (an imported map was already an input of every
+    run, held on a sheet that never named it); Place plates, the Deep Time
+    editor's fifth mode; Generated lore beside Civilisation and Forests
+    beside Great rivers (Delta V1 asks); Paint plates and its five
+    companions (Delta V3's "I'd like to be able to draw my own plates");
+    Plates follow my regions beside Regional plates; and Atlas edition
+    beside Atlas lettering. The four panels and the vocabulary disclosure
+    are the only entries that are not options.
     """
-    controls = sum(len(_identified(_tab_markup(a, b))) for _n, a, b in TABS)
-    assert controls <= 147, (
-        f"Create now identifies {controls} controls; the plan was written "
-        "against 96, plus two contract disclosures, the vocabulary "
-        "disclosure beside the thesis, the Deep Time look-ahead and the "
-        "saved-histories select (a tester could neither see past the "
-        "present nor reopen an earlier history), the vocabulary "
-        "disclosure beside the thesis, the two deliberate "
-        "celestial controls, the Create-wide reset, the Deep Time "
-        "feedback model, the thesis example button, the draw-your-own "
-        "door and the resume-tracing door beside the import door on the "
-        "route strip, the two doors into Tongues (one in the constraints, "
-        "one beside the realms), the four constraint panels that "
-        "replaced one grid of twenty always-open selects, the two "
-        "extra tier radios where a Quick checkbox used to be, the "
-        "example-world door on the first-world card, and the two buttons "
-        "on the foundation-map row. Those last "
-        "two are not new options either: an imported map was already an "
-        "input of every run, held on a sheet that never named it, and the "
-        "row states it beside the button that uses it with the way out "
-        "attached. The tier pair before them is the same single choice made "
-        "legible: a checkbox could "
-        "only say Quick or not-Quick, and a third tier does not fit in a "
-        "boolean. The four panels and the vocabulary disclosure are the only "
-        "entries here that are not options: no author choice arrived with "
-        "them. The vocabulary button prints the phrase tables the thesis "
-        "reading is built from, because testers were mapping them by feeding "
-        "the reading isolated sentences; it adds nothing to decide and "
-        "removes a reason to guess. The four look-ahead buttons stand over "
-        "the look-ahead select and are the same one choice: on Windows the "
-        "drop-down's popup turned white and froze the app, so the select is "
-        "hidden and only carries the value. Place plates is the Deep Time "
-        "drawing editor's fifth mode: where plates are and which way they "
-        "move, asked for as 'more control in deep time'. Generated lore "
-        "beside Civilisation is the Delta V1 ask of an author who brings "
-        "their own lore and could only filter CartoVox's out by hand, and "
-        "Forests beside Great rivers is the same round's ask for forest "
-        "generation in the brief. Paint plates and its five companions "
-        "(the swatch row's fill and clear, the generated mosaic shown and "
-        "adopted, and the plate layer itself, a canvas like the crust's) "
-        "are the Delta V3 answer to 'I'd like to be able to draw my own "
-        "plates': one new mode, and the plate layer it paints on. "
-        "Plates follow my regions beside Regional plates answers a "
-        "tester's 'preferentially create regions in the atlas': one "
-        "checkbox, off by default, so the atlas can frame a plate on each "
-        "realm the author drew. Atlas edition beside Atlas lettering "
-        "makes the bound book an output of the build rather than only an "
-        "Export afterwards: one select, Plates only by default. "
-        "Re-measure before "
-        "continuing.")
+    counts = {name: len(_identified(_tab_markup(a, b))) for name, a, b in TABS}
+    committed = sum(len(table) for table in HOME.values())
+    assert sum(counts.values()) == committed, (
+        f"Create now identifies {sum(counts.values())} controls against the "
+        f"{committed} committed; run `{COMMAND}`, review "
+        "`git diff tests/contracts/`, re-measure the plan, and commit.")
+    assert counts["brief"] == max(counts.values()), (
+        f"Brief is no longer Create's biggest surface: {counts}")
 
 
 def test_a_signpost_is_not_shaped_like_the_action_it_points_at():

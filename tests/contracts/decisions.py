@@ -1,0 +1,276 @@
+"""The contract decisions a generator cannot make. Hand-written; never generated.
+
+`scripts/update_contracts.py` reads this file and writes the JSON manifests
+beside it. Everything here is judgement: which container is a panel and what
+home it gives the controls inside it, the few controls whose home the markup
+cannot show, which trigger summons each mode, and -- for anything that leaves
+a manifest -- what it became or why it went.
+
+Workflow (also in the generator's docstring):
+
+1. Change the app.
+2. ``python3 scripts/update_contracts.py``
+3. If it reports ``needs_decision``, decide here -- declare the panel the new
+   control lives in, give the control a home, or record a retirement or a
+   rename with its reason -- and run it again.
+4. Review ``git diff tests/contracts/`` and commit it with the change.
+
+Homes, as the reachability tests define them:
+
+    PERSISTENT    always on screen, no click needed
+    MODE:<name>   inside a summoned surface, reachable from a named trigger
+    NESTED:<id>   revealed by another control already classified
+
+A panel's home applies to every control inside it, nearest panel first; a
+per-control entry in ``controls`` beats any panel. A panel is named ``#id``,
+``.class``, or ``#parent-id > tag`` (for a disclosure's <summary>, which has
+neither). ``"NESTED"`` on its own means NESTED:<that panel's own id>. Prefer
+declaring the panel a new surface lives in over listing its controls one by
+one: the next control added to it then needs no decision at all.
+
+A branch that added lines to the old hand tables (HOME, BRIEF, DEEP_TIME,
+COMPARE in the test files) is translated by keeping the new test files in
+the merge, then running ``python3 scripts/update_contracts.py --from-legacy
+<a commit of that branch that still has them>``: it prints, as lines to
+paste here, the decisions those tables made that inference does not.
+"""
+
+from __future__ import annotations
+
+PERSISTENT = "PERSISTENT"
+
+
+# ---------------------------------------------------------------------------
+# World (#tab-studio) -- tests/test_world_surface_reachability.py
+# ---------------------------------------------------------------------------
+
+WORLD = {
+    "panels": {
+        # --- always on screen ------------------------------------------------
+        ".map-head": PERSISTENT,
+        "#untried-tools": PERSISTENT,
+        ".zoom-controls": PERSISTENT,
+        "#map-resolution-badge": PERSISTENT,
+        # map-dock.js moves every child of the HUD's view group except the
+        # export menu into the View menu at boot, and every HUD tool button
+        # except Measure and fullscreen into the Tools menu.
+        ".map-hud-view": "MODE:view",
+        ".dropdown-container": PERSISTENT,
+        "#export-dropdown-menu": "MODE:export",
+        "#map-hud-tools": "MODE:tools",
+        "#generated-map-library": "MODE:library",
+        # --- the two workbenches -----------------------------------------------
+        "#editor-toolbar": "MODE:sculpt",
+        "#render-studio": "MODE:render",
+        # --- docked tools, each opened by its button in the Tools menu -------
+        "#climate-lab-panel": "NESTED:btn-climate-lab",
+        "#deposits-panel": "NESTED:btn-deposits",
+        "#director-audit-panel": "NESTED:btn-director-audit",
+        "#erosion-lab-panel": "NESTED:btn-erosion-lab",
+        "#lore-overlay-panel": "NESTED:btn-lore-overlay",
+        "#lore-feature-card": "NESTED:btn-lore-overlay",
+        "#map-measure-panel": "NESTED:btn-map-measure",
+        "#planet-advisor-panel": "NESTED:btn-planet-advisor",
+        "#region-explorer": "NESTED:btn-region-lens",
+        "#weather-year-panel": "NESTED:btn-weather-year",
+        # Clicking the map opens the inspector; the preview flow from Create
+        # lands on the map too.
+        "#cell-inspector": "NESTED:map-viewport",
+        "#candidate-preview-context": "NESTED:map-viewport",
+        "#world-planet": "NESTED:globe-panel",
+        # --- disclosures inside the workbenches --------------------------------
+        # The Sculptor's summary stopped being its handle when it became a
+        # panel; the head's button opens it, and its summary holds the way
+        # out (and the way to clear the map while keeping the tool).
+        "#editor-toolbar > summary": "NESTED:btn-open-sculptor",
+        "#rebuild-drafts-panel": "NESTED",
+        "#sculpt-quick-look": "NESTED",
+        "#render-studio-summary": "NESTED:btn-open-render",
+        "#render-group-controls": "NESTED",
+        "#render-group-move-controls": "NESTED",
+        "#render-object-style-controls": "NESTED",
+        "#render-style-preview-controls": "NESTED:render-object-style-controls",
+        "#render-reference-controls": "NESTED",
+        "#render-reference-alignment": "NESTED:render-reference-controls",
+        "#render-kit-panel": "NESTED",
+    },
+    "controls": {
+        # The two menus map-dock.js composes at boot; they have no markup.
+        "map-view-menu": PERSISTENT,
+        "map-tools-menu": PERSISTENT,
+        # The workbenches themselves: each is the panel its own button opens.
+        "editor-toolbar": "MODE:sculpt",
+        "render-studio": "MODE:render",
+        # The first view in the library is the one the map opens on.
+        "layer:relief": PERSISTENT,
+        # Carried over from the hand table, where these were placed by their
+        # job rather than their markup. The markup puts the deposits toggle
+        # among the HUD tools; the World shell offers it as a way of viewing
+        # the map.
+        "btn-deposits": "MODE:view",
+        # The library's "Original" and "Original PNG" links, and the key
+        # drawn under that PNG, are downloads: placed with the export menu.
+        "btn-open-current-map": "MODE:export",
+        "btn-download-current-map": "MODE:export",
+        "map-download-key": "MODE:export",
+        # "Open Render Studio" sits in the export menu's prose about atlas
+        # sheets; the hand table counted it with the map's view controls.
+        "capability-task:render_studio": "MODE:view",
+        # The inspector opens from a map click, but this button only shows
+        # once Report map has armed the inspector for a report.
+        "btn-report-this-place": "NESTED:btn-report-map",
+    },
+    #: Every mode must be summonable from a control that is itself
+    #: PERSISTENT.
+    "mode_triggers": {
+        "MODE:view": "map-view-menu",
+        "MODE:tools": "map-tools-menu",
+        "MODE:library": "btn-toggle-map-library",
+        "MODE:sculpt": "btn-open-sculptor",
+        "MODE:render": "btn-open-render",
+        "MODE:export": "btn-export-dropdown",
+    },
+    #: What NESTED may hang from besides another classified control.
+    "nested_roots": ("map-viewport", "globe-panel"),
+}
+
+
+# ---------------------------------------------------------------------------
+# Create (#tab-explorer, #tab-history, #tab-compare)
+# -- tests/test_create_surface_reachability.py
+# ---------------------------------------------------------------------------
+
+CREATE = {
+    "panels": {
+        # --- Brief: the route chooser, before anything is resolved -----------
+        # Its own choices are rendered from the server catalog and held by
+        # their own test; only the foot's two buttons are markup.
+        "#create-start": "MODE:start",
+        # --- the strip: route, composer, primary actions ---------------------
+        # On screen whenever Create has resolved a route. The foundation-map
+        # row in it is shown by state for as long as a map is attached.
+        "#create-contract": PERSISTENT,
+        "#composer-options": "NESTED",
+        # --- the optional setup guide ----------------------------------------
+        "#creation-checklist": "MODE:checklist",
+        # --- the brief itself and its folding constraint panels -------------
+        ".brief-panel": "MODE:brief",
+        "#brief-group-land": "NESTED",
+        "#brief-group-climate": "NESTED",
+        "#brief-group-peoples": "NESTED",
+        "#brief-group-languages": "NESTED",
+        "#nation-brief-panel": "NESTED",
+        # The tectonic director, embedded in the brief until it moves to
+        # Deep Time (docs/redesign/create-redesign-plan.md, step 3).
+        "#director-panel": "NESTED",
+        # Standing parts of the brief column, not summoned: the first-world
+        # card (until a world of the author's own exists), the farming
+        # hearths option, the tuning card with the world shape and the
+        # celestial designer.
+        "#quickstart-card": PERSISTENT,
+        "#domestication-intent": PERSISTENT,
+        "#create-tuning": PERSISTENT,
+        "#celestial-designer": "NESTED",
+        # --- the candidates and the shortlist --------------------------------
+        ".candidate-stage": "MODE:candidates",
+        ".candidate-search-actions": PERSISTENT,
+        "#candidate-controls": "NESTED:btn-toggle-shortlist-filters",
+        "#shortlist-tray": "MODE:shortlist",
+        # --- Deep Time --------------------------------------------------------
+        ".history-controls": PERSISTENT,
+        "#history-editor-closed": PERSISTENT,
+        ".history-saved-field": PERSISTENT,
+        "#history-empty": "MODE:mask",
+        "#history-result": "MODE:playback",
+        # --- Compare: one page, its head always on screen --------------------
+        "#tab-compare": PERSISTENT,
+    },
+    "controls": {},
+    #: Every mode must be summonable from something that is itself always on
+    #: screen, or from a control reached from one.
+    "mode_triggers": {
+        "MODE:start": "create-route-change",
+        "MODE:checklist": "btn-open-checklist",
+        "MODE:brief": "btn-toggle-brief-panel",
+        "MODE:candidates": "btn-roll-batch",
+        "MODE:shortlist": "shortlist-tray",
+        "MODE:mask": "history-mask-canvas",
+        "MODE:playback": "btn-run-history",
+    },
+}
+
+
+# ---------------------------------------------------------------------------
+# Departures: what left a manifest, and why
+# ---------------------------------------------------------------------------
+
+#: identity -> (what it became, why). The new identity must exist. One record
+#: covers every manifest: a bare World/Create id and its public-surface
+#: `id:<id>` are the same control. Renaming the visible label of a control
+#: with no id changes its identity (`label:<tag>:<text>`), so it lands here.
+RENAMED: dict[str, tuple[str, str]] = {
+    "GET /api/worlds/{world_id}/file/01_relief.png": (
+        "GET /api/worlds/{world_id}/file/02_biomes.png",
+        "Delta V5 (06570f62): Library cards always show the stretched biomes "
+        "map, so the card image is read from 02_biomes.png, not 01_relief.png."),
+    "data:button:data-tool=valley": (
+        "data:button:data-tool=paint-sea",
+        "v0.9.2 live sculpting: Carve strait was a single round brush; "
+        "painting sea through the land is what it was for."),
+    "data:button:data-tool=ocean": (
+        "data:button:data-tool=lower",
+        "v0.9.2 live sculpting: Deep water was a single round brush; "
+        "lowering only the sea floor is what it was for."),
+    "id:sculpt-preview-current": (
+        "id:sculpt-view-change",
+        "The server-rendered preview pair became the live view switch: the "
+        "change over the map."),
+    "id:sculpt-preview-result": (
+        "id:sculpt-view-terrain",
+        "The server-rendered preview pair became the live view switch: the "
+        "terrain itself."),
+    "id:sculpt-preview-toggle": (
+        "id:sculpt-view-off",
+        "The live view switch's map-alone choice is what unticking \"Show "
+        "footprints and terrain preview\" gave."),
+    "label:summary:Nations and cultures none described": (
+        "label:summary:Nations, cultures and tongues none yet — describe your empires here",
+        "v0.8.0: the panel also holds the author's tongues, and the empty "
+        "count tells first-time authors this is where their empires go."),
+    "data:button:data-open-tab=explorer|occurrence:3": (
+        "data:button:data-create-choice=generate;data-open-tab=explorer",
+        "v0.8.0: the Library's Generate card also answers the route's first "
+        "question, so it is not asked again on arrival."),
+    "id:header-quick": (
+        "id:header-tier-quick",
+        "v0.8.4: a third simulation tier arrived below Quick and a checkbox "
+        "cannot hold three answers; the Quick switch became a radio group."),
+    "name:input:gen-quick": (
+        "name:select:gen-tier",
+        "v0.8.4: the settings mirror of the Quick switch became the tier "
+        "select; the choice itself is unchanged."),
+    "label:a:Report a bug or suggest a feature on GitHub": (
+        "label:a:the CartoVox Discord",
+        "v0.8.4: beta support is the Discord server and nothing else; GitHub "
+        "Issues is no longer read."),
+    "realm_max_cost": (
+        "realm_reach_km",
+        "v0.8.5: a realm's ceiling in travel-cost units was a different "
+        "distance on every grid and never bound; the same control now states "
+        "how far a capital's writ runs, in kilometres."),
+    "data:button:data-capability-task=import_map": (
+        "id:terrain-heightfield-file",
+        "v0.8.5: the route bar's link to the existing-map door on the "
+        "settings sheet; the door itself lives on the Create sheet now."),
+    "id:btn-desktop-check-update": (
+        "id:btn-desktop-updates-discord",
+        "v0.8.5: the Updates row no longer polls a dead GitHub release feed; "
+        "its one action now looks on the Discord server that distributes "
+        "every build."),
+}
+
+#: identity -> why it was retired rather than replaced. Identities that were
+#: in the v0.7.6 baseline belong in RETIRED_SINCE_BASELINE in
+#: scripts/build_feature_surface.py instead (the release gate counts them);
+#: both are honoured everywhere.
+RETIRED: dict[str, str] = {}

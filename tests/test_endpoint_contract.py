@@ -1,4 +1,18 @@
-"""Phase 4.3 — govern every existing API route and browser API action."""
+"""Phase 4.3 — govern every existing API route and browser API action.
+
+Every route (with its owning service and side-effect class) and every literal
+call the app makes is pinned in the generated
+tests/contracts/endpoints.json. Adding a route or a call is:
+
+    python3 scripts/update_contracts.py
+    git diff tests/contracts/        # review it, then commit it
+
+Removing one needs a reason first: RETIRED (or RENAMED, old -> new) in
+tests/contracts/decisions.py, or the generator lists it under
+`needs_decision` and the test below fails by name. The spot checks on
+high-risk owners below are hand-written on purpose -- they state which
+service must own a family, which the manifest only records.
+"""
 
 from __future__ import annotations
 
@@ -10,6 +24,7 @@ import sys
 
 import studio
 from scripts.build_feature_surface import build_feature_surface
+from scripts.update_contracts import COMMAND, check_manifest
 from world.endpoint_contract import (
     ENDPOINT_CONTRACT_SCHEMA_VERSION,
     MAX_PROJECT_BACKUP_BYTES,
@@ -69,6 +84,18 @@ def test_every_endpoint_has_one_complete_versioned_contract():
         assert row["compatibility"]["removal_policy"] == \
             "separately-approved-compatibility-change"
         assert row["test_reference"] == "tests/test_endpoint_contract.py"
+
+
+def test_every_route_owner_and_side_effect_is_the_committed_one():
+    """A new route, a moved owner or a changed side-effect class shows up as
+    a reviewed line in tests/contracts/endpoints.json, never silently."""
+    manifest = check_manifest("endpoints")
+    routes = {row["id"]: {"service": row["owner"]["service"],
+                          "side_effect": row["side_effect"]}
+              for row in endpoint_contracts()}
+    assert routes == manifest["routes"], (
+        f"routes differ from tests/contracts/endpoints.json; run `{COMMAND}`, "
+        "review `git diff tests/contracts/`, and commit")
 
 
 def test_request_parsers_authorization_and_body_limits_match_runtime():
@@ -189,90 +216,40 @@ def test_service_ownership_is_specific_for_high_risk_families():
 
 
 def test_every_literal_frontend_action_has_a_governed_endpoint():
+    # The app's literal calls are pinned, by id, in the generated
+    # tests/contracts/endpoints.json. Their count used to be a hand-bumped
+    # `len(actions) == N` with a sentence of history per bump (159 to 216;
+    # `git log -p` on this file has them all). A new call is now one
+    # regeneration and a reviewed diff, and a call that goes away needs a
+    # recorded reason in tests/contracts/decisions.py.
     actions = extract_frontend_actions()
-    # 159 before the example world added its GET and POST, 161 before the
-    # bound PDF atlas gained its download link, 162 before the settlement
-    # studio gained its virtual-tabletop export, 163 before the oblique camera.
-    # The camera's GET is not here: it arrives as an image source on a map
-    # catalog entry rather than as a literal fetch. 164 before the thesis
-    # vocabulary gained its GET, which prints the phrase tables the reading
-    # is built from so authors stop reverse engineering them. 165 before a
-    # drawn region gained its reading, which tells an author which words in
-    # their description were acted on and which were only kept. 166 while the
-    # release reader chose its URL with a ternary, which hid both of its calls
-    # from this contract; dropping the retired GitHub refresh left one literal
-    # the reader can be held to. 167 before the direct quick-A4 atlas export
-    # exposed its bound endpoint to the same inventory. 168 before saved artwork
-    # styles gained their shared library's GET and POST. 170 before the named
-    # places gained their KML download, 171 before the hexcrawl sheet, 172
-    # before the Sculptor's quick look (climate, rivers and biomes solved
-    # coarsely over pending edits), 173 before the offline interactive map,
-    # 174 before the MBTiles pyramid, 175 before World-map hotspots gained
-    # their GET and PATCH, 177 before a campaign's player handout, 178 before
-    # the Delta usage batch (POST /api/usage), 179 before the GeoPackage and
-    # the textured glTF terrain, 181 before a campaign's player vault, 182
-    # before a settlement could be kept in place through rebuilds, 183 before
-    # a saved world could take its generated lore out (or ask for it again),
-    # 184 before a thesis phrase could be previewed on its own, 185 before a
-    # settlement scene's buildings could be stepped inside, 186 before a
-    # scene's fog of war and its players' view (which reads the saved map and
-    # draws it itself), 189 before the atlas memory allowance's GET and POST,
-    # 191 before the Planet panel's tallest peak and deepest trench asked the
-    # gazetteer where they are, 192 before the realms' outlines (the map
-    # tinted by relations), 193 before the web of relations, 194 before the
-    # reader's companion (which also reads the gazetteer's index by name),
-    # 196 before a name could be asked for by what it means, 197 before a
-    # tongue's names could become character pages from the gazetteer, 198
-    # before Deep Time's editor could show the plates a run would seed
-    # (POST, because the crust drawing decides where they are), 199 before a
-    # campaign's player atlas, 200 before its token sheet, 201 before the
-    # player atlas became a background job (POST player-atlas/render), 202
-    # before an edited Obsidian vault could come back (POST codex/vault-sync),
-    # 203 before the names on an imported picture could be read (POST
-    # import-workshop/labels), 204 before a scene kept its isometric settings
-    # and viewpoints (GET and POST views), 206 before a world's mineral and
-    # gem deposits could be pinpointed (GET deposits), 207 before several map
-    # files could be combined into one import (POST import-workshop/mosaic).
-    # 209 with the layered vector map as SVG and as PDF, less the flat
-    # sheet's export/svg, which the Export menu no longer calls (the Map
-    # Library's vector sheet still reads it, as an image source). 211 once
-    # a saved world could choose its realms and settlements (POST
-    # civilisation, a rebuild from the peoples onward) and the Sculptor's
-    # Realm tool saved the realms it traced (POST nation-brief, which the
-    # server had long offered and the app never called). 215 with a world's
-    # Lexicon (its GET, the PATCH that changes a root, the CSV/Markdown
-    # export) and a saved world's language families (POST naming-families,
-    # a rebuild from the names onward). 216 with the World panel's "What
-    # this world means" findings (GET meaning).
-    assert len(actions) == 216
-    assert {row['id'] for row in actions if '/api/performance' in row['id']} == {
-        'GET /api/performance', 'POST /api/performance'}
-    assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {
-        'GET /api/release-notes'}
-    assert {row['id'] for row in actions if '/api/artwork-library' in row['id']} == {
-        'GET /api/artwork-library', 'POST /api/artwork-library', 'GET /api/artwork-library/preview'}
-    assert {row['id'] for row in actions if '/api/structure-library' in row['id']} == {
-        'GET /api/structure-library', 'POST /api/structure-library', 'GET /api/structure-library/preview'}
-    assert {row['id'] for row in actions if '/api/style-library' in row['id']} == {
-        'GET /api/style-library', 'POST /api/style-library'}
-    assert {row['id'] for row in actions if '/api/scenes' in row['id']} == {
-        'GET /api/scenes', 'POST /api/scenes', 'POST /api/scenes/import',
-        'POST /api/scenes/{scene_id}/trash', 'POST /api/scenes/{scene_id}/restore',
-        'GET /api/scenes/{scene_id}/backup', 'GET /api/scenes/{scene_id}/render-studio/view',
-        'GET /api/scenes/targets', 'GET /api/scenes/{scene_id}/link', 'POST /api/scenes/{scene_id}/link',
-        'GET /api/scenes/{scene_id}/hierarchy', 'POST /api/scenes/{scene_id}/hierarchy',
-        'GET /api/scenes/{scene_id}/tree-backup', 'POST /api/scenes/import-tree',
-        'GET /api/scenes/{scene_id}/hotspots', 'POST /api/scenes/{scene_id}/hotspots',
-        'GET /api/scenes/{scene_id}/settlement-source', 'POST /api/scenes/{scene_id}/interior',
-        'GET /api/scenes/{scene_id}/fog', 'GET /api/scenes/{scene_id}/map-documents',
-        'POST /api/scenes/{scene_id}/render-studio/preview',
-        'GET /api/scenes/{scene_id}/views', 'POST /api/scenes/{scene_id}/views'}
-    assert {row['id'] for row in actions if '/lore-import' in row['id']} == {'POST /api/worlds/{world_id}/lore-import'}
-    document_actions = {row['id'] for row in actions if '/map-documents' in row['id']}
+    manifest = check_manifest("endpoints")
+    assert [row["id"] for row in actions] == manifest["frontend_actions"], (
+        "the app's calls differ from tests/contracts/endpoints.json; run "
+        f"`{COMMAND}`, review `git diff tests/contracts/`, and commit")
+    # Families the extractor once missed, each invisible until a transport
+    # alias or a ternary URL was taught to it. Subsets, so adding a call
+    # never needs an edit here.
+    ids = {row["id"] for row in actions}
+    assert {"GET /api/performance", "POST /api/performance"} <= ids
+    # The release reader chose its URL with a ternary, which hid both of its
+    # calls; dropping the retired GitHub refresh left one literal.
+    assert {i for i in ids if "/api/release-notes" in i} == {
+        "GET /api/release-notes"}
+    assert {"GET /api/artwork-library", "POST /api/artwork-library",
+            "GET /api/artwork-library/preview",
+            "GET /api/structure-library", "POST /api/structure-library",
+            "GET /api/structure-library/preview",
+            "GET /api/style-library", "POST /api/style-library"} <= ids
+    assert {"GET /api/scenes", "POST /api/scenes", "POST /api/scenes/import",
+            "GET /api/scenes/{scene_id}/render-studio/view",
+            "GET /api/scenes/{scene_id}/fog",
+            "POST /api/scenes/{scene_id}/render-studio/preview"} <= ids
+    assert "POST /api/worlds/{world_id}/lore-import" in ids
     # The players' view reads a scene's saved map straight from the scene.
-    assert document_actions == {'GET /api/worlds/{world_id}/map-documents',
-                                'POST /api/worlds/{world_id}/map-documents',
-                                'GET /api/scenes/{scene_id}/map-documents'}
+    assert {"GET /api/worlds/{world_id}/map-documents",
+            "POST /api/worlds/{world_id}/map-documents",
+            "GET /api/scenes/{scene_id}/map-documents"} <= ids
     for action in actions:
         assert action["schema_version"] == ENDPOINT_CONTRACT_SCHEMA_VERSION
         assert action["method"] in {"GET", "POST", "PATCH", "DELETE"}

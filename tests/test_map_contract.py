@@ -1,4 +1,12 @@
-"""Phase 4.2 — every generated-map entry carries one governed contract."""
+"""Phase 4.2 — every generated-map entry carries one governed contract.
+
+The catalog's inventory -- its schema versions, every static view with its
+group and evidence class, the evidence labels, the styles -- is pinned in the
+generated tests/contracts/map_catalog.json rather than typed here. After a
+catalog change run ``python3 scripts/update_contracts.py``, review
+``git diff tests/contracts/`` and commit it. The rest of this file builds a
+catalog and checks what comes out, which is behaviour, not inventory.
+"""
 
 from __future__ import annotations
 
@@ -21,6 +29,8 @@ from world.map_catalog import (MAP_CATALOG_SCHEMA_VERSION,
                                VIEW_INVALIDATION_STAGES,
                                build_map_catalog, map_contract_report)
 from world.upsample import SCALED_VIEW_REGISTRY
+from scripts.update_contracts import (COMMAND, check_manifest,
+                                      committed_manifest)
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -55,10 +65,21 @@ def _catalog(tmp_path: Path) -> dict:
     return build_map_catalog("world_contract", str(tmp_path))
 
 
+def test_the_catalog_manifest_is_what_the_catalog_generates():
+    """Schema versions, static views (group and evidence class), evidence
+    labels and styles, pinned in tests/contracts/map_catalog.json. A bump or
+    a new view is a regeneration and a reviewed diff; a view that goes needs
+    a recorded reason (tests/contracts/decisions.py) first."""
+    check_manifest("maps")
+
+
 def test_catalog_schema_is_extended_without_removing_any_map(tmp_path):
     catalog = _catalog(tmp_path)
-    assert MAP_CATALOG_SCHEMA_VERSION == 32
-    assert MAP_CONTRACT_SCHEMA_VERSION == 2
+    pinned = committed_manifest("maps")["schema_versions"]
+    assert MAP_CATALOG_SCHEMA_VERSION == pinned["catalog"], (
+        f"the catalog schema moved; run `{COMMAND}`, review "
+        "`git diff tests/contracts/`, and commit")
+    assert MAP_CONTRACT_SCHEMA_VERSION == pinned["contract"]
     assert catalog["schema_version"] == MAP_CATALOG_SCHEMA_VERSION
     assert catalog["contract_schema_version"] == MAP_CONTRACT_SCHEMA_VERSION
     static_ids = {row["id"] for row in STATIC_MAP_VIEWS}
@@ -111,15 +132,13 @@ def test_every_map_entry_has_one_complete_contract(tmp_path):
 
 
 def test_evidence_classes_use_plain_language_without_changing_stable_ids():
-    assert {row["id"]: row["label"] for row in MAP_EVIDENCE_CLASSES} == {
-        "simulated_field": "Simulation output",
-        "deterministic_derivative": "Calculated from simulation",
-        "proxy": "Planning estimate",
-        "heuristic": "Rule-based interpretation",
-        "render_only_detail": "Visual presentation",
-        "authored_override": "Author-edited layer",
-        "scenario": "What-if preview",
-    }
+    # The ids are stable (one leaving needs a recorded reason); the labels
+    # are copy, pinned in the manifest so a change is a reviewed line.
+    assert {row["id"]: row["label"] for row in MAP_EVIDENCE_CLASSES} == \
+        committed_manifest("maps")["evidence_classes"]
+    for label in committed_manifest("maps")["evidence_classes"].values():
+        assert "_" not in label and label[:1].isupper(), (
+            f"{label!r} is not plain language")
 
 
 def test_static_products_missing_from_the_scaled_registry_declare_sources():
@@ -133,10 +152,7 @@ def test_every_static_map_has_one_deliberate_primary_evidence_class():
     static_ids = {row["id"] for row in STATIC_MAP_VIEWS}
     assert set(MAP_EVIDENCE_CLASS_BY_ID) == static_ids
     class_ids = {row["id"] for row in MAP_EVIDENCE_CLASSES}
-    assert class_ids == {
-        "simulated_field", "deterministic_derivative", "proxy", "heuristic",
-        "render_only_detail", "authored_override", "scenario",
-    }
+    assert class_ids == set(committed_manifest("maps")["evidence_classes"])
     assert set(MAP_EVIDENCE_CLASS_BY_ID.values()) <= class_ids
 
 
