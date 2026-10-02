@@ -1924,13 +1924,13 @@ def vocabulary() -> Dict[str, Any]:
         },
         "notes": [
             "One control takes one request. Where two phrases reach the same "
-            "control, the one written first in the thesis wins; the other is "
+            "control, the one written first in your description wins; the other is "
             "reported back rather than dropped.",
             "A negating word just before a phrase flips it where an opposite "
             "exists, so “few deserts” asks for the opposite of “deserts”.",
             "Hyphens are optional wherever one is shown, and a trailing … "
             "means the family accepts any ending of that word.",
-            "The thesis only ever proposes. Nothing here changes a control "
+            "Your description only ever proposes. Nothing here changes a control "
             "until you apply it.",
             "Counts of continents are read in words or digits — “30 "
             "continents”, “a dozen continents”, “20 to 30 continents” — and "

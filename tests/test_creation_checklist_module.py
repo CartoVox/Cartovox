@@ -48,9 +48,9 @@ def _run(script):
       const tierRadios=['sketch','quick','full'].map(value=>{{
         const radio=node(`header-tier-${{value}}`);radio.value=value;return radio;}});
       tierRadios.find(radio=>radio.value==='quick').checked=true;
-      const shortcuts=[node('shortcut-shape'),node('shortcut-variations')];
+      const shortcuts=[node('shortcut-shape'),node('shortcut-seed')];
       shortcuts[0].dataset.checklistShortcut='shape';
-      shortcuts[1].dataset.checklistShortcut='variations';
+      shortcuts[1].dataset.checklistShortcut='seed';
       const document={{getElementById:id=>nodes[id]||null,
         querySelector:selector=>selector==='input[name="header-tier"]:checked'
           ?(tierRadios.find(radio=>radio.checked)||null):null,

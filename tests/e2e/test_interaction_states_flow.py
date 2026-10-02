@@ -19,9 +19,10 @@ def test_empty_states_disabled_reasons_and_notices_are_actionable(atlas_page):
     empty.wait_for(state="visible")
     assert "No worlds yet" in empty.inner_text()
     assert "Results stay here" in empty.inner_text()
-    empty.get_by_role("button", name="Find strong matches", exact=True).click()
-    assert page.locator("#btn-roll-batch").evaluate(
-        "element => document.activeElement === element")
+    # The empty state explains and carries no action: the search above it is
+    # the one next step before there are results (design audit, 2026-10-02).
+    assert empty.get_by_role("button").count() == 0
+    assert page.locator("#btn-roll-batch").is_visible()
 
     atlas_page.open_workspace("world", "studio")
     atlas_page.open_tab("travel")

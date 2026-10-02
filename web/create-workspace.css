@@ -871,3 +871,298 @@ body.create-workspace-ready #app #tab-explorer .create-guide-route > .create-rou
 @media (max-width: 760px) {
   #app .candidate-ghosts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* One next step per stage ----------------------------------------------- */
+/* The step line on the strip: where the author is on the way to a saved
+   world. Quiet text, no frame, no brass: the brass belongs to the button it
+   describes. The current step is ink and set in weight, the steps behind it
+   are the second ink, the steps ahead the third. */
+body.create-workspace-ready #app #tab-explorer .create-steps {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-steps-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-3);
+  font: 500 var(--text-sm)/1.3 var(--sans);
+  white-space: nowrap;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-steps-list[hidden] { display: none; }
+
+body.create-workspace-ready #app #tab-explorer .create-steps-list > li + li::before {
+  content: '›';
+  margin-right: var(--space-2);
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-steps-list > li[data-step-state="done"] {
+  color: var(--ink-2);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-steps-list > li[data-step-state="current"] {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+body.create-workspace-ready #app #tab-explorer[data-create-show-toolbar="false"] .create-steps {
+  display: none;
+}
+
+/* Variations and the shortlist filters act on results, so before there are
+   any the search is the only action in the results area. */
+body.create-workspace-ready #app #tab-explorer:not([data-create-results="true"]) :is(
+  .roll-actions, #candidate-controls, #candidate-taste-summary
+) {
+  display: none;
+}
+
+/* The known-seed shortcut sits under the search it is the alternative to. */
+body.create-workspace-ready #app #tab-explorer .create-seed-shortcut {
+  justify-self: center;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--rule-2);
+  text-underline-offset: 3px;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-seed-shortcut:hover,
+body.create-workspace-ready #app #tab-explorer .create-seed-shortcut:focus-visible {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-seed-shortcut[hidden] { display: none; }
+
+/* On the seed path the stage says what that path is, in tone, not a box. */
+body.create-workspace-ready #app #tab-explorer .create-seed-path {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--sheet-2);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-seed-path[hidden] { display: none; }
+
+body.create-workspace-ready #app #tab-explorer .create-seed-path > strong {
+  color: var(--ink);
+  font: 500 var(--text-lg)/1.3 var(--serif);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-seed-path > p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-seed-path em {
+  color: var(--ink);
+  font-style: normal;
+  font-weight: 600;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-seed-path > .text-btn {
+  color: var(--ink-2);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--rule-2);
+  text-underline-offset: 3px;
+}
+
+/* The empty search invites a search; on the seed path it would be the
+   wrong invitation, so it steps aside until there are results to show. */
+body.create-workspace-ready #app #tab-explorer[data-create-seed-path="true"]:not([data-create-results="true"]) #seed-grid {
+  display: none;
+}
+
+/* The seed field is the input this path is about, so a folded strip keeps
+   it on screen and it is marked the way the brief's first field is. */
+body.create-workspace-ready #app #tab-explorer.create-strip-folded[data-create-seed-path="true"]
+  .create-strip-line > .create-strip-composer {
+  display: flex;
+}
+
+body.create-workspace-ready #app #tab-explorer.create-strip-folded[data-create-seed-path="true"]
+  .create-strip-line {
+  padding-bottom: var(--space-2);
+}
+
+#app #header-seed-input.is-create-next-field {
+  box-shadow: inset 0 -2px 0 var(--accent-line);
+}
+
+/* At the build step: what it makes, what it costs, where it goes. Tone,
+   not a frame, directly above the button that builds it. */
+body.create-workspace-ready #app #tab-explorer .create-build-details {
+  flex: 1 1 100%;
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 10px var(--space-3);
+  background: var(--sheet-3);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-build-details[hidden] { display: none; }
+
+body.create-workspace-ready #app #tab-explorer .create-build-details > strong {
+  color: var(--ink);
+  font: 500 var(--text-lg)/1.25 var(--serif);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-build-details dl {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-build-details dl > div {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: baseline;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-build-details dt {
+  color: var(--ink-3);
+  font: 600 var(--text-xs)/1.4 var(--sans);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  font-stretch: 88%;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-build-details dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font: 400 var(--text-sm)/1.4 var(--sans);
+}
+
+/* Measurements are set in the measurement face; the outputs are words. */
+body.create-workspace-ready #app #tab-explorer .create-build-details :is(#create-build-cost, #create-build-location) {
+  font-family: var(--mono);
+}
+
+/* The purpose question is a list. Five cards on a four-column grid left the
+   fifth alone on a row of its own; five rows of picture, name and line are
+   balanced at every width and read as the second, smaller question. */
+body.create-workspace-ready #app #tab-explorer .create-start[data-create-question="purpose"] .create-start-choices {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-start[data-create-question="purpose"] .create-choice {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: var(--space-4);
+  row-gap: 2px;
+  padding: 0 var(--space-3) 0 0;
+  text-align: left;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-start[data-create-question="purpose"] .create-choice::before {
+  grid-row: 1 / 3;
+  width: 112px;
+  height: 70px;
+  min-height: 0;
+  margin: 0;
+  aspect-ratio: auto;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-start[data-create-question="purpose"] .create-choice > strong {
+  align-self: end;
+  padding: 0;
+  font-size: var(--text-lg);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-start[data-create-question="purpose"] .create-choice > span {
+  align-self: start;
+  padding: 0;
+}
+
+/* Shape of the land: each choice carries a small picture of what it makes,
+   the simulation's own structural preview of that preset
+   (tools/build_shape_thumbnails.py). One ratio for all of them, three to a
+   row, so nine shapes are three even rows. The marker square every stamp
+   carries becomes the picture; chosen is the stamp's own brass state. */
+body.create-workspace-ready #app #tab-explorer #preset-pills {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: start;
+  justify-items: stretch;
+  gap: 6px;
+  min-height: 0;
+  padding: var(--space-1) var(--space-1) 6px;
+  line-height: 1.25;
+  text-align: left;
+  white-space: normal;
+}
+
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn::before {
+  justify-self: stretch;
+  width: auto;
+  height: auto;
+  aspect-ratio: 2 / 1;
+  border: 0;
+  background: var(--well) center / cover no-repeat;
+}
+
+body.create-workspace-ready #app #tab-explorer #preset-pills + .archetype-picker {
+  margin-top: var(--space-2);
+}
+
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn:not(.active)::before {
+  opacity: .82;
+}
+
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn:hover::before {
+  opacity: 1;
+}
+
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="archipelago"]::before { background-image: url("shapes/archipelago.jpg"); }
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="balanced"]::before { background-image: url("shapes/balanced.jpg"); }
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="drowned"]::before { background-image: url("shapes/drowned.jpg"); }
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="equatorial_belt"]::before { background-image: url("shapes/equatorial_belt.jpg"); }
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="fjordland"]::before { background-image: url("shapes/fjordland.jpg"); }
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="inland_sea"]::before { background-image: url("shapes/inland_sea.jpg"); }
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="pangaea"]::before { background-image: url("shapes/pangaea.jpg"); }
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="rifted"]::before { background-image: url("shapes/rifted.jpg"); }
+body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="twin_hemispheres"]::before { background-image: url("shapes/twin_hemispheres.jpg"); }
+
+/* The two text buttons under the description keep a word's space between
+   them at every width; on a phone they ran together. */
+body.create-workspace-ready #app #tab-explorer .brief-thesis-tools {
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+@media (max-width: 899px) {
+  /* The strip stacks on a phone; the step line reads from the left like
+     the lines above it. */
+  body.create-workspace-ready #app #tab-explorer .create-steps {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+}

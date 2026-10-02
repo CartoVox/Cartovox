@@ -1153,6 +1153,8 @@ const creationChecklistDomain = window.AtlasCreationChecklist.create({
   revealControl,
   openCreateRouteChooser,
   skipCreateRoute,
+  // The build step's details read the same preflight as the cost strip.
+  onGenerationPreflight: () => createGenerationControlsDomain?.syncPrimaryAction?.(),
 });
 
 const generationRecipesDomain = window.AtlasGenerationRecipes.create({
@@ -2284,18 +2286,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     /* What the old copy said was "choose your starting conditions, then find
        six strong matches" — instructions for controls already on screen, 40px
        above. It never said why the space was empty, what filling it costs, or
-       that the answer is kept. The action is not repeated here: one action,
-       one button, so this points at the real one the way the route bar does. */
+       that the answer is kept.
+
+       It carries no action of its own. It used to offer a second "Find
+       strong matches" under the real one, and with variations and filters
+       beside them that was four next steps for an empty box (design audit,
+       2026-10-02). Before there are results the search above is the one
+       action here; variations and filters arrive with the results. */
     const emptyGrid = renderProductState(elements.seedGrid, {
       kind: 'empty',
       title: 'No worlds yet',
-      detail: 'CartoVox builds real worlds and checks each one against your brief, so the first set takes a moment to make.',
+      detail: 'CartoVox builds real worlds and checks each one against your brief, so the first set takes a moment to make. They are previews: nothing is saved until you build the one you choose.',
       recovery: 'Quick search takes about 20 seconds on a fast machine and Thorough about 45. Results stay here between visits.',
-      action: {
-        label: 'Find strong matches',
-        className: 'route-step',
-        dataset: { routeStep: 'explorer', routeElement: 'btn-roll-batch' },
-      },
     });
     /* The shape of what a search returns -- six worlds, each with a map and
        a fit against the brief -- drawn as empty slots rather than sample
@@ -5099,14 +5101,45 @@ function skipCreateRoute() {
   return createRoutingDomain.skipCreateRoute();
 }
 
+/* A start card in the Library is the answer to "How do you want to begin?",
+   so Create opens on that route instead of asking it again.
+
+   It used to answer only a question still being asked: a Create sheet
+   already resolved to another route stayed there, so "Generate a world"
+   could land on the Import bench, and "Import a map" opened Advanced
+   settings with the chooser still up behind it.
+
+   The purpose is a second question. An author who has answered it keeps
+   their answer, exactly as the strip's segments do; one who never has is
+   asked that alone. */
+function carryCreateChoice(choice, attempt = 0) {
+  const path = String(choice || '');
+  if (!path) return false;
+  const route = createRoutingDomain.route;
+  if (route.surfaceMode === 'loading' && attempt < 40) {
+    window.setTimeout(() => carryCreateChoice(path, attempt + 1), 100);
+    return true;
+  }
+  const workspace = window.AtlasCreateWorkspaceController;
+  const purpose = workspace?.knownPurpose?.() || '';
+  if (!purpose && route.surfaceMode === 'asking') {
+    if (route.stage === 'purpose' && route.path === path) return true;
+    if (route.stage === 'purpose') {
+      Object.assign(route, window.AtlasCreateWorkflow.backRoute(route));
+    }
+    return createRoutingDomain.chooseRoute(path);
+  }
+  if (workspace?.chooseSegment) {
+    workspace.chooseSegment(path);
+    return true;
+  }
+  return createRoutingDomain.chooseRoute(path);
+}
+
 function setupCreateRoute() {
   const ready = createRoutingDomain.setupCreateRoute();
-  // The Library's "Generate a world" card answers the route's first
-  // question on the way in; the chooser then asks only what it needs.
   document.addEventListener('atlas:create-choice', event => {
-    window.setTimeout(() => {
-      createRoutingDomain.chooseRoute(event.detail?.choice);
-    }, 0);
+    window.setTimeout(() => carryCreateChoice(event.detail?.choice), 0);
   });
   return ready;
 }

@@ -110,8 +110,9 @@ STEPS: Tuple[Dict[str, Any], ...] = (
                "and an afternoon. Your brief is what the seed search looks "
                "for.",
         "required": False,
-        "optional_note": "Optional. Skipping it builds a world with no thesis "
-                         "and no seed search, which is a perfectly good world.",
+        "optional_note": "Optional. Skipping it builds a world with no "
+                         "description and no seed search, which is a perfectly "
+                         "good world.",
         "settings_step": None,
         "tab": "explorer",
         "element": "brief-thesis",
@@ -584,7 +585,7 @@ def _goal_summary(purpose_id: str) -> str:
     row = PURPOSE_INDEX.get(purpose_id)
     if row:
         return row["name"]
-    return "Not set — the world will have no thesis and no seed search"
+    return "Not set — the world will have no description and no seed search"
 
 
 def validate() -> List[str]:

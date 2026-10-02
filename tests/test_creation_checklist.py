@@ -343,7 +343,7 @@ def test_the_checklist_markup_and_stylesheet_are_present():
     assert 'id="checklist-steps"' in markup
     assert "creation-checklist.css" in markup
     assert 'data-checklist-shortcut="shape"' in markup
-    assert 'data-checklist-shortcut="variations"' in markup
+    assert 'data-checklist-shortcut="seed"' in markup
     assert 'id="create-tuning"' in markup
     # Expert view is preserved, not replaced.
     assert 'id="btn-expert-mode"' in markup

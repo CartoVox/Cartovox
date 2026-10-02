@@ -237,7 +237,10 @@ def test_brief_is_still_the_biggest_surface_in_create():
     companions (Delta V3's "I'd like to be able to draw my own plates");
     Plates follow my regions beside Regional plates; and Atlas edition
     beside Atlas lettering. The four panels and the vocabulary disclosure
-    are the only entries that are not options.
+    are the only entries that are not options. 149 from Delta V5: "I have a
+    seed", the known-seed path beside the search, and its way back to the
+    search (the design audit's "Retain a clearly labelled I have a seed
+    shortcut").
     """
     counts = {name: len(_identified(_tab_markup(a, b))) for name, a, b in TABS}
     committed = sum(len(table) for table in HOME.values())
@@ -510,24 +513,29 @@ def test_the_first_run_answer_carries_facts_not_instructions():
 
 
 def test_the_empty_state_points_at_the_search_instead_of_repeating_it():
-    """One action, one button — the defect step 2 removed.
+    """One action, one button -- now with no signpost either.
 
-    A second gold button for a search already on screen would put the count
-    straight back up, so the empty state uses the same signpost shape as the
-    route bar and the same single handler.
+    The empty state used to carry a "Find strong matches" signpost under the
+    real search. With "Show 24 variations" and "Shortlist filters" beside
+    them, an empty results area offered four next steps (design audit,
+    2026-10-02: "Create presents several competing next steps"). Before there
+    are results the search above is the one action there; the empty state
+    says why the space is empty and what filling it costs, and variations and
+    filters wait for the results they act on.
     """
     start = APP.index("if (elements.seedGrid && state.candidateWorlds.length)")
     boot = APP[start:APP.index("const priorWorldId", start)]
-    assert "className: 'route-step'" in boot
+    assert "action:" not in boot
     assert "btn-primary" not in boot
-    assert "routeElement: 'btn-roll-batch'" in boot
-    # One handler for one behaviour: bound to the tab, not to the route bar,
-    # or this signpost would be inert.
-    handler = CREATE_ROUTING[CREATE_ROUTING.index(
-        "listen(elements.tab, 'click'"):]
-    handler = handler[:handler.index("});")]
-    assert "closest?.('[data-route-step]')" in handler
-    assert "revealControl?.(button.dataset.routeElement)" in handler
+    assert "routeElement: 'btn-roll-batch'" not in boot
+    css = (ROOT / "web" / "create-workspace.css").read_text(encoding="utf-8")
+    gate = css[css.index(':not([data-create-results="true"]) :is('):]
+    gate = gate[:gate.index("}")]
+    for hidden in (".roll-actions", "#candidate-controls", "#candidate-taste-summary"):
+        assert hidden in gate, f"{hidden} must wait for results"
+    controls = (ROOT / "web" / "create-generation-controls.js").read_text(
+        encoding="utf-8")
+    assert "tab.dataset.createResults" in controls
 
 
 def test_a_finished_search_shows_what_it_found():

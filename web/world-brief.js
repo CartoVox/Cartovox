@@ -613,7 +613,7 @@
         const conflicts = Number(data.conflict_count) || 0;
         paint(host, `
           <div class="thesis-reading-head">
-            <strong>${strength} thesis</strong>
+            <strong>${strength} description</strong>
             <span>${data.word_count} word${data.word_count === 1 ? '' : 's'} · ${
               all.length} idea${all.length === 1 ? '' : 's'} picked up${
               conflicts ? ` · ${conflicts} not applied yet` : ''}</span>
@@ -835,7 +835,7 @@
           });
           const data = await response.json();
           if (!initialized || version !== readingVersion) return null;
-          if (!response.ok) throw new Error(data.error || 'could not read the thesis');
+          if (!response.ok) throw new Error(data.error || 'could not read your description');
           lastReading = data;
           state.briefReading = data;
           renderReading(host, data);
@@ -932,8 +932,8 @@
         if (!thesisNode || !example) return false;
         if (String(thesisNode.value || '').trim()) {
           const confirmed = await requestConfirmation({
-            eyebrow: 'World thesis',
-            title: 'Replace your thesis with the example?',
+            eyebrow: 'Your world in a few sentences',
+            title: 'Replace what you wrote with the example?',
             description: 'The example is written for the land shape you have '
               + 'picked. What you have written here will be replaced.',
             confirmLabel: 'Use the example',

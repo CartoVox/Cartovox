@@ -184,21 +184,42 @@
         return host.textContent;
       }
 
+      /* The route the author is on, as the routing controller publishes it.
+         Import and Draw begin from the author's own map, not from a seed. */
+      function routePath() {
+        return node('tab-explorer')?.dataset?.createPath || '';
+      }
+
       /* Create has several valid exits, but only one of them is the next
          step. Keep the brass treatment on that step instead of presenting
-         Preview, Search and Generate as three simultaneous commitments. */
+         Preview, Search and Generate as three simultaneous commitments.
+
+         There are three paths to a saved world, and each stage belongs to
+         exactly one of them, so the step line under the strip and the brass
+         button are read from the same answer and cannot disagree:
+
+           search  Describe -> Preview candidates -> Choose -> Build
+           seed    Enter your seed -> Preview it -> Build   ("I have a seed")
+           own     Import or draw a map -> Confirm it -> Build
+
+         Previewing one seed used to be a stage of the search path, so the
+         first brass button after the brief was "Preview this seed" and the
+         search came second. That made one seed and many seeds look like two
+         steps of the same thing. One seed is the shortcut now; the search is
+         the main road. */
       function primaryActionModel() {
         const foundation = foundationMapModel();
         if (foundation && !foundation.confirmed) {
-          return { stage: 'review-map', target: 'review-map' };
+          return { stage: 'review-map', target: 'review-map', path: 'own' };
         }
         if (foundation?.confirmed) {
-          return { stage: 'build-foundation', target: 'generate' };
+          return { stage: 'build-foundation', target: 'generate', path: 'own' };
+        }
+        if (['import', 'draw'].includes(routePath())) {
+          return { stage: 'bring-map', target: null, path: 'own' };
         }
 
         const thesis = node('brief-thesis')?.value?.trim() || '';
-        if (!thesis) return { stage: 'brief', target: null };
-
         const seed = seedValue();
         const preset = elements.headerPresetSelect?.value
           || state.activePreset || 'balanced';
@@ -207,21 +228,166 @@
         const candidateBrief = state.createCandidateBrief;
         const candidates = candidateBrief
           && candidateBrief !== briefSignature() ? [] : allCandidates;
-        const selectedCandidate = seed !== null && candidates.some(candidate =>
-          Number(candidate?.seed) === seed);
+        const selectedCandidate = thesis && seed !== null
+          && candidates.some(candidate => Number(candidate?.seed) === seed);
+        // A candidate in hand is the search path's last step, whichever
+        // path the author came in by.
         if (selectedCandidate) {
-          return { stage: 'build-candidate', target: 'generate' };
-        }
-        if (candidates.length) {
-          return { stage: 'choose-candidate', target: null };
+          return { stage: 'build-candidate', target: 'generate', path: 'search' };
         }
 
-        const preview = state.createPreviewInput;
-        if (preview && preview.seed === seed && preview.preset === preset
-            && preview.brief === briefSignature()) {
-          return { stage: 'search', target: 'search' };
+        if (state.createSeedShortcut) {
+          if (seed === null) return { stage: 'seed', target: null, path: 'seed' };
+          const preview = state.createPreviewInput;
+          if (preview && preview.seed === seed && preview.preset === preset
+              && preview.brief === briefSignature()) {
+            return { stage: 'seed-build', target: 'generate', path: 'seed' };
+          }
+          return { stage: 'seed-preview', target: 'preview', path: 'seed' };
         }
-        return { stage: 'preview', target: 'preview' };
+
+        if (!thesis) return { stage: 'brief', target: null, path: 'search' };
+        if (candidates.length) {
+          return { stage: 'choose-candidate', target: null, path: 'search' };
+        }
+        return { stage: 'search', target: 'search', path: 'search' };
+      }
+
+      /* Which step of its path a stage is, by the ids the step line uses. */
+      const STAGE_STEPS = Object.freeze({
+        brief: 'describe',
+        search: 'candidates',
+        'choose-candidate': 'choose',
+        'build-candidate': 'build',
+        seed: 'seed',
+        'seed-preview': 'preview',
+        'seed-build': 'build',
+        'bring-map': 'map',
+        'review-map': 'review',
+        'build-foundation': 'build',
+      });
+      const BUILD_STAGES = Object.freeze(
+        ['build-candidate', 'seed-build', 'build-foundation']);
+
+      function stepModel(model = primaryActionModel()) {
+        return {
+          path: model.path || 'search',
+          step: STAGE_STEPS[model.stage] || 'describe',
+          building: BUILD_STAGES.includes(model.stage),
+        };
+      }
+
+      /* The step line: three short lists in the markup, one per path. The
+         one for this path shows; its items say which are behind, which is
+         current and which are ahead. Quiet text, so it never competes with
+         the one brass button it describes. */
+      function renderSteps(model) {
+        const steps = stepModel(model);
+        const host = node('create-steps');
+        if (!host) return steps;
+        if (host.dataset) {
+          host.dataset.createPath = steps.path;
+          host.dataset.createStep = steps.step;
+        }
+        (host.querySelectorAll?.('[data-steps-for]') || []).forEach(list => {
+          const shown = list.dataset.stepsFor === steps.path;
+          list.hidden = !shown;
+          const items = [...(list.querySelectorAll?.('[data-create-step]') || [])];
+          if (!shown) {
+            // One current step on the sheet, never one per path.
+            items.forEach(item => {
+              item.removeAttribute?.('aria-current');
+              delete item.dataset.stepState;
+            });
+            return;
+          }
+          const currentIndex = items.findIndex(item =>
+            item.dataset.createStep === steps.step);
+          items.forEach((item, index) => {
+            const current = index === currentIndex;
+            item.dataset.stepState = current ? 'current'
+              : index < currentIndex ? 'done' : 'ahead';
+            if (current) item.setAttribute('aria-current', 'step');
+            else item.removeAttribute?.('aria-current');
+          });
+        });
+        return steps;
+      }
+
+      /* The sheet's sentence for a whole-number byte range already lives in
+         the cost summary; the build details say where the bytes go. */
+      /* The World Library folder, shortened from the left so its last,
+         telling folders stay on one line; the whole path is the title. */
+      function libraryLocation(limit = 34) {
+        const full = String(state.createPreflight?.storage?.location || '');
+        if (!full) return { text: 'Your World Library', full: '' };
+        if (full.length <= limit) return { text: full, full };
+        const parts = full.split(/[\\/]/);
+        let tail = parts.pop() || '';
+        while (parts.length && tail.length + parts[parts.length - 1].length + 2 <= limit) {
+          tail = `${parts.pop()}/${tail}`;
+        }
+        return { text: `…/${tail}`, full };
+      }
+
+      function selectedOutputs() {
+        const action = actionModel();
+        const consequence = action.consequence
+          || 'A saved world you can rebuild exactly';
+        if (!node('header-atlas')?.checked) return consequence;
+        const sheets = [
+          ['header-atlas-world', 'world'],
+          ['header-atlas-continents', 'continent'],
+          ['header-atlas-regions', 'regional'],
+        ].filter(([id]) => node(id)?.checked).map(([, name]) => name);
+        const sheetText = sheets.length
+          ? `${sheets.length > 1
+            ? `${sheets.slice(0, -1).join(', ')} and ${sheets[sheets.length - 1]}`
+            : sheets[0]} plates`.replace(/^./, letter => letter.toUpperCase())
+          : 'No plates picked';
+        const lettering = {
+          named: 'labelled', unlabelled: 'unlabelled',
+          both: 'labelled and unlabelled',
+        }[node('header-atlas-label-output')?.value || 'both'] || '';
+        const paper = { a4: 'A4', a3: 'A3', letter: 'Letter' }[editionValue()];
+        return ['Saved world', `${sheetText}${lettering ? `, ${lettering}` : ''}`,
+          paper ? `bound ${paper} atlas` : ''].filter(Boolean).join(' · ');
+      }
+
+      /* At the build step, what the build makes, what it costs and where it
+         goes are the decision, so they stand above the button. Before it
+         they are the strip's one-line cost summary and nothing more. */
+      function renderBuildDetails(model) {
+        const host = node('create-build-details');
+        const building = BUILD_STAGES.includes(model.stage);
+        if (host) host.hidden = !building;
+        if (!host || !building) return building;
+        const seed = seedValue();
+        const foundation = foundationMapModel();
+        const lead = node('create-build-lead');
+        if (lead) {
+          lead.textContent = `${foundation
+            ? `Build a world on your ${foundation.label}`
+            : seed === null ? 'Build this world' : `Build seed ${seed}`} into your World Library`;
+        }
+        const output = node('create-build-output');
+        if (output) output.textContent = selectedOutputs();
+        const cost = node('create-build-cost');
+        if (cost) {
+          const summary = String(node('create-cost-summary')?.textContent || '')
+            .replace(/\s+/g, ' ').trim();
+          const free = state.createPreflight?.storage?.free;
+          cost.textContent = [summary || 'Working out the time and space…',
+            free?.available && free.free_text ? `${free.free_text} free` : '']
+            .filter(Boolean).join(' · ');
+        }
+        const location = node('create-build-location');
+        if (location) {
+          const place = libraryLocation();
+          location.textContent = place.text;
+          if (place.full) location.setAttribute?.('title', place.full);
+        }
+        return building;
       }
 
       function setPrimary(button, active) {
@@ -249,7 +415,54 @@
         if (contract?.dataset) contract.dataset.createPrimaryStage = model.stage;
         node('brief-thesis')?.classList?.toggle(
           'is-create-next-field', model.stage === 'brief');
+        elements.headerSeedInput?.classList?.toggle(
+          'is-create-next-field', model.stage === 'seed');
+        // Variations and the shortlist filters act on results, so they wait
+        // for results; the seed path card waits for the author to ask for it.
+        const tab = node('tab-explorer');
+        if (tab?.dataset) {
+          tab.dataset.createResults = String(Boolean(
+            Array.isArray(state.candidateWorlds) && state.candidateWorlds.length));
+          tab.dataset.createSeedPath = String(Boolean(state.createSeedShortcut));
+        }
+        const seedPath = node('create-seed-path');
+        if (seedPath) seedPath.hidden = !state.createSeedShortcut;
+        const shortcut = node('btn-create-seed-shortcut');
+        if (shortcut) shortcut.hidden = Boolean(state.createSeedShortcut);
+        const seedNote = node('create-seed-path-seed');
+        if (seedNote) {
+          const seed = seedValue();
+          seedNote.textContent = seed === null ? 'no seed yet' : `seed ${seed}`;
+        }
+        renderSteps(model);
+        renderBuildDetails(model);
         return model;
+      }
+
+      /* The known-seed shortcut. It reuses the strip's own seed field and
+         the dock's own Preview and Build buttons: all it changes is which
+         path the step line describes and which of those buttons is brass. */
+      function setSeedShortcut(on) {
+        state.createSeedShortcut = Boolean(on);
+        const model = syncPrimaryAction();
+        if (on) {
+          context.revealSeedField?.();
+          elements.headerSeedInput?.focus?.();
+          elements.headerSeedInput?.select?.();
+        }
+        return model;
+      }
+
+      function searchCost() {
+        const depth = node('brief-budget')?.value || '36';
+        return { 18: 'about 20 s', 36: 'about 45 s', 72: 'about 1½ min' }[depth]
+          || 'about 45 s';
+      }
+
+      function renderSearchCost() {
+        const cost = node('candidate-search-cost');
+        if (cost) cost.textContent = searchCost();
+        return cost?.textContent || '';
       }
 
       function syncAction() {
@@ -268,6 +481,8 @@
         if (consequence) consequence.textContent = consequenceText;
         const output = node('create-output-summary');
         if (output) output.textContent = consequenceText;
+        const seedBuild = node('create-seed-path-build');
+        if (seedBuild) seedBuild.textContent = model.label;
         doc.querySelectorAll?.('.candidate-generate, #candidate-preview-generate')
           ?.forEach(button => { button.textContent = model.label; });
         renderContract();
@@ -540,6 +755,9 @@
             preset: state.activePreset || 'balanced',
             brief: briefSignature(),
           };
+          // Previewing one seed is the known-seed path: the next step is
+          // building that seed, not searching for others.
+          state.createSeedShortcut = true;
           previewSeed(state.activeSeed, state.activePreset);
           syncPrimaryAction();
           switchTab('studio');
@@ -551,10 +769,18 @@
         });
         listen(node('btn-create-remove-map'), 'click',
                () => context.removeImportMap?.());
-        listen(elements.btnRollBatch, 'click', () => rollBatch(6));
+        // Searching is the main road: asking for candidates leaves the
+        // known-seed shortcut, whichever button asked.
+        listen(elements.btnRollBatch, 'click', () => {
+          state.createSeedShortcut = false;
+          syncPrimaryAction();
+          rollBatch(6);
+        });
         listen(elements.btnRollSimilar, 'click', () => {
           const seed = seedValue();
           if (seed === null) return focusInvalidSeed();
+          state.createSeedShortcut = false;
+          syncPrimaryAction();
           rollBatch(24, seed);
         });
         listen(elements.headerSeedInput, 'input', () => {
@@ -562,6 +788,11 @@
           syncPrimaryAction();
         });
         listen(elements.headerPresetSelect, 'change', syncPrimaryAction);
+        listen(node('btn-create-seed-shortcut'), 'click',
+               () => setSeedShortcut(true));
+        listen(node('btn-create-seed-exit'), 'click',
+               () => setSeedShortcut(false));
+        listen(node('brief-budget'), 'change', renderSearchCost);
         listen(elements.btnCloseModal, 'click', () => {
           elements.generationModal?.classList?.add('hidden');
         });
@@ -595,6 +826,7 @@
         initialized = true;
         if (!restored) restorePreferences();
         installListeners();
+        renderSearchCost();
         return controller;
       }
 
@@ -613,6 +845,9 @@
         syncAction,
         primaryActionModel,
         syncPrimaryAction,
+        stepModel,
+        setSeedShortcut,
+        searchCost,
         briefSignature,
         seedValue,
         renderContract,

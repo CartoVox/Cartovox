@@ -169,6 +169,8 @@ node_modules/
 !web/start-atlas.jpg
 !web/start-artwork.jpg
 !web/start-writing.jpg
+# Create's land-shape pictures (tools/build_shape_thumbnails.py).
+!web/shapes/*.jpg
 
 # Local state wrangler writes when the Delta service is deployed.
 services/delta-service/.wrangler/

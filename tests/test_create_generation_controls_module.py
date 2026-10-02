@@ -58,7 +58,12 @@ def _run(script):
           'create-generate-consequence','create-output-summary',
           'candidate-preview-generate','create-foundation-map',
           'create-foundation-name','create-foundation-state',
-          'btn-create-review-map','btn-create-remove-map','create-contract'];
+          'btn-create-review-map','btn-create-remove-map','create-contract',
+          'tab-explorer','create-steps','create-build-details','create-build-lead',
+          'create-build-output','create-build-cost','create-build-location',
+          'create-cost-summary','create-seed-path','create-seed-path-seed',
+          'create-seed-path-build','btn-create-seed-shortcut','btn-create-seed-exit',
+          'brief-budget','candidate-search-cost'];
         const controls=Object.fromEntries(ids.map(id=>[id,node(id)]));
         const mapOption=node('map-option');
         const candidate=node('candidate-generate');
@@ -217,6 +222,13 @@ def test_create_names_the_attached_foundation_map_and_can_send_it_away():
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_one_create_commit_is_primary_as_the_workflow_advances():
+    """Describe, preview candidates, choose, build: one brass button per stage.
+
+    Previewing one seed used to be the step after the brief, so a first-time
+    author met "Preview this seed" in brass, then the search, and read one
+    seed and many seeds as two steps of the same thing. The search is the
+    main road now; one known seed is its own short path.
+    """
     result = _run("""
       const state={activePreset:'balanced',candidateWorlds:[],
         settingsValues:{},settingsBaseline:{}};
@@ -231,14 +243,14 @@ def test_one_create_commit_is_primary_as_the_workflow_advances():
         generate:elements.btnGenerateFull.classList.contains('btn-primary'),
         review:controls['create-contract'].dataset.createPrimaryStage==='review-map',
         thesis:controls['brief-thesis'].classList.contains('is-create-next-field'),
+        path:controls['create-steps'].dataset.createPath,
+        step:controls['create-steps'].dataset.createStep,
+        results:controls['tab-explorer'].dataset.createResults,
+        building:!controls['create-build-details'].hidden,
       });
       controller.syncAction();
       const brief=snapshot();
       controls['brief-thesis'].value='An inner sea divides rival shores';
-      controller.syncPrimaryAction();
-      const preview=snapshot();
-      state.createPreviewInput={seed:17,preset:'archipelago',
-        brief:controller.briefSignature()};
       controller.syncPrimaryAction();
       const search=snapshot();
       state.candidateWorlds=[{seed:41,preset:'archipelago'}];
@@ -257,28 +269,150 @@ def test_one_create_commit_is_primary_as_the_workflow_advances():
       state.terrainImportUpload.interpretation.confirmed=true;
       controller.syncPrimaryAction();
       const foundation=snapshot();
-      process.stdout.write(JSON.stringify({brief,preview,search,choose,build,
-        changedBrief,review,foundation}));
+      state.terrainImportUpload=null;
+      controls['tab-explorer'].dataset.createPath='import';
+      controller.syncPrimaryAction();
+      const bringMap=snapshot();
+      process.stdout.write(JSON.stringify({brief,search,choose,build,
+        changedBrief,review,foundation,bringMap}));
     """)
     assert result["brief"] == {
         "stage": "brief", "preview": False, "search": False,
         "generate": False, "review": False, "thesis": True,
+        "path": "search", "step": "describe", "results": "false",
+        "building": False,
     }
-    assert result["preview"]["stage"] == "preview"
-    assert result["preview"]["preview"] is True
+    # With a brief, the search is next -- not a preview of one seed.
     assert result["search"]["stage"] == "search"
     assert result["search"]["search"] is True
+    assert result["search"]["preview"] is False
+    assert result["search"]["step"] == "candidates"
     assert result["choose"]["stage"] == "choose-candidate"
+    assert result["choose"]["step"] == "choose"
+    assert result["choose"]["results"] == "true"
     assert not any(result["choose"][key] for key in (
         "preview", "search", "generate", "review"))
     assert result["build"]["stage"] == "build-candidate"
     assert result["build"]["generate"] is True
-    assert result["changedBrief"]["stage"] == "preview"
-    assert result["changedBrief"]["preview"] is True
+    assert result["build"]["step"] == "build"
+    assert result["build"]["building"] is True
+    # A changed brief makes the shortlist stale: back to the search.
+    assert result["changedBrief"]["stage"] == "search"
+    assert result["changedBrief"]["search"] is True
+    assert result["changedBrief"]["building"] is False
     assert result["review"]["stage"] == "review-map"
     assert result["review"]["review"] is True
+    assert (result["review"]["path"], result["review"]["step"]) == ("own", "review")
     assert result["foundation"]["stage"] == "build-foundation"
     assert result["foundation"]["generate"] is True
+    assert result["foundation"]["building"] is True
+    # The Import route before a map arrives: its own first step, no brass.
+    assert result["bringMap"]["stage"] == "bring-map"
+    assert (result["bringMap"]["path"], result["bringMap"]["step"]) == ("own", "map")
+    assert not any(result["bringMap"][key] for key in (
+        "preview", "search", "generate"))
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_i_have_a_seed_previews_and_builds_one_world_without_a_search():
+    """The known-seed shortcut reuses the seed field and the two dock
+    buttons: it only moves the brass from Preview to Build and tells the step
+    line which path it is on. It needs no brief, because it searches nothing,
+    and asking for candidates leaves it."""
+    result = _run("""
+      const state={activePreset:'balanced',candidateWorlds:[],
+        settingsValues:{},settingsBaseline:{}};
+      elements.headerSeedInput.value='17';
+      elements.headerPresetSelect.value='archipelago';
+      const controller=createControls.create({document,state,elements,storage,
+        workflow:createWorkflow,previewSeed:()=>{},rollBatch:()=>{}});
+      controller.init();
+      const snapshot=()=>({
+        stage:controls['create-contract'].dataset.createPrimaryStage,
+        preview:elements.btnQuickPreview.classList.contains('btn-primary'),
+        search:elements.btnRollBatch.classList.contains('btn-primary'),
+        generate:elements.btnGenerateFull.classList.contains('btn-primary'),
+        path:controls['create-steps'].dataset.createPath,
+        step:controls['create-steps'].dataset.createStep,
+        card:!controls['create-seed-path'].hidden,
+        shortcut:!controls['btn-create-seed-shortcut'].hidden,
+        seedNote:controls['create-seed-path-seed'].textContent,
+        seedField:elements.headerSeedInput.classList.contains('is-create-next-field'),
+        building:!controls['create-build-details'].hidden,
+        lead:controls['create-build-lead'].textContent,
+      });
+      controller.syncAction();
+      const before=snapshot();
+      controls['btn-create-seed-shortcut'].dispatch('click');
+      const entered=snapshot();
+      const focused=elements.headerSeedInput.focusCount;
+      elements.headerSeedInput.value='not a seed';
+      controller.syncPrimaryAction();
+      const invalid=snapshot();
+      elements.headerSeedInput.value='4242';
+      controller.syncPrimaryAction();
+      elements.btnQuickPreview.dispatch('click');
+      const previewed=snapshot();
+      controls['btn-create-seed-exit'].dispatch('click');
+      const left=snapshot();
+      controls['btn-create-seed-shortcut'].dispatch('click');
+      elements.btnRollBatch.dispatch('click');
+      const searched=snapshot();
+      process.stdout.write(JSON.stringify({before,entered,focused,invalid,
+        previewed,left,searched}));
+    """)
+    assert result["before"]["stage"] == "brief"
+    assert result["before"]["card"] is False
+    assert result["before"]["shortcut"] is True
+    assert result["entered"] == {
+        "stage": "seed-preview", "preview": True, "search": False,
+        "generate": False, "path": "seed", "step": "preview", "card": True,
+        "shortcut": False, "seedNote": "seed 17", "seedField": False,
+        "building": False, "lead": "",
+    }
+    assert result["focused"] >= 1, "the shortcut puts the author in the seed field"
+    assert result["invalid"]["stage"] == "seed"
+    assert result["invalid"]["seedField"] is True
+    assert not any(result["invalid"][key] for key in ("preview", "search", "generate"))
+    assert result["previewed"]["stage"] == "seed-build"
+    assert result["previewed"]["generate"] is True
+    assert result["previewed"]["building"] is True
+    assert result["previewed"]["lead"] == "Build seed 4242 into your World Library"
+    assert result["left"]["path"] == "search"
+    assert result["left"]["card"] is False
+    assert result["searched"]["path"] == "search"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_build_step_names_outputs_cost_and_where_the_world_is_saved():
+    result = _run("""
+      const state={activePreset:'balanced',candidateWorlds:[{seed:41}],
+        settingsValues:{},settingsBaseline:{},
+        createPreflight:{storage:{location:'~/CartoVox/worlds',
+          free:{available:true,free_text:'120 GiB'}}}};
+      controls['brief-thesis'].value='An inner sea';
+      elements.headerSeedInput.value='41';
+      controls['header-atlas'].checked=true;
+      controls['header-atlas-world'].checked=true;
+      controls['header-atlas-continents'].checked=false;
+      controls['header-atlas-regions'].checked=true;
+      controls['header-atlas-label-output'].value='both';
+      controls['create-cost-summary'].textContent='20 min-25 min · 337 MiB-883 MiB';
+      const controller=createControls.create({document,state,elements,storage,
+        workflow:createWorkflow});
+      state.createCandidateBrief=controller.briefSignature();
+      controller.syncAction();
+      process.stdout.write(JSON.stringify({
+        hidden:controls['create-build-details'].hidden,
+        output:controls['create-build-output'].textContent,
+        cost:controls['create-build-cost'].textContent,
+        location:controls['create-build-location'].textContent}));
+    """)
+    assert result["hidden"] is False
+    assert result["output"] == (
+        "Saved world · World and regional plates, labelled and unlabelled")
+    assert result["cost"] == "20 min-25 min · 337 MiB-883 MiB · 120 GiB free"
+    assert result["location"] == "~/CartoVox/worlds"
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

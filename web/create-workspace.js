@@ -113,6 +113,12 @@
       let lastPurpose = '';
 
       function rememberedPurpose() {
+        return knownPurpose() || DEFAULT_PURPOSE;
+      }
+
+      /* The purpose the author has actually given, or nothing: unlike
+         rememberedPurpose, no default stands in for an answer never made. */
+      function knownPurpose() {
         const current = tab()?.dataset.createPurpose || '';
         if (current && current !== SKIPPED) return current;
         if (lastPurpose) return lastPurpose;
@@ -120,7 +126,7 @@
           const saved = JSON.parse(storage?.getItem?.(ROUTE_KEY) || 'null');
           if (saved?.purpose && saved.purpose !== SKIPPED) return String(saved.purpose);
         } catch (_error) { /* no saved route */ }
-        return DEFAULT_PURPOSE;
+        return '';
       }
 
       /* Answer the purpose question the chooser has just rendered. The
@@ -208,7 +214,8 @@
         if (current && current !== lastPath) doorsSummoned = null;
         lastPath = current;
         const shown = state === 'asking'
-          ? (pendingPath || '') : (current || pendingPath || '');
+          ? (pendingPath || tab()?.dataset.createAskingPath || '')
+          : (current || pendingPath || '');
         // Doors summoned over a route with a seed search are what the author
         // is looking at, so their segment is the live one until they pick a
         // card or go back — one segment is lit, never two.
@@ -316,6 +323,12 @@
         }
         strip.appendChild(routeCell);
 
+        // The step line says where the author is on the way to a saved
+        // world. It sits on the strip because the strip is the one thing on
+        // screen in every state of the sheet.
+        const stepLine = node('create-steps');
+        if (stepLine) strip.appendChild(stepLine);
+
         // The seed row stays on the ledger line beneath, first in reading
         // order: shape and seed, then what they add up to and what it costs.
         toolbar.querySelector('.composer')?.classList.add('create-strip-composer');
@@ -332,6 +345,10 @@
           advanced.classList.add('btn-sm');
           actions.appendChild(advanced);
         }
+        // What the build makes, costs and where it goes stands directly
+        // above the button that builds it.
+        const buildDetails = node('create-build-details');
+        if (buildDetails) actions.appendChild(buildDetails);
         const primary = toolbar.querySelector('.create-primary-actions');
         if (primary) actions.appendChild(primary);
         // The actions follow the five numbered steps they act on (Delta V1
@@ -603,7 +620,7 @@
 
       function foldDigest(key, fold) {
         const parts = {
-          'step-1': () => [typed('brief-thesis') ? `“${typed('brief-thesis')}”` : 'No thesis yet',
+          'step-1': () => [typed('brief-thesis') ? `“${typed('brief-thesis')}”` : 'Not described yet',
             picked('brief-story-frame')],
           'step-2': () => chosen(fold, '.pill-btn.active').slice(0, 2),
           'step-3': () => {
@@ -709,7 +726,8 @@
           observer.observe(tab(), {
             attributes: true,
             attributeFilter: [
-              'data-create-route-state', 'data-create-path', 'data-create-purpose'],
+              'data-create-route-state', 'data-create-path', 'data-create-purpose',
+              'data-create-asking-path'],
           });
         }
         if (win.ResizeObserver) {
@@ -746,6 +764,7 @@
         init,
         dispose,
         chooseSegment,
+        knownPurpose,
         syncSegments,
         openDoor,
         claimNextAction,

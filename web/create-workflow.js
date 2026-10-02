@@ -69,13 +69,17 @@
 
   function questionModel(state = {}, catalog = {}) {
     const askingPurpose = state.stage === 'purpose';
+    // The way in is already answered when the purpose is asked (often by a
+    // Library start card), so the question says which one it is setting up.
+    const path = (catalog.paths || []).find(row => row.id === state.path);
     return {
       rows: (askingPurpose ? catalog.purposes : catalog.paths) || [],
       question: askingPurpose
         ? 'What is this world for?'
         : 'How do you want to begin?',
       note: askingPurpose
-        ? 'This picks sensible defaults and puts the tools that suit it '
+        ? (path?.name ? `${path.name}. ` : '')
+          + 'This picks sensible defaults and puts the tools that suit it '
           + 'within reach. '
           + (catalog.note || '')
         : 'Four ways in, and each builds your world differently.',

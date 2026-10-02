@@ -544,13 +544,14 @@ def resolve(path_id: str = "", purpose_id: str = "") -> Dict[str, Any]:
                              "Turn a moment of the history into a world"))
     else:
         # The wizard ends on live pre-commit controls, in the order a first
-        # world is actually made.  Purpose actions such as Open the Compendium are
-        # useful only after a world exists and belong in `after_create`.
+        # world is actually made: describe, preview candidates, build the one
+        # chosen. Previewing a single known seed is the "I have a seed"
+        # shortcut beside the search, not a step of this road. Purpose actions
+        # such as Open the Compendium are useful only after a world exists and
+        # belong in `after_create`.
         steps.extend((
-            _action("Preview this seed", "explorer",
-                    "A quick look first; nothing is saved", "btn-quick-preview"),
             _action("Find 6 strong matches", "explorer",
-                    "Find different worlds that fit your brief",
+                    "Preview candidate worlds that fit your brief; nothing is saved",
                     "btn-roll-batch"),
             _action(
                 "Generate publication atlas" if purpose["atlas"]
@@ -559,12 +560,10 @@ def resolve(path_id: str = "", purpose_id: str = "") -> Dict[str, Any]:
                 "btn-generate-full"),
         ))
 
-    next_action = (
-        _action("Find 6 strong matches", "explorer",
-                "Find different worlds that fit your brief",
-                "btn-roll-batch")
-        if path["id"] == "generate" else dict(path["first_action"])
-    )
+    # Every path starts where its first step is. For a generated world that
+    # is the brief: the search scores seeds against it, so focusing the
+    # search over an empty brief pointed past the step the author was on.
+    next_action = dict(path["first_action"])
     create_surface = {
         "show_generation_toolbar": path["id"] in ("generate", "import",
                                                   "draw"),

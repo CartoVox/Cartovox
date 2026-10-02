@@ -1219,6 +1219,29 @@
           ><span id="checklist-progress-chip">Setup guide</span></button>
           <button type="button" id="create-route-change"
                   class="btn btn-ghost btn-sm">Change</button>
+          <!-- Where the author is on the way to a saved world. One list per
+               path; the generation controls show the one the primary-action
+               model is on and mark its current step, so this line and the
+               brass button are the same answer read twice. -->
+          <nav id="create-steps" class="create-steps"
+               aria-label="Steps to a saved world">
+            <ol class="create-steps-list" data-steps-for="search">
+              <li data-create-step="describe">Describe</li>
+              <li data-create-step="candidates">Preview candidates</li>
+              <li data-create-step="choose">Choose</li>
+              <li data-create-step="build">Build</li>
+            </ol>
+            <ol class="create-steps-list" data-steps-for="seed" hidden>
+              <li data-create-step="seed">Enter your seed</li>
+              <li data-create-step="preview">Preview it</li>
+              <li data-create-step="build">Build</li>
+            </ol>
+            <ol class="create-steps-list" data-steps-for="own" hidden>
+              <li data-create-step="map">Import or draw a map</li>
+              <li data-create-step="review">Confirm it</li>
+              <li data-create-step="build">Build</li>
+            </ol>
+          </nav>
         </div>
 
           <div class="create-toolbar" aria-label="World generation setup">
@@ -1395,6 +1418,18 @@
                         title="Drop this map and generate terrain from your current settings instead">Remove map</button>
               </div>
             </div>
+            <!-- What a build makes, what it costs and where it is saved, at
+                 the one step where those decide anything. Earlier stages keep
+                 the one-line cost summary in the strip. -->
+            <div id="create-build-details" class="create-build-details"
+                 role="group" aria-labelledby="create-build-lead" hidden>
+              <strong id="create-build-lead">Build this world</strong>
+              <dl>
+                <div><dt>Makes</dt><dd id="create-build-output"></dd></div>
+                <div><dt>Takes</dt><dd id="create-build-cost"></dd></div>
+                <div><dt>Saved to</dt><dd id="create-build-location"></dd></div>
+              </dl>
+            </div>
             <div class="create-primary-actions" aria-label="Generation actions">
               <div class="create-action-choice">
                 <button id="btn-quick-preview" class="btn btn-ghost"
@@ -1451,8 +1486,11 @@
             <div class="checklist-shortcuts" aria-label="Go directly to world controls">
               <button type="button" class="btn btn-ghost btn-sm"
                       data-checklist-shortcut="shape">Planet &amp; geography</button>
+              <!-- Variations act on results, so they wait for them beside
+                   the shortlist; the guide's other direct way in is the
+                   known-seed path, which needs none. -->
               <button type="button" class="btn btn-ghost btn-sm"
-                      data-checklist-shortcut="variations">24 variations of this seed</button>
+                      data-checklist-shortcut="seed">I have a seed</button>
             </div>
             <div class="checklist-modes" role="group" aria-label="Setup view">
               <button type="button" id="btn-checklist-mode"
@@ -1480,13 +1518,13 @@
             </div>
             <div class="brief-section-head"><span class="brief-step">1</span><strong>Your story</strong></div>
             <label class="brief-field">
-              <span>World thesis</span>
+              <span>Your world in a few sentences</span>
               <textarea id="brief-thesis" rows="5" placeholder="What the world is, what is scarce or contested, and what the map must show. A warm inner sea binds rival shores; the north is glaciated and difficult. Seafaring cities ring the sea. The map must show the narrow mouth to the ocean."></textarea>
             </label>
             <!-- Supported thesis cues become suggested controls. The full
                  story and unsupported conditions remain author review. -->
             <div class="brief-thesis-tools">
-              <button type="button" id="btn-brief-example" class="text-btn">Use an example thesis</button>
+              <button type="button" id="btn-brief-example" class="text-btn">Use an example</button>
               <button type="button" id="btn-brief-vocabulary" class="text-btn"
                       aria-expanded="false" aria-controls="brief-vocabulary">Which words does it know?</button>
             </div>
@@ -1854,11 +1892,25 @@
                     <svg class="icon"><use href="#i-dice"/></svg> Find 6 strong matches
                   </button>
                   <small id="candidate-search-consequence">
-                    Previews only · nothing is saved
+                    Previews only · nothing is saved · <span id="candidate-search-cost">about 45 s</span>
                   </small>
+                  <!-- The known-seed shortcut: the strip's seed field and the
+                       dock's Preview and Build buttons, without a search. -->
+                  <button type="button" id="btn-create-seed-shortcut"
+                          class="text-btn create-seed-shortcut">I have a seed</button>
                 </div>
               </div>
             </header>
+            <div id="create-seed-path" class="create-seed-path"
+                 role="group" aria-labelledby="create-seed-path-title" hidden>
+              <strong id="create-seed-path-title">Building <span id="create-seed-path-seed">this seed</span> without a search</strong>
+              <p>The seed is in the strip above: change it there. <em>Preview this seed</em>
+                 draws a quick rough map and saves nothing;
+                 <em id="create-seed-path-build">Create world</em> makes the saved world.
+                 Both are under the brief.</p>
+              <button type="button" id="btn-create-seed-exit"
+                      class="text-btn">Search for candidates instead</button>
+            </div>
             <div class="roll-actions">
               <button id="btn-roll-similar" class="btn btn-ghost"><svg class="icon"><use href="#i-shuffle"/></svg> Show 24 variations of this seed</button>
               <!-- The shortlist filters open from here rather than from a bar
@@ -7262,11 +7314,15 @@
           <div class="manual-grid">
             <section class="manual-section">
               <h3>Create screen</h3>
-              <p><strong>Preview</strong> evaluates one seed. <strong>Find 6 strong matches</strong>
-                 searches a batch against your brief. Brief constraints decide eligibility;
-                 favourites and rejection reasons gently guide later searches.
-                 <strong>Controlled variations</strong> keeps the current seed as its parent and
-                 shows all 24 neighbouring structures it evaluates.</p>
+              <p>The line on the strip says where you are: Describe, Preview candidates,
+                 Choose, Build. <strong>Find 6 strong matches</strong> searches a batch of
+                 previews against your brief; nothing is saved. Brief constraints decide
+                 eligibility; favourites and rejection reasons gently guide later searches.
+                 Once there are results, <strong>Controlled variations</strong> keeps the
+                 current seed as its parent and shows all 24 neighbouring structures it
+                 evaluates. <strong>I have a seed</strong> skips the search:
+                 <strong>Preview this seed</strong> evaluates that one seed, and building it
+                 makes the saved world.</p>
               <p>Use <strong>Advanced settings</strong> for exact planet, climate, tectonic,
                  hydrology, civilisation, naming, and output values—or to import a heightfield.</p>
             </section>

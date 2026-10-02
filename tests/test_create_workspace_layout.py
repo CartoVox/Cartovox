@@ -502,3 +502,62 @@ def test_a_folded_step_says_what_it_holds(page):
     # Every step has one, so any of them can fold without losing its state.
     assert page.locator(".brief-fold .brief-fold-digest").count() == \
         page.locator(".brief-fold").count()
+
+
+def test_the_step_line_rides_the_strip_on_its_first_line(page):
+    """Where the author is on the way to a saved world, on the one thing
+    that is on screen in every state of the sheet: quiet text, no frame."""
+    steps = page.locator("#create-steps")
+    assert steps.evaluate("el => el.parentElement.id") == "create-strip"
+    row = _rect(page, "#create-strip")
+    box = _rect(page, "#create-steps")
+    assert box["y"] >= row["y"] and box["y"] + box["height"] <= row["y"] + row["height"] + 1
+    # Only the path being walked is shown; the markup carries all three.
+    assert page.locator('#create-steps [data-steps-for="search"]').is_visible()
+    for path in ("seed", "own"):
+        assert not page.locator(f'#create-steps [data-steps-for="{path}"]').is_visible(), path
+    labels = page.locator('#create-steps [data-steps-for="search"] li').all_inner_texts()
+    assert labels == ["Describe", "Preview candidates", "Choose", "Build"]
+    style = steps.evaluate("""el => { const s = getComputedStyle(el);
+      return { border: s.borderTopWidth, background: s.backgroundColor }; }""")
+    assert style["border"] == "0px", "a line of text, not a frame"
+    assert style["background"] in ("rgba(0, 0, 0, 0)", "transparent")
+
+
+def test_build_details_stand_directly_above_the_button_that_builds(page):
+    details = page.locator("#create-build-details")
+    assert details.evaluate(
+        "el => el.nextElementSibling?.classList.contains('create-primary-actions')")
+    assert details.evaluate("el => !!el.closest('.create-brief-dock')")
+    assert not details.is_visible(), "only at the build step"
+    page.evaluate("() => { document.getElementById('create-build-details').hidden = false; }")
+    assert details.is_visible()
+    assert _rect(page, "#create-build-details")["y"] < _rect(page, "#btn-generate-full")["y"]
+
+
+def test_the_purpose_question_is_a_balanced_list_not_four_and_an_orphan(page):
+    """Five purposes on a four-column grid left the fifth alone on a row
+    (design audit, 2026-10-02). As a list each row has the same width."""
+    page.locator("#create-route-change").click()
+    page.locator('#create-start-choices [data-route-choice="generate"]').click()
+    page.evaluate("""() => { document.getElementById('create-start')
+      .dataset.createQuestion = 'purpose'; }""")
+    boxes = [page.locator(f'#create-start-choices [data-route-choice="{choice}"]')
+             .evaluate("el => { const r = el.getBoundingClientRect();"
+                       " return {x: r.x, width: r.width, y: r.y}; }")
+             for choice in ("campaign", "climate", "atlas", "texture_base", "writing")]
+    assert len({round(box["x"]) for box in boxes}) == 1, boxes
+    assert len({round(box["width"]) for box in boxes}) == 1, boxes
+    assert [box["y"] for box in boxes] == sorted(box["y"] for box in boxes)
+
+
+def test_every_land_shape_choice_has_its_own_picture():
+    """The pictures are the simulation's own previews of each geography,
+    built by tools/build_shape_thumbnails.py. A geography added without one
+    would be the only text-only stamp in an even grid of pictures."""
+    from world.planet_classes import catalog
+    css = (WEB / "create-workspace.css").read_text(encoding="utf-8")
+    for row in catalog()["geographies"]:
+        image = WEB / "shapes" / f"{row['id']}.jpg"
+        assert image.is_file(), f"run python3 -m tools.build_shape_thumbnails ({row['id']})"
+        assert f'.pill-btn[data-preset="{row["id"]}"]::before {{ background-image: url("shapes/{row["id"]}.jpg"); }}' in css, row["id"]

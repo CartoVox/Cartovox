@@ -336,6 +336,48 @@ since Delta V4, which was shared with invited testers on 30 September
   first. The last page no longer calls the example world Eldrebrenn; the
   seed has been called Ljosmearh for some time.
 
+## Create
+
+- **Create shows one next step at a time.** A quiet line on the Create
+  strip says where you are on the way to a saved world: **Describe ›
+  Preview candidates › Choose › Build**. It reads the same answer as the
+  one brass button, so the two never disagree. With your brief written,
+  the brass button is **Find 6 strong matches**, not Preview this seed:
+  the search is the main road, and one seed is its own short path.
+- **The results area offers the search and nothing else until there are
+  results.** It used to offer Find 6 strong matches, Show 24 variations,
+  Shortlist filters and a second Find strong matches inside the empty box,
+  all at once. Now the search stands alone with its cost under it
+  ("Previews only · nothing is saved · about 45 s", following the search
+  depth you pick), and variations and the shortlist filters arrive with
+  the results they act on.
+- **I have a seed.** Under the search, for when you already know the seed
+  you want: it puts you in the seed field and the step line becomes
+  **Enter your seed › Preview it › Build**. Preview this seed draws a
+  quick rough map and saves nothing; the build button then turns brass.
+  **Search for candidates instead** takes you back.
+- **The build step says what you are about to make.** When the next step
+  is a build, the brief's dock shows what it makes (the world, and which
+  illustrated plates and lettering if the atlas is on), how long it takes
+  and how much space, how much is free, and the World Library folder it
+  is saved to. Earlier steps keep the one-line cost summary.
+- **The Library's start cards open Create on the route you chose.**
+  Import a map used to open Advanced settings with "How do you want to
+  begin?" still asking behind it, and Generate a world could land on
+  whatever route Create was last on. Now each card is the answer: if you
+  have said what your world is for, Create opens on that route with its
+  first step in view; on a first visit it asks only what the world is
+  for, and says which way in it is setting up.
+- **What is this world for? is a list.** Five purposes on a four-column
+  grid left the fifth alone on a row of its own; they are five even rows
+  of picture, name and line now.
+- **Your world in a few sentences.** The brief's first field was called
+  World thesis. It is named in plain words now, and the reading under it
+  says Good description rather than Good thesis.
+- **Shape of the land shows each shape.** The nine land shapes carry a
+  small picture of what they make, the simulation's own structural
+  preview of that preset, three to a row.
+
 ## Look and feel
 
 - **One type scale.** The interface used 98 different text sizes, twelve

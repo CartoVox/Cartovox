@@ -373,3 +373,17 @@ def test_memory_is_estimated_from_the_measured_tiers_and_warns_when_tight(monkey
     monkeypatch.setattr(plate_memory, "machine_memory", lambda: (0, 0))
     unknown = preflight(cfg=CONFIG, tier="full")["memory"]
     assert unknown["fits"] is None and unknown["available_text"] == "Unavailable"
+
+
+def test_the_preflight_says_where_the_world_will_be_saved(tmp_path, monkeypatch):
+    """Create's build step names the folder; home reads as ~ there."""
+    from world.generation_preflight import library_location
+    monkeypatch.setenv("HOME", str(tmp_path))
+    library = tmp_path / "CartoVox" / "worlds"
+    assert library_location(library) == os.path.join("~", "CartoVox", "worlds")
+    assert library_location(None) == ""
+    elsewhere = tmp_path.parent / "elsewhere"
+    assert library_location(elsewhere) == str(elsewhere.resolve()) or \
+        library_location(elsewhere) == os.path.abspath(elsewhere)
+    result = preflight(cfg=CONFIG, tier="sketch", storage_path=library)
+    assert result["storage"]["location"] == os.path.join("~", "CartoVox", "worlds")

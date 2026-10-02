@@ -110,6 +110,7 @@
         elements.tab.dataset.createRouteState = surface.mode;
         elements.tab.dataset.createPath = surface.pathId;
         elements.tab.dataset.createPurpose = surface.purposeId;
+        if (!surface.asking) delete elements.tab.dataset.createAskingPath;
         elements.tab.dataset.createShowToolbar = String(
           !!flags.show_generation_toolbar);
         elements.tab.dataset.createShowFoundry = String(
@@ -209,6 +210,14 @@
         elements.question.textContent = question.question;
         elements.note.textContent = question.note;
         elements.back.classList.toggle('hidden', !question.backVisible);
+        // The path already chosen while its purpose is asked, so the strip
+        // can show that route as the one being set up.
+        elements.tab.dataset.createAskingPath = question.backVisible
+          ? String(route.path || '') : '';
+        // Four ways in are four cards; five purposes are a list, which has
+        // no orphaned fifth card on a row of its own.
+        elements.start.dataset.createQuestion = question.backVisible
+          ? 'purpose' : 'path';
         elements.choices.innerHTML = question.rows.map(row => `
           <button type="button" class="create-choice" data-route-choice="${
             escapeHtml(row.id)}">

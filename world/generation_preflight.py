@@ -468,6 +468,17 @@ def disk_space(path: Optional[os.PathLike[str] | str] = None) -> Dict[str, Any]:
         }
 
 
+def library_location(path: Optional[os.PathLike[str] | str] = None) -> str:
+    """The World Library folder as an author reads it: home shortened to ~."""
+    if path is None:
+        return ""
+    text = os.path.abspath(os.fspath(path))
+    home = os.path.expanduser("~")
+    if home and home != "~" and (text == home or text.startswith(home + os.sep)):
+        text = "~" + text[len(home):]
+    return text
+
+
 def storage_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any,
                      shape: Mapping[str, Any], storage_path=None) -> Dict[str, Any]:
     matching = [int(row["output_bytes"]) for row in (history or [])
@@ -496,6 +507,8 @@ def storage_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any
     values = [int(low), int(max(low, high))]
     space = disk_space(storage_path)
     return {
+        # Where the saved world will live, for the build step to name.
+        "location": library_location(storage_path),
         "range_bytes": values,
         "range_text": _range_text(values, _format_bytes),
         "text": f"{_range_text(values, _format_bytes)} expected",

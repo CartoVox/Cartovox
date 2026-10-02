@@ -174,6 +174,9 @@ CREATE = {
         # --- the candidates and the shortlist --------------------------------
         ".candidate-stage": "MODE:candidates",
         ".candidate-search-actions": PERSISTENT,
+        # The known-seed path's card, shown by "I have a seed" beside the
+        # search; its one control returns to the search.
+        "#create-seed-path": "NESTED:btn-create-seed-shortcut",
         "#candidate-controls": "NESTED:btn-toggle-shortlist-filters",
         "#shortlist-tray": "MODE:shortlist",
         # --- Deep Time --------------------------------------------------------
@@ -209,6 +212,23 @@ CREATE = {
 #: `id:<id>` are the same control. Renaming the visible label of a control
 #: with no id changes its identity (`label:<tag>:<text>`), so it lands here.
 RENAMED: dict[str, tuple[str, str]] = {
+    "data:button:data-checklist-shortcut=variations": (
+        "data:button:data-checklist-shortcut=seed",
+        "Delta V5 (design audit, 2026-10-02): variations act on results and "
+        "now appear with them, so the setup guide's second direct way in is "
+        "the known-seed path, \"I have a seed\", which needs none."),
+    "checklist-shortcut:variations": (
+        "checklist-shortcut:seed",
+        "Delta V5: the setup guide's variations shortcut became \"I have a "
+        "seed\"; variations appear beside the shortlist once there are "
+        "results."),
+    "label:textarea:World thesis": (
+        "id:brief-thesis",
+        "Delta V5 (design audit, 2026-10-02): the brief's first field is "
+        "labelled in author language, \"Your world in a few sentences\". "
+        "\"World brief\" was the audit's suggestion, but the panel around the "
+        "field is already the World brief; the id, the routes and the "
+        "thesis-reading machinery keep their names."),
     "GET /api/worlds/{world_id}/file/01_relief.png": (
         "GET /api/worlds/{world_id}/file/02_biomes.png",
         "Delta V5 (06570f62): Library cards always show the stretched biomes "

@@ -284,19 +284,14 @@
       'keydown', event => handleNavigationKey(event, '.tab-btn'));
   }
 
+  /* The existing-map door lives on the Create sheet. Choosing it here is
+     the route's answer, so Create opens on the Import route with the door in
+     view rather than on Advanced settings with the chooser still asking. */
   function openImportWorkshop() {
     openTab('explorer');
-    window.setTimeout(() => {
-      document.getElementById('btn-advanced-settings')?.click();
-      window.setTimeout(() => {
-        const target = document.getElementById('heightfield-drop')
-          || document.getElementById('terrain-heightfield-file');
-        target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        target?.focus?.({ preventScroll: true });
-        target?.classList.add('route-highlight');
-        window.setTimeout(() => target?.classList.remove('route-highlight'), 2200);
-      }, 40);
-    }, 0);
+    document.dispatchEvent(new CustomEvent('atlas:create-choice', {
+      detail: { choice: 'import' },
+    }));
   }
 
   /* The blank canvas lives beside the map import in Advanced settings; the

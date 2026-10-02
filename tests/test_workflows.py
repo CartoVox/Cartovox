@@ -230,12 +230,18 @@ class ResolveTests(unittest.TestCase):
             self.assertEqual(steps[0]["label"],
                              wf.PATH_INDEX[path_id]["first_action"]["label"])
 
-    def test_generated_world_flow_ends_preview_search_commit(self):
+    def test_generated_world_flow_ends_search_then_commit(self):
+        """Describe, preview candidates, build: the road Create's step line
+        draws. One known seed is the shortcut beside the search, so it is not
+        a step of this road, and the route starts on the brief, not on a
+        search that would score seeds against nothing."""
         resolved = wf.resolve("generate", "writing")
         self.assertEqual(
-            [step.get("element") for step in resolved["steps"][-3:]],
-            ["btn-quick-preview", "btn-roll-batch", "btn-generate-full"])
-        self.assertEqual(resolved["next_action"]["element"], "btn-roll-batch")
+            [step.get("element") for step in resolved["steps"][-2:]],
+            ["btn-roll-batch", "btn-generate-full"])
+        self.assertNotIn("btn-quick-preview",
+                         [step.get("element") for step in resolved["steps"]])
+        self.assertEqual(resolved["next_action"]["element"], "brief-thesis")
         self.assertEqual(resolved["steps"][-1]["label"], "Create Quick world")
 
     def test_post_world_tools_are_not_presented_as_creation_steps(self):

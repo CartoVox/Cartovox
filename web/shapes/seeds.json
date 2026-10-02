@@ -1,0 +1,38 @@
+{
+  "archipelago": {
+    "contract_passed": true,
+    "seed": 60613
+  },
+  "balanced": {
+    "contract_passed": true,
+    "seed": 60613
+  },
+  "drowned": {
+    "contract_passed": true,
+    "seed": 60613
+  },
+  "equatorial_belt": {
+    "contract_passed": true,
+    "seed": 60613
+  },
+  "fjordland": {
+    "contract_passed": true,
+    "seed": 60613
+  },
+  "inland_sea": {
+    "contract_passed": true,
+    "seed": 60613
+  },
+  "pangaea": {
+    "contract_passed": true,
+    "seed": 60613
+  },
+  "rifted": {
+    "contract_passed": true,
+    "seed": 60613
+  },
+  "twin_hemispheres": {
+    "contract_passed": true,
+    "seed": 60613
+  }
+}

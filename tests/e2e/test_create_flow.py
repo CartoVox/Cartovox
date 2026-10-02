@@ -46,8 +46,12 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     assert not page.locator("#header-atlas").is_checked()
     assert page.locator("#nation-brief-panel").is_visible()
     assert page.locator("#domestication-intent").is_visible()
+    # The route's steps are the main road: search, then build. One known
+    # seed is the "I have a seed" shortcut beside the search, not a step.
     assert page.locator(
-        '#create-route-steps [aria-label="Go to Preview this seed"]').count() == 1
+        '#create-route-steps [aria-label="Go to Preview this seed"]').count() == 0
+    assert page.locator(
+        '#create-route-steps [aria-label="Go to Find 6 strong matches"]').count() == 1
     assert page.locator(
         '#create-route-steps [aria-label="Go to Create Quick world"]').count() == 1
     setup_progress = page.locator("#checklist-progress-chip").inner_text()
@@ -130,14 +134,25 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     page.locator("#btn-open-checklist").click()
     page.locator("#creation-checklist").wait_for(state="hidden")
 
+    # Before the brief: Describe is the step, and nothing is brass.
+    current = page.locator('#create-steps li[aria-current="step"]')
+    assert current.inner_text() == "Describe"
+    # Before there are results the search is the results area's one action.
+    assert not page.locator("#btn-roll-similar").is_visible()
+    assert not page.locator("#btn-toggle-shortlist-filters").is_visible()
+    assert page.locator("#seed-grid button").count() == 0
+
     page.locator("#brief-thesis").fill(
         "A warm inner sea connects rival ports beneath a glaciated north.")
+    # With a brief, the next step is the search, and the step line says so.
     assert "btn-primary" in (page.locator(
-        "#btn-quick-preview").get_attribute("class") or "")
-    assert "btn-primary" not in (page.locator(
         "#btn-roll-batch").get_attribute("class") or "")
     assert "btn-primary" not in (page.locator(
+        "#btn-quick-preview").get_attribute("class") or "")
+    assert "btn-primary" not in (page.locator(
         "#btn-generate-full").get_attribute("class") or "")
+    assert current.inner_text() == "Preview candidates"
+    assert not page.locator("#create-build-details").is_visible()
     page.locator("#header-seed-input").fill("")
     page.locator("#create-contract-inputs").filter(
         has_text="Enter a whole-number seed").wait_for(state="visible")
@@ -173,14 +188,56 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     page.locator(
         '#candidate-preview-context [data-open-tab="explorer"]').click()
     page.locator("#tab-explorer.active").wait_for(state="visible")
+    # Previewing one seed is the known-seed path: building that seed is next,
+    # and the build step names what it makes, costs and where it is saved.
     assert "btn-primary" in (page.locator(
-        "#btn-roll-batch").get_attribute("class") or "")
+        "#btn-generate-full").get_attribute("class") or "")
     assert "btn-primary" not in (page.locator(
         "#btn-quick-preview").get_attribute("class") or "")
     assert "btn-primary" not in (page.locator(
-        "#btn-generate-full").get_attribute("class") or "")
+        "#btn-roll-batch").get_attribute("class") or "")
+    assert current.inner_text() == "Build"
+    assert page.locator("#create-seed-path").is_visible()
+    assert page.locator("#create-build-details").is_visible()
+    assert page.locator("#create-build-lead").inner_text() == (
+        "Build seed 60613 into your World Library")
+    page.locator("#create-build-location").filter(
+        has_text="worlds").wait_for(state="visible")
+    # And the search is one click back.
+    page.locator("#btn-create-seed-exit").click()
+    assert "btn-primary" in (page.locator(
+        "#btn-roll-batch").get_attribute("class") or "")
+    assert not page.locator("#create-build-details").is_visible()
     assert page.locator("#create-route-title").inner_text().endswith(
         "Writing and world building")
+
+
+def test_a_library_start_card_opens_create_on_its_route(atlas_page):
+    """Choosing how to begin in the Library is the answer, so Create does
+    not ask it again: a first visit is asked only what the world is for, and
+    an author who has answered that lands straight on the route."""
+    page = atlas_page.page
+    atlas_page.open_workspace("home", "archive")
+    page.locator("#tab-archive [data-open-import]").click()
+    page.locator("#tab-explorer.active").wait_for(state="visible")
+    page.locator("#create-start-question").filter(
+        has_text="What is this world for?").wait_for(state="visible")
+    assert page.locator("#create-start-note").inner_text().startswith(
+        "Import my existing map.")
+    page.get_by_role("button", name="Running a game").click()
+    page.locator("#tab-explorer[data-create-path='import']").wait_for(
+        state="attached")
+    page.locator("#heightfield-drop").wait_for(state="visible")
+    assert page.locator('#create-steps li[aria-current="step"]').inner_text() == (
+        "Import or draw a map")
+
+    atlas_page.open_workspace("home", "archive")
+    page.locator('#tab-archive [data-create-choice="generate"]').click()
+    page.locator("#tab-explorer[data-create-path='generate']").wait_for(
+        state="attached")
+    assert not page.locator("#create-start").is_visible()
+    assert page.locator("#create-route-title").inner_text() == (
+        "Generate a new world · Running a game")
 
 
 def test_two_custom_tongues_survive_reload_and_the_next_brief_collection(atlas_page):
