@@ -612,21 +612,6 @@
 
     let picking = null;
 
-    /* Where a place sits on the journey sheet, as a share of its width and
-       height, in the projection the sheet was asked for (presentedQuery).
-       Not the active lens: the World map may have changed it since. */
-    function sheetFraction(place) {
-      const lens = win?.AtlasMapProjection || globalThis.AtlasMapProjection;
-      const lon = Number(place.lon);
-      const lat = Number(place.lat);
-      if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
-      if (lens?.toFraction) {
-        const point = lens.toFraction(travelProjection, lon, lat);
-        return point && Number.isFinite(point.x) && Number.isFinite(point.y) ? point : null;
-      }
-      return { x: (lon + 180) / 360, y: (90 - lat) / 180 };
-    }
-
     function pickLayer() {
       const places = state.travelCatalog?.places || [];
       const dots = places.map(place => {
