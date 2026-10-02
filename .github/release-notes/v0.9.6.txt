@@ -939,6 +939,10 @@ since Delta V4, which was shared with invited testers on 30 September
 
 ## Fixes
 
+- **Generate and Import/Draw light up the one you are on.** Coming back
+  to Generate from Import/Draw left Import/Draw lit. The chosen one now
+  carries a rule under it, and hovering the other no longer looks the same
+  as choosing it.
 - **Empty lists and loading lines say so again.** With explanations on
   hover, a line such as "No sessions yet." or "Reading the tongues…" that
   was a list's only content folded behind an **i**, and the list looked

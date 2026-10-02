@@ -219,8 +219,9 @@
             // Back to the route's own stage: a segment for a route with a
             // seed search dismisses doors summoned over it.
             doorsSummoned = null;
-            syncDoors();
-            renderSteps();
+            // Re-light the segments too: Import/Draw stayed lit after the
+            // author came back to Generate (a tester saw both "on").
+            syncSegments();
           }
           return;
         }

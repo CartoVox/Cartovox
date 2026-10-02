@@ -82,17 +82,22 @@ body.create-workspace-ready #app #tab-explorer .create-route-segment .icon {
   stroke-width: 1.6;
 }
 
+/* Hover only lifts the words: with the same tone as the chosen route, a
+   pointer resting on the other segment made both look chosen. */
 body.create-workspace-ready #app #tab-explorer .create-route-segment:hover,
 body.create-workspace-ready #app #tab-explorer .create-route-segment:focus-visible {
-  color: var(--ink);
-  background: var(--bg-hover);
+  color: var(--ink-2);
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
   outline-offset: -2px;
 }
 
-/* The chosen route is a tone, not a brass mark: brass is the current step's. */
-body.create-workspace-ready #app #tab-explorer .create-route-segment.is-active {
+/* The chosen route is a tone and an ink rule under it, not a brass mark:
+   brass is the current step's. */
+body.create-workspace-ready #app #tab-explorer .create-route-segment.is-active,
+body.create-workspace-ready #app #tab-explorer .create-route-segment.is-active:hover {
   background: var(--sheet-3, var(--bg-hover));
   color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--ink-2);
 }
 
 body.create-workspace-ready #app #tab-explorer .create-strip-route {
