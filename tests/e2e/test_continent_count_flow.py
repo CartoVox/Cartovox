@@ -47,6 +47,9 @@ def test_thirty_continents_in_five_zones_reach_the_measured_card(atlas_page):
         " && Number(state.settingsValues.continent_cold_zones) === 2"
         " && Number(state.settingsValues.continent_isolated_zones) === 2")
 
+    # The seed and its preview are on Choose, which "I have a seed" opens.
+    page.locator('#btn-create-seed-shortcut').click()
+    page.locator('#create-stage-choose').wait_for(state='visible')
     page.locator('#header-seed-input').fill('991')
     with page.expect_response(
             lambda response: response.url.endswith('/api/preview'),

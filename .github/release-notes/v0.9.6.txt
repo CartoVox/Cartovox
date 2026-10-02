@@ -499,6 +499,28 @@ since Delta V4, which was shared with invited testers on 30 September
 - **Shape of the land shows each shape.** The nine land shapes carry a
   small picture of what they make, the simulation's own structural
   preview of that preset, three to a row.
+- **Create walks you through four steps, one at a time.** The top of Create
+  is now just the way you are starting (Generate or Import/Draw) and a step
+  bar: 1 Describe, 2 Candidates, 3 Choose, 4 Build. Each step has the whole
+  sheet to itself, and the bar lets you go back to any step you have done:
+  your brief, your shortlist and your chosen seed are all still there. A
+  step you cannot reach yet stays greyed out and says why when you hover it.
+  Reload, and Create opens on the step you were on. Import/Draw has its own
+  three steps: Import or draw, Confirm coastline, Build.
+- **The brief has room to breathe.** Describe is your brief at full width,
+  with what CartoVox read from it in a column beside it: the world shape,
+  the ideas it picked up, and what the search will check, as a checklist.
+  The search sits at the foot of the brief with its depth beside it, and
+  "I have a seed" and "Start from Deep Time" are the two other ways in.
+  Deep Time itself is unchanged.
+- **The seed waits until there is a world to go with it.** The World shape,
+  Seed, options gear and Reset all row and the Inputs, Output and Cost lines
+  have left the top of Create. World shape is part of the brief now, the
+  seed appears on Choose, and the generation options, what a build makes,
+  how long it takes and where it is saved are all on Build, above the one
+  button that builds. Reset all and the setup guide sit at the head of the
+  brief. Nothing was removed: every control is still there, on the step it
+  belongs to.
 
 ## Simpler, steadier panels
 

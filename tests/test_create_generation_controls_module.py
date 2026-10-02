@@ -314,6 +314,64 @@ def test_one_create_commit_is_primary_as_the_workflow_advances():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_step_bar_opens_a_step_once_the_work_reaches_it():
+    """The model the step bar navigates by, published on #create-steps.
+
+    Describe is always open. Candidates opens with a shortlist, and stays
+    open after the brief changes, because going back must not lose the
+    results. Choose opens with a chosen world (a candidate from a shortlist
+    that still answers the brief, or a seed the author brought); Build once
+    that world has a valid seed. On Import/Draw, review and build open with
+    a map attached.
+    """
+    result = _run("""
+      const state={activePreset:'balanced',candidateWorlds:[],
+        settingsValues:{},settingsBaseline:{}};
+      elements.headerSeedInput.value='17';
+      const controller=createControls.create({document,state,elements,storage,
+        workflow:createWorkflow,previewSeed:()=>{},rollBatch:()=>{}});
+      controller.init();
+      const reach=()=>{controller.syncPrimaryAction();
+        return controls['create-steps'].dataset.createReachable;};
+      const rows={};
+      rows.empty=reach();
+      controls['brief-thesis'].value='An inner sea divides rival shores';
+      rows.described=reach();
+      state.candidateWorlds=[{seed:41}];
+      state.createCandidateBrief=controller.briefSignature();
+      rows.results=reach();
+      elements.headerSeedInput.value='41';
+      rows.chosen=reach();
+      controls['brief-thesis'].value='A changed brief';
+      rows.changed=reach();
+      controls['btn-create-seed-shortcut'].dispatch('click');
+      rows.seed=reach();
+      elements.headerSeedInput.value='';
+      rows.noSeed=reach();
+      controls['btn-create-seed-exit'].dispatch('click');
+      rows.invalidOnSearch=reach();
+      controls['tab-explorer'].dataset.createPath='import';
+      rows.importing=reach();
+      state.terrainImportUpload={name:'coast.png',interpretation:{confirmed:false}};
+      rows.mapped=reach();
+      process.stdout.write(JSON.stringify(rows));
+    """)
+    assert result == {
+        "empty": "describe",
+        "described": "describe",
+        "results": "describe candidates",
+        "chosen": "describe candidates choose build",
+        "changed": "describe candidates",
+        "seed": "describe candidates choose build",
+        "noSeed": "describe candidates choose",
+        # An invalid seed blocks the search, so its field stays reachable.
+        "invalidOnSearch": "describe candidates choose",
+        "importing": "map",
+        "mapped": "map review build",
+    }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_i_have_a_seed_previews_and_builds_one_world_without_a_search():
     """The known-seed shortcut reuses the seed field and the two dock
     buttons: it only moves the brass from Preview to Build and tells the step
@@ -364,11 +422,13 @@ def test_i_have_a_seed_previews_and_builds_one_world_without_a_search():
     assert result["before"]["stage"] == "brief"
     assert result["before"]["card"] is False
     assert result["before"]["shortcut"] is True
+    # A valid seed in hand opens Build at once (the step bar's fourth
+    # step); previewing first is offered, not required.
     assert result["entered"] == {
         "stage": "seed-preview", "preview": True, "search": False,
         "generate": False, "path": "seed", "step": "preview", "card": True,
         "shortcut": False, "seedNote": "seed 17", "seedField": False,
-        "building": False, "lead": "",
+        "building": True, "lead": "Build seed 17 into your World Library",
     }
     assert result["focused"] >= 1, "the shortcut puts the author in the seed field"
     assert result["invalid"]["stage"] == "seed"

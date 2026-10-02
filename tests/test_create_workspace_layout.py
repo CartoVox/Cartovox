@@ -1,12 +1,15 @@
-"""Browser contracts for the sheet-first Create workspace.
+"""Browser contracts for Create as a stepped flow.
 
-One strip, one drawer, one stage. The strip holds the route segments, the
-seed row, the setup guide and the actions; the brief keeps the whole height;
-the stage holds the candidates or the doors. The route chooser and the guide
-are cards over the stage. Every control is the original one, moved.
+One header -- the route segments, the step bar and the route's name -- over
+one stage per step: Describe (the brief at full width with its reading and
+the search beneath), Candidates (with the Import/Draw doors at its head),
+Choose and Build. Only the current step's stage is shown; a step ahead of
+the work is inert and says why. The route chooser and the guide are cards
+over the stage. Every control is the original one, moved.
 """
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -22,9 +25,11 @@ def browser(playwright_browser):
     return playwright_browser
 
 
-@pytest.fixture
-def page(browser):
-    page = browser.new_page(viewport={"width": 1440, "height": 900})
+def _open(browser, *, width=1440, height=900, saved_steps=None,
+          reachable="describe", path="search"):
+    """The Create markup and styles with the shell, and the step model the
+    generation controls would publish standing in for them."""
+    page = browser.new_page(viewport={"width": width, "height": height})
     script_errors = []
     page.on("pageerror", lambda error: script_errors.append(str(error)))
     page.set_default_timeout(5000)
@@ -34,12 +39,21 @@ def page(browser):
     markup = re.sub(r"<link\b[^>]*>", "", markup)
     page.route("**/*", lambda route: route.abort())
     page.set_content(markup)
-    for path in styles:
-        page.add_style_tag(content=(WEB / path.lstrip("/")).read_text())
+    for path_ in styles:
+        page.add_style_tag(content=(WEB / path_.lstrip("/")).read_text())
     page.add_style_tag(content="""
       *, *::before, *::after { animation: none !important; transition: none !important; }
     """)
-    page.evaluate("""() => {
+    page.evaluate("""([saved, reachable, path]) => {
+      // about:blank has no storage of its own; the shell gets an in-memory
+      // one, seeded with what a previous visit would have left.
+      const memory = new Map();
+      if (saved) memory.set('cartovox.createStep.v1', saved);
+      const store = { getItem: key => memory.has(key) ? memory.get(key) : null,
+        setItem: (key, value) => memory.set(key, String(value)),
+        removeItem: key => memory.delete(key) };
+      Object.defineProperty(window, 'localStorage', { configurable: true, get: () => store });
+      window.stepMemory = memory;
       document.body.dataset.activeWorkspace = 'create';
       document.querySelectorAll('.tab-view').forEach(view =>
         view.classList.toggle('active', view.id === 'tab-explorer'));
@@ -50,6 +64,14 @@ def page(browser):
       tab.dataset.createShowToolbar = 'true';
       tab.dataset.createShowFoundry = 'true';
       tab.dataset.createShowChecklist = 'true';
+      // What create-generation-controls.js publishes for the step bar.
+      window.publishSteps = (reach, stepPath = 'search', progress = 'describe') => {
+        const steps = document.getElementById('create-steps');
+        steps.dataset.createPath = stepPath;
+        steps.dataset.createStep = progress;
+        steps.dataset.createReachable = reach;
+      };
+      window.publishSteps(reachable, path);
       document.getElementById('create-start').classList.add('hidden');
       document.getElementById('create-route').classList.remove('hidden');
       document.getElementById('create-route-title').textContent =
@@ -98,15 +120,29 @@ def page(browser):
         host.hidden = !open;
         host.classList.toggle('hidden', !open);
       });
-    }""")
+    }""", [saved_steps, reachable, path])
     page.add_script_tag(path=str(WEB / "create-workspace.js"))
-    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    _frames(page, 2)
     assert page.locator("#create-strip").count() == 1, {
         "errors": script_errors,
         "module": page.evaluate("typeof AtlasCreateWorkspace"),
     }
+    page.script_errors = script_errors
+    return page
+
+
+@pytest.fixture
+def page(browser):
+    page = _open(browser)
     yield page
+    assert page.script_errors == []
     page.close()
+
+
+def _frames(page, count=1):
+    page.evaluate("""count => new Promise(resolve => {
+      const step = n => n ? requestAnimationFrame(() => step(n - 1)) : resolve();
+      step(count); })""", count)
 
 
 def _rect(page, selector):
@@ -114,136 +150,410 @@ def _rect(page, selector):
         "el => { const r=el.getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width,height:r.height}; }")
 
 
-def test_the_strip_holds_the_route_on_two_lines(page):
+def _publish(page, reachable, path="search", progress="describe"):
+    page.evaluate("([r, p, s]) => window.publishSteps(r, p, s)", [reachable, path, progress])
+    _frames(page)
+
+
+def _shown_stage(page):
+    return page.evaluate("""() => [...document.querySelectorAll('#create-foundry .create-stage')]
+      .filter(stage => !stage.hidden).map(stage => stage.dataset.createStage)""")
+
+
+def _current(page):
+    return page.evaluate("""() => [...document.querySelectorAll('#create-steps [aria-current="step"]')]
+      .map(button => button.dataset.createGo)""")
+
+
+# --------------------------------------------------------------------------
+# The header and the step bar
+# --------------------------------------------------------------------------
+
+def test_the_header_is_the_route_and_the_step_bar_on_one_line(page):
+    """The only header. World shape, seed, the options gear, Reset all, the
+    inputs ledger and the output and cost lines left it for the steps they
+    decide; none of them is in it any more."""
     strip = _rect(page, "#create-contract")
-    assert strip["height"] <= 150
     row = _rect(page, "#create-strip")
-    assert row["height"] <= 64
-    for control in ("create-route-title", "create-route-change"):
+    assert row["height"] <= 60
+    assert strip["height"] <= row["height"] + 2
+    for control in ("create-steps", "create-route-title", "create-route-change"):
         box = _rect(page, f"#{control}")
         assert box["y"] >= row["y"] and box["y"] + box["height"] <= row["y"] + row["height"] + 1, control
-    seed = _rect(page, "#create-contract .composer")
-    assert seed["y"] >= row["y"] + row["height"] - 1
-    assert seed["y"] + seed["height"] <= strip["y"] + strip["height"] + 1
-    # Deep Time is a section tab of its own, so it is not a segment as well;
-    # Import and Draw open the same pair of cards, so they are one segment.
+    for moved in ("header-seed-input", "header-preset-open", "composer-options",
+                  "btn-reset-create-defaults", "create-contract-inputs",
+                  "create-output-details", "create-cost-details",
+                  "btn-generate-full", "btn-quick-preview"):
+        assert page.locator(f"#create-contract #{moved}").count() == 0, moved
+    # Deep Time is a start of its own, not a segment; Import and Draw open
+    # the same pair of cards, so they are one segment.
     assert [b.inner_text() for b in page.locator(".create-route-segment").all()] == [
         "Generate", "Import/Draw"]
     assert page.locator('.create-route-segment[data-create-segment="generate"]').get_attribute("aria-pressed") == "true"
     assert not page.locator("#create-route").is_visible()
 
 
-def test_the_sheet_actions_follow_the_five_steps_and_stay_on_screen(page):
-    """Setup, Advanced settings, Preview and Create sit under step 5.
-
-    Delta V1 feedback: above the previews they read as a second set of
-    steps unrelated to the five in the brief. They are the brief's own
-    action row now -- after the last step, outside every fold, and pinned
-    to the foot of the brief so Generate never scrolls out of reach.
-    """
-    panel = page.locator("#tab-explorer .brief-panel")
-    dock = page.locator("#tab-explorer .brief-panel > .brief-actions.create-brief-dock")
-    assert dock.count() == 1
-    last_fold = page.locator('.brief-fold[data-brief-fold="step-5"]')
-    assert last_fold.evaluate(
-        "(fold) => !!(fold.compareDocumentPosition(document.querySelector('.create-brief-dock'))"
-        " & Node.DOCUMENT_POSITION_FOLLOWING)")
-    for control in ("btn-open-checklist", "btn-advanced-settings",
-                    "btn-quick-preview", "btn-generate-full"):
-        assert dock.locator(f"#{control}").count() == 1, control
-        assert page.locator(f"#{control}").evaluate("el => !el.closest('.brief-fold')"), control
-    assert page.locator("#create-strip .create-strip-actions").count() == 0
-    # Pinned: scrolled to the top or the bottom, all four stay inside the brief.
-    for position in ("0", "1e6"):
-        panel.evaluate(f"el => {{ el.scrollTop = {position}; }}")
-        page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
-        frame = _rect(page, "#tab-explorer .brief-panel")
-        for control in ("btn-open-checklist", "btn-advanced-settings",
-                        "btn-quick-preview", "btn-generate-full"):
-            box = _rect(page, f"#{control}")
-            assert box["y"] >= frame["y"] and box["y"] + box["height"] <= frame["y"] + frame["height"] + 1, (position, control)
-    # Folding every step keeps them too.
-    page.evaluate("() => document.querySelectorAll('.brief-fold').forEach(f => { f.open = false; })")
-    for control in ("btn-advanced-settings", "btn-generate-full"):
-        assert page.locator(f"#{control}").is_visible(), control
+def test_the_step_bar_names_four_steps_and_marks_the_current_one(page):
+    steps = page.locator("#create-steps")
+    assert steps.evaluate("el => el.closest('.create-strip-row')?.id") == "create-strip"
+    assert page.locator('#create-steps [data-steps-for="search"]').is_visible()
+    assert not page.locator('#create-steps [data-steps-for="own"]').is_visible()
+    names = page.locator('#create-steps [data-steps-for="search"] .create-step-name').all_inner_texts()
+    assert names == ["Describe", "Candidates", "Choose", "Build"]
+    numbers = page.locator('#create-steps [data-steps-for="search"] .create-step-num').all_inner_texts()
+    assert numbers == ["1", "2", "3", "4"]
+    assert _current(page) == ["describe"]
+    style = steps.evaluate("""el => { const s = getComputedStyle(el);
+      return { border: s.borderTopWidth, background: s.backgroundColor }; }""")
+    assert style["border"] == "0px", "a line of text, not a frame"
+    assert style["background"] in ("rgba(0, 0, 0, 0)", "transparent")
+    # Brass marks the current step and nothing else on the bar.
+    brass = page.evaluate("""() => [...document.querySelectorAll('#create-steps .create-step-num')]
+      .map(num => getComputedStyle(num).color)""")
+    assert len(set(brass)) >= 2
+    assert brass.count(brass[0]) == 1
 
 
-def test_the_strip_folds_its_readouts_and_keeps_every_control(page):
-    """The second line is readouts; the first is the whole of what can be done.
+def test_a_step_ahead_of_the_work_is_inert_and_says_why(page):
+    for step, reason in (("candidates", "Find matches first"),
+                         ("choose", "Pick a candidate or enter a seed first"),
+                         ("build", "Choose a world with a valid seed first")):
+        button = page.locator(f"#create-step-{step}")
+        assert button.get_attribute("aria-disabled") == "true", step
+        assert button.get_attribute("data-tip") == reason, step
+        # A real click: aria-disabled keeps the button focusable and its
+        # reason hoverable, so the shell itself must refuse the click.
+        button.click(force=True)
+        assert _shown_stage(page) == ["describe"], step
+    assert page.locator("#create-step-describe").get_attribute("aria-disabled") == "false"
+    assert page.locator("#create-step-describe").get_attribute("data-tip") is None
 
-    With a map attached the strip runs to 227px of an 824px sheet, and an
-    author works beneath it for an hour after reading it once. So it folds --
-    but folding the controls away would leave a sheet that cannot be acted
-    on, so only the ledger line goes.
-    """
-    strip = page.locator("#create-contract")
-    toggle = page.locator("#create-strip-toggle")
-    before = _rect(page, "#create-contract")["height"]
-    assert toggle.get_attribute("aria-expanded") == "true"
-    assert toggle.get_attribute("aria-controls") == "create-contract"
-    toggle.click()
-    page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
-    after = _rect(page, "#create-contract")["height"]
-    assert after < before - 40, "folding must actually give the sheet its height back"
-    assert toggle.get_attribute("aria-expanded") == "false"
-    assert "Show" in (toggle.get_attribute("aria-label") or "")
-    # Every control stays; only the readouts go.
-    for control in ("btn-generate-full", "btn-quick-preview",
-                    "btn-advanced-settings", "btn-open-checklist",
-                    "create-route-change", "create-strip-toggle"):
-        assert page.locator(f"#{control}").is_visible(), control
-    assert not page.locator("#header-seed-input").is_visible()
-    assert not page.locator("#create-contract-inputs").is_visible()
-    # The measured height the sheet lays itself out against follows.
-    assert page.locator("#tab-explorer").evaluate(
-        "el => parseInt(getComputedStyle(el).getPropertyValue('--create-strip-h'), 10)") < before
-    toggle.click()
-    page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
-    assert _rect(page, "#create-contract")["height"] == before
+
+def test_each_step_opens_its_own_stage_and_going_back_keeps_everything(page):
+    assert _shown_stage(page) == ["describe"]
+    page.locator("#brief-thesis").fill("A warm inner sea.")
+    _publish(page, "describe candidates", progress="choose")
+    assert page.locator("#create-step-candidates").get_attribute("aria-disabled") == "false"
+    # Describe's way forward appears once the shortlist exists.
+    assert page.locator("#btn-create-to-candidates").is_visible()
+    page.locator("#create-step-candidates").click()
+    assert _shown_stage(page) == ["candidates"]
+    assert _current(page) == ["candidates"]
+    assert page.locator("#create-candidates-title").is_visible()
+    back = page.locator("#btn-create-back-candidates")
+    assert back.inner_text() == "← Describe"
+    assert not page.locator("#btn-create-to-choose").is_visible(), "nothing chosen yet"
+    back.click()
+    assert _shown_stage(page) == ["describe"]
+    assert page.locator("#brief-thesis").input_value() == "A warm inner sea."
+    # Back moves focus to the stage it opens, for anyone not using a mouse.
+    assert page.evaluate("document.activeElement.id") == "create-describe-title"
+    _publish(page, "describe candidates choose build", progress="build")
+    for step in ("choose", "build"):
+        page.locator(f"#create-step-{step}").click()
+        assert _shown_stage(page) == [step]
+        assert _current(page) == [step]
+    assert page.locator("#btn-create-back-build").inner_text() == "← Choose"
+    # A step that stops being reachable gives way to the nearest one before.
+    _publish(page, "describe candidates", progress="choose")
+    assert _shown_stage(page) == ["candidates"]
+
+
+def test_the_steps_are_reachable_by_keyboard(page):
+    _publish(page, "describe candidates", progress="choose")
+    page.locator("#create-step-describe").focus()
+    page.keyboard.press("ArrowRight")
+    assert page.evaluate("document.activeElement.id") == "create-step-candidates"
+    page.keyboard.press("Enter")
+    assert _shown_stage(page) == ["candidates"]
+    page.keyboard.press("End")
+    assert page.evaluate("document.activeElement.id") == "create-step-build"
+    page.keyboard.press("Enter")
+    assert _shown_stage(page) == ["candidates"], "an unreachable step stays shut"
+    page.keyboard.press("Home")
+    page.keyboard.press("Space")
+    assert _shown_stage(page) == ["describe"]
+    tag = page.evaluate("""() => [...document.querySelectorAll('#create-steps .create-step')]
+      .map(button => button.tagName + ':' + button.tabIndex)""")
+    assert all(item == "BUTTON:0" for item in tag), tag
+
+
+def test_the_step_survives_a_reload(browser):
+    """The step on screen is stored per path, and a reload opens it as soon
+    as the restored work reaches it -- and as near to it as it can before."""
+    page = _open(browser, saved_steps=json.dumps({"search": "choose", "own": "map"}),
+                 reachable="describe candidates", path="search")
+    try:
+        assert _shown_stage(page) == ["candidates"], "nearest step the work reaches"
+        _publish(page, "describe candidates choose build", progress="build")
+        assert _shown_stage(page) == ["choose"]
+        page.locator("#create-step-build").click()
+        saved = json.loads(page.evaluate("window.stepMemory.get('cartovox.createStep.v1')"))
+        assert saved["search"] == "build"
+        assert page.script_errors == []
+    finally:
+        page.close()
+
+
+def test_the_searches_and_the_starts_open_their_steps(page):
+    # The search opens its stage at once; the scan shows there.
+    page.locator("#btn-roll-batch").click()
+    assert _shown_stage(page) == ["candidates"]
+    page.locator("#create-step-describe").click()
+    # "I have a seed" opens Choose as soon as the controls take the seed path.
+    page.locator("#btn-create-seed-shortcut").click()
+    assert _shown_stage(page) == ["describe"]
+    _publish(page, "describe choose build", path="seed", progress="preview")
+    assert _shown_stage(page) == ["choose"]
     assert page.locator("#header-seed-input").is_visible()
-    assert strip.is_visible()
+    # Deep Time stays exactly as it is: the start opens its own section.
+    page.locator("#create-step-describe").click()
+    page.locator("#btn-create-deep-time").click()
+    assert page.evaluate("window.switchedTo") == "history"
 
 
-def test_a_folded_strip_still_says_why_generate_would_refuse(page):
-    """A foundation map that has not been confirmed blocks the run.
-
-    Folded away with the rest of the ledger, an author would press a primary
-    that does nothing with no line on the sheet explaining it. `needs-review`
-    is the class the generation controls already set for exactly that state.
-    """
-    page.evaluate("""() => {
-      const card = document.getElementById('create-foundation-map');
-      card.hidden = false;
-      card.classList.add('needs-review');
-      document.getElementById('create-strip-toggle').click();
-    }""")
-    page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
-    assert page.locator("#create-foundation-map").is_visible(), (
-        "a blocking map must survive the fold")
-    # Confirmed, it is a readout like the rest and folds with them.
-    page.evaluate("""() => document.getElementById('create-foundation-map')
-      .classList.remove('needs-review')""")
-    page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
-    assert not page.locator("#create-foundation-map").is_visible()
-    page.evaluate("""() => {
-      document.getElementById('create-foundation-map').hidden = true;
-      document.getElementById('create-strip-toggle').click();
-    }""")
+def test_revealing_a_control_opens_the_stage_that_holds_it(page):
+    """The guide, the tour and the route's signposts reveal controls by id;
+    a control on a hidden stage has to bring its stage with it."""
+    _publish(page, "describe candidates", progress="choose")
+    reveal = "id => window.AtlasCreateWorkspaceController.revealStageOf(document.getElementById(id))"
+    page.evaluate(reveal, "seed-grid")
+    assert _shown_stage(page) == ["candidates"]
+    page.evaluate(reveal, "create-tuning")
+    assert _shown_stage(page) == ["describe"]
+    # A stage ahead of the work opens the furthest one that can be.
+    page.evaluate(reveal, "btn-generate-full")
+    assert _shown_stage(page) == ["candidates"]
 
 
-def test_the_brief_keeps_the_whole_height_and_scrolls_alone(page):
+def test_the_brief_opened_off_import_returns_to_it(page):
+    _publish(page, "map review build", path="own", progress="review")
+    assert page.locator('#create-steps [data-steps-for="own"]').is_visible()
+    names = page.locator('#create-steps [data-steps-for="own"] .create-step-name').all_inner_texts()
+    assert names == ["Import or draw", "Confirm coastline", "Build"]
+    page.locator("#create-step-own-build").click()
+    assert _shown_stage(page) == ["build"]
+    page.locator("#btn-create-edit-brief").click()
+    assert _shown_stage(page) == ["describe"]
+    assert _current(page) == [], "the brief is not one of this path's steps"
+    # The map is the geography, so no seed search stands under the brief.
+    assert not page.locator("#btn-roll-batch").is_visible()
+    back = page.locator("#btn-create-back-describe")
+    assert back.inner_text() == "← Build"
+    back.click()
+    assert _shown_stage(page) == ["build"]
+    assert _current(page) == ["build"]
+
+
+# --------------------------------------------------------------------------
+# Step 1 · Describe
+# --------------------------------------------------------------------------
+
+def test_describe_is_the_brief_at_full_width_with_its_reading_beside_it(page):
     tab = _rect(page, "#tab-explorer")
     strip = _rect(page, "#create-contract")
+    stage = _rect(page, "#create-stage-describe")
     brief = _rect(page, "#tab-explorer .brief-panel")
-    stage = _rect(page, "#tab-explorer .candidate-stage")
-    assert brief["y"] <= strip["y"] + strip["height"] + 1
-    assert brief["y"] + brief["height"] >= tab["y"] + tab["height"] - 1
-    assert brief["width"] >= 400
-    assert abs(stage["y"] - brief["y"]) <= 1
-    assert page.locator("#tab-explorer .brief-panel").evaluate(
+    reading = _rect(page, "#brief-reading")
+    assert stage["y"] >= strip["y"] + strip["height"] - 1
+    assert stage["y"] + stage["height"] >= tab["y"] + tab["height"] - 1
+    assert brief["width"] >= 640, "the brief is the stage, not a drawer"
+    assert reading["x"] >= brief["x"] + brief["width"], "the reading sits beside it"
+    assert reading["width"] >= 260
+    assert page.locator("#brief-reading #brief-thesis-reading").count() == 1
+    assert page.locator("#brief-reading #header-preset-open").count() == 1
+    assert page.locator("#brief-reading").get_attribute("aria-labelledby") == "brief-reading-title"
+    # An empty reading says so in one line.
+    assert page.locator(".brief-reading-empty").is_visible()
+    # No seed on this step: it first appears with the world it belongs to.
+    assert page.locator("#create-stage-describe #header-seed-input").count() == 0
+    # The stage scrolls; the sheet does not.
+    assert page.locator("#create-stage-describe").evaluate(
         "el => getComputedStyle(el).overflowY === 'auto' && el.scrollHeight > el.clientHeight")
     assert page.locator("#tab-explorer").evaluate("el => el.scrollHeight <= el.clientHeight + 1")
 
+
+def test_the_search_ends_the_brief_and_stays_on_screen(page):
+    """Find, its depth and its cost, then the two other ways in, pinned to
+    the foot of the stage so the search never scrolls away."""
+    foot = page.locator("#create-stage-describe > .create-stage-foot")
+    for control in ("brief-budget", "btn-roll-batch", "btn-create-seed-shortcut",
+                    "btn-create-deep-time"):
+        assert foot.locator(f"#{control}").count() == 1, control
+    stage = page.locator("#create-stage-describe")
+    for position in ("0", "1e6"):
+        stage.evaluate(f"el => {{ el.scrollTop = {position}; }}")
+        _frames(page)
+        frame = _rect(page, "#create-stage-describe")
+        for control in ("btn-roll-batch", "btn-create-seed-shortcut", "btn-create-deep-time"):
+            box = _rect(page, f"#{control}")
+            assert box["y"] >= frame["y"] and box["y"] + box["height"] <= frame["y"] + frame["height"] + 1, (position, control)
+    # Depth beside the search, and the cost on the same line.
+    search, depth = _rect(page, "#btn-roll-batch"), _rect(page, "#brief-budget")
+    assert abs((search["y"] + search["height"] / 2) - (depth["y"] + depth["height"] / 2)) < 4
+    page.evaluate("() => document.querySelectorAll('.brief-fold').forEach(f => { f.open = false; })")
+    assert page.locator("#btn-roll-batch").is_visible()
+
+
+def test_the_ways_around_the_brief_are_one_quiet_line_at_its_head(page):
+    """The guide, Reset all and Advanced settings are ways around the sheet,
+    not what it is for: one line, no fill, quieter than the search."""
+    guide = _rect(page, "#btn-open-checklist")
+    reset = _rect(page, "#btn-reset-create-defaults")
+    advanced = _rect(page, "#btn-advanced-settings")
+    search = _rect(page, "#btn-roll-batch")
+    assert abs(guide["y"] - advanced["y"]) < 2 and abs(reset["y"] - advanced["y"]) < 2, "one line"
+    assert guide["x"] < reset["x"] < advanced["x"]
+    assert advanced["y"] < search["y"]
+    assert advanced["height"] < search["height"], "quieter than what commits"
+    for control in ("btn-open-checklist", "btn-reset-create-defaults", "btn-advanced-settings"):
+        fill = page.locator(f"#{control}").evaluate("el => getComputedStyle(el).backgroundColor")
+        assert fill in ("rgba(0, 0, 0, 0)", "transparent"), (control, fill)
+
+
+# --------------------------------------------------------------------------
+# Steps 3 and 4 until tracks 2 and 3 land
+# --------------------------------------------------------------------------
+
+def test_choose_holds_the_seed_and_its_preview(page):
+    _publish(page, "describe choose build", path="seed", progress="preview")
+    page.locator("#create-step-choose").click()
+    seed, preview = _rect(page, "#header-seed-input"), _rect(page, "#btn-quick-preview")
+    assert abs((seed["y"] + seed["height"]) - (preview["y"] + preview["height"])) < 3, "level"
+    assert page.locator("#btn-create-to-build").is_visible()
+
+
+def test_build_states_what_it_makes_above_the_button_that_builds(page):
+    _publish(page, "describe candidates choose build", progress="build")
+    page.locator("#create-step-build").click()
+    details = page.locator("#create-build-details")
+    sheet = page.locator("#create-stage-build > .create-toolbar")
+    assert details.evaluate("el => el.parentElement.firstElementChild === el")
+    page.evaluate("() => { document.getElementById('create-build-details').hidden = false; }")
+    assert details.is_visible()
+    assert _rect(page, "#create-build-details")["y"] < _rect(page, "#btn-generate-full")["y"]
+    assert sheet.get_attribute("aria-label") == "Generation contract"
+    # The gear's options are a labelled disclosure here, not a popover.
+    options = page.locator("#composer-options")
+    assert "Generation options" in options.locator("> summary").inner_text()
+    options.locator("> summary").click()
+    assert page.locator("#header-tier-full").is_visible()
+    popover = _rect(page, "#composer-options > .popover")
+    assert popover["y"] > _rect(page, "#composer-options > summary")["y"]
+    for control in ("create-contract-inputs", "create-output-details", "create-cost-details"):
+        assert sheet.locator(f"#{control}").count() == 1, control
+    # An attached map is named here, where Generate is pressed.
+    page.evaluate("() => { const card = document.getElementById('create-foundation-map');"
+                  " card.hidden = false; card.classList.add('needs-review'); }")
+    assert page.locator("#create-foundation-map").is_visible()
+
+
+# --------------------------------------------------------------------------
+# The route chooser, the doors and the guide
+# --------------------------------------------------------------------------
+
+def test_the_chooser_is_a_card_over_the_stage_and_the_brief_stays_live(page):
+    page.locator("#create-route-change").click()
+    _frames(page)
+    start = _rect(page, "#create-start")
+    thesis = _rect(page, "#brief-thesis")
+    strip = _rect(page, "#create-contract")
+    assert page.locator("#create-start").is_visible()
+    assert start["x"] >= thesis["x"] + thesis["width"] / 2, "the story stays in view"
+    assert start["y"] >= strip["y"] + strip["height"]
+    assert page.locator("#brief-thesis").is_visible()
+    page.locator("#brief-thesis").fill("A warm inner sea.")
+    assert page.locator("#brief-thesis").input_value() == "A warm inner sea."
+    # A segment for one route is the whole answer: no purpose card, the
+    # route resolves.
+    page.locator('.create-route-segment[data-create-segment="generate"]').click()
+    assert page.locator("#tab-explorer").get_attribute("data-create-path") == "generate"
+    assert page.locator("#tab-explorer").get_attribute("data-create-purpose") == "campaign"
+    assert not page.locator("#create-start").is_visible()
+
+
+def test_a_segment_switch_never_flashes_the_chooser(page):
+    # Between the segment click and the server's answer the route is
+    # "asking"; the tab wears a switching class for that moment and the
+    # chooser stays hidden and the stage stays lit.
+    page.locator("#create-route-change").click()
+    page.evaluate("document.getElementById('tab-explorer').classList.add('create-route-switching')")
+    _frames(page)
+    assert page.locator("#tab-explorer").get_attribute("data-create-route-state") == "asking"
+    assert not page.locator("#create-start").is_visible()
+    assert page.locator("#tab-explorer .create-describe-foot .candidate-search-actions").evaluate(
+        "el => getComputedStyle(el).opacity") == "1"
+    page.evaluate("document.getElementById('tab-explorer').classList.remove('create-route-switching')")
+    assert page.locator("#create-start").is_visible()
+    page.locator('.create-route-segment[data-create-segment="generate"]').click()
+    assert not page.locator("#tab-explorer").evaluate("el => el.classList.contains('create-route-switching')")
+
+
+def test_a_pending_route_governs_the_stage_so_nothing_flashes(page):
+    # While the route is being answered the chooser's own state reports a
+    # seed search as live; the empty candidates box used to paint for those
+    # frames. The pending path decides the stage until the answer lands.
+    page.evaluate("""() => {
+      const tab = document.getElementById('tab-explorer');
+      tab.dataset.createShowFoundry = 'true';
+      tab.dataset.createPendingPath = 'import';
+      document.getElementById('create-doors').hidden = false;
+      // The controls publish again while the route is answered.
+      window.publishSteps('map', 'own', 'map');
+    }""")
+    _frames(page)
+    assert not page.locator("#tab-explorer .candidate-stage h2").first.is_visible()
+    assert page.locator("#create-doors").is_visible()
+    assert page.locator("#tab-explorer > .create-workspace").is_visible()
+    page.evaluate("delete document.getElementById('tab-explorer').dataset.createPendingPath")
+
+
+def test_the_guide_is_a_card_that_overlays_rather_than_pushes(page):
+    before = _rect(page, "#create-stage-describe")
+    page.locator("#btn-open-checklist").click()
+    _frames(page)
+    guide = _rect(page, "#creation-checklist")
+    strip = _rect(page, "#create-contract")
+    assert page.locator("#creation-checklist").is_visible()
+    assert guide["y"] >= strip["y"] + strip["height"]
+    after = _rect(page, "#create-stage-describe")
+    assert abs(after["y"] - before["y"]) <= 1 and abs(after["height"] - before["height"]) <= 1
+    assert page.locator("#creation-checklist #create-route-steps").count() == 1
+    page.locator("#btn-open-checklist").click()
+    assert not page.locator("#creation-checklist").is_visible()
+
+
+def test_compact_create_stacks_the_header_and_keeps_the_page_scrolling(browser):
+    page = _open(browser, width=390, height=844, reachable="describe candidates")
+    try:
+        routes = _rect(page, ".create-strip-routes")
+        assert routes["x"] >= 0 and routes["x"] + routes["width"] <= 390
+        bar = _rect(page, "#create-steps")
+        assert bar["x"] >= 0 and bar["x"] + bar["width"] <= 390
+        # Numbers for every step, a name only for the current one.
+        shown = page.evaluate("""() => [...document.querySelectorAll(
+          '#create-steps [data-steps-for="search"] .create-step-name')]
+          .map(name => name.getBoundingClientRect().width > 2)""")
+        assert shown == [True, False, False, False]
+        for control in ("btn-open-checklist", "btn-advanced-settings",
+                        "btn-roll-batch", "btn-create-seed-shortcut"):
+            box = _rect(page, f"#{control}")
+            assert box["x"] >= 0 and box["x"] + box["width"] <= 390, control
+        stage = _rect(page, "#create-stage-describe")
+        assert stage["width"] >= 380, "the stage runs the full width"
+        assert page.locator("#tab-explorer").evaluate("el => getComputedStyle(el).overflowY === 'auto'")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+        page.locator("#create-step-candidates").click()
+        assert _shown_stage(page) == ["candidates"]
+        assert page.locator('#create-steps [data-step-state="current"] .create-step-name').inner_text() == "Candidates"
+        assert page.script_errors == []
+    finally:
+        page.close()
+
+
+# --------------------------------------------------------------------------
+# The brief, the doors, Deep Time and the assets
+# --------------------------------------------------------------------------
 
 def test_the_brief_steps_fold_and_keep_their_controls(page):
     folds = page.locator("#tab-explorer .brief-fold")
@@ -266,65 +576,6 @@ def test_the_brief_steps_fold_and_keep_their_controls(page):
     assert not body.is_visible()
     second.locator("> summary").click()
     assert body.is_visible()
-
-
-def test_the_chooser_is_a_card_over_the_stage_and_the_brief_stays_live(page):
-    page.locator("#create-route-change").click()
-    page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
-    start = _rect(page, "#create-start")
-    brief = _rect(page, "#tab-explorer .brief-panel")
-    strip = _rect(page, "#create-contract")
-    assert page.locator("#create-start").is_visible()
-    assert start["x"] >= brief["x"] + brief["width"]
-    assert start["y"] >= strip["y"] + strip["height"]
-    assert page.locator("#brief-thesis").is_visible()
-    page.locator("#brief-thesis").fill("A warm inner sea.")
-    assert page.locator("#brief-thesis").input_value() == "A warm inner sea."
-    # A segment for one route is the whole answer: no purpose card, the
-    # route resolves.
-    page.locator('.create-route-segment[data-create-segment="generate"]').click()
-    assert page.locator("#tab-explorer").get_attribute("data-create-path") == "generate"
-    assert page.locator("#tab-explorer").get_attribute("data-create-purpose") == "campaign"
-    assert not page.locator("#create-start").is_visible()
-
-
-def test_a_segment_switch_never_flashes_the_chooser(page):
-    # Between the segment click and the server's answer the route is
-    # "asking"; the tab wears a switching class for that moment and the
-    # chooser stays hidden and the stage stays lit.
-    page.locator("#create-route-change").click()
-    page.evaluate("document.getElementById('tab-explorer').classList.add('create-route-switching')")
-    page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
-    assert page.locator("#tab-explorer").get_attribute("data-create-route-state") == "asking"
-    assert not page.locator("#create-start").is_visible()
-    assert page.locator("#tab-explorer .candidate-stage").evaluate(
-        "el => getComputedStyle(el).opacity") == "1"
-    page.evaluate("document.getElementById('tab-explorer').classList.remove('create-route-switching')")
-    assert page.locator("#create-start").is_visible()
-    page.locator('.create-route-segment[data-create-segment="generate"]').click()
-    assert not page.locator("#tab-explorer").evaluate("el => el.classList.contains('create-route-switching')")
-    # The seed row's options gear is centred in its cell.
-    gaps = page.locator("#composer-options > summary").evaluate("""el => {
-      const a = el.getBoundingClientRect(), c = el.querySelector('.icon').getBoundingClientRect();
-      return [c.x - a.x, a.right - c.right]; }""")
-    assert abs(gaps[0] - gaps[1]) <= 2
-
-
-def test_a_pending_route_governs_the_stage_so_nothing_flashes(page):
-    # While the route is being answered the chooser's own state reports a
-    # seed search as live; the empty candidates box used to paint for those
-    # frames. The pending path decides the stage until the answer lands.
-    page.evaluate("""() => {
-      const tab = document.getElementById('tab-explorer');
-      tab.dataset.createShowFoundry = 'true';
-      tab.dataset.createPendingPath = 'import';
-      document.getElementById('create-doors').hidden = false;
-    }""")
-    page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
-    assert not page.locator("#tab-explorer .candidate-stage h2").first.is_visible()
-    assert page.locator("#create-doors").is_visible()
-    assert page.locator("#tab-explorer > .create-workspace").is_visible()
-    page.evaluate("delete document.getElementById('tab-explorer').dataset.createPendingPath")
 
 
 def test_the_merged_segment_opens_both_doors_and_claims_neither(page):
@@ -383,11 +634,16 @@ def test_import_and_draw_keep_their_doors_on_this_sheet(page):
     assert page.locator("#heightfield-drop").is_visible()
     assert page.locator("#btn-draw-world").is_visible()
     assert not page.locator("#tab-explorer .candidate-stage h2").first.is_visible()
-    # The Generate segment takes the stage back from doors summoned over it.
+    # The Import/Draw bar shows while the doors are up.
+    assert page.locator('#create-steps [data-steps-for="own"]').is_visible()
+    assert _current(page) == ["map"]
+    # The Generate segment takes the stage back from doors summoned over it:
+    # the search path's own step, the brief.
     page.locator('.create-route-segment[data-create-segment="generate"]').click()
     page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
     assert not doors.is_visible()
-    assert page.locator("#tab-explorer .candidate-stage h2").first.is_visible()
+    assert _shown_stage(page) == ["describe"]
+    assert page.locator('#create-steps [data-steps-for="search"]').is_visible()
 
 
 def test_the_doors_take_real_clicks_on_an_inert_route(page):
@@ -407,22 +663,6 @@ def test_the_doors_take_real_clicks_on_an_inert_route(page):
     assert page.locator("#tab-explorer .capability-crosslink").count() == 0
 
 
-def test_the_guide_is_a_card_that_overlays_rather_than_pushes(page):
-    before = _rect(page, "#tab-explorer .brief-panel")
-    page.locator("#btn-open-checklist").click()
-    page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
-    guide = _rect(page, "#creation-checklist")
-    strip = _rect(page, "#create-contract")
-    assert page.locator("#creation-checklist").is_visible()
-    assert guide["y"] >= strip["y"] + strip["height"]
-    assert guide["x"] >= before["x"] + before["width"]
-    after = _rect(page, "#tab-explorer .brief-panel")
-    assert abs(after["y"] - before["y"]) <= 1 and abs(after["height"] - before["height"]) <= 1
-    assert page.locator("#creation-checklist #create-route-steps").count() == 1
-    page.locator("#btn-open-checklist").click()
-    assert not page.locator("#creation-checklist").is_visible()
-
-
 def test_deep_time_puts_its_one_action_under_the_title(page):
     page.evaluate("""() => document.querySelectorAll('.tab-view').forEach(view =>
       view.classList.toggle('active', view.id === 'tab-history'))""")
@@ -434,22 +674,6 @@ def test_deep_time_puts_its_one_action_under_the_title(page):
     # The status line is empty until a run says something (2026-10-02
     # explanation cut), so its place beside the action is what is checked.
     assert page.locator(".history-run-block #history-run-status").count() == 1
-
-
-def test_compact_create_stacks_the_strip_and_keeps_the_page_scrolling(page):
-    page.set_viewport_size({"width": 390, "height": 844})
-    page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
-    routes = _rect(page, ".create-strip-routes")
-    assert routes["x"] >= 0 and routes["x"] + routes["width"] <= 390
-    seed = _rect(page, "#create-contract .composer")
-    actions = _rect(page, ".create-primary-actions")
-    assert seed["y"] + seed["height"] <= actions["y"] + 1
-    for control in ("btn-open-checklist", "btn-advanced-settings",
-                    "btn-quick-preview", "btn-generate-full"):
-        box = _rect(page, f"#{control}")
-        assert box["x"] >= 0 and box["x"] + box["width"] <= 390, control
-    assert page.locator("#tab-explorer").evaluate("el => getComputedStyle(el).overflowY === 'auto'")
-    assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
 
 
 def test_workspace_assets_load_after_the_controllers_they_rehome():
@@ -471,22 +695,6 @@ def test_workspace_assets_load_after_the_controllers_they_rehome():
     assert "win.AtlasEditorBridge?.answerCreateRoute" in shell
 
 
-def test_the_secondary_actions_are_one_quiet_line_above_the_two_that_commit(page):
-    """Four equal buttons gave the brief no primary (DESIGN-REVIEW.md
-    finding 5). The guide and Advanced settings are ways around the sheet:
-    one line, no fill. Preview and Create are the sheet's purpose, beneath."""
-    guide = _rect(page, "#btn-open-checklist")
-    advanced = _rect(page, "#btn-advanced-settings")
-    preview = _rect(page, "#btn-quick-preview")
-    assert abs(guide["y"] - advanced["y"]) < 2, "one line"
-    assert advanced["x"] > guide["x"] + guide["width"], "side by side"
-    assert preview["y"] >= guide["y"] + guide["height"], "the commit row is beneath"
-    assert advanced["height"] < preview["height"], "quieter than what commits"
-    fill = page.locator("#btn-advanced-settings").evaluate(
-        "el => getComputedStyle(el).backgroundColor")
-    assert fill in ("rgba(0, 0, 0, 0)", "transparent"), fill
-
-
 def test_a_folded_step_says_what_it_holds(page):
     """Folding a finished step must not hide its decisions: its summary
     carries them, read from the step's own controls."""
@@ -504,40 +712,6 @@ def test_a_folded_step_says_what_it_holds(page):
     # Every step has one, so any of them can fold without losing its state.
     assert page.locator(".brief-fold .brief-fold-digest").count() == \
         page.locator(".brief-fold").count()
-
-
-def test_the_step_line_rides_the_strip_on_its_first_line(page):
-    """Where the author is on the way to a saved world, on the one thing
-    that is on screen in every state of the sheet: quiet text, no frame."""
-    steps = page.locator("#create-steps")
-    assert steps.evaluate("el => el.closest('.create-strip-row')?.id") == "create-strip"
-    # It ends the line with the fold toggle, so neither wraps alone.
-    assert steps.evaluate(
-        "el => el.nextElementSibling?.id") == "create-strip-toggle"
-    row = _rect(page, "#create-strip")
-    box = _rect(page, "#create-steps")
-    assert box["y"] >= row["y"] and box["y"] + box["height"] <= row["y"] + row["height"] + 1
-    # Only the path being walked is shown; the markup carries all three.
-    assert page.locator('#create-steps [data-steps-for="search"]').is_visible()
-    for path in ("seed", "own"):
-        assert not page.locator(f'#create-steps [data-steps-for="{path}"]').is_visible(), path
-    labels = page.locator('#create-steps [data-steps-for="search"] li').all_inner_texts()
-    assert labels == ["Describe", "Preview candidates", "Choose", "Build"]
-    style = steps.evaluate("""el => { const s = getComputedStyle(el);
-      return { border: s.borderTopWidth, background: s.backgroundColor }; }""")
-    assert style["border"] == "0px", "a line of text, not a frame"
-    assert style["background"] in ("rgba(0, 0, 0, 0)", "transparent")
-
-
-def test_build_details_stand_directly_above_the_button_that_builds(page):
-    details = page.locator("#create-build-details")
-    assert details.evaluate(
-        "el => el.nextElementSibling?.classList.contains('create-primary-actions')")
-    assert details.evaluate("el => !!el.closest('.create-brief-dock')")
-    assert not details.is_visible(), "only at the build step"
-    page.evaluate("() => { document.getElementById('create-build-details').hidden = false; }")
-    assert details.is_visible()
-    assert _rect(page, "#create-build-details")["y"] < _rect(page, "#btn-generate-full")["y"]
 
 
 def test_the_purpose_question_is_a_balanced_list_not_four_and_an_orphan(page):

@@ -15,14 +15,20 @@ def test_empty_states_disabled_reasons_and_notices_are_actionable(atlas_page):
     page.get_by_role("button", name="Generate a new world").click()
     page.get_by_role(
         "button", name="Writing and world building").click()
-    empty = page.locator('#seed-grid [data-interaction-state="empty"]')
-    empty.wait_for(state="visible")
-    assert "No worlds yet" in empty.inner_text()
-    assert "Results stay here" in empty.inner_text()
-    # The empty state explains and carries no action: the search above it is
-    # the one next step before there are results (design audit, 2026-10-02).
-    assert empty.get_by_role("button").count() == 0
+    # Before a search the Candidates step is inert and says why on hover,
+    # and the search that opens it is on screen (Delta V5 step bar). The
+    # stage's own empty state waits behind it, without an action of its own.
+    step = page.locator("#create-step-candidates")
+    assert step.get_attribute("aria-disabled") == "true"
+    assert step.get_attribute("data-tip") == "Find matches first"
+    step.hover()
+    page.locator("#ui-tip.is-visible").filter(has_text="Find matches first").wait_for()
     assert page.locator("#btn-roll-batch").is_visible()
+    empty = page.locator('#seed-grid [data-interaction-state="empty"]')
+    empty.wait_for(state="attached")
+    assert "No worlds yet" in empty.text_content()
+    assert "Results stay here" in empty.text_content()
+    assert empty.get_by_role("button").count() == 0
 
     atlas_page.open_workspace("world", "studio")
     atlas_page.open_tab("travel")

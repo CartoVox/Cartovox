@@ -553,13 +553,15 @@
         const measured = checks.filter(check => check.scored);
         const review = checks.filter(check => !check.scored);
         const method = measured.find(check => check.method)?.method;
-        // Open while the reading has nothing else to say; once cues fill
-        // the panel the checks are one click away rather than 265px of it.
+        // The reading has a column of its own beside the brief, so the
+        // checks stand open as a checklist: what is measured is marked, what
+        // is left to the author is not. Folding is still the author's call.
         const searchContract = checks.length ? `
           <details class="thesis-search-contract"${
-            foldAttr('search-checks', !(data.cues || []).length)}>
+            foldAttr('search-checks', true)}>
             <summary><strong>What the search checks</strong> · ${measured.length} it can measure · ${review.length} left to you</summary>
-            <ul>${checks.map(check => `<li><strong>${check.scored
+            <ul class="thesis-checklist">${checks.map(check => `<li class="${
+              check.scored ? 'is-measured' : 'is-yours'}"><strong>${check.scored
               ? ({must:'Must have', prefer:'Prefer', avoid:'Avoid'}[check.mode] || 'Check')
               : 'Left to you'}:</strong> ${escapeHtml(check.label)}${check.scored
               ? ` <span>(${escapeHtml(check.target)})</span>` : ''}</li>`).join('')}</ul>

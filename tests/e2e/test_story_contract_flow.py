@@ -51,5 +51,8 @@ def test_conflicting_checks_stop_search_and_return_focus_to_the_brief(atlas_page
     with page.expect_response(lambda response: response.url.endswith('/api/search')) as pending:
         page.locator('#btn-roll-batch').click()
     assert pending.value.json()['budget'] == 0
-    page.locator('#seed-grid').filter(has_text='Two of your checks disagree').wait_for()
+    page.locator('#seed-grid').filter(has_text='Two of your checks disagree').wait_for(
+        state='attached')
+    # Back on the brief, where the checks are fixed.
+    page.locator('#create-stage-describe').wait_for(state='visible')
     assert control.evaluate('el => document.activeElement === el')

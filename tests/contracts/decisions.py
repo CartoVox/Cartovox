@@ -146,10 +146,18 @@ CREATE = {
         # Its own choices are rendered from the server catalog and held by
         # their own test; only the foot's two buttons are markup.
         "#create-start": "MODE:start",
-        # --- the strip: route, composer, primary actions ---------------------
-        # On screen whenever Create has resolved a route. The foundation-map
-        # row in it is shown by state for as long as a map is attached.
+        # --- the header: route segments, the step bar, the route's name -------
+        # On screen whenever Create has resolved a route.
         "#create-contract": PERSISTENT,
+        # --- one stage per step (Delta V5 Create flow, track 1) ---------------
+        # Step 1 · Describe: the brief, its reading, and the search beneath.
+        "#create-stage-describe": "MODE:brief",
+        # Step 3 · Choose: the seed and its preview, until track 2 brings the
+        # chosen candidate here.
+        "#create-stage-choose": "MODE:choose",
+        # Step 4 · Build: what a build makes and costs, the generation
+        # options, the foundation-map row while a map is attached, Generate.
+        "#create-stage-build": "MODE:build",
         "#composer-options": "NESTED",
         # --- the optional setup guide ----------------------------------------
         "#creation-checklist": "MODE:checklist",
@@ -172,8 +180,9 @@ CREATE = {
         "#create-tuning": PERSISTENT,
         "#celestial-designer": "NESTED",
         # --- the candidates and the shortlist --------------------------------
+        # Step 2 · Candidates. The search that fills it sits under the brief
+        # in step 1, so it is the Describe stage's (MODE:brief).
         ".candidate-stage": "MODE:candidates",
-        ".candidate-search-actions": PERSISTENT,
         # The known-seed path's card, shown by "I have a seed" beside the
         # search; its one control returns to the search.
         "#create-seed-path": "NESTED:btn-create-seed-shortcut",
@@ -194,8 +203,12 @@ CREATE = {
     "mode_triggers": {
         "MODE:start": "create-route-change",
         "MODE:checklist": "btn-open-checklist",
-        "MODE:brief": "btn-toggle-brief-panel",
+        # The step bar opens each step's stage; a step ahead of the work is
+        # inert until the work reaches it (create-workspace.js).
+        "MODE:brief": "create-step-describe",
         "MODE:candidates": "btn-roll-batch",
+        "MODE:choose": "create-step-choose",
+        "MODE:build": "create-step-build",
         "MODE:shortlist": "shortlist-tray",
         "MODE:mask": "history-mask-canvas",
         "MODE:playback": "btn-run-history",
@@ -349,6 +362,12 @@ RETIRED: dict[str, str] = {
         "Delta V5 (explanations cut, 2026-10-02): an inline Discord link in "
         "the manual's Limits prose; Join the Discord in the Support section "
         "is the same invite."),
+    "cartovox.createStripFolded.v1": (
+        "Delta V5 Create flow (2026-10-02): the strip's second line -- shape, "
+        "seed, inputs, output, cost -- left the header for the steps it "
+        "belongs to (shape to Describe, seed to Choose, the rest to Build), "
+        "so there is no readout line left to fold. The step on screen is "
+        "remembered instead, in cartovox.createStep.v1."),
     "cartovox.hintSessions.v1": (
         "Delta V5: explanations no longer fold after five launches. Under "
         "Auto a note folds once its own control has been used, read from the "

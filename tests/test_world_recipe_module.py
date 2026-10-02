@@ -500,7 +500,7 @@ def test_a_fold_the_author_opened_outlives_the_apply_that_rebuilds_the_reading()
       process.stdout.write(JSON.stringify({quiet,
         closed:{fold:closed.includes('data-fold="more-brief" data-fold-open="0"'),
           open:closed.includes('data-fold-open="0" open'),more:closed.includes('1 more'),
-          checks:closed.includes('data-fold="search-checks" data-fold-open="0"')},
+          checks:closed.includes('data-fold="search-checks" data-fold-open="1" open')},
         opened:opened.includes('data-fold="more-brief" data-fold-open="1" open'),
         reclosed:reclosed.includes('data-fold="more-brief" data-fold-open="0"'),
         rivers:node('brief-rivers').value}));
@@ -509,8 +509,8 @@ def test_a_fold_the_author_opened_outlives_the_apply_that_rebuilds_the_reading()
         "a reading that reads the same must not replace the panel under the cursor")
     assert result['closed'] == {'fold': True, 'open': False, 'more': True,
                                 'checks': True}, (
-        "the fold starts closed, is keyed, and the checks close themselves "
-        "once there are cues to show")
+        "the fold starts closed and is keyed; the search checks stand open "
+        "in the reading's own column beside the brief")
     assert result['rivers'] == 'many', "the folded cue still applies to its control"
     assert result['opened'] is True, (
         "the repaint that follows Apply must bring the opened fold back open")

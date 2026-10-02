@@ -146,6 +146,11 @@ def _setup_checklist(atlas_page):
 def _preview(atlas_page):
     page = atlas_page.page
     _open_create(atlas_page)
+    # Preview is on Choose, which "I have a seed" opens (Delta V5 steps).
+    if page.locator("#create-start").is_visible():
+        page.locator("#create-start-skip").click()
+    page.locator("#btn-create-seed-shortcut").click()
+    page.locator("#create-stage-choose").wait_for(state="visible")
     page.locator("#btn-quick-preview").click()
     page.wait_for_function("document.body.dataset.worldState === 'preview'")
     # Let the rough map land, so the switch below is not also a cancelled

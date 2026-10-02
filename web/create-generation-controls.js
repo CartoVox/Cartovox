@@ -198,8 +198,8 @@
          exactly one of them, so the step line under the strip and the brass
          button are read from the same answer and cannot disagree:
 
-           search  Describe -> Preview candidates -> Choose -> Build
-           seed    Enter your seed -> Preview it -> Build   ("I have a seed")
+           search  Describe -> Candidates -> Choose -> Build
+           seed    (Choose) -> Build, on the search's own bar ("I have a seed")
            own     Import or draw a map -> Confirm it -> Build
 
          Previewing one seed used to be a stage of the search path, so the
@@ -228,8 +228,7 @@
         const candidateBrief = state.createCandidateBrief;
         const candidates = candidateBrief
           && candidateBrief !== briefSignature() ? [] : allCandidates;
-        const selectedCandidate = thesis && seed !== null
-          && candidates.some(candidate => Number(candidate?.seed) === seed);
+        const selectedCandidate = chosenCandidate();
         // A candidate in hand is the search path's last step, whichever
         // path the author came in by.
         if (selectedCandidate) {
@@ -269,18 +268,54 @@
       const BUILD_STAGES = Object.freeze(
         ['build-candidate', 'seed-build', 'build-foundation']);
 
+      /* The candidate the seed field holds, if the shortlist it came from
+         still answers the brief. */
+      function chosenCandidate() {
+        const thesis = node('brief-thesis')?.value?.trim() || '';
+        const seed = seedValue();
+        if (!thesis || seed === null) return false;
+        const candidateBrief = state.createCandidateBrief;
+        if (candidateBrief && candidateBrief !== briefSignature()) return false;
+        return (Array.isArray(state.candidateWorlds) ? state.candidateWorlds : [])
+          .some(candidate => Number(candidate?.seed) === seed);
+      }
+
+      /* Which steps of the bar can be opened. Going back never loses
+         anything, so a step stays reachable for as long as what it shows
+         exists: the shortlist once there is one, Choose once a world is
+         chosen (a candidate, or a seed the author brought), Build once that
+         world has a valid seed. On the Import/Draw path, review and build
+         open once a map is attached. */
+      function reachableSteps(model = primaryActionModel()) {
+        if (model.path === 'own') {
+          return foundationMapModel() ? ['map', 'review', 'build'] : ['map'];
+        }
+        const steps = ['describe'];
+        if (Array.isArray(state.candidateWorlds) && state.candidateWorlds.length) {
+          steps.push('candidates');
+        }
+        const chosen = Boolean(state.createSeedShortcut) || chosenCandidate();
+        // An invalid seed blocks the search too, so the field that holds it
+        // stays reachable until it is fixed.
+        const seed = seedValue();
+        if (chosen || seed === null) steps.push('choose');
+        if (chosen && seed !== null) steps.push('build');
+        return steps;
+      }
+
       function stepModel(model = primaryActionModel()) {
         return {
           path: model.path || 'search',
           step: STAGE_STEPS[model.stage] || 'describe',
           building: BUILD_STAGES.includes(model.stage),
+          reachable: reachableSteps(model),
         };
       }
 
-      /* The step line: three short lists in the markup, one per path. The
-         one for this path shows; its items say which are behind, which is
-         current and which are ahead. Quiet text, so it never competes with
-         the one brass button it describes. */
+      /* The step bar: one list per path family in the markup (the known-seed
+         path walks the search's own steps from Choose). This publishes where
+         the work is and which steps can be opened; create-workspace.js shows
+         the stage and marks the step the author is on. */
       function renderSteps(model) {
         const steps = stepModel(model);
         const host = node('create-steps');
@@ -288,28 +323,11 @@
         if (host.dataset) {
           host.dataset.createPath = steps.path;
           host.dataset.createStep = steps.step;
+          host.dataset.createReachable = steps.reachable.join(' ');
         }
+        const family = steps.path === 'own' ? 'own' : 'search';
         (host.querySelectorAll?.('[data-steps-for]') || []).forEach(list => {
-          const shown = list.dataset.stepsFor === steps.path;
-          list.hidden = !shown;
-          const items = [...(list.querySelectorAll?.('[data-create-step]') || [])];
-          if (!shown) {
-            // One current step on the sheet, never one per path.
-            items.forEach(item => {
-              item.removeAttribute?.('aria-current');
-              delete item.dataset.stepState;
-            });
-            return;
-          }
-          const currentIndex = items.findIndex(item =>
-            item.dataset.createStep === steps.step);
-          items.forEach((item, index) => {
-            const current = index === currentIndex;
-            item.dataset.stepState = current ? 'current'
-              : index < currentIndex ? 'done' : 'ahead';
-            if (current) item.setAttribute('aria-current', 'step');
-            else item.removeAttribute?.('aria-current');
-          });
+          list.hidden = list.dataset.stepsFor !== family;
         });
         return steps;
       }
@@ -354,12 +372,11 @@
           paper ? `bound ${paper} atlas` : ''].filter(Boolean).join(' · ');
       }
 
-      /* At the build step, what the build makes, what it costs and where it
-         goes are the decision, so they stand above the button. Before it
-         they are the strip's one-line cost summary and nothing more. */
+      /* On the Build step, what the build makes, what it costs and where it
+         goes are the decision, so they head it. */
       function renderBuildDetails(model) {
         const host = node('create-build-details');
-        const building = BUILD_STAGES.includes(model.stage);
+        const building = reachableSteps(model).includes('build');
         if (host) host.hidden = !building;
         if (!host || !building) return building;
         const seed = seedValue();
@@ -821,12 +838,28 @@
         });
       }
 
+      /* The routing controller resolves a route after it has asked for the
+         action to sync, so the step model would describe the route being
+         left. It follows the route itself. */
+      let routeObserver = null;
+
+      function followRoute() {
+        const Observer = context.MutationObserver || globalThis.MutationObserver;
+        const tab = node('tab-explorer');
+        if (!Observer || !tab?.nodeType) return;
+        routeObserver = new Observer(() => syncPrimaryAction());
+        routeObserver.observe(tab, {
+          attributes: true, attributeFilter: ['data-create-path'],
+        });
+      }
+
       function init() {
         if (initialized) return controller;
         initialized = true;
         if (!restored) restorePreferences();
         installListeners();
         renderSearchCost();
+        followRoute();
         return controller;
       }
 
@@ -834,6 +867,8 @@
         if (!initialized) return;
         initialized = false;
         cancelVersion += 1;
+        routeObserver?.disconnect?.();
+        routeObserver = null;
         listeners.splice(0).forEach(([target, type, handler]) =>
           target.removeEventListener?.(type, handler));
       }
@@ -846,6 +881,7 @@
         primaryActionModel,
         syncPrimaryAction,
         stepModel,
+        reachableSteps,
         setSeedShortcut,
         searchCost,
         briefSignature,

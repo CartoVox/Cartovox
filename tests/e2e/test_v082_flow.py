@@ -14,6 +14,11 @@ def open_create(atlas_page):
     if page.locator('#create-start').is_visible():
         page.get_by_role('button', name='Generate a new world').click()
         page.get_by_role('button', name='Writing and world building').click()
+        # Answering the route lands on its next action, the brief's first
+        # field, a moment later; that opens the Describe step, so a journey
+        # that moves on must wait for it rather than race it.
+        page.wait_for_function(
+            "document.activeElement?.id === 'brief-thesis'", timeout=10_000)
     return page
 
 
@@ -80,7 +85,10 @@ def test_geojson_import_opens_inspection(atlas_page):
 def test_candidate_more_menu_is_clickable_inside_card(atlas_page, tmp_path):
     page = open_create(atlas_page)
     page.evaluate('''() => {
-      renderSeedGrid([{seed:42,preset:'continental',stats:{land_fraction_pct:40},metrics:{},contract:{checks:[]}}]);
+      state.candidateWorlds = [{seed:42,preset:'continental',stats:{land_fraction_pct:40},metrics:{},contract:{checks:[]}}];
+      renderSeedGrid(state.candidateWorlds);
+      syncGenerationAction();
+      window.AtlasCreateWorkspaceController.go('candidates');
       candidateResultsDomain.reveal();
     }''')
     more = page.locator('.candidate-more').first

@@ -124,6 +124,8 @@
           const conflicts = data.search_contract?.conflicts || [];
           if (conflicts.length) {
             const control = doc.getElementById?.('brief-must-have');
+            // Create shows one step at a time: back to the brief to fix it.
+            globalThis.AtlasCreateWorkspaceController?.revealStageOf?.(control);
             control?.scrollIntoView?.({ block: 'center' });
             control?.focus?.({ preventScroll: true });
             announce('warning', 'Two of your checks disagree', conflicts.join(' '),

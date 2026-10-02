@@ -1047,6 +1047,8 @@ function openImportBench() {
   const workshop = document.getElementById('import-workshop');
   if (!workshop?.closest('#tab-explorer')) return false;
   switchTab('explorer');
+  // The bench is the Import/Draw path's review step; open its stage.
+  window.AtlasCreateWorkspaceController?.revealStageOf?.(workshop);
   return true;
 }
 
@@ -4855,6 +4857,9 @@ function revealControl(elementId) {
   window.setTimeout(() => {
     const target = document.getElementById(elementId);
     if (!target) return;
+
+    // Create shows one step's stage at a time; open the one holding it.
+    window.AtlasCreateWorkspaceController?.revealStageOf?.(target);
 
     // Advanced settings shows one of two panels — the map review or the
     // settings sheet. Revealing a control means showing the panel it is in;

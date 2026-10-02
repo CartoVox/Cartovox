@@ -1106,7 +1106,7 @@
         </div>
 
         <div id="create-contract" class="create-contract" role="region"
-             aria-label="Generation contract">
+             aria-label="Create steps">
         <div id="create-route" class="create-route hidden">
           <!-- The explanation is three lines of prose that were read once and
                then stood at the top of Create forever, 57px of the bar's 224.
@@ -1123,258 +1123,42 @@
             <span id="create-route-detail" class="side-note" hidden data-keep-note></span>
           </div>
           <div id="create-route-steps" class="create-route-steps"></div>
-          <button type="button" id="btn-open-checklist"
-                  class="btn btn-ghost btn-sm" aria-expanded="false"
-                  aria-controls="creation-checklist"
-          ><span id="checklist-progress-chip">Setup guide</span></button>
           <button type="button" id="create-route-change"
                   class="btn btn-ghost btn-sm">Change</button>
-          <!-- Where the author is on the way to a saved world. One list per
-               path; the generation controls show the one the primary-action
-               model is on and mark its current step, so this line and the
-               brass button are the same answer read twice. -->
-          <nav id="create-steps" class="create-steps"
-               aria-label="Steps to a saved world">
+          <!-- The step bar is the sheet's navigation: one stage per step.
+               create-generation-controls.js publishes which steps are
+               reachable; create-workspace.js shows the stage and marks the
+               current step. A step ahead of the work stays inert and says why
+               on hover. -->
+          <nav id="create-steps" class="create-steps" aria-label="Create steps">
             <ol class="create-steps-list" data-steps-for="search">
-              <li data-create-step="describe">Describe</li>
-              <li data-create-step="candidates">Preview candidates</li>
-              <li data-create-step="choose">Choose</li>
-              <li data-create-step="build">Build</li>
-            </ol>
-            <ol class="create-steps-list" data-steps-for="seed" hidden>
-              <li data-create-step="seed">Enter your seed</li>
-              <li data-create-step="preview">Preview it</li>
-              <li data-create-step="build">Build</li>
+              <li data-create-step="describe"><button type="button" id="create-step-describe"
+                  class="create-step" data-create-go="describe"><span class="create-step-num">1</span><span
+                  class="create-step-name">Describe</span></button></li>
+              <li data-create-step="candidates"><button type="button" id="create-step-candidates"
+                  class="create-step" data-create-go="candidates"><span class="create-step-num">2</span><span
+                  class="create-step-name">Candidates</span></button></li>
+              <li data-create-step="choose"><button type="button" id="create-step-choose"
+                  class="create-step" data-create-go="choose"><span class="create-step-num">3</span><span
+                  class="create-step-name">Choose</span></button></li>
+              <li data-create-step="build"><button type="button" id="create-step-build"
+                  class="create-step" data-create-go="build"><span class="create-step-num">4</span><span
+                  class="create-step-name">Build</span></button></li>
             </ol>
             <ol class="create-steps-list" data-steps-for="own" hidden>
-              <li data-create-step="map">Import or draw a map</li>
-              <li data-create-step="review">Confirm it</li>
-              <li data-create-step="build">Build</li>
+              <li data-create-step="map"><button type="button" id="create-step-map"
+                  class="create-step" data-create-go="map"><span class="create-step-num">1</span><span
+                  class="create-step-name">Import or draw</span></button></li>
+              <li data-create-step="review"><button type="button" id="create-step-review"
+                  class="create-step" data-create-go="review"><span class="create-step-num">2</span><span
+                  class="create-step-name">Confirm coastline</span></button></li>
+              <li data-create-step="build"><button type="button" id="create-step-own-build"
+                  class="create-step" data-create-go="build"><span class="create-step-num">3</span><span
+                  class="create-step-name">Build</span></button></li>
             </ol>
           </nav>
         </div>
 
-          <div class="create-toolbar" aria-label="World generation setup">
-            <div class="create-toolbar-title">
-              <span class="eyebrow">Inputs</span>
-              <strong id="create-contract-inputs" role="status" aria-live="polite">
-                Loading the saved recipe and brief…
-              </strong>
-            </div>
-            <!-- These controls belong to Create rather than the global
-                 navigation. Rarely changed options remain in the disclosure. -->
-            <div class="composer">
-              <!-- A world's shape is two decisions, not one: how the land is
-                   arranged, and what kind of planet it sits on. This control
-                   reads both back and opens the step where they are made,
-                   rather than being a third list that mixes them. The picker
-                   itself lives in that step, beside the pills it duplicates
-                   and the recipes it loads. -->
-              <span class="composer-field">
-                <span>World shape</span>
-                <button type="button" id="header-preset-open"
-                        class="composer-button"
-                        aria-describedby="create-contract-inputs">Loading…</button>
-              </span>
-              <span class="composer-sep" aria-hidden="true"></span>
-              <label class="composer-field composer-seed">
-                <span>Seed</span>
-                <input type="number" id="header-seed-input" value="60613"
-                       min="0" max="2147483647" step="1" placeholder="60613"
-                       aria-label="World seed" aria-describedby="create-contract-inputs">
-              </label>
-              <details id="composer-options" class="composer-options">
-                <summary title="Generation options" aria-label="Generation options">
-                  <svg class="icon"><use href="#i-settings"/></svg>
-                </summary>
-                <div class="popover">
-                  <fieldset class="tier-choice" id="header-tier-choice">
-                    <legend>Simulation detail</legend>
-                    <label class="tier-option">
-                      <input type="radio" id="header-tier-sketch" name="header-tier" value="sketch">
-                      <span class="tier-text">
-                        <strong>Sketch</strong>
-                        <em>Quarter resolution · about 30 s</em>
-                      </span>
-                    </label>
-                    <label class="tier-option">
-                      <input type="radio" id="header-tier-quick" name="header-tier" value="quick">
-                      <span class="tier-text">
-                        <strong>Quick</strong>
-                        <em>Half resolution · about 1½ min</em>
-                      </span>
-                    </label>
-                    <label class="tier-option">
-                      <input type="radio" id="header-tier-full" name="header-tier" value="full" checked>
-                      <span class="tier-text">
-                        <strong>Full</strong>
-                        <em>Full resolution · about 6½ min</em>
-                      </span>
-                    </label>
-                    <p class="side-note tier-note" data-keep-note>Any tier can be rebuilt finer later.</p>
-                  </fieldset>
-                  <div id="header-map-options" class="atlas-generation-options">
-                    <label>
-                      <span>Lake detail</span>
-                      <select id="header-lake-display-profile">
-                        <option value="scientific">Scientific · show every solved lake</option>
-                        <option value="balanced" selected>Balanced · named and significant</option>
-                        <option value="major">Major · landmarks only</option>
-                      </select>
-                    </label>
-                    <small>Drawing only; lake data stays complete.</small>
-                    <label>
-                      <span>Map projection</span>
-                      <select id="header-map-projection">
-                        <option value="equirectangular">Stretched grid · the simulation's own sheet</option>
-                        <option value="equal-earth" selected>Equal Earth · natural shapes, true areas</option>
-                        <option value="robinson">Robinson · the classic atlas look</option>
-                        <option value="mollweide">Mollweide · a full ellipse</option>
-                        <option value="mercator">Mercator · bearings true, poles cut at 76°</option>
-                        <option value="gott">Gott double disk · two hemispheres, fold into a globe</option>
-                        <option value="cahill">Cahill butterfly · octahedral, for sea charts</option>
-                        <option value="waterman">Waterman butterfly · cut corners, for sea charts</option>
-                      </select>
-                    </label>
-                    <small>Display only; change it later under Maps.</small>
-                  </div>
-                  <label class="switch">
-                    <input type="checkbox" id="header-atlas" checked>
-                    <span class="switch-track"><span class="switch-thumb"></span></span>
-                    <span class="switch-text">
-                      <strong>Illustrated atlas</strong>
-                      <em data-keep-note>The slowest stage: often 15–25+ min alone.</em>
-                    </span>
-                  </label>
-                  <div id="header-atlas-options" class="atlas-generation-options">
-                    <label>
-                      <span>Plate finish</span>
-                      <select id="header-atlas-quality">
-                        <option value="draft">Draft · faster review</option>
-                        <option value="publication" selected>Publication · full detail</option>
-                      </select>
-                    </label>
-                    <label>
-                      <span>Atlas lettering</span>
-                      <select id="header-atlas-label-output">
-                        <option value="named">Labeled only</option>
-                        <option value="unlabelled">No labels</option>
-                        <option value="both" selected>Both versions · recommended</option>
-                      </select>
-                    </label>
-                    <small>Plates only; names and lore are still made.</small>
-                    <label id="header-atlas-label-detail">
-                      <span>Label detail</span>
-                      <select id="header-atlas-label-profile">
-                        <option value="quiet">Quiet · geographic overview</option>
-                        <option value="balanced" selected>Balanced · recommended</option>
-                        <option value="reference">Reference · dense annotation</option>
-                      </select>
-                    </label>
-                    <label title="Binds the drawn plates into a print-ready PDF book.">
-                      <span>Atlas edition (bound PDF)</span>
-                      <select id="header-atlas-edition">
-                        <option value="none" selected>Plates only</option>
-                        <option value="a4">A4 book</option>
-                        <option value="a3">A3 book</option>
-                        <option value="letter">Letter book</option>
-                      </select>
-                    </label>
-                    <fieldset>
-                      <legend>Sheets to render</legend>
-                      <label><input id="header-atlas-world" type="checkbox" checked> World plate</label>
-                      <label><input id="header-atlas-continents" type="checkbox" checked> Continent plates</label>
-                      <label><input id="header-atlas-regions" type="checkbox" checked> Regional plates</label>
-                      <label title="One plate per drawn realm and kept child map, not per city."><input id="header-atlas-follow-regions" type="checkbox"> Plates follow my regions</label>
-                    </fieldset>
-                    <small>You can stop after any plate and finish later.</small>
-                  </div>
-                  <button type="button" class="popover-help" data-open-manual>
-                    <span>Manual &amp; app support</span>
-                  </button>
-                </div>
-              </details>
-              <button type="button" id="btn-reset-create-defaults"
-                      class="btn btn-ghost btn-sm"
-                      title="Return every Create input to its default">
-                Reset all
-              </button>
-            </div>
-            <!-- An imported or drawn map stays attached to Create until the
-                 author removes it, and it replaces the geography of every
-                 world generated from this sheet. It used to say so nowhere:
-                 the inputs line named the preset, seed and brief, Generate
-                 either rebuilt the same imported world or jumped to a review
-                 panel behind a view switch, and the only control that could
-                 drop the map was a text link in the Advanced sidebar. -->
-            <div id="create-foundation-map" class="create-foundation-map" hidden>
-              <div class="create-foundation-copy">
-                <span class="eyebrow">Foundation map</span>
-                <strong id="create-foundation-name"></strong>
-                <small id="create-foundation-state" role="status" aria-live="polite"></small>
-              </div>
-              <!-- No "Review map" here. The review panel is shown exactly
-                   when this card is: the workshop only carries `hidden` when
-                   there is no upload, and this card is only shown when there
-                   is one. The button pointed at something already on screen
-                   a few hundred pixels below it. -->
-              <div class="create-foundation-actions">
-                <button type="button" class="btn btn-ghost btn-sm"
-                        id="btn-create-remove-map"
-                        title="Drop this map and generate terrain from your current settings instead">Remove map</button>
-              </div>
-            </div>
-            <!-- What a build makes, what it costs and where it is saved, at
-                 the one step where those decide anything. Earlier stages keep
-                 the one-line cost summary in the strip. -->
-            <div id="create-build-details" class="create-build-details"
-                 role="group" aria-labelledby="create-build-lead" hidden>
-              <strong id="create-build-lead">Build this world</strong>
-              <dl>
-                <div><dt>Makes</dt><dd id="create-build-output"></dd></div>
-                <div><dt>Takes</dt><dd id="create-build-cost"></dd></div>
-                <div><dt>Saved to</dt><dd id="create-build-location"></dd></div>
-              </dl>
-            </div>
-            <div class="create-primary-actions" aria-label="Generation actions">
-              <div class="create-action-choice">
-                <button id="btn-quick-preview" class="btn btn-ghost"
-                        aria-describedby="create-preview-consequence">Preview this seed</button>
-                <small id="create-preview-consequence" data-keep-note>A quick rough map · nothing is saved</small>
-              </div>
-              <div class="create-action-choice">
-                <button id="btn-generate-full" class="btn btn-ghost"
-                        aria-describedby="create-generate-consequence">Generate world</button>
-                <small id="create-generate-consequence" data-keep-note>A saved world you can rebuild exactly</small>
-              </div>
-            </div>
-            <details id="create-output-details" class="create-output-details">
-              <summary>
-                <span class="contract-field-label">Output</span>
-                <strong id="create-output-summary">A saved world you can rebuild exactly</strong>
-                <small>Details</small>
-              </summary>
-              <p id="create-primary-note" class="create-primary-note"
-                 role="status" aria-live="polite"></p>
-            </details>
-            <details id="create-cost-details" class="create-cost-details">
-              <summary>
-                <span class="contract-field-label">Cost</span>
-                <strong id="create-cost-summary" role="status" aria-live="polite">
-                  Working out how long it takes and how much space it needs…
-                </strong>
-                <small>Details</small>
-              </summary>
-              <div id="create-generation-preflight" class="create-generation-preflight hidden"
-                   role="status" aria-live="polite"></div>
-            </details>
-            <!-- Advice about the run, shown briefly rather than standing in
-                 the cost strip. `role="status"` so it is announced once; the
-                 timer pauses on hover and focus so reading it is not a race. -->
-            <div id="preflight-notices" class="preflight-notices"
-                 role="status" aria-live="polite" aria-label="Run advice"></div>
-
-          </div>
         </div>
 
         <!-- The sequence. Create used to open as a character sheet: a recipe,
@@ -1415,11 +1199,29 @@
         <div class="create-workspace" id="create-workspace">
 
           <div class="foundry-layout" id="create-foundry">
-          <aside class="brief-panel" data-collapsible data-collapse-label="World brief">
-            <div class="side-head">
-              <span class="eyebrow">World brief</span>
-              <h1>Describe the world worth keeping</h1>
+          <!-- Step 1 · Describe. The brief at full width with its reading
+               beside it, the search beneath. -->
+          <div id="create-stage-describe" role="region" class="create-stage create-stage-describe"
+               data-create-stage="describe" aria-labelledby="create-describe-title">
+          <header class="create-stage-head">
+            <h1 id="create-describe-title" tabindex="-1">Describe the world worth keeping</h1>
+            <div class="create-stage-tools">
+              <button type="button" id="btn-open-checklist"
+                      class="btn btn-ghost btn-sm" aria-expanded="false"
+                      aria-controls="creation-checklist"
+              ><span id="checklist-progress-chip">Setup guide</span></button>
+              <button type="button" id="btn-reset-create-defaults"
+                      class="btn btn-ghost btn-sm"
+                      title="Return every Create input to its default">
+                Reset all
+              </button>
+              <button id="btn-advanced-settings" class="btn btn-ghost btn-sm">Advanced settings<span
+                id="advanced-settings-count" class="count-badge"
+                aria-label="settings changed from the preset" hidden></span></button>
             </div>
+          </header>
+          <div class="create-describe-grid">
+          <aside class="brief-panel">
             <div class="brief-section-head"><span class="brief-step">1</span><strong>Your story</strong></div>
             <label class="brief-field">
               <span>Your world in a few sentences</span>
@@ -1437,7 +1239,6 @@
                  reading isolated sentences, which is a reasonable thing to
                  do and an unreasonable thing to require. -->
             <div id="brief-vocabulary" class="thesis-vocabulary hidden" aria-live="polite"></div>
-            <div id="brief-thesis-reading" class="thesis-reading" aria-live="polite"></div>
             <label class="brief-field">
               <span>Story frame</span>
               <select id="brief-story-frame">
@@ -1754,50 +1555,60 @@
               <div id="director-problems" class="director-problems" aria-live="polite"></div>
             </details>
 
-            <div class="brief-actions">
-              <button id="btn-advanced-settings" class="btn btn-ghost">Advanced settings<span
-                id="advanced-settings-count" class="count-badge"
-                aria-label="settings changed from the preset" hidden></span></button>
-            </div>
             <div id="brief-messages" class="brief-messages" aria-live="polite"></div>
           </aside>
+          <!-- What CartoVox understood, beside what was written. The thesis
+               reading (world-brief.js) paints into it. -->
+          <aside id="brief-reading" class="brief-reading" aria-labelledby="brief-reading-title">
+            <span id="brief-reading-title" class="eyebrow"
+                  data-tip="What CartoVox understood, and what the search will check">Reading</span>
+            <p class="brief-reading-shape">
+              <span>World shape</span>
+              <button type="button" id="header-preset-open"
+                      class="composer-button">Loading…</button>
+            </p>
+            <div id="brief-thesis-reading" class="thesis-reading" aria-live="polite"></div>
+            <p class="brief-reading-empty">Nothing read yet.</p>
+          </aside>
+          </div>
+          <div class="create-stage-foot create-describe-foot">
+            <div class="candidate-search-actions">
+              <div class="candidate-search-row">
+                <div class="search-budget">
+                  <label for="brief-budget">Search depth</label>
+                  <select id="brief-budget"><option value="18">Quick</option><option value="36" selected>Thorough</option><option value="72">Deep</option></select>
+                </div>
+                <button id="btn-roll-batch" class="btn btn-ghost"
+                        aria-describedby="candidate-search-consequence">
+                  <svg class="icon"><use href="#i-dice"/></svg> Find 6 strong matches
+                </button>
+              </div>
+              <div class="candidate-search-commit">
+                <small id="candidate-search-consequence" data-keep-note><span id="candidate-search-cost">about 45 s</span></small>
+                <!-- The two other ways in: a seed already known (step 3
+                     with its seed field), and Deep Time, unchanged. -->
+                <button type="button" id="btn-create-seed-shortcut"
+                        class="text-btn create-seed-shortcut">I have a seed</button>
+                <button type="button" id="btn-create-deep-time"
+                        class="text-btn create-seed-shortcut"
+                        data-tip="Simulate plate history first, then keep an era">Start from Deep Time</button>
+              </div>
+            </div>
+            <button type="button" id="btn-create-back-describe" class="text-btn create-stage-back"
+                    data-create-back hidden>← Back</button>
+            <button type="button" id="btn-create-to-candidates" class="text-btn create-stage-next"
+                    data-create-go="candidates" hidden>Candidates →</button>
+          </div>
+          </div>
 
-          <div class="candidate-stage">
+          <!-- Step 2 · Candidates (and the Import/Draw doors). -->
+          <div class="candidate-stage create-stage" data-create-stage="candidates" hidden>
             <header class="page-head compact">
               <div>
                 <span class="eyebrow">Find your world</span>
-                <h2>Worlds checked against your brief</h2>
-              </div>
-              <!-- One row of controls (how deep, then go) over one line that
-                   says what the search costs and offers the way around it. -->
-              <div class="candidate-search-actions">
-                <div class="candidate-search-row">
-                  <div class="search-budget">
-                    <label for="brief-budget">Search depth</label>
-                    <select id="brief-budget"><option value="18">Quick</option><option value="36" selected>Thorough</option><option value="72">Deep</option></select>
-                  </div>
-                  <button id="btn-roll-batch" class="btn btn-ghost"
-                          aria-describedby="candidate-search-consequence">
-                    <svg class="icon"><use href="#i-dice"/></svg> Find 6 strong matches
-                  </button>
-                </div>
-                <div class="candidate-search-commit">
-                  <small id="candidate-search-consequence" data-keep-note><span id="candidate-search-cost">about 45 s</span></small>
-                  <!-- The known-seed shortcut: the strip's seed field and the
-                       dock's Preview and Build buttons, without a search. -->
-                  <button type="button" id="btn-create-seed-shortcut"
-                          class="text-btn create-seed-shortcut">I have a seed</button>
-                </div>
+                <h2 id="create-candidates-title" tabindex="-1">Worlds checked against your brief</h2>
               </div>
             </header>
-            <div id="create-seed-path" class="create-seed-path"
-                 role="group" aria-labelledby="create-seed-path-title" hidden>
-              <strong id="create-seed-path-title">Building <span id="create-seed-path-seed">this seed</span> without a search</strong>
-              <p>Seed in the strip above; <em>Preview this seed</em> and
-                 <em id="create-seed-path-build">Create world</em> under the brief.</p>
-              <button type="button" id="btn-create-seed-exit"
-                      class="text-btn">Search for candidates instead</button>
-            </div>
             <div class="roll-actions">
               <button id="btn-roll-similar" class="btn btn-ghost"><svg class="icon"><use href="#i-shuffle"/></svg> Show 24 variations of this seed</button>
               <!-- The shortlist filters open from here rather than from a bar
@@ -1846,6 +1657,243 @@
             <div id="candidate-taste-summary" class="candidate-taste-summary" aria-live="polite"></div>
             <div id="seed-scan-status" class="scan-status hidden"><span class="spinner"></span><span id="scan-status-text">Looking for worlds that fit…</span></div>
             <div id="seed-grid" class="card-grid candidate-grid"></div>
+            <div class="create-stage-foot">
+              <button type="button" id="btn-create-back-candidates" class="text-btn create-stage-back"
+                      data-create-back>← Back</button>
+              <button type="button" id="btn-create-to-choose" class="text-btn create-stage-next"
+                      data-create-go="choose">Choose →</button>
+            </div>
+          </div>
+          <!-- Step 3 · Choose. Until the candidate stage lands here, the
+               seed and its preview. -->
+          <div id="create-stage-choose" role="region" class="create-stage create-stage-choose"
+               data-create-stage="choose" aria-labelledby="create-choose-title" hidden>
+            <header class="create-stage-head">
+              <h2 id="create-choose-title" tabindex="-1">Choose your world</h2>
+            </header>
+            <div id="create-seed-path" class="create-seed-path"
+                 role="group" aria-labelledby="create-seed-path-title" hidden>
+              <strong id="create-seed-path-title">Building <span id="create-seed-path-seed">this seed</span> without a search</strong>
+              <button type="button" id="btn-create-seed-exit"
+                      class="text-btn">Search for candidates instead</button>
+            </div>
+            <div class="create-choose-seed">
+              <label class="create-seed-field">
+                <span>Seed</span>
+                <input type="number" id="header-seed-input" value="60613"
+                       min="0" max="2147483647" step="1" placeholder="60613"
+                       aria-label="World seed" aria-describedby="create-contract-inputs">
+              </label>
+              <div class="create-action-choice">
+                <button id="btn-quick-preview" class="btn btn-ghost"
+                        aria-describedby="create-preview-consequence">Preview this seed</button>
+                <small id="create-preview-consequence" data-keep-note>A quick rough map · nothing is saved</small>
+              </div>
+            </div>
+            <div class="create-stage-foot">
+              <button type="button" id="btn-create-back-choose" class="text-btn create-stage-back"
+                      data-create-back>← Back</button>
+              <button type="button" id="btn-create-to-build" class="text-btn create-stage-next"
+                      data-create-go="build">Build →</button>
+            </div>
+          </div>
+
+          <!-- Step 4 · Build. What a build makes, costs and where it goes,
+               the options that decide it, and the one button that commits. -->
+          <div id="create-stage-build" role="region" class="create-stage create-stage-build"
+               data-create-stage="build" aria-labelledby="create-build-lead" hidden>
+          <div class="create-toolbar" role="group" aria-label="Generation contract">
+            <!-- What a build makes, what it costs and where it is saved. -->
+            <div id="create-build-details" class="create-build-details"
+                 role="group" aria-labelledby="create-build-lead" hidden>
+              <strong id="create-build-lead" tabindex="-1">Build this world</strong>
+              <dl>
+                <div><dt>Makes</dt><dd id="create-build-output"></dd></div>
+                <div><dt>Takes</dt><dd id="create-build-cost"></dd></div>
+                <div><dt>Saved to</dt><dd id="create-build-location"></dd></div>
+              </dl>
+            </div>
+            <div class="create-toolbar-title">
+              <span class="eyebrow">Inputs</span>
+              <strong id="create-contract-inputs" role="status" aria-live="polite">
+                Loading the saved recipe and brief…
+              </strong>
+              <button type="button" id="btn-create-edit-brief" class="text-btn"
+                      data-create-go="describe">Edit brief</button>
+            </div>
+            <!-- An imported or drawn map stays attached to Create until the
+                 author removes it, and it replaces the geography of every
+                 world generated from this sheet. It used to say so nowhere:
+                 the inputs line named the preset, seed and brief, Generate
+                 either rebuilt the same imported world or jumped to a review
+                 panel behind a view switch, and the only control that could
+                 drop the map was a text link in the Advanced sidebar. -->
+            <div id="create-foundation-map" class="create-foundation-map" hidden>
+              <div class="create-foundation-copy">
+                <span class="eyebrow">Foundation map</span>
+                <strong id="create-foundation-name"></strong>
+                <small id="create-foundation-state" role="status" aria-live="polite"></small>
+              </div>
+              <!-- No "Review map" here. The review panel is shown exactly
+                   when this card is: the workshop only carries `hidden` when
+                   there is no upload, and this card is only shown when there
+                   is one. The button pointed at something already on screen
+                   a few hundred pixels below it. -->
+              <div class="create-foundation-actions">
+                <button type="button" class="btn btn-ghost btn-sm"
+                        id="btn-create-remove-map"
+                        title="Drop this map and generate terrain from your current settings instead">Remove map</button>
+              </div>
+            </div>
+            <details id="composer-options" class="composer-options create-build-options">
+              <summary>
+                <svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>
+                <span>Generation options</span>
+              </summary>
+              <div class="popover">
+                <fieldset class="tier-choice" id="header-tier-choice">
+                  <legend>Simulation detail</legend>
+                  <label class="tier-option">
+                    <input type="radio" id="header-tier-sketch" name="header-tier" value="sketch">
+                    <span class="tier-text">
+                      <strong>Sketch</strong>
+                      <em>Quarter resolution · about 30 s</em>
+                    </span>
+                  </label>
+                  <label class="tier-option">
+                    <input type="radio" id="header-tier-quick" name="header-tier" value="quick">
+                    <span class="tier-text">
+                      <strong>Quick</strong>
+                      <em>Half resolution · about 1½ min</em>
+                    </span>
+                  </label>
+                  <label class="tier-option">
+                    <input type="radio" id="header-tier-full" name="header-tier" value="full" checked>
+                    <span class="tier-text">
+                      <strong>Full</strong>
+                      <em>Full resolution · about 6½ min</em>
+                    </span>
+                  </label>
+                  <p class="side-note tier-note" data-keep-note>Any tier can be rebuilt finer later.</p>
+                </fieldset>
+                <div id="header-map-options" class="atlas-generation-options">
+                  <label>
+                    <span>Lake detail</span>
+                    <select id="header-lake-display-profile">
+                      <option value="scientific">Scientific · show every solved lake</option>
+                      <option value="balanced" selected>Balanced · named and significant</option>
+                      <option value="major">Major · landmarks only</option>
+                    </select>
+                  </label>
+                  <small>Drawing only; lake data stays complete.</small>
+                  <label>
+                    <span>Map projection</span>
+                    <select id="header-map-projection">
+                      <option value="equirectangular">Stretched grid · the simulation's own sheet</option>
+                      <option value="equal-earth" selected>Equal Earth · natural shapes, true areas</option>
+                      <option value="robinson">Robinson · the classic atlas look</option>
+                      <option value="mollweide">Mollweide · a full ellipse</option>
+                      <option value="mercator">Mercator · bearings true, poles cut at 76°</option>
+                      <option value="gott">Gott double disk · two hemispheres, fold into a globe</option>
+                      <option value="cahill">Cahill butterfly · octahedral, for sea charts</option>
+                      <option value="waterman">Waterman butterfly · cut corners, for sea charts</option>
+                    </select>
+                  </label>
+                  <small>Display only; change it later under Maps.</small>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="header-atlas" checked>
+                  <span class="switch-track"><span class="switch-thumb"></span></span>
+                  <span class="switch-text">
+                    <strong>Illustrated atlas</strong>
+                    <em data-keep-note>The slowest stage: often 15–25+ min alone.</em>
+                  </span>
+                </label>
+                <div id="header-atlas-options" class="atlas-generation-options">
+                  <label>
+                    <span>Plate finish</span>
+                    <select id="header-atlas-quality">
+                      <option value="draft">Draft · faster review</option>
+                      <option value="publication" selected>Publication · full detail</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>Atlas lettering</span>
+                    <select id="header-atlas-label-output">
+                      <option value="named">Labeled only</option>
+                      <option value="unlabelled">No labels</option>
+                      <option value="both" selected>Both versions · recommended</option>
+                    </select>
+                  </label>
+                  <small>Plates only; names and lore are still made.</small>
+                  <label id="header-atlas-label-detail">
+                    <span>Label detail</span>
+                    <select id="header-atlas-label-profile">
+                      <option value="quiet">Quiet · geographic overview</option>
+                      <option value="balanced" selected>Balanced · recommended</option>
+                      <option value="reference">Reference · dense annotation</option>
+                    </select>
+                  </label>
+                  <label title="Binds the drawn plates into a print-ready PDF book.">
+                    <span>Atlas edition (bound PDF)</span>
+                    <select id="header-atlas-edition">
+                      <option value="none" selected>Plates only</option>
+                      <option value="a4">A4 book</option>
+                      <option value="a3">A3 book</option>
+                      <option value="letter">Letter book</option>
+                    </select>
+                  </label>
+                  <fieldset>
+                    <legend>Sheets to render</legend>
+                    <label><input id="header-atlas-world" type="checkbox" checked> World plate</label>
+                    <label><input id="header-atlas-continents" type="checkbox" checked> Continent plates</label>
+                    <label><input id="header-atlas-regions" type="checkbox" checked> Regional plates</label>
+                    <label title="One plate per drawn realm and kept child map, not per city."><input id="header-atlas-follow-regions" type="checkbox"> Plates follow my regions</label>
+                  </fieldset>
+                  <small>You can stop after any plate and finish later.</small>
+                </div>
+                <button type="button" class="popover-help" data-open-manual>
+                  <span>Manual &amp; app support</span>
+                </button>
+              </div>
+            </details>
+            <div class="create-primary-actions" aria-label="Generation actions">
+              <div class="create-action-choice">
+                <button id="btn-generate-full" class="btn btn-ghost"
+                        aria-describedby="create-generate-consequence">Generate world</button>
+                <small id="create-generate-consequence" data-keep-note>A saved world you can rebuild exactly</small>
+              </div>
+            </div>
+            <details id="create-output-details" class="create-output-details">
+            <summary>
+              <span class="contract-field-label">Output</span>
+              <strong id="create-output-summary">A saved world you can rebuild exactly</strong>
+              <small>Details</small>
+            </summary>
+            <p id="create-primary-note" class="create-primary-note"
+               role="status" aria-live="polite"></p>
+          </details>
+          <details id="create-cost-details" class="create-cost-details">
+            <summary>
+              <span class="contract-field-label">Cost</span>
+              <strong id="create-cost-summary" role="status" aria-live="polite">
+                Working out how long it takes and how much space it needs…
+              </strong>
+              <small>Details</small>
+            </summary>
+            <div id="create-generation-preflight" class="create-generation-preflight hidden"
+                 role="status" aria-live="polite"></div>
+          </details>
+            <!-- Advice about the run, shown briefly rather than standing in
+               the cost strip. `role="status"` so it is announced once; the
+               timer pauses on hover and focus so reading it is not a race. -->
+          <div id="preflight-notices" class="preflight-notices"
+               role="status" aria-live="polite" aria-label="Run advice"></div>
+          </div>
+            <div class="create-stage-foot">
+              <button type="button" id="btn-create-back-build" class="text-btn create-stage-back"
+                      data-create-back>← Back</button>
+            </div>
           </div>
           </div>
         </div>

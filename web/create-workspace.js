@@ -1,19 +1,24 @@
-/* Sheet-first Create workspace.
+/* Create as a stepped flow.
 
-   This shell moves the original Create controls into three regions and
-   never clones one, so create-routing.js, creation-checklist.js,
+   One header -- the route segments (Generate, Import/Draw), the step bar
+   and the route's name -- over one stage per step:
+
+     search  1 Describe  2 Candidates  3 Choose  4 Build
+     own     1 Import or draw  2 Confirm coastline  3 Build
+
+   create-generation-controls.js owns the model: it publishes on
+   #create-steps which path the work is on, how far it has got and which
+   steps can be opened. This shell owns the view: which stage is on screen,
+   the step bar's marks, Back and the forward links, and remembering the
+   step across a reload. Going back changes nothing; every stage keeps its
+   state while another is shown.
+
+   It never clones a control, so create-routing.js, creation-checklist.js,
    world-brief.js, import-workshop.js and candidate-results.js remain the
-   only owners of state.
-
-   - A strip at the top: two route segments (Generate, Import/Draw), the
-     route's name and Change, the setup guide and the primary actions on one
-     line; shape, seed, inputs, output and cost on a second.
-   - The brief, a full-height drawer whose numbered steps fold.
-   - The stage beside it: the candidates, and the two doors the settings
-     sheet used to keep (an existing map, a blank canvas) with the import
-     workshop beneath them, so no route leaves Create to begin.
-   The route chooser becomes a card over the stage instead of a screen of
-   its own, and the setup guide a card that overlays rather than pushes. */
+   only owners of state. The two doors the settings sheet used to keep (an
+   existing map, a blank canvas) and the import workshop live at the head of
+   the Candidates stage, which is the Import/Draw path's own stage. The
+   route chooser and the setup guide are cards over the stage. */
 (function attachAtlasCreateWorkspace(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -40,19 +45,46 @@
       // it would be the same door twice.
     ]);
     const FOLD_KEY = 'cartovox.createBriefFolds.v1';
-    // Whether the strip's second line -- the readouts -- is folded away.
-    const STRIP_KEY = 'cartovox.createStripFolded.v1';
+    // The step on screen for each path family, so a reload lands on it.
+    const STEP_KEY = 'cartovox.createStep.v1';
     const ROUTE_KEY = 'cartovox.createRoute';
+    /* The step bar's two lists. The known-seed path walks the search's own
+       steps: "I have a seed" opens Choose with the seed field. */
+    const STEPS = Object.freeze({
+      search: Object.freeze(['describe', 'candidates', 'choose', 'build']),
+      own: Object.freeze(['map', 'review', 'build']),
+    });
+    // Which stage shows a step. The Import/Draw path's first two steps are
+    // the doors and the map review, both at the head of the Candidates stage.
+    const STAGE_OF = Object.freeze({
+      describe: 'describe', candidates: 'candidates', choose: 'choose',
+      build: 'build', map: 'candidates', review: 'candidates',
+    });
+    const STEP_NAMES = Object.freeze({
+      describe: 'Describe', candidates: 'Candidates', choose: 'Choose',
+      build: 'Build', map: 'Import or draw', review: 'Confirm coastline',
+    });
+    // Why a step ahead of the work cannot be opened yet, on hover.
+    const NOT_YET = Object.freeze({
+      search: Object.freeze({
+        candidates: 'Find matches first',
+        choose: 'Pick a candidate or enter a seed first',
+        build: 'Choose a world with a valid seed first',
+      }),
+      own: Object.freeze({
+        review: 'Bring in a map first',
+        build: 'Bring in a map first',
+      }),
+    });
     // The server's own default purpose (world/workflows.py DEFAULT_PURPOSE).
     const DEFAULT_PURPOSE = 'campaign';
     const SKIPPED = 'skipped';
     const DOOR_PATHS = Object.freeze(['import', 'draw']);
     // Both doors, no route chosen: what the merged segment opens.
     const DOORS_ANY = 'any';
-    /* Things that sit after the last numbered step without being part of it:
-       the sheet's actions and its message line. They stay outside the folds;
-       the actions row becomes the brief's pinned dock. */
-    const FOLD_EXCLUDED = '.brief-actions, #brief-messages';
+    /* The brief's message line sits after the last numbered step without
+       being part of it, so it stays outside the folds. */
+    const FOLD_EXCLUDED = '#brief-messages';
     // The settings-sheet elements each door's next action used to reveal.
     const DOOR_ELEMENTS = Object.freeze({
       'terrain-heightfield-file': 'import',
@@ -69,10 +101,12 @@
       let active = false;
       let strip = null;
       let routes = null;
+      let stepBar = null;
       let doors = null;
       let doorsSummoned = null;
       let observer = null;
       let stripObserver = null;
+      let stepObserver = null;
       let digestObserver = null;
       let workshopObserver = null;
       let pendingPath = null;
@@ -178,6 +212,7 @@
             // seed search dismisses doors summoned over it.
             doorsSummoned = null;
             syncDoors();
+            renderSteps();
           }
           return;
         }
@@ -237,6 +272,7 @@
         const purpose = tab()?.dataset.createPurpose || '';
         if (purpose && purpose !== SKIPPED) lastPurpose = purpose;
         syncDoors();
+        renderSteps();
       }
 
       function segmentButton(segment) {
@@ -255,57 +291,13 @@
         return button;
       }
 
-      /* Folding the strip ------------------------------------------------- */
-      /* The strip carries two lines. The first holds every control -- the
-         route segments, the setup guide, Advanced settings and the two
-         primaries -- and the second holds readouts: the inputs sentence, the
-         shape and seed, what the run will output and what it will cost. With
-         a map attached the second line runs past 150px, which is a fifth of
-         the sheet given over to things an author reads once and then works
-         beneath for an hour.
-
-         So the second line folds and the first does not. Folding away the
-         buttons would leave a sheet that cannot be acted on; folding away
-         the readouts only costs a click to check one. */
-      function stripFolded() {
-        try { return storage?.getItem?.(STRIP_KEY) === 'true'; }
-        catch (_error) { return false; }
-      }
-
-      function setStripFolded(folded) {
-        const host = tab();
-        const contract = node('create-contract');
-        if (!host || !contract) return;
-        host.classList.toggle('create-strip-folded', folded);
-        const toggle = node('create-strip-toggle');
-        if (toggle) {
-          toggle.setAttribute('aria-expanded', String(!folded));
-          const label = folded ? 'Show setup details' : 'Hide setup details';
-          toggle.setAttribute('aria-label', label);
-          toggle.title = label;
-        }
-        try { storage?.setItem?.(STRIP_KEY, String(folded)); }
-        catch (_error) { /* private browsing: it still folds this session */ }
-        measureStrip();
-      }
-
-      function stripToggle() {
-        const button = element('button', 'create-strip-toggle');
-        button.type = 'button';
-        button.id = 'create-strip-toggle';
-        button.setAttribute('aria-controls', 'create-contract');
-        button.appendChild(icon('i-chevron'));
-        listen(button, 'click', () => setStripFolded(
-          !tab()?.classList.contains('create-strip-folded')));
-        return button;
-      }
-
       /* Strip ------------------------------------------------------------- */
+      /* The one header: route segments, the step bar, and the route's name
+         with Change. Everything a step needs lives on its own stage. */
       function buildStrip() {
         const contract = node('create-contract');
         const route = node('create-route');
-        const toolbar = contract?.querySelector('.create-toolbar');
-        if (!contract || !toolbar) return false;
+        if (!contract) return false;
         contract.classList.add('create-strip');
         strip = element('div', 'create-strip-row');
         strip.id = 'create-strip';
@@ -315,6 +307,9 @@
         for (const segment of SEGMENTS) routes.appendChild(segmentButton(segment));
         strip.appendChild(routes);
 
+        stepBar = node('create-steps');
+        if (stepBar) strip.appendChild(stepBar);
+
         const routeCell = element('div', 'create-strip-route');
         for (const id of ['create-route-title', 'create-route-why',
           'create-route-detail', 'create-route-change']) {
@@ -323,55 +318,7 @@
         }
         strip.appendChild(routeCell);
 
-        // The step line says where the author is on the way to a saved
-        // world. It sits on the strip because the strip is the one thing on
-        // screen in every state of the sheet.
-        // The step line and the fold toggle end the line together: alone,
-        // the toggle wrapped to a row of its own whenever the route's name
-        // ran long.
-        const stripEnd = element('div', 'create-strip-end');
-        const stepLine = node('create-steps');
-        if (stepLine) stripEnd.appendChild(stepLine);
-
-        // The seed row stays on the ledger line beneath, first in reading
-        // order: shape and seed, then what they add up to and what it costs.
-        toolbar.querySelector('.composer')?.classList.add('create-strip-composer');
-
-        const actions = element('div', 'create-strip-actions');
-        const guide = node('btn-open-checklist');
-        if (guide) actions.appendChild(guide);
-        // Advanced settings is the door to the other 329 controls, and it
-        // sat at the bottom of the brief behind the last step's fold: closing
-        // "Tectonic intent" closed it too. It stays with this sheet's other
-        // decisions, never inside a fold.
-        const advanced = node('btn-advanced-settings');
-        if (advanced) {
-          advanced.classList.add('btn-sm');
-          actions.appendChild(advanced);
-        }
-        // What the build makes, costs and where it goes stands directly
-        // above the button that builds it.
-        const buildDetails = node('create-build-details');
-        if (buildDetails) actions.appendChild(buildDetails);
-        const primary = toolbar.querySelector('.create-primary-actions');
-        if (primary) actions.appendChild(primary);
-        // The actions follow the five numbered steps they act on (Delta V1
-        // feedback: above the previews they read as a second, unrelated set
-        // of steps). The brief's own action row sits after step 5, outside
-        // every fold, and is pinned to the bottom of the brief so Generate
-        // never scrolls away. Without a brief they keep the strip.
-        const dock = doc.querySelector?.('#tab-explorer .brief-panel > .brief-actions');
-        if (dock) {
-          dock.classList.add('create-brief-dock');
-          dock.appendChild(actions);
-        } else {
-          strip.appendChild(actions);
-        }
-        stripEnd.appendChild(stripToggle());
-        strip.appendChild(stripEnd);
-
         contract.insertBefore(strip, contract.firstChild);
-        toolbar.classList.add('create-strip-line');
 
         // The step chain belongs with the guide it summarises. It keeps its
         // id and handlers.
@@ -393,6 +340,378 @@
         host.style.setProperty(
           '--create-strip-h',
           `${Math.ceil(contract.getBoundingClientRect().height)}px`);
+      }
+
+      /* Steps ------------------------------------------------------------- */
+      // The step on screen per path family; what a reload or a click asked
+      // for that the work has not reached yet; whether a search was asked
+      // for in this session (its stage opens before the first result does).
+      const views = { search: 'describe', own: 'map' };
+      let wanted = null;
+      let restoring = null;
+      let searching = false;
+      let detour = false;
+      const lastProgress = { search: '', own: '' };
+      const stageScroll = {};
+
+      function readSteps() {
+        try {
+          const raw = storage?.getItem?.(STEP_KEY);
+          const value = raw ? JSON.parse(raw) : null;
+          return value && typeof value === 'object' ? value : null;
+        } catch (_error) { return null; }
+      }
+
+      function writeSteps(model) {
+        try {
+          storage?.setItem?.(STEP_KEY, JSON.stringify({
+            search: views.search, own: views.own,
+            seed: model?.path === 'seed',
+          }));
+        } catch (_error) { /* private browsing: steps still work this session */ }
+      }
+
+      /* What the generation controls last published. Before they have, the
+         sheet is on its first step. */
+      function readModel() {
+        const host = stepBar || node('create-steps');
+        let path = host?.dataset?.createPath || 'search';
+        let published = String(host?.dataset?.createReachable || '')
+          .split(' ').filter(Boolean);
+        // The route can change before the controls publish again: an
+        // Import/Draw route -- or one being answered -- is that path's
+        // first step until they do.
+        const route = tab()?.dataset.createPendingPath || tab()?.dataset.createPath;
+        if (path !== 'own' && DOOR_PATHS.includes(route)) {
+          path = 'own';
+          published = [];
+        }
+        const family = path === 'own' ? 'own' : 'search';
+        const reachable = new Set([STEPS[family][0], ...published]);
+        if (family === 'search' && searching) reachable.add('candidates');
+        return {
+          path, family, reachable,
+          ready: Boolean(host?.dataset?.createReachable),
+          progress: host?.dataset?.createStep || '',
+        };
+      }
+
+      /* A step that cannot be opened falls back to the nearest one before it
+         that can; never forward. */
+      function settle(family, step, reachable) {
+        const list = STEPS[family];
+        let index = list.indexOf(step);
+        if (index < 0) index = list.length - 1;
+        for (; index >= 0; index -= 1) {
+          if (reachable.has(list[index])) return list[index];
+        }
+        return list[0];
+      }
+
+      function stages() {
+        return [...(doc.querySelectorAll?.('#create-foundry .create-stage') || [])];
+      }
+
+      function stageNamed(name) {
+        return stages().find(stage => stage.dataset.createStage === name) || null;
+      }
+
+      // Each stage scrolls on its own; a hidden one forgets where it was, so
+      // the offset is kept for it and handed back when it returns.
+      function scrollerOf(stage) {
+        const host = tab();
+        return host && win.getComputedStyle?.(host)?.overflowY === 'auto'
+          && host.scrollHeight > host.clientHeight + 1 ? host : stage;
+      }
+
+      function showStage(name) {
+        const host = tab();
+        const before = host?.dataset.createView || '';
+        if (before === name) return false;
+        const leaving = stageNamed(before);
+        if (leaving && !leaving.hidden) stageScroll[before] = leaving.scrollTop;
+        if (host) host.dataset.createView = name;
+        for (const stage of stages()) stage.hidden = stage.dataset.createStage !== name;
+        const arriving = stageNamed(name);
+        if (arriving) arriving.scrollTop = stageScroll[name] || 0;
+        // A phone scrolls the whole page; a new stage starts at its top.
+        if (host && before && scrollerOf(arriving) === host) {
+          host.scrollTop = Math.min(host.scrollTop, (arriving?.offsetTop || 0) - 8);
+        }
+        return true;
+      }
+
+      function stepButtons() {
+        return [...(stepBar?.querySelectorAll?.('.create-step') || [])];
+      }
+
+      function renderStepBar(shownFamily, current, reachable) {
+        if (!stepBar) return;
+        for (const list of stepBar.querySelectorAll('[data-steps-for]')) {
+          list.hidden = list.dataset.stepsFor !== shownFamily;
+        }
+        const list = STEPS[shownFamily];
+        const currentIndex = list.indexOf(current);
+        for (const item of stepBar.querySelectorAll(
+          `[data-steps-for="${shownFamily}"] [data-create-step]`)) {
+          const step = item.dataset.createStep;
+          const button = item.querySelector('.create-step');
+          const index = list.indexOf(step);
+          const open = reachable.has(step);
+          const mark = step === current ? 'current'
+            : !open ? 'ahead' : index < currentIndex ? 'done' : 'open';
+          item.dataset.stepState = mark;
+          if (!button) continue;
+          if (mark === 'current') button.setAttribute('aria-current', 'step');
+          else button.removeAttribute('aria-current');
+          button.setAttribute('aria-disabled', String(!open));
+          const reason = open ? '' : (NOT_YET[shownFamily][step] || '');
+          if (reason) button.dataset.tip = reason;
+          else delete button.dataset.tip;
+        }
+        // The other list says nothing: one current step on the sheet.
+        for (const item of stepBar.querySelectorAll(
+          `[data-steps-for]:not([data-steps-for="${shownFamily}"]) [data-create-step]`)) {
+          delete item.dataset.stepState;
+          item.querySelector('.create-step')?.removeAttribute('aria-current');
+        }
+      }
+
+      /* Back goes to the nearest step before this one that can be opened;
+         from the brief opened off the Import/Draw path, back to that path. */
+      function backTarget(family, current, reachable) {
+        if (detour) return views.own;
+        const list = STEPS[family];
+        for (let index = list.indexOf(current) - 1; index >= 0; index -= 1) {
+          if (reachable.has(list[index])) return list[index];
+        }
+        return '';
+      }
+
+      function renderStageLinks(family, current, reachable) {
+        const back = backTarget(family, current, reachable);
+        for (const button of doc.querySelectorAll?.('#create-foundry [data-create-back]') || []) {
+          button.hidden = !back;
+          button.dataset.createTarget = back;
+          if (back) button.textContent = `← ${STEP_NAMES[back]}`;
+        }
+        for (const button of doc.querySelectorAll?.(
+          '#create-foundry .create-stage-next[data-create-go]') || []) {
+          const target = button.dataset.createGo;
+          button.hidden = detour || family !== 'search' || !reachable.has(target);
+        }
+      }
+
+      function renderSteps() {
+        if (!stepBar) return;
+        const model = readModel();
+        const { family, reachable } = model;
+        // The step a reload left on: as near to it as the restored work
+        // reaches, until it is reached or the author goes somewhere else.
+        if (restoring && model.ready) {
+          const saved = restoring;
+          if (saved.seed && model.path !== 'seed' && family === 'search') {
+            restoreSeedPath();
+          }
+          if (saved[family]) {
+            views[family] = saved[family];
+            if (reachable.has(saved[family])) delete saved[family];
+          }
+        }
+        let focusAfter = null;
+        if (wanted && wanted.family === family && reachable.has(wanted.step)) {
+          views[family] = wanted.step;
+          focusAfter = wanted.focus || null;
+          wanted = null;
+          detour = false;
+        }
+        // A map arriving opens its review. Confirming it does not move the
+        // author on: the review's own Generate and its way on stay in view.
+        if (family === 'own' && model.progress !== lastProgress.own
+            && model.progress === 'review') {
+          views.own = 'review';
+        }
+        lastProgress[family] = model.progress;
+        if (family !== 'own') detour = false;
+        views[family] = settle(family, views[family], reachable);
+        let shown = family;
+        let current = views[family];
+        let stage = STAGE_OF[current];
+        if (detour) {
+          stage = 'describe';
+          current = '';
+        } else if (family === 'search' && doorsSummoned) {
+          // The doors asked for over the search: the Import/Draw bar, on its
+          // first step, until a door is chosen or the author goes back.
+          shown = 'own';
+          current = 'map';
+          stage = 'candidates';
+        }
+        const changed = showStage(stage);
+        // The brief opened from the Import/Draw path: the map is the world's
+        // geography, so the seed search beneath it steps aside.
+        const host = tab();
+        if (host) {
+          if (detour) host.dataset.createDetour = 'true';
+          else delete host.dataset.createDetour;
+        }
+        renderStepBar(shown, current, shown === family ? reachable : new Set(['map']));
+        renderStageLinks(family, current, reachable);
+        if (model.ready) writeSteps(model);
+        if (changed) measureStrip();
+        // The control the author asked for, now that its stage is shown.
+        if (focusAfter && !focusAfter.closest?.('[hidden]')) {
+          focusAfter.focus?.({ preventScroll: true });
+          focusAfter.select?.();
+        }
+      }
+
+      /* Restoring "I have a seed" after a reload asks the generation
+         controls for it the way the author did, once they are listening. */
+      let seedRestoreTries = 0;
+      let restoringSeed = false;
+      function restoreSeedPath() {
+        if (!restoring?.seed) return;
+        restoring.seed = false;
+        const attempt = () => {
+          if (readModel().path === 'seed' || seedRestoreTries > 20) return;
+          seedRestoreTries += 1;
+          restoringSeed = true;
+          node('btn-create-seed-shortcut')?.click?.();
+          restoringSeed = false;
+          win.setTimeout?.(attempt, 150);
+        };
+        win.setTimeout?.(attempt, 0);
+      }
+
+      function focusStage(name) {
+        const heading = stageNamed(name)?.querySelector?.('[tabindex="-1"]');
+        heading?.focus?.({ preventScroll: true });
+      }
+
+      /* Open a step. Unreachable steps say why on hover and do nothing. The
+         brief can be opened from the Import/Draw path too; it is not one of
+         that path's steps, so it is a detour that Back returns from. */
+      function go(step, options = {}) {
+        const model = readModel();
+        if (!step) return false;
+        if (step === 'describe' && model.family === 'own') {
+          detour = true;
+        } else {
+          if (!STEPS[model.family].includes(step) || !model.reachable.has(step)) {
+            return false;
+          }
+          detour = false;
+          views[model.family] = step;
+          wanted = null;
+          if (restoring) delete restoring[model.family];
+        }
+        if (model.family === 'search' && doorsSummoned) {
+          doorsSummoned = null;
+          syncSegments();
+        }
+        renderSteps();
+        if (options.focus) focusStage(STAGE_OF[step] || step);
+        return true;
+      }
+
+      /* Ask for a step the work is about to reach: a search opens its
+         stage, "I have a seed" opens Choose once the controls have it. */
+      function want(step, family = 'search', focus = null) {
+        wanted = { family, step, focus };
+        if (restoring) delete restoring[family];
+        renderSteps();
+      }
+
+      /* The stage that holds an element, opened -- for the guide, the tour
+         and anything else that reveals a control by id. A stage ahead of the
+         work opens the furthest one that can be. */
+      function revealStageOf(target) {
+        const stage = target?.closest?.('#create-foundry .create-stage');
+        if (!stage) return false;
+        const name = stage.dataset.createStage;
+        if (!stage.hidden) return true;
+        const model = readModel();
+        if (name === 'describe') return go('describe');
+        // The furthest reachable step the stage shows: the map review rather
+        // than the doors above it.
+        const step = STEPS[model.family].filter(item => STAGE_OF[item] === name
+          && model.reachable.has(item)).pop();
+        if (step) return go(step);
+        return go(settle(model.family, 'build', model.reachable));
+      }
+
+      function onStepKey(event) {
+        const button = event.target?.closest?.('.create-step');
+        if (!button) return;
+        const visible = stepButtons().filter(item => !item.closest('[hidden]'));
+        const index = visible.indexOf(button);
+        const next = {
+          ArrowRight: visible[index + 1], ArrowLeft: visible[index - 1],
+          Home: visible[0], End: visible[visible.length - 1],
+        }[event.key];
+        if (!next) return;
+        event.preventDefault?.();
+        next.focus?.();
+      }
+
+      function wireSteps() {
+        listen(stepBar, 'click', event => {
+          const button = event.target?.closest?.('.create-step');
+          if (!button || button.getAttribute('aria-disabled') === 'true') return;
+          go(button.dataset.createGo);
+        });
+        listen(stepBar, 'keydown', onStepKey);
+        listen(node('create-foundry'), 'click', event => {
+          const back = event.target?.closest?.('[data-create-back]');
+          if (back) {
+            const target = back.dataset.createTarget;
+            if (detour) {
+              detour = false;
+              renderSteps();
+              focusStage(STAGE_OF[views.own]);
+            } else {
+              go(target, { focus: true });
+            }
+            return;
+          }
+          const forward = event.target?.closest?.('[data-create-go]');
+          if (forward && !forward.classList.contains('create-step')) {
+            go(forward.dataset.createGo, { focus: true });
+          }
+        });
+        // The search opens its stage at once; the scan shows there. It
+        // refuses an invalid seed, so that sends the author to the field.
+        listen(node('btn-roll-batch'), 'click', () => {
+          if (node('header-seed-input')?.getAttribute('aria-invalid') === 'true') {
+            go('choose');
+            return;
+          }
+          searching = true;
+          want('candidates');
+        });
+        // A reload restoring the seed path keeps the step it was on.
+        listen(node('btn-create-seed-shortcut'), 'click', () => {
+          if (!restoringSeed) want('choose', 'search', node('header-seed-input'));
+        });
+        listen(node('btn-create-seed-exit'), 'click', () => want('describe'));
+        // The map review's way on, once its coastline is confirmed, is Build.
+        listen(node('import-workshop'), 'click', event => {
+          if (event.target?.closest?.('[data-import-continue]:not([disabled])')) {
+            want('build', 'own');
+          }
+        });
+        // Deep Time stays exactly as it is: a start, on its own section.
+        listen(node('btn-create-deep-time'), 'click',
+          () => context.switchTab?.('history'));
+        if (win.MutationObserver && stepBar) {
+          stepObserver = new win.MutationObserver(renderSteps);
+          stepObserver.observe(stepBar, {
+            attributes: true,
+            attributeFilter: ['data-create-path', 'data-create-step',
+              'data-create-reachable'],
+          });
+        }
       }
 
       /* Doors: an existing map and a blank canvas ------------------------- */
@@ -720,11 +1039,12 @@
         if (active || !buildStrip()) return controller;
         active = true;
         doc.body?.classList.add('create-workspace-ready');
+        restoring = readSteps();
         foldBriefSteps();
         buildDoors();
         placeDeepTimeRun();
+        wireSteps();
         syncSegments();
-        setStripFolded(stripFolded());
         measureStrip();
         if (win.MutationObserver) {
           observer = new win.MutationObserver(syncSegments);
@@ -749,7 +1069,6 @@
             entry.type, entry.handler, entry.options);
         }
         endSwitch();
-        tab()?.classList.remove('create-strip-folded');
         if (adoptTimer) win.clearTimeout?.(adoptTimer);
         adoptTimer = null;
         adopting = false;
@@ -757,6 +1076,8 @@
         observer = null;
         stripObserver?.disconnect?.();
         stripObserver = null;
+        stepObserver?.disconnect?.();
+        stepObserver = null;
         digestObserver?.disconnect?.();
         digestObserver = null;
         workshopObserver?.disconnect?.();
@@ -774,14 +1095,18 @@
         openDoor,
         claimNextAction,
         claimCapabilityTask,
-        setStripFolded,
-        isStripFolded: () => Boolean(tab()?.classList.contains('create-strip-folded')),
+        go,
+        revealStageOf,
+        currentStep: () => {
+          const model = readModel();
+          return detour ? 'describe' : views[model.family];
+        },
         isInitialized: () => active,
       });
       return controller;
     }
 
-    return { create, SEGMENTS, FOLD_KEY, DOOR_ELEMENTS };
+    return { create, SEGMENTS, FOLD_KEY, STEP_KEY, STEPS, DOOR_ELEMENTS };
   }));
 
 if (typeof document !== 'undefined') {

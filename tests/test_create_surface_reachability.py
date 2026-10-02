@@ -242,6 +242,10 @@ def test_brief_is_still_the_biggest_surface_in_create():
     search (the design audit's "Retain a clearly labelled I have a seed
     shortcut"). 148 after the 2026-10-02 explanation cut retired Deep Time's
     "How the drawing tools work" disclosure (its tools carry their own tips).
+    164 after the Delta V5 step shell: the step bar's seven steps (four on
+    the search path, three on Import/Draw), a Back on each stage and the way
+    forward from three of them, Edit brief on Build, and Start from Deep Time
+    beside "I have a seed" -- navigation, not options.
     """
     counts = {name: len(_identified(_tab_markup(a, b))) for name, a, b in TABS}
     committed = sum(len(table) for table in HOME.values())
@@ -591,28 +595,27 @@ def test_the_ask_lives_on_the_edge_and_the_answer_owns_the_canvas():
     "the ask" -- the route, generation setup, the query chips and the brief
     -- in three different places, against one region holding the answer.
 
-    A band costs the full width *and* the height; an edge costs one
-    dimension. So the query joins the brief on the rail, which is what every
-    search interface that works does with its filters, and the candidate
-    stage keeps only things about the results.
-
-    Measured after: the grid starts 241px into the stage rather than 489, and
-    three cards are on screen without scrolling rather than none.
+    The rail fixed it by putting the ask on an edge. The Delta V5 step shell
+    takes the same claim one step further: the ask is a stage of its own
+    (Describe, with the search that sends it), and the answer is the next
+    stage (Candidates), so each has the whole sheet when it is on screen.
     """
-    brief_start = INDEX.index('<aside class="brief-panel"')
-    brief_end = INDEX.index('<div class="candidate-stage"', brief_start)
-    rail = INDEX[brief_start:brief_end]
-    stage = INDEX[brief_end:INDEX.index('<aside id="shortlist-tray"', brief_end)]
+    describe_start = INDEX.index('<div id="create-stage-describe"')
+    stage_start = INDEX.index('<div class="candidate-stage create-stage"', describe_start)
+    ask = INDEX[describe_start:stage_start]
+    answer = INDEX[stage_start:INDEX.index('<div id="create-stage-choose"', stage_start)]
 
-    assert 'id="create-tuning"' in rail, "the query belongs with the rest of the ask"
-    assert 'id="create-tuning"' not in stage
+    assert 'id="create-tuning"' in ask, "the query belongs with the rest of the ask"
+    assert 'id="create-tuning"' not in answer
     for control in ('planet-pills', 'preset-pills', 'planet-class-card'):
-        assert control in rail, f"{control} must travel with the query"
+        assert control in ask, f"{control} must travel with the query"
+    # The search is how the ask is sent, so it ends the Describe stage.
+    assert 'id="btn-roll-batch"' in ask
 
-    # And the stage keeps what is genuinely about the results.
+    # And the answer's stage keeps what is genuinely about the results.
     for control in ('seed-grid', 'candidate-filter', 'candidate-sort',
-                    'btn-roll-batch', 'btn-roll-similar'):
-        assert control in stage, f"{control} is about the answer, not the ask"
+                    'btn-roll-similar'):
+        assert control in answer, f"{control} is about the answer, not the ask"
 
 
 def test_moving_the_query_did_not_strand_the_shortcut_into_it():
@@ -638,7 +641,7 @@ def test_the_world_option_sits_with_the_world_not_the_route():
     by the resolved route, which sets it by id, so the move is safe.
     """
     brief_start = INDEX.index('<aside class="brief-panel"')
-    brief_end = INDEX.index('<div class="candidate-stage"', brief_start)
+    brief_end = INDEX.index('<aside id="brief-reading"', brief_start)
     rail = INDEX[brief_start:brief_end]
     route = INDEX[INDEX.index('<div id="create-route"'):
                   INDEX.index('<div id="creation-checklist"')]
@@ -690,30 +693,25 @@ def test_the_shortlist_filters_open_from_the_row_above_them():
 
 
 def test_the_setup_bands_read_as_one_region():
-    """Purpose, inputs, consequences and cost are one semantic contract.
+    """The header is one region: the route and the step bar, nothing else.
 
-    The optional guide is still a separately summoned region below it, so
-    opening expert help does not make it permanent first-screen chrome.
+    Purpose, inputs, consequences and cost used to share it as one semantic
+    contract on two lines. Since the Delta V5 step shell they live on the
+    steps they decide -- the generation contract is the Build stage -- and
+    the header holds only where the author is going and how far they are.
+    The optional guide is still a separately summoned region below it.
     """
     contract = INDEX[INDEX.index('<div id="create-contract"'):]
     contract = contract[:contract.index('id="creation-checklist"')]
     assert 'id="create-route"' in contract
-    assert 'class="create-toolbar"' in contract
-    assert contract.index('id="create-route"') < contract.index(
-        'class="create-toolbar"')
+    assert 'id="create-steps"' in contract
+    assert 'class="create-toolbar"' not in contract
+    build = INDEX[INDEX.index('<div id="create-stage-build"'):]
+    assert build.index('class="create-toolbar"') < build.index('<aside id="shortlist-tray"')
 
     base = STYLES[STYLES.index("\n.create-contract {") + 1:]
     base = base[:base.index("}")]
     assert "position: sticky" in base
-
-    block = _create_head_block()
-    start = block.index(
-        "#tab-explorer > .create-contract > .create-route,")
-    rule = block[start:block.index("}", start)]
-    assert ".create-contract > .create-toolbar" in rule
-    assert "border-radius: 0" in rule
-    assert "border-bottom: 1px solid var(--line)" in rule
-    assert "background: transparent" in rule
 
 
 def test_one_readable_label_spec_for_the_whole_workspace():
@@ -740,11 +738,13 @@ def test_the_setup_guide_is_summoned_and_says_where_you_are():
     label on the control that opens it, so nothing it said is gone, and every
     control it held is one click away instead of zero.
     """
-    route = INDEX[INDEX.index('<div id="create-route"'):
-                  INDEX.index('<div id="creation-checklist"')]
-    assert 'id="btn-open-checklist"' in route
-    assert 'aria-controls="creation-checklist"' in route
-    assert 'id="checklist-progress-chip"' in route
+    # The guide checks the brief's decisions, so its control heads the
+    # Describe stage, beside Reset all and Advanced settings.
+    head = INDEX[INDEX.index('<div id="create-stage-describe"'):]
+    head = head[:head.index('</header>')]
+    assert 'id="btn-open-checklist"' in head
+    assert 'aria-controls="creation-checklist"' in head
+    assert 'id="checklist-progress-chip"' in head
     # The band no longer stands.
     assert 'role="region" aria-label="Creation checklist" hidden' in INDEX
 

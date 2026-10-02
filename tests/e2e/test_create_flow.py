@@ -59,30 +59,145 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     assert "next" in setup_progress
     assert "needed" not in setup_progress
 
-    if atlas_page.viewport['width'] <= 820:
-        # Wrapped inputs must take their full height before the action row.
-        # A later desktop selector previously collapsed this container to
-        # 36px, placing the seed and options over Preview/Create controls.
-        # Read all rectangles in one frame: route scrolling can continue
-        # between separate Playwright calls.
-        geometry = page.evaluate("""() => {
-          const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
-          return {inputs:rect('#create-contract .composer'),
-                  actions:rect('.create-primary-actions'),
-                  controls:['#header-seed-input','#composer-options > summary'].map(rect)};
-        }""")
-        assert geometry['inputs']['bottom'] <= geometry['actions']['top']
-        assert all(row['bottom'] <= geometry['inputs']['bottom']
-                   for row in geometry['controls'])
-        for selector in ('#header-seed-input', '#composer-options > summary'):
-            page.locator(selector).click(trial=True)
-
+    # The header is the route and the step bar, and nothing else: the seed
+    # first appears on Choose, the run's options and cost on Build.
     contract = page.locator("#create-contract")
     assert contract.is_visible()
     expected_position = (
         "relative" if atlas_page.viewport["name"] == "compact" else "sticky")
     assert contract.evaluate(
         "element => getComputedStyle(element).position") == expected_position
+    for moved in ("header-seed-input", "composer-options", "create-output-details",
+                  "create-cost-details", "btn-generate-full"):
+        assert page.locator(f"#create-contract #{moved}").count() == 0, moved
+    assert not page.locator("#header-seed-input").is_visible()
+
+    def current():
+        return page.locator(
+            '#create-steps [aria-current="step"] .create-step-name').inner_text()
+
+    def stage(step):
+        return page.locator(atlas_page.CREATE_STAGES[step])
+
+    # Before the brief: Describe is the step, and nothing is brass.
+    assert current() == "Describe"
+    for step in ("candidates", "choose", "build"):
+        assert page.locator(f"#create-step-{step}").get_attribute(
+            "aria-disabled") == "true", step
+    # The search ends the brief, with its depth and cost beside it. On a first
+    # run the consequence stands where it was written, rather than folding
+    # behind a hover mark: someone meeting this button for the first time is
+    # exactly who the sentence is for. It stays linked for assistive tech
+    # through aria-describedby either way. The folded form, once the app is
+    # familiar, is covered by tests/test_ui_hints_folding.py.
+    consequence = page.locator("#candidate-search-consequence")
+    consequence.wait_for(state="visible")
+    assert "about" in consequence.text_content()
+    assert "hint-collapsed" not in (consequence.get_attribute("class") or "")
+    assert page.locator("#btn-roll-batch").get_attribute(
+        "aria-describedby") == "candidate-search-consequence"
+    assert page.locator("#btn-create-deep-time").is_visible()
+    if atlas_page.viewport["width"] <= 820:
+        # One row for depth and the search, inside the screen.
+        geometry = page.evaluate("""() => {
+          const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
+          return {search: rect('#btn-roll-batch'), depth: rect('#brief-budget'),
+                  width: document.documentElement.clientWidth};
+        }""")
+        assert geometry["search"]["right"] <= geometry["width"]
+        assert abs(geometry["search"]["top"] - geometry["depth"]["top"]) < 8
+    # Results-only controls wait for results, on their own stage.
+    assert not page.locator("#btn-roll-similar").is_visible()
+    assert not page.locator("#btn-toggle-shortlist-filters").is_visible()
+    assert page.locator("#seed-grid button").count() == 0
+
+    page.locator("#btn-open-checklist").click()
+    page.locator("#creation-checklist").wait_for(state="visible")
+    assert page.locator("#btn-expert-mode").is_visible()
+    page.locator("#btn-open-checklist").click()
+    page.locator("#creation-checklist").wait_for(state="hidden")
+
+    page.locator("#brief-thesis").fill(
+        "A warm inner sea connects rival ports beneath a glaciated north.")
+    # With a brief, the search is the one brass action; the step bar stays
+    # on Describe until the author moves, and its model says the search is
+    # next.
+    assert "btn-primary" in (page.locator(
+        "#btn-roll-batch").get_attribute("class") or "")
+    assert "btn-primary" not in (page.locator(
+        "#btn-quick-preview").get_attribute("class") or "")
+    assert "btn-primary" not in (page.locator(
+        "#btn-generate-full").get_attribute("class") or "")
+    assert current() == "Describe"
+    assert page.locator("#create-steps").get_attribute(
+        "data-create-step") == "candidates"
+    # The reading stands beside the brief.
+    page.locator("#brief-reading .thesis-reading-head").wait_for(state="visible")
+
+    # "I have a seed" opens Choose with the seed field.
+    page.locator("#btn-create-seed-shortcut").click()
+    stage("choose").wait_for(state="visible")
+    assert current() == "Choose"
+    assert page.locator("#header-seed-input").evaluate(
+        "element => document.activeElement === element")
+    assert page.locator("#create-seed-path").is_visible()
+    page.locator("#header-seed-input").fill("")
+    page.locator("#create-contract-inputs").filter(
+        has_text="Enter a whole-number seed").wait_for(state="attached")
+    assert page.locator("#header-seed-input").get_attribute(
+        "aria-invalid") == "true"
+    # No valid seed, no Build.
+    assert page.locator("#create-step-build").get_attribute("aria-disabled") == "true"
+    page.get_by_role("button", name="Preview this seed", exact=True).click()
+    assert page.locator("#header-seed-input").evaluate(
+        "element => document.activeElement === element")
+    page.locator("#header-seed-input").fill("0")
+    page.locator("#create-contract-inputs").filter(
+        has_text="seed 0").wait_for(state="attached")
+    assert page.locator("#header-seed-input").get_attribute(
+        "aria-invalid") == "false"
+    assert page.locator("#create-step-build").get_attribute("aria-disabled") == "false"
+    page.locator("#header-seed-input").fill("60613")
+    page.get_by_role("button", name="Preview this seed", exact=True).click()
+    page.locator("#tab-studio.active").wait_for(state="visible")
+    # Preview generation now includes the graphical physical-map pass.  Eight
+    # release-gate shards can keep every performance core busy, so keep this a
+    # bounded product wait without treating the old 30-second machine timing
+    # as part of the user-facing contract.
+    page.locator("#candidate-preview-status").filter(
+        has_text="Approximate preview ready.").wait_for(
+            state="visible", timeout=90_000)
+    assert page.locator("#candidate-preview-title").inner_text() == (
+        "Candidate #60613 · not saved")
+    assert page.locator("#active-world-badge").inner_text() == (
+        "Approximate Preview")
+    # The old map header that carried this badge is gone from the map-first
+    # shell; the candidate context above already says the preview is unsaved.
+    assert page.locator("#btn-open-sculptor").is_disabled()
+    assert page.locator("#candidate-preview-generate").is_enabled()
+
+    page.locator(
+        '#candidate-preview-context [data-open-tab="explorer"]').click()
+    page.locator("#tab-explorer.active").wait_for(state="visible")
+    # Back on the step the author left, with the seed they previewed.
+    stage("choose").wait_for(state="visible")
+    assert current() == "Choose"
+    # Previewing one seed is the known-seed path: building that seed is next,
+    # and the build step names what it makes, costs and where it is saved.
+    assert "btn-primary" in (page.locator(
+        "#btn-generate-full").get_attribute("class") or "")
+    assert "btn-primary" not in (page.locator(
+        "#btn-quick-preview").get_attribute("class") or "")
+    assert "btn-primary" not in (page.locator(
+        "#btn-roll-batch").get_attribute("class") or "")
+    page.locator("#btn-create-to-build").click()
+    stage("build").wait_for(state="visible")
+    assert current() == "Build"
+    assert page.locator("#create-build-details").is_visible()
+    assert page.locator("#create-build-lead").inner_text() == (
+        "Build seed 60613 into your World Library")
+    page.locator("#create-build-location").filter(
+        has_text="worlds").wait_for(state="visible")
     page.locator("#create-output-summary").filter(
         has_text="Saved half-resolution world").wait_for(state="visible")
     page.locator("#create-cost-summary").filter(has_text="·").wait_for(
@@ -90,7 +205,7 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     typography = page.evaluate("""() => Object.fromEntries(Object.entries({
       setup:'#checklist-progress-chip',
       route:'.create-route-context',
-      field:'.composer-field > span',
+      field:'.create-seed-field > span',
       outputLabel:'#create-output-details .contract-field-label',
       costLabel:'#create-cost-details .contract-field-label',
       output:'#create-output-summary',
@@ -114,100 +229,29 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     page.locator("#create-output-details > summary").click()
     assert page.locator("#create-primary-note").filter(
         has_text="720 × 360 grid").is_visible()
-    # On a first run the consequence stands where it was written, rather than
-    # folding behind a hover mark: someone meeting this button for the first
-    # time is exactly who the sentence is for, and a mark is invisible on a
-    # first pass and unreachable by touch. It stays linked for assistive tech
-    # through aria-describedby either way, and is never simply deleted.
-    # The folded form, once the app is familiar, is covered by
-    # tests/test_ui_hints_folding.py.
-    consequence = page.locator("#candidate-search-consequence")
-    consequence.wait_for(state="visible")
-    assert "about" in consequence.text_content()
-    assert "hint-collapsed" not in (consequence.get_attribute("class") or "")
-    assert page.locator("#btn-roll-batch").get_attribute(
-        "aria-describedby") == "candidate-search-consequence"
+    # The generation options the gear used to hold open in place here.
+    page.locator("#composer-options > summary").click()
+    assert page.locator("#header-tier-quick").is_visible()
 
-    page.locator("#btn-open-checklist").click()
-    page.locator("#creation-checklist").wait_for(state="visible")
-    assert page.locator("#btn-expert-mode").is_visible()
-    page.locator("#btn-open-checklist").click()
-    page.locator("#creation-checklist").wait_for(state="hidden")
+    # A reload lands on the same step, with the seed path it was on.
+    atlas_page.reload()
+    atlas_page.open_workspace("create", "explorer")
+    stage("build").wait_for(state="visible")
+    assert current() == "Build"
 
-    # Before the brief: Describe is the step, and nothing is brass.
-    current = page.locator('#create-steps li[aria-current="step"]')
-    assert current.inner_text() == "Describe"
-    # Before there are results the search is the results area's one action.
-    assert not page.locator("#btn-roll-similar").is_visible()
-    assert not page.locator("#btn-toggle-shortlist-filters").is_visible()
-    assert page.locator("#seed-grid button").count() == 0
-
-    page.locator("#brief-thesis").fill(
-        "A warm inner sea connects rival ports beneath a glaciated north.")
-    # With a brief, the next step is the search, and the step line says so.
-    assert "btn-primary" in (page.locator(
-        "#btn-roll-batch").get_attribute("class") or "")
-    assert "btn-primary" not in (page.locator(
-        "#btn-quick-preview").get_attribute("class") or "")
-    assert "btn-primary" not in (page.locator(
-        "#btn-generate-full").get_attribute("class") or "")
-    assert current.inner_text() == "Preview candidates"
-    assert not page.locator("#create-build-details").is_visible()
-    page.locator("#header-seed-input").fill("")
-    page.locator("#create-contract-inputs").filter(
-        has_text="Enter a whole-number seed").wait_for(state="visible")
-    assert page.locator("#header-seed-input").get_attribute(
-        "aria-invalid") == "true"
-    page.get_by_role("button", name="Preview this seed", exact=True).click()
-    assert page.locator("#header-seed-input").evaluate(
-        "element => document.activeElement === element")
-    page.locator("#header-seed-input").fill("0")
-    page.locator("#create-contract-inputs").filter(
-        has_text="seed 0").wait_for(state="visible")
-    assert page.locator("#header-seed-input").get_attribute(
-        "aria-invalid") == "false"
-    page.locator("#header-seed-input").fill("60613")
-    page.get_by_role("button", name="Preview this seed", exact=True).click()
-    page.locator("#tab-studio.active").wait_for(state="visible")
-    # Preview generation now includes the graphical physical-map pass.  Eight
-    # release-gate shards can keep every performance core busy, so keep this a
-    # bounded product wait without treating the old 30-second machine timing
-    # as part of the user-facing contract.
-    page.locator("#candidate-preview-status").filter(
-        has_text="Approximate preview ready.").wait_for(
-            state="visible", timeout=90_000)
-    assert page.locator("#candidate-preview-title").inner_text() == (
-        "Candidate #60613 · not saved")
-    assert page.locator("#active-world-badge").inner_text() == (
-        "Approximate Preview")
-    # The old map header that carried this badge is gone from the map-first
-    # shell; the candidate context above already says the preview is unsaved.
-    assert page.locator("#btn-open-sculptor").is_disabled()
-    assert page.locator("#candidate-preview-generate").is_enabled()
-
-    page.locator(
-        '#candidate-preview-context [data-open-tab="explorer"]').click()
-    page.locator("#tab-explorer.active").wait_for(state="visible")
-    # Previewing one seed is the known-seed path: building that seed is next,
-    # and the build step names what it makes, costs and where it is saved.
-    assert "btn-primary" in (page.locator(
-        "#btn-generate-full").get_attribute("class") or "")
-    assert "btn-primary" not in (page.locator(
-        "#btn-quick-preview").get_attribute("class") or "")
-    assert "btn-primary" not in (page.locator(
-        "#btn-roll-batch").get_attribute("class") or "")
-    assert current.inner_text() == "Build"
-    assert page.locator("#create-seed-path").is_visible()
-    assert page.locator("#create-build-details").is_visible()
-    assert page.locator("#create-build-lead").inner_text() == (
-        "Build seed 60613 into your World Library")
-    page.locator("#create-build-location").filter(
-        has_text="worlds").wait_for(state="visible")
-    # And the search is one click back.
+    # Back is a step away, and the search is one click from Choose.
+    page.locator("#btn-create-back-build").click()
+    stage("choose").wait_for(state="visible")
+    page.locator("#btn-create-back-choose").click()
+    stage("describe").wait_for(state="visible")
+    assert page.locator("#brief-thesis").input_value().startswith("A warm inner sea")
+    atlas_page.open_create_step("choose")
     page.locator("#btn-create-seed-exit").click()
+    stage("describe").wait_for(state="visible")
     assert "btn-primary" in (page.locator(
         "#btn-roll-batch").get_attribute("class") or "")
     assert not page.locator("#create-build-details").is_visible()
+    assert page.locator("#create-step-choose").get_attribute("aria-disabled") == "true"
     assert page.locator("#create-route-title").inner_text().endswith(
         "Writing and world building")
 
@@ -228,8 +272,9 @@ def test_a_library_start_card_opens_create_on_its_route(atlas_page):
     page.locator("#tab-explorer[data-create-path='import']").wait_for(
         state="attached")
     page.locator("#heightfield-drop").wait_for(state="visible")
-    assert page.locator('#create-steps li[aria-current="step"]').inner_text() == (
-        "Import or draw a map")
+    assert page.locator(
+        '#create-steps [aria-current="step"] .create-step-name').inner_text() == (
+        "Import or draw")
 
     atlas_page.open_workspace("home", "archive")
     page.locator('#tab-archive [data-create-choice="generate"]').click()
@@ -327,6 +372,8 @@ def test_an_attached_map_is_named_in_create_and_leaves_from_there(atlas_page):
 
     page.locator('.tab-btn[data-tab="explorer"]').click()
     page.locator('#tab-explorer.active').wait_for(state='visible')
+    # A map attached opens Import/Draw's Build step; the row names it there.
+    atlas_page.open_create_step('own-build')
     row = page.locator('#create-foundation-map')
     row.wait_for(state='visible')
     assert page.locator('#create-foundation-name').inner_text() == 'world-relief.png'
@@ -346,7 +393,11 @@ def test_an_attached_map_is_named_in_create_and_leaves_from_there(atlas_page):
     # a button pointing at a panel already on screen.
     assert page.evaluate(
         "document.activeElement?.dataset?.confirmImport !== undefined")
+    assert page.locator(
+        '#create-steps [aria-current="step"] .create-step-name').inner_text() == (
+        "Confirm coastline")
 
+    atlas_page.open_create_step('own-build')
     page.locator('#btn-create-remove-map').click()
     page.locator('#text-input-submit').click()
     row.wait_for(state='hidden')
@@ -369,6 +420,8 @@ def test_confirmed_import_returns_to_the_generation_controls(atlas_page):
     page.locator('[data-confirm-import]').click()
     page.locator('[data-import-continue]').click()
     page.locator('#tab-explorer.active').wait_for(state='visible')
+    # The review's way on is Import/Draw's Build step.
+    page.locator('#create-stage-build').wait_for(state='visible')
     assert page.get_by_role('button', name='Create Quick world', exact=True).is_enabled()
     assert page.evaluate('state.terrainImportUpload.interpretation.confirmed')
 
