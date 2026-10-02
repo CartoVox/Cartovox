@@ -31,8 +31,10 @@ def test_world_terrain_conversion_is_bounded_editable_and_one_step(atlas_page, t
         "terrain-generated")
     assert not page.locator('[data-render-layer="mountains"]').is_checked()
     assert not page.locator('[data-render-layer="forests"]').is_checked()
-    assert "saved terrain" in page.locator(
-        "#render-editable-terrain-panel").text_content().lower()
+    # The panel no longer explains where the vectors come from (Delta V5 cut
+    # its paragraph); its status still reports exactly what was made.
+    assert page.locator("#render-editable-terrain-status").inner_text().startswith(
+        f"Created {count} editable vectors")
     assert "make generated terrain editable" in page.locator(
         "#btn-object-undo").inner_text().lower()
 

@@ -143,7 +143,12 @@ def test_layers_recipe_recovery_structure_and_compact_controls(atlas_page, tmp_p
     controls = page.locator('.render-drawing-layers'); controls.scroll_into_view_if_needed()
     assert controls.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
     page.locator('#render-layer-appearance').get_by_text('Layer appearance and mask', exact=True).click()
-    assert page.locator('#render-layer-blend').get_attribute('aria-describedby') == 'render-layer-blend-help'
+    # The blend's own options say what they do now ("Multiply — darken"),
+    # so its spoken help was cut (Delta V5). What must hold is that no
+    # control here points a screen reader at a description that is gone.
+    dangling = controls.evaluate("""el=>[...el.querySelectorAll('[aria-describedby]')].flatMap(node=>
+      node.getAttribute('aria-describedby').split(/\\s+/).filter(id=>id&&!document.getElementById(id)).map(id=>node.id+' -> '+id))""")
+    assert not dangling, dangling
     overflow = controls.evaluate("""el=>[...el.querySelectorAll('*')].map(node=>({id:node.id,tag:node.tagName,width:Math.round(node.getBoundingClientRect().width),scroll:node.scrollWidth,client:node.clientWidth})).filter(row=>row.scroll>row.client+1)""")
     assert not overflow, overflow
     assert controls.locator('xpath=ancestor::*[@data-scene-inspector-panel]').evaluate('el=>el.scrollLeft===0')

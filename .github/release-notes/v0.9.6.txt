@@ -1026,4 +1026,8 @@ since Delta V4, which was shared with invited testers on 30 September
   the kind list and reset an unsaved event to the first kind.
 - The Chronicle's status line says "1 era · 1 mapped or recorded event"
   rather than "1 eras · 1 mapped or recorded events".
+- **The "i" beside a fold's title opens the fold.** With explanations on hover, a click that landed on the small mark in a section header (Custom art library, for one) did nothing; it now opens and closes the section like the rest of the header.
+- **Nothing hides what a view is telling you.** "Your books use none of the names this world has changed", the loading line and any error in Old names in your books now stand instead of folding behind a hover mark.
+- **On a phone-sized window, Use this coastline is in view again.** The confirmation bar of the Import/Draw review holds to the foot of the screen instead of sitting at the bottom of the whole review.
+- **The layer tree holds still while you drag.** The line under the tree that says where a row will land no longer moves the tree under the pointer, so a row dropped into a group lands in it.
 

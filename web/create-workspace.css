@@ -3366,7 +3366,12 @@ body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop 
 @media (max-width: 899px) {
   /* One scroller here: the page. Neither the workshop nor its columns are
      overflow boxes of their own, or the bar is trapped in a box that never
-     scrolls. */
+     scrolls. As specific as the doors' own scrolling stage (the framed
+     candidate stage, above), which otherwise wins here and makes the stage
+     a scroller as tall as its content: the bar then sticks to the foot of
+     the whole review, out of sight. */
+  body.create-workspace-ready #app #tab-explorer[data-create-own-step] .candidate-stage.create-framed,
+  body.create-workspace-ready #app #tab-explorer.create-bench-open .candidate-stage.create-framed,
   body.create-workspace-ready #app #tab-explorer[data-create-own-step] .candidate-stage,
   body.create-workspace-ready #app #tab-explorer.create-bench-open .candidate-stage {
     overflow: visible;

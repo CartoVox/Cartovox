@@ -411,7 +411,19 @@
           /* In a fold's header the mark explains the fold, so a click on it
              still opens the fold: with every note folded by default, a mark
              under the pointer must not swallow the header's own click. */
-          if (mark.closest('summary')) return;
+          const summary = mark.closest('summary');
+          const fold = summary?.parentElement;
+          if (fold?.matches('details') && fold.querySelector(':scope > summary') === summary) {
+            /* A button is interactive content, and a click on interactive
+               content inside a summary does not toggle its details -- the
+               browser leaves that to the button. So the fold is toggled
+               here, and the event is left to bubble so the header's own
+               listeners still see it. */
+            event.preventDefault();
+            fold.open = !fold.open;
+            return;
+          }
+          if (summary) return;
           event.preventDefault();
           event.stopPropagation();
         });

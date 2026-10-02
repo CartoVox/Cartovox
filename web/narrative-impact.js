@@ -71,9 +71,12 @@
     function render() {
       const target = host();
       if (!target) return;
-      if (!state.activeWorldId) { target.innerHTML = '<p class="side-note">Open a world to read its books against its names.</p>'; return; }
+      /* The empty, loading, error and result lines are the view's state, not
+         explanations of it: they stand (data-keep-note) when every note
+         folds behind its hover mark. */
+      if (!state.activeWorldId) { target.innerHTML = '<p class="side-note" data-keep-note>Open a world to read its books against its names.</p>'; return; }
       if (loadedFor !== state.activeWorldId || !review) {
-        target.innerHTML = '<p class="side-note">Reading your books for names the world has changed…</p>';
+        target.innerHTML = '<p class="side-note" data-keep-note>Reading your books for names the world has changed…</p>';
         if (loadedFor !== state.activeWorldId) { loadedFor = state.activeWorldId; load(); }
         return;
       }
@@ -82,7 +85,7 @@
         <section class="impact-view" aria-label="Old names in your books">
           <h2>Old names in your books</h2>
           <p class="side-note">Renamed places your chapters still call by the old name.</p>
-          ${review.error ? `<p class="side-note">${escapeHtml(review.error)}</p>` : ''}
+          ${review.error ? `<p class="side-note" data-keep-note>${escapeHtml(review.error)}</p>` : ''}
           ${rows.length ? rows.map((row, index) => `
             <article class="impact-row">
               <h3>${escapeHtml(row.old)} → ${escapeHtml(row.new)} <small>${row.count} time${row.count === 1 ? '' : 's'} in ${escapeHtml(row.book_title)}</small></h3>
@@ -90,7 +93,7 @@
               ${row.snippets.map(text => `<blockquote>${escapeHtml(text)}</blockquote>`).join('')}
               <button type="button" class="btn btn-ghost btn-sm" data-impact-change="${index}"${busy ? ' disabled' : ''}>Change them in ${escapeHtml(row.book_title)}</button>
             </article>`).join('')
-            : `<p class="side-note" id="impact-none">${review.renamed ? 'Your books use none of the names this world has changed.' : 'This world has changed none of its names.'}</p>`}
+            : `<p class="side-note" id="impact-none" data-keep-note>${review.renamed ? 'Your books use none of the names this world has changed.' : 'This world has changed none of its names.'}</p>`}
           <p id="impact-status" class="side-note" role="status">${escapeHtml(status)}</p>
         </section>`;
       target.querySelectorAll('[data-impact-change]').forEach(button =>

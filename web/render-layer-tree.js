@@ -119,6 +119,14 @@
     let focus='',dragging=null,held=null,scrollFrame=0,scrolledTo=0;
     const state=()=>({objects:ctx.objects(),groups:ctx.appearance().object_groups||{},layers:ctx.layers()});
     const status=text=>{if(node('render-layer-tree-status'))node('render-layer-tree-status').textContent=text;};
+    /* While a row is dragged the status line beneath the tree says where it
+       will land, and its length changes as the pointer moves. In the scene
+       inspector, which is sticky and so held against the foot of its column,
+       a line lost or gained moved the whole tree under the pointer -- a drop
+       aimed into a group landed above it. The line keeps the tallest height
+       it has had until the drag ends. */
+    const holdStatus=on=>{const el=node('render-layer-tree-status');if(!el)return;
+      el.style.minHeight=on?`${Math.max(el.offsetHeight,parseFloat(el.style.minHeight)||0)}px`:'';};
     const open=()=>node('render-layer-tree-controls')?.open!==false;
     /* The rows, their members and the group titles, made once per sheet:
        an edit replaces the objects list, which is what makes them again. */
@@ -255,12 +263,13 @@
       let error=!source||!target?'That row is no longer in the tree.':refusal(source,target);
       if(!error&&dragging!==row.dataset.treeKey){try{move(state(),dragging,row.dataset.treeKey,place);}catch(e){error=e.message;}}
       clearDrop();row.dataset.treeDrop=error?'invalid':place;event.dataTransfer.dropEffect=error?'none':'move';
-      status(error||`Release to move ${place==='inside'?'into':place} ${target.title}.`);
+      status(error||`Release to move ${place==='inside'?'into':place} ${target.title}.`);holdStatus(true);
     }
     function drop(event){
       const row=event.target.closest('[data-tree-key]');if(!dragging||!row)return;
       event.preventDefault();const source=dragging,place=where(event,row);dragging=null;clearDrop();
       if(source!==row.dataset.treeKey)moveRows(source,row.dataset.treeKey,place);
+      holdStatus(false);
     }
     function click(event){
       const el=event.target.closest('[data-tree-key]');if(!el)return;focus=el.dataset.treeKey;
@@ -319,9 +328,9 @@
     function listen(id,type,fn){const el=node(id);if(!el)return;el.addEventListener(type,fn);listeners.push([el,type,fn]);}
     function init(){
       listen('render-layer-tree','click',click);listen('render-layer-tree','keydown',key);
-      listen('render-layer-tree','dragstart',event=>{const row=event.target.closest('[data-tree-key]');if(!row)return;dragging=row.dataset.treeKey;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('application/x-cartovox-tree-row',dragging);status('Drop above or below a row to restack, or onto a group or layer to put it inside. Escape cancels.');});
+      listen('render-layer-tree','dragstart',event=>{const row=event.target.closest('[data-tree-key]');if(!row)return;dragging=row.dataset.treeKey;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('application/x-cartovox-tree-row',dragging);status('Drop above or below a row to restack, or onto a group or layer to put it inside. Escape cancels.');holdStatus(true);});
       listen('render-layer-tree','dragover',over);listen('render-layer-tree','drop',drop);
-      listen('render-layer-tree','dragend',()=>{if(dragging){dragging=null;clearDrop();status('Move cancelled. Nothing changed.');}});
+      listen('render-layer-tree','dragend',()=>{if(dragging){dragging=null;clearDrop();status('Move cancelled. Nothing changed.');}holdStatus(false);});
       listen('btn-tree-group-add','click',addGroup);listen('btn-tree-group-remove','click',removeGroup);
       listen('render-layer-tree-controls','toggle',sync);
       listen('render-layer-tree','scroll',scrolled);
