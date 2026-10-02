@@ -21,7 +21,18 @@
 
 /* The dock covers the foot of every workspace, so the page gets that height
    back as padding rather than losing whatever was underneath. */
-body.has-generation-dock .main-content { padding-bottom: 84px; }
+body.has-generation-dock { --generation-dock-h: 84px; }
+body.has-generation-dock .main-content { padding-bottom: var(--generation-dock-h); }
+
+/* Folded to one line: what is running, how far, how long -- the bar stays.
+   The step, the reassurance and the live-work line come back on unfolding. */
+.generation-dock.is-collapsed .dock-bar { padding-top: 6px; padding-bottom: 6px; }
+.generation-dock.is-collapsed .dock-text { flex-direction: row; align-items: baseline; gap: var(--space-3); }
+.generation-dock.is-collapsed .dock-text span,
+.generation-dock.is-collapsed .dock-reassurance,
+.generation-dock.is-collapsed .dock-live-work { display: none; }
+.dock-collapse .icon { width: 14px; height: 14px; transform: rotate(90deg); transition: transform 120ms ease; }
+.generation-dock.is-collapsed .dock-collapse .icon { transform: rotate(-90deg); }
 
 .dock-bar {
   display: flex;
@@ -124,5 +135,8 @@ body.has-generation-dock .main-content { padding-bottom: 84px; }
   .dock-clock { order: 2; }
   .dock-actions { order: 3; margin-left: auto; }
   .dock-reassurance { padding: 0 14px var(--space-2); }
-  body.has-generation-dock .main-content { padding-bottom: 132px; }
+  body.has-generation-dock { --generation-dock-h: 70px; }
+  body.has-generation-dock .main-content {
+    padding-bottom: calc(var(--generation-dock-h) + 62px + env(safe-area-inset-bottom, 0px));
+  }
 }

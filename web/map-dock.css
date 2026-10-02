@@ -414,8 +414,15 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
   position: absolute; top: calc(100% + 8px); bottom: auto; right: auto;
 }
 
-/* The corner: zoom, Focus and the toolbar switch, one compact row under
-   the readout. */
+/* The corner: zoom, Focus and the toolbar switch, one compact row at the
+   map's bottom right (the readout keeps the bottom left). */
+#app #tab-studio #map-viewport > .map-dock-layout > .map-dock-corner {
+  position: absolute; right: 0; bottom: 0;
+}
+@media (max-width: 899px) {
+  /* On a phone the band stacks: the corner is its own row, at the right. */
+  #app #tab-studio #map-viewport > .map-dock-layout > .map-dock-corner { position: static; justify-self: end; }
+}
 #app #tab-studio #map-viewport .map-dock-corner {
   order: 2; align-self: flex-start; display: inline-flex; align-items: stretch; gap: 2px; padding: 2px; box-sizing: border-box;
   background: var(--dock-surface); box-shadow: var(--shadow-instrument); backdrop-filter: blur(16px);

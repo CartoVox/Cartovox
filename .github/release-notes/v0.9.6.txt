@@ -460,6 +460,13 @@ since Delta V4, which was shared with invited testers on 30 September
 
 ## Create
 
+- **Star, orbit and moon sits under the planet types.** It is not a kind of
+  planet, so it is no longer a twelfth tile among them: it is a row of its
+  own under the planet card, its settings on one line, opening in place.
+- **Planet and geography say which setting they disagree on.** When a
+  planet type and a land shape want different values, the note names the
+  setting as Advanced settings does ("Target land fraction"), not its
+  internal name.
 - **On a tall screen each candidate says what sets it apart.** Where
   there is room under the twelve (1440 by 900 and taller), every card adds
   the one story hook the fewest of the others share, such as "two comparable
@@ -634,6 +641,17 @@ since Delta V4, which was shared with invited testers on 30 September
 
 ## Look and feel
 
+- **"Shape the terrain now" in the build window.** The button that opens
+  the Sculptor while a world builds read "Shape while it builds…", and the
+  trailing dots looked like text that had been cut off.
+- **The build progress folds to one line.** The strip along the bottom
+  while a world builds has a fold arrow: folded, it keeps what is running,
+  how far and how long, and the bar. The page always keeps exactly the
+  strip's height free, so the World map's key, toolbar and zoom are never
+  cut off under it.
+- **Zoom and Focus are at the bottom right of the map.** The key and the
+  coordinates keep the bottom left; the toolbar floats between them and
+  steps aside if dragged onto either.
 - **One type scale.** The interface used 98 different text sizes, twelve
   of them within 4 pixels of each other, so neighbouring labels often
   differed by half a pixel. Every size now comes from twelve steps.

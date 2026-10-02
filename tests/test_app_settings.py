@@ -208,6 +208,7 @@ PREFIXED_STATE_OWNERSHIP = {
 #: Deliberately session-scoped: gone on restart, so a reset need not touch it.
 SESSION_STATE_OWNERSHIP = {
     "cartovox.lastJob": ("generation-runner.js", "session only", ""),
+    "cartovox.jobDockCollapsed": ("generation-jobs.js", "session only", ""),
     "cartovox.mapView": ("map-catalog.js", "session only",
                          "the map each world was left on, kept across a "
                          "return from Scenes and the other separate pages"),

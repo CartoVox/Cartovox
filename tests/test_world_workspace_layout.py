@@ -346,11 +346,13 @@ def test_the_key_and_the_planet_keep_their_corners(page):
     line = _rect(page, "#world-readout-line")
     assert legend["x"] - viewport["x"] <= 9
     assert legend["y"] + legend["height"] <= line["y"]
-    # Zoom, Focus and the toolbar switch close the stack at the bottom left.
+    # Zoom, Focus and the toolbar switch sit at the bottom right (a tester:
+    # "i wanted the zoom control and focus on the bottom right"), level with
+    # the foot of the readout and clear of it.
     corner = _rect(page, "#map-dock-corner")
-    assert line["y"] + line["height"] <= corner["y"]
-    assert abs(corner["x"] - line["x"]) <= 1
+    assert viewport["x"] + viewport["width"] - (corner["x"] + corner["width"]) <= 9
     assert corner["y"] + corner["height"] >= viewport["y"] + viewport["height"] - 9
+    assert corner["x"] >= line["x"] + line["width"]
     # A colour scale is one line, the same size as the coordinate line, and
     # the sentence explaining it is gone.
     assert abs(legend["height"] - line["height"]) <= 1

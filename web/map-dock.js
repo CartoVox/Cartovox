@@ -157,18 +157,36 @@
         left: stack.left - hudBox.left, right: stack.right - hudBox.left,
         top: hudBox.bottom - stack.top,
       } : null;
-      return { minLeft, maxLeft, maxBottom, home, height, width, rise, keep, hostBox, hudBox };
+      const cornerBox = corner?.getBoundingClientRect?.();
+      const keepCorner = cornerBox && cornerBox.width > 0 ? {
+        left: cornerBox.left - hudBox.left, right: cornerBox.right - hudBox.left,
+        top: hudBox.bottom - cornerBox.top,
+      } : null;
+      return { minLeft, maxLeft, maxBottom, home, height, width, rise, keep, keepCorner, hostBox, hudBox };
     }
     /* A bar dropped on the readout stack stands beside it instead. Beside,
        not on top: the stack's height changes as the pointer reads the map
        (a long reading takes a second row), and a bar standing on it would
        bob with every cell; its width is fixed. */
     function clear(spot, box) {
+      let next = spot;
       const keep = box.keep;
-      if (!keep) return spot;
-      const across = spot.left < keep.right + GAP && spot.left + box.width > keep.left - GAP;
-      if (!across || spot.bottom >= keep.top + GAP) return spot;
-      return { left: clamp(keep.right + GAP, box.minLeft, box.maxLeft), bottom: spot.bottom };
+      if (keep) {
+        const across = next.left < keep.right + GAP && next.left + box.width > keep.left - GAP;
+        if (across && next.bottom < keep.top + GAP) {
+          next = { left: clamp(keep.right + GAP, box.minLeft, box.maxLeft), bottom: next.bottom };
+        }
+      }
+      // The corner at the bottom right (zoom, Focus, the toolbar switch):
+      // a bar that would sit on it stands to its left instead.
+      const corner = box.keepCorner;
+      if (corner) {
+        const across = next.left < corner.right + GAP && next.left + box.width > corner.left - GAP;
+        if (across && next.bottom < corner.top + GAP) {
+          next = { left: clamp(corner.left - GAP - box.width, box.minLeft, box.maxLeft), bottom: next.bottom };
+        }
+      }
+      return next;
     }
     function position(box = frame()) {
       if (!Number.isFinite(pref.x) || !Number.isFinite(pref.y)) return { left: box.home, bottom: 0 };
@@ -342,7 +360,15 @@
       } else {
         dock.style.removeProperty('left');
         dock.style.removeProperty('bottom');
-        hud.style.removeProperty('--map-readout-room');
+        // With the bar hidden the readout may widen, but never under the
+        // corner at the bottom right.
+        const cornerWidth = float ? corner?.offsetWidth || 0 : 0;
+        if (cornerWidth) {
+          hud.style.setProperty('--map-readout-room',
+            `${Math.max(220, Math.floor(hud.getBoundingClientRect().width - cornerWidth - GAP))}px`);
+        } else {
+          hud.style.removeProperty('--map-readout-room');
+        }
       }
       if (box) {
         const bar = dock.getBoundingClientRect();
@@ -446,7 +472,9 @@
       barSwitch.setAttribute('aria-label', 'Toolbar');
       barSwitch.setAttribute('aria-controls', 'map-dock');
       corner.appendChild(barSwitch);
-      readout.appendChild(corner);
+      // Bottom right, on its own: the readout keeps the bottom left (a
+      // tester asked for zoom and Focus at the right).
+      hud.appendChild(corner);
       dock = make('div', 'map-dock');
       dock.id = 'map-dock';
       dock.setAttribute('role', 'group');

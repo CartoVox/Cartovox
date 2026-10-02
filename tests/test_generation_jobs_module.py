@@ -270,3 +270,47 @@ def test_the_dock_says_when_a_run_has_gone_quiet_or_is_short_of_memory():
     assert "from Show details" in result["quiet"]["text"]
     assert result["paging"]["warning"] is True and "paging" in result["paging"]["text"]
     assert result["recovered"] == result["healthy"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_dock_folds_to_one_line_and_remembers_it_for_the_session():
+    """A twenty-minute build held the foot of the World map: the dock folds,
+    the fold lasts the session, and the page keeps the dock's real height."""
+    result = _run_module("""
+        const handlers = {};
+        const classes = new Set(['hidden']);
+        const attrs = {};
+        const root = {
+          classList: {add: n => classes.add(n), remove: n => classes.delete(n),
+            contains: n => classes.has(n),
+            toggle(n, on) { on ? classes.add(n) : classes.delete(n); }},
+          getBoundingClientRect: () => ({height: classes.has('is-collapsed') ? 40 : 118}),
+        };
+        const collapse = {
+          setAttribute(name, value) { attrs[name] = value; },
+          addEventListener(type, fn) { handlers[type] = fn; },
+          removeEventListener() {},
+        };
+        const props = {};
+        const body = {classList: {add() {}, remove() {}},
+          style: {setProperty: (k, v) => { props[k] = v; }, removeProperty: k => { delete props[k]; }}};
+        const store = new Map();
+        const sessionStorage = {getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v)};
+        const controller = jobs.create({
+          document: {getElementById: id => ({'generation-dock': root, 'btn-dock-collapse': collapse})[id] || null},
+          body, state: {}, sessionStorage, fetch: async () => ({ok: false}),
+        });
+        controller.init();
+        classes.delete('hidden');
+        handlers.click();
+        const folded = {collapsed: classes.has('is-collapsed'), expanded: attrs['aria-expanded'],
+          stored: store.get('cartovox.jobDockCollapsed'), height: props['--generation-dock-h']};
+        handlers.click();
+        return {folded, unfolded: {collapsed: classes.has('is-collapsed'),
+          expanded: attrs['aria-expanded'], height: props['--generation-dock-h']}};
+    """)
+    assert result == {
+        "folded": {"collapsed": True, "expanded": "false",
+                   "stored": "true", "height": "40px"},
+        "unfolded": {"collapsed": False, "expanded": "true", "height": "118px"},
+    }

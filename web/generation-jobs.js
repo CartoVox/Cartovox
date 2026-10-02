@@ -36,6 +36,38 @@
     };
     let initialized = false;
     let restoreToken = 0;
+    let heightObserver = null;
+    // The dock folds to one line (title, clock, bar) so a run that takes
+    // twenty minutes does not hold the foot of the map: a tester found the
+    // World map's corner and toolbar cut off under it. Kept for the session.
+    const COLLAPSED_KEY = 'cartovox.jobDockCollapsed';
+
+    function collapsed() {
+      // Named sessionStorage so the storage-key contract can see the key.
+      const sessionStorage = storage;
+      try { return Boolean(sessionStorage) && sessionStorage.getItem(COLLAPSED_KEY) === 'true'; }
+      catch (_error) { return false; }
+    }
+
+    function applyCollapsed(value) {
+      const el = elements();
+      el.root?.classList.toggle('is-collapsed', value);
+      el.collapse?.setAttribute('aria-expanded', String(!value));
+      el.collapse?.setAttribute('aria-label', value
+        ? 'Show the progress details' : 'Fold the progress to one line');
+      syncHeight();
+    }
+
+    /* The page keeps exactly the dock's height free below it, whatever the
+       dock is showing, so nothing a workspace puts at its foot sits under it. */
+    function syncHeight() {
+      const root = elements().root;
+      if (!root || !body?.style) return;
+      const height = root.classList?.contains?.('hidden') ? 0
+        : Math.ceil(root.getBoundingClientRect?.().height || 0);
+      if (height) body.style.setProperty('--generation-dock-h', `${height}px`);
+      else body.style.removeProperty?.('--generation-dock-h');
+    }
 
     function elements() {
       return {
@@ -48,6 +80,7 @@
         open: doc?.getElementById('btn-dock-open'),
         details: doc?.getElementById('btn-dock-details'),
         dismiss: doc?.getElementById('btn-dock-dismiss'),
+        collapse: doc?.getElementById('btn-dock-collapse'),
         reassurance: doc?.getElementById('dock-reassurance'),
         workElsewhere: doc?.getElementById('btn-work-elsewhere'),
       };
@@ -69,6 +102,7 @@
       dock.status = null;
       elements().root?.classList.add('hidden');
       body?.classList.remove('has-generation-dock');
+      body?.style?.removeProperty?.('--generation-dock-h');
       updateConflicts(false);
       context.onRender?.(null);
     }
@@ -94,6 +128,7 @@
           : job.status === 'cancelled' ? 'deferred' : 'completed';
 
       el.root.classList.remove('hidden');
+      el.root.classList.toggle('is-collapsed', collapsed());
       el.root.classList.toggle('is-running', running);
       el.root.classList.toggle('is-failed', job.status === 'failed');
       el.root.classList.toggle('is-done', job.status === 'completed');
@@ -144,6 +179,7 @@
             ? copy.recovery
             : 'Stopped at a safe point. Details shows any partial project kept.';
       updateConflicts(running);
+      syncHeight();
       // What the dock says, for a surface that shows the same job in place
       // (Create's Build step); its buttons stay the dock's.
       context.onRender?.({
@@ -221,6 +257,13 @@
         hide();
       },
       workElsewhere: () => context.generationModal?.classList.add('hidden'),
+      collapse: () => {
+        const next = !collapsed();
+        const sessionStorage = storage;
+        try { if (sessionStorage) sessionStorage.setItem(COLLAPSED_KEY, String(next)); }
+        catch (_error) { /* private browsing: it folds for now */ }
+        applyCollapsed(next);
+      },
     };
 
     function init() {
@@ -230,6 +273,12 @@
       el.open?.addEventListener('click', handlers.open);
       el.dismiss?.addEventListener('click', handlers.dismiss);
       el.workElsewhere?.addEventListener('click', handlers.workElsewhere);
+      el.collapse?.addEventListener('click', handlers.collapse);
+      const Observer = context.window?.ResizeObserver || globalThis.ResizeObserver;
+      if (el.root && typeof Observer === 'function') {
+        heightObserver = new Observer(syncHeight);
+        heightObserver.observe(el.root);
+      }
       initialized = true;
       restore();
       return controller;
@@ -243,6 +292,9 @@
       el.open?.removeEventListener('click', handlers.open);
       el.dismiss?.removeEventListener('click', handlers.dismiss);
       el.workElsewhere?.removeEventListener('click', handlers.workElsewhere);
+      el.collapse?.removeEventListener('click', handlers.collapse);
+      heightObserver?.disconnect?.();
+      heightObserver = null;
       initialized = false;
     }
 

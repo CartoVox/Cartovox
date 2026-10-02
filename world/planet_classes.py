@@ -539,6 +539,15 @@ def field_owner(field: str) -> str:
     return "geography" if field in GEOGRAPHY_FIELDS else "planet"
 
 
+def _setting_name(field: str) -> str:
+    """The label Advanced settings shows for a field."""
+    from .setting_help import option_label, unit_for
+    try:
+        return option_label(field, unit_for(field, 0))
+    except Exception:  # a label is a courtesy; the note still stands
+        return field
+
+
 def resolve(profile_id: str = "earthlike", geography_id: str = "balanced"
             ) -> Dict[str, Any]:
     """Merge a planet profile with a geography, and report where they disagree.
@@ -576,18 +585,18 @@ def resolve(profile_id: str = "earthlike", geography_id: str = "balanced"
         owner = field_owner(field)
         reason = forced.get(field)
         planet_wins = owner == "planet" or reason is not None
-        # The field is named. "asked for 0.23; sets 0.52" is two numbers about
-        # nothing, and an author cannot judge whether they mind losing a value
-        # they cannot identify.
-        head = (f"{field}: {PRESETS[geography_id]['name']} asked for "
+        # The setting is named, by the name the settings sheet shows -- not
+        # its machine id ("target_land_fraction" reached the brief). "asked
+        # for 0.23; sets 0.52" is two numbers about nothing, and an author
+        # cannot judge whether they mind losing a value they cannot identify.
+        head = (f"{_setting_name(field)}: {PRESETS[geography_id]['name']} asks "
                 f"{geography[field]}, {profile['name']} sets {value}.")
         if reason is not None:
             note = f"{head} The planet wins — {reason}."
         elif planet_wins:
-            note = f"{head} The planet wins: this is a planetary field."
+            note = f"{head} The planet wins."
         else:
-            note = (f"{head} Your geography wins — how the land is arranged "
-                    f"is the geography's decision.")
+            note = f"{head} Your geography wins."
         overridden.append({
             "field": field,
             "owner": owner,

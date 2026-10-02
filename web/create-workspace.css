@@ -747,12 +747,11 @@ body.create-workspace-ready #app #tab-explorer #create-tuning > .archetypes > .f
   grid-column: 1 / -1;
 }
 
-body.create-workspace-ready #app #tab-explorer #create-tuning > :is(.planet-class-card, .celestial-designer[open]) {
+body.create-workspace-ready #app #tab-explorer #create-tuning > :is(.planet-class-card, .celestial-designer) {
   grid-column: 1 / -1;
 }
 
-body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn,
-body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer:not([open]) {
+body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn {
   min-height: 48px;
   margin: 0;
 }
@@ -792,8 +791,10 @@ body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-pr
 body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="thin_cold"]::before { background-image: url("assets/create/planets/thin_cold.webp"); }
 body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="dim_star"]::before { background-image: url("assets/create/planets/dim_star.webp"); }
 
-/* Star, orbit & moon closed is the twelfth tile: its name and what it
-   sets, in the same box as a planet. Open, it takes its own row. */
+/* Star, orbit & moon is not a planet type, so it is not a tile among
+   them (a tester: "why is that star, orbit option there and not below"):
+   it is a row of its own under the planet's card, its name and what it
+   sets on one line, opening in place. */
 body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer {
   margin: 0;
   padding: 0;
@@ -808,13 +809,29 @@ body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-desig
 }
 
 body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer > summary {
-  display: grid;
-  align-content: center;
-  gap: 2px;
-  min-height: 48px;
-  padding: var(--space-1) var(--space-3);
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
   list-style: none;
   cursor: pointer;
+}
+
+body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer > summary::after {
+  content: '';
+  flex: 0 0 auto;
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-right: 1.5px solid var(--ink-3);
+  border-bottom: 1.5px solid var(--ink-3);
+  transform: rotate(45deg);
+}
+
+body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer[open] > summary::after {
+  transform: rotate(-135deg);
 }
 
 body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer > summary::-webkit-details-marker { display: none; }
@@ -827,6 +844,7 @@ body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-desig
 
 body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer > summary #celestial-summary-chip {
   display: block;
+  min-width: 0;
   overflow: hidden;
   margin: 0;
   color: var(--ink-3);

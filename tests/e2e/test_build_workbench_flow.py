@@ -1,7 +1,7 @@
 """Work on a world while it is still being built (FUTURE-WORKS A-23).
 
 A Sketch build of seed 991 is started from the page. The build window offers
-"Shape while it builds…" from the start; the workbench says there is nothing
+"Shape the terrain now" (was "Shape while it builds…") from the start; the workbench says there is nothing
 to shape until the relief arrives, then opens the Sculptor's own engine on the
 relief the rebuild starts from. A raise is staged, the build finishes
 untouched, and the staged edit is applied through the Sculptor's ordinary

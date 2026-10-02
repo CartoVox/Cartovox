@@ -6314,6 +6314,9 @@
         <div class="dock-actions">
           <button type="button" id="btn-dock-open" class="btn btn-primary btn-sm hidden">Open generated world</button>
           <button type="button" id="btn-dock-details" class="btn btn-ghost btn-sm">Show details</button>
+          <button type="button" id="btn-dock-collapse" class="icon-btn dock-collapse"
+                  aria-expanded="true" aria-controls="generation-dock"
+                  aria-label="Fold the progress to one line"><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
           <button type="button" id="btn-dock-dismiss" class="icon-btn hidden"
                   aria-label="Dismiss">&times;</button>
         </div>
@@ -6668,7 +6671,7 @@
                   aria-hidden="true" disabled>Cancel run</button>
           <!-- The close button reads as "stop". This says what it does. -->
           <button id="btn-build-workbench" class="btn btn-secondary hidden" type="button" hidden>
-            Shape while it builds…</button>
+            Shape the terrain now</button>
           <button id="btn-apply-staged-edits" class="btn btn-primary hidden" type="button" hidden>
             Apply your staged edits</button>
           <button id="btn-work-elsewhere" class="btn btn-ghost hidden" type="button">

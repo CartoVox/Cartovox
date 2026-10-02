@@ -414,4 +414,5 @@ def test_an_override_note_names_the_field_it_is_about():
     resolved = pc.resolve("thin_cold", "archipelago")
     assert resolved["overridden"]
     for row in resolved["overridden"]:
-        assert row["note"].startswith(row["field"] + ":"), row["note"]
+        assert row["note"].startswith(pc._setting_name(row["field"]) + ":"), row["note"]
+        assert not row["note"].startswith(row["field"] + ":") or "_" not in row["field"]
