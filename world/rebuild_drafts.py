@@ -69,6 +69,15 @@ def _display_cache(relative):
             and bool(re.fullmatch(r"presentation-v[0-9]+", parts[2])) and relative.endswith(".png"))
 
 
+def _viewing_cache(relative):
+    """Measurements kept beside the world the first time a map needs them
+    (the geosites and the placed deposits), each keyed on the saved fields and
+    measured again identically when missing or out of date."""
+    from .deposits import CACHE_DIR as DEPOSITS
+    from .geosites import CACHE_DIR as GEOSITES
+    return Path(relative).parts[0] in {GEOSITES, DEPOSITS}
+
+
 def signature(source, version=2):
     """Detect ordinary source changes without repeatedly loading numerical arrays."""
     from .upsample import is_rebuildable_scaled_cache_path
@@ -83,8 +92,9 @@ def signature(source, version=2):
     rows = []
     for entry in sorted(Path(source).rglob("*")):
         relative = str(entry.relative_to(source))
-        # Kept map pictures arrive whenever the author looks at a map.
-        ignored = relative.split(os.sep)[0] in {"renders", ".render-cache"} or is_rebuildable_scaled_cache_path(relative) or version == 2 and _display_cache(relative)
+        # Kept map pictures, and the measurements some maps keep, arrive
+        # whenever the author looks at a map; looking never changes the world.
+        ignored = relative.split(os.sep)[0] in {"renders", ".render-cache"} or is_rebuildable_scaled_cache_path(relative) or version == 2 and (_display_cache(relative) or _viewing_cache(relative))
         if ignored and relative not in inputs:
             continue
         if entry.is_symlink():

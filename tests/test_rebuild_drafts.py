@@ -232,7 +232,8 @@ def test_worker_captures_route_and_radius_baseline_for_continuity(source,monkeyp
 
 @pytest.mark.parametrize('path', ['projection_sources/01_relief.png','projection_sources/02_biomes.png',
     'projections/equal-earth/presentation-v6/projection_sources/01_relief.uncaptioned.png',
-    'styles/style_realms.png'])
+    'styles/style_realms.png','.geosites-cache/geosites.json','.geosites-cache/volcanic_ground.npz',
+    '.deposits-cache/deposits.json'])
 def test_display_cache_regeneration_does_not_invalidate_new_draft(source,monkeypatch,path):
     _,state=ready(source,monkeypatch)
     file=source/path;file.parent.mkdir(parents=True,exist_ok=True);file.write_bytes(b'regenerated display')
@@ -242,7 +243,7 @@ def test_display_cache_regeneration_does_not_invalidate_new_draft(source,monkeyp
 
 
 @pytest.mark.parametrize('path',['projection_sources/authored.png','projections/mercator/01_relief.png',
-    '01_relief.png','presentation.json'])
+    '01_relief.png','presentation.json','geosites/notes.json','.geosites-cache.json'])
 def test_authored_or_exported_map_changes_still_invalidate_draft(source,monkeypatch,path):
     _,state=ready(source,monkeypatch)
     file=source/path;file.parent.mkdir(parents=True,exist_ok=True);file.write_bytes(b'changed author data')

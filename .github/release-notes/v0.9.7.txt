@@ -100,6 +100,16 @@ This note grows as the work lands.
   rebuilt. Every other plate keeps exactly the frame it had.
 - **The Library opens on your own work.** For a moment after launch the Library showed its old layout, with "Begin a new world." and an empty shelf, before Continue and your worlds took over. A Delta V5 tester saw this as the previous version coming up first. The page now stays blank until your worlds have been read, and then appears once, already arranged. A slow read shows a quiet "Opening the library…" line. Your worlds, the shelf and Continue are unchanged, and the list also arrives a little sooner.
 - **Nothing shifts as the window opens.** The rail's Search button no longer pops in a moment after the others, which used to push every button below it down a step. The Continue description no longer jumps as its typeface finishes loading.
+- **Looking at a map no longer makes a rebuild draft out of date.** The
+  volcanoes, hot springs, vents and mineral deposits are measured the first
+  time a map needs them and kept beside the world. Keeping them counted as a
+  change to the world, so a Sculptor rebuild draft turned out of date and its
+  identity review went read-only, even though nothing had been edited. With
+  the hot springs in this version that measuring happens when a world opens,
+  so simply reopening a world was enough. A draft now goes out of date only
+  when the world itself changes. The kept measurements can also be cleared
+  with the other rebuildable cache in Storage; they are measured again, the
+  same, when next needed.
 
 ## Rebuilds
 
