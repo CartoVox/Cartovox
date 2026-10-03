@@ -20,7 +20,7 @@
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   const { chapterScenes, nextSceneId, sceneLabel, formatWords, STATUS_LABELS } = Text;
-  const SCENE_FIELDS = Object.freeze(['title', 'pov', 'location', 'when', 'summary', 'day', 'hour', 'year']);
+  const SCENE_FIELDS = Object.freeze(['title', 'pov', 'location', 'when', 'summary', 'day', 'hour', 'year', 'travel_mode', 'chronology', 'journey_from_id']);
   const searchWorld = World && World.searchWorld ? World.searchWorld : () => [];
   const CONTEXT_DEBOUNCE_MS = 400;
   const PLACE_LIMIT = 8;
@@ -137,6 +137,7 @@
       if (reveal) setSideTab('plan');
       if (jump) editor.surface?.goToScene?.(index);
       renderScenes();
+      hub.rememberSelection?.();
       return rows[index];
     }
 
@@ -195,13 +196,31 @@
       return moved;
     }
 
+    function sceneControl(field) {
+      const name = field.replace(/_([a-z])/g, (_all, letter) => letter.toUpperCase());
+      return el(ids[`scene${name[0].toUpperCase()}${name.slice(1)}`]);
+    }
+
+    async function loadJourneyPlaces() {
+      await loadGazetteer();
+      const control = sceneControl('journey_from_id');
+      if (!control) return;
+      const chosenId = dirtyDetails?.journey_from_id ?? selectedScene()?.journey_from_id ?? '';
+      const entries = view.gazetteer?.entries || [];
+      const rows = entries.filter(row => row.kind === 'cities');
+      control.innerHTML = '<option value="">Preceding place of this viewpoint</option>'
+        + rows.map(row => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.name)}</option>`).join('')
+        + (chosenId && !rows.some(row => row.id === chosenId) ? `<option value="${escapeHtml(chosenId)}">Previous place unavailable</option>` : '');
+      control.value = chosenId;
+    }
+
     // ------------------------------------------------------------------
     // Scene details
     // ------------------------------------------------------------------
 
     function detailsFromForm() {
       const details = {};
-      for (const field of SCENE_FIELDS) details[field] = String(el(ids[`scene${field[0].toUpperCase()}${field.slice(1)}`])?.value || '');
+      for (const field of SCENE_FIELDS) { const control = sceneControl(field); if (control) details[field] = String(control.value || ''); }
       // A typed name that no longer matches the picked entry drops the id.
       details.location_id = chosen.name && details.location === chosen.name ? chosen.id : '';
       return details;
@@ -245,27 +264,14 @@
     // The world beside the scene
     // ------------------------------------------------------------------
 
-    function previousLocated(scene) {
-      const rows = scenes();
-      for (let index = (scene?.index ?? 0) - 1; index >= 0; index -= 1) {
-        if (rows[index].location_id) return rows[index];
-      }
-      return null;
-    }
-
     function contextParams() {
       const scene = selectedScene();
-      const details = dirtyScene === scene?.id && dirtyDetails ? dirtyDetails : scene;
+      const details = dirtyScene === scene?.id && dirtyDetails ? { ...scene, ...dirtyDetails } : scene;
       if (!scene || !details?.location_id) return null;
-      const params = { location: details.location_id };
-      if (details.day !== null && details.day !== undefined && details.day !== '') params.day = details.day;
-      if (details.hour !== null && details.hour !== undefined && details.hour !== '') params.hour = details.hour;
-      const before = previousLocated(scene);
-      if (before) {
-        params.from = before.location_id;
-        if (before.day !== null && before.day !== undefined && before.day !== '') params.from_day = before.day;
-      }
-      return params;
+      return { location: details.location_id, book: view.bookId, chapter: view.chapter.chapter, scene: scene.id,
+        day: details.day ?? '', hour: details.hour ?? '', year: details.year ?? '',
+        pov: details.pov || '', mode: details.travel_mode || '', chronology: details.chronology || '',
+        journey_from: details.journey_from_id || '' };
     }
 
     function scheduleContext() {
@@ -308,7 +314,7 @@
         return;
       }
       if (context.busy) { setHtml(box, '<p class="ms-world-note">Asking the world…</p>'); return; }
-      if (context.error) { setHtml(box, `<p class="ms-world-note is-error">${escapeHtml(context.error)}</p>`); return; }
+      if (context.error) { setHtml(box, `<p class="ms-world-note is-error">${escapeHtml(context.error)} <button type="button" class="btn btn-ghost btn-sm" data-world-refresh>Retry</button></p>`); return; }
       const data = context.data;
       if (!data) { setHtml(box, ''); return; }
       const parts = [];
@@ -338,12 +344,15 @@
         const lexicon = (data.people.lexicon || []).map(row => `<span class="ms-scene-chip" title="${escapeHtml(row.meaning)}">${escapeHtml(row.form)}</span>`).join('');
         parts.push(`<div class="ms-world-group"><h5>People</h5>${fact('Realm', facts.Realm)}${fact('Culture', facts.Culture)}${fact('Tongue', facts.Tongue)}${lexicon ? `<div class="ms-world-lexicon">${lexicon}</div>` : ''}</div>`);
       }
+      if (data.journey_note) parts.push(`<p class="ms-world-note">${escapeHtml(data.journey_note)}</p>`);
       if (data.travel) {
         const legs = (data.travel.estimates || []).map(row => `${row.label}: ${row.days} days`).join(' · ');
-        parts.push(`<div class="ms-world-group"><h5>From ${escapeHtml(data.travel.from.name)}</h5>${fact('Distance', `${data.travel.distance_km} km to the ${data.travel.bearing}`)}${fact('Travel', legs)}
+        parts.push(`<div class="ms-world-group"><h5>From ${escapeHtml(data.travel.from.name)}</h5>${fact('Distance', `${data.travel.distance_km} km to the ${data.travel.bearing}`)}${fact('Travel', legs || data.travel.reason)}${fact('Route assumptions', data.travel.grid_note)}
           ${data.travel.elapsed_days !== undefined ? fact('Days between scenes', data.travel.elapsed_days) : ''}
           ${data.travel.too_far ? '<p class="ms-world-note is-error">Not enough days pass between the scenes for this journey.</p>' : ''}</div>`);
       }
+      if (data.travel?.route && typeof deps.showRoute === 'function') parts.push('<button type="button" class="btn btn-ghost btn-sm" data-world-route>Show the route</button>');
+      parts.push('<button type="button" class="btn btn-ghost btn-sm" data-world-refresh>Refresh context</button>');
       if ((data.prose || []).length) {
         parts.push(`<div class="ms-world-group"><h5>Insert as prose</h5><ul class="ms-world-prose">${data.prose.map((line, index) =>
           `<li><span>${escapeHtml(line)}</span><button type="button" class="btn btn-ghost btn-sm" data-world-insert="${index}" title="Insert this sentence at the cursor">Insert</button></li>`).join('')}</ul></div>`);
@@ -523,7 +532,7 @@
       if (heading) heading.textContent = selected ? `${sceneLabel(selected, selected.index)} · ${formatWords(selected.words)}` : 'Scene';
       if (selected && dirtyScene !== selected.id) {
         for (const field of SCENE_FIELDS) {
-          const control = el(ids[`scene${field[0].toUpperCase()}${field.slice(1)}`]);
+          const control = sceneControl(field);
           const value = selected[field] === null || selected[field] === undefined ? '' : selected[field];
           if (control && String(control.value ?? '') !== String(value)) control.value = value;
         }
@@ -531,12 +540,13 @@
           chosen = { sceneId: selected.id, id: selected.location_id || '', name: selected.location_id ? (selected.location || '') : '' };
           placeRows = [];
           renderPlaceResults();
+          loadJourneyPlaces();
           scheduleContext();
         }
       }
       renderContext();
       for (const field of SCENE_FIELDS) {
-        const control = el(ids[`scene${field[0].toUpperCase()}${field.slice(1)}`]);
+        const control = sceneControl(field);
         if (control) control.disabled = !selected;
       }
       const add = el(ids.newScene);
@@ -650,9 +660,9 @@
         if (jump) jumpToScene(Number(jump.dataset.sceneJump));
       });
       for (const field of SCENE_FIELDS) {
-        listen(el(ids[`scene${field[0].toUpperCase()}${field.slice(1)}`]), 'input', () => {
+        listen(sceneControl(field), 'input', () => {
           scheduleDetailsSave();
-          if (['day', 'hour', 'year'].includes(field)) scheduleContext();
+          if (['day', 'hour', 'year', 'pov', 'travel_mode', 'chronology', 'journey_from_id'].includes(field)) scheduleContext();
         });
       }
       listen(el(ids.sceneLocation), 'input', event => { searchPlaces(event?.target?.value); });
@@ -663,7 +673,14 @@
         event.preventDefault?.();
         pickPlace(button.dataset.placeId, button.dataset.placeName);
       });
-      listen(el(ids.sceneWorld), 'click', event => {
+      listen(el(ids.sceneWorld), 'click', async event => {
+        if (event?.target?.closest?.('[data-world-refresh]')) { context.key = ''; await loadContext(); return; }
+        if (event?.target?.closest?.('[data-world-route]')) {
+          if (!await flush()) return;
+          await loadContext();
+          if (context.data?.travel?.route && typeof deps.showRoute === 'function') await deps.showRoute(context.data.travel.route);
+          return;
+        }
         const open = event?.target?.closest?.('[data-world-open]');
         if (open) { hub.openGazetteerEntry?.(open.dataset.worldOpen, { reveal: true }); return; }
         const map = event?.target?.closest?.('[data-world-map]');

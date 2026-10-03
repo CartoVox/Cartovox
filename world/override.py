@@ -1853,27 +1853,43 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         out_dir, names=named, cradles=list(stats.get("cradles") or civ.cradles),
         secondary=list(stats.get("secondary_centres") or civ.secondary),
         realms=list(lore_data.get("realms") or []),
-        fields=fields_from_objects(land, elev, hyd, canopy, settle, radius_km=cfg.radius_km), seed=story_seed)
+        fields=fields_from_objects(land, elev, hyd, canopy, settle, radius_km=cfg.radius_km), seed=story_seed, log=step)
 
     # 9. Re-render the WHOLE stack, so every layer the studio shows (relief,
     # biomes, plates, climate, civilisation, hand-drawn atlas, styles, vectors)
     # comes from the sculpted world rather than from the run before it.
     step("rendering maps and visualizations", phase="maps")
     o = out_dir
-    relief = render.render_relief(grid, cfg, elev, land, hyd,
-                                  f"{o}/01_relief.png",
-                                  title="Physical relief, rivers and lakes",
-                                  names=named, biome_id=biome_id,
-                                  canopy=canopy, ground_surface=sim.ground_surface)
-    if not resumed:
+    from .publication_reuse import PublicationReuse, ground_inputs
+    reuse = PublicationReuse(o, log=step)
+    ground_key = reuse.key(ground_inputs(ctx, sim))
+    can_reuse_ground = resumed or bool(getattr(sim, 'terrain_resumed', False))
+    physical_files = [name for name in stage_checkpoint.SIMULATION_OUTPUTS if name.endswith('.png')]
+    physical_files += [f"15_winds_{index}_{name}.png" for index, name in enumerate(clim.seasons, 1)]
+    keep_physical = (can_reuse_ground and reuse.can_keep('physical maps', ground_key, physical_files))
+    # Existing simulation checkpoints also verify the physical outputs and do
+    # not carry all their renderer arrays. Without a publication record they
+    # retain their original checked skip; ground checkpoints can redraw them.
+    draw_physical = not resumed and not keep_physical
+    relief_files = ['01_relief.png', 'projection_sources/01_relief.png', '03_globes.png']
+    relief_key = reuse.key({'ground':ground_key, 'lake_sites':named.get('lake_sites') or []})
+    keep_relief = can_reuse_ground and reuse.can_keep('relief and globes', relief_key, relief_files)
+    if not keep_relief:
+        relief = render.render_relief(grid, cfg, elev, land, hyd,
+                                      f"{o}/01_relief.png",
+                                      title="Physical relief, rivers and lakes",
+                                      names=named, biome_id=biome_id,
+                                      canopy=canopy, ground_surface=sim.ground_surface)
+    if draw_physical:
         biome_img = render.render_biomes(
             grid, cfg, elev, land, hyd, biome_id, canopy,
             f"{o}/02_biomes.png", title="Biomes and vegetation",
             ground_surface=sim.ground_surface)
     projection_sources = os.path.join(o, "projection_sources")
     os.makedirs(projection_sources, exist_ok=True)
-    relief.save(os.path.join(projection_sources, "01_relief.png"))
-    if not resumed:
+    if not keep_relief:
+        relief.save(os.path.join(projection_sources, "01_relief.png"))
+    if draw_physical:
         biome_img.save(os.path.join(projection_sources, "02_biomes.png"))
     # The author's imported picture over the re-simulated surroundings.
     try:
@@ -1881,8 +1897,10 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         write_imported_map(o)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         step(f"  the imported map was not kept as a sheet: {exc}")
-    render.render_globes(grid, relief, f"{o}/03_globes.png")
-    if not resumed:
+    if not keep_relief:
+        render.render_globes(grid, relief, f"{o}/03_globes.png")
+        reuse.record('relief and globes', relief_key, relief_files)
+    if draw_physical:
         render.render_plates(grid, tec, land, f"{o}/04_tectonics.png")
         render.render_biome_legend(grid, land, biome_id, f"{o}/05_biome_key.png")
 
@@ -1903,11 +1921,16 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                              mask_ocean=True, log=True, vmin=2, vmax=7)
 
         render.render_currents(grid, land, clim, f"{o}/11_ocean_currents.png")
-    render.render_civilization(grid, land, civ, hyd,
-                                f"{o}/12_civilisation.png", names=named,
-                                settlement=settle)
+    civ_inputs = {'ground':ground_key, 'names':named,
+                  'civ':{key:getattr(civ, key) for key in ('suitability','towns','secondary','cradles')},
+                  'settlement':{key:getattr(settle, key, None) for key in stage_checkpoint.READ['Settlements']}}
+    civ_key = reuse.key(civ_inputs)
+    if not (can_reuse_ground and reuse.can_keep('civilisation map', civ_key, ['12_civilisation.png'])):
+        render.render_civilization(grid, land, civ, hyd,
+                                  f"{o}/12_civilisation.png", names=named, settlement=settle)
+        reuse.record('civilisation map', civ_key, ['12_civilisation.png'])
 
-    if not resumed:
+    if draw_physical:
         render.render_season_panel(grid, land, clim, f"{o}/13_seasonal_temperature.png",
                                    "temperature", "Seasonal surface temperature",
                                    "RdYlBu_r", "°C", -50, 40)
@@ -1935,9 +1958,15 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         render.render_resources(
             grid, cfg, elev, land, hyd, resources, f"{o}/19_resources.png",
             title="Geological resource prospectivity")
-    render.render_landmarks_routes(
-        grid, elev, land, civ, hyd, f"{o}/20_landmarks_routes.png",
-        names=named, settlement=settle, fantasy=fant)
+    landmarks_key = reuse.key({'civilisation':civ_key,
+        'fantasy':None if fant is None else {key:getattr(fant, key, None) for key in stage_checkpoint.READ['Fantasy']}})
+    if not (can_reuse_ground and reuse.can_keep('landmarks and routes map', landmarks_key, ['20_landmarks_routes.png'])):
+        render.render_landmarks_routes(
+            grid, elev, land, civ, hyd, f"{o}/20_landmarks_routes.png",
+            names=named, settlement=settle, fantasy=fant)
+        reuse.record('landmarks and routes map', landmarks_key, ['20_landmarks_routes.png'])
+    reuse.record('physical maps', ground_key, physical_files)
+
 
     # The Compendium embeds the relief and biome maps and the city plans, so it is
     # written once they are drawn. Written before them, a new world's Compendium
@@ -1991,18 +2020,26 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     for skey, (sname, renderer) in STYLE_RENDERERS.items():
         step(f"rendering visual style: {sname}")
         try:
+            style_files = [f'styles/style_{skey}.png']
+            from .styles import DERIVED_STYLE_VERSIONS
+            if skey in DERIVED_STYLE_VERSIONS: style_files.append(f'styles/.style_{skey}.version')
+            style_key = reuse.key({'landmarks':landmarks_key, 'style':skey, 'width':1440})
+            if can_reuse_ground and reuse.can_keep(f'style {skey}', style_key, style_files):
+                continue
             sheet = renderer(grid, elev, land, hyd, names=named, width_px=1440,
                              biome_id=biome_id, canopy=canopy, fantasy=fant,
                              settle=settle, _prepared=prepared_styles)
             sheet.save(os.path.join(styles_dir, f"style_{skey}.png"))
             # Drawn by today's renderer: the dashboard keeps it as it is.
             mark_derived_style_current(styles_dir, skey)
+            reuse.record(f'style {skey}', style_key, style_files)
         except GenerationCancelled:
             raise
         except Exception as exc:  # noqa: BLE001 - one sheet, not the world
             step(f"  the {sname} style was not drawn: {type(exc).__name__}: {exc}")
 
     del prepared_styles
+    reuse.save()
     step("writing vector exports")
     try:
         export_vector_bundle(o, grid, land, hyd, civ, fant, settle, named,
@@ -2048,6 +2085,10 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     }
     if register:
         register_world(world_id, seed=seed, name=actual_name, preset=preset, stats=preview_info)
+
+    if cfg.save_json and plates_meta:
+        from .atlas_freshness import stamp_plates
+        stamp_plates(out_dir, plates_meta)
 
     # Snapshot for continuity diffing: the next edit can be explained against
     # this world.

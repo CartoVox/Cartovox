@@ -1,0 +1,260 @@
+"""Independent continuity check families with explicit coverage."""
+from __future__ import annotations
+
+import math
+import os
+import time
+from typing import Any
+
+from . import links
+from .base import SCHEMA_VERSION
+from .check_coverage import (CheckedWorld, Coverage, aggregate_coverage,
+                             error_message, input_fingerprint, read_json_input)
+from .metrics import count_words
+from .storage import _book_dir, _load_manifest, _read_text
+
+
+def _read(task, default=None):
+    try:
+        return task(), ""
+    except Exception as error:  # noqa: BLE001 - prerequisites become unavailable coverage, not empty success
+        return default, error_message(error)
+
+
+def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
+    from .. import gazetteer as gz
+    from .scenes import scene_rows, split_scenes
+    from . import continuity_checks as prose
+    from . import prose_claims as claims
+    from .canon import Canon, finding_id, load_accepted, load_canon
+    from .impact import renamed
+    from .journeys import RouteReader, evaluate, predecessors
+
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir, include_missing=True)
+    started_fingerprint = input_fingerprint(world_dir, book)
+    target_index, targets_error = _read(lambda: links.list_link_targets(world_dir, strict=True), {"targets": []})
+    targets = target_index["targets"]
+    if target_index.get("truncated"):
+        targets_error = "The vault exceeds the link catalogue's limit; some targets were not checked."
+    by_title = {str(row["title"]).casefold(): row for row in targets}
+    by_path = {str(row["path"]).casefold().removesuffix(".md"): row for row in targets}
+    texts, text_errors = {}, {}
+    for row in manifest["chapters"]:
+        texts[row["file"]], text_errors[row["file"]] = _read(
+            lambda row=row: _read_text(os.path.join(book_dir, row["file"] + ".md")), "")
+
+    def index_input():
+        read_json_input(world_dir, "world_summary.json")
+        return gz.build_gazetteer_index(world_dir)
+
+    index, index_error = _read(index_input, {"entries": []})
+    entries = index["entries"]
+    world = CheckedWorld(world_dir)
+    world_config, world_error = _read(lambda: world.config, {})
+    calendar, calendar_error = _read(lambda: world.calendar, {})
+    radius_km = gz._num(world_config.get("radius_km")) or 6371.0
+    month_days = gz._num((calendar.get("month") or {}).get("synodic_days")) or 30.0
+    year_days = gz._num((calendar.get("year") or {}).get("days")) or gz._num(world_config.get("year_length_days")) or 365.0
+    width = gz._num(world_config.get("width")) or 0
+    cell_km = 2 * math.pi * radius_km / width if width else 0.0
+
+    def shared_input():
+        read_json_input(world_dir, "name_registry.json", optional=True)
+        # The vocabulary and character names are prerequisites too; a silently
+        # skipped unreadable vault page must not turn a spelling run into success.
+        for row in targets:
+            _read_text(os.path.join(world_dir, row["path"]))
+        return prose.book_context(world_dir, list(texts.values()), entries, [row["title"] for row in targets])
+
+    shared, shared_error = _read(shared_input)
+
+    def facts_input():
+        read_json_input(world_dir, "world_lore.json", optional=True)
+        read_json_input(world_dir, "historical_map.json", optional=True)
+        return claims.PlaceFacts(world_dir, entries)
+
+    facts, facts_error = _read(facts_input)
+    canon, canon_error = _read(lambda: load_canon(world_dir, strict=True), Canon())
+
+    def accepted_input():
+        read_json_input(book_dir, "continuity_accepted.json", optional=True)
+        return load_accepted(world_dir, book)
+
+    accepted, accepted_error = _read(accepted_input, {})
+
+    def rename_input():
+        read_json_input(world_dir, "name_registry.json", optional=True)
+        return renamed(world_dir)
+
+    pairs, pairs_error = _read(rename_input, [])
+    people, people_error = _read(lambda: links._characters_by_name(world_dir), {})
+
+    def specs_input():
+        from .. import names as naming_families
+        from ..tongues import specs_from_world_dir
+        return {**naming_families.FAMILIES, **specs_from_world_dir(world_dir)}
+
+    specs, specs_error = _read(specs_input, {})
+
+    def history_input():
+        read_json_input(world_dir, "historical_map.json", optional=True)
+        return links._endings(world_dir), links._renamings(world_dir)
+
+    (endings, renamings), history_error = _read(history_input, ({}, []))
+    readings = {"index": index, "world": world, "people": people,
+                "specs": specs, "endings": endings, "renamings": renamings}
+    previous_scenes = predecessors([(row['file'], None if text_errors[row['file']] else
+                                    scene_rows(texts[row['file']], row.get('scenes')))
+                                   for row in manifest['chapters']])
+    route_reader = RouteReader(world_dir, world)
+    world_summary, _ = _read(lambda: world.summary, {})
+    day_hours = (gz._num((world_summary.get('planet') or {}).get('day_length_hours'))
+                 or gz._num(world_config.get('day_length_hours')) or 24.0)
+    current_names = {str(entry.get("name") or "").casefold() for entry in entries}
+    chapters, misfits = [], set()
+    totals = {"unresolved_links": 0, "below_target": 0, "scene_issues": 0,
+              "low_confidence": 0, "settled": 0, "accepted": 0}
+    last_place = last_dated = None
+    for row in manifest["chapters"]:
+        text = texts[row["file"]]
+        text_error = text_errors[row["file"]]
+        coverage = Coverage()
+        coverage.add("text", "unavailable" if text_error else "checked", 1, text_error)
+        scenes, segments = scene_rows(text, row.get("scenes")), split_scenes(text)
+        labels = {scene["id"]: f"Scene {scene.get('index', 0) + 1}"
+                  + (f" · {scene['title']}" if scene.get("title") else "") for scene in scenes}
+
+        def reference_issues():
+            unresolved, seen = [], set()
+            for match in links._WIKILINK_RE.finditer(text):
+                if match.group(1):
+                    target = match.group(2).strip()
+                    if not links.is_figure_path(target) or not os.path.isfile(os.path.join(world_dir, target)):
+                        unresolved.append({"target": target, "kind": "figure"})
+                    continue
+                target = match.group(2).split("#")[0].strip()
+                lower = target.casefold().removesuffix(".md")
+                stem = lower.rsplit("/", 1)[-1]
+                resolved = (by_path.get(f"codex/{lower}") or by_path.get(f"codex/_generated/{lower}")
+                            or by_path.get(lower) or by_title.get(stem))
+                if resolved is None and target.casefold() not in seen:
+                    seen.add(target.casefold())
+                    unresolved.append({"target": target, "kind": "link",
+                                       "suggestions": prose.nearest_titles(stem, (p["title"] for p in targets))})
+            return unresolved
+
+        unresolved = coverage.run("references", 1, reference_issues, blocked=text_error or targets_error, default=[])
+        words = count_words(text)
+        below = coverage.run("targets", int(bool(row["target_words"])),
+                             lambda: words < row["target_words"], blocked=text_error, default=False)
+        dated = sum(scene.get("day") is not None for scene in scenes)
+        located = sum(bool(scene.get("location_id")) and scene.get("day") is not None for scene in scenes)
+        historical = sum(scene.get("year") is not None for scene in scenes)
+        characters = sum(bool(scene.get("pov")) or "[[" in segment["text"]
+                         for scene, segment in zip(scenes, segments))
+        issues = []
+        readings['journey_previous'] = previous_scenes.get(row['file'], {})
+        readings['route_reader'] = route_reader
+        for family, eligible, blocked in (
+            ("chronology", dated, world_error or calendar_error),
+            ("travel", located, index_error or world_error or calendar_error),
+            ("climate", located, index_error or world_error or calendar_error),
+            ("sky", located, index_error or world_error or calendar_error),
+            ("characters", characters, people_error or specs_error or index_error or world_error or calendar_error),
+            ("history", historical, history_error or index_error or world_error or calendar_error),
+        ):
+            issues += coverage.run(family, 1 if text_error else eligible,
+                lambda family=family: links.scene_checks(world_dir, text, scenes, family=family, readings=readings),
+                blocked=text_error or blocked, default=[])
+            missing_places = sum(bool(scene.get('location_id')) and scene['location_id'] not in
+                                 {entry['id'] for entry in entries} for scene in scenes)
+            if missing_places and family in ('climate', 'sky') and coverage.rows[-1]['status'] == 'checked':
+                coverage.rows[-1].update(status='unavailable', checked=max(0, eligible-missing_places),
+                    reason='A scene’s linked place no longer exists in the world. Choose its replacement.')
+        issues = [issue for issue in issues if issue["kind"] != "name" or issue["message"] not in misfits]
+        misfits.update(issue["message"] for issue in issues if issue["kind"] == "name")
+        passages = len(segments)
+        issues += coverage.run("spelling", 1 if text_error else passages,
+            lambda: prose.spelling_issues(segments, labels, shared["names"], shared["vocabulary"], shared["counts"]),
+            blocked=text_error or index_error or shared_error or targets_error, default=[])
+        journeys, last_place = coverage.run("journeys", 1 if text_error else passages,
+            lambda: prose.journey_issues(scenes, segments, labels, entries, radius_km, month_days, last_place,
+                                        reader=route_reader, previous_scenes=readings['journey_previous']),
+            blocked=text_error or index_error or world_error, default=([], last_place))
+        issues += journeys
+        years, last_dated = coverage.run("years", 1 if text_error else historical,
+            lambda: claims.year_change_issues(scenes, segments, labels, row["title"], last_dated, year_days,
+                                              previous_scenes=readings['journey_previous']),
+            blocked=text_error or world_error or calendar_error, default=([], last_dated))
+        issues += years
+        for key, task, blocked in (
+            ("distance", lambda: claims.distance_claim_issues(scenes, segments, labels, entries, radius_km, cell_km), index_error or world_error),
+            ("realms", lambda: claims.realm_issues(scenes, segments, labels, facts), index_error or facts_error),
+            ("kinds", lambda: claims.kind_issues(scenes, segments, labels, facts, shared["vocabulary"]), index_error or facts_error or shared_error),
+            ("renames", lambda: claims.renamed_issues(segments, labels, pairs, current_names), pairs_error or index_error),
+        ):
+            issues += coverage.run(key, 1 if text_error else passages, task, blocked=text_error or blocked, default=[])
+        coverage.run("canon", 1, lambda: canon, blocked=canon_error)
+        coverage.run("accepted", 1, lambda: accepted, blocked=accepted_error)
+        journey_context = []
+        if not (text_error or index_error or world_error or calendar_error):
+            measured = evaluate(scenes, readings['journey_previous'], entries, route_reader,
+                                year_days=year_days, day_hours=day_hours)
+            journey_context = [{key: value for key, value in item.items() if key != 'result'}
+                               | ({'distance_km': item['result']['distance_km'],
+                                   'travel_days': item['result']['travel_days']} if 'result' in item else {})
+                               for item in measured['results']]
+            travel_coverage = next(item for item in coverage.rows if item['id'] == 'travel')
+            unavailable = [item for item in journey_context if item['status'] in ('unavailable', 'failed')]
+            travel_coverage['checked'] = sum(item['status'] == 'available' for item in journey_context)
+            if unavailable:
+                travel_coverage.update(status='failed' if any(item['status'] == 'failed' for item in unavailable)
+                                       else 'unavailable', reason=unavailable[0]['reason'])
+            elif journey_context and not travel_coverage['checked']:
+                travel_coverage.update(status='not_applicable', reason=' '.join(dict.fromkeys(
+                    item.get('reason', '') for item in journey_context if item.get('reason'))))
+        journey_coverage = next(item for item in coverage.rows if item['id'] == 'journeys')
+        unknown_routes = [issue for issue in issues if issue.get('journey_status') in ('unavailable', 'failed')]
+        if unknown_routes:
+            journey_coverage.update(status='failed' if any(issue['journey_status'] == 'failed' for issue in unknown_routes)
+                                    else 'unavailable', reason=unknown_routes[0]['message'])
+        def journey_key(issue):
+            route = issue.get('route') or {}
+            return (issue.get('scene'), *(route.get(key) for key in ('from', 'to', 'mode', 'season', 'profile')))
+        dated_journeys = {journey_key(issue) for issue in issues if issue['kind'] == 'travel'}
+        issues = [issue for issue in issues if issue['kind'] != 'distance' or journey_key(issue) not in dated_journeys]
+        position = {scene["id"]: scene.get("index", 0) for scene in scenes}
+        open_issues, settled, kept_out = [], [], []
+        for issue in sorted(issues, key=lambda item: position.get(item.get("scene"), 0)):
+            issue["scene_index"] = position.get(issue.get("scene"))
+            issue["chapter"] = row["file"]
+            if issue["kind"] == "order" and row["title"] not in issue.get("subjects", []):
+                issue.setdefault("subjects", []).append(row["title"])
+            issue["id"] = finding_id(issue, row["file"])
+            issue["actions"] = links._finding_actions(issue, row["file"])
+            if issue["id"] in accepted:
+                kept_out.append(issue)
+                continue
+            settled_by = canon.settles(issue)
+            if settled_by:
+                issue["settled"] = settled_by
+                settled.append(issue)
+                continue
+            open_issues.append(issue)
+        totals["unresolved_links"] += len(unresolved)
+        totals["below_target"] += int(below)
+        totals["scene_issues"] += len(open_issues)
+        totals["low_confidence"] += sum(issue["confidence"] == "low" for issue in open_issues)
+        totals["settled"] += len(settled)
+        totals["accepted"] += len(kept_out)
+        chapters.append({"file": row["file"], "title": row["title"], "status": row["status"],
+            "words": words if not text_error else None, "target_words": row["target_words"], "below_target": below,
+            "unresolved_links": unresolved, "scene_issues": open_issues, "settled": settled, "accepted": kept_out,
+            "coverage": coverage.rows, "complete": coverage.complete, "journeys": journey_context})
+    fingerprint = input_fingerprint(world_dir, book)
+    changed = fingerprint != started_fingerprint
+    return {"schema_version": SCHEMA_VERSION, "book": os.path.basename(book_dir), "title": manifest["title"],
+        "checked_at": int(time.time()), "input_fingerprint": started_fingerprint,
+        "fresh": not changed, "totals": totals, "coverage": aggregate_coverage(chapters),
+        "canon": {"log": "codex/Continuity_Log.md", "statements": len(canon)}, "chapters": chapters}

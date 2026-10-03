@@ -310,6 +310,9 @@
       sceneDay: 'manuscript-scene-day',
       sceneHour: 'manuscript-scene-hour',
       sceneYear: 'manuscript-scene-year',
+      sceneTravelMode: 'manuscript-scene-travel-mode',
+      sceneChronology: 'manuscript-scene-chronology',
+      sceneJourneyFromId: 'manuscript-scene-journey-from',
       scenePlaceResults: 'manuscript-scene-place-results',
       sceneWorld: 'manuscript-scene-world',
       sceneSave: 'manuscript-scene-save',
@@ -403,6 +406,35 @@
     const scenes = Scenes.create(ctx);
     const tools = Tools.create(ctx);
     const split = Split.create(ctx);
+
+    async function startLinkedScene(command, {worldId, source, isCurrent = () => true} = {}) {
+      if (deps.state.activeWorldId !== worldId || !await store.flush()) return null;
+      if (!isCurrent()) return null;
+      if (!await store.load() || view.worldId !== worldId) return null;
+      const reviewed = await hub.api(hub.manuscriptUrl(worldId, '/scene-start', {place:command.place_id}));
+      if (!reviewed.ok || reviewed.body.place_fingerprint !== command.place_fingerprint) {
+        deps.announceInteraction('failed', 'Scene handoff needs review', reviewed.body.error || 'The place changed after review. Choose it again before starting the scene.');
+        return null;
+      }
+      const book = reviewed.body.books.find(row => row.id === command.book);
+      const chapter = book?.chapters.find(row => row.file === command.chapter);
+      if (deps.state.activeWorldId !== worldId || !isCurrent()) return null;
+      const result = await hub.runCommand({...command, action:'start_scene',
+        manifest_version:book?.manifest_version, base_version:chapter?.version});
+      if (!result?.handoff) return null;
+      const destination = result.handoff;
+      if (deps.state.activeWorldId !== worldId || view.worldId !== worldId || !isCurrent()) return {...destination, opened:false};
+      hub.structureChanged();
+      const opened = await store.openChapter(destination.book, destination.chapter);
+      if (opened && deps.state.activeWorldId === worldId && view.worldId === worldId && isCurrent()) {
+        view.returnSource = source || null;
+        scenes.selectScene(destination.scene, {reveal:true});
+        store.rememberSelection();
+        world.openGazetteerEntry(destination.place.id, {reveal:false});
+        render();
+      }
+      return {...destination, opened:Boolean(opened) && deps.state.activeWorldId === worldId && view.worldId === worldId && isCurrent()};
+    }
 
     // ------------------------------------------------------------------
     // Rendering owned by the controller: status, counts, the editor frame
@@ -585,6 +617,7 @@
     }
 
     function render() {
+      document.getElementById?.('manuscript-source-return')?.classList?.toggle('hidden', !view.returnSource);
       binder.renderBooks();
       binder.renderChapters();
       renderEditor();
@@ -702,6 +735,7 @@
       load: store.load,
       render,
       flush: store.flush,
+      startLinkedScene,
       save: store.save,
       openChapter: store.openChapter,
       openChapterBeside: split.openChapterBeside,

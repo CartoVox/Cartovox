@@ -1372,6 +1372,11 @@ def get_manuscript_continuity(_world_id: str, world_dir: str, query: Query,
     from world.manuscript import continuity_report
 
     try:
+        previous = query_value(query, "fingerprint", "")
+        if previous:
+            from world.manuscript.check_coverage import input_fingerprint
+            current = input_fingerprint(world_dir, query_value(query, "book", ""))
+            return JsonResponse({"input_fingerprint": current, "fresh": current == previous})
         return JsonResponse(continuity_report(world_dir, query_value(query, "book", "")))
     except (OSError, ValueError, KeyError) as exc:
         return _manuscript_error(exc)
@@ -1396,7 +1401,21 @@ def get_manuscript_scene_context(_world_id: str, world_dir: str, query: Query,
     try:
         return JsonResponse(scene_context(
             world_dir, query_value(query, "location", ""), query_value(query, "day", None),
-            query_value(query, "hour", None), query_value(query, "from", None), query_value(query, "from_day", None)))
+            query_value(query, "hour", None), query_value(query, "from", None), query_value(query, "from_day", None),
+            mode=query_value(query, 'mode', None), year=query_value(query, 'year', None),
+            from_year=query_value(query, 'from_year', None), from_hour=query_value(query, 'from_hour', None),
+            book=query_value(query, 'book', None), chapter=query_value(query, 'chapter', None),
+            scene=query_value(query, 'scene', None), pov=query_value(query, 'pov', None),
+            chronology=query_value(query, 'chronology', None), journey_from_id=query_value(query, 'journey_from', None)))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_scene_start(_world_id: str, world_dir: str, query: Query,
+                              _params: Mapping[str, str]) -> JsonResponse:
+    from world.manuscript.handoff import review_scene_start
+    try:
+        return JsonResponse(review_scene_start(world_dir, query_value(query, 'place', '')))
     except (OSError, ValueError, KeyError) as exc:
         return _manuscript_error(exc)
 
@@ -1951,6 +1970,7 @@ WORLD_READ_ROUTES = (
                  "manuscript/continuity", get_manuscript_continuity),
     _world_route("/api/worlds/{world_id}/manuscript/scene-context",
                  "manuscript/scene-context", get_manuscript_scene_context),
+    _world_route('/api/worlds/{world_id}/manuscript/scene-start', 'manuscript/scene-start', get_manuscript_scene_start),
     _world_route("/api/worlds/{world_id}/manuscript/scene-map",
                  "manuscript/scene-map", get_manuscript_scene_map),
     _world_route("/api/worlds/{world_id}/manuscript/chapter-figure",

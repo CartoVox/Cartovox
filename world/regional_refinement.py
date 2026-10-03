@@ -66,7 +66,7 @@ SCHEMA_VERSION = 1
 #: the world's own routing crosses, a channel needs the world's specific
 #: discharge, the world's rivers are drawn where their water runs, and salt
 #: pans are kept; realms, roads, city plans and sculpted ground follow.
-ALGORITHM = "cartovox-regional-refinement-v2"
+ALGORITHM = "cartovox-regional-refinement-v3"
 
 #: Refinement factors an author may choose. Sixteen is the county lens's:
 #: on the Full grid its fine cells are 1.7 km, the scale of a county map,
@@ -2067,11 +2067,11 @@ def _settlements_in(world_dir: str, bounds, overlay=None):
 #: World roads the refinement routes again: the generated roads between
 #: capitals and seats, and roads the author drew or imported, which are the
 #: world's roads like any other (world/recipe_roads.py).
-ROAD_CATEGORIES = ("roads",)
+ROAD_CATEGORIES = ("roads", "railways")
 
 
 def roads_near(overlay, bounds, margin_deg: float = 0.0) -> list:
-    """The world's roads with any point within `bounds` (plus a margin)."""
+    """Transport intersecting the window, including between saved vertices."""
     south, north, west, east = (float(value) for value in bounds)
     middle = (west + east) / 2.0
     out = []
@@ -2082,13 +2082,17 @@ def roads_near(overlay, bounds, margin_deg: float = 0.0) -> list:
                  for segment in route.get("segments") or [] if len(segment) >= 2]
         near = False
         for line in lines:
+            unwrapped = []
             for lon, lat in line:
-                while lon < middle - 180.0:
-                    lon += 360.0
-                while lon > middle + 180.0:
-                    lon -= 360.0
-                if (south - margin_deg <= lat <= north + margin_deg
-                        and west - margin_deg <= lon <= east + margin_deg):
+                anchor = unwrapped[-1][0] if unwrapped else middle
+                lon = anchor + (lon - anchor + 180) % 360 - 180
+                unwrapped.append((lon, lat))
+            from .regional_refinement_places import _clip_pieces
+            for shift in (-360, 0, 360):
+                points = [(lat - south + margin_deg, lon + shift - west + margin_deg)
+                          for lon, lat in unwrapped]
+                if list(_clip_pieces(points, north - south + 2 * margin_deg,
+                                    east - west + 2 * margin_deg)):
                     near = True
                     break
             if near:
@@ -2096,6 +2100,7 @@ def roads_near(overlay, bounds, margin_deg: float = 0.0) -> list:
         if near:
             out.append({"id": str(route.get("id")), "name": str(route.get("name") or ""),
                         "kind": str(route.get("kind") or "road"),
+                        "category": route["category"],
                         "endpoints": [str(value) for value in route.get("endpoints") or []],
                         "lines": lines})
     return out

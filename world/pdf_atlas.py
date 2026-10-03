@@ -207,6 +207,10 @@ def plate_sequence(world_dir: str, *, labelled: bool = True,
     plates drawn elsewhere, as a campaign's player copy is.
     """
     plates_dir = plates_dir or os.path.join(world_dir, "plates")
+    # Numeric slots are stable when a canon name changes; their old filename
+    # is not the title of the freshly redrawn sheet.
+    from .atlas_freshness import _json
+    saved_titles = _json(world_dir, 'atlas-provenance.json').get('plates') or {}
     try:
         files = sorted(os.listdir(plates_dir))
     except OSError:
@@ -224,7 +228,7 @@ def plate_sequence(world_dir: str, *, labelled: bool = True,
             "file": filename,
             "path": os.path.join(plates_dir, filename),
             "slug": slug,
-            "title": _title_from_slug(slug),
+            "title": (saved_titles.get(filename) or {}).get('title') or _title_from_slug(slug),
             "kind": _plate_kind(slug),
         })
     # World first, then continents, then regions; the filename order already
@@ -276,7 +280,8 @@ def atlas_plan(world_dir: str, *, page: str = DEFAULT_PAGE,
                facts: Optional[Dict[str, Any]] = None,
                places: Optional[Sequence[Mapping[str, Any]]] = None,
                plate_regions: Optional[Mapping[str, Sequence[float]]] = None,
-               legend: Optional[Mapping[str, Any]] = None
+               legend: Optional[Mapping[str, Any]] = None,
+               allow_older: bool = False
                ) -> Dict[str, Any]:
     """What binding this world would produce, before anyone waits for it.
 
@@ -288,7 +293,7 @@ def atlas_plan(world_dir: str, *, page: str = DEFAULT_PAGE,
     """
     return _plan(world_dir, page=page, labelled=labelled, edges=edges,
                  plates_dir=plates_dir, facts=facts, places=places,
-                 plate_regions=plate_regions, legend=legend)[0]
+                 plate_regions=plate_regions, legend=legend, allow_older=allow_older)[0]
 
 
 #: The front matter before the legend: the cover and the contents.
@@ -299,7 +304,8 @@ def _plan(world_dir: str, *, page: str, labelled: bool, edges: str,
           plates_dir: Optional[str], facts: Optional[Dict[str, Any]],
           places: Optional[Sequence[Mapping[str, Any]]],
           plate_regions: Optional[Mapping[str, Sequence[float]]],
-          legend: Optional[Mapping[str, Any]] = None
+          legend: Optional[Mapping[str, Any]] = None,
+          allow_older: bool = False
           ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """The plan, and the legend and gazetteer typeset for it.
 
@@ -312,6 +318,16 @@ def _plan(world_dir: str, *, page: str, labelled: bool, edges: str,
             f"Choose a page size of {', '.join(sorted(PAGE_SIZES_MM))}")
     _check_edges(edges)
     plates = plate_sequence(world_dir, labelled=labelled, plates_dir=plates_dir)
+    from .atlas_freshness import freshness, binding_fingerprint, older_facts, saved_editions
+    fresh = freshness(world_dir, plates, labelled=labelled) if plates_dir is None else {
+        "status": "external", "current": True, "not_drawn": 0, "plates": [],
+        "message": "Caller-supplied plates and reference data.", "can_refresh": False}
+    older = bool(allow_older and (not fresh['current'] or fresh['not_drawn']))
+    if older:
+        facts = older_facts(world_dir, plates)
+        places, plate_regions = [], {}
+        # An older image must not key or index the current world's fields.
+        legend = {"inputs": None, "modes": {}}
     facts = {**_world_facts(world_dir), **(facts or {})}
     source_bytes = 0
     density = []
@@ -335,9 +351,11 @@ def _plan(world_dir: str, *, page: str, labelled: bool, edges: str,
             })
         except OSError:
             continue
-    key = _legend(world_dir, page, plates, plates_dir=plates_dir,
+    key = (_legend(world_dir, page, plates, plates_dir=plates_dir,
                   plate_regions=plate_regions, printed_width=printed_width,
-                  legend=legend)
+                  legend=legend) if not older else
+           {"facts": {"rows": [], "scales": [], "projections": [], "source": "none"},
+            "layout": {"pages": []}, "seed": 0, "variants": 6, "palette": "atlas"})
     first_plate = FRONT_PAGES + 1 + len(key["layout"]["pages"])
     for plate in plates:
         plate["page"] = first_plate + plate["number"] - 1
@@ -390,8 +408,15 @@ def _plan(world_dir: str, *, page: str, labelled: bool, edges: str,
         "first_plate_page": first_plate if plates else None,
         "legend": legend_record(key["facts"], key["layout"], FRONT_PAGES + 1),
         "gazetteer": _gazetteer_record(gazetteer, first_plate + len(plates)),
-        "ready": bool(plates),
+        "available": bool(plates),
+        "freshness": fresh,
+        "edition": "saved_sheets" if older else "current",
+        "source_fingerprint": binding_fingerprint(world_dir, plates),
+        "ready": bool(plates) and (allow_older or (fresh['current'] and not fresh['not_drawn'])),
     }
+    plan["saved_editions"] = saved_editions(world_dir, plan['source_fingerprint']) if plates_dir is None else []
+    if older:
+        plan["limitations"].append("Older or unverified saved sheets. Current gazetteer and measured legend are omitted; their labels are not certified current.")
     return plan, {"gazetteer": gazetteer, "legend": key, "plates": plates}
 
 
@@ -621,7 +646,8 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
                     facts: Optional[Dict[str, Any]] = None,
                     places: Optional[Sequence[Mapping[str, Any]]] = None,
                     plate_regions: Optional[Mapping[str, Sequence[float]]] = None,
-                    legend: Optional[Mapping[str, Any]] = None
+                    legend: Optional[Mapping[str, Any]] = None,
+                    allow_older: bool = False, stop=None
                     ) -> Dict[str, Any]:
     """Bind the rendered plates into ``out_path`` and describe the result.
 
@@ -635,18 +661,31 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
     from matplotlib.backends.backend_pdf import PdfPages
     from PIL import Image
 
+    from .atlas_freshness import binding_fingerprint, AtlasSourceChanged, AtlasNeedsReview, older_facts
+    source_before = binding_fingerprint(world_dir, plate_sequence(world_dir, labelled=labelled, plates_dir=plates_dir))
+    def guard():
+        if stop is not None:
+            stop()
+        if source_before != binding_fingerprint(world_dir, plate_sequence(world_dir, labelled=labelled, plates_dir=plates_dir)):
+            raise AtlasSourceChanged("The saved world or plates changed while binding. Review the new plan and retry; the previous PDF was kept.")
+
+    guard()
     plan, typeset = _plan(world_dir, page=page, labelled=labelled,
                           edges=edges, plates_dir=plates_dir, facts=facts,
                           places=places, plate_regions=plate_regions,
-                          legend=legend)
+                          legend=legend, allow_older=allow_older)
     gazetteer, key = typeset["gazetteer"], typeset["legend"]
-    if not plan["ready"]:
+    if not plan["available"]:
         raise FileNotFoundError(
             "This world has no illustrated plates to bind. Draw the atlas "
             "first, then export the book.")
+    if not plan['ready']:
+        raise AtlasNeedsReview(plan['freshness']['message'] + " Review freshness before exporting.")
+    guard()
 
     plates = typeset["plates"]
-    facts = {**_world_facts(world_dir), **(facts or {})}
+    facts = (older_facts(world_dir, plates) if plan['edition'] == 'saved_sheets'
+             else {**_world_facts(world_dir), **(facts or {})})
     faces = _font_properties()
     margin = _mm_to_inch(MARGIN_MM)
 
@@ -667,6 +706,7 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
                             variants=key["variants"], palette=key["palette"])
             effective = []
             for index, plate in enumerate(plates):
+                guard()
                 if progress is not None:
                     progress((index + 1) / (len(plates) + 2),
                              f"Binding {plate['title']}")
@@ -686,6 +726,7 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
             info["Author"] = "CartoVox"
             info["Subject"] = "Illustrated atlas of a simulated world"
             info["Creator"] = "CartoVox"
+    guard()
     if edges == "bleed":
         _print_boxes(out_path, sheets)
 
@@ -1012,8 +1053,12 @@ def colophon_lines(facts: Mapping[str, Any], plan: Mapping[str, Any],
     lowest = min((row["dpi"] for row in effective), default=0)
     width, height = plan["page_mm"]
     return [
-        f"Simulated and drawn by CartoVox from seed {facts['seed']}"
-        + (f", preset {facts['preset']}" if facts["preset"] else "") + ".",
+        ("Older or unverified saved sheets; the current gazetteer and measured legend are omitted. "
+         "Labels are not certified current." if plan.get('edition') == 'saved_sheets'
+         else "An edition of the saved world, verified against its drawing inputs."),
+        (f"Simulated and drawn by CartoVox from seed {facts['seed']}"
+         + (f", preset {facts['preset']}" if facts["preset"] else "") + "."
+        ) if facts['seed'] is not None else "Saved drawings bound by CartoVox; original seed unverified.",
         f"Grid {facts['grid'][0]} x {facts['grid'][1]} cells."
         if all(facts["grid"]) else "",
         f"{plan['plates']} plates bound at {plan['page'].upper()} "
@@ -1651,7 +1696,7 @@ def atlas_file_suffix(labelled: bool, edges: str = DEFAULT_EDGES) -> str:
 
 def export_pdf_atlas(world_dir: str, *, page: str = DEFAULT_PAGE,
                      labelled: bool = True, edges: str = DEFAULT_EDGES,
-                     progress=None) -> Dict[str, Any]:
+                     progress=None, allow_older: bool = False, stop=None) -> Dict[str, Any]:
     """Bind into the world's own ``exports`` folder and return the record."""
     import tempfile
 
@@ -1665,10 +1710,49 @@ def export_pdf_atlas(world_dir: str, *, page: str = DEFAULT_PAGE,
     try:
         result = build_pdf_atlas(world_dir, temporary, page=page,
                                  labelled=labelled, edges=edges,
-                                 progress=progress)
-        os.replace(temporary, target)
+                                 progress=progress, allow_older=allow_older, stop=stop)
+        if stop is not None:
+            stop()
+        from .atlas_freshness import binding_fingerprint, AtlasSourceChanged, file_hash
+        if result['source_fingerprint'] != binding_fingerprint(world_dir, plate_sequence(world_dir, labelled=labelled)):
+            raise AtlasSourceChanged("The saved world changed before publication. Retry; the previous PDF was kept.")
+        from .manifest import atomic_write_json
+        from datetime import datetime, timezone
+        record_path = temporary + '.json'
+        atomic_write_json(record_path, {"source_fingerprint": result['source_fingerprint'], "labelled": labelled,
+                          "edition": result['edition'], "freshness": result['freshness'],
+                          "pdf_hash": file_hash(temporary), "saved_at": datetime.now(timezone.utc).isoformat()})
+        if stop is not None:
+            stop()
+        if result['source_fingerprint'] != binding_fingerprint(world_dir, plate_sequence(world_dir, labelled=labelled)):
+            raise AtlasSourceChanged("The saved world changed before publication. Retry; the previous PDF was kept.")
+        # Publish the PDF and its provenance together; roll back both if a
+        # disk error interrupts the pair of renames.
+        previous = []
+        published = []
+        try:
+            for destination in (target, target + '.json'):
+                if os.path.isfile(destination):
+                    backup = temporary + ('.previous-pdf' if destination == target else '.previous-record')
+                    os.replace(destination, backup)
+                    previous.append((backup, destination))
+            for source, destination in ((temporary, target), (record_path, target + '.json')):
+                os.replace(source, destination)
+                published.append(destination)
+        except BaseException:
+            for destination in published:
+                if os.path.exists(destination):
+                    os.unlink(destination)
+            for backup, destination in previous:
+                os.replace(backup, destination)
+            raise
+        finally:
+            for backup, _ in previous:
+                if os.path.exists(backup):
+                    os.unlink(backup)
         result["path"] = target
         return result
     finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
+        for path in (temporary, temporary + '.json'):
+            if os.path.exists(path):
+                os.unlink(path)

@@ -101,6 +101,7 @@ def test_a_road_through_the_sheet_gives_an_approach_each_way_and_one_nearby_a_sp
     near = road([(-20000, -9000), (20000, -9000)], number=3)
     approaches, report = s.world_roads([near], project_for(), settlement_id='t1', reach_m=1500, near_m=25000)
     assert approaches == [{'bearing_deg': 0.0, 'kind': 'main', 'route_id': 'road_3', 'path': [[0.0, -9000.0]],
+                           'route_type': 'road', 'name': 'North road', 'endpoints': [],
                            'distance_km': 9.0, 'basis': 'spur to world road'}]
     assert report[0]['arrives'] == 'passes nearby' and report[0]['distance_km'] == 9.0
     far = road([(-20000, -40000), (20000, -40000)], number=4)

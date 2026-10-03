@@ -198,7 +198,7 @@ PREFIXED_STATE_OWNERSHIP = {
         "manuscript-store.js", RETAIN, "unsaved chapter text — authored work"),
     "cartovox.manuscriptSelection.v1:": (
         "manuscript-store.js", RETAIN,
-        "the book and chapter last open per world; harmless and world-scoped"),
+        "the book, chapter, scene and return map last open per world; harmless and world-scoped"),
     "cartovox.manuscriptBeside.v1:": (
         "manuscript-store.js", RETAIN,
         "the chapter open beside the one being written, per world; harmless "

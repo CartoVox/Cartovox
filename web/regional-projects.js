@@ -625,14 +625,22 @@ function renderRegionalProjectMap(project = activeRegionalProject()) {
 function regionalRoadMarkup(project) {
   const refined = freshRefinement(project)?.roads;
   const roads = refined?.length
-    ? refined.map(road => ({ title: road.name, lines: [road.coordinates], refined: true }))
-    : (project.world_roads || []).map(road => ({ title: road.name, lines: road.lines || [] }));
+    ? refined.map(road => ({ ...road, title: road.name, lines: [road.coordinates], refined: true }))
+    : (project.world_roads || []).map(road => ({ ...road, title: road.name, lines: road.lines || [] }));
   const className = road => (road.refined ? 'regional-world-road is-refined' : 'regional-world-road');
   return roads.map(road => road.lines.filter(line => Array.isArray(line) && line.length > 1).map(line => {
     const points = line.map(([lon, lat]) => regionalSheetPoint(project, lon, lat))
       .map(point => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(' ');
-    return `<polyline class="regional-world-road-casing" points="${points}"></polyline>`
-      + `<polyline class="${className(road)}" points="${points}"><title>${escapeHtml(road.title)}</title></polyline>`;
+    const meta = `data-route-id="${escapeHtml(road.id)}" data-route-kind="${escapeHtml(road.kind)}"`;
+    const title = `${road.title || road.id} · ${road.kind}`;
+    if (road.category === 'railways') {
+      return `<g ${meta}><polyline class="regional-railway" points="${points}"><title>${escapeHtml(title)}</title></polyline><polyline class="regional-railway-ties${road.kind === 'branch' ? ' is-branch' : ''}" points="${points}"></polyline></g>`;
+    }
+    const style = { royal: 'stroke:#ebc684;stroke-width:3', cart: 'stroke:#b69268;stroke-width:1.8',
+      pass: 'stroke:#be9476;stroke-dasharray:7 3 1 3', causeway: 'stroke:#ced2d1;stroke-width:2.8',
+      footpath: 'stroke:#d9b990;stroke-width:1.4;stroke-dasharray:1 4', old: 'stroke:#a49a8e;stroke-dasharray:8 5' }[road.kind] || '';
+    return `<g ${meta}><polyline class="regional-world-road-casing" points="${points}"></polyline>`
+      + `<polyline class="${className(road)}" points="${points}" style="${style}"><title>${escapeHtml(title)}</title></polyline></g>`;
   }).join('')).join('');
 }
 
@@ -675,7 +683,9 @@ function renderRegionalProjectLedger(project) {
     ? project.inherited_features.map(feature => {
       const plan = plans.get(feature.id);
       const link = plan ? `<a class="btn btn-ghost btn-sm regional-city-plan" data-regional-city-plan="${escapeHtml(feature.id)}" href="${escapeHtml(regionalCityPlanUrl(project, feature.id))}" target="_blank" rel="noopener" title="${escapeHtml(`The plan of ${plan.name} on its refined site: ${plan.why}`)}">City plan</a>` : '';
-      return `<div><button type="button" data-regional-open-parent="${escapeHtml(feature.id)}"><strong>${escapeHtml(feature.name)}</strong><span>${escapeHtml(feature.kind || feature.category)}${feature.refined_site ? ' · on its refined site' : ''}</span></button>${link}${townPlanLink(project, feature)}</div>`;
+      const sceneAction = globalThis.AtlasPlaceActions?.rowHtml(feature, {
+        worldId:state.activeWorldId, omit:['inspect','journey-from','journey-to','write','plan']}) || '';
+      return `<div><button type="button" data-regional-open-parent="${escapeHtml(feature.id)}"><strong>${escapeHtml(feature.name)}</strong><span>${escapeHtml(feature.kind || feature.category)}${feature.refined_site ? ' · on its refined site' : ''}</span></button>${link}${townPlanLink(project, feature)}${sceneAction}</div>`;
     }).join('')
     : '<p class="side-note">No parent-world features fall inside this lens.</p>';
   if (project.missing_feature_ids?.length) {

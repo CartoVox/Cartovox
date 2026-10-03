@@ -671,13 +671,27 @@ def get_pdf_atlas(world_id: str, world_dir: str, query: Query,
     """
     from world.pdf_atlas import (DEFAULT_EDGES, DEFAULT_PAGE, atlas_file_suffix,
                                  export_pdf_atlas)
+    from world.atlas_freshness import AtlasNeedsReview, AtlasSourceChanged, file_hash
 
     page = _query_value(query, "page", DEFAULT_PAGE)
     labelled = _query_value(query, "labels", "named") != "unlabelled"
     edges = _query_value(query, "edges", DEFAULT_EDGES)
     try:
+        if query_flag(query, 'saved', False):
+            from world.pdf_atlas import PAGE_SIZES_MM, EDGES
+            if page not in PAGE_SIZES_MM or edges not in EDGES:
+                raise ValueError('Choose a supported paper and page edge.')
+            path = os.path.join(world_dir, 'exports', f'atlas-{page}{atlas_file_suffix(labelled, edges)}.pdf')
+            from world.manifest import read_json
+            record = read_json(path + '.json', {}) or {}
+            if (not record or record.get('pdf_hash') != file_hash(path)
+                    or record.get('source_fingerprint') != _query_value(query, 'source_fingerprint')):
+                return JsonResponse({'error': 'The requested edition is unavailable or was replaced. Read the export plan again.'}, 409)
+            return FileResponse(path, download_name=os.path.basename(path), content_type='application/pdf')
         result = export_pdf_atlas(world_dir, page=page, labelled=labelled,
-                                  edges=edges)
+                                  edges=edges, allow_older=query_flag(query, 'allow_older', False))
+    except (AtlasNeedsReview, AtlasSourceChanged) as exc:
+        return JsonResponse({'error': str(exc), 'reason': 'atlas_needs_review'}, 409)
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError, KeyError) as exc:
@@ -698,7 +712,8 @@ def get_pdf_atlas_plan(_world_id: str, world_dir: str, query: Query,
             world_dir,
             page=_query_value(query, "page", DEFAULT_PAGE),
             labelled=_query_value(query, "labels", "named") != "unlabelled",
-            edges=_query_value(query, "edges", DEFAULT_EDGES)))
+            edges=_query_value(query, "edges", DEFAULT_EDGES),
+            allow_older=query_flag(query, 'allow_older', False)))
     except (OSError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
 

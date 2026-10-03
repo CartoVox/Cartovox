@@ -21,7 +21,7 @@ _KIND_LABELS = {
 }
 
 
-def list_link_targets(world_dir: str) -> dict[str, Any]:
+def list_link_targets(world_dir: str, *, strict: bool = False) -> dict[str, Any]:
     """Every vault page a `[[wiki link]]` can point at, for autocomplete.
 
     Walks ``codex/`` once: generated pages, author pages and manuscript
@@ -34,7 +34,11 @@ def list_link_targets(world_dir: str) -> dict[str, Any]:
     rows: list[dict[str, Any]] = []
     if not os.path.isdir(codex):
         return {"schema_version": SCHEMA_VERSION, "targets": rows, "truncated": False}
-    for folder, dirs, files in os.walk(codex):
+    def walk_error(error):
+        if strict:
+            raise error
+
+    for folder, dirs, files in os.walk(codex, onerror=walk_error):
         dirs[:] = sorted(name for name in dirs
                          if not name.startswith(".") and name != "_template")
         relative_folder = os.path.relpath(folder, codex).replace(os.sep, "/")
@@ -68,7 +72,6 @@ _WIKILINK_RE = re.compile(r"(!?)\[\[([^\]|]+)(?:\|([^\]]+))?\]\]")
 _COLD_WORDS = re.compile(r"\b(?:snow(?:s|ed|ing|fall|drift|storm)?|frost(?:s|ed|y)?|frozen|freez(?:e|es|ing)|icicles?|blizzard|sleet|hoarfrost)\b", re.I)
 _HEAT_WORDS = re.compile(r"\b(?:swelter(?:ing|ed)?|heatwave|scorching|sun-?baked|sweat(?:ing|ed)?|parch(?:ed|ing)|blistering heat)\b", re.I)
 _WET_WORDS = re.compile(r"\b(?:monsoon|downpour|deluge|torrential)\b", re.I)
-FASTEST_OVERLAND_KM_DAY = 46.0  # horseback on a road, from world/travel.py
 _LOCAL_SEASON = {"spring": "autumn", "summer": "winter", "autumn": "spring", "winter": "summer"}
 
 # Light and the moon. Each pattern names something a reader can see, so the
@@ -260,7 +263,8 @@ def _sky_issues(scene: dict[str, Any], label: str, text: str, entry: dict[str, A
     return issues
 
 
-def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
+                 family: str | None = None, readings: dict | None = None) -> list[dict[str, Any]]:
     """Scenes against the world: order, travel, season, sky and births.
 
     Each check needs its own details: order and travel a day (and a place
@@ -282,12 +286,13 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]]) ->
                or row.get("year") is not None or row.get("pov")]
     if not located and "[[" not in markdown:
         return issues
+    readings = readings or {}
     try:
-        index = gz.build_gazetteer_index(world_dir)
+        index = readings.get("index") or gz.build_gazetteer_index(world_dir)
     except Exception:  # noqa: BLE001 - a fixture world may have no index
         index = {"entries": []}
     by_id = {row["id"]: row for row in index["entries"]}
-    world = gz._World(world_dir)
+    world = readings.get("world") or gz._World(world_dir)
     calendar = world.calendar or {}
     year_days = gz._num((calendar.get("year") or {}).get("days")) or 365.0
     segments = {segment["id"]: segment["text"] for segment in split_scenes(markdown)}
@@ -298,54 +303,40 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]]) ->
     # whose calendar keeps no months.
     moonless = is_moonless(world.config.get("moon_mass_lunar"))
     try:
-        people = _characters_by_name(world_dir)
+        people = readings["people"] if "people" in readings else _characters_by_name(world_dir)
     except Exception:  # noqa: BLE001 - character pages are optional
         people = {}
     named: set[str] = set()  # each character's name is judged once per chapter
     specs: dict[str, Any] = {}
-    if people:
+    if people and family in {None, "characters"}:
         try:
             from .. import names as naming_families
             from ..tongues import specs_from_world_dir
-            specs = {**naming_families.FAMILIES, **specs_from_world_dir(world_dir)}
+            specs = readings.get("specs") or {**naming_families.FAMILIES, **specs_from_world_dir(world_dir)}
         except Exception:  # noqa: BLE001 - a world without naming data is not an error
             specs = {}
     try:
-        endings = _endings(world_dir)
+        endings = readings["endings"] if "endings" in readings else _endings(world_dir)
     except Exception:  # noqa: BLE001 - a world without a chronicle ends nothing
         endings = {}
     try:
-        renamings = _renamings(world_dir)
+        renamings = readings["renamings"] if "renamings" in readings else _renamings(world_dir)
     except Exception:  # noqa: BLE001 - nor renames anything
         renamings = []
-    previous = None
+    if family in {None, "chronology", "travel"}:
+        from .journeys import RouteReader, evaluate, predecessors
+        previous = readings.get("journey_previous")
+        if previous is None:
+            previous = predecessors([("", scenes)]).get("", {})
+        reader = readings.get("route_reader") or RouteReader(world_dir, world)
+        journeys = evaluate(scenes, previous, index['entries'], reader, year_days=year_days, day_hours=day_hours)
+        issues.extend(journeys["chronology"] if family != "travel" else [])
+        issues.extend(journeys["travel"] if family != "chronology" else [])
     for scene in scenes:
         label = f"Scene {scene.get('index', 0) + 1}" + (f" · {scene['title']}" if scene.get("title") else "")
         day = scene.get("day")
         entry = by_id.get(str(scene.get("location_id") or ""))
-        if day is not None and previous and previous.get("day") is not None:
-            same_year = (scene.get("year") or 0) == (previous.get("year") or 0)
-            if same_year and day < previous["day"]:
-                issues.append(finding(
-                    scene["id"], label, "order",
-                    f"day {int(day)} comes before the previous scene's day {int(previous['day'])}.",
-                    world=f"The scene before it is set on day {int(previous['day'])}."))
-            elif previous.get("entry") is not None and entry is not None and entry["id"] != previous["entry"]["id"] \
-                    and entry.get("lat") is not None and previous["entry"].get("lat") is not None:
-                elapsed = day - previous["day"] + ((scene.get("year") or 0) - (previous.get("year") or 0)) * year_days
-                distance = gz._haversine_km(previous["entry"]["lat"], previous["entry"]["lon"],
-                                            entry["lat"], entry["lon"], world.radius_km)
-                needed = distance * gz.OVERLAND_DETOUR / FASTEST_OVERLAND_KM_DAY
-                if elapsed >= 0 and needed > elapsed + 0.5 and distance > 20:
-                    world_says = (f"{previous['entry']['name']} to {entry['name']} is about {round(distance):,} km, "
-                                  f"{round(needed, 1)} days on horseback")
-                    issues.append(finding(
-                        scene["id"], label, "travel", f"{world_says}, but only {round(elapsed, 1)} days pass.",
-                        world=f"{world_says}.",
-                        subjects=[previous["entry"]["name"], entry["name"]],
-                        route=route_between(previous["entry"], entry),
-                        add_days=math.ceil(needed - elapsed)))
-        if day is not None and entry is not None and entry.get("lat") is not None:
+        if family in {None, "climate"} and day is not None and entry is not None and entry.get("lat") is not None:
             text = segments.get(scene["id"], "")
             season = (date_for_day(calendar, day - 1) if calendar else {}).get("season")
             key = {"spring": "spring", "summer": "midsummer", "autumn": "autumn", "winter": "midwinter"}.get(season)
@@ -381,10 +372,10 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]]) ->
                         subjects=[entry["name"]]))
             if local:
                 issues.extend(season_issues(scene, label, text, entry, local, temperature, day))
-        if day is not None and entry is not None and entry.get("lat") is not None and calendar:
+        if family in {None, "sky"} and day is not None and entry is not None and entry.get("lat") is not None and calendar:
             issues.extend(_sky_issues(scene, label, segments.get(scene["id"], ""), entry,
                                       calendar, year_days, tilt, day_hours, moonless))
-        if people:
+        if family in {None, "characters"} and people:
             names = [str(scene.get("pov") or "")]
             names += [match.group(2).split("#")[0].split("/")[-1]
                       for match in _WIKILINK_RE.finditer(segments.get(scene["id"], "")) if not match.group(1)]
@@ -424,7 +415,7 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]]) ->
                         f"is set in year {int(scene['year'])} but {who} not born until year {person['born']}.",
                         quote=person["name"], world=f"{person['name']} is born in year {person['born']}.",
                         subjects=[person["name"]]))
-        if scene.get("year") is not None and endings:
+        if family in {None, "history"} and scene.get("year") is not None and endings:
             # A place the Chronicle says was destroyed, as the scene's own
             # place or a place it links, after the year it was destroyed.
             places = ([entry["name"]] if entry else []) + [
@@ -439,7 +430,7 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]]) ->
                         f"{ended['title']} ended in year {ended['year']}.",
                         quote=place, world=f"{ended['title']} ended {place} in year {ended['year']}.",
                         subjects=[place]))
-        if scene.get("year") is not None and renamings:
+        if family in {None, "history"} and scene.get("year") is not None and renamings:
             # A name the Chronicle gives a place in a later year, already
             # used here (whole word, as written).
             text = segments.get(scene["id"], "")
@@ -453,7 +444,6 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]]) ->
                         quote=said.group(0), excerpt=excerpt(text, said.start(), said.end()),
                         world=f"{renaming['from']} took the name {renaming['to']} in year {renaming['year']}.",
                         subjects=[renaming["to"]], claims=(renaming["from"], "name", "called")))
-        previous = {"day": day, "year": scene.get("year"), "entry": entry} if (day is not None or entry is not None) else previous
     return issues
 
 
@@ -508,162 +498,6 @@ def _finding_actions(issue: dict[str, Any], chapter: str) -> list[dict[str, Any]
 
 
 def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
-    """Check references, scenes and prose against the world; report targets.
-
-    Per chapter: wiki links with no page (with the nearest page names), the
-    scene-card checks of :func:`scene_checks`, the prose checks of
-    ``continuity_checks`` and ``prose_claims``, and the names the world has
-    renamed (``impact.py``). Every finding has one shape (see
-    ``continuity_checks.finding``) with an ``id``, its chapter and scene, and
-    the ``actions`` the panel offers.
-
-    A finding the author's canon settles (``canon.py``: the Continuity Log and
-    lore_overrides.json) is listed under ``settled`` with the line that
-    settled it, one the author accepted under ``accepted``; neither is in
-    ``scene_issues``, and both are counted, so nothing leaves silently.
-    """
-    from .scenes import scene_rows, split_scenes
-    from . import continuity_checks as prose
-    from . import prose_claims as claims
-    from .canon import Canon, finding_id, load_accepted, load_canon
-    from .impact import renamed
-    book_dir = _book_dir(world_dir, book)
-    manifest = _load_manifest(book_dir)
-    targets = list_link_targets(world_dir)["targets"]
-    by_title = {str(row["title"]).casefold(): row for row in targets}
-    by_path = {str(row["path"]).casefold().removesuffix(".md"): row for row in targets}
-    texts: dict[str, str] = {}
-    for row in manifest["chapters"]:
-        try:
-            texts[row["file"]] = _read_text(os.path.join(book_dir, row["file"] + ".md"))
-        except OSError:
-            texts[row["file"]] = ""
-    try:
-        from .. import gazetteer as gz
-        entries = gz.build_gazetteer_index(world_dir)["entries"]
-        world = gz._World(world_dir)
-        radius_km = world.radius_km
-        calendar = world.calendar or {}
-        month_days = gz._num((calendar.get("month") or {}).get("synodic_days")) or 30.0
-        year_days = (gz._num((calendar.get("year") or {}).get("days"))
-                     or gz._num(world.config.get("year_length_days")) or 365.0)
-        width = gz._num(world.config.get("width")) or 0
-        cell_km = 2 * math.pi * radius_km / width if width else 0.0
-        shared = prose.book_context(world_dir, list(texts.values()), entries,
-                                    [row["title"] for row in targets])
-    except Exception:  # noqa: BLE001 - a world without an index still gets its link checks
-        entries, shared, radius_km, month_days, year_days, cell_km = [], None, 6371.0, 30.0, 365.0, 0.0
-    try:
-        facts = claims.PlaceFacts(world_dir, entries) if entries else None
-    except Exception:  # noqa: BLE001 - nor does one whose places cannot be read lose the rest
-        facts = None
-    try:
-        canon = load_canon(world_dir)
-    except Exception:  # noqa: BLE001 - an unreadable log settles nothing
-        canon = Canon()
-    accepted = load_accepted(world_dir, book)
-    try:
-        pairs = renamed(world_dir)
-    except Exception:  # noqa: BLE001 - nor does a world without a registry rename anything
-        pairs = []
-    current_names = {str(entry.get("name") or "").casefold() for entry in entries}
-    chapters = []
-    misfits: set[str] = set()
-    totals = {"unresolved_links": 0, "below_target": 0, "scene_issues": 0,
-              "low_confidence": 0, "settled": 0, "accepted": 0}
-    last_place = None
-    last_dated = None
-    for row in manifest["chapters"]:
-        text = texts[row["file"]]
-        unresolved = []
-        seen_links: set[str] = set()
-        for match in _WIKILINK_RE.finditer(text):
-            if match.group(1):
-                target = match.group(2).strip()
-                if not is_figure_path(target) or not os.path.isfile(os.path.join(world_dir, target)):
-                    unresolved.append({"target": target, "kind": "figure"})
-                continue
-            target = match.group(2).split("#")[0].strip()
-            lower = target.casefold().removesuffix(".md")
-            stem = lower.rsplit("/", 1)[-1]
-            resolved = (by_path.get(f"codex/{lower}") or by_path.get(f"codex/_generated/{lower}")
-                        or by_path.get(lower) or by_title.get(stem))
-            if resolved is None and target.casefold() not in seen_links:
-                seen_links.add(target.casefold())
-                unresolved.append({"target": target, "kind": "link",
-                                   "suggestions": prose.nearest_titles(
-                                       stem, (page["title"] for page in targets))})
-        words = count_words(text)
-        below = bool(row["target_words"]) and words < row["target_words"]
-        scenes = scene_rows(text, row.get("scenes"))
-        try:
-            issues = scene_checks(world_dir, text, scenes)
-        except Exception:  # noqa: BLE001 - checks are suggestions, never a blocker
-            issues = []
-        # A name that does not fit its tongue is said once for the book,
-        # at the first scene that names the character.
-        issues = [issue for issue in issues if issue["kind"] != "name" or issue["message"] not in misfits]
-        misfits.update(issue["message"] for issue in issues if issue["kind"] == "name")
-        segments = split_scenes(text)
-        labels = {scene["id"]: f"Scene {scene.get('index', 0) + 1}"
-                  + (f" · {scene['title']}" if scene.get("title") else "") for scene in scenes}
-        if shared is not None:
-            try:
-                issues += prose.spelling_issues(segments, labels, shared["names"],
-                                                shared["vocabulary"], shared["counts"])
-                journeys, last_place = prose.journey_issues(
-                    scenes, segments, labels, entries, radius_km, month_days, last_place)
-                issues += journeys
-            except Exception:  # noqa: BLE001 - checks are suggestions, never a blocker
-                pass
-        try:
-            years, last_dated = claims.year_change_issues(
-                scenes, segments, labels, row["title"], last_dated, year_days)
-            issues += years
-            if facts is not None:
-                issues += claims.distance_claim_issues(scenes, segments, labels, entries, radius_km, cell_km)
-                issues += claims.realm_issues(scenes, segments, labels, facts)
-                issues += claims.kind_issues(scenes, segments, labels, facts,
-                                             shared["vocabulary"] if shared else ())
-            issues += claims.renamed_issues(segments, labels, pairs, current_names)
-        except Exception:  # noqa: BLE001 - checks are suggestions, never a blocker
-            pass
-        position = {scene["id"]: scene.get("index", 0) for scene in scenes}
-        open_issues, settled, kept_out = [], [], []
-        for issue in sorted(issues, key=lambda item: position.get(item.get("scene"), 0)):
-            issue["scene_index"] = position.get(issue.get("scene"))
-            issue["chapter"] = row["file"]
-            if issue["kind"] == "order" and row["title"] not in issue.get("subjects", []):
-                issue.setdefault("subjects", []).append(row["title"])
-            issue["id"] = finding_id(issue, row["file"])
-            issue["actions"] = _finding_actions(issue, row["file"])
-            if issue["id"] in accepted:
-                kept_out.append(issue)
-                continue
-            settled_by = canon.settles(issue)
-            if settled_by:
-                issue["settled"] = settled_by
-                settled.append(issue)
-                continue
-            open_issues.append(issue)
-        totals["unresolved_links"] += len(unresolved)
-        totals["below_target"] += int(below)
-        totals["scene_issues"] += len(open_issues)
-        totals["low_confidence"] += sum(1 for issue in open_issues if issue["confidence"] == "low")
-        totals["settled"] += len(settled)
-        totals["accepted"] += len(kept_out)
-        chapters.append({
-            "file": row["file"], "title": row["title"], "status": row["status"],
-            "words": words, "target_words": row["target_words"], "below_target": below,
-            "unresolved_links": unresolved, "scene_issues": open_issues,
-            "settled": settled, "accepted": kept_out,
-        })
-    return {
-        "schema_version": SCHEMA_VERSION,
-        "book": os.path.basename(book_dir),
-        "title": manifest["title"],
-        "checked_at": int(time.time()),
-        "totals": totals,
-        "canon": {"log": "codex/Continuity_Log.md", "statements": len(canon)},
-        "chapters": chapters,
-    }
+    """Check independent families and report completeness and saved-input identity."""
+    from .check_report import continuity_report as report
+    return report(world_dir, book)

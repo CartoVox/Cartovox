@@ -313,6 +313,8 @@ def _build_saved_fixture(world_id: str, display_name: str,
         resolved_config=config,
     )
     rebuild_index()
+    from atlas_helpers import stamp_atlas
+    stamp_atlas(world_dir)
     return world_dir
 
 

@@ -933,7 +933,8 @@ def test_scene_details_and_moves_go_through_the_manifest_and_history(tmp_path):
     assert scenes[1]["title"] == "The landing" and scenes[1]["location"] == "Harrowgate" and scenes[1]["words"] == 4
     manifest = json.loads((Path(world) / "codex" / "novels" / "Book" / "manuscript.json").read_text(encoding="utf-8"))
     assert manifest["chapters"][0]["scenes"] == [{"id": "s1", "title": "The landing", "pov": "", "location": "Harrowgate", "when": "", "summary": "",
-                                                  "location_id": "", "day": None, "hour": None, "year": None}]
+                                                  "location_id": "", "day": None, "hour": None, "year": None,
+                                                  "travel_mode": "", "journey_from_id": "", "chronology": ""}]
     # Moving s2 up swaps it with s1 and rewrites the file; the opening scene keeps its place.
     moved = update_manuscript(world, {"action": "move_scene", "book": "Book", "chapter": "One", "scene": "s2",
                                       "direction": -1, "base_version": opened["version"]})["moved"]

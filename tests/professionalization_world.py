@@ -100,6 +100,8 @@ def _saved_fields() -> dict[str, np.ndarray]:
         "salt_pan": np.zeros((HEIGHT, WIDTH), dtype=bool),
         "resource_primary_id": resources,
         "fantasy_intensity": np.where(land, 0.08, 0.0).astype(np.float32),
+        "fantasy_id": np.zeros((HEIGHT, WIDTH), dtype=np.int16),
+        "canopy": np.where(land, 0.35, 0.0).astype(np.float32),
         "soil_rockiness": np.where(ridge, 0.7, np.where(land, 0.16, 0.0))
                                .astype(np.float32),
         "suitability": suitability,

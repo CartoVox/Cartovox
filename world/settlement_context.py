@@ -406,7 +406,8 @@ def _refined_ground(folder, region_id, settlement_id):
     ground = refined_site_ground(folder, project, settlement_id)
     if ground is None:
         return None
-    return {**ground, 'child_map_id': project['id'], 'child_map': project['title']}
+    return {**ground, 'child_map_id': project['id'], 'child_map': project['title'],
+            'transport': (project.get('refinement') or {}).get('roads') or []}
 
 
 def settlement_context(folder, world_id, settlement_id, season='annual', region=None):
@@ -627,27 +628,38 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     # The world's roads at this town. A road's saved line ends where the route solver's
     # coarse grid left it, up to a cell and a half from the place it names; that end is
     # joined to the town's centre, and the town's roads leave the way the world's arrive.
+    if refined and refined['transport']:
+        transport = refined['transport']
+        ids = {str(road['id']) for road in transport}
+        features = [feature for feature in features
+                    if str((feature.get('properties') or {}).get('id')) not in ids]
+        features += [{'type': 'Feature', 'geometry': {'type': 'LineString', 'coordinates': road['coordinates']},
+                      'properties': {'id': road['id'], 'name': road.get('name'),
+                                     'type': 'Railway' if road.get('category') == 'railways' else 'Road',
+                                     'route_class': road.get('kind'), 'endpoints': road.get('endpoints') or []}}
+                     for road in transport]
     roads, road_report = surroundings.world_roads(features, project, settlement_id=settlement_id,
                                                   reach_m=reach_m, near_m=cell_m * .8)
     evidence['surroundings']['roads'] = road_report
     evidence['regional_approaches']=roads
+    street_roads = [road for road in roads if road.get('route_type') != 'railway']
     # Few saved worlds draw a road to every town, and a town with no road out of it is
     # not a town. Where the world records fewer than two, the town's own roads run toward
     # its nearest neighbours: real places on the saved map, so the approach a traveller
     # arrives by points somewhere. They are marked as neighbour roads, not world routes.
-    local_roads = _neighbour_roads(rows, site, lat, lon, radius, roads,
-                                   want=(4 if site["tier"] == "Capital" else 3), grid=(height, width)) if len(roads) < 2 else []
+    local_roads = _neighbour_roads(rows, site, lat, lon, radius, street_roads,
+                                   want=(4 if site["tier"] == "Capital" else 3), grid=(height, width)) if len(street_roads) < 2 else []
     # Beside a river the road runs along its valley as well.
-    if surface == 'river' and len(roads) + len(local_roads) < 4:
+    if surface == 'river' and len(street_roads) + len(local_roads) < 4:
         for turn in (0, 180):
             bearing = round((river['flow_bearing_deg'] + turn) % 360, 1)
-            if any(abs((bearing - float(r['bearing_deg']) + 180) % 360 - 180) < 40 for r in roads + local_roads):
+            if any(abs((bearing - float(r['bearing_deg']) + 180) % 360 - 180) < 40 for r in street_roads + local_roads):
                 continue
             local_roads.append({'bearing_deg': bearing, 'kind': 'main' if len(local_roads) < 2 else 'local',
                                 'route_id': 'river-valley-' + ('down' if turn == 0 else 'up'), 'basis': 'river valley'})
     # A single road runs on through the town rather than ending in its market.
-    if len(roads) + len(local_roads) == 1:
-        only = (roads + local_roads)[0]
+    if len(street_roads) + len(local_roads) == 1:
+        only = (street_roads + local_roads)[0]
         local_roads.append({'bearing_deg': round((float(only['bearing_deg']) + 180) % 360, 1), 'kind': 'main',
                             'route_id': 'through-road', 'basis': 'through road'})
     evidence['neighbour_approaches'] = local_roads

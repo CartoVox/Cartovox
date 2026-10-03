@@ -6,7 +6,7 @@
    subset under its own words (design audit, 2026-10-02). This row is the
    one set, in one order, under one set of names:
 
-     Inspect · Journey from here · Journey to here · Write lore · Plan this settlement
+     Inspect · Journey from here · Journey to here · Write lore · Write a scene here · Plan this settlement
 
    Every action is a shortcut to something the app already does -- the cell
    inspector, the Travel tab's endpoints, the place-canon drawer, Settlement
@@ -37,6 +37,8 @@
       title: 'Open Travel with this place as the destination' }),
     Object.freeze({ id: 'write', label: 'Write lore',
       title: 'Write about this place; kept as canon through rebuilds' }),
+    Object.freeze({ id: 'write-scene', label: 'Write a scene here',
+      title: 'Choose a manuscript destination and keep this place on the scene card; creates no prose' }),
     Object.freeze({ id: 'plan', label: 'Plan this settlement',
       title: 'Generate a street plan for this place from the world’s terrain, water and roads, and save it as a scene' }),
   ]);
@@ -55,6 +57,10 @@
     const lon = Number(place.lon ?? place.longitude);
     return {
       id: raw,
+      gazetteerId: String(place.gazetteerId || (String(place.id || '').includes(':') ? place.id
+        : SETTLEMENT_ID.test(raw) ? `cities:${raw}`
+          : place.category && ['realms','continents','oceans','waters','lakes','rivers','ranges','powers'].includes(place.category)
+            ? `${place.category}:${raw}` : '')),
       name: String(place.name || ''),
       lat: Number.isFinite(lat) ? lat : null,
       lon: Number.isFinite(lon) ? lon : null,
@@ -74,6 +80,7 @@
       if (omit.has(action.id) || can[action.id] === false) return false;
       if (action.id === 'inspect') return located;
       if (action.id === 'write') return row.settlement || can.write === true;
+      if (action.id === 'write-scene') return /^(cities|realms|continents|oceans|waters|lakes|rivers|ranges|powers):[^:]+$/.test(row.gazetteerId);
       // Journeys, plans and settlement lore are for settlements only.
       return row.settlement;
     }).map(action => action.id);
@@ -95,6 +102,7 @@
     const data = [
       `data-place-id="${escapeHtml(row.id)}"`,
       `data-place-name="${escapeHtml(row.name)}"`,
+      `data-place-gazetteer="${escapeHtml(row.gazetteerId)}"`,
       row.lat === null ? '' : `data-place-lat="${row.lat}"`,
       row.lon === null ? '' : `data-place-lon="${row.lon}"`,
     ].filter(Boolean).join(' ');
@@ -118,6 +126,7 @@
     return {
       id: host.dataset.placeId || '',
       name: host.dataset.placeName || '',
+      gazetteerId: host.dataset.placeGazetteer || '',
       lat: host.dataset.placeLat === undefined || !Number.isFinite(lat) ? null : lat,
       lon: host.dataset.placeLon === undefined || !Number.isFinite(lon) ? null : lon,
     };
@@ -139,6 +148,7 @@
       else if (action === 'journey-from') handlers.journey?.(place, 'from');
       else if (action === 'journey-to') handlers.journey?.(place, 'to');
       else if (action === 'write') handlers.write?.(place);
+      else if (action === 'write-scene') handlers.scene?.(place);
     };
     doc.addEventListener('click', onClick);
     return () => doc.removeEventListener('click', onClick);

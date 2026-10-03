@@ -16,6 +16,7 @@ town, found none, and sent the town's roads toward its nearest neighbours instea
 from __future__ import annotations
 
 import math
+from . import route_kinds
 
 #: The settlement planner's first radius (web/cartovox-settlement-site.js firstRadius) for
 #: a recipe the world writes: engine auto, no density, countryside depth 1.
@@ -294,16 +295,40 @@ def world_roads(features, project, *, settlement_id, reach_m, near_m):
     for feature in features:
         props, geometry = feature.get('properties') or {}, feature.get('geometry') or {}
         kind = str(props.get('type') or props.get('kind') or '').lower()
-        if not any(word in kind for word in ('road', 'trail', 'route')) or any(word in kind for word in ('sea', 'ship')):
+        railway = 'railway' in kind
+        if not railway and (not any(word in kind for word in ('road', 'trail', 'route')) or any(word in kind for word in ('sea', 'ship'))):
             continue
         ends = [str(role) for role in props.get('endpoints') or []]
         route_id = str(props.get('id') or props.get('name') or 'regional-route')[:120]
         name = str(props.get('name') or '')[:120] or None
-        road_kind = 'trail' if 'trail' in kind else 'main'
+        road_kind = (route_kinds.rail_kind(props.get('route_class')) if railway else
+                     route_kinds.road_kind(props.get('road_kind') or props.get('route_class'),
+                                           default='trail' if 'trail' in kind else 'main'))
+        identity = {'kind': road_kind, 'route_id': route_id,
+                    'route_type': 'railway' if railway else 'road',
+                    'name': name, 'endpoints': ends}
         for part in _lines(geometry):
             if len(part) < 2:
                 continue
             line = [project(p) for p in part]
+            if railway:
+                # Do not move a recorded rail end, or invent a spur/station.
+                d, q, _i, _t = nearest_on_line(line)
+                if d > max(near_m, reach_m * 1.42):
+                    continue
+                from .regional_refinement_places import _clip_pieces
+                clipped = _clip_pieces([(y + reach_m, x + reach_m) for x, y in line],
+                                       2 * reach_m, 2 * reach_m)
+                report.append({**identity, 'distance_km': round(d / 1000, 2),
+                    'bearing_deg': bearing(*q) if d > 1 else None,
+                    'arrives': 'passes through' if clipped else 'passes nearby',
+                    'alignment': 'authored world line; no station inferred'})
+                # Keep the geometry for the planner's actual sheet size. A
+                # neighbouring line clips to nothing instead of being moved.
+                approaches.append({**identity, 'bearing_deg': bearing(*q),
+                    'path': _round(line), 'basis': 'world railway',
+                    'distance_km': round(d / 1000, 2)})
+                continue
             gap = None
             # The join. An end that names this town is the town: a generated road's end is
             # the middle of the coarse route-grid block the town stands in, a drawn road's
@@ -319,7 +344,7 @@ def world_roads(features, project, *, settlement_id, reach_m, near_m):
             d, q, i, t = nearest_on_line(line)
             if d > near_m:
                 continue
-            entry = {'route_id': route_id, 'name': name, 'distance_km': round(d / 1000, 2),
+            entry = {**identity, 'distance_km': round(d / 1000, 2),
                      'bearing_deg': bearing(*q) if d > 1 else None}
             if gap is not None:
                 entry['joined_gap_km'] = round(gap / 1000, 1)
@@ -331,17 +356,19 @@ def world_roads(features, project, *, settlement_id, reach_m, near_m):
                 legs = [leg for leg in (behind, ahead) if len(leg) >= 2 and math.hypot(*leg[-1]) > reach_m * .5]
                 entry['arrives'] = 'ends here' if gap is not None else 'passes through'
                 for leg in legs:
-                    approaches.append({'bearing_deg': _leaves(leg, reach_m), 'kind': road_kind, 'route_id': route_id,
+                    approaches.append({**identity, 'bearing_deg': _leaves(leg, reach_m),
                                        'path': _outward(leg, reach_m), 'basis': 'world road'})
             else:
                 entry['arrives'] = 'passes nearby'
-                approaches.append({'bearing_deg': bearing(*q), 'kind': road_kind, 'route_id': route_id,
+                approaches.append({**identity, 'bearing_deg': bearing(*q),
                                    'path': _round([q]), 'distance_km': round(d / 1000, 1), 'basis': 'spur to world road'})
             report.append(entry)
     # Two roads leaving within a few degrees of each other run as one.
     kept = []
     for road in approaches:
-        if any(abs((road['bearing_deg'] - other['bearing_deg'] + 180) % 360 - 180) < 5 for other in kept):
+        if road.get('route_type') != 'railway' and any(other.get('route_type') != 'railway'
+                and other['kind'] == road['kind']
+                and abs((road['bearing_deg'] - other['bearing_deg'] + 180) % 360 - 180) < 5 for other in kept):
             continue
         kept.append(road)
         if len(kept) >= 16:

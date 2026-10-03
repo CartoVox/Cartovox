@@ -13,6 +13,7 @@
  */
 import {pick, gauss} from './cartovox-settlement-rng.js';
 import {dist, unit, sub, add, scale as vscale} from './cartovox-settlement-geom.js';
+import {roadWidth} from './cartovox-settlement-transport.js';
 
 export const ARCHETYPES=['linear','green','crossroads','radial','organic','harbour','hilltop','twin'];
 
@@ -219,13 +220,14 @@ export function approachLines(bearings,radius,reach,anchors,rng){
   const bearing=typeof entry==='number'?entry:Number(entry?.bearing_deg);
   if(!Number.isFinite(bearing))continue;
   const kind=(typeof entry==='object'&&entry?.kind)||'main';
-  if(kind==='sea')continue;
+  if(kind==='sea'||entry?.route_type==='railway'||['mainline','branch'].includes(kind))continue;
   // fold near-identical bearings together so 64 adversarial approaches cannot
   // produce 64 parallel roads down one corridor
   if(merged.some(m=>Math.abs(((m.bearing-bearing)%360+540)%360-180)>174))continue;
-  merged.push({bearing,kind});
+  const identity=typeof entry==='object'?Object.fromEntries(['route_id','route_type','name','endpoints'].filter(key=>entry[key]!==undefined).map(key=>[key,entry[key]])):{};
+  merged.push({bearing,kind,...identity});
  }
- for(const {bearing,kind} of merged){
+ for(const {bearing,kind,...identity} of merged){
   const a=(bearing-90)*Math.PI/180;
   const entry=[Math.cos(a)*reach,Math.sin(a)*reach];
   let target=[Math.cos(a)*radius*.35,Math.sin(a)*radius*.35];
@@ -235,8 +237,8 @@ export function approachLines(bearings,radius,reach,anchors,rng){
    const score=(anchor.importance||.5)+toward*.35;
    if(score>best){best=score;target=anchor.pt;}
   }
-  const width=['trail','foot','footpath','trails'].includes(kind)?3:kind==='royal'?11:['local','town'].includes(kind)?6:8;
-  lines.push({pts:wander(entry,target,rng,4,radius*.08),cls:kind==='royal'?6:5,width,role:'approach',kind});
+  const width=roadWidth(kind);
+  lines.push({pts:wander(entry,target,rng,4,radius*.08),cls:kind==='royal'?6:5,width,role:'approach',kind,...identity});
  }
  return lines;
 }

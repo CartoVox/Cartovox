@@ -74,6 +74,10 @@ This note grows as the work lands.
 
 ## Fixes
 
+- **Opening the map list does not measure the sea-floor sites.** Listing
+  Marine zones used to measure volcanoes, springs and vents just to describe
+  its legend. The list now uses a light description; the detailed key is
+  measured when the map itself is opened.
 - **An imported world from before mid-September rebuilds with its own
   coastline.** A world built from an imported map before 15 September did not
   record how its water line was chosen. Rebuilt in a newer version, it read
@@ -134,3 +138,85 @@ This note grows as the work lands.
   with no river or road nearby are drawn exactly as before, and saved scenes are not
   changed.
 
+## Writing and checks
+
+- **Checks say what they checked.** The report now distinguishes checks
+  that ran, checks that have nothing to examine, and checks that could not
+  read the world or the book. A missing world index, unreadable chapter or
+  unavailable canon log says what is missing instead of making the chapter
+  look clear. Findings from the checks that did run stay visible, and Retry
+  runs the unavailable checks again. A later change to the book or its world
+  marks the old report out of date.
+
+- **A change of viewpoint is not a journey.** Mara in one town and Tam in
+  another no longer makes Checks say that somebody crossed the world in an
+  hour. Dated journeys follow the same character through the book, including
+  across chapter boundaries. Parallel scenes and declared flashbacks keep
+  their own chronology; an unknown viewpoint or date is shown as something
+  the check cannot settle. Years, days and hours use this world's calendar.
+- **The scene and Travel agree on the journey.** A scene can keep the
+  journey and mode you chose. Its travel context and Checks now use the same
+  route calculation as Travel: the ground, the crossings, the kinds of road,
+  the ports and your railways. A train is judged as a train, and a mountain
+  detour is measured along the ground rather than across the map in a straight
+  line. Show the route opens the journey the finding measured. Add travel
+  days uses that result and remains undoable. A route that cannot be found
+  says so; it is never counted as a zero-day trip.
+
+- **Write a scene here.** A place's action row now opens the manuscript
+  desk with that place already chosen. Pick the book and chapter, or create
+  them, and start a scene; its place, optional date and viewpoint are kept
+  with it. The action creates no prose for you. Write lore remains beside
+  it for the place's canon, and visual scenes keep their own studio. The
+  scene opens the same world reference, and Return takes you back to the
+  map or child map you came from. Unsaved writing uses the desk's existing
+  save and recovery handling before the handoff proceeds.
+
+## Roads and railways at every scale
+
+- **The railway reaches the county and the town.** A line drawn on the
+  world now follows through its regional and county maps into Settlement
+  Studio, keeping its identity, kind and incoming course. It has railway
+  symbols and geometry of its own, including in the town's native SVG and
+  GeoJSON. A line passing outside the town is reported where it is, rather
+  than pulled through the centre. A world with no railway grows none.
+- **The town keeps the kind of road.** Royal roads, cart roads, pass roads,
+  causeways, footpaths and old roads no longer all arrive as the same main
+  road. Their kinds follow through the county map, the settlement's evidence
+  and recipe, its drawing and its exports. Existing saved scenes keep their
+  drawings until you choose to make a new plan.
+
+## Atlas exports
+
+- **The atlas says whether its labels are current.** The export review
+  now shows whether its plates match the world's current names, are older
+  saved sheets, or have not been drawn yet. A rename that leaves the plates
+  out of date no longer lets the quick export silently bind old labels beside
+  a current gazetteer. Refresh sheets and export follows the work through to
+  the download, with progress and retry if it stops. Deliberately exporting
+  older sheets identifies their provenance. Plates without labels are judged
+  by the changes that affect them.
+- **One edition comes from one coherent saved state.** A change while the
+  book is being bound no longer leaves its sheets, contents, gazetteer and
+  colophon describing different states of the world. Previously generated
+  editions also show when later changes have made them out of date. Your
+  preserved previous world remains available for an edition of that version.
+
+
+## Everyday editing
+
+- **Small edits redraw what they change.** Rebuilds now reuse unchanged
+  town plans and map products as well as the simulation checkpoints and atlas
+  plates already kept. A road edit leaves unrelated geological maps alone;
+  a terrain change still updates everything that depends on its ground.
+  The job explains which work it is doing and why saved work can or cannot
+  be reused. Missing cache falls back to rebuilding the affected output.
+- **The cost of an edit is measured.** Repeatable checks now cover a
+  rename and label refresh, a road or railway, a realm change, a local
+  terrain edit and applying no new change. They record the phases, elapsed
+  time, memory and outputs rewritten at Sketch, Quick and Full, so an
+  improvement is compared on the same world and settings.
+  In one serial Mac comparison, repeated road and railway applies took
+  about half to two thirds less time, with matching saved outputs. A first
+  terrain edit still recalculates the ground; these are measurements of
+  those worlds and settings, not a promised time for every machine.

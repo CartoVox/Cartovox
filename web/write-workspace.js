@@ -56,7 +56,7 @@
     const CHAPTER_CONTROLS = Object.freeze([
       'manuscript-rename-chapter', 'manuscript-duplicate-chapter',
       'manuscript-move-up', 'manuscript-move-down',
-      'manuscript-history', 'manuscript-delete-chapter',
+      'manuscript-history', 'manuscript-source-return', 'manuscript-delete-chapter',
     ]);
     /* Chapter tools, second half: what is used on the chapter while it is
        being written -- a note on the selected words, a timed sprint, the

@@ -25,7 +25,8 @@ MAX_SCENE_TITLE = 120
 MAX_SCENE_DETAIL = 160
 MAX_SCENE_SUMMARY = 4_000
 MAX_SCENES = 400
-SCENE_FIELDS = ("title", "pov", "location", "when", "summary", "location_id", "day", "hour", "year")
+SCENE_FIELDS = ("title", "pov", "location", "when", "summary", "location_id", "day", "hour", "year",
+                "travel_mode", "journey_from_id", "chronology")
 
 
 def scene_marker(scene_id: str) -> str:
@@ -70,6 +71,11 @@ def normalise_scene(row: Mapping[str, Any]) -> dict[str, Any] | None:
         "day": _number_field(row.get("day"), 1, 100_000),
         "hour": _number_field(row.get("hour"), 0, 100),
         "year": _number_field(row.get("year"), -1_000_000, 1_000_000),
+        "travel_mode": str(row.get("travel_mode") or "") if row.get("travel_mode") in
+                       ("foot", "horse", "caravan", "wagon", "courier", "march", "ship", "rail") else "",
+        "journey_from_id": _clean_detail(row.get("journey_from_id"), limit=MAX_SCENE_DETAIL),
+        "chronology": str(row.get("chronology") or "") if row.get("chronology") in
+                      ("continuous", "flashback", "parallel") else "",
     }
 
 
@@ -152,6 +158,10 @@ def with_scene_details(metadata: list[dict[str, Any]] | None, scene_id: Any,
     scene_id = clean_scene_id(scene_id)
     if not isinstance(details, Mapping):
         raise ManuscriptError("Scene details must be an object")
+    if 'travel_mode' in details and details['travel_mode'] not in ('', None, 'foot', 'horse', 'caravan', 'wagon', 'courier', 'march', 'ship', 'rail'):
+        raise ManuscriptError('Choose a supported travel mode')
+    if 'chronology' in details and details['chronology'] not in ('', None, 'continuous', 'flashback', 'parallel'):
+        raise ManuscriptError('Choose continuous chronology, a flashback or a parallel scene')
     rows = [dict(row) for row in (metadata or []) if row["id"] != scene_id]
     current = next((row for row in (metadata or []) if row["id"] == scene_id), None) or {"id": scene_id}
     merged = {**current, **{key: details[key] for key in SCENE_FIELDS if key in details}, "id": scene_id}

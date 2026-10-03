@@ -14,6 +14,7 @@ import os
 import numpy as np
 import pytest
 from PIL import Image
+from atlas_helpers import stamp_atlas
 
 from world import atlas_legend
 from world.atlas_legend import legend_inputs, numeral_list, roman
@@ -63,6 +64,7 @@ def _world(tmp_path, *, source=True, projection="equirectangular", leylines=True
             {"file": "12-the-salt-reach", "kind": "region", "mode": "region", "region": REGION},
         ]}))
     if not source:
+        stamp_atlas(root)
         return str(root)
     land = np.zeros((H, W), dtype=bool)
     land[30:150, 40:320] = True
@@ -100,6 +102,7 @@ def _world(tmp_path, *, source=True, projection="equirectangular", leylines=True
                     "leylines": [[[_lat(45), _lon(165)], [_lat(55), _lon(185)],
                                   [_lat(70), _lon(200)], [_lat(75), _lon(210)]]]},
     }))
+    stamp_atlas(root)
     return str(root)
 
 
@@ -309,6 +312,7 @@ def test_both_letterings_bind_the_lettered_book_and_the_one_to_paint_on(tmp_path
     for name in ("00-world", "12-the-salt-reach"):
         Image.open(os.path.join(world, "plates", f"{name}.png")).save(
             os.path.join(world, "plates", f"{name}-unlabelled.png"))
+    stamp_atlas(world)
     result = atlas_edition.bind(world, "letter", "both")
     assert [book["file"] for book in result["books"]] == [
         os.path.join("exports", "atlas-letter.pdf"),

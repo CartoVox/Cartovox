@@ -19,8 +19,9 @@ import {layWaterNetwork,waterNetworkReport} from './cartovox-settlement-conduits
 import {coastShore} from './cartovox-settlement-banks.js';
 import {siteTerrain,gradedWay,MAX_ROAD_GRADE,STEEP_GROUND} from './cartovox-settlement-terrain.js';
 import {terracePlots,terraceReport} from './cartovox-settlement-terraces.js';
+import {ROAD_KINDS,RAIL_KINDS,isRail,roadWidth,clippedLines,railSvg} from './cartovox-settlement-transport.js';
 export {waterReport} from './cartovox-settlement-water.js';
-export const VERSION='4.0.0';
+export const VERSION='4.1.0';
 export const PALETTES={
  // Aligned with the app's own art directions in world/cartography.py, so a settlement
  // drawn beside an Illustrated adventure world map belongs to the same atlas.
@@ -43,7 +44,7 @@ const BIOMES={temperate:['#baca9d','#866343'],desert:['#dbbf82','#be8254'],tundr
 // Quarters an author may assign to a drawn district. Open ground is included so a
 // square or a green can be carved out of built-up blocks.
 export const QUARTERS=['market','green','craft','townhouse','gentry','manor','temple','docks','slum','toft','residential'];
-export const CATALOG={version:1,format:'cartovox-settlement-skin',palettes:Object.keys(PALETTES),assets:ASSETS,slots:['aquifer','woodland','meadow','road','water','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','haystack','rock','garden','shrub','woodpile','fence','pen','beehives','midden','signpost','shrine','stocks','grindstone','boat','jetty','house','temple','citadel','hall','market','shanty','windmill','watermill','granary','forge','chapel','gatehouse','tree','field','wall','tower','gate','bridge','dock','quay','plaza','yard','channel','conduit','terrace-wall','bar','breakwater'],tokens:['paper','land','water','road','roof','ink'],artwork:['medieval','technological','crystal']};
+export const CATALOG={version:1,format:'cartovox-settlement-skin',palettes:Object.keys(PALETTES),assets:ASSETS,slots:['railway','aquifer','woodland','meadow','road','water','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','haystack','rock','garden','shrub','woodpile','fence','pen','beehives','midden','signpost','shrine','stocks','grindstone','boat','jetty','house','temple','citadel','hall','market','shanty','windmill','watermill','granary','forge','chapel','gatehouse','tree','field','wall','tower','gate','bridge','dock','quay','plaza','yard','channel','conduit','terrace-wall','bar','breakwater'],tokens:['paper','land','water','road','roof','ink'],artwork:['medieval','technological','crystal']};
 const number=(value,min,max,label)=>{if(!Number.isFinite(value)||value<min||value>max)throw Error(`${label} must be between ${min} and ${max}.`);return value;};
 const dict=(value,label)=>{if(!value||typeof value!=='object'||Array.isArray(value))throw Error(`${label} must be an object.`);return value;};
 const bounded=(value,limit,label)=>{if(new TextEncoder().encode(JSON.stringify(value)).length>limit)throw Error(`${label} is too large.`);};
@@ -256,6 +257,10 @@ export function generate(input){
  // along the bank and in across it. A street village, a harbour row and a hill town have
  // their own shapes.
  const stretch=site?archetype=>['linear','harbour','hilltop'].includes(archetype)?null:site.kind==='river'?(site.straddle?[1.15,.87]:[1.3,.78]):[1.25,.8]:null;
+ const railRecords=(b.roadBearings||[]).filter(isRail);
+ const railStrips=(records,size)=>records.flatMap(record=>clippedLines(coordinates(record.path,2,'Railway'),size).flatMap(line=>line.slice(1).map((z,i)=>{
+  const a=line[i];return ring((a[0]+z[0])/2,(a[1]+z[1])/2,Math.hypot(z[0]-a[0],z[1]-a[1])+2,12,Math.atan2(z[1]-a[1],z[0]-a[0]));
+ })));
  const town=usesBlocks?planTown(recipe,{axis:planAxis,site:site?site.at:null,stretch,obstacles:authoredWater.map(w=>w.points),archetype:askedArchetype||undefined}):null;
  const siteWater=town?.site||null;
  // The town calibrates its own radius to carry its population, so that radius is the
@@ -318,6 +323,20 @@ export function generate(input){
  const grids=new Map(),gridOf=poly=>{let g=grids.get(poly);if(!g){g=new WaterGrid(poly);grids.set(poly,g);}return g;};
  const wet=p=>waters.some(poly=>inWater(p,poly,gridOf(poly)));
  const street=(points,props={})=>{const feature=path('road',points,props),road={points,width:props.width||6,class:props.class||'road',id:feature.id,...(props.role==='approach'||props.approach_spur?{role:'approach'}:props.role==='bridge'||props.role==='quay'?{role:props.role}:{}),...(props.follows_contour&&props.role==='approach'?{ramped:true}:{})};roads.push(road);return feature;};
+ for(const record of railRecords){
+  if(!RAIL_KINDS.includes(record.kind))throw Error('Unknown railway kind.');
+  const {path:alignment,...props}=record;
+  for(const line of clippedLines(coordinates(alignment,2,'Railway'),half*.99)){
+   const sections=waters.length?partitionPathByPolygons(line,waters).sections:[{wet:false,points:line}];
+   for(const section of sections){
+    const middle=section.points[Math.floor((section.points.length-1)/2)],next=section.points[Math.floor((section.points.length-1)/2)+1]||middle;
+    const river=section.wet&&riverWaters.some(w=>inWater([(middle[0]+next[0])/2,(middle[1]+next[1])/2],w,gridOf(w)));
+    if(section.wet&&!river){warnings.push(`${record.name||'Railway'} crosses sea or lake on the world alignment; no local crossing is inferred.`);continue;}
+    path('railway',section.points.map(p=>p.map(round)),{...props,class:record.kind,width:3,source_basis:'authored world alignment',street_crossings:'at grade; no station inferred',...(river?{crossing:'river'}:{})});
+   }
+  }
+  if(b.walls&&clippedLines(coordinates(alignment,2,'Railway'),radius).length)warnings.push(`${record.name||'Railway'} keeps its world alignment through the fortified town; review wall crossings. No rail gate or station is inferred.`);
+ }
  const layoutRng=random(recipe.seed^0x82b391),layout=recipe.layout&&recipe.layout!=='auto'?recipe.layout:(town?town.archetype:['organic','organic','organic','grid','radial','roadside'][Math.floor(layoutRng()*6)]);
  const shapeRng=random(recipe.seed^0x398a1),shape=town?(requestedShape||town.archetype):chooseSettlementShape(recipe,layout,shapeRng);
  // Emergent outline: the hull of the built blocks, eased outward. The old engine chose
@@ -376,7 +395,8 @@ export function generate(input){
    const cls=meta.kind||(g.eclass[e]>=6?'royal':g.eclass[e]>=5?'main':g.eclass[e]>=4?'town':g.eclass[e]>=2?'local':'trail');
    // On steep ground a lane steeper than 1 in 6 is a flight of steps, and a street the
    // plan laid across the slope says so (cartovox-settlement-terrain.js).
-   street([[round(a[0]),round(a[1])],[round(z[0]),round(z[1])]],{width:g.ewidth[e],class:cls,role:meta.role||'street',...(meta.follows_contour?{follows_contour:true}:{}),...(meta.stepped?{stepped:true}:{})});
+   const identity=Object.fromEntries(['route_id','route_type','name','endpoints'].filter(key=>meta[key]!==undefined).map(key=>[key,meta[key]]));
+   street([[round(a[0]),round(a[1])],[round(z[0]),round(z[1])]],{...identity,width:g.ewidth[e],class:cls,role:meta.role||'street',...(meta.follows_contour?{follows_contour:true}:{}),...(meta.stepped?{stepped:true}:{})});
   }
   // A spur is a street end the planner pruned before it cut the blocks, so the blocks'
   // plots and houses were laid over it: across a sweep of towns nearly a thousand lanes
@@ -477,7 +497,8 @@ export function generate(input){
  if(approaches===undefined)approaches=village?[]:[rng()*360,rng()*360];
  if(!Array.isArray(approaches)||approaches.length>64)throw Error('Use at most 64 approaches.');
  for(const input of approaches){const record=typeof input==='number'?{bearing_deg:input}:dict(input,'Road');const bearing=number(record.bearing_deg,-36000,36000,'Road bearing');if(record.kind==='sea')continue;
-  const kind=record.kind||'main';if(!['royal','main','market','town','local','trail','footpath','road','foot','roads','trails'].includes(kind))throw Error('Unknown land road class.');
+  if(isRail(record))continue;
+  const kind=record.kind||'main';if(!ROAD_KINDS.includes(kind))throw Error('Unknown land road class.');
   if(record.relief&&!['flat','valley','descent','ascent','ridge'].includes(record.relief))throw Error('Unknown road relief hint.');
   // A world road arrives along its own line (`path`, the town's metres, running out from
   // the town): the road leaves the sheet where that line does, so it meets the world's road.
@@ -519,7 +540,7 @@ export function generate(input){
    if(!start)continue route;
   }
   // A hamlet's road is a cart track, a city's a highway.
-  const width=(['trail','foot','footpath','trails'].includes(kind)?3:kind==='royal'?11:['local','town'].includes(kind)?6:8)*(b.population<400?.6:village?.75:1);
+  const width=roadWidth(kind)*(b.population<400?.6:village?.75:1);
   // A road that leaves across the river leaves by the bridge: it starts at the bridge's
   // far end and runs out from there, rather than from the town straight into the water.
   if(!swing&&siteWater?.bodies.some(body=>body.kind==='river')&&siteWater.side(edge)<0&&bridgeDecks.length){
@@ -594,6 +615,8 @@ export function generate(input){
  const claimed=poly=>{const nearby=new Set(keys(poly).flatMap(k=>buckets.get(k)||[]));return [...nearby,...largeReservations].some(other=>overlaps(poly,other));};
  const blocked=poly=>waters.some(w=>overlapsWater(poly,w,gridOf(w)))||claimed(poly);
  const reserve=(poly)=>{const xs=poly.map(p=>p[0]),ys=poly.map(p=>p[1]);if((Math.max(...xs)-Math.min(...xs))*(Math.max(...ys)-Math.min(...ys))>20000){largeReservations.push(poly);return;}for(const key of keys(poly)){if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(poly);}};
+ const railwayReservations=railStrips(railRecords,half);
+ for(const poly of railwayReservations)reserve(poly);
  const dry=poly=>!waters.length||!waters.some(w=>overlapsWater(poly,w,gridOf(w)));
  // A ward decides what its buildings ARE, not just how they are shaped. This is how
  // the civic buildings get placed now: the street plan reserves a prominent block for
@@ -605,7 +628,7 @@ export function generate(input){
  };
  // The plan's civic buildings are claimed first, so the landmark and water-source
  // searches below step around them rather than landing on top of them.
- const planned=town?town.buildings.map(built=>({built,poly:built.ring.map(([x,y])=>[round(x),round(y)])})).filter(({poly})=>poly.length>=3&&dry(poly)):[];
+ const planned=town?town.buildings.map(built=>({built,poly:built.ring.map(([x,y])=>[round(x),round(y)])})).filter(({poly})=>poly.length>=3&&dry(poly)&&!railwayReservations.some(strip=>overlaps(poly,strip))):[];
  const civicSites=new Map();
  for(const plan of planned){
   // one civic building per reserved block; the rest of that block stays housing
@@ -1104,7 +1127,7 @@ export function renderScene(scene,overrides={}){
  const roofCount=scene.features.filter(f=>f.properties&&f.properties.roof).length;
  const roofDetail=roofCount<=2500,roofChimneys=roofCount<=1200,roofSimple=roofCount>9000;
  const fieldCount=scene.features.filter(f=>f.properties?.kind==='field').length;
- const pieces=[];const assetIds=new Set(ASSETS.map(a=>a.id));const order=['woodland','meadow','field','channel','aquifer','road','water','bar','plaza','quay','yard','terrace-wall','market','garden','haystack','rock','shrub','midden','pen','fence','woodpile','beehives','tree','conduit','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','grindstone','stocks','signpost','shrine','boat','jetty','house','shanty','temple','hall','citadel','windmill','watermill','granary','forge','chapel','dock','breakwater','bridge','wall','tower','gatehouse','gate'];
+ const pieces=[];const assetIds=new Set(ASSETS.map(a=>a.id));const order=['woodland','meadow','field','channel','aquifer','road','water','railway','bar','plaza','quay','yard','terrace-wall','market','garden','haystack','rock','shrub','midden','pen','fence','woodpile','beehives','tree','conduit','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','grindstone','stocks','signpost','shrine','boat','jetty','house','shanty','temple','hall','citadel','windmill','watermill','granary','forge','chapel','dock','breakwater','bridge','wall','tower','gatehouse','gate'];
  for(const kind of order){
  // Streets get a darker edge, all of them before any street's surface, so the network
  // reads as one connected thing on every palette (on a desert ground a pale road with
@@ -1113,6 +1136,13 @@ export function renderScene(scene,overrides={}){
  for(const f of scene.features){if(f.properties?.kind!==kind||f.properties.hidden)continue;const g=f.geometry,props=f.properties,p={...basePaint};for(const [key,value] of Object.entries(props.colors||{})){if(!CATALOG.tokens.includes(key))throw Error('Unknown feature colour.');p[key]=colour(value);}
   const start=pieces.length;try {
   if(g.type==='LineString'){const pts=coordinates(g.coordinates,2,'Line');
+   if(kind==='railway'){pieces.push(railSvg(pts,props,p.ink,round));continue;}
+   if(kind==='road'&&['royal','cart','pass','causeway','footpath','old'].includes(props.class)){
+    const w=number(props.width||4,.1,100,'Line width'),dash={pass:'8 3 2 3',footpath:'1 4',old:'10 6'}[props.class],ink=props.class==='causeway'?mix(p.paper,p.ink,.5):p.road;
+    pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${ink}" stroke-width="${w}"${dash?` stroke-dasharray="${dash}"`:''} stroke-linecap="${dash?'butt':'round'}"/>`);
+    if(props.class==='royal'||props.class==='causeway')pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${mix(p.paper,p.road,.55)}" stroke-width="${round(w*.45)}"/>`);
+    continue;
+   }
    const glyph=r.skin?.glyphs?.[kind];
    // A conduit under the street is a broken line of water; an aqueduct over open
    // ground is a stone course carrying it.

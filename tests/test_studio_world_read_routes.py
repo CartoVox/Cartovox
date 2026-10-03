@@ -34,10 +34,12 @@ def test_parameterized_world_registry_is_unique_and_governed():
     # Lexicon could be read; 76 once the World panel could ask what a world
     # means (GET meaning); 79 once Living History could be read (GET history,
     # history/eras for the scrubber, history/why for the border tracer); 80
-    # once volcanoes, caves and coastal landforms could be read (GET geosites).
-    assert len(patterns) == len(set(patterns)) == 80
+    # once volcanoes, caves and coastal landforms could be read (GET geosites);
+    # 81 adds the read-only place-to-manuscript destination review.
+    assert len(patterns) == len(set(patterns)) == 81
     assert "/api/worlds/{world_id}/deposits" in patterns
     assert "/api/worlds/{world_id}/geosites" in patterns
+    assert "/api/worlds/{world_id}/manuscript/scene-start" in patterns
     assert "/api/worlds/{world_id}/manuscript/chapter-figure" in patterns
     assert "/api/worlds/{world_id}/sculpt-field" in patterns
     inventory = {

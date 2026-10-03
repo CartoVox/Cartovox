@@ -59,6 +59,10 @@ def test_a_county_lens_opens_from_the_world_and_a_town_from_it(atlas_page, tmp_p
     page = atlas_page.page
     world = atlas_page.server.world_dir
     _full_grid(world)
+    from tests.test_settlement_context import add_features
+    from tests.test_transport_inheritance import feature
+    add_features(world, [feature(world, 'mainline', [(-200000, 200), (200000, 200)], 'county-rail', type='Railway'),
+                         feature(world, 'causeway', [(0, 0), (200000, 1000)], 'county-causeway', endpoints=['C1', 's1'])])
     atlas_page.open_fixture_world()
 
     # The regional lens, opened on the map and moved to Westhaven (the
@@ -102,6 +106,11 @@ def test_a_county_lens_opens_from_the_world_and_a_town_from_it(atlas_page, tmp_p
     assert project["radius_km"] == 100
     assert project["refinement"]["factor"] == 16
     assert project["refinement"]["fine_cell_km"] < 2.0
+    rail = next(road for road in project['refinement']['roads'] if road['id'] == 'county-rail')
+    assert rail['kind'] == 'mainline' and rail['category'] == 'railways' and rail['world_line_kept']
+    assert rail['max_offset_km'] == 0
+    assert any(road['id'] == 'county-causeway' and road['kind'] == 'causeway' for road in project['refinement']['roads'])
+    expect(page.locator('#region-project-overlay [data-route-id="county-rail"] .regional-railway')).to_have_count(1)
     expect(page.locator("#region-project-refine-factor")).to_have_value("16")
     page.wait_for_function("""id => {
       const img = document.getElementById('region-project-image');
@@ -119,6 +128,7 @@ def test_a_county_lens_opens_from_the_world_and_a_town_from_it(atlas_page, tmp_p
                               and f"region={project['id']}" in response.url) as context:
         plan.click()
     evidence = context.value.json()["context"]["evidence"]
+    assert any(road['route_id'] == 'county-causeway' and road['kind'] == 'causeway' for road in evidence['regional_approaches'])
     assert evidence["refined_ground"]["factor"] == 16
     site = project["refinement"]["settlements"]["C1"]
     assert context.value.json()["context"]["source"]["lat"] == site["lat"]

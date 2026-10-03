@@ -25,6 +25,29 @@ from .sphere import Grid
 SOURCE_FILE = "atlas_source.json"
 
 
+def _render_published(*args, expected, world_dir, **kwargs):
+    """A failed drawing never truncates a finished sheet."""
+    import tempfile
+    from .atlas_freshness import sources, AtlasSourceChanged
+    output = args[7]
+    companion = kwargs.get('companion_path')
+    with tempfile.TemporaryDirectory(prefix='.atlas-draw-', dir=world_dir) as directory:
+        temporary = os.path.join(directory, os.path.basename(output))
+        temporary_companion = os.path.join(directory, os.path.basename(companion)) if companion else None
+        atlas.render_atlas(*args[:7], temporary, *args[8:],
+                           **dict(kwargs, companion_path=temporary_companion))
+        if sources(world_dir) != expected:
+            raise AtlasSourceChanged('The world changed while drawing labels. Retry from the current saved world; previous sheets were kept.')
+        if not os.path.isfile(temporary) or (temporary_companion and not os.path.isfile(temporary_companion)):
+            raise FileNotFoundError('The renderer did not finish the requested sheet files; previous sheets were kept.')
+        for temporary_path, target in ((temporary, output), (temporary_companion, companion)):
+            if temporary_path and os.path.isfile(temporary_path):
+                os.replace(temporary_path, target)
+                audit = atlas.PLATE_AUDITS.get(temporary_path)
+                if audit is not None:
+                    atlas.PLATE_AUDITS[target] = audit
+
+
 def _plain(value: Any) -> Any:
     if isinstance(value, np.ndarray):
         return value.tolist()
@@ -272,6 +295,8 @@ def render_deferred_atlas(
         for plate in deferred
     ]
 
+    from .atlas_freshness import sources, stamp_plates, AtlasSourceChanged
+    source_before = sources(world_dir)
     inputs = _saved_atlas_inputs(world_dir, quality)
     cfg = inputs["cfg"]
     grid = inputs["grid"]
@@ -328,14 +353,8 @@ def render_deferred_atlas(
         paths = plate_output_paths(plate, plates_dir)
         output_path = paths["named"] or paths["unlabelled"]
         companion_path = paths["unlabelled"] if paths["named"] else None
-        if companion_path and os.path.isfile(companion_path):
-            # A paired retry is authoritative for its companion. Do not let
-            # an old no-label file masquerade as the newly requested pair if
-            # the primary render runs out of memory before replacing it. Keep
-            # the primary file until the renderer successfully overwrites it.
-            os.unlink(companion_path)
         try:
-            atlas.render_atlas(
+            _render_published(
                 grid, cfg, elevation, land, hydrology, biome_id, canopy,
                 output_path, civ=civilization, fantasy=fantasy,
                 settle=settlement, tec=tectonics, names=names,
@@ -345,6 +364,7 @@ def render_deferred_atlas(
                 label_mode="full" if paths["named"] else "none",
                 companion_path=companion_path,
                 progress=plate_progress,
+                expected=source_before, world_dir=world_dir,
             )
         except MemoryError as exc:
             # Keep it deferred rather than losing it, and say why. The other
@@ -358,9 +378,12 @@ def render_deferred_atlas(
                 progress_callback((index + 1) / max(total, 1),
                                   f"Rendering the atlas plates — deferred plate {index + 1} of {total}")
             continue
-        completed.extend(plate_variant_records(
+        records = plate_variant_records(
             plate, world_dir, paths["named"], atlas.PLATE_AUDITS,
-            paths["unlabelled"]))
+            paths["unlabelled"])
+        if not stamp_plates(world_dir, records, expected=source_before):
+            raise AtlasSourceChanged('The saved world changed while drawing. Review and retry.')
+        completed.extend(records)
         timing = stage_summary(atlas.PLATE_AUDITS.get(str(output_path)))
         if log_callback and timing:
             log_callback(f"{plate['file']} drawn in {timing}")
@@ -402,6 +425,8 @@ def render_deferred_atlas(
         selection["label_output"] = requested_label_output
         render_state["selection"] = selection
     summary["atlas_render"] = render_state
+    if sources(world_dir) != source_before:
+        raise AtlasSourceChanged('The saved world changed before recording the refreshed sheets. Review and retry.')
     atomic_write_json(summary_path, summary)
     return {"completed": completed,
             "completed_plate_count": simulated_plate_count(completed),
@@ -507,6 +532,8 @@ def render_saved_atlas_variants(
     requested = normalise_label_output(label_output, default="")
     if not requested:
         raise ValueError("label_output must be named, unlabelled, or both")
+    from .atlas_freshness import sources, stamp_plates, AtlasSourceChanged
+    source_before = sources(world_dir)
     inputs = _saved_atlas_inputs(world_dir, quality)
     summary_path = os.path.join(world_dir, "world_summary.json")
     summary = inputs["summary"]
@@ -560,7 +587,7 @@ def render_saved_atlas_variants(
             log_callback(
                 f"redrawing {plate.get('file')} from saved atlas fields "
                 f"({plate.get('label_output')})")
-        atlas.render_atlas(
+        _render_published(
             inputs["grid"], inputs["cfg"], inputs["elevation"],
             inputs["land"], inputs["hydrology"], inputs["biome_id"],
             inputs["canopy"], output_path, civ=inputs["civilization"],
@@ -573,10 +600,14 @@ def render_saved_atlas_variants(
             label_mode="full" if paths["named"] else "none",
             companion_path=companion_path,
             progress=plate_progress,
+            expected=source_before, world_dir=world_dir,
         )
-        completed.extend(plate_variant_records(
+        records = plate_variant_records(
             plate, world_dir, paths["named"], atlas.PLATE_AUDITS,
-            paths["unlabelled"]))
+            paths["unlabelled"])
+        if not stamp_plates(world_dir, records, expected=source_before):
+            raise AtlasSourceChanged('The saved world changed while refreshing. Review and retry.')
+        completed.extend(records)
         if progress_callback:
             progress_callback(
                 (index + 1) / max(total, 1),
@@ -601,6 +632,8 @@ def render_saved_atlas_variants(
         "label_profile": str(getattr(
             inputs["cfg"], "atlas_label_profile", "balanced")),
     })
+    if sources(world_dir) != source_before:
+        raise AtlasSourceChanged('The saved world changed while refreshing. Review and retry.')
     summary["atlas_render"] = render_state
     atomic_write_json(summary_path, summary)
     return {
@@ -621,6 +654,8 @@ def render_unlabelled_world_plate(
         quality: str = "",
 ) -> dict:
     """Create the no-label world plate from saved fields, without simulation."""
+    from .atlas_freshness import sources, stamp_plates, AtlasSourceChanged
+    source_before = sources(world_dir)
     inputs = _saved_atlas_inputs(world_dir, quality)
     summary = inputs["summary"]
     records = list(summary.get("atlas_plates") or [])
@@ -656,7 +691,7 @@ def render_unlabelled_world_plate(
         if progress_callback:
             progress_callback(float(fraction), f"{heading} — {stage_label}")
 
-    atlas.render_atlas(
+    _render_published(
         inputs["grid"], cfg, inputs["elevation"], inputs["land"],
         inputs["hydrology"], inputs["biome_id"], inputs["canopy"],
         output_path, civ=inputs["civilization"], fantasy=inputs["fantasy"],
@@ -665,6 +700,7 @@ def render_unlabelled_world_plate(
         region=tuple(plate.get("region") or (-90, 90, -180, 180)),
         width_px=width, title=plate.get("title"), mode="world", seed=cfg.seed,
         label_mode="none", progress=plate_progress,
+        expected=source_before, world_dir=world_dir,
     )
 
     named_path = os.path.join(plates_dir, "00-world.png")
@@ -672,6 +708,8 @@ def render_unlabelled_world_plate(
         plate, world_dir, named_path, atlas.PLATE_AUDITS)
     unlabelled = next(
         row for row in variants if row.get("variant") == "unlabelled")
+    if not stamp_plates(world_dir, [unlabelled], expected=source_before):
+        raise AtlasSourceChanged('The saved world changed while drawing. Review and retry.')
 
     # Normalize the legacy named record while adding the new companion.  The
     # two records describe two files, but completed_count still describes the
@@ -700,6 +738,8 @@ def render_unlabelled_world_plate(
             cfg, "lake_display_profile", "balanced")),
     })
     summary["atlas_render"] = render_state
+    if sources(world_dir) != source_before:
+        raise AtlasSourceChanged('The saved world changed before recording the no-label sheet. Review and retry.')
     atomic_write_json(os.path.join(world_dir, "world_summary.json"), summary)
     if progress_callback:
         progress_callback(1.0, "The no-label world plate is ready.")

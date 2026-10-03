@@ -1,7 +1,7 @@
 """The place-action row and the World tools' scope line, run in Node.
 
 One row of place actions -- Inspect, Journey from here, Journey to here,
-Write lore, Plan this settlement -- appears on the lore card, in the cell
+Write lore, Write a scene here, Plan this settlement -- appears on the lore card, in the cell
 inspector and on a settlement's dossier (web/place-actions.js). Every tool
 panel says what it operates on (web/world-workspace.js scopeState).
 """
@@ -48,13 +48,13 @@ def test_a_settlement_offers_the_whole_row_in_one_order():
         labels: places.ACTIONS.map(action => action.label),
       };
     """)
-    assert result["all"] == ["inspect", "journey-from", "journey-to", "write", "plan"]
-    assert result["inspector"] == ["journey-from", "journey-to", "write", "plan"]
-    assert result["dossier"] == ["inspect", "journey-from", "journey-to", "plan"]
+    assert result["all"] == ["inspect", "journey-from", "journey-to", "write", "write-scene", "plan"]
+    assert result["inspector"] == ["journey-from", "journey-to", "write", "write-scene", "plan"]
+    assert result["dossier"] == ["inspect", "journey-from", "journey-to", "write-scene", "plan"]
     # Without a location there is nothing to inspect.
-    assert result["unplaced"] == ["journey-from", "journey-to", "write", "plan"]
+    assert result["unplaced"] == ["journey-from", "journey-to", "write", "write-scene", "plan"]
     assert result["labels"] == ["Inspect", "Journey from here", "Journey to here",
-                                "Write lore", "Plan this settlement"]
+                                "Write lore", "Write a scene here", "Plan this settlement"]
 
 
 def test_a_place_that_is_not_a_settlement_is_only_inspected_or_written_about():
@@ -69,7 +69,7 @@ def test_a_place_that_is_not_a_settlement_is_only_inspected_or_written_about():
     """)
     assert result["bare"] == ["inspect"]
     assert result["canon"] == ["inspect", "write"]
-    assert result["held"] == ["inspect", "write"]
+    assert result["held"] == ["inspect", "write", "write-scene"]
 
 
 def test_the_row_escapes_names_and_keeps_the_plan_a_link():
@@ -89,7 +89,7 @@ def test_the_row_escapes_names_and_keeps_the_plan_a_link():
     assert 'data-place-lat="-3.25"' in html and 'data-place-lon="170"' in html
     assert 'aria-label="What to do with Ash &lt;&quot;&amp;&gt; Vale"' in html
     assert '<a class="btn btn-ghost btn-sm place-action" data-place-action="plan" href="/settlement-import.html?world_id=world+a&amp;site=t7&amp;place=Ash+%3C%22%26%3E+Vale"' in html
-    assert html.count('<button type="button"') == 4
+    assert html.count('<button type="button"') == 5
     assert result["plan"] == "/settlement-import.html?world_id=world+a&site=t7&place=Ash+Vale"
     assert result["empty"] == ""
 
@@ -104,14 +104,15 @@ def test_one_listener_carries_every_action_to_its_handler():
         inspect: place => calls.push(['inspect', place]),
         journey: (place, end) => calls.push(['journey', end, place.id]),
         write: place => calls.push(['write', place.name]),
+        scene: place => calls.push(['scene', place.gazetteerId]),
       });
-      const host = { dataset: { placeId: 'C1', placeName: 'Westhaven',
+      const host = { dataset: { placeId: 'C1', placeGazetteer: 'cities:C1', placeName: 'Westhaven',
                                 placeLat: '4.5', placeLon: '-12.25' } };
       const control = (action, tag = 'BUTTON') => ({ tagName: tag,
         dataset: { placeAction: action },
         closest: selector => selector === '.place-actions' ? host : control(action, tag) });
       let prevented = 0;
-      for (const action of ['inspect', 'journey-from', 'journey-to', 'write']) {
+      for (const action of ['inspect', 'journey-from', 'journey-to', 'write', 'write-scene']) {
         const target = control(action);
         listener({ target: { closest: () => target }, preventDefault: () => { prevented += 1; } });
       }
@@ -122,12 +123,13 @@ def test_one_listener_carries_every_action_to_its_handler():
       return { calls, prevented, removed: listener === null };
     """)
     assert result["calls"] == [
-        ["inspect", {"id": "C1", "name": "Westhaven", "lat": 4.5, "lon": -12.25}],
+        ["inspect", {"id": "C1", "name": "Westhaven", "gazetteerId": "cities:C1", "lat": 4.5, "lon": -12.25}],
         ["journey", "from", "C1"],
         ["journey", "to", "C1"],
         ["write", "Westhaven"],
+        ["scene", "cities:C1"],
     ]
-    assert result["prevented"] == 4
+    assert result["prevented"] == 5
     assert result["removed"] is True
 
 

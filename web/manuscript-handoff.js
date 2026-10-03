@@ -1,0 +1,130 @@
+/* The reviewed handoff from an inspected place to the manuscript desk. */
+(function(root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.AtlasManuscriptHandoff = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function() {
+  'use strict';
+  function create(ctx) {
+    const doc = ctx.document, manuscript = ctx.manuscript;
+    const node = id => doc.getElementById(id);
+    const value = id => node(`scene-start-${id}`)?.value || '';
+    const escape = ctx.escapeHtml;
+    let pending = null, review = null, version = 0, busy = false, created = null;
+    function status(text) { node('scene-start-status').textContent = text || ''; }
+    function options(id, rows, empty) {
+      node(`scene-start-${id}`).innerHTML = `<option value="">${escape(empty)}</option>`
+        + rows.map(row => `<option value="${escape(row.id || row.file)}">${escape(row.title || row.id || row.file)}</option>`).join('');
+    }
+    function book() { return review?.books.find(row => row.id === value('book')); }
+    function chapter() { return book()?.chapters.find(row => row.file === value('chapter')); }
+    function changedBook() {
+      node('scene-start-book-new').hidden = Boolean(value('book'));
+      options('chapter', book()?.chapters || [], 'New chapter…');
+      changedChapter();
+    }
+    function changedChapter() {
+      node('scene-start-chapter-new').hidden = Boolean(value('chapter'));
+      options('scene', (chapter()?.scenes || []).map((row, index) => ({id:row.id,title:row.title || `Scene ${index + 1}`})), 'New scene');
+      changedScene();
+    }
+    function changedScene() {
+      const scene = chapter()?.scenes.find(row => row.id === value('scene'));
+      for (const field of ['title','pov','day','hour','year','travel-mode']) {
+        node(`scene-start-${field}`).value = scene?.[field.replace('-', '_')] ?? (field === 'travel-mode' ? pending?.journey?.mode || '' : '');
+      }
+    }
+    async function readReview() {
+      const mine = ++version;
+      status('Reading this place and your manuscript destinations…');
+      node('scene-start-confirm').disabled = true;
+      try {
+        const response = await ctx.fetch(`/api/worlds/${encodeURIComponent(pending.worldId)}/manuscript/scene-start?place=${encodeURIComponent(pending.place.gazetteerId)}`);
+        const result = await response.json();
+        if (mine !== version || !pending) return;
+        if (!response.ok) throw new Error(result.error || 'The destination could not be read.');
+        review = result;
+        node('scene-start-place').textContent = `${result.place.name} · ${result.place.id}`;
+        options('book', result.books, 'New book…');
+        node('scene-start-book').value = manuscript.view.worldId === pending.worldId ? manuscript.view.bookId || '' : result.books[0]?.id || '';
+        changedBook();
+        if (book()?.chapters.some(row => row.file === manuscript.view.chapter?.chapter)) node('scene-start-chapter').value = manuscript.view.chapter.chapter;
+        else node('scene-start-chapter').value = book()?.chapters[0]?.file || '';
+        changedChapter(); changedScene();
+        node('scene-start-confirm').disabled = false;
+        status('Choose where this manuscript scene belongs. Its world place is kept; no prose is generated.');
+      } catch(error) { if (mine === version) status(error.message); }
+    }
+    async function open(place, journey = null) {
+      if (busy || !ctx.state.activeWorldId) return false;
+      pending = {place, journey, worldId:ctx.state.activeWorldId, source:ctx.captureSource()};
+      created = null; review = null;
+      node('scene-start-confirm').textContent = 'Start scene';
+      node('scene-start-place').textContent = `${place.name || 'Selected place'} · ${place.gazetteerId}`;
+      for (const field of ['book-new','chapter-new','title','pov','day','hour','year']) node(`scene-start-${field}`).value = '';
+      node('scene-start-modal').classList.remove('hidden');
+      await readReview();
+      return true;
+    }
+    function close() {
+      if (busy) return;
+      version++; pending = null; review = null;
+      node('scene-start-modal').classList.add('hidden');
+    }
+    async function confirm() {
+      if (busy || !pending || !review) return;
+      if (pending.worldId !== ctx.state.activeWorldId) { status('The open world changed. Close this review and choose the place in its own world.'); return; }
+      busy = true;
+      const mine = version;
+      for (const control of node('scene-start-modal').querySelectorAll('input,select')) control.disabled = true;
+      for (const id of ['confirm','cancel','close','retry']) node(`scene-start-${id}`).disabled = true;
+      try {
+        const details = Object.fromEntries(['title','pov','day','hour','year','travel-mode'].map(field => [field.replace('-', '_'), value(field)]));
+        if (pending.journey?.from && details.travel_mode) details.journey_from_id = `cities:${String(pending.journey.from).replace(/^cities:/,'')}`;
+        status('Saving both manuscript panes before the handoff…');
+        if (!created) created = await manuscript.startLinkedScene({place_id:review.place.id,
+          place_fingerprint:review.place_fingerprint,
+          book:value('book') || value('book-new'), chapter:value('chapter') || value('chapter-new'),
+          new_book:!value('book'), new_chapter:!value('chapter'), scene:value('scene'), details},
+          {worldId:pending.worldId, source:pending.source, isCurrent:() => mine === version && !node('scene-start-modal').classList.contains('hidden')});
+        else {
+          const opened = await manuscript.openChapter(created.book, created.chapter);
+          created.opened = Boolean(opened);
+          if (opened) { manuscript.view.returnSource = pending.source; manuscript.selectScene(created.scene, {reveal:true}); }
+        }
+        if (!created) { status('The handoff was not applied. Resolve any save conflict, or review the place again, then retry. Your writing is kept.'); return; }
+        if (!created.opened) {
+          node('scene-start-confirm').textContent = 'Open created scene';
+          status('The linked scene was created, but could not be opened. Retry opens that same scene without creating another.'); return;
+        }
+        ctx.openManuscript();
+        node('scene-start-modal').classList.add('hidden');
+        pending = null; review = null;
+      } catch(error) { status(error.message || 'The scene could not be started; your writing was kept.'); }
+      finally {
+        busy = false;
+        for (const control of node('scene-start-modal').querySelectorAll('input,select')) control.disabled = false;
+        for (const id of ['confirm','cancel','close','retry']) node(`scene-start-${id}`).disabled = false;
+      }
+    }
+    async function returnToSource() {
+      const source = manuscript.view.returnSource;
+      if (!source || !await manuscript.flush()) return false;
+      return ctx.returnToSource(source);
+    }
+    function init() {
+      node('scene-start-book').addEventListener('change', changedBook);
+      node('scene-start-chapter').addEventListener('change', changedChapter);
+      node('scene-start-scene').addEventListener('change', changedScene);
+      node('scene-start-confirm').addEventListener('click', confirm);
+      for (const id of ['cancel','close']) node(`scene-start-${id}`).addEventListener('click', close);
+      node('scene-start-retry').addEventListener('click', readReview);
+      node('manuscript-source-return').addEventListener('click', returnToSource);
+      node('scene-start-modal').addEventListener('keydown', event => {
+        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
+      });
+    }
+    return {init, open, close, confirm, returnToSource};
+  }
+  return {create};
+}));

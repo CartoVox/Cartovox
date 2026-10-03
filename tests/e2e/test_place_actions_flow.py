@@ -24,7 +24,7 @@ def test_a_town_card_journeys_to_travel_and_the_other_end_is_picked_on_the_map(a
     row = card.locator(".place-actions")
     assert row.get_attribute("aria-label") == "What to do with Westhaven"
     assert [text.strip() for text in row.locator(".place-action").all_inner_texts()] == [
-        "Inspect", "Journey from here", "Journey to here", "Write lore",
+        "Inspect", "Journey from here", "Journey to here", "Write lore", "Write a scene here",
         "Plan this settlement"]
     # A view's line carries no words, only the pin.
     expect(card.locator(".world-tool-scope")).to_have_text("")
@@ -67,7 +67,7 @@ def test_the_cell_inspector_offers_the_row_without_inspect(atlas_page):
     row = inspector.locator("#cell-section-place .place-actions")
     expect(row).to_be_visible()
     assert [text.strip() for text in row.locator(".place-action").all_inner_texts()] == [
-        "Journey from here", "Journey to here", "Write lore", "Plan this settlement"]
+        "Journey from here", "Journey to here", "Write lore", "Write a scene here", "Plan this settlement"]
     expect(inspector.locator(".world-tool-state")).to_have_text("")
 
 

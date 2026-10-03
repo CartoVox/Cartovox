@@ -514,7 +514,15 @@ def refine_roads(roads: Sequence[Mapping[str, Any]], window: Mapping[str, Any],
         for line_index, line in enumerate(road.get("lines") or []):
             points = [_to_fine(window, lon, lat) for lon, lat in line]
             for piece, start_rim, end_rim in _clip_pieces(points, height, width):
-                routed = _route_piece(piece, start_rim, end_rim, line, endpoints, line_index,
+                if road.get("category") == "railways":
+                    # Author alignment is evidence. A walking cost model must
+                    # never bend a railway or pull it to a relocated town.
+                    _cost, length = _line_cost(cost, piece, dy_km, np.asarray(dx_km))
+                    routed = (piece, ("rim" if start_rim else "line", "rim" if end_rim else "line"),
+                              {"length_km": round(length, 1), "world_length_km": round(length, 1),
+                               "cost_ratio": 1.0, "max_offset_km": 0.0, "world_line_kept": True})
+                else:
+                    routed = _route_piece(piece, start_rim, end_rim, line, endpoints, line_index,
                                       len(road.get("lines") or []), site_cells, cost, land,
                                       dy_km, dx_km, corridor_km, factor, height, width)
                 if routed is None:
@@ -523,6 +531,7 @@ def refine_roads(roads: Sequence[Mapping[str, Any]], window: Mapping[str, Any],
                 out.append({
                     "id": str(road.get("id")), "name": str(road.get("name") or ""),
                     "kind": str(road.get("kind") or "road"), "endpoints": endpoints,
+                    "category": road.get("category", "roads"),
                     "coordinates": [_to_lonlat(window, y, x) for y, x in path],
                     "from": ends[0], "to": ends[1], **measures,
                 })

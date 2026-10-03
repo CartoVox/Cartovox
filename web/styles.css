@@ -6427,6 +6427,11 @@ body.campaign-player-presenting .campaign-player-note { display: none; }
 .regional-world-road-casing { stroke: rgba(40,28,16,.55); stroke-width: 4.4; }
 .regional-world-road { stroke: #d9a877; stroke-width: 2.2; stroke-dasharray: 7 4; }
 .regional-world-road.is-refined { stroke-dasharray: none; }
+.regional-railway, .regional-railway-ties { fill: none; stroke: #ece4d2; pointer-events: none; }
+.regional-railway { stroke-width: 1.4; }
+.regional-railway-ties { stroke-width: 7; stroke-dasharray: 1 9; stroke-linecap: butt; }
+.regional-railway-ties.is-branch { stroke-width: 5; stroke-dasharray: 1 13; }
+
 .regional-sculpt-stroke { fill: none; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; opacity: .38; }
 polyline.regional-sculpt-stroke { stroke: #f1d27a; }
 circle.regional-sculpt-stroke { fill: #f1d27a; }

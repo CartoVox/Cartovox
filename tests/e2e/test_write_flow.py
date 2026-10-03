@@ -1063,6 +1063,122 @@ def test_a_finding_can_be_accepted_and_low_confidence_waits_to_be_asked_for(atla
         kept.locator('summary').click()
         kept.locator('[data-check-restore]').click()
         expect(body.locator('.ms-check-realm')).to_have_count(1, timeout=20_000)
-        expect(body.locator('details.manuscript-checks-kept')).to_have_count(0)
+        expect(body.locator('details.manuscript-checks-kept', has_text='you accepted')).to_have_count(0)
     finally:
         _remove_manuscript_fixture(atlas_page, book)
+
+
+def test_checks_explain_unavailable_inputs_retry_and_notice_external_edits(atlas_page):
+    """A partial report preserves references and never calls the chapter clear."""
+    from playwright.sync_api import expect
+    page = atlas_page.page
+    book = f"Coverage book {atlas_page.viewport['name']}"
+    base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization'
+    def command(body):
+        return page.evaluate("""async ({url, body}) => {
+            const response = await fetch(url, {method: 'PATCH',
+                headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+            if (!response.ok) throw new Error(await response.text());
+            return response.json();
+        }""", {'url': base + '/manuscript', 'body': body})
+    command({'action': 'create_book', 'title': book})
+    command({'action': 'create_chapter', 'book': book, 'title': 'Opening',
+             'markdown': 'The gates of Westhavn were shut. [[No such page]]\n'})
+    registry = atlas_page.server.world_dir / 'name_registry.json'
+    original = registry.read_bytes() if registry.exists() else None
+    try:
+        atlas_page.open_fixture_world()
+        atlas_page.open_workspace('write', 'manuscript')
+        page.locator('#manuscript-book-select').select_option(book)
+        page.locator('.manuscript-prose').wait_for(state='visible')
+        open_panel(page, 'insights')
+        registry.write_text('{broken', encoding='utf-8')
+        page.locator('#manuscript-checks-run').click()
+        body = page.locator('#manuscript-checks-body')
+        expect(body).to_contain_text('Checks are incomplete', timeout=20_000)
+        expect(body).to_contain_text('not fully checked')
+        expect(body).to_contain_text('No such page')
+        expect(body).to_contain_text('Not checked')
+        if original is None:
+            registry.unlink()
+        else:
+            registry.write_bytes(original)
+        body.locator('[data-check-retry]').click()
+        expect(body).to_contain_text('Checks completed', timeout=20_000)
+        expect(body.locator('.ms-check-spelling')).to_have_count(1)
+        chapter = atlas_page.server.world_dir / 'codex' / 'novels' / book / 'Opening.md'
+        chapter.write_text('External edit.\n', encoding='utf-8')
+        expect(body).to_contain_text('Checks are out of date', timeout=15_000)
+        expect(body.locator('[data-check-accept]')).to_have_count(0)
+        body.locator('[data-check-retry]').click()
+        expect(body).to_contain_text('Checks completed', timeout=20_000)
+        expect(body.locator('.ms-check-spelling')).to_have_count(0)
+    finally:
+        if original is None:
+            registry.unlink(missing_ok=True)
+        else:
+            registry.write_bytes(original)
+        _remove_manuscript_fixture(atlas_page, book)
+
+
+def test_scene_journey_matches_checks_travel_and_keeps_its_mode(atlas_page):
+    """The scene card follows its viewpoint across chapters, and its correction is undoable."""
+    from playwright.sync_api import expect
+    page = atlas_page.page
+    book = f"Journeys book {atlas_page.viewport['name']}"
+    base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization'
+    def command(body):
+        return page.evaluate("""async ({url, body}) => {
+            const response = await fetch(url, {method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+            if (!response.ok) throw new Error(await response.text());
+            return response.json();
+        }""", {'url':base+'/manuscript','body':body})
+    command({'action':'create_book','title':book})
+    for title, place in [('Departure','cities:C1'), ('Arrival','cities:s1')]:
+        command({'action':'create_chapter','book':book,'title':title,'markdown':'The gates were shut.\n'})
+        command({'action':'set_scene','book':book,'chapter':title,'scene':'open',
+                 'details':{'location_id':place,'location':'Westhaven' if title=='Departure' else 'Eastmere',
+                            'pov':'Mara','day':150,'hour':2,'year':400,'travel_mode':'horse','chronology':'continuous'}})
+    try:
+        atlas_page.open_fixture_world()
+        atlas_page.open_workspace('write','manuscript')
+        page.locator('#manuscript-book-select').select_option(book)
+        page.locator('#manuscript-chapter-list [data-chapter="Arrival"]').click()
+        open_panel(page,'plan')
+        card = page.locator('#manuscript-scene-world')
+        expect(card).to_contain_text('From Westhaven',timeout=20_000)
+        expect(card).to_contain_text('Not enough days pass')
+        page.locator('#manuscript-scene-travel-mode').select_option('courier')
+        expect(page.locator('#manuscript-scene-save')).to_contain_text('Scene saved',timeout=20_000)
+        expect(card).to_contain_text('Relay courier',timeout=20_000)
+        open_panel(page,'insights')
+        page.locator('#manuscript-checks-run').click()
+        issue = page.locator('#manuscript-checks-body .ms-check-travel')
+        expect(issue).to_have_count(1,timeout=20_000)
+        expect(issue).to_contain_text('relay courier')
+        with page.expect_response(lambda response:'/travel/route' in response.url) as response:
+            issue.locator('[data-check-route]').click()
+        solved = response.value.json()
+        assert solved['mode']=='courier' and solved['season']=='midsummer' and solved['profile']=='balanced'
+        atlas_page.open_workspace('write','manuscript')
+        open_panel(page,'insights')
+        issue.locator('[data-check-days]').click()
+        expect(issue).to_have_count(0,timeout=20_000)
+        page.locator('[data-check-undo]').click()
+        expect(issue).to_have_count(1,timeout=20_000)
+        open_panel(page,'plan')
+        page.locator('#manuscript-scene-pov').fill('Tam')
+        expect(page.locator('#manuscript-scene-save')).to_contain_text('Scene saved',timeout=20_000)
+        open_panel(page,'insights')
+        page.locator('#manuscript-checks-run').click()
+        expect(issue).to_have_count(0,timeout=20_000)
+        atlas_page.reload()
+        atlas_page.open_fixture_world()
+        atlas_page.open_workspace('write','manuscript')
+        page.locator('#manuscript-book-select').select_option(book)
+        page.locator('#manuscript-chapter-list [data-chapter="Arrival"]').click()
+        open_panel(page,'plan')
+        expect(page.locator('#manuscript-scene-travel-mode')).to_have_value('courier')
+        expect(page.locator('#manuscript-scene-pov')).to_have_value('Tam')
+    finally:
+        _remove_manuscript_fixture(atlas_page,book)
