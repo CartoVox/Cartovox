@@ -257,6 +257,7 @@
   <!-- Working on a world while it builds: one surface, its own sheet. -->
   <link rel="stylesheet" href="/build-workbench.css">
   <link rel="stylesheet" href="/hex-map.css">
+  <link rel="stylesheet" href="/desktop-studio.css">
 </head>
 <body class="dark-theme" data-active-workspace="home" data-world-state="empty">
 
@@ -349,7 +350,8 @@
 
     <!-- ===================================================== Header ==== -->
     <header class="app-header">
-      <a class="brand" href="#" title="Open World Library" data-open-workspace="home">
+      <button type="button" id="rail-search" class="brand" title="Search · ⌘K"
+              aria-label="Open search" aria-haspopup="dialog">
         <span class="brand-mark" aria-hidden="true">
           <img src="app-icon-192.png" alt="">
         </span>
@@ -357,12 +359,7 @@
           <span class="brand-name">CartoVox</span>
           <span class="brand-sub">simulated worlds, drawn by hand</span>
         </span>
-      </a>
-
-      <!-- In the markup, not added by atlas-command.js: added later, it
-           pushed every rail button down a step after the first paint. -->
-      <button type="button" id="rail-search" class="rail-search" data-tip="Go anywhere · ⌘K"
-              aria-label="Open the command palette"><span class="rail-search-icon"></span><span>Search</span></button>
+      </button>
       <nav class="workspace-nav" aria-label="Main workspaces">
         <button class="workspace-btn" type="button" data-workspace="create"
                 data-default-tab="explorer">
@@ -1626,6 +1623,8 @@
               <header class="brief-section-head advanced-head">
                 <h2>Advanced settings</h2>
                 <div class="advanced-head-tools" role="group" aria-label="Advanced settings history">
+                  <button type="button" id="btn-advanced-preview" class="btn btn-ghost btn-sm"
+                          aria-expanded="true" aria-controls="brief-reading">Hide preview</button>
                   <button type="button" id="btn-settings-undo" class="btn btn-ghost btn-sm" disabled>Undo</button>
                   <button type="button" id="btn-settings-redo" class="btn btn-ghost btn-sm" disabled>Redo</button>
                   <button type="button" id="btn-settings-reset" class="btn btn-ghost btn-sm">Clear overrides</button>
@@ -1704,7 +1703,7 @@
             </p>
             <div class="brief-reading-body create-frame-pane">
               <div id="brief-thesis-reading" class="thesis-reading" aria-live="polite"></div>
-              <p class="brief-reading-empty">Nothing read yet.</p>
+              <p class="brief-reading-empty">Your story cues appear here as you write.</p>
             </div>
             <p id="brief-reading-counts" class="brief-reading-counts"></p>
             <!-- While Advanced is open: what the settings do. A quick map of
@@ -1738,7 +1737,12 @@
               <p class="advanced-cost"><span class="eyebrow">Build</span><span id="advanced-cost"></span></p>
               <button id="btn-settings-generate" type="button" class="text-btn advanced-generate">Generate with these</button>
             </section>
-            <div class="brief-reading-search">
+          </aside>
+          </div>
+          <div class="create-stage-foot create-describe-foot">
+            <button type="button" id="btn-create-back-describe" class="text-btn create-stage-back"
+                    data-create-back hidden>← Back</button>
+            <div class="brief-reading-search create-search-options">
               <div class="search-budget">
                 <span class="field-label" id="brief-budget-label">Search depth</span>
                 <!-- The three depths as one choice, each with its measured
@@ -1757,17 +1761,9 @@
                         data-tip="Simulate plate history first, then keep an era">Start from Deep Time</button>
               </div>
             </div>
-          </aside>
-          </div>
-          <div class="create-stage-foot create-describe-foot">
-            <button type="button" id="btn-create-back-describe" class="text-btn create-stage-back"
-                    data-create-back hidden>← Back</button>
-            <small id="candidate-search-consequence" class="create-describe-cost" data-keep-note><span
-              id="candidate-search-cost">about 25 s</span></small>
             <button type="button" id="btn-create-to-candidates" class="text-btn create-stage-next"
                     data-create-go="candidates" hidden>Candidates →</button>
-            <button id="btn-roll-batch" class="btn btn-ghost"
-                    aria-describedby="candidate-search-consequence">
+            <button id="btn-roll-batch" class="btn btn-ghost">
               <svg class="icon"><use href="#i-dice"/></svg> Find 12 strong matches
             </button>
           </div>
@@ -1784,10 +1780,10 @@
                  lead to. create-workspace.js composes them into step 1 and
                  step 2 of that path (#create-doors) when it starts. -->
             <div id="create-doors-source" class="create-doors-source" hidden>
-              <!-- Each door: a picture CartoVox made (tools/build_door_art.py),
-                   a name, one action, and the rarer ways in as quiet links. -->
+              <!-- Each door: matching local vector artwork, a name, one
+                   action, and the rarer ways in as quiet links. -->
               <div class="heightfield-upload">
-                <img class="door-art" src="assets/create/door-import.webp" alt=""
+                <img class="door-art" src="assets/studio/world-import.svg" alt=""
                      width="880" height="400" decoding="async">
                 <span class="eyebrow">Existing map</span>
                 <strong>Build a world from your map</strong>
@@ -1820,7 +1816,7 @@
                    through the same workshop as an upload, so the drawn world
                    gets the same coastline check and provenance as an import. -->
               <div class="heightfield-upload blank-canvas-entry">
-                <img class="door-art" src="assets/create/door-draw.webp" alt=""
+                <img class="door-art" src="assets/studio/world-draw.svg" alt=""
                      width="880" height="400" decoding="async">
                 <span class="eyebrow">Blank canvas</span>
                 <strong>Draw a world from scratch</strong>
@@ -1867,7 +1863,7 @@
             </header>
             <div class="candidate-board create-frame">
               <div class="candidate-main create-frame-main create-frame-pane">
-                <div id="seed-scan-status" class="scan-status hidden"><span class="spinner"></span><span id="scan-status-text">Looking for worlds that fit…</span></div>
+                <div id="seed-scan-status" class="scan-status hidden" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span><span id="scan-status-text">Looking for worlds that fit…</span></div>
                 <div id="seed-grid" class="card-grid candidate-grid"
                      aria-labelledby="create-candidates-title"></div>
                 <!-- Compare: two to six candidates side by side, the same
@@ -2525,7 +2521,7 @@
                         type="button" aria-pressed="false"
                         aria-controls="world-context-panel world-planet generated-map-library map-layer-legend editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-lab-panel weather-year-panel director-audit-panel erosion-lab-panel planet-advisor-panel map-measure-panel"
                         title="Temporarily put panels away without losing their state">
-                  Focus map
+                  Fullscreen
                 </button>
               </div>
               <div class="btn-row">
@@ -4916,13 +4912,19 @@
       <!-- --------------------------------------------------- CartoVox ---- -->
       <section id="tab-atlas" class="tab-view">
         <div class="atlas-layout">
-          <aside class="side-panel" data-collapsible data-collapse-label="Atlas plates">
+          <aside class="side-panel" data-collapsible data-collapse-label="Atlas plates" data-collapse-icon-only="true">
             <!-- The sheets lead: choose one by scale, find one by name. The
                  reading desks are an optional collection further down. -->
             <div class="side-head">
               <span class="eyebrow">Illustrated atlas</span>
-              <h2>Plates</h2>
+              <h2>Atlas</h2>
             </div>
+            <div id="atlas-collections" class="atlas-collections" role="tablist" aria-label="Atlas collections">
+              <button type="button" id="atlas-collection-plates" role="tab" aria-selected="true" aria-controls="atlas-collection-panel-plates" tabindex="0" data-atlas-collection="plates">Plates</button>
+              <button type="button" id="atlas-collection-styles" role="tab" aria-selected="false" aria-controls="atlas-collection-panel-styles" tabindex="-1" data-atlas-collection="styles">Map styles</button>
+              <button type="button" id="atlas-collection-desks" role="tab" aria-selected="false" aria-controls="atlas-collection-panel-desks" tabindex="-1" data-atlas-collection="desks">Reading desks</button>
+            </div>
+            <div id="atlas-collection-panel-plates" class="atlas-collection-panel" role="tabpanel" aria-labelledby="atlas-collection-plates">
             <div id="atlas-sheet-bar" class="atlas-sheet-bar" hidden>
               <div id="atlas-sheet-kinds" class="atlas-sheet-kinds" role="group" aria-label="Show sheets"></div>
               <label id="atlas-sheet-search-label" class="atlas-sheet-search" hidden>
@@ -4935,17 +4937,15 @@
                 <p>Open a world with an illustrated atlas.</p>
               </div>
             </div>
-            <div class="side-head side-head-sub">
-              <h2>Map styles</h2>
-              <p id="atlas-style-note"></p>
             </div>
+            <div id="atlas-collection-panel-styles" class="atlas-collection-panel" role="tabpanel" aria-labelledby="atlas-collection-styles" hidden>
+            <p id="atlas-style-note" class="side-note"></p>
             <div id="atlas-style-list" class="thumb-list"></div>
-            <div class="side-head side-head-sub">
-              <h2>Reading desks</h2>
-              <p>Sets of maps and lore chosen for one kind of work.</p>
             </div>
+            <div id="atlas-collection-panel-desks" class="atlas-collection-panel" role="tabpanel" aria-labelledby="atlas-collection-desks" hidden>
             <div id="atlas-pack-list" class="cartographer-pack-list">
               <div class="empty-state"><p>Open a world to assemble its reading desks.</p></div>
+            </div>
             </div>
           </aside>
 
@@ -4963,12 +4963,6 @@
                 </div>
               </div>
               <div class="btn-row">
-                <div class="zoom-controls">
-                  <button type="button" id="atlas-zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
-                  <span id="atlas-zoom-label">Fit</span>
-                  <button type="button" id="atlas-zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
-                </div>
-                <button type="button" id="atlas-zoom-fit" class="btn btn-ghost btn-sm">Fit</button>
                 <a id="atlas-open-full" class="btn btn-ghost btn-sm" href="#" target="_blank">
                   <svg class="icon"><use href="#i-open"/></svg> Original
                 </a>
@@ -4976,8 +4970,16 @@
             </div>
             <div class="atlas-viewport" id="atlas-viewport" data-map-surface
                  data-map-label="Atlas plate">
+              <div id="atlas-plate-scroll" class="atlas-plate-scroll">
               <div class="atlas-zoom-wrap" id="atlas-zoom-wrap">
                 <img id="atlas-plate-img" alt="Atlas plate">
+              </div>
+              </div>
+              <div class="map-view-controls" role="group" aria-label="Atlas map view">
+                <button type="button" id="atlas-zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+                <button type="button" id="atlas-zoom-fit" title="Fit the whole plate" aria-label="Fit">Fit</button>
+                <button type="button" id="atlas-zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+                <span id="atlas-zoom-label" class="map-view-scale" aria-live="polite">Fit</span>
               </div>
             </div>
           </div>
@@ -4988,34 +4990,36 @@
       <section id="tab-travel" class="tab-view">
         <div class="travel-layout">
           <aside class="side-panel travel-controls" data-collapsible
-                 data-collapse-label="Journey controls">
+                 data-collapse-icon-only="true" data-collapse-label="Journey controls">
             <div class="side-head">
               <span class="eyebrow">Journey laboratory</span>
               <h2>What does the road demand?</h2>
             </div>
-            <!-- Each endpoint: a searchable list (select-picker.js opens a
-                 filter field once it holds more than a dozen places), the
-                 whole chosen place under it -- the list gives only its name
-                 and tier -- and a way to choose it on the map. -->
+            <!-- One name in the searchable selector; context below it and
+                 a map-picking action beside its field label. -->
             <div class="travel-endpoint">
-              <label class="travel-field"><span>From</span>
-                <select id="travel-start" disabled data-picker-threshold="12"><option value="">Open a world first</option></select>
-              </label>
-              <div class="travel-endpoint-line">
-                <span id="travel-start-name" class="travel-endpoint-name"></span>
+              <div class="travel-endpoint-head"><label for="travel-start">From</label>
                 <button type="button" id="travel-pick-start" class="text-btn travel-pick"
                         aria-pressed="false" aria-controls="travel-map" disabled>Pick on map</button>
+              </div>
+              <div class="travel-field">
+                <select id="travel-start" disabled data-picker-threshold="12"><option value="">Open a world first</option></select>
+              </div>
+              <div class="travel-endpoint-line">
+                <span id="travel-start-name" class="travel-endpoint-name"></span>
               </div>
             </div>
             <button type="button" id="travel-swap" class="btn btn-ghost btn-sm travel-swap">⇅ Swap endpoints</button>
             <div class="travel-endpoint">
-              <label class="travel-field"><span>To</span>
-                <select id="travel-end" disabled data-picker-threshold="12"><option value="">Open a world first</option></select>
-              </label>
-              <div class="travel-endpoint-line">
-                <span id="travel-end-name" class="travel-endpoint-name"></span>
+              <div class="travel-endpoint-head"><label for="travel-end">To</label>
                 <button type="button" id="travel-pick-end" class="text-btn travel-pick"
                         aria-pressed="false" aria-controls="travel-map" disabled>Pick on map</button>
+              </div>
+              <div class="travel-field">
+                <select id="travel-end" disabled data-picker-threshold="12"><option value="">Open a world first</option></select>
+              </div>
+              <div class="travel-endpoint-line">
+                <span id="travel-end-name" class="travel-endpoint-name"></span>
               </div>
             </div>
             <label class="travel-field"><span>Mode</span>
@@ -5044,8 +5048,10 @@
                 <option value="01_relief">Physical relief</option>
               </select>
             </label>
+            <div class="travel-actions" role="group" aria-label="Journey actions">
             <button type="button" id="travel-solve" class="btn btn-primary btn-block" disabled>Calculate journey</button>
             <button type="button" id="travel-save-campaign" class="btn btn-ghost btn-block" disabled>Save journey to campaign</button>
+            </div>
             <p id="travel-note" class="side-note">Commit or open a generated world to begin.</p>
           </aside>
           <div class="travel-stage">
@@ -5058,6 +5064,7 @@
             </header>
             <div id="travel-map" class="travel-map" data-map-surface
                  data-map-label="Journey map">
+              <div id="travel-map-canvas" class="travel-map-canvas">
               <!-- The stage pans and zooms as one, so the drawn route never
                    drifts from the map beneath it. Wheel or pinch to zoom,
                    drag to pan; a solved journey zooms itself into view. -->
@@ -5067,7 +5074,8 @@
                      role="img" aria-label="Calculated travel route"></svg>
               </div>
               <div id="travel-map-empty" class="travel-map-empty">Open a world to plan a journey.</div>
-              <div class="travel-zoom" role="group" aria-label="Journey map zoom">
+              </div>
+              <div class="map-view-controls" role="group" aria-label="Journey map view">
                 <button type="button" id="travel-zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
                 <button type="button" id="travel-zoom-fit" title="Fit the whole world, or the route when one is drawn" aria-label="Fit">Fit</button>
                 <button type="button" id="travel-zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
@@ -5106,7 +5114,7 @@
       <section id="tab-campaign" class="tab-view">
         <div id="campaign-workspace" class="campaign-layout">
           <aside class="side-panel campaign-author-tools" data-collapsible
-                 data-collapse-label="Campaign controls">
+                 data-collapse-icon-only="true" data-collapse-label="Campaign controls">
             <div class="side-head">
               <span class="eyebrow">Campaign desk</span>
               <h2>Control what the table knows</h2>
@@ -5214,6 +5222,7 @@
             </header>
             <div id="campaign-map" class="campaign-map" data-map-surface
                  data-map-label="Campaign map">
+              <div class="campaign-map-canvas">
               <img id="campaign-map-image" alt="Spoiler-safe campaign map">
               <svg id="campaign-map-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none"
                    role="img" aria-label="Revealed places and campaign journeys"></svg>
@@ -5225,6 +5234,8 @@
                           class="btn btn-primary btn-sm">Open World Library</button>
                 </div>
               </div>
+              </div>
+              <div class="map-view-controls" role="group" aria-label="Campaign map view"></div>
             </div>
             <div class="campaign-player-footer">
               <section>
@@ -5456,7 +5467,7 @@
       <!-- ---------------------------------------------------- Lore ---- -->
       <section id="tab-dossier" class="tab-view">
         <div class="dossier-layout">
-          <aside class="side-panel" data-collapsible data-collapse-label="Compendium navigation">
+          <aside class="side-panel" data-collapsible data-collapse-icon-only="true" data-collapse-label="Compendium navigation">
             <div class="side-head">
               <h2>Compendium</h2>
             </div>
@@ -6249,6 +6260,7 @@
               <span class="eyebrow">Recent and saved</span>
               <h1>World Library</h1>
             </div>
+            <button id="btn-update-all-worlds" type="button" class="btn btn-ghost btn-sm" data-ui-action="update-all-worlds" hidden><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg><span>Update all</span></button>
             <!-- Beside Continue when there is a world to continue (library.js). -->
             <div class="btn-row library-actions" id="library-actions">
               <a class="btn btn-ghost" href="/scene-studio.html"><svg class="icon" aria-hidden="true"><use href="#i-wc-territory"/></svg><span>Scenes and encounter maps</span></a>
@@ -7974,6 +7986,7 @@
   <script src="world-workspace.js" defer></script>
   <script src="create-workspace.js" defer></script>
   <script src="write-workspace.js" defer></script>
+  <script src="compendium-workspace.js" defer></script>
   <script src="map-instruments.js" defer></script>
 </body>
 </html>

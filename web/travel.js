@@ -140,7 +140,7 @@
         overlay: doc.getElementById('travel-route-overlay'),
         empty: doc.getElementById('travel-map-empty'),
         results: doc.getElementById('travel-results'),
-        map: doc.getElementById('travel-map'),
+        map: doc.getElementById('travel-map-canvas') || doc.getElementById('travel-map'),
         stage: doc.getElementById('travel-map-stage'),
         mapView: doc.getElementById('travel-map-view'),
         zoomIn: doc.getElementById('travel-zoom-in'),
@@ -574,8 +574,8 @@
     };
 
     /* --- endpoints -----------------------------------------------------------
-       The lists give a place's name and tier; the whole chosen place, kind
-       and all, is written under each; and an endpoint can be chosen on
+       The lists give a place's name and tier; useful kind/port context
+       is written under each; and an endpoint can be chosen on
        the journey map, where the settlements are drawn while it is armed. */
     function placeById(id) {
       return (state.travelCatalog?.places || []).find(place => place.id === id) || null;
@@ -584,7 +584,7 @@
     function endpointLine(place) {
       if (!place) return '';
       const flags = [place.tier, place.kind, place.port ? 'port' : null].filter(Boolean).join(' · ');
-      return `<strong>${escapeHtml(place.name)}</strong>${flags ? ` <span>${escapeHtml(flags)}</span>` : ''}`;
+      return flags ? `<span>${escapeHtml(flags)}</span>` : '';
     }
 
     function syncEndpointNames() {

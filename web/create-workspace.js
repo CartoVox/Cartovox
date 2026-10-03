@@ -1260,17 +1260,6 @@
         }
       }
 
-      /* The action bar's line: what the search needs, or that it is ready. */
-      function describeStatus() {
-        if (detour) return '';
-        if (!String(node('brief-thesis')?.value || '').trim()) {
-          return 'Describe your world to search';
-        }
-        const checks = node('brief-thesis-reading')
-          ?.querySelectorAll?.('.thesis-checklist > li.is-measured')?.length || 0;
-        return checks ? `The search checks ${plural(checks, 'thing')}` : 'Ready to search';
-      }
-
       function syncBrief() {
         const states = briefStates();
         for (const [name, text] of Object.entries(states)) {
@@ -1279,7 +1268,9 @@
         }
         syncWorldSoFar(states);
         syncDepthChoices();
-        setStepStatus('describe', describeStatus());
+        // The brief reading already carries search guidance; keep its
+        // action bar for search depth and actions.
+        setStepStatus('describe', '');
       }
 
       // Chips are buttons, so clicks count as changes too; the states read
@@ -1297,6 +1288,21 @@
       function wireBrief() {
         const index = node('brief-index');
         if (!index) return;
+        // The brief is one tab row on a desktop. Its original controls and
+        // roving focus remain the only owners of section selection.
+        const orientation = () => index.setAttribute('aria-orientation',
+          win.matchMedia?.('(min-width: 900px)')?.matches ? 'horizontal' : 'vertical');
+        orientation();
+        listen(win, 'resize', orientation);
+        let previewShown = true;
+        const previewToggle = node('btn-advanced-preview');
+        listen(previewToggle, 'click', () => {
+          previewShown = !previewShown;
+          if (tab()) tab().dataset.previewCollapsed = String(!previewShown);
+          previewToggle.setAttribute('aria-expanded', String(previewShown));
+          previewToggle.textContent = previewShown ? 'Hide preview' : 'Show preview';
+          measureStrip();
+        });
         listen(index, 'click', event => {
           const button = event.target?.closest?.('[role="tab"]');
           if (button) showBriefSection(button.dataset.briefSection);

@@ -106,6 +106,7 @@
       let observer = null;
       let stateObserver = null;
       let sizes = null;
+      const startingActions = new Map();
 
       function listen(target, type, handler, options) {
         if (!target?.addEventListener) return;
@@ -381,6 +382,47 @@
         node('write-rail-book')?.classList.toggle('is-open-row', inline);
         if (inline) manage.open = true;
         else if (was) manage.open = false;
+        syncEmptyAction();
+      }
+
+      /* Use the original starting button on the empty desk, rather than
+         showing a second proxy for it. Restore it to its rail slot once
+         writing starts or the reference/trash panel takes the desk. */
+      function syncEmptyAction() {
+        const empty = node('manuscript-empty');
+        const proxy = empty?.querySelector('[data-manuscript-empty-action]');
+        const copy = empty?.querySelector('.manuscript-empty-copy');
+        if (!proxy || !copy) return;
+        for (const id of ['manuscript-new-book', 'manuscript-new-chapter']) {
+          const control = node(id);
+          if (!control || startingActions.has(id)) continue;
+          const anchor = doc.createComment(`Home of ${id}`);
+          control.before(anchor);
+          startingActions.set(id, { control, anchor, className: control.className });
+        }
+        const key = proxy.getAttribute('data-manuscript-empty-action');
+        const id = !empty.classList.contains('hidden')
+          ? ({ 'new-book': 'manuscript-new-book', 'new-chapter': 'manuscript-new-chapter' }[key])
+          : null;
+        let host = copy.querySelector('.write-empty-action');
+        if (id && !host) {
+          host = element('div', 'write-empty-action');
+          copy.appendChild(host);
+        }
+        for (const [name, home] of startingActions) {
+          const here = name === id;
+          if (here) {
+            if (home.control.parentElement !== host) {
+              host.appendChild(home.control);
+              home.control.className = 'btn btn-primary';
+            }
+          } else if (home.control.parentElement !== home.anchor.parentElement) {
+            home.anchor.after(home.control);
+            home.control.className = home.className;
+          }
+        }
+        proxy.hidden = Boolean(id && startingActions.has(id));
+        if (host) host.hidden = !proxy.hidden;
       }
 
       /* The left column is the book: its Book group, its chapters, and the
@@ -424,6 +466,10 @@
         if (tab && win.MutationObserver) {
           stateObserver = new win.MutationObserver(syncBookGroup);
           stateObserver.observe(tab, { attributes: true, attributeFilter: ['data-write-state'] });
+          const empty = node('manuscript-empty');
+          if (empty) stateObserver.observe(empty, {
+            attributes: true, attributeFilter: ['class', 'data-manuscript-empty-action'], subtree: true,
+          });
         }
         if (!panel || !win.MutationObserver) return;
         observer = new win.MutationObserver(syncPanelToggle);
@@ -441,6 +487,7 @@
         doc.body?.classList.add('write-workspace-ready');
         buildStatus();
         trimRail();
+        syncEmptyAction();
         observePanel();
         syncPanelToggle();
         syncMetrics();
@@ -470,6 +517,14 @@
         observer = null;
         stateObserver?.disconnect?.();
         stateObserver = null;
+        for (const { control, anchor, className } of startingActions.values()) {
+          anchor.after(control); control.className = className; anchor.remove();
+        }
+        startingActions.clear();
+        const empty = node('manuscript-empty');
+        const proxy = empty?.querySelector('[data-manuscript-empty-action]');
+        if (proxy) proxy.hidden = false;
+        empty?.querySelector('.write-empty-action')?.remove();
         sizes?.disconnect?.();
         sizes = null;
         doc.body?.style?.removeProperty('--write-sheet-floor');

@@ -100,20 +100,12 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     for step in ("candidates", "choose", "build"):
         assert page.locator(f"#create-step-{step}").get_attribute(
             "aria-disabled") == "true", step
-    # The search ends the brief, with its depth and cost beside it. On a first
-    # run the consequence stands where it was written, rather than folding
-    # behind a hover mark: someone meeting this button for the first time is
-    # exactly who the sentence is for. It stays linked for assistive tech
-    # through aria-describedby either way. The folded form, once the app is
-    # familiar, is covered by tests/test_ui_hints_folding.py.
-    consequence = page.locator("#candidate-search-consequence")
-    consequence.wait_for(state="visible")
-    assert "about" in consequence.text_content()
-    assert "hint-collapsed" not in (consequence.get_attribute("class") or "")
-    assert page.locator("#btn-roll-batch").get_attribute(
-        "aria-describedby") == "candidate-search-consequence"
+    # Depth choices carry their times without repeating the chosen estimate.
+    assert page.locator("#candidate-search-consequence").count() == 0
+    assert page.locator('#brief-budget option[data-time]').count() == 3
+    assert page.locator("#btn-roll-batch").get_attribute("aria-describedby") is None
     assert page.locator("#btn-create-deep-time").is_visible()
-    # Depth is three choices with their times in "Your world so far";
+    # Depth is three choices with their times in the bottom action panel;
     # the search is the bar's one action. Both inside the screen.
     geometry = page.evaluate("""() => {
       const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON();

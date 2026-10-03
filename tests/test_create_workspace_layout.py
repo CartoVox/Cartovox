@@ -342,6 +342,7 @@ def test_the_brief_opened_off_import_returns_to_it(page):
     assert _current(page) == [], "the brief is not one of this path's steps"
     # The map is the geography, so no seed search stands under the brief.
     assert not page.locator("#btn-roll-batch").is_visible()
+    assert page.locator(".create-describe-foot .create-search-options").is_hidden()
     back = page.locator("#btn-create-back-describe")
     assert back.inner_text() == "← Build"
     back.click()
@@ -365,11 +366,12 @@ def test_describe_is_an_index_a_section_and_your_world_so_far(page):
     reading = _rect(page, "#brief-reading")
     assert stage["y"] >= strip["y"] + strip["height"] - 1
     assert stage["y"] + stage["height"] >= tab["y"] + tab["height"] - 1
-    assert index["x"] + index["width"] <= brief["x"], "the index is left of the section"
+    assert index["y"] + index["height"] <= brief["y"], "one section row above the editor"
+    assert page.locator('#brief-index').get_attribute('aria-orientation') == 'horizontal'
     assert brief["width"] >= 560, "the section is the main area, not a drawer"
     assert reading["x"] >= brief["x"] + brief["width"], "the summary sits beside it"
     assert reading["width"] >= 300
-    assert abs(index["y"] - reading["y"]) < 2, "one top line for the body"
+    assert abs(brief["y"] - reading["y"]) < 2, "editor and reading share a top line"
     assert page.locator("#create-stage-describe").evaluate(
         "el => el.classList.contains('create-framed')")
     assert page.locator("#brief-reading #brief-thesis-reading").count() == 1
@@ -389,30 +391,47 @@ def test_describe_is_an_index_a_section_and_your_world_so_far(page):
         "el => getComputedStyle(el).overflowY") == "auto"
 
 
-def test_the_search_ends_the_summary_and_the_bar(page):
-    """Depth as three choices with their times at the foot of "Your world so
-    far", the two other ways in under it, and Find -- the one brass action
-    -- in the action bar beneath, with its cost. All stay on screen."""
+@pytest.mark.parametrize('width,height,text_scale', [
+    (1440, 900, '1'), (1280, 720, '1'),
+    (1440, 900, '1.25'), (1280, 720, '1.25'),
+])
+def test_the_search_ends_the_summary_and_the_bar(page, width, height, text_scale):
+    """Depth, alternative starts and Find share the bottom action panel.
+    The preview remains a reading area. All controls stay on screen."""
+    page.set_viewport_size({"width": width, "height": height})
+    page.evaluate("scale => document.documentElement.dataset.textScale = scale", text_scale)
     reading = page.locator("#brief-reading")
+    foot = page.locator("#create-stage-describe > .create-stage-foot")
     for control in ("brief-budget", "brief-budget-choices", "btn-create-seed-shortcut",
                     "btn-create-deep-time"):
-        assert reading.locator(f"#{control}").count() == 1, control
-    foot = page.locator("#create-stage-describe > .create-stage-foot")
-    for control in ("btn-roll-batch", "candidate-search-consequence"):
+        assert reading.locator(f"#{control}").count() == 0, control
         assert foot.locator(f"#{control}").count() == 1, control
+    for control in ("btn-roll-batch",):
+        assert foot.locator(f"#{control}").count() == 1, control
+    assert foot.locator('#candidate-search-consequence, #candidate-search-cost').count() == 0
     stage = _rect(page, "#create-stage-describe")
     for control in ("btn-roll-batch", "brief-budget-choices", "btn-create-seed-shortcut",
                     "btn-create-deep-time"):
         box = _rect(page, f"#{control}")
         assert box["y"] >= stage["y"] and box["y"] + box["height"] <= stage["y"] + stage["height"] + 1, control
-    # Find sits under the summary, its cost beside it.
+    # Find sits under the summary; times appear only within the depth choices.
     find, side = _rect(page, "#btn-roll-batch"), _rect(page, "#brief-reading")
     assert find["y"] > side["y"] + side["height"] - 1
-    cost = _rect(page, "#candidate-search-consequence")
-    assert abs((cost["y"] + cost["height"] / 2) - (find["y"] + find["height"] / 2)) < 6
     # The three choices follow the select, which stays the brief's field.
     choices = page.locator("#brief-budget-choices [role='radio']")
     assert choices.count() == 3
+    for choice in choices.all():
+        geometry = choice.evaluate("""el => {
+          const name = el.querySelector('.search-depth-name').getBoundingClientRect();
+          const time = el.querySelector('.search-depth-time').getBoundingClientRect();
+          const button = el.getBoundingClientRect();
+          return { nameY: name.y + name.height / 2, timeY: time.y + time.height / 2,
+            fits: time.right <= button.right && name.left >= button.left,
+            height: button.height };
+        }""")
+        assert abs(geometry['nameY'] - geometry['timeY']) < 2, 'name and time share one line'
+        assert geometry['fits'], 'every label fits without clipping'
+        assert geometry['height'] <= find['height'] + 2, 'depth choices do not dominate Find'
     assert [text.split() for text in choices.all_inner_texts()] == [
         ["Quick", "20", "s"], ["Thorough", "25", "s"], ["Deep", "50", "s"]]
     checked = page.locator("#brief-budget-choices [aria-checked='true']")
@@ -424,13 +443,11 @@ def test_the_search_ends_the_summary_and_the_bar(page):
     assert page.locator("#brief-budget").input_value() == "36"
     page.locator("#brief-budget").select_option("72")
     assert checked.inner_text().startswith("Deep")
-    # The bar's line says what the search needs.
+    # An empty description does not add a redundant instruction to the bar.
     status = "#create-stage-describe .create-actionbar-status"
-    page.wait_for_function(f"""() => document.querySelector('{status}').textContent.length > 0""")
-    assert page.locator(status).inner_text() == "Describe your world to search"
+    assert page.locator(status).text_content() == ""
     page.locator("#brief-thesis").fill("A warm inner sea.")
-    page.wait_for_function(f"""() => document.querySelector('{status}').textContent
-      !== 'Describe your world to search'""")
+    assert page.locator(status).text_content() == ""
 
 
 def test_the_ways_around_the_brief_are_one_quiet_line_at_its_head(page):
@@ -452,7 +469,8 @@ def test_the_ways_around_the_brief_are_one_quiet_line_at_its_head(page):
         assert fill != brass, (control, "never brass")
     assert page.locator("#create-stage-describe .create-stage-head #brief-tab-advanced").count() == 0
     limits, advanced = _rect(page, "#brief-tab-limits"), _rect(page, "#brief-tab-advanced")
-    assert advanced["y"] > limits["y"] + limits["height"] + 8, "after a quiet gap"
+    assert advanced["x"] >= limits["x"] + limits["width"], "Advanced follows Limits in the section row"
+    assert abs(advanced["y"] - limits["y"]) < 2
 
 
 # --------------------------------------------------------------------------
@@ -775,9 +793,9 @@ def test_advanced_turns_the_summary_into_what_the_settings_do(browser):
             assert _section(page) == ["advanced"]
             assert page.locator("#tab-explorer").get_attribute("data-advanced-open") == "true"
             assert page.locator("#advanced-consequence").is_visible()
-            for hidden in ("#brief-reading-title", ".brief-reading-pictures",
-                           ".brief-reading-search"):
+            for hidden in ("#brief-reading-title", ".brief-reading-pictures"):
                 assert page.locator(f"#brief-reading {hidden}").is_hidden(), hidden
+            assert page.locator('.create-describe-foot #brief-budget-choices').is_visible()
             preview = _rect(page, ".advanced-preview-map")
             assert abs(preview["width"] / preview["height"] - 2) < 0.05, "a reserved 2:1 box"
             side, main = _rect(page, "#brief-reading"), _rect(page, "#brief-section-advanced")
@@ -804,6 +822,28 @@ def test_advanced_turns_the_summary_into_what_the_settings_do(browser):
             assert page.script_errors == []
         finally:
             page.close()
+
+
+@pytest.mark.parametrize('width,height', [(1440, 1000), (1280, 720)])
+def test_advanced_preview_can_expand_editor_without_losing_settings(browser, width, height):
+    page = _open(browser, width=width, height=height)
+    try:
+        page.locator('#brief-tab-advanced').click()
+        original = _rect(page, '#brief-section-advanced')
+        page.locator('#btn-advanced-preview').click()
+        assert page.locator('#brief-reading').is_hidden()
+        assert _rect(page, '#brief-section-advanced')['width'] > original['width'] + 200
+        assert page.locator('#btn-advanced-preview').get_attribute('aria-expanded') == 'false'
+        assert page.locator('#settings-search').is_visible()
+        page.locator('#brief-tab-story').click()
+        assert page.locator('#brief-reading').is_visible()
+        page.locator('#brief-tab-advanced').click()
+        assert page.locator('#brief-reading').is_hidden()
+        page.locator('#btn-advanced-preview').click()
+        assert page.locator('#brief-reading').is_visible()
+        assert abs(_rect(page, '#brief-section-advanced')['width'] - original['width']) < 1
+    finally:
+        page.close()
 
 
 def test_advanced_on_a_phone_puts_what_it_does_above_the_sheet(browser):

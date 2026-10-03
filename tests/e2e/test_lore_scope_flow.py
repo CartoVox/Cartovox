@@ -8,6 +8,8 @@ would: an imported page filed as a phenomenon of the whole world, found under
 its category and on the Overview; and a realm's history written from the
 realm's own page, kept through a rebuild.
 """
+
+from compendium_helpers import open_compendium_section
 import json
 
 import pytest
@@ -22,7 +24,7 @@ BLIGHT = ("# The Grey Blight\n\nA mould that has crept over nearly every field i
 
 
 def codex_view(page, view):
-    page.locator(f'.codex-nav-link[data-view="{view}"]').click()
+    open_compendium_section(page, view)
 
 
 def test_a_world_spanning_page_is_filed_as_a_phenomenon_of_the_whole_world(atlas_page, tmp_path):

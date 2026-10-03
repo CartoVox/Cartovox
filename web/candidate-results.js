@@ -52,6 +52,7 @@
         curationVersion += 1;
         state.isScanning = false;
         elements.seedScanStatus?.classList?.add('hidden');
+        elements.seedGrid?.setAttribute?.('aria-busy', 'false');
       }
 
       /* A measured search used to finish below the fold. The result grid is
@@ -142,6 +143,44 @@
           && doc.visibilityState !== 'hidden');
       }
 
+      function searchingView(count) {
+        const grid = elements.seedGrid;
+        grid?.setAttribute?.('aria-busy', 'true');
+        // A repeat search keeps the real shortlist available while it runs.
+        // A first search replaces the idle empty state, never its results.
+        if (!grid || currentWorlds().length) return;
+        grid.removeAttribute?.('role');
+        grid.innerHTML = `<div class="candidate-search-loading">
+          <div class="candidate-search-intro">
+            <svg class="candidate-search-world" viewBox="0 0 240 200" aria-hidden="true">
+              <g fill="none" stroke="currentColor">
+                <circle cx="120" cy="100" r="72"/>
+                <ellipse cx="120" cy="100" rx="32" ry="72"/>
+                <ellipse cx="120" cy="100" rx="72" ry="26"/>
+                <path d="M48 100h144M120 28v144M65 54q55 28 110 0M65 146q55-28 110 0"/>
+                <ellipse class="candidate-search-orbit" cx="120" cy="100" rx="110" ry="38" transform="rotate(-25 120 100)"/>
+              </g>
+              <g class="candidate-search-land" fill="currentColor">
+                <path d="m75 70 20-14 15 9 7 19-13 11 6 16-14 18-10-8 3-22-15-9zM139 59l20 8 14 25-10 13 5 19-20 18-12-17 7-19-11-21z"/>
+              </g>
+            </svg>
+            <h3>Finding worlds for your story</h3>
+            <p>Your shortlist will appear here when the search finishes.</p>
+          </div>
+          <div class="candidate-search-previews" aria-hidden="true">${
+            Array.from({ length: Math.min(24, Math.max(1, count)) }, (_, i) =>
+              `<div class="candidate-search-placeholder" style="--preview-order:${i}">
+                <span>${String(i + 1).padStart(2, '0')}</span>
+                <svg viewBox="0 0 160 80" fill="none">
+                  <g transform="translate(80 40) rotate(${(i % 4) * 90}) translate(-80 -40)">
+                    <path d="M22 51q-12-23 11-28t25 9q5 13 20 3t21 8q5 22-14 15t-28 4q-21 12-35-11zM110 18q20-9 24 10t-9 14-15-24z"/>
+                    <path d="M29 48q-9-14 6-18t19 10 25 0 9 12-29 3-30-7z"/>
+                  </g>
+                </svg>
+              </div>`).join('')}</div>
+        </div>`;
+      }
+
       async function search(count = 12, baseSeed = null) {
         if (!initialized || state.isScanning) return null;
         const contractSeed = generationSeedValue();
@@ -164,6 +203,7 @@
             ? `Trying ${budget} seeds to find ${count} good, different matches…`
             : `Building ${count} variations of seed ${baseSeed}…`;
         }
+        searchingView(count);
 
         try {
           const endpoint = baseSeed === null ? '/api/search' : '/api/variations';
@@ -265,6 +305,7 @@
           if (initialized && version === searchVersion) {
             state.isScanning = false;
             elements.seedScanStatus?.classList?.add('hidden');
+            elements.seedGrid?.setAttribute?.('aria-busy', 'false');
           }
         }
       }

@@ -50,8 +50,8 @@
        so they could only ever be hidden one button at a time. They are named
        here because a bar is the unit an author actually wants gone. */
     { key: 'world.map-tools', selector: '#tab-studio .map-hud-tools', label: 'Map inspection tools', note: 'Measure, inspect, and analysis-tool launchers' },
-    { key: 'world.map-toolbar', selector: '#tab-studio .map-head .btn-row', label: 'Map style and export tools', note: 'Presentation style, export, and display controls' },
-    { key: 'world.atlas-zoom', selector: '#tab-atlas .panel-head .btn-row', label: 'Atlas viewing tools', note: 'Plate zoom, fit, and viewing controls' },
+    { key: 'world.map-toolbar', selector: '#tab-studio .map-hud-view', label: 'Map style and export tools', note: 'Presentation style, export, and display controls' },
+    { key: 'world.atlas-zoom', selector: '#tab-atlas .map-view-controls', label: 'Atlas viewing tools', note: 'Plate zoom, fit, and viewing controls' },
     { key: 'create.settings-groups', selector: '#settings-body', label: 'All advanced setting groups', note: 'Expert simulation and rendering controls', kind: 'expert' },
     { key: 'write.codex-content', selector: '#dossier-content', label: 'Compendium writing content', note: 'Generated and authored world reference material' },
     { key: 'write.chronicle-timeline', selector: '#tab-chronicle .chronicle-timeline-panel', label: 'Chronicle timeline', note: 'Era sequence and timeline navigation' },
@@ -1358,6 +1358,7 @@
       // opposite state after it had successfully entered fullscreen.
       const button = surface.querySelector(
         ':scope > .map-fullscreen-toggle, '
+        + ':scope > .map-view-controls .map-fullscreen-toggle, '
         + ':scope > .map-hud .map-fullscreen-toggle');
       if (!button) return;
       const expanded = isFullscreenSurface(surface);
@@ -1445,7 +1446,17 @@
        belongs with Measure, Lore and the labs; a surface with no such row
        keeps the corner it always had. */
     const actions = surface.querySelector(':scope > .map-hud .map-hud-tools');
-    if (actions) {
+    const corner = surface.querySelector(':scope > .map-hud #map-dock-corner');
+    const viewControls = surface.querySelector(':scope > .map-view-controls');
+    // The World desk has already placed Focus beside zoom. It invokes this
+    // original fullscreen controller, so keep the mechanism in the corner
+    // without presenting a second button for the same operation.
+    if (corner && corner.querySelector('#btn-focus-map')) {
+      button.hidden = true;
+      corner.appendChild(button);
+    } else if (viewControls) {
+      viewControls.appendChild(button);
+    } else if (actions) {
       button.classList.add('map-fullscreen-toggle-docked', 'hud-action');
       actions.appendChild(button);
     } else {

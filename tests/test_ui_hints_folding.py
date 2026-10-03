@@ -63,7 +63,7 @@ def test_a_consequence_stands_even_when_explanations_are_folded(page):
     """Costs, what is saved and what cannot be undone are not explanations a
     reader outgrows. `data-keep-note` keeps them standing under every
     Explanations choice, the explicit Folded included."""
-    for note in ("#candidate-search-consequence", "#create-preview-consequence",
+    for note in ("#create-preview-consequence",
                  "#trash-policy", "#settings-generation-cost"):
         assert page.get_attribute(note, "data-keep-note") is not None, note
         assert "hint-collapsed" not in (page.get_attribute(note, "class") or ""), note
@@ -71,10 +71,10 @@ def test_a_consequence_stands_even_when_explanations_are_folded(page):
     # and the room it takes -- which are readouts, never folded notes.
     for fact in ("#create-build-output", "#create-build-cost"):
         assert "hint-collapsed" not in (page.get_attribute(fact, "class") or ""), fact
-    assert "about" in page.text_content("#candidate-search-consequence")
+    assert page.locator('#candidate-search-consequence').count() == 0
+    assert page.locator('#brief-budget option[data-time]').count() == 3
     assert page.get_attribute("#btn-roll-batch", "data-tip") is None
-    assert page.get_attribute(
-        "#btn-roll-batch", "aria-describedby") == "candidate-search-consequence"
+    assert page.get_attribute("#btn-roll-batch", "aria-describedby") is None
 
 
 def wire_disabled_explanations(page):

@@ -1,4 +1,6 @@
 """Old names in the books: a renamed port found in a chapter and changed there."""
+
+from compendium_helpers import open_compendium_section
 import json
 
 import pytest
@@ -28,7 +30,7 @@ def test_a_chapter_is_brought_up_to_date_with_a_rename(province_page):
       ?.includes('Province Test World')""")
     page.locator("#active-world-badge").wait_for(state="hidden")
     province_page.open_workspace("write", "dossier")
-    page.locator('.codex-nav-link[data-view="impact"]').click()
+    open_compendium_section(page, 'impact')
     row = page.locator(".impact-row")
     expect(row).to_contain_text("Westhaven → Saltmere")
     expect(row).to_contain_text("reached Westhaven at dusk")

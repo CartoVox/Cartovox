@@ -20,7 +20,10 @@ def _run(script):
         const candidateResults = require({json.dumps(module)});
         function node(id) {{
           const classes=new Set();
-          return {{id,value:'',innerHTML:'',textContent:'',dataset:{{}},
+          return {{id,value:'',innerHTML:'',textContent:'',dataset:{{}},attributes:{{}},
+            setAttribute(name,value){{this.attributes[name]=String(value);}},
+            getAttribute(name){{return this.attributes[name]??null;}},
+            removeAttribute(name){{delete this.attributes[name];}},
             focusCount:0,scrollCount:0,
             classList:{{add:name=>classes.add(name),remove:name=>classes.delete(name),
               toggle(name,on){{if(on)classes.add(name);else classes.delete(name);}},
@@ -223,6 +226,48 @@ def test_disposal_discards_a_late_search_result_and_pending_note():
         "isScanning": False,
         "hidden": True,
     }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_waiting_view_recovers_after_failure_and_keeps_prior_results_during_rescan():
+    result = _run("""
+      const pending=[];
+      const state={candidateWorlds:[],candidateCuration:{},compareSeeds:new Set(),
+        candidateFilter:'all',candidateSort:'score',isScanning:false};
+      elements.seedGrid.innerHTML='No worlds yet';
+      const controller=candidateResults.create({document,state,elements,escapeHtml,
+        fetch:()=>new Promise(resolve=>pending.push(resolve)),
+        generationSeedValue:()=>7,collectBrief:()=>({thesis:'An island world'}),
+        renderProductState:(host,model)=>host.innerHTML=model.title});
+      controller.init();
+      (async()=>{
+        const first=controller.search();
+        const waiting={busy:elements.seedGrid.getAttribute('aria-busy'),
+          idle:elements.seedGrid.innerHTML.includes('No worlds yet'),
+          heading:elements.seedGrid.innerHTML.includes('Finding worlds for your story')};
+        pending.shift()({ok:false,status:503});await first;
+        const failed={busy:elements.seedGrid.getAttribute('aria-busy'),
+          title:elements.seedGrid.innerHTML,scanning:state.isScanning};
+        const retry=controller.search();
+        pending.shift()({ok:true,json:async()=>({results:[{seed:101,stats:{},metrics:{}}]})});
+        await retry;
+        const saved=elements.seedGrid.innerHTML;
+        const rescan=controller.search();
+        const retained=saved===elements.seedGrid.innerHTML;
+        controller.dispose();
+        pending.shift()({ok:true,json:async()=>({results:[{seed:999}]})});
+        await rescan;
+        process.stdout.write(JSON.stringify({waiting,failed,retained,
+          seeds:state.candidateWorlds.map(row=>row.seed),
+          busy:elements.seedGrid.getAttribute('aria-busy')}));
+      })();
+    """)
+    assert result['waiting'] == {'busy': 'true', 'idle': False, 'heading': True}
+    assert result['failed'] == {
+        'busy': 'false', 'title': 'Candidate search did not finish', 'scanning': False}
+    assert result['retained'] is True
+    assert result['seeds'] == [101]
+    assert result['busy'] == 'false'
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

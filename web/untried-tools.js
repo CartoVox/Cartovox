@@ -179,7 +179,7 @@
       const total = (tasks() || []).length;
       const count = node('untried-tools-count');
       if (count) {
-        count.textContent = `You have not tried ${remaining.length} of these`;
+        count.textContent = `Discover ${remaining.length} tools`;
       }
       node('untried-tools-toggle')?.setAttribute('aria-label',
         `You have not tried ${remaining.length} of ${total} tools. Show them.`);

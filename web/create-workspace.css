@@ -3143,8 +3143,8 @@ body.create-workspace-ready #app #tab-explorer .create-door:hover {
 }
 
 /* A door is a picture, a name and one action; the rarer ways in sit under
-   it as quiet links. The pictures are CartoVox's own output
-   (tools/build_door_art.py), framed at 11:5 so both cards line up. */
+   it as quiet links. Matching local illustrations are framed at 11:5 so
+   both cards line up. */
 .door-art { display: none; }
 body.create-workspace-ready #app #tab-explorer .create-door {
   align-content: start;

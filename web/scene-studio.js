@@ -438,6 +438,14 @@ let renderStudioDomain;
         });
       }
     }
+    for (const id of ['scene-import', 'scene-tree-import']) {
+      const input = node(id);
+      input.closest('label')?.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        input.click();
+      });
+    }
     node('scene-world-library').addEventListener('click', async event => {
       event.preventDefault();
       if(transferBusy){status('Wait for scene transfer to finish.');return;}

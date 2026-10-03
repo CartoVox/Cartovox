@@ -630,8 +630,11 @@
             data.note ? `<p class="thesis-channel-note">${escapeHtml(data.note)}</p>` : ''}
           ${searchContract}
           ${(data.advice || []).length
-            ? `<ul class="thesis-advice">${data.advice.map(line =>
-              `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : ''}`);
+            ? `<details class="thesis-writing-help"${foldAttr('writing-help', false)}>
+                <summary>Writing help</summary>
+                <ul class="thesis-advice">${data.advice.map(line =>
+                  `<li>${escapeHtml(line)}</li>`).join('')}</ul>
+              </details>` : ''}`);
       }
 
       /* The vocabulary, printed from the tables that implement it, so it

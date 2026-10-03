@@ -1,4 +1,6 @@
 """A reader's companion chosen in the Codex and downloaded."""
+
+from compendium_helpers import open_compendium_section
 import io
 import zipfile
 
@@ -12,7 +14,7 @@ def test_a_companion_is_chosen_and_downloaded(atlas_page, tmp_path):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     atlas_page.open_workspace("write", "dossier")
-    page.locator('.codex-nav-link[data-view="companion"]').click()
+    open_compendium_section(page, 'companion')
     view = page.locator(".reader-view")
     expect(view).to_be_visible()
     expect(page.locator('[data-reader-entry="realms:C1"]')).to_be_checked()

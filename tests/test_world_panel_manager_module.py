@@ -149,11 +149,11 @@ def test_focus_map_restores_the_exact_panel_snapshot_without_touching_map_state(
     assert result == {
         "focused": {
             "collapsed": True, "left": False, "right": False,
-            "label": "Exit focus", "fullscreen": True, "stored": 0,
+            "label": "Exit fullscreen", "fullscreen": True, "stored": 0,
         },
         "restored": {
             "collapsed": False, "left": True, "right": True,
-            "label": "Focus", "fullscreen": False, "stored": 0,
+            "label": "Fullscreen", "fullscreen": False, "stored": 0,
             "expanded": "true", "hasPressed": False,
         },
     }
@@ -183,7 +183,7 @@ def test_leaving_fullscreen_or_pressing_escape_ends_focus():
         fullscreen:viewport.classes.has('map-surface-fallback')}}));
     """)
     assert result == {
-        "afterExit": {"focused": False, "left": True, "label": "Focus"},
+        "afterExit": {"focused": False, "left": True, "label": "Fullscreen"},
         # A key a popover or dialog already handled is not also an exit.
         "handled": {"focused": True},
         "escaped": {"focused": False, "fullscreen": False},

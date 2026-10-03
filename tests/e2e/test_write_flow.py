@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from compendium_helpers import open_compendium_section, open_compendium_transfers
+
 import json
 import hashlib
 import posixpath
@@ -157,7 +159,7 @@ def test_inline_answer_failure_retains_draft_then_retry_persists(atlas_page, tmp
     page = atlas_page.page
     atlas_page.open_fixture_world()
     atlas_page.open_workspace("write", "dossier")
-    page.locator('.codex-nav-link[data-view="questions"]').click()
+    open_compendium_section(page, 'questions')
     page.locator('a[href^="#atlas-question-edit-"]').first.click()
     form = page.locator(".author-answer")
     draft = "The pilgrims elect the keepers of the old well."
@@ -188,16 +190,17 @@ def test_inline_answer_failure_retains_draft_then_retry_persists(atlas_page, tmp
         has_text="Saved with the world").wait_for(state="visible", timeout=30_000)
     atlas_page.reload()
     atlas_page.open_workspace("write", "dossier")
-    page.locator('.codex-nav-link[data-view="questions"]').click()
+    open_compendium_section(page, 'questions')
     page.locator('a[href^="#atlas-question-edit-"]').first.click()
     assert page.locator(".author-answer textarea").input_value() == draft
-    page.locator('.codex-nav-link[data-view="notes"]').click()
+    open_compendium_section(page, 'notes')
     page.locator('#dossier-content h1').filter(
         has_text='Your canon').wait_for(state='visible')
     assert draft in page.locator('#dossier-content').inner_text()
     # Finish the author loop through the real download control. A saved
     # answer is not a usable deliverable if the exported pages lose it or
     # their image links only work while CartoVox is running.
+    open_compendium_transfers(page)
     with page.expect_download() as download:
         page.locator('#btn-export-obsidian-zip').click()
     archive = tmp_path / 'reader-vault.zip'

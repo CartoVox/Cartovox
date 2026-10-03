@@ -275,7 +275,7 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
 
     focus = atlas_page.open_world_tool("#btn-focus-map")
     assert focus.get_attribute("aria-pressed") == "true"
-    assert focus.text_content().strip() == "Exit focus"
+    assert focus.text_content().strip() == "Exit fullscreen"
     assert not page.locator("#world-context-panel").is_visible()
     assert not page.locator("#world-planet").is_visible()
     assert not library.is_visible()
@@ -320,7 +320,7 @@ def test_focus_is_not_remembered_and_tools_do_not_reopen(atlas_page):
     # Focus is fullscreen now, and a browser grants fullscreen only to a
     # click, so a reload returns to the workspace rather than half-focused.
     focus = atlas_page.open_world_tool("#btn-focus-map")
-    assert focus.text_content().strip() == "Exit focus"
+    assert focus.text_content().strip() == "Exit fullscreen"
     atlas_page.reload()
     page.wait_for_function("""() =>
       document.getElementById('active-world-title')?.textContent

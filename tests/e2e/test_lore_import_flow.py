@@ -1,4 +1,6 @@
 """Lore reviews, source retention and reversible imports in the real Codex."""
+
+from compendium_helpers import open_compendium_section
 import json
 import pytest
 from playwright.sync_api import expect
@@ -7,7 +9,7 @@ pytestmark=pytest.mark.e2e
 
 def open_import(atlas_page):
     atlas_page.open_fixture_world();atlas_page.open_workspace('write','dossier')
-    page=atlas_page.page;page.locator('.codex-nav-link[data-view="lore_import"]').click()
+    page=atlas_page.page;open_compendium_section(page, 'lore_import')
     expect(page.locator('#lore-import-status')).to_have_text('Import history refreshed.')
     return page
 
@@ -31,7 +33,7 @@ def test_csv_review_selection_links_download_and_restore(atlas_page,tmp_path):
     expect(page.locator('#lore-import-status')).to_contain_text('moved to trash')
     page.get_by_role('button',name='Restore lore batch',exact=True).click()
     expect(page.locator('#lore-import-status')).to_contain_text('restored')
-    atlas_page.reload();atlas_page.open_fixture_world();atlas_page.open_workspace('write','dossier');page.locator('.codex-nav-link[data-view="lore_import"]').click()
+    atlas_page.reload();atlas_page.open_fixture_world();atlas_page.open_workspace('write','dossier');open_compendium_section(page, 'lore_import')
     page.get_by_role('button',name='Open places.csv',exact=True).click()
     page.get_by_role('button',name='Read Harbor',exact=True).click()
     expect(page.locator('#lore-import-page')).to_contain_text('Busy quay.')
@@ -154,7 +156,7 @@ def test_note_map_placement_navigation_and_geojson(atlas_page,tmp_path):
     page.locator('#lore-feature-card').get_by_role('button',name='Open in Lore',exact=True).click()
     expect(page.locator('#lore-import-page h3')).to_have_text('Located harbor')
     expect(page.locator('[data-location-saved]')).to_contain_text('latitude')
-    atlas_page.reload();atlas_page.open_fixture_world();atlas_page.open_workspace('write','dossier');page.locator('.codex-nav-link[data-view="lore_import"]').click()
+    atlas_page.reload();atlas_page.open_fixture_world();atlas_page.open_workspace('write','dossier');open_compendium_section(page, 'lore_import')
     page.get_by_role('button',name='Open located.md',exact=True).click();page.get_by_role('button',name='Read Located harbor',exact=True).click()
     expect(page.locator('[data-location-saved]')).to_contain_text('latitude')
     page.screenshot(path=str(tmp_path/'note-location.png'))

@@ -864,9 +864,9 @@
     function ensureRailButton() {
       const header = doc.querySelector('.app-header');
       if (!header) return;
-      // index.html ships the button so the rail does not shift after the
-      // first paint; a page without it still gets one.
-      const shipped = header.querySelector('.rail-search');
+      // The logo is the shipped search button. Legacy pages without it
+      // retain their separate entry, without adding one to this rail.
+      const shipped = header.querySelector('#rail-search, .rail-search');
       if (shipped) {
         if (!shipped.dataset.wired) {
           shipped.dataset.wired = '1';

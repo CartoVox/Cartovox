@@ -40,7 +40,8 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
     # Quick searches 24 seeds; every one is drawn on the way, so twelve
     # matches cost nothing more than six did.
     page.locator("#brief-budget").select_option("24")
-    assert page.locator("#candidate-search-cost").inner_text() == "about 20 s"
+    assert page.locator('#brief-budget-choices [aria-checked="true"]').inner_text().split() == ["Quick", "20", "s"]
+    assert page.locator("#candidate-search-cost").count() == 0
     assert page.locator("#btn-roll-batch").inner_text().strip() == "Find 12 strong matches"
     with page.expect_response(lambda response: response.url.endswith("/api/search"),
                               timeout=SEARCH_TIMEOUT) as pending:

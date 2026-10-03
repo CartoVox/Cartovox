@@ -423,6 +423,10 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    "data:a:data-open-workspace=home": (
+        "Desktop design, requested by the author (2026-10-03): the logo now "
+        "opens search through the retained rail-search control. Library remains "
+        "available from its workspace button and the search palette."),
     "btn-settings-view-import": (
         "Advanced settings in Describe (2026-10-02): the switch between the map "
         "review and the settings sheet had nothing left to switch. The review is "

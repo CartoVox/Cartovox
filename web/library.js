@@ -783,9 +783,14 @@
     }
 
     function renderUpdateStrip() {
+      const waiting = eligible();
+      const batchButton = doc?.getElementById?.('btn-update-all-worlds');
+      if (batchButton) {
+        batchButton.hidden = waiting.length < 2;
+        batchButton.disabled = Boolean(updates.current);
+      }
       const strip = updateStrip();
       if (!strip) return;
-      const waiting = eligible();
       let html = '';
       if (updates.current) {
         const position = Math.min(updates.total, updates.done + 1);
@@ -794,11 +799,7 @@
           + `<span class="library-update-step">${percent}%${updates.step ? ` · ${escapeHtml(updates.step)}` : ''}</span></span>`
           + `<button type="button" class="btn btn-ghost btn-sm" data-ui-action="stop-world-updates"${updates.stopping ? ' disabled data-disabled-reason="Stopping."' : ''}>${updates.stopping ? 'Stopping…' : 'Stop'}</button>`;
       } else if (updates.note) {
-        html = `<span class="library-update-state">${escapeHtml(updates.note)}</span>`
-          + (waiting.length > 1 ? `<button type="button" class="btn btn-ghost btn-sm" data-ui-action="update-all-worlds">Update all ${waiting.length}</button>` : '');
-      } else if (waiting.length > 1) {
-        html = `<span class="library-update-state">${waiting.length} worlds were made by an older version</span>`
-          + `<button type="button" class="btn btn-ghost btn-sm" data-ui-action="update-all-worlds">Update all</button>`;
+        html = `<span class="library-update-state">${escapeHtml(updates.note)}</span>`;
       }
       strip.innerHTML = html;
       strip.hidden = !html;

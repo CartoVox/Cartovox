@@ -73,7 +73,7 @@ def _run(script):
           'create-build-output','create-build-cost','create-build-location',
           'create-seed-path','create-seed-path-seed',
           'create-seed-path-build','btn-create-seed-shortcut','btn-create-seed-exit',
-          'brief-budget','candidate-search-cost'];
+          'brief-budget','candidate-rail-cost'];
         const controls=Object.fromEntries(ids.map(id=>[id,node(id)]));
         const mapOption=node('map-option');
         const candidate=node('candidate-generate');
@@ -407,6 +407,33 @@ def test_the_step_bar_opens_a_step_once_the_work_reaches_it():
         "importing": "map",
         "mapped": "map review",
         "confirmed": "map review build",
+    }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_selected_candidate_with_an_empty_description_can_choose_and_build():
+    result = _run("""
+      const state={activePreset:'balanced',candidateWorlds:[{seed:41}],
+        candidateSelected:41,settingsValues:{},settingsBaseline:{}};
+      elements.headerSeedInput.value='17';
+      const controller=createControls.create({document,state,elements,storage,
+        workflow:createWorkflow,previewSeed:()=>{},rollBatch:()=>{}});
+      state.createCandidateBrief=controller.briefSignature();
+      controller.init();
+      controller.syncPrimaryAction();
+      const chosen={seed:controller.chosenSeed(), field:elements.headerSeedInput.value,
+        reachable:controls['create-steps'].dataset.createReachable,
+        stage:controller.primaryActionModel().stage};
+      controls['brief-thesis'].value='A different brief';
+      controller.syncPrimaryAction();
+      process.stdout.write(JSON.stringify({chosen,stale:controller.chosenSeed(),
+        reachable:controls['create-steps'].dataset.createReachable}));
+    """)
+    assert result == {
+        'chosen': {'seed': 41, 'field': '41',
+                   'reachable': 'describe candidates choose build',
+                   'stage': 'build-candidate'},
+        'stale': None, 'reachable': 'describe candidates',
     }
 
 

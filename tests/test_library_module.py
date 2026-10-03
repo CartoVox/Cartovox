@@ -339,13 +339,16 @@ def test_the_first_answer_reveals_the_library_and_a_later_failure_keeps_it():
 def test_a_world_an_older_build_made_offers_update_and_a_kept_copy_does_not():
     """Update to this version (world/version_update.py) on the shelf: a card
     names the build and offers Update; a kept previous version says so and
-    offers nothing; the strip offers Update all only for two or more."""
+    offers nothing; the Library action offers Update all only for two or more,
+    without an automatic banner."""
     result = _run_library("""
         const archiveGrid = {innerHTML: '', querySelectorAll() { return []; },
                              parentElement: {insertBefore() {}}};
         const strip = {innerHTML: '', hidden: true, setAttribute() {}};
+        const batchButton = {hidden: true, disabled: false};
         const controller = library.create({
-          document: {getElementById: id => id === 'library-version-updates' ? strip : null},
+          document: {getElementById: id => id === 'library-version-updates' ? strip
+            : id === 'btn-update-all-worlds' ? batchButton : null},
           state: {}, elements: {archiveGrid, archiveCount: {textContent: ''}},
           value: value => String(value), displayUnit: (_kind, value) => `${value} M km²`,
         });
@@ -357,12 +360,14 @@ def test_a_world_an_older_build_made_offers_update_and_a_kept_copy_does_not():
            kept_version: {world_id: 'world_old', name: 'Old', updated_to: 'Delta V6'}},
           {...base, id: 'world_now', name: 'Now', version_update: null},
         ]);
-        const one = {html: archiveGrid.innerHTML, strip: strip.innerHTML, hidden: strip.hidden};
+        const one = {html: archiveGrid.innerHTML, strip: strip.innerHTML, hidden: strip.hidden,
+                     batchHidden: batchButton.hidden};
         controller.render([
           {...base, id: 'world_old', name: 'Old', version_update: offer},
           {...base, id: 'world_other', name: 'Other', version_update: offer},
         ]);
-        return {one, two: {strip: strip.innerHTML, hidden: strip.hidden},
+        return {one, two: {strip: strip.innerHTML, hidden: strip.hidden,
+                          batchHidden: batchButton.hidden, batchDisabled: batchButton.disabled},
                 text: library.versionUpdateText({estimate: {text: 'About 8 minutes'},
                   changes: [{release: 'Delta V5', text: 'Basins keep their shape.'}],
                   keep: {name: 'Old (Delta V4)'}})};
@@ -372,9 +377,11 @@ def test_a_world_an_older_build_made_offers_update_and_a_kept_copy_does_not():
     assert 'data-world-id="world_old">Update</button>' in html
     assert "Made with Delta V4" in html and "Previous version" in html
     assert result["one"]["hidden"] is True
-    assert result["two"]["hidden"] is False
-    assert 'data-ui-action="update-all-worlds"' in result["two"]["strip"]
-    assert "2 worlds were made by an older version" in result["two"]["strip"]
+    assert result["one"]["batchHidden"] is True
+    assert result["two"]["hidden"] is True
+    assert result["two"]["strip"] == ""
+    assert result["two"]["batchHidden"] is False
+    assert result["two"]["batchDisabled"] is False
     text = result["text"].split("\n")
     assert text[0] == "About 8 minutes."
     assert "· Delta V5: Basins keep their shape." in text

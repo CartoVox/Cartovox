@@ -1,0 +1,171 @@
+/* Presentation for the Compendium. Original links, forms and controllers
+   remain the owners of navigation, searches, edits and transfers. */
+(function (win, doc) {
+  'use strict';
+  function init() {
+    const tab = doc.getElementById('tab-dossier');
+    if (!tab || tab.dataset.compendiumReady) return;
+    const side = tab.querySelector('.side-panel');
+    const nav = doc.getElementById('codex-category-list');
+    const content = doc.getElementById('dossier-content');
+    const search = side?.querySelector('.search-field');
+    const editor = doc.getElementById('lore-editor');
+    const transfer = side?.querySelector('.codex-transfer-group');
+    if (!nav || !content || !search || !editor || !transfer) return;
+    tab.dataset.compendiumReady = 'true';
+    const make = (tag, cls) => {
+      const el = doc.createElement(tag);
+      if (cls) el.className = cls;
+      return el;
+    };
+    const icon = name => {
+      const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.classList.add('icon'); svg.setAttribute('aria-hidden', 'true');
+      const use = doc.createElementNS(svg.namespaceURI, 'use');
+      use.setAttribute('href', '#i-' + name); svg.appendChild(use);
+      return svg;
+    };
+    const desktop = () => win.matchMedia('(min-width: 900px)').matches;
+    const groups = [];
+    const icons = { overview: 'target', reference: 'globe', writing: 'lore', canon: 'chronicle' };
+    for (const group of nav.querySelectorAll('.codex-nav-group')) {
+      const heading = group.querySelector('.codex-nav-heading');
+      const list = group.querySelector('.toc-list');
+      const details = make('details', 'compendium-section');
+      const summary = make('summary');
+      const count = make('span', 'compendium-section-count');
+      count.setAttribute('aria-hidden', 'true');
+      summary.append(icon(icons[group.dataset.codexGroup]), heading, count);
+      details.append(summary, list); group.appendChild(details);
+      details.open = !desktop() || Boolean(group.querySelector('.active'));
+      groups.push({ group, details, heading, count, links: [...list.querySelectorAll('.codex-nav-link')] });
+    }
+
+    // A section finder does not overwrite the original page-text query.
+    const finder = make('div', 'search-field compendium-section-finder');
+    const input = make('input'); input.type = 'search'; input.id = 'compendium-section-search';
+    input.placeholder = 'Find a section'; input.setAttribute('aria-label', 'Find a Compendium section');
+    finder.append(icon('search'), input); side.insertBefore(finder, nav);
+    const status = make('p', 'compendium-section-status');
+    status.setAttribute('role', 'status'); status.hidden = true; nav.after(status);
+    const importLink = transfer.querySelector('.codex-nav-link');
+    const importResult = make('button', 'btn btn-ghost compendium-transfer-result');
+    importResult.type = 'button'; importResult.hidden = true;
+    importResult.append(icon('download'), importLink.textContent.trim()); status.after(importResult);
+    importResult.addEventListener('click', () => importLink.click());
+    let beforeFilter = null;
+    const app = doc.getElementById('app');
+    function available(link) {
+      return app.dataset.surface !== 'essentials'
+        || app.dataset.depthOpen?.split(' ').includes('codex')
+        || link.closest('li').dataset.depth !== 'advanced';
+    }
+    function filter() {
+      const query = input.value.trim().toLocaleLowerCase();
+      if (query && !beforeFilter) beforeFilter = new Map(groups.map(row => [row.details, row.details.open]));
+      let total = 0;
+      for (const row of groups) {
+        const groupMatches = row.heading.textContent.toLocaleLowerCase().includes(query);
+        let matches = 0;
+        for (const link of row.links) {
+          const matchesText = !query || groupMatches || link.textContent.toLocaleLowerCase().includes(query);
+          link.closest('li').hidden = !matchesText;
+          if (matchesText && available(link)) matches++;
+        }
+        row.count.textContent = String(matches);
+        row.group.hidden = Boolean(query && !matches);
+        if (query) row.details.open = matches > 0;
+        else if (beforeFilter) row.details.open = beforeFilter.get(row.details);
+        total += matches;
+      }
+      const importMatches = Boolean(query && importLink.textContent.toLocaleLowerCase().includes(query));
+      importResult.hidden = !importMatches;
+      if (importMatches) total++;
+      status.hidden = !query;
+      status.textContent = total ? `${total} section${total === 1 ? '' : 's'} found` : 'No matching sections. Try another name.';
+      if (!query) beforeFilter = null;
+    }
+    input.addEventListener('input', filter);
+    input.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && input.value) { input.value = ''; filter(); }
+    });
+
+    // Both tools stay at the foot. Their original forms open beside the
+    // navigation, where controls and labels have useful width.
+    const footer = make('div', 'compendium-side-actions');
+    const transfers = make('details', 'compendium-transfer-menu');
+    transfers.id = 'compendium-transfers';
+    const transferTrigger = make('summary'); transferTrigger.append(icon('download'), 'Import & export');
+    transfers.append(transferTrigger, transfer); footer.append(editor, transfers); side.appendChild(footer);
+    editor.querySelector(':scope > summary').prepend(icon('lore'));
+    for (const menu of [editor, transfers]) menu.addEventListener('toggle', () => {
+      if (menu.open) for (const other of [editor, transfers]) if (other !== menu) other.open = false;
+    });
+    function closeTools(restore = false) {
+      for (const menu of [editor, transfers]) if (menu.open) {
+        menu.open = false;
+        if (restore) menu.querySelector(':scope > summary').focus();
+      }
+    }
+    doc.addEventListener('click', event => {
+      // Other app dialogs can be part of an editor operation.
+      if (event.target.closest('.codex-nav-link')
+          || (!footer.contains(event.target) && !event.target.closest('.modal, [role="dialog"]'))) closeTools();
+    });
+    doc.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && footer.contains(doc.activeElement)) {
+        closeTools(true); event.preventDefault();
+      }
+    });
+
+    const desk = make('div', 'compendium-desk');
+    const head = make('header', 'compendium-page-tools');
+    const current = make('span', 'compendium-current-section');
+    current.setAttribute('aria-live', 'polite');
+    search.querySelector('input').placeholder = 'Search text in this view';
+    search.querySelector('input').setAttribute('aria-label', 'Search text in the current Compendium view');
+    content.before(desk); head.append(current, search); desk.append(head, content);
+    let lastView = null;
+    function selected() {
+      const link = tab.querySelector('.codex-nav-link.active');
+      if (!link) return;
+      current.textContent = link.textContent.trim();
+      transfers.querySelector(':scope > summary').classList.toggle('is-current', link === importLink);
+      for (const item of tab.querySelectorAll('.codex-nav-link')) {
+        if (item === link) item.setAttribute('aria-current', 'page');
+        else item.removeAttribute('aria-current');
+      }
+      if (lastView !== link.dataset.view) {
+        if (input.value) { input.value = ''; filter(); }
+        const row = groups.find(row => row.links.includes(link));
+        if (row) row.details.open = true;
+        lastView = link.dataset.view;
+      }
+    }
+    // Only observe original links, so styling the surrounding groups never
+    // feeds back into the observer or into the feature controllers.
+    const selection = new win.MutationObserver(selected);
+    for (const link of tab.querySelectorAll('.codex-nav-link')) selection.observe(link, { attributes: true, attributeFilter: ['class'] });
+    new win.MutationObserver(filter).observe(app, { attributes: true, attributeFilter: ['data-surface', 'data-depth-open'] });
+
+    function cards() {
+      const compact = [...content.querySelectorAll(':scope > .author-question-card.is-compact')];
+      if (!compact.length) return;
+      const grid = make('div', 'compendium-question-grid'); compact[0].before(grid);
+      for (const card of compact) {
+        const heading = card.querySelector(':scope > h3');
+        const context = card.querySelector(':scope > p');
+        if (heading && context) {
+          const detail = make('details', 'compendium-question-context');
+          const summary = make('summary'); summary.title = 'Show the context for this question';
+          heading.before(detail); summary.appendChild(heading); detail.append(summary, context);
+        }
+        grid.appendChild(card);
+      }
+    }
+    new win.MutationObserver(cards).observe(content, { childList: true });
+    cards(); filter(); selected();
+  }
+  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init, { once: true });
+  else init();
+}(window, document));

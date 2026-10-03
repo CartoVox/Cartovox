@@ -1,4 +1,6 @@
 """The web of relations narrowed to one name and its neighbours, zoomed and moved."""
+
+from compendium_helpers import open_compendium_section
 import pytest
 from playwright.sync_api import expect
 
@@ -27,7 +29,7 @@ def test_the_web_focuses_on_one_name_and_zooms(province_page, tmp_path):
       ?.includes('Province Test World')""")
     page.locator("#active-world-badge").wait_for(state="hidden")
     province_page.open_workspace("write", "dossier")
-    page.locator('.codex-nav-link[data-view="relations"]').click()
+    open_compendium_section(page, 'relations')
     web = page.locator("#relations-graph")
     expect(web.locator(".relations-node")).to_have_count(4)
     focus = page.get_by_label("Focus the web on one name")

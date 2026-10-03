@@ -83,18 +83,43 @@
   }());
 </script>
 <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="survey-sheet.css"><link rel="stylesheet" href="interaction-state.css"><link rel="stylesheet" href="studio-page.css"><link rel="stylesheet" href="scene-studio.css"><link rel="stylesheet" href="scene-iso.css"><link rel="stylesheet" href="select-picker.css">
+<link rel="stylesheet" href="desktop-studio.css">
 <script src="embedded-page.js"></script>
 <script src="render-lighting.js"></script>
 </head><body class="scene-page"><main>
 <header class="scene-header studio-head"><div><h1>Scenes and encounter maps</h1></div>
 <div class="btn-row"><a class="btn btn-ghost" id="scene-back-world" hidden>Back to the world</a><a class="btn btn-ghost" href="/" id="scene-world-library">World Library</a></div></header>
 <p id="scene-status" role="status" class="side-note">Opening scene library…</p>
-<p id="scene-filter" hidden><span></span> <a href="/scene-studio.html">Show all scenes</a> · <a id="scene-filter-back" href="/">Back to where you were</a></p>
+<p id="scene-filter" hidden><span></span> <a href="/scene-studio.html">Show all scenes</a> <a id="scene-filter-back" href="/">Back to where you were</a></p>
 <section id="scene-library" aria-label="Scene library">
+<div class="scene-starters" aria-label="Start a scene">
+<article class="scene-starter">
+<img src="assets/studio/scene-canvas.svg" alt="" width="420" height="180">
+<h2>Blank canvas</h2><p>A new encounter, interior or landscape.</p>
+<div class="scene-starter-actions"><a class="btn btn-secondary" href="#scene-blank-setup">Set up a blank scene</a></div>
+</article>
+<article class="scene-starter">
+<img src="assets/studio/scene-settlement.svg" alt="" width="420" height="180">
+<h2>Settlement</h2><p>Let a town’s terrain, water and roads shape its plan.</p>
+<div class="scene-starter-actions">
+<a class="btn btn-secondary" id="scene-settlement-from-world" href="/settlement-import.html" title="The town's own terrain, water and roads shape the plan">New settlement from a world</a>
+<a class="btn btn-ghost" href="/settlement-import.html" id="scene-settlement-studio">Blank or imported settlement…</a>
+</div></article>
+<article class="scene-starter">
+<img src="assets/studio/scene-import.svg" alt="" width="420" height="180">
+<h2>Bring a scene</h2><p>Continue from a saved scene or a complete scene tree.</p>
+<div class="scene-starter-actions">
+<label class="btn btn-secondary" role="button" tabindex="0">Import scene backup<input id="scene-import" type="file" accept=".atlas-scene,.zip" hidden></label>
+<label class="btn btn-ghost" role="button" tabindex="0">Import scene tree<input id="scene-tree-import" type="file" accept=".atlas-scene-tree,.zip" hidden></label>
+</div></article>
+</div>
+<section class="scene-blank-setup" id="scene-blank-setup" tabindex="-1" aria-labelledby="scene-blank-setup-title">
+<h2 id="scene-blank-setup-title">New blank scene</h2>
 <form id="scene-create" class="scene-create"><label>Scene name<input id="scene-name" maxlength="80" value="My scene" required></label>
 <label>Canvas<select id="scene-canvas"><option value="square">Square 1:1</option><option value="wide">Wide 2:1</option><option value="landscape">Landscape 3:2</option><option value="portrait">Portrait 2:3</option><option value="tall">Tall 1:2</option></select></label>
-<button type="submit" id="scene-create-submit" class="btn btn-primary" disabled>Create scene</button><a class="btn btn-secondary" id="scene-settlement-from-world" href="/settlement-import.html" title="The town's own terrain, water and roads shape the plan">New settlement from a world</a><label class="btn btn-ghost">Import scene backup<input id="scene-import" type="file" accept=".atlas-scene,.zip" hidden></label><label class="btn btn-ghost">Import scene tree<input id="scene-tree-import" type="file" accept=".atlas-scene-tree,.zip" hidden></label></form>
-<p class="side-note" data-keep-note><a href="/settlement-import.html" id="scene-settlement-studio">Blank or imported settlement…</a></p>
+<button type="submit" id="scene-create-submit" class="btn btn-primary" disabled>Create scene</button></form>
+</section>
+<header class="scene-library-head"><h2>Your scenes</h2></header>
 <div id="scene-list" class="scene-list"></div><details><summary>Scene trash</summary><div id="scene-trash" class="scene-list"></div></details>
 </section>
 <section id="scene-editor" hidden><header class="scene-header"><h2 id="scene-title"></h2><div class="btn-row"><button id="scene-back" class="btn btn-ghost">Scene library</button><button id="scene-backup" class="btn btn-ghost">Export scene backup</button><button id="scene-tree-backup" class="btn btn-ghost">Export scene tree</button></div></header>

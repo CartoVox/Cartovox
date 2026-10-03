@@ -33,7 +33,7 @@ def test_a_town_card_journeys_to_travel_and_the_other_end_is_picked_on_the_map(a
     page.locator("#tab-travel.active").wait_for(state="visible")
     page.wait_for_function(
         "document.querySelector('#travel-end').value === 'C1'")
-    expect(page.locator("#travel-end-name strong")).to_have_text("Westhaven")
+    expect(page.locator("#travel-end option:checked")).to_contain_text("Westhaven")
     expect(page.locator("#travel-note")).to_contain_text("To Westhaven.")
 
     # The start is chosen on the map: its settlements are drawn while armed.
@@ -48,7 +48,8 @@ def test_a_town_card_journeys_to_travel_and_the_other_end_is_picked_on_the_map(a
     box = eastmere.bounding_box()
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     expect(page.locator("#travel-start")).to_have_value("s1")
-    expect(page.locator("#travel-start-name strong")).to_have_text("Eastmere")
+    expect(page.locator("#travel-start option:checked")).to_contain_text("Eastmere")
+    assert 'Eastmere' not in page.locator('#travel-start-name').inner_text()
     expect(pick).to_have_attribute("aria-pressed", "false")
     assert dots.count() == 0
     expect(page.locator("#travel-solve")).to_be_enabled()

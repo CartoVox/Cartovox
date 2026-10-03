@@ -631,11 +631,11 @@
       function rehomeFocusAction() {
         const focus = node('btn-focus-map');
         const host = node('map-viewport');
-        const tools = host?.querySelector('.map-hud-tools');
+        const tools = host?.closest('.studio-layout')?.querySelector('.map-hud-tools');
         if (!focus || !tools) return;
         focus.classList.add('world-dock-focus');
         const corner = node('map-dock-corner');
-        const fullscreen = host.querySelector('.map-hud .map-fullscreen-toggle');
+        const fullscreen = tools.querySelector('.map-fullscreen-toggle');
         if (corner) {
           corner.insertBefore(focus, node('btn-map-toolbar'));
           if (fullscreen) {

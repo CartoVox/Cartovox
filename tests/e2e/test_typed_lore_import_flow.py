@@ -1,4 +1,6 @@
 """Reviewed typed imports through the real Codex, map exports and recovery UI."""
+
+from compendium_helpers import open_compendium_section
 import json
 import pytest
 from playwright.sync_api import expect
@@ -44,7 +46,7 @@ def test_typed_csv_locations_filter_export_reopen_and_restore(atlas_page,tmp_pat
     page.get_by_role('button',name='Move lore batch to trash',exact=True).click()
     expect(page.locator('#lore-import-status')).to_contain_text('moved to trash')
     page.get_by_role('button',name='Restore lore batch',exact=True).click();expect(page.locator('#lore-import-status')).to_contain_text('restored')
-    atlas_page.reload();atlas_page.open_fixture_world();atlas_page.open_workspace('write','dossier');page.locator('.codex-nav-link[data-view="lore_import"]').click()
+    atlas_page.reload();atlas_page.open_fixture_world();atlas_page.open_workspace('write','dossier');open_compendium_section(page, 'lore_import')
     page.get_by_role('button',name='Open typed.csv',exact=True).click()
     assert download(page,'Export typed lore records (JSON)',tmp_path/'reopened.json')['records']==records
     assert page.locator('.lore-import-view').evaluate('el=>el.scrollWidth<=el.clientWidth+1')

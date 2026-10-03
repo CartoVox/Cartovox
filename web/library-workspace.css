@@ -307,6 +307,7 @@
   color: var(--ink-2);
 }
 #app .library-version-updates[hidden] { display: none; }
+#app #btn-update-all-worlds[hidden] { display: none; }
 #app .library-update-state { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; flex: 1 1 0; }
 #app .library-update-state strong { flex: none; color: var(--ink); font-weight: 600; }
 /* The running step is live status: one line that never pushes Stop. */

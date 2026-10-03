@@ -216,8 +216,9 @@ def test_update_all_runs_one_at_a_time_and_stopping_leaves_the_world_as_it_was(a
         before = [files(folder) for folder in worlds]
         atlas_page.reload()
         strip = page.locator("#library-version-updates")
-        strip.filter(has_text="worlds were made by an older version").wait_for()
-        strip.get_by_role("button", name="Update all", exact=True).click()
+        page.locator("#btn-update-all-worlds").wait_for()
+        assert not strip.is_visible()
+        page.locator("#btn-update-all-worlds").click()
         page.locator("#text-input-modal:not(.hidden)").wait_for()
         assert page.locator("#text-input-title").inner_text().startswith("Update ")
         description = page.locator("#text-input-description").inner_text()

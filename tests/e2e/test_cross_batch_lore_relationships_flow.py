@@ -1,4 +1,6 @@
 """Cross-batch navigation, stale reviews and recovery at three viewport sizes."""
+
+from compendium_helpers import open_compendium_section
 import base64
 import pytest
 from playwright.sync_api import expect
@@ -57,7 +59,7 @@ def test_cross_batch_search_review_export_navigation_history_reload(atlas_page,t
     assert download(page,'Export typed lore records (JSON)',tmp_path/'undo.json')['relationships']==[]
     page.get_by_role('button',name='Redo relationship change',exact=True).click();expect(page.locator('#lore-import-status')).to_contain_text('Relationships saved')
     assert page.locator('.lore-relationships').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
-    atlas_page.reload();atlas_page.open_fixture_world();atlas_page.open_workspace('write','dossier');page.locator('.codex-nav-link[data-view="lore_import"]').click();page.get_by_role('button',name='Open relations.csv',exact=True).click()
+    atlas_page.reload();atlas_page.open_fixture_world();atlas_page.open_workspace('write','dossier');open_compendium_section(page, 'lore_import');page.get_by_role('button',name='Open relations.csv',exact=True).click()
     assert download(page,'Export typed lore records (JSON)',tmp_path/'reload.json')['relationships']==exported['relationships']
 
 

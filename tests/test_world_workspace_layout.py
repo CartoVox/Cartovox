@@ -35,6 +35,12 @@ def page(browser):
     """)
 
     page.evaluate("""() => {
+      const memory = new Map();
+      window.toolbarMemory = memory;
+      Object.defineProperty(window, 'localStorage', { configurable: true,
+        value: { getItem: key => memory.get(key) || null,
+          setItem: (key, value) => memory.set(key, value),
+          removeItem: key => memory.delete(key) } });
       document.body.dataset.worldState = 'ready';
       document.body.dataset.activeWorkspace = 'world';
       document.querySelectorAll('.tab-view').forEach(view =>
@@ -141,6 +147,33 @@ def _approximately_equal(first, second, tolerance=1):
     return all(abs(first[key] - second[key]) <= tolerance for key in first)
 
 
+@pytest.mark.parametrize('width,height', [(1440, 1000), (1280, 720)])
+def test_floating_commands_preserve_controls_and_map_geometry(page, width, height):
+    page.set_viewport_size({'width': width, 'height': height})
+    page.evaluate('AtlasMapDock.instance.resize()')
+    viewport = _rect(page, '#map-viewport')
+    dock = _rect(page, '#map-dock')
+    assert viewport['y'] < dock['y'] < viewport['y'] + viewport['height']
+    assert page.locator('#world-commandbar').count() == 0
+    assert page.locator('#map-viewport #map-dock').count() == 1
+    for control in ['#btn-open-sculptor', '#btn-export-dropdown', '#map-tools-menu > summary']:
+        assert page.locator(control).is_visible()
+        box = _rect(page, control)
+        assert box['x'] >= 0 and box['x'] + box['width'] <= width
+    assert page.locator('#map-dock-grip').is_visible()
+    page.locator('#map-dock-grip').press('ArrowUp')
+    assert _rect(page, '#map-dock')['y'] < dock['y']
+    assert page.evaluate("JSON.parse(toolbarMemory.get('cartovox.mapToolbar')).y > 0")
+    page.locator('#map-dock-grip').press('Home')
+    assert _approximately_equal(dock, _rect(page, '#map-dock'))
+    page.locator('#btn-map-toolbar').click()
+    assert page.locator('#map-dock').is_hidden()
+    assert page.locator('#world-task-rail').is_visible()
+    assert _approximately_equal(viewport, _rect(page, '#map-viewport'))
+    page.locator('#btn-map-toolbar').click()
+    assert page.locator('#btn-open-sculptor').is_visible()
+
+
 def test_task_rail_uses_one_drawer_without_resizing_the_map(page):
     viewport = _rect(page, "#map-viewport")
     page.locator('button[data-world-task="world"]').click()
@@ -181,7 +214,8 @@ def test_original_actions_fill_the_dock_tools_menu_and_open_the_shared_slot(page
     box = _rect(page, "#map-tools-menu > .map-dock-popover")
     assert box["height"] < 560
     assert box["x"] + box["width"] <= 1440 and box["y"] >= 0
-    assert box["y"] + box["height"] <= _rect(page, ".map-dock")["y"]
+    dock = _rect(page, '.map-dock')
+    assert box['y'] + box['height'] <= dock['y']
     page.locator("#btn-weather-year").click()
     assert not popover.is_visible()
     assert page.locator("#weather-year-panel").is_visible()
@@ -277,7 +311,7 @@ def test_focus_map_stands_beside_fullscreen_in_the_corner(page):
     assert focus.evaluate(
         "el => el.nextElementSibling?.nextElementSibling?.id") == "btn-map-toolbar"
     assert focus.is_visible()
-    assert focus.inner_text().strip() == "Focus map"
+    assert focus.inner_text().strip() == "Fullscreen"
     assert focus.evaluate(
         "el => el.nextElementSibling?.classList.contains('map-fullscreen-toggle')")
     assert page.locator("#world-scenes").count() == 1

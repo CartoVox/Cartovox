@@ -61,6 +61,8 @@ def test_atlas_browser_lifecycle_registers_once_and_disposes_in_reverse_order():
         ["add", "atlas-zoom-in", "click"],
         ["add", "atlas-zoom-out", "click"],
         ["add", "atlas-zoom-fit", "click"],
+        ["add", "atlas-collections", "click"],
+        ["add", "atlas-collections", "keydown"],
         ["add", "atlas-pack-list", "click"],
         ["add", "atlas-viewport", "wheel"],
         ["add", "window", "resize"],

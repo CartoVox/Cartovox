@@ -46,6 +46,7 @@
       "brief-wetness": "NESTED:brief-group-climate",
       "btn-add-realm": "NESTED:nation-brief-panel",
       "btn-add-tongue": "NESTED:brief-group-languages",
+      "btn-advanced-preview": "NESTED:brief-tab-advanced",
       "btn-advanced-preview-preset": "NESTED:brief-tab-advanced",
       "btn-advanced-preview-yours": "NESTED:brief-tab-advanced",
       "btn-brief-example": "NESTED:brief-tab-story",

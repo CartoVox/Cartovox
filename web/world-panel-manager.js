@@ -356,9 +356,9 @@
         const button = node('btn-focus-map');
         if (!button) return;
         const focused = Boolean(focusedWorldWorkspace);
-        button.textContent = focused ? 'Exit focus' : 'Focus';
+        button.textContent = focused ? 'Exit fullscreen' : 'Fullscreen';
         button.setAttribute?.('aria-pressed', String(focused));
-        button.setAttribute?.('aria-label', focused ? 'Exit focus' : 'Focus map');
+        button.setAttribute?.('aria-label', focused ? 'Exit fullscreen: World map' : 'View fullscreen: World map');
         button.title = focused
           ? 'Return to the workspace: the panels, map key and planet come back as they were (Esc)'
           : 'Fill the screen with the map: panels, the map key and the planet step aside without losing their state';

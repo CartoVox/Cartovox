@@ -100,7 +100,8 @@
 
   /* A page's own actions, above its first heading. */
   const PAGE_ACTIONS = Object.freeze({
-    overview: [['lore-new-world', 'Write lore for the whole world'], ['open-lore', 'Your lore']],
+    // The world-scope writing action lives in the Overview's own lore section.
+    overview: [['open-lore', 'Your lore']],
     notes: [['lore-new', 'Write a new entry'], ['open-lore', 'Your lore, by category']],
     realms: [['describe-all', 'Describe every realm']],
     cultures: [['describe-all', 'Describe every culture']],

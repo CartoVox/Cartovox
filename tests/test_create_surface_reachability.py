@@ -521,15 +521,15 @@ def test_the_first_run_answer_carries_facts_not_instructions():
     """The only genuinely empty state, and it cannot honestly be filled.
 
     Sample pictures are not candidates: they carry no seed to build and no
-    score against this author's brief. The cost stands beside the search
-    button for the chosen depth (2026-10-02 explanation cut), so the empty
+    score against this author's brief. The cost is shown in the search
+    depth choices, so the empty
     state says only that the result is kept.
     """
     start = APP.index("if (elements.seedGrid && state.candidateWorlds.length)")
     boot = APP[start:APP.index("const priorWorldId", start)]
     assert "No worlds yet" in boot
     assert "Results stay here between visits" in boot, "and that it is paid once"
-    assert 'id="candidate-search-cost"' in INDEX, "the cost is stated at the button"
+    assert 'data-time="25 s"' in INDEX, "the cost remains in the depth choices"
 
 
 def test_the_empty_state_points_at_the_search_instead_of_repeating_it():

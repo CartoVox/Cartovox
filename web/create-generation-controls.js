@@ -275,9 +275,10 @@
          on a card -- so a seed typed on the "I have a seed" path or left by
          opening a saved world never counts as one. */
       function chosenSeed() {
-        const thesis = node('brief-thesis')?.value?.trim() || '';
         const selected = state.candidateSelected;
-        if (!thesis || state.createSeedShortcut) return null;
+        // Structured geography alone is a valid search brief. Selection and
+        // the submitted signature decide readiness, not optional prose.
+        if (state.createSeedShortcut) return null;
         if (selected === null || selected === undefined) return null;
         const seed = Number(selected);
         if (!Number.isFinite(seed)) return null;
@@ -662,10 +663,8 @@
 
       function renderSearchCost() {
         const text = searchCost();
-        for (const id of ['candidate-search-cost', 'candidate-rail-cost']) {
-          const cost = node(id);
-          if (cost) cost.textContent = text;
-        }
+        const cost = node('candidate-rail-cost');
+        if (cost) cost.textContent = text;
         return text;
       }
 

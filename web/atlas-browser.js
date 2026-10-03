@@ -149,8 +149,9 @@
             <select id="deferred-atlas-label-output">
               <option value="named" ${labelOutput === 'named' ? 'selected' : ''}>Labeled only</option>
               <option value="unlabelled" ${labelOutput === 'unlabelled' ? 'selected' : ''}>No labels</option>
-              <option value="both" ${labelOutput === 'both' ? 'selected' : ''}>Both versions · recommended</option>
+              <option value="both" ${labelOutput === 'both' ? 'selected' : ''}>Both versions</option>
             </select>
+            <small>Both versions is recommended.</small>
             <small>Names and lore stay in the project even when plate labels are omitted.</small>
           </label>
           ${authorRegions > 0 && render?.selection?.include_regions !== false ? `
@@ -242,10 +243,11 @@
       const counts = {};
       sheets.forEach(sheet => { counts[sheet.kind] = (counts[sheet.kind] || 0) + 1; });
       const present = SHEET_ORDER.filter(kind => counts[kind]);
-      if (sheetView.kind !== 'all' && !counts[sheetView.kind]) sheetView.kind = 'all';
+      if (present.length < 2 || (sheetView.kind !== 'all' && !counts[sheetView.kind])) sheetView.kind = 'all';
       // A single scale needs no selector; the bar only appears when it helps.
       bar.hidden = present.length < 2 && sheets.length <= SEARCH_FROM;
-      kinds.innerHTML = [['all', 'All', sheets.length],
+      kinds.hidden = present.length < 2;
+      kinds.innerHTML = present.length < 2 ? '' : [['all', 'All', sheets.length],
         ...present.map(kind => [kind, SHEET_FILTER[kind], counts[kind]])]
         .map(([kind, label, count]) => `<button type="button" data-atlas-sheet-kind="${kind}"
             aria-pressed="${sheetView.kind === kind}">${label} <span>${count}</span></button>`).join('');
@@ -444,6 +446,7 @@
           const styleButton = wantedStyle && Array.from(styles.querySelectorAll('.atlas-thumb'))
             .find(button => button.dataset.url === wantedStyle);
           if (styleButton) {
+            selectCollection('styles');
             showAtlasPlate(styleButton.dataset.url, styleButton.dataset.title, 'style', styleButton);
           }
         }
@@ -710,7 +713,8 @@
     }
 
     function atlasViewportSize() {
-      const viewport = doc.getElementById('atlas-viewport');
+      const scroll = doc.getElementById('atlas-plate-scroll');
+      const viewport = scroll?.clientWidth > 0 ? scroll : doc.getElementById('atlas-viewport');
       if (!viewport) return { w: 800, h: 600 };
       return {
         w: Math.max(80, viewport.clientWidth - 32),
@@ -747,8 +751,23 @@
     function fitAtlasPlate() {
       atlasView.zoom = 0;
       applyAtlasZoom();
-      const viewport = doc.getElementById('atlas-viewport');
+      const viewport = doc.getElementById('atlas-plate-scroll') || doc.getElementById('atlas-viewport');
       if (viewport) viewport.scrollTop = 0;
+    }
+
+    // Collections share one sidebar. Selection and drawing remain owned by
+    // their original lists; switching collections never discards a preview.
+    function selectCollection(name, focus = false) {
+      const tabs = Array.from(doc.querySelectorAll?.('[data-atlas-collection]') || []);
+      if (!tabs.some(tab => tab.dataset.atlasCollection === name)) return;
+      tabs.forEach(tab => {
+        const selected = tab.dataset.atlasCollection === name;
+        tab.setAttribute('aria-selected', String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+        const panel = doc.getElementById(tab.getAttribute('aria-controls'));
+        if (panel) panel.hidden = !selected;
+        if (selected && focus) tab.focus();
+      });
     }
 
     function nudgeAtlasZoom(factor) {
@@ -774,6 +793,21 @@
       listen(zoomIn, 'click', () => nudgeAtlasZoom(1.25));
       listen(zoomOut, 'click', () => nudgeAtlasZoom(0.8));
       listen(zoomFit, 'click', fitAtlasPlate);
+      const collections = doc.getElementById('atlas-collections');
+      listen(collections, 'click', event => {
+        const tab = event.target.closest('[data-atlas-collection]');
+        if (tab) selectCollection(tab.dataset.atlasCollection);
+      });
+      listen(collections, 'keydown', event => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        const tabs = Array.from(collections.querySelectorAll('[data-atlas-collection]'));
+        const current = tabs.indexOf(event.target.closest('[data-atlas-collection]'));
+        if (current < 0) return;
+        event.preventDefault();
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+          : (current + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+        selectCollection(tabs[next].dataset.atlasCollection, true);
+      });
       listen(packs, 'click', event => {
         const preview = event.target.closest('[data-pack-view]');
         if (preview) {

@@ -1,4 +1,6 @@
 """Exact target review and persistent relationship editing across viewport sizes."""
+
+from compendium_helpers import open_compendium_section
 import base64
 import json
 import pytest
@@ -44,7 +46,7 @@ def test_exact_duplicate_target_preview_incoming_remove_undo_backup(atlas_page,t
     page.get_by_role('button',name='Open relations.csv',exact=True).click();page.get_by_role('button',name='Read Mira',exact=True).click();expect(page.get_by_role('region',name='Typed record relationships')).to_contain_text('Restore this batch')
     expect(page.get_by_role('button',name='Review relationship',exact=True)).to_have_count(0)
     page.get_by_role('button',name='Restore lore batch',exact=True).click();expect(page.locator('#lore-import-status')).to_contain_text('restored')
-    atlas_page.reload();atlas_page.open_fixture_world();atlas_page.open_workspace('write','dossier');page.locator('.codex-nav-link[data-view="lore_import"]').click();page.get_by_role('button',name='Open relations.csv',exact=True).click()
+    atlas_page.reload();atlas_page.open_fixture_world();atlas_page.open_workspace('write','dossier');open_compendium_section(page, 'lore_import');page.get_by_role('button',name='Open relations.csv',exact=True).click()
     assert download(page,'Export typed lore records (JSON)',tmp_path/'reloaded.json')['relationships']==data['relationships']
 
 
