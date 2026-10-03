@@ -963,6 +963,144 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Update to this version (world/version_update.py)
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class VersionUpdateSpec:
+    world_id: str
+    world_dir: str
+    seed: int
+    preset: str
+    keep_id: str
+    keep_dir: str
+    keep_name: str
+
+
+def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
+    """Keep the world as it is, then rebuild it in place with this build.
+
+    The rebuild is the ordinary one (the Sculptor's Apply with nothing new):
+    the stored edits are replayed and every name, note and mark follows its
+    place. The saved simulation is discarded first -- it belongs to the
+    build that made it, and resuming from it would keep the old ground,
+    which is the one thing an update must not do.
+    """
+    from . import version_update as update
+    from .build_stamp import read_stamp
+    from .manager import invalidate_search_index, rebuild_index
+    from .override import resimulate_with_overrides
+    from .stage_checkpoint import discard as discard_checkpoint
+
+    world_dir = spec.world_dir
+    started = time.time()
+    saved_before = _saved_config(world_dir)
+    stamp_before = read_stamp(saved_before)
+    made_with = update.made_with_label(saved_before)
+    running = update.running_label()
+    name_before = str((load_manifest(world_dir) or {}).get("name") or "")
+    kept = False
+    committed = False
+
+    def _commit() -> None:
+        nonlocal committed
+        committed = True
+        handle.protect(
+            "Writing the updated world; cancellation is no longer offered "
+            "so the maps and the archive cannot disagree. The previous "
+            f"version stays in the Library as {spec.keep_name}.")
+
+    try:
+        handle.progress(0.0, f"Keeping a copy as {spec.keep_name}…")
+        copied = update.keep_previous_version(
+            world_dir, spec.keep_dir, spec.keep_id, spec.keep_name,
+            cancel=handle.cancel)
+        kept = True
+        rebuild_index()
+        invalidate_search_index()
+        handle.log(f"[update] made with {made_with}; the world as it was is "
+                   f"kept in the Library as {spec.keep_name}"
+                   f"{' (a clone)' if copied['cloned'] else ''}")
+        before = update.measure_before(world_dir)
+        discard_checkpoint(world_dir)
+        _set_project_status(world_dir, "editing")
+        stats = resimulate_with_overrides(
+            spec.world_id, spec.seed, spec.preset, {},
+            log_callback=handle.log, progress_callback=handle.progress,
+            cancel_callback=handle.cancel, commit_callback=_commit,
+            merge_existing=True, name_continuity=True)
+        seconds = round(time.time() - started, 1)
+        # The Library name is the author's, whatever the rebuild's namer says.
+        if name_before and (load_manifest(world_dir) or {}).get("name") != name_before:
+            update_manifest(world_dir, {"name": name_before})
+        report = update.outcome(world_dir, before)
+        record = {
+            "at": int(time.time()), "seconds": seconds,
+            "from": stamp_before, "from_label": made_with,
+            "to": update.current_stamp(), "to_label": running,
+            "kept": {"world_id": spec.keep_id, "name": spec.keep_name},
+            "report": report, "summary": update.summary_line(report),
+        }
+        update.write_record(world_dir, record)
+        manifest = load_manifest(world_dir) or {}
+        record_revision(
+            world_dir, kind="version_update", label=f"Updated to {running}",
+            resolved_config=_saved_config(world_dir),
+            brief=manifest.get("brief"),
+            extra={"from": made_with, "to": running,
+                   "kept_world_id": spec.keep_id})
+        handle.append_logs(["", f"— updated from {made_with} to {running} —",
+                            *([record["summary"]] if record["summary"] else [])])
+        from .diff import diff_world
+        try:
+            diff = diff_world(world_dir)
+        except Exception:
+            diff = ""
+        if diff:
+            handle.append_logs(["", "— continuity diff —", *diff.splitlines()])
+        _set_project_status(world_dir, "completed")
+        rebuild_index()
+        invalidate_search_index()
+        try:
+            from .build_history import directory_size, record as record_build
+            saved = _saved_config(world_dir)
+            record_build(
+                seconds, tier="full", atlas=update._has_plates(world_dir),
+                width=int(saved.get("width") or 0),
+                height=int(saved.get("height") or 0),
+                samples_per_year=int(saved.get("samples_per_year") or 4),
+                output_bytes=directory_size(world_dir),
+                phases=(stats.get("build_timings") or {}).get("phases"))
+        except Exception:
+            pass
+        handle.complete(f"Updated to {running} in {seconds:.0f}s",
+                        outputs={"version_update": record},
+                        eta=None, clear_atlas_phase=False)
+    except GenerationCancelled as exc:
+        # Before the commit the world is exactly as it was, so the copy made
+        # of it is not needed.
+        _set_project_status(world_dir, "completed")
+        if kept:
+            update.discard_kept(spec.keep_dir)
+            rebuild_index()
+        handle.cancelled(
+            exc, "Update cancelled; the world is unchanged",
+            "[cancelled] The update stopped before the world was rewritten.")
+    except Exception as exc:
+        _set_project_status(
+            world_dir, "incomplete" if committed else "completed")
+        if kept and not committed:
+            update.discard_kept(spec.keep_dir)
+        try:
+            rebuild_index()
+        except OSError:
+            pass
+        handle.fail(exc, (
+            f"Update failed: {exc}. The previous version is in the Library "
+            f"as {spec.keep_name}.") if committed else None)
+
+
+# ---------------------------------------------------------------------------
 # Render Studio
 # ---------------------------------------------------------------------------
 

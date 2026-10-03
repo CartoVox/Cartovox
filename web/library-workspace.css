@@ -290,3 +290,32 @@
   border-color: transparent;
   color: var(--danger);
 }
+
+/* Update to this version (library.js): which build made a card's world, and
+   the shelf's one strip for updating every older world, one at a time. */
+#app .world-card .card-made-with { color: var(--accent); }
+#app .library-version-updates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+#app .library-version-updates[hidden] { display: none; }
+#app .library-update-state { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; flex: 1 1 0; }
+#app .library-update-state strong { flex: none; color: var(--ink); font-weight: 600; }
+/* The running step is live status: one line that never pushes Stop. */
+#app .library-update-step {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  color: var(--ink-3);
+}

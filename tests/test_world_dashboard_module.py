@@ -243,3 +243,40 @@ def test_a_world_this_generator_made_says_nothing_of_builds():
     html = _findings_for(json.dumps({"generator": None, "config_migration": MIGRATION}))
     assert "Made with" not in html
     assert "Saved with an older settings schema" in html
+
+
+OFFER = {"status": "older", "made_with": "Delta V4", "running": "Delta V6",
+         "changes": [], "available": True, "reason": ""}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_update_to_this_version_replaces_the_generator_notice():
+    html = _findings_for(json.dumps({"generator": GENERATOR, "config_migration": MIGRATION,
+                                     "version_update": {"offer": OFFER}}))
+    assert 'id="world-version-update"' in html
+    assert ">Update to this version</button>" in html
+    assert "Made with Delta V4" in html
+    # Said once, with its action: the finding it answers is not repeated.
+    assert "Made with Delta V2" not in html
+    blocked = _findings_for(json.dumps({"version_update": {"offer": {
+        **OFFER, "available": False, "reason": "Finish or recover this world first."}}}))
+    assert 'disabled data-disabled-reason="Finish or recover this world first."' in blocked
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_updated_world_and_its_kept_copy_point_at_each_other():
+    done = _findings_for(json.dumps({"version_update": {"last": {
+        "from_label": "Delta V4", "to_label": "Delta V6", "kept_present": True,
+        "summary": "2.1% of the land moved", "kept": {"world_id": "world_kept"},
+        "report": {"names": {"waiting": 2}, "entries_waiting": 0}}}}))
+    assert "Updated from Delta V4 to Delta V6" in done
+    assert 'data-ui-action="open-world" data-world-id="world_kept">Open previous version' in done
+    assert 'data-ui-action="open-codex-view" data-view="names"' in done
+    kept = _findings_for(json.dumps({"version_update": {"kept_from": {
+        "world_id": "world_old", "name": "Old", "updated_to": "Delta V6"}}}))
+    assert "Previous version of Old" in kept
+    assert 'data-world-id="world_old">Open Old</button>' in kept
+    assert 'data-ui-action="put-back-world-version">Use this version</button>' in kept
+    gone = _findings_for(json.dumps({"version_update": {"last": {
+        "from_label": "Delta V4", "to_label": "Delta V6", "kept_present": False}}}))
+    assert "world-version-update" not in gone

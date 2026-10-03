@@ -1,0 +1,500 @@
+"""Update a world made by an older build to this one (tester request, Delta V6).
+
+"Make an option to regenerate with the new version so I don't have to make
+the map again every time." A world remembers the build that made it
+(world/build_stamp.py). When this build's generator is newer, the World
+overview and the Library offer **Update to this version**: one full rebuild
+of the world in its own folder, from its own seed, settings, brief, imported
+or drawn map and every saved edit -- the ordinary rebuild path
+(world/override.py), so names, notes, canon, links and marks follow each
+place that is still there, and what lost its place waits in the review
+(world/name_continuity.py, world/rebuild_follow.py).
+
+**The previous version is kept as a copy, not as a revision.** A revision
+holds the small authoritative files, and restoring one re-simulates them --
+with the generator that is running, so it would bring back the old edits on
+the *new* ground, never the old ground. The only way back to the world as
+the older build drew it is its files, so before anything is rebuilt the
+whole folder is copied into the Library as a world of its own, "Name (Delta
+V4)". On APFS the copy is a clone and costs almost no space until one of the
+two is changed. The updated world keeps its id, so books, scenes, links and
+settings that point at it keep pointing at it.
+
+Nothing here runs unless the author presses the button; a cancelled update
+leaves the world as it was and removes the copy it made.
+"""
+from __future__ import annotations
+
+import ctypes
+import ctypes.util
+import os
+import shutil
+import sys
+import time
+from typing import Any, Callable, Dict, Optional
+
+import numpy as np
+
+from .build_stamp import (GENERATOR_EPOCH, changes_since, current_stamp,
+                          made_with_label, needs_update, read_stamp)
+from .manifest import atomic_write_json, load_manifest, read_json
+
+#: Manifest key on a kept previous version: which world it was kept from.
+KEPT_FIELD = "kept_version"
+#: In the updated world: what the last update did, for the overview.
+RECORD_NAME = "version_update.json"
+#: Never copied into the kept version: rebuildable caches keyed to the folder.
+SKIPPED = (".stage-cache",)
+#: Headroom a plain (non-clone) copy must leave on the disk.
+SPARE_BYTES = 512 * 1024 * 1024
+
+
+def running_label() -> str:
+    return str(current_stamp().get("release") or "this version")
+
+
+# ---------------------------------------------------------------------------
+# What is offered
+# ---------------------------------------------------------------------------
+
+def offer(world_dir: str, *, saved: Any = None,
+          manifest: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+    """The update a world can have, or None when it has nothing to update.
+
+    Cheap: it reads the config and the manifest, so the Library can ask it
+    for every card. ``available`` is False (with a ``reason``) when the
+    world needs updating but cannot be rebuilt as it stands.
+    """
+    manifest = manifest if manifest is not None else load_manifest(world_dir)
+    if not manifest or manifest.get(KEPT_FIELD):
+        return None
+    if saved is None:
+        saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    if not isinstance(saved, dict) or not saved or not needs_update(saved):
+        return None
+    reason = ""
+    if saved.get("seed") is None and manifest.get("seed") is None:
+        reason = "This world does not record its seed."
+    elif manifest.get("project_status") not in (None, "completed"):
+        reason = "Finish or recover this world first."
+    return {
+        "status": "missing" if read_stamp(saved) is None else "older",
+        "made_with": made_with_label(saved),
+        "running": running_label(),
+        "changes": changes_since(saved),
+        # An imported or drawn map is read again by this build's importer,
+        # whose settings the world's older config may not have held.
+        "imported": bool(saved.get("terrain_heightmap_path")),
+        "available": not reason,
+        "reason": reason,
+    }
+
+
+def kept_name(world_dir: str, worlds_root: str,
+              manifest: Optional[Dict[str, Any]] = None) -> str:
+    """The Library name of the kept previous version: "Name (Delta V4)"."""
+    manifest = manifest if manifest is not None else (load_manifest(world_dir) or {})
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    stamp = read_stamp(saved)
+    made = (stamp["release"] or stamp["app_version"]) if stamp else ""
+    base = str(manifest.get("name") or os.path.basename(world_dir))
+    name = f"{base} ({made or 'earlier build'})"
+    taken = set()
+    try:
+        for entry in os.listdir(worlds_root):
+            other = load_manifest(os.path.join(worlds_root, entry)) or {}
+            if other.get("name"):
+                taken.add(str(other["name"]))
+    except OSError:
+        pass
+    candidate, number = name, 2
+    while candidate in taken:
+        candidate, number = f"{name} {number}", number + 1
+    return candidate
+
+
+def _has_plates(world_dir: str) -> bool:
+    return (os.path.isdir(os.path.join(world_dir, "plates"))
+            or os.path.exists(os.path.join(world_dir, "16_atlas_world.png")))
+
+
+def _duration(seconds: float) -> str:
+    minutes = max(1, round(float(seconds) / 60.0))
+    if minutes < 60:
+        return f"about {minutes} minute{'' if minutes == 1 else 's'}"
+    return f"about {minutes / 60.0:.1f} hours"
+
+
+def estimate(world_dir: str, saved: Optional[Dict[str, Any]] = None
+             ) -> Dict[str, Any]:
+    """Roughly how long the update takes: this computer's builds of the
+    same shape, else the world's own last build."""
+    from .build_history import load
+    from .creation_checklist import estimate as build_estimate
+    saved = saved if saved is not None else (
+        read_json(os.path.join(world_dir, "world_config.json"), {}) or {})
+    width, height = int(saved.get("width") or 0), int(saved.get("height") or 0)
+    record = build_estimate(load(), atlas=_has_plates(world_dir), width=width,
+                            height=height,
+                            samples_per_year=int(saved.get("samples_per_year") or 4))
+    if record.get("known") and record.get("seconds"):
+        return {"seconds": int(record["seconds"]), "source": "builds",
+                "text": _duration(record["seconds"]).capitalize()}
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    total = ((summary.get("build_timings") or {}).get("total_seconds")
+             if isinstance(summary, dict) else None)
+    if isinstance(total, (int, float)) and total > 0:
+        return {"seconds": int(total), "source": "last_build",
+                "text": f"{_duration(total).capitalize()}, as its last build took"}
+    return {"seconds": None, "source": None,
+            "text": "As long as building it took"}
+
+
+def folder_bytes(path: str) -> int:
+    total = 0
+    for root, dirs, files in os.walk(path):
+        dirs[:] = [name for name in dirs if not (root == path and name in SKIPPED)]
+        for name in files:
+            try:
+                total += os.lstat(os.path.join(root, name)).st_size
+            except OSError:
+                pass
+    return total
+
+
+def plan(world_dir: str, worlds_root: str) -> Optional[Dict[str, Any]]:
+    """Everything the confirmation says before an update starts."""
+    manifest = load_manifest(world_dir) or {}
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    offered = offer(world_dir, saved=saved, manifest=manifest)
+    if offered is None:
+        return None
+    size = folder_bytes(world_dir)
+    clone = can_clone(worlds_root)
+    try:
+        free = int(shutil.disk_usage(worlds_root).free)
+    except OSError:
+        free = 0
+    room = clone or free >= size + SPARE_BYTES
+    result = {
+        **offered,
+        "estimate": estimate(world_dir, saved),
+        "keep": {"name": kept_name(world_dir, worlds_root, manifest),
+                 "bytes": size, "clone": clone, "free_bytes": free,
+                 "room": room},
+    }
+    if offered["available"] and not room:
+        result.update(available=False,
+                      reason=("Not enough free disk space to keep a copy "
+                              "of this world first."))
+    return result
+
+
+def kept_from(manifest: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    value = (manifest or {}).get(KEPT_FIELD)
+    return dict(value) if isinstance(value, dict) else None
+
+
+def last_update(world_dir: str) -> Optional[Dict[str, Any]]:
+    """What the last update did, with whether its kept copy is still there."""
+    record = read_json(os.path.join(world_dir, RECORD_NAME), None)
+    if not isinstance(record, dict):
+        return None
+    kept = record.get("kept") or {}
+    folder = os.path.join(os.path.dirname(os.path.abspath(world_dir)),
+                          str(kept.get("world_id") or ""))
+    record["kept_present"] = bool(kept.get("world_id")) and os.path.isdir(folder)
+    return record
+
+
+def describe(world_dir: str, manifest: Optional[Dict[str, Any]] = None
+             ) -> Dict[str, Any]:
+    """The overview's whole answer: an offer, a past update, or a kept copy."""
+    manifest = manifest if manifest is not None else load_manifest(world_dir)
+    return {"offer": offer(world_dir, manifest=manifest),
+            "last": last_update(world_dir),
+            "kept_from": kept_from(manifest)}
+
+
+# ---------------------------------------------------------------------------
+# Keeping the previous version
+# ---------------------------------------------------------------------------
+
+def _clonefile() -> Optional[Callable[[bytes, bytes, int], int]]:
+    if sys.platform != "darwin":
+        return None
+    try:
+        libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+        function = libc.clonefile
+    except (OSError, AttributeError):
+        return None
+    function.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int]
+    function.restype = ctypes.c_int
+    return function
+
+
+def can_clone(directory: str) -> bool:
+    """Whether a copy in ``directory`` can be an APFS clone (near-free)."""
+    function = _clonefile()
+    if function is None:
+        return False
+    probe = os.path.join(directory, f".clone-probe-{os.getpid()}")
+    target = probe + "-copy"
+    try:
+        with open(probe, "wb") as handle:
+            handle.write(b"x")
+        return function(os.fsencode(probe), os.fsencode(target), 0) == 0
+    except OSError:
+        return False
+    finally:
+        for path in (probe, target):
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+
+
+def _relocate(directory: str, old_root: str, new_root: str) -> None:
+    from .rebuild_drafts import _relocate_config
+    _relocate_config(directory, old_root, new_root)
+
+
+def keep_previous_version(world_dir: str, target_dir: str, target_id: str,
+                          name: str, *, cancel: Callable[[], None] = lambda: None
+                          ) -> Dict[str, Any]:
+    """Copy the whole world into the Library as a separate world.
+
+    A clone where the disk can make one, else a plain copy that checks for
+    a cancel between files. The copy's absolute recipe paths are moved to
+    its own folder, and its manifest names it and says whose version it is.
+    A copy that does not finish is removed.
+    """
+    if os.path.exists(target_dir):
+        raise FileExistsError(f"{os.path.basename(target_dir)} already exists")
+    manifest = load_manifest(world_dir) or {}
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    cloned = False
+    try:
+        function = _clonefile()
+        if function is not None:
+            cloned = function(os.fsencode(world_dir), os.fsencode(target_dir), 0) == 0
+        if cloned:
+            for name_ in SKIPPED:
+                shutil.rmtree(os.path.join(target_dir, name_), ignore_errors=True)
+        else:
+            def copy(src, dst):
+                cancel()
+                return shutil.copy2(src, dst)
+            shutil.copytree(world_dir, target_dir, copy_function=copy,
+                            ignore=shutil.ignore_patterns(*SKIPPED))
+        cancel()
+        _relocate(target_dir, world_dir, target_dir)
+        kept = {
+            "world_id": os.path.basename(os.path.abspath(world_dir)),
+            "name": str(manifest.get("name") or ""),
+            "made_with": made_with_label(saved),
+            "updated_to": running_label(),
+            "kept_at": int(time.time()),
+        }
+        copied = load_manifest(target_dir) or dict(manifest)
+        copied.update(id=target_id, name=name, project_status="completed",
+                      is_favorite=False)
+        copied[KEPT_FIELD] = kept
+        copied.pop("interrupted_job", None)
+        atomic_write_json(os.path.join(target_dir, "world.json"), copied)
+        # The updated world's last-update record is not this copy's.
+        try:
+            os.unlink(os.path.join(target_dir, RECORD_NAME))
+        except FileNotFoundError:
+            pass
+    except BaseException:
+        shutil.rmtree(target_dir, ignore_errors=True)
+        raise
+    return {"world_id": target_id, "name": name, "cloned": cloned}
+
+
+def discard_kept(target_dir: str) -> None:
+    """Remove a copy an update made and then did not need."""
+    shutil.rmtree(target_dir, ignore_errors=True)
+
+
+def put_back(worlds_root: str, kept_id: str) -> Dict[str, Any]:
+    """Use the kept previous version again, in its world's place.
+
+    The kept copy takes the updated world's id and name, so books, scenes
+    and links point at it again; the updated world goes to Trash, where it
+    can be restored like any deleted world. Folder renames only: the copy is
+    not rebuilt, so it is the old world exactly as it was.
+    """
+    from .manager import invalidate_search_index, rebuild_index
+    from .trash import move_to_trash, restore_from_trash
+
+    kept_dir = os.path.join(worlds_root, kept_id)
+    manifest = load_manifest(kept_dir) or {}
+    kept = kept_from(manifest)
+    if not kept:
+        raise ValueError("This world is not a previous version kept by an update.")
+    world_id = str(kept.get("world_id") or "")
+    if not world_id or os.path.basename(world_id) != world_id:
+        raise ValueError("This copy does not say which world it was kept from.")
+    world_dir = os.path.join(worlds_root, world_id)
+    name = str(kept.get("name") or manifest.get("name") or world_id)
+    trashed = None
+    if os.path.isdir(world_dir):
+        current = load_manifest(world_dir) or {}
+        if current.get("project_status") not in (None, "completed"):
+            raise RuntimeError("Wait for the updated world's job to finish first.")
+        # Named in Trash for what it is, beside the version taking its place.
+        current["name"] = f"{name} ({kept.get('updated_to') or 'updated'})"
+        atomic_write_json(os.path.join(world_dir, "world.json"), current)
+        trashed = move_to_trash(world_dir, world_id)
+        if trashed is None:
+            raise OSError("The updated world could not be moved to Trash.")
+    try:
+        os.rename(kept_dir, world_dir)
+    except BaseException:
+        if trashed is not None:
+            restore_from_trash(trashed["entry_id"])
+        raise
+    _relocate(world_dir, kept_dir, world_dir)
+    manifest.update(id=world_id, name=name)
+    manifest.pop(KEPT_FIELD, None)
+    atomic_write_json(os.path.join(world_dir, "world.json"), manifest)
+    rebuild_index()
+    invalidate_search_index(worlds_root)
+    return {"world_id": world_id, "name": name,
+            "trash_entry": (trashed or {}).get("entry_id")}
+
+
+# ---------------------------------------------------------------------------
+# What moved
+# ---------------------------------------------------------------------------
+
+def _land(world_dir: str) -> Optional[np.ndarray]:
+    try:
+        with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+            if "land" in data.files:
+                return np.asarray(data["land"], dtype=bool)
+            return np.asarray(data["elevation"]) > 0
+    except (OSError, KeyError, ValueError):
+        return None
+
+
+def _author_names(world_dir: str) -> Dict[str, str]:
+    """Every name the author gave, folded name -> its entity key."""
+    choices = read_json(os.path.join(world_dir, "name_choices.json"), {}) or {}
+    overrides = read_json(os.path.join(world_dir, "lore_overrides.json"), {}) or {}
+    names: Dict[str, str] = {}
+    for key, choice in ((choices.get("entities") or {}) if isinstance(choices, dict) else {}).items():
+        if isinstance(choice, dict) and choice.get("selected") and choice.get("locked", True):
+            names[str(choice["selected"]).casefold()] = str(key)
+    renames = (overrides.get("renames") or {}) if isinstance(overrides, dict) else {}
+    for bucket, rows in renames.items():
+        for feature_id, value in (rows or {}).items() if isinstance(rows, dict) else ():
+            if value:
+                names[str(value).casefold()] = f"{bucket}:{feature_id}"
+    return names
+
+
+def _edit_count(world_dir: str) -> int:
+    overrides = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
+    if not isinstance(overrides, dict):
+        return 0
+    return sum(len(value) for value in overrides.values() if isinstance(value, list))
+
+
+def _waiting(world_dir: str) -> Dict[str, int]:
+    from .name_reconciliation import released_entries, released_names
+    try:
+        names = [row for row in released_names(world_dir) if not row.get("held_by")]
+    except Exception:  # noqa: BLE001 - a count is never worth a failed update
+        names = []
+    try:
+        entries = released_entries(world_dir)
+    except Exception:  # noqa: BLE001
+        entries = []
+    return {"names": len(names), "entries": len(entries)}
+
+
+def measure_before(world_dir: str) -> Dict[str, Any]:
+    """What the outcome is measured against, read before the rebuild."""
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    from .manager import _summary_facts
+    return {"land": _land(world_dir), "names": _author_names(world_dir),
+            "edits": _edit_count(world_dir), "waiting": _waiting(world_dir),
+            "stats": (_summary_facts(world_dir).get("stats") or {}),
+            "had_summary": bool(summary)}
+
+
+def outcome(world_dir: str, before: Dict[str, Any]) -> Dict[str, Any]:
+    """What survived and what moved, in counts an author can read."""
+    from .manager import _summary_facts
+    after_land = _land(world_dir)
+    land_share = land_kept = None
+    old_land = before.get("land")
+    if old_land is not None and after_land is not None and old_land.shape == after_land.shape:
+        # Shares of the planet's area, not of grid cells: a cell near a pole
+        # is a sliver of one at the equator.
+        rows = old_land.shape[0]
+        lat = np.radians(90.0 - (np.arange(rows) + 0.5) * 180.0 / rows)
+        weight = np.cos(lat)[:, None] * np.ones_like(old_land, dtype=float)
+        total = float(weight.sum()) or 1.0
+        old_area = float((weight * old_land).sum())
+        land_share = [round(100.0 * old_area / total, 1),
+                      round(100.0 * float((weight * after_land).sum()) / total, 1)]
+        land_kept = round(100.0 * float((weight * (old_land & after_land)).sum())
+                          / (old_area or 1.0), 1)
+    names_before = before.get("names") or {}
+    names_after = _author_names(world_dir)
+    kept_names = sum(1 for name in names_before if name in names_after)
+    waiting_before = before.get("waiting") or {"names": 0, "entries": 0}
+    waiting_after = _waiting(world_dir)
+    stats_before = before.get("stats") or {}
+    stats_after = _summary_facts(world_dir).get("stats") or {}
+    return {
+        "land_share_pct": land_share,
+        "land_kept_pct": land_kept,
+        "land_mkm2": [stats_before.get("total_land_mkm2"), stats_after.get("total_land_mkm2")],
+        "continents": [stats_before.get("continent_count"), stats_after.get("continent_count")],
+        "names": {"yours": len(names_before), "kept": kept_names,
+                  "waiting": max(0, waiting_after["names"] - waiting_before["names"])},
+        "entries_waiting": max(0, waiting_after["entries"] - waiting_before["entries"]),
+        "edits": {"before": int(before.get("edits") or 0), "after": _edit_count(world_dir)},
+    }
+
+
+def summary_line(report: Dict[str, Any]) -> str:
+    """One line for the build log and the overview."""
+    parts = []
+    share, kept = report.get("land_share_pct"), report.get("land_kept_pct")
+    if share:
+        before, after = share
+        parts.append(f"land {before:.0f}% of the planet as before"
+                     if abs(after - before) < 0.5 else
+                     f"land {before:.0f}% → {after:.0f}% of the planet")
+    if kept is not None:
+        parts.append(f"{kept:g}% of the old land still land")
+    names = report.get("names") or {}
+    if names.get("yours"):
+        parts.append(f"all {names['yours']} of your names kept"
+                     if names["kept"] == names["yours"] else
+                     f"{names['kept']} of your {names['yours']} names kept")
+    waiting = int(names.get("waiting") or 0) + int(report.get("entries_waiting") or 0)
+    if waiting:
+        parts.append(f"{waiting} waiting for review")
+    edits = report.get("edits") or {}
+    if edits.get("before"):
+        parts.append(f"{edits['after']} edit{'' if edits['after'] == 1 else 's'} replayed")
+    line = " · ".join(parts)
+    return line[:1].upper() + line[1:]
+
+
+def write_record(world_dir: str, record: Dict[str, Any]) -> None:
+    atomic_write_json(os.path.join(world_dir, RECORD_NAME), record)
+
+
+__all__ = [
+    "GENERATOR_EPOCH", "KEPT_FIELD", "RECORD_NAME", "offer", "plan", "describe",
+    "estimate", "kept_name", "keep_previous_version", "discard_kept",
+    "measure_before", "outcome", "summary_line", "write_record", "last_update",
+]

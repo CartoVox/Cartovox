@@ -235,6 +235,12 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
         "project_status": project_status,
         "ready": ready,
     }
+    # A world an older build made can be updated to this one; a copy an
+    # update kept says whose previous version it is (world/version_update.py).
+    from .version_update import kept_from, offer as version_offer
+    entry["version_update"] = (version_offer(world_dir, manifest=manifest)
+                               if manifest else None)
+    entry["kept_version"] = kept_from(manifest)
     if project_status == "failed":
         from .jobs import explain_failed_job
         entry["last_failure"] = explain_failed_job(world_dir)

@@ -18,6 +18,41 @@
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
+  function durationText(seconds) {
+    const minutes = Math.max(1, Math.round(Number(seconds) / 60));
+    return minutes < 60 ? `about ${minutes} minute${minutes === 1 ? '' : 's'}`
+      : `about ${(minutes / 60).toFixed(1)} hours`;
+  }
+
+  /* What the confirmation says before a world is updated to this version
+     (world/version_update.py): how long, what the generator changed since
+     the world's build, what is carried, and where the world as it is now
+     will be. ``batch`` is the shelf's "Update all". */
+  function versionUpdateText(plan, batch = null) {
+    const lines = [`${String(plan.estimate?.text || 'As long as building it took').replace(/\.$/, '')}.`];
+    const changes = plan.changes || [];
+    lines.push(changes.length
+      ? 'Continents and coasts may come out differently:'
+      : 'Continents and coasts may come out differently.');
+    changes.forEach(row => lines.push(`· ${row.release}: ${row.text}`));
+    if (plan.imported) {
+      lines.push(batch
+        ? 'Imported and drawn maps are read again by this version, so their coastlines can change too.'
+        : 'Your imported or drawn map is read again by this version, so its coastline can change too.');
+    }
+    lines.push('Your edits are replayed, and names and notes follow their places; '
+      + 'any whose place is gone wait for your review.');
+    if (batch) {
+      lines.push('Each world is first kept as it is now, as a copy in your Library.');
+      if (batch.skipped) {
+        lines.push(`${batch.skipped} other${batch.skipped === 1 ? ' needs' : 's need'} attention first and stay as they are.`);
+      }
+    } else if (plan.keep?.name) {
+      lines.push(`The world as it is now stays in your Library as “${plan.keep.name}”.`);
+    }
+    return lines.join('\n');
+  }
+
   function create(context = {}) {
     const doc = context.document;
     const state = context.state || {};
@@ -97,6 +132,9 @@
     const isPending = w => PENDING.includes(w?.project_status);
 
     function statusLabelFor(w) {
+      if (updates.current === w.id) {
+        return `Updating to ${updates.running || 'this version'}`;
+      }
       return w.project_status === 'generating'
         ? 'Generation in progress'
         : w.project_status === 'editing' ? 'Rebuilding edits'
@@ -159,8 +197,12 @@
       let stored = null;
       try { stored = globalThis.localStorage?.getItem?.('fantasymap.activeWorldId') || null; } catch (_error) { stored = null; }
       const wanted = state.activeWorldId || stored;
+      // A previous version an update kept is never what to resume unless
+      // the author opened it last.
+      const current = usable.filter(w => !w.kept_version);
       return usable.find(w => w.id === wanted)
-        || usable.slice().sort((a, b) => lastActivity(b) - lastActivity(a))[0];
+        || (current.length ? current : usable).slice()
+          .sort((a, b) => lastActivity(b) - lastActivity(a))[0];
     }
 
     /* The Continue readout: the measured figures a card keeps in small
@@ -318,7 +360,14 @@
             ? `<span>${escapeHtml(context.value(stats.continent_count))} ${continents === 1 ? 'continent' : 'continents'}</span>` : '',
           stats.total_land_mkm2 != null
             ? `<span title="Land area">${escapeHtml(context.displayUnit('million-area-km2', stats.total_land_mkm2, 2))}</span>` : '',
+          // Which build made it, when that is not this one; and whose
+          // previous version a kept copy is (world/version_update.py).
+          w.version_update && !pending
+            ? `<span class="card-made-with" data-tip="${escapeHtml(w.version_update.reason || "This version's generator may move its continents.")}">Made with ${escapeHtml(w.version_update.made_with)}</span>` : '',
+          w.kept_version
+            ? `<span class="card-made-with" data-tip="${escapeHtml(`Kept as it was when ${w.kept_version.name || 'its world'} was updated to ${w.kept_version.updated_to || 'a newer version'}.`)}">Previous version</span>` : '',
         ].filter(Boolean);
+        const updateOffered = Boolean(w.version_update && !pending);
         return `
           <article class="world-card${pending ? ' world-card-pending' : ''}">
             <div class="card-media${showcase?.kind === 'book' ? ' has-book-cover' : ''}">
@@ -345,6 +394,7 @@
                 ${pending ? '<button class="btn btn-primary" disabled>Unavailable until committed</button>'
                   : `<button class="btn btn-ghost" data-ui-action="open-world" data-world-id="${worldId}">Open</button>`}
                 ${w.legacy && !pending ? `<button class="btn btn-ghost" data-ui-action="migrate-world" data-world-id="${worldId}">Adopt safely</button>` : ''}
+                ${updateOffered ? `<button class="btn btn-ghost" data-ui-action="update-world-version" data-world-id="${worldId}"${!w.version_update.available ? ` disabled data-disabled-reason="${escapeHtml(w.version_update.reason)}"` : updates.current ? ' disabled data-disabled-reason="Another world is updating."' : ''}>Update</button>` : ''}
                 ${w.project_status === 'generating'
                   ? `<button class="icon-btn" title="Cancel generation before removing this project" aria-label="Delete unavailable while ${escapeHtml(w.name)} is generating" disabled>
                       <svg class="icon"><use href="#i-trash"/></svg>
@@ -377,6 +427,7 @@
       }
       renderContinue(state.savedWorlds);
       renderArchiveGrid(state.savedWorlds);
+      renderUpdateStrip();
       arrangeLibrary(state.savedWorlds);
       renderQuickstartCard();
       settle('ready');
@@ -704,6 +755,249 @@
       }
     }
 
+    /* Update to this version (world/version_update.py). A card offers it
+       for one world; the shelf offers every world an older build made, one
+       at a time. Either way the server's update job first keeps the world
+       as it was, as its own Library world, then rebuilds it in place. The
+       strip above the shelf says which world is updating and can stop. */
+    const updates = {
+      queue: [], current: null, currentName: '', running: '', total: 0,
+      done: 0, stopping: false, progress: 0, step: '', note: '',
+    };
+
+    const eligible = () => (state.savedWorlds || []).filter(w =>
+      w.version_update?.available && !w.kept_version && !isPending(w));
+
+    function updateStrip() {
+      let strip = doc?.getElementById?.('library-version-updates');
+      const grid = elements.archiveGrid;
+      if (!strip && grid?.parentElement && doc?.createElement) {
+        strip = doc.createElement('div');
+        strip.id = 'library-version-updates';
+        strip.className = 'library-version-updates';
+        strip.setAttribute('role', 'status');
+        strip.setAttribute('aria-live', 'polite');
+        grid.parentElement.insertBefore(strip, grid);
+      }
+      return strip || null;
+    }
+
+    function renderUpdateStrip() {
+      const strip = updateStrip();
+      if (!strip) return;
+      const waiting = eligible();
+      let html = '';
+      if (updates.current) {
+        const position = Math.min(updates.total, updates.done + 1);
+        const percent = Math.round(Number(updates.progress) || 0);
+        html = `<span class="library-update-state"><strong>Updating ${updates.total > 1 ? `${position} of ${updates.total} · ` : ''}${escapeHtml(updates.currentName)}</strong>`
+          + `<span class="library-update-step">${percent}%${updates.step ? ` · ${escapeHtml(updates.step)}` : ''}</span></span>`
+          + `<button type="button" class="btn btn-ghost btn-sm" data-ui-action="stop-world-updates"${updates.stopping ? ' disabled data-disabled-reason="Stopping."' : ''}>${updates.stopping ? 'Stopping…' : 'Stop'}</button>`;
+      } else if (updates.note) {
+        html = `<span class="library-update-state">${escapeHtml(updates.note)}</span>`
+          + (waiting.length > 1 ? `<button type="button" class="btn btn-ghost btn-sm" data-ui-action="update-all-worlds">Update all ${waiting.length}</button>` : '');
+      } else if (waiting.length > 1) {
+        html = `<span class="library-update-state">${waiting.length} worlds were made by an older version</span>`
+          + `<button type="button" class="btn btn-ghost btn-sm" data-ui-action="update-all-worlds">Update all</button>`;
+      }
+      strip.innerHTML = html;
+      strip.hidden = !html;
+    }
+
+    async function previewUpdate(worldId) {
+      const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/version-update`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ preview: true }),
+      });
+      const plan = await response.json();
+      if (!response.ok) throw new Error(plan.error || 'The update could not be planned');
+      return plan;
+    }
+
+    async function startUpdate(worldId) {
+      const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/version-update`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'The update did not start');
+      return result;
+    }
+
+    const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+    /* Follows one update job to its end; the strip shows its progress. */
+    async function waitForUpdate(worldId) {
+      let misses = 0;
+      let shelved = false;
+      for (;;) {
+        await sleep(1500);
+        try {
+          const response = await request(
+            `/api/generate/status?world_id=${encodeURIComponent(worldId)}&since=999999999`);
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'status unavailable');
+          misses = 0;
+          updates.progress = Number(data.progress) || updates.progress;
+          const step = String(data.current_step || '');
+          // Once the copy is kept, the shelf shows it and the world's card
+          // says it is updating.
+          if (!shelved && step && !step.startsWith('Keeping a copy')) {
+            shelved = true;
+            updates.step = step;
+            await loadArchive();
+          }
+          updates.step = step;
+          renderUpdateStrip();
+          if (['completed', 'failed', 'cancelled'].includes(data.status)) return data;
+        } catch (error) {
+          misses += 1;
+          if (misses > 40) return { status: 'failed', error: error.message };
+        }
+      }
+    }
+
+    async function runUpdates() {
+      const updated = [];
+      let ending = '';
+      while (updates.queue.length && !updates.stopping) {
+        const world = updates.queue.shift();
+        updates.current = world.id;
+        updates.currentName = world.name || world.id;
+        updates.progress = 0;
+        updates.step = '';
+        renderUpdateStrip();
+        try {
+          await startUpdate(world.id);
+        } catch (error) {
+          ending = `${updates.currentName} did not start: ${error.message}`;
+          break;
+        }
+        await loadArchive();
+        const result = await waitForUpdate(world.id);
+        if (result.status === 'completed') {
+          updated.push(updates.currentName);
+          updates.done += 1;
+        } else if (result.status === 'cancelled') {
+          ending = `Stopped. ${updates.currentName} is unchanged.`;
+          break;
+        } else {
+          ending = `${updates.currentName} did not update: ${result.error || 'it failed'}.`;
+          break;
+        }
+        await loadArchive();
+      }
+      const kept = updated.length
+        ? `Updated ${updated.length === 1 ? updated[0] : `${updated.length} worlds`}; ${updated.length === 1 ? 'its previous version is' : 'their previous versions are'} in the Library.`
+        : '';
+      const failed = ending && !ending.startsWith('Stopped');
+      updates.note = [ending || (updates.stopping ? 'Stopped.' : ''), kept].filter(Boolean).join(' ');
+      Object.assign(updates, {
+        queue: [], current: null, currentName: '', stopping: false,
+        progress: 0, step: '', total: 0, done: 0,
+      });
+      await loadArchive();
+      renderUpdateStrip();
+      if (failed) {
+        context.announce?.('failed', 'An update stopped', ending,
+          'Each world updated so far keeps its previous version in the Library.');
+      }
+    }
+
+    function enqueue(worlds, running) {
+      updates.queue = worlds.slice();
+      updates.total = worlds.length;
+      updates.done = 0;
+      updates.note = '';
+      updates.running = running || updates.running;
+      renderUpdateStrip();
+      return runUpdates();
+    }
+
+    async function updateWorldVersion(worldId) {
+      if (updates.current) return;
+      const world = (state.savedWorlds || []).find(w => w.id === worldId) || { id: worldId };
+      let plan;
+      try {
+        plan = await trackWork(() => previewUpdate(worldId), {
+          control: cardControl('update-world-version', worldId), working: 'Checking…',
+          notice: false,
+        });
+      } catch (error) {
+        context.announce?.('failed', 'The update could not be planned', error.message, 'Nothing changed.');
+        return;
+      }
+      if (!plan.available) {
+        context.announce?.('unavailable', 'This world cannot be updated yet', plan.reason || '');
+        return;
+      }
+      if (!await context.requestConfirmation({
+        eyebrow: 'Update to this version',
+        title: `Update ${world.name || worldId} to ${plan.running}?`,
+        description: versionUpdateText(plan),
+        confirmLabel: 'Update',
+      })) return;
+      await enqueue([{ id: worldId, name: world.name }], plan.running);
+    }
+
+    async function updateAllWorlds() {
+      if (updates.current) return;
+      const worlds = eligible();
+      if (!worlds.length) return;
+      const control = doc?.querySelector?.('[data-ui-action="update-all-worlds"]') || null;
+      let plans;
+      try {
+        plans = await trackWork(async () => {
+          const rows = [];
+          for (const world of worlds) rows.push(await previewUpdate(world.id));
+          return rows;
+        }, { control, working: 'Checking…', notice: false });
+      } catch (error) {
+        context.announce?.('failed', 'The updates could not be planned', error.message, 'Nothing changed.');
+        return;
+      }
+      const ready = worlds.filter((_world, index) => plans[index].available);
+      const usable = plans.filter(plan => plan.available);
+      if (!ready.length) {
+        context.announce?.('unavailable', 'No world can be updated yet', plans[0]?.reason || '');
+        return;
+      }
+      const seconds = usable.reduce((sum, plan) => sum + (Number(plan.estimate?.seconds) || 0), 0);
+      const changes = [];
+      usable.forEach(plan => (plan.changes || []).forEach(row => {
+        if (!changes.some(other => other.release === row.release)) changes.push(row);
+      }));
+      if (!await context.requestConfirmation({
+        eyebrow: 'Update to this version',
+        title: `Update ${ready.length} world${ready.length === 1 ? '' : 's'} to ${usable[0].running}?`,
+        description: versionUpdateText({
+          estimate: { text: seconds ? `One at a time, ${durationText(seconds)} in all` : 'One at a time' },
+          changes,
+          imported: usable.some(plan => plan.imported),
+        }, { skipped: worlds.length - ready.length }),
+        confirmLabel: `Update ${ready.length}`,
+      })) return;
+      await enqueue(ready.map(world => ({ id: world.id, name: world.name })), usable[0].running);
+    }
+
+    async function stopWorldUpdates() {
+      if (!updates.current || updates.stopping) return;
+      updates.stopping = true;
+      updates.queue = [];
+      renderUpdateStrip();
+      try {
+        const response = await request('/api/generate/cancel', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ world_id: updates.current }),
+        });
+        if (!response.ok) {
+          updates.step = 'Saving this world; the rest will not start';
+          renderUpdateStrip();
+        }
+      } catch (_error) {
+        // The queue is already empty; the running world simply finishes.
+      }
+    }
+
     const controller = Object.freeze({
       init,
       render,
@@ -720,9 +1014,14 @@
       migrateLegacyWorld,
       toggleFavorite,
       deleteArchivedWorld,
+      updateWorldVersion,
+      updateAllWorlds,
+      stopWorldUpdates,
+      renderUpdateStrip,
+      isUpdating: () => Boolean(updates.current),
     });
     return controller;
   }
 
-  return { create };
+  return { create, versionUpdateText };
 }));

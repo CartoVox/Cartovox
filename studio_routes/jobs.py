@@ -1595,6 +1595,79 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
                           "override_strategy": override_strategy}))
 
 
+def post_version_update(world_id: str, world_dir: str, body: Body,
+                        context: Context) -> JsonResponse:
+    """Update to this version: keep a copy, then rebuild with this generator.
+
+    ``preview`` answers what the confirmation says (how long, what changed
+    in the generator, the copy's name, disk room) without starting. Nothing
+    is offered for a world this generator made, a later one made, or a copy
+    an earlier update kept (world/version_update.py).
+    """
+    from world import version_update as update
+
+    worlds_root = str(_context(context, "worlds_root")())
+    body = body or {}
+    if body.get("action") == "put-back":
+        # On a kept copy: use it again in its world's place; the updated
+        # world goes to Trash.
+        from world.jobs import REGISTRY
+        kept = update.kept_from(load_manifest(world_dir)) or {}
+        for busy in (world_id, str(kept.get("world_id") or "")):
+            if busy and REGISTRY.status_snapshot(busy, "", 0).get("status") in {
+                    "running", "queued"}:
+                return JsonResponse({"error": "Wait for the running job to finish first.",
+                                     "reason": "busy"}, 409)
+        try:
+            return JsonResponse(update.put_back(worlds_root, world_id))
+        except (ValueError, RuntimeError) as exc:
+            return JsonResponse({"error": str(exc)}, 409)
+        except OSError as exc:
+            return JsonResponse({"error": str(exc)}, 500)
+    planned = update.plan(world_dir, worlds_root)
+    if planned is None:
+        manifest = load_manifest(world_dir) or {}
+        if update.kept_from(manifest):
+            error, reason = ("This is a previous version kept by an update; "
+                             "it stays as it is."), "kept_version"
+        elif not manifest:
+            error, reason = "Adopt this world first.", "legacy"
+        else:
+            error, reason = ("This world is already made with this "
+                             "version's generator."), "current"
+        return JsonResponse({"error": error, "reason": reason}, 409)
+    if body.get("preview"):
+        return JsonResponse(planned)
+    if not planned["available"]:
+        return JsonResponse({"error": planned["reason"], "reason": "unavailable",
+                             "plan": planned}, 409)
+    seed = saved_world_seed(world_dir)
+    if seed is None:
+        return JsonResponse({"error": "This world does not record its seed.",
+                             "reason": "no_seed"}, 409)
+    manifest = load_manifest(world_dir) or {}
+    preset = str(manifest.get("preset") or "balanced")
+    keep_id = create_world_identity(worlds_root)
+    keep_dir = os.path.join(worlds_root, keep_id)
+    spec = job_runners.VersionUpdateSpec(
+        world_id, world_dir, seed, preset, keep_id, keep_dir,
+        planned["keep"]["name"])
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=seed, preset=preset,
+        first_line=(f"[   0.0s] updating {world_id} from "
+                    f"{planned['made_with']} to {planned['running']}"),
+        first_step=f"Keeping a copy as {planned['keep']['name']}…",
+        runner=lambda handle: job_runners.run_version_update(handle, spec),
+        # Cancellable while it copies and simulates; the worker withdraws
+        # the offer once it starts rewriting the world's files.
+        kind="version_update", cancellable=True, world_dir=world_dir,
+        exclusive=True, exclusive_conflict=_generation_conflict,
+        world_conflict=_project_conflict(world_id),
+        started_response={"seed": seed, "keep": planned["keep"],
+                          "made_with": planned["made_with"],
+                          "running": planned["running"]}))
+
+
 def post_rebuild_drafts(world_id: str, world_dir: str, body: Body, context: Context) -> JsonResponse:
     from world import rebuild_drafts as drafts
     try:
@@ -1687,6 +1760,8 @@ WORLD_JOB_ROUTES = (
     _world_route("/api/worlds/{world_id}/resimulate", "resimulate",
                  post_resimulate),
     _world_route("/api/worlds/{world_id}/reseed", "reseed", post_reseed),
+    _world_route("/api/worlds/{world_id}/version-update", "version-update",
+                 post_version_update),
 )
 GLOBAL_JOB_ROUTES = (
     JobRoute("/api/generate", re.compile(r"^/api/generate$"),

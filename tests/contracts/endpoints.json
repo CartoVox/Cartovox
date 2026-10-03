@@ -218,6 +218,7 @@
     "POST /api/worlds/{world_id}/tester-report/write",
     "POST /api/worlds/{world_id}/travel/route",
     "POST /api/worlds/{world_id}/upgrade-resolution",
+    "POST /api/worlds/{world_id}/version-update",
     "POST /api/worlds/{world_id}/weather-year/route",
     "POST /api/worlds/{world_id}/writing/import"
   ],
@@ -513,6 +514,7 @@
     "POST /api/worlds/{world_id}/tester-report/write": {"service": "world.tester_report", "side_effect": "derived-artifact-write"},
     "POST /api/worlds/{world_id}/travel/route": {"service": "world.travel", "side_effect": "read-only-computation"},
     "POST /api/worlds/{world_id}/upgrade-resolution": {"service": "world.resolution_upgrade", "side_effect": "background-job-and-world-write"},
+    "POST /api/worlds/{world_id}/version-update": {"service": "world.manager", "side_effect": "local-project-mutation"},
     "POST /api/worlds/{world_id}/weather-year/route": {"service": "world.weather_route", "side_effect": "read-only-computation"},
     "POST /api/worlds/{world_id}/writing/import": {"service": "world.manager", "side_effect": "local-project-mutation"}
   }

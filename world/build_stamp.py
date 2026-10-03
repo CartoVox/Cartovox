@@ -43,6 +43,55 @@ GENERATOR_EPOCH = 2
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
 
+#: What the generator changed, in the author's words, keyed by the epoch a
+#: world must be older than to lack it. Updating a world to this build
+#: (world/version_update.py) lists the rows its stamp is older than, so an
+#: author reads what may move before pressing the button. A world without a
+#: stamp counts as epoch 0: it was made before Delta V4, and its rows start
+#: at Delta V3, the oldest change still worth naming.
+#:
+#: Bump GENERATOR_EPOCH and add a row here together.
+GENERATOR_CHANGES = (
+    (1, "Delta V3",
+     "Continents sit nearer the poles and polar summers are warmer, "
+     "so coastlines move."),
+    (2, "Delta V5",
+     "Inland basins keep their true shape, so lowlands near the poles "
+     "can change noticeably."),
+)
+
+
+def epoch_of(saved_config: Any) -> int:
+    """The generator epoch a saved config was made with; 0 when unstamped."""
+    stamp = read_stamp(saved_config)
+    return 0 if stamp is None else int(stamp["generator_epoch"])
+
+
+def made_with_label(saved_config: Any) -> str:
+    """The build that made a world, as the Library names it."""
+    stamp = read_stamp(saved_config)
+    if stamp is None:
+        return "an earlier build"
+    return stamp["release"] or stamp["app_version"] or "an earlier build"
+
+
+def needs_update(saved_config: Any) -> bool:
+    """Whether this build's generator is newer than the one that made it.
+
+    Only an older (or missing) stamp qualifies: a world made by a later
+    build would go backwards, and one made by this generator would come out
+    the same.
+    """
+    return epoch_of(saved_config) < GENERATOR_EPOCH
+
+
+def changes_since(saved_config: Any) -> list:
+    """The generator changes a world made with ``saved_config`` lacks."""
+    epoch = epoch_of(saved_config)
+    return [{"release": release, "text": text}
+            for since, release, text in GENERATOR_CHANGES
+            if since > epoch and since <= GENERATOR_EPOCH]
+
 
 def _identity() -> tuple[str, str]:
     try:

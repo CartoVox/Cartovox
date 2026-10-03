@@ -1611,6 +1611,8 @@ const worldDashboardDomain = window.AtlasWorldDashboard.create({
   requestTextInput,
   setGenerationCancellationAvailable,
   pollGenerationLogs,
+  versionUpdateText: (...args) => window.AtlasLibrary.versionUpdateText(...args),
+  openWorld: worldId => loadWorldIntoStudio(worldId, { fresh: true }),
   loadClimatePlausibility,
   loadNationBriefReport,
   healthSchemaVersion: () => SIMULATION_HEALTH_SCHEMA_VERSION,
@@ -2705,6 +2707,21 @@ function setupDelegatedActions() {
         break;
       case 'upgrade-simulation-resolution':
         upgradeSimulationResolution();
+        break;
+      case 'update-world-version':
+        // The overview follows its world in the build window; the Library
+        // updates in its own strip without leaving the shelf.
+        if (control.dataset.worldId) libraryDomain.updateWorldVersion(control.dataset.worldId);
+        else worldDashboardDomain.updateVersion();
+        break;
+      case 'put-back-world-version':
+        worldDashboardDomain.putBackVersion();
+        break;
+      case 'update-all-worlds':
+        libraryDomain.updateAllWorlds();
+        break;
+      case 'stop-world-updates':
+        libraryDomain.stopWorldUpdates();
         break;
       case 'refresh-atlas-labels':
         refreshAtlasLabels();

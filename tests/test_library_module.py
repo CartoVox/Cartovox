@@ -334,3 +334,48 @@ def test_the_first_answer_reveals_the_library_and_a_later_failure_keeps_it():
     # A first read that fails shows the page with its alert; a retry that
     # succeeds settles it as ready.
     assert result["failed"] == [["failed", False], ["ready", False]]
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_world_an_older_build_made_offers_update_and_a_kept_copy_does_not():
+    """Update to this version (world/version_update.py) on the shelf: a card
+    names the build and offers Update; a kept previous version says so and
+    offers nothing; the strip offers Update all only for two or more."""
+    result = _run_library("""
+        const archiveGrid = {innerHTML: '', querySelectorAll() { return []; },
+                             parentElement: {insertBefore() {}}};
+        const strip = {innerHTML: '', hidden: true, setAttribute() {}};
+        const controller = library.create({
+          document: {getElementById: id => id === 'library-version-updates' ? strip : null},
+          state: {}, elements: {archiveGrid, archiveCount: {textContent: ''}},
+          value: value => String(value), displayUnit: (_kind, value) => `${value} M km²`,
+        });
+        const offer = {made_with: 'Delta V4', running: 'Delta V6', available: true, reason: ''};
+        const base = {project_status: 'completed', active_revision: 'r0001', stats: {}};
+        controller.render([
+          {...base, id: 'world_old', name: 'Old', version_update: offer},
+          {...base, id: 'world_kept', name: 'Old (Delta V4)', version_update: null,
+           kept_version: {world_id: 'world_old', name: 'Old', updated_to: 'Delta V6'}},
+          {...base, id: 'world_now', name: 'Now', version_update: null},
+        ]);
+        const one = {html: archiveGrid.innerHTML, strip: strip.innerHTML, hidden: strip.hidden};
+        controller.render([
+          {...base, id: 'world_old', name: 'Old', version_update: offer},
+          {...base, id: 'world_other', name: 'Other', version_update: offer},
+        ]);
+        return {one, two: {strip: strip.innerHTML, hidden: strip.hidden},
+                text: library.versionUpdateText({estimate: {text: 'About 8 minutes'},
+                  changes: [{release: 'Delta V5', text: 'Basins keep their shape.'}],
+                  keep: {name: 'Old (Delta V4)'}})};
+    """)
+    html = result["one"]["html"]
+    assert html.count('data-ui-action="update-world-version"') == 1
+    assert 'data-world-id="world_old">Update</button>' in html
+    assert "Made with Delta V4" in html and "Previous version" in html
+    assert result["one"]["hidden"] is True
+    assert result["two"]["hidden"] is False
+    assert 'data-ui-action="update-all-worlds"' in result["two"]["strip"]
+    assert "2 worlds were made by an older version" in result["two"]["strip"]
+    text = result["text"].split("\n")
+    assert text[0] == "About 8 minutes."
+    assert "· Delta V5: Basins keep their shape." in text
+    assert text[-1] == "The world as it is now stays in your Library as “Old (Delta V4)”."

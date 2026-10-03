@@ -269,6 +269,11 @@ def get_world_detail(world_id: str | None, world_dir: str | None,
     # re-simulates from the seed, so the ground would come out differently.
     from world.build_stamp import world_generator_notice
     world["generator"] = world_generator_notice(world_dir)
+    # Update to this version: the offer, the last update and what it moved,
+    # or whose previous version this copy is (world/version_update.py).
+    from world.version_update import describe as describe_version_update
+    world["version_update"] = describe_version_update(
+        world_dir, world.get("manifest"))
     # Names and notes let go when a rebuilt copy was adopted or a rebuild did
     # not find their place; the naming studio offers them to another place
     # (empty for a world nothing was ever released from).

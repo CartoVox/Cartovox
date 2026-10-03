@@ -12,6 +12,7 @@
     generation: ['Simulating the world', 'World ready', 'Generation failed', 'Run cancelled'],
     city_plans: ['Drawing city plans', 'City plans ready', 'City drawing failed', 'City drawing stopped'],
     resimulate: ['Re-simulating the world', 'World updated', 'Re-simulation failed', 'Re-simulation stopped'],
+    version_update: ['Updating to this version', 'World updated', 'Update failed', 'Update stopped'],
     restore: ['Restoring a revision', 'Revision restored', 'Revision restore failed', 'Revision restore stopped'],
     erosion: ['Applying erosion', 'Erosion complete', 'Erosion failed', 'Erosion stopped'],
     resolution_upgrade: ['Building full resolution', 'Full-resolution world ready', 'Resolution upgrade failed', 'Resolution upgrade stopped'],

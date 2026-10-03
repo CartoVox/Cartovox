@@ -292,7 +292,15 @@
         const migrationSummary = world.config_migration
           && !world.config_migration.is_current
           ? String(world.config_migration.summary || '') : '';
-        if (world.generator?.title) {
+        /* Update to this version (world/version_update.py) says the same
+           thing with the action that answers it, so it replaces the
+           finding rather than repeating it. */
+        const versionUpdate = (state.activeWorldId && world.version_update) || {};
+        // The rebuild it offers settles an older settings schema too.
+        const updateOffered = Boolean(versionUpdate.offer);
+        if (updateOffered) {
+          // Said once, with its action, by renderVersionUpdate.
+        } else if (world.generator?.title) {
           warnings.push({
             title: world.generator.title,
             detail: [world.generator.detail, migrationSummary]
@@ -377,6 +385,7 @@
             `<li class="${check.passed ? 'pass' : 'miss'}"><strong>${check.passed ? 'Saved-world check' : 'Saved-world mismatch'}:</strong>
               ${escapeHtml(check.actual)}; wanted ${escapeHtml(check.target)}.</li>`).join('')}</ul>` : ''}
           <ul class="dashboard-facts">${facts.slice(0, 3).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
+          ${renderVersionUpdate(versionUpdate)}
           ${state.activeWorldId ? '<section id="world-meaning" class="world-meaning" aria-labelledby="world-meaning-title" hidden></section>' : ''}
           ${state.activeWorldId && world.realms_setting?.available ? '<section id="world-realms" class="dashboard-realms" data-realms-host="row" aria-label="Realms and settlements"></section>' : ''}
           ${renderFindings(warnings)}
@@ -422,6 +431,139 @@
            same control answers here, in the Sculptor and in the Lore editor. */
         context.renderRealms?.();
         loadMeaning(world);
+      }
+
+      /* Update to this version (world/version_update.py): the offer on a
+         world an older build made, what the last update moved while its
+         kept copy is in the Library, or whose previous version this is. */
+      function renderVersionUpdate(info = {}) {
+        const offer = info.offer;
+        if (offer) {
+          const made = offer.status === 'missing' ? 'an earlier build' : offer.made_with;
+          const note = offer.available
+            ? `${offer.running}'s generator may move its continents.`
+            : offer.reason;
+          return `<div class="dashboard-version-update" id="world-version-update">
+            <span class="dashboard-version-text"><strong>Made with ${escapeHtml(made)}</strong><span>${escapeHtml(note)}</span></span>
+            <button type="button" class="btn btn-primary btn-sm" data-ui-action="update-world-version"${offer.available ? '' : ` disabled data-disabled-reason="${escapeHtml(offer.reason)}"`}>Update to this version</button>
+          </div>`;
+        }
+        const last = info.last;
+        if (last?.kept_present) {
+          const report = last.report || {};
+          const waiting = Number(report.names?.waiting || 0) + Number(report.entries_waiting || 0);
+          return `<div class="dashboard-version-update is-done" id="world-version-update">
+            <span class="dashboard-version-text"><strong>Updated from ${escapeHtml(last.from_label)} to ${escapeHtml(last.to_label)}</strong><span>${escapeHtml(last.summary || '')}</span></span>
+            <span class="dashboard-version-actions">
+              ${waiting ? '<button type="button" class="btn btn-ghost btn-sm" data-ui-action="open-codex-view" data-view="names">Review</button>' : ''}
+              <button type="button" class="btn btn-ghost btn-sm" data-ui-action="open-world" data-world-id="${escapeHtml(last.kept?.world_id || '')}">Open previous version</button>
+            </span>
+          </div>`;
+        }
+        const kept = info.kept_from;
+        if (kept?.world_id) {
+          return `<div class="dashboard-version-update is-kept" id="world-version-update">
+            <span class="dashboard-version-text"><strong>Previous version of ${escapeHtml(kept.name || 'a world')}</strong><span>As it was before the update to ${escapeHtml(kept.updated_to || 'a newer version')}.</span></span>
+            <span class="dashboard-version-actions">
+              <button type="button" class="btn btn-ghost btn-sm" data-ui-action="open-world" data-world-id="${escapeHtml(kept.world_id)}">Open ${escapeHtml(kept.name || 'it')}</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-ui-action="put-back-world-version">Use this version</button>
+            </span>
+          </div>`;
+        }
+        return '';
+      }
+
+      /* On a kept copy: use it again in its world's place. The updated
+         world goes to Trash; nothing is rebuilt (world/version_update.py). */
+      async function putBackVersion() {
+        if (!initialized || !state.activeWorldId || state.isGenerating) return;
+        const keptId = state.activeWorldId;
+        const kept = state.activeWorldData?.version_update?.kept_from;
+        if (!kept?.world_id) return;
+        const name = kept.name || 'the world';
+        if (!await context.requestConfirmation?.({
+          eyebrow: 'Previous version',
+          title: `Use this version of ${name} again?`,
+          description: `It takes ${name}'s place and name in the Library, so books, scenes and links point at it again.\n`
+            + `The updated ${name} goes to Trash, where you can restore it.`,
+          confirmLabel: 'Use this version',
+        })) return;
+        let result;
+        try {
+          result = await trackWork(async () => {
+            const response = await request(
+              `/api/worlds/${encodeURIComponent(keptId)}/version-update`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'put-back' }),
+              });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'The previous version was not put back');
+            return data;
+          }, { control: actionControl('put-back-world-version'), working: 'Putting back…', notice: false });
+        } catch (error) {
+          context.announce?.('failed', 'The previous version was not put back', error.message, 'Both versions are as they were.');
+          return;
+        }
+        await context.loadArchive?.();
+        await context.openWorld?.(result.world_id);
+      }
+
+      async function updateVersion() {
+        if (!initialized || !state.activeWorldId || state.isGenerating) return;
+        const worldId = state.activeWorldId;
+        const world = state.activeWorldData || {};
+        const name = world.name || worldId;
+        const url = `/api/worlds/${encodeURIComponent(worldId)}/version-update`;
+        let plan;
+        try {
+          plan = await trackWork(async () => {
+            const response = await request(url, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ preview: true }),
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'The update could not be planned');
+            return result;
+          }, { control: actionControl('update-world-version'), working: 'Checking…', notice: false });
+        } catch (error) {
+          context.announce?.('failed', 'The update could not be planned', error.message, 'Nothing changed.');
+          return;
+        }
+        if (!initialized || state.activeWorldId !== worldId) return;
+        if (!plan.available) {
+          context.announce?.('unavailable', 'This world cannot be updated yet', plan.reason || '');
+          return;
+        }
+        if (!await context.requestConfirmation?.({
+          eyebrow: 'Update to this version',
+          title: `Update ${name} to ${plan.running}?`,
+          description: context.versionUpdateText?.(plan) || '',
+          confirmLabel: 'Update',
+        })) return;
+        if (state.isGenerating || state.activeWorldId !== worldId) return;
+        const version = ++commandVersion;
+        state.isGenerating = true;
+        prepareGenerationModal(
+          `Keeping a copy as ${plan.keep.name}…`,
+          `${name} · ${plan.made_with} to ${plan.running}`,
+          true,
+        );
+        try {
+          const response = await request(url, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+          });
+          const result = await response.json();
+          if (!initialized || version !== commandVersion) return;
+          if (!response.ok) throw new Error(result.error || 'The update did not start');
+          state.activeJobId = worldId;
+          context.pollGenerationLogs?.(worldId, {
+            kind: 'version_update',
+            doneText: `Updated to ${plan.running}. The previous version is in your Library as “${plan.keep.name}”.`,
+          });
+        } catch (error) {
+          if (!initialized || version !== commandVersion) return;
+          showGenerationFailure(`Could not start the update: ${error.message}. Nothing changed.`);
+        }
       }
 
       function prepareGenerationModal(step, subtitle, cancellable) {
@@ -1175,6 +1317,9 @@
         locateExtreme,
         render,
         upgradeResolution,
+        updateVersion,
+        putBackVersion,
+        renderVersionUpdate,
         loadBuildRecord,
         renderBuildRecord,
         renderBuildRecordAtlas,

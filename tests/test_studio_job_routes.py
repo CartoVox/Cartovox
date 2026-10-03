@@ -63,8 +63,10 @@ def test_job_registry_is_unique_governed_and_matches_examples():
     # settlements (`/civilisation`, a rebuild from the peoples onward); 17
     # since it chooses the language families it names in
     # (`/naming-families`, a rebuild from the names onward); 18 since a
-    # world's history can be run (`/history/run`, Living History).
-    assert len(keys) == len(set(keys)) == 18
+    # world's history can be run (`/history/run`, Living History); 19 since
+    # a world an older build made can be updated to this one
+    # (`/version-update`, a full rebuild after keeping a copy).
+    assert len(keys) == len(set(keys)) == 19
     inventory = {row["pattern"] for row in route_inventory()
                  if row["method"] == "POST"}
     assert set(keys) <= inventory

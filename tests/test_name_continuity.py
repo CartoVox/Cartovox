@@ -208,12 +208,15 @@ def test_an_older_world_falls_back_to_its_gazetteer(tmp_path, monkeypatch):
 def test_only_an_ordinary_resimulation_and_an_upgrade_ask_for_it():
     # A resolution upgrade is the same world on a finer grid: it carries
     # names like a re-simulation (it used not to, and every renamed place
-    # landed on whatever now held its number).
+    # landed on whatever now held its number). Updating a world to this
+    # version is the same world under a newer generator, so it carries
+    # them too (world/version_update.py).
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]
     runners = (root / "world" / "job_runners.py").read_text(encoding="utf-8")
-    assert runners.count("name_continuity=True") == 3
-    for name in ("run_resimulate", "run_erosion_accept", "run_resolution_upgrade"):
+    assert runners.count("name_continuity=True") == 4
+    for name in ("run_resimulate", "run_erosion_accept", "run_resolution_upgrade",
+                 "run_version_update"):
         body = runners[runners.index(f"def {name}("):]
         body = body[:body.index("\ndef ", 1)]
         assert "name_continuity=True" in body, name
