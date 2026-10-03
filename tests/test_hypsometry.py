@@ -331,6 +331,43 @@ def test_the_workshop_hands_generation_the_level_it_read():
     assert pinned["report"]["sea_level_source"]["method"] == "author"
 
 
+def test_a_level_read_at_the_clipped_floor_survives_every_rebuild():
+    """The first build and its rebuilds cut the sheet at the same tone.
+
+    A sea clipped flat at black is read as (0 + 1.5) / 256 = 0.0059. The
+    setting was bounded at 0.01, so the first build cut there and every
+    rebuild, loading the saved world, was clamped to 0.01: a coastal plain
+    drawn at tone 2 (0.0078) was land once and sea ever after. Measured on a
+    workshop build: 25.3% land, 14.6% after its first rebuild.
+    """
+    import io
+    import json
+
+    from world import import_workshop as iw
+    from world.config import LIMITS, load_saved_config, write_world_config
+
+    assert hy.SEA_LEVEL_BOUNDS == LIMITS["terrain_sea_level_fraction"]
+    y, x = np.mgrid[0:HEIGHT, 0:WIDTH]
+    r = np.hypot((x - WIDTH * 0.45) / (WIDTH * 0.22), (y - HEIGHT * 0.5) / (HEIGHT * 0.32))
+    tone = np.where(r < 1.0, np.clip(260.0 * np.clip(1.0 - r, 0.0, None) ** 1.5, 0, 255), 0.0)
+    tone[(r < 1.0) & (r >= 0.8)] = 2.0
+    stream = io.BytesIO()
+    Image.fromarray(np.rint(tone).astype(np.uint8), mode="L").save(stream, format="PNG")
+
+    prepared = iw.prepare_generation(stream.getvalue(), "floor.png", kind="heightfield")
+    level = prepared["terrain_sea_level_fraction"]
+    assert prepared["report"]["sea_level_source"]["method"] == "clipped floor"
+    assert level == pytest.approx(1.5 / 256) and level < 2 / 255
+
+    with tempfile.TemporaryDirectory() as folder:
+        write_world_config(folder, replace(CONFIG, terrain_sea_level_fraction=level,
+                                           terrain_sea_level_auto=False))
+        with open(os.path.join(folder, "world_config.json")) as handle:
+            loaded, report = load_saved_config(json.load(handle))
+    assert loaded.terrain_sea_level_fraction == level
+    assert "terrain_sea_level_fraction" not in report["clamped"]
+
+
 def test_an_export_that_says_where_its_sea_is_is_reproduced_faithfully():
     """The round trip that must not move: a faithful full-range export.
 

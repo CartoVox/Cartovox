@@ -26,6 +26,8 @@ from typing import Any, Mapping, Optional
 
 import numpy as np
 
+from .config import LIMITS
+
 
 #: Area rank knots the two curves below are sampled at. Dense near the top
 #: because that is where a hypsometric curve bends and where a few cells decide
@@ -81,6 +83,10 @@ HYPSOMETRIC_CEILING_SHARE = 0.28
 
 TONE_BINS = 256
 
+#: The water lines a reading may return: the setting's own bounds, so a level
+#: read here is the level every rebuild loads (config.LIMITS clamps it there).
+SEA_LEVEL_BOUNDS = LIMITS["terrain_sea_level_fraction"]
+
 
 def _latitude_weights(shape) -> np.ndarray:
     """Cell area on an equirectangular sheet, as cos(latitude).
@@ -132,7 +138,7 @@ def water_tone(field: np.ndarray, *, weights: Optional[np.ndarray] = None,
     tail = (float(np.mean(hist[spike + 1:floor_limit]))
             if spike + 1 < floor_limit else 0.0)
     if hist[spike] >= 0.04 and hist[spike] > 6.0 * (tail + 1e-12):
-        return float(np.clip((spike + 1.5) / TONE_BINS, 0.004, 0.996)), {
+        return float(np.clip((spike + 1.5) / TONE_BINS, *SEA_LEVEL_BOUNDS)), {
             "method": "clipped floor",
             "detail": "one flat tone carries the sea; the land is spread above it",
             "water_tone_share": round(float(hist[spike]), 4),
@@ -158,13 +164,13 @@ def water_tone(field: np.ndarray, *, weights: Optional[np.ndarray] = None,
             best = (run, start, index)
     if best is not None:
         run, start, end = best
-        return float(np.clip((start + end + 1) / 2.0 / TONE_BINS, 0.004, 0.996)), {
+        return float(np.clip((start + end + 1) / 2.0 / TONE_BINS, *SEA_LEVEL_BOUNDS)), {
             "method": "tone gap",
             "detail": "water and land are drawn in separate tone families",
             "gap_width": round(run / TONE_BINS, 4),
         }
 
-    return float(np.clip(stated, 0.004, 0.996)), {
+    return float(np.clip(stated, *SEA_LEVEL_BOUNDS)), {
         "method": "stated",
         "detail": ("this sheet's sea floor runs continuously up onto its land, "
                    "so nothing in it marks the shore; the stated sea level is "

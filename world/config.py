@@ -877,7 +877,11 @@ LIMITS = {
     "max_tidal_range_m": (0.0, 200.0),
     # 0 leaves nothing to solve a sea level against; 1 leaves no sea.
     "target_land_fraction": (0.02, 1.0),
-    "terrain_sea_level_fraction": (0.01, 0.99),
+    # The import reader's own range (world/hypsometry.py water_tone reads it
+    # from here): a sheet whose sea is clipped flat at black is cut just above
+    # that tone, (0 + 1.5) / 256, and a tighter bound moved that coastline
+    # between a world's first build and every rebuild after it.
+    "terrain_sea_level_fraction": (0.004, 0.996),
     "terrain_land_max_m": (100.0, 30000.0),
     "terrain_ocean_depth_m": (100.0, 30000.0),
     "terrain_height_gamma": (0.15, 5.0),

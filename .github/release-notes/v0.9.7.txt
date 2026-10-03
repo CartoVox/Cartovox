@@ -58,6 +58,13 @@ This note grows as the work lands.
   line it was built with, so **Update to this version** keeps its coast. Any
   reading taken from a placed map now looks only at the map itself, never at
   the empty border around it.
+- **An imported map whose sea is flat black keeps its coastline when rebuilt.**
+  The first build cut the sheet just above black, but every rebuild raised the
+  water line to 1%, so low coastal plains drawn one or two tones above the sea
+  turned to water (one test world went from 25% land to 15%). Rebuilds now keep
+  the line the first build read.
+- **Sea level runs from 0.4% to 99.6%**, the same range the importer reads, so a
+  water line read from your map is always one you can set and save.
 - **A realm by the date line gets its own regional plate.** When a realm's
   hearth stood close to 180°, the atlas mixed up east and west in the coast
   around it, framed that realm's regional plate tens of degrees away over open

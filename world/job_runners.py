@@ -338,7 +338,7 @@ class GenerationSpec:
 def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     from generate import build_world
     from .brief import compile_brief
-    from .config import apply_dict_overrides
+    from .config import apply_dict_overrides, clamp_field
     from .generation_quality import enforce_studio_quality
     from .manager import delete_world, rebuild_index, register_world
     from .manifest import ensure_manifest
@@ -390,8 +390,11 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         cfg = dataclasses.replace(
             cfg, terrain_heightmap_path=spec.terrain_filename,
             terrain_image_mode=terrain_preparation["terrain_image_mode"],
-            terrain_sea_level_fraction=terrain_preparation[
-                "terrain_sea_level_fraction"],
+            # Through the setting's bounds, as every rebuild will load it, so
+            # a first build never cuts at a level its rebuilds cannot.
+            terrain_sea_level_fraction=clamp_field(
+                "terrain_sea_level_fraction",
+                float(terrain_preparation["terrain_sea_level_fraction"]))[0],
             terrain_sea_level_auto=bool(terrain_preparation.get(
                 "terrain_sea_level_auto", False)),
             terrain_complete_world=bool(
