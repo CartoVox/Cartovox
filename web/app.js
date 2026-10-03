@@ -2412,9 +2412,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupCandidatePreview();
   setupGeologicHistory();
   
+  // The Library is the first screen and stays blank until its list is read,
+  // so the list is asked for first rather than after Create's presets.
+  const archiveLoaded = loadArchive();
   await loadPresets();
   await loadBriefStarters();
-  await loadArchive();
+  await archiveLoaded;
   await loadSettingsSchema();
   await restoreLatestGeologicHistory();
 

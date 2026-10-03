@@ -29,3 +29,8 @@ This note grows as the work lands.
 - **Nothing you had moves.** Every volcano, cave and coastal landform a
   world already showed keeps its place and its name.
 
+## Fixes
+
+- **The Library opens on your own work.** For a moment after launch the Library showed its old layout, with "Begin a new world." and an empty shelf, before Continue and your worlds took over. A Delta V5 tester saw this as the previous version coming up first. The page now stays blank until your worlds have been read, and then appears once, already arranged. A slow read shows a quiet "Opening the library…" line. Your worlds, the shelf and Continue are unchanged, and the list also arrives a little sooner.
+- **Nothing shifts as the window opens.** The rail's Search button no longer pops in a moment after the others, which used to push every button below it down a step. The Continue description no longer jumps as its typeface finishes loading.
+

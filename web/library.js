@@ -361,6 +361,15 @@
       wireThumbFallbacks(elements.archiveGrid);
     }
 
+    /* The page ships blank behind data-library-state="loading" (index.html);
+       the first answer, a list or a failure, is what reveals it. */
+    function settle(outcome) {
+      const tab = doc?.getElementById?.('tab-archive');
+      if (!tab || tab.dataset?.libraryState === outcome) return;
+      if (tab.dataset) tab.dataset.libraryState = outcome;
+      tab.removeAttribute?.('aria-busy');
+    }
+
     function render(worlds) {
       state.savedWorlds = Array.isArray(worlds) ? worlds : [];
       if (elements.archiveCount) {
@@ -370,6 +379,7 @@
       renderArchiveGrid(state.savedWorlds);
       arrangeLibrary(state.savedWorlds);
       renderQuickstartCard();
+      settle('ready');
     }
 
     function renderTrash(data) {
@@ -448,6 +458,7 @@
     let listed = false;
     function renderLoadFailure(error) {
       if (!elements.archiveGrid || listed) return;
+      settle('failed');
       elements.archiveGrid.innerHTML = `
         <div class="empty-state" role="alert">
           <p>Your worlds could not be listed just now${error?.message ? `: ${escapeHtml(error.message)}` : ''}.

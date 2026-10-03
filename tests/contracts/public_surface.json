@@ -1143,6 +1143,7 @@
     "id:print-stl-wall": "input",
     "id:print-stl-width": "input",
     "id:project-backup-file": "input",
+    "id:rail-search": "button",
     "id:region-preset": "select",
     "id:region-project-back": "button",
     "id:region-project-delete": "button",

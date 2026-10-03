@@ -184,6 +184,10 @@
       } catch (_error) { /* the meta tag is cosmetic */ }
     }());
   </script>
+  <!-- The Library's Continue thesis is the first italic serif on screen and
+       arrives with the world list; fetched only then, its face swapped in a
+       frame later and moved the whole Continue block. -->
+  <link rel="preload" href="vendor/fonts/Newsreader-Italic-Variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
   <!-- The "what does this change?" panel on Advanced Settings. Additive: the
        sheet renders correctly without this file, only unexplained. -->
@@ -355,6 +359,10 @@
         </span>
       </a>
 
+      <!-- In the markup, not added by atlas-command.js: added later, it
+           pushed every rail button down a step after the first paint. -->
+      <button type="button" id="rail-search" class="rail-search" data-tip="Go anywhere · ⌘K"
+              aria-label="Open the command palette"><span class="rail-search-icon"></span><span>Search</span></button>
       <nav class="workspace-nav" aria-label="Main workspaces">
         <button class="workspace-btn" type="button" data-workspace="create"
                 data-default-tab="explorer">
@@ -6179,8 +6187,13 @@
       </dialog>
 
       <!-- ------------------------------------------------- Library ---- -->
-      <section id="tab-archive" class="tab-view active">
+      <!-- The shelf is drawn from the saved worlds, so until library.js has
+           read them the page shows nothing but a quiet line: the markup
+           below is the empty-library welcome, and painting it first showed a
+           returning author the old Library for a moment (Delta V5 tester). -->
+      <section id="tab-archive" class="tab-view active" data-library-state="loading" aria-busy="true">
         <div class="page">
+          <p class="library-loading" role="status">Opening the library…</p>
           <!-- A returning author meets their work first (library.js fills
                this and moves the welcome below the shelf); an empty library
                keeps the full welcome. -->

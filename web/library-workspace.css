@@ -10,6 +10,24 @@
    overlap it.
    ===================================================================== */
 
+/* --- before the worlds are read -------------------------------------------- */
+/* The markup is the empty-library welcome; a returning author's Library is
+   rearranged by library.js once the list arrives. Until then the sheet stays
+   empty, so neither layout is shown before it is known which one is true. A
+   quick read never shows the line at all; a slow one gets a quiet word. */
+#app #tab-archive[data-library-state="loading"] .page > :not(.library-loading) { visibility: hidden; }
+#app #tab-archive:not([data-library-state="loading"]) .library-loading { display: none; }
+#app .library-loading {
+  margin: 0;
+  padding: var(--space-4) 0;
+  font-family: var(--mono);
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+  opacity: 0;
+  animation: library-loading-in 1ms steps(1, end) 600ms forwards;
+}
+@keyframes library-loading-in { to { opacity: 1; } }
+
 /* --- continue ------------------------------------------------------------ */
 #app .library-continue[hidden] { display: none; }
 #app .library-continue {

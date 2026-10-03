@@ -273,3 +273,64 @@ def test_the_library_head_and_the_trash_follow_the_resume_first_order():
     source = (WEB / "library.js").read_text(encoding="utf-8")
     assert "page.insertBefore(hero, anchor)" in source
     assert "const anchor = returning ? trash : head;" in source
+
+
+def test_the_library_ships_blank_until_its_worlds_are_read():
+    """A Delta V5 tester: "Opening library shows the previous version for a
+    second before loading the new version." The markup under #tab-archive is
+    the empty-library welcome; painted before library.js had the list, a
+    returning author saw the old, welcome-first Library until the list
+    arrived and the page rearranged itself into Continue first. The tab now
+    ships as loading, a stylesheet in <head> keeps it blank, and only the
+    first answer -- a list or a failure -- reveals it."""
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    assert ('<section id="tab-archive" class="tab-view active" '
+            'data-library-state="loading" aria-busy="true">') in index
+    page = index[index.index('<section id="tab-archive"'):index.index('<section id="tab-gallery"')]
+    assert '<p class="library-loading" role="status">' in page
+    css = (WEB / "library-workspace.css").read_text(encoding="utf-8")
+    assert ('#app #tab-archive[data-library-state="loading"] .page > '
+            ':not(.library-loading) { visibility: hidden; }') in css
+    # A render-blocking stylesheet, so the rule holds for the first paint.
+    assert '<link rel="stylesheet" href="/library-workspace.css">' in index[:index.index('</head>')]
+    # The list is asked for before Create's presets, not after them.
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    assert app.index("const archiveLoaded = loadArchive();") < app.index("await loadPresets();")
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_first_answer_reveals_the_library_and_a_later_failure_keeps_it():
+    result = _run_library_async("""
+        function tab() {
+          const node = { dataset: { libraryState: 'loading' }, attrs: { 'aria-busy': 'true' },
+                         removeAttribute(name) { delete this.attrs[name]; } };
+          return node;
+        }
+        const grid = { innerHTML: '', setAttribute() {}, removeAttribute() {},
+                       querySelector: () => null, querySelectorAll: () => [] };
+        const run = async answers => {
+          const node = tab();
+          const seen = [];
+          const controller = library.create({
+            document: { getElementById: id => id === 'tab-archive' ? node : null, dispatchEvent() {} },
+            state: {}, elements: { archiveGrid: grid }, value: String, displayUnit: () => '',
+            fetch: async url => {
+              if (url !== '/api/worlds') return { ok: true, json: async () => ({}) };
+              return answers.shift()();
+            },
+          });
+          for (let i = 0; i < 2; i += 1) {
+            await controller.loadArchive();
+            seen.push([node.dataset.libraryState, 'aria-busy' in node.attrs]);
+          }
+          return seen;
+        };
+        const ok = () => ({ ok: true, json: async () => ({ worlds: [] }) });
+        const down = () => { throw new Error('connection refused'); };
+        return { listed: await run([ok, down]), failed: await run([down, ok]) };
+    """)
+    # Listed, then a refresh that fails: the shelf already read stays shown.
+    assert result["listed"] == [["ready", False], ["ready", False]]
+    # A first read that fails shows the page with its alert; a retry that
+    # succeeds settles it as ready.
+    assert result["failed"] == [["failed", False], ["ready", False]]

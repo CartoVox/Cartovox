@@ -863,7 +863,17 @@
     /* --- rail search button ---------------------------------------------- */
     function ensureRailButton() {
       const header = doc.querySelector('.app-header');
-      if (!header || header.querySelector('.rail-search')) return;
+      if (!header) return;
+      // index.html ships the button so the rail does not shift after the
+      // first paint; a page without it still gets one.
+      const shipped = header.querySelector('.rail-search');
+      if (shipped) {
+        if (!shipped.dataset.wired) {
+          shipped.dataset.wired = '1';
+          shipped.addEventListener('click', () => openPalette());
+        }
+        return;
+      }
       const button = doc.createElement('button');
       button.type = 'button';
       button.className = 'rail-search';

@@ -84,3 +84,64 @@ def test_a_matching_validator_answers_304_without_the_body(tmp_path):
 
 def test_woff2_has_a_stable_content_type():
     assert studio.static_content_type("C:/CartoVox/web/vendor/fonts/Inter.woff2") == "font/woff2"
+
+
+def _sent(handler):
+    sent = {"statuses": [], "headers": []}
+    handler.send_response = sent["statuses"].append
+    handler.send_header = lambda key, value: sent["headers"].append((key, value))
+    handler.end_headers = lambda: None
+    handler.wfile = SimpleNamespace(write=lambda data: None)
+    return sent
+
+
+def test_an_update_can_never_be_answered_from_the_previous_install(tmp_path, monkeypatch):
+    """A Delta V5 tester saw "the previous version for a second" on opening
+    the Library. That was the Library's own first paint (library.js), not the
+    HTTP cache, and this pins why it cannot be the cache: the page is never
+    stored, every asset is revalidated before use, and the validator an
+    installed build sends changes with the asset's bytes even when its size
+    does not, so the old build's copy is never confirmed as current."""
+    from desktop.build.web_pack import build_pack
+    from world.web_assets import WebAssets
+
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "index.html").write_text("<p>__ATLAS_SESSION_TOKEN__</p>", encoding="utf-8")
+    etags = []
+    for build in ("OLD", "NEW"):
+        (web / "library.js").write_text(f"window.build = '{build}';\n", encoding="utf-8")
+        build_pack(web, tmp_path / f"{build}.pack")
+        assets = WebAssets(str(tmp_path / "absent"), str(tmp_path / f"{build}.pack"))
+        body, etag = assets.read("library.js")
+        assert build.encode() in body
+        etags.append(etag)
+        monkeypatch.setattr(studio, "WEB_ASSETS", assets)
+
+        handler = _handler("/library.js", if_none_match=etags[0])
+        sent = _sent(handler)
+        with patch.object(studio.StudioHandler, "_trusted_host", return_value=True):
+            handler.do_GET()
+        headers = dict(sent["headers"])
+        # The old build's validator is only good against the old build.
+        assert sent["statuses"] == ([304] if build == "OLD" else [200])
+        assert headers["Cache-Control"] == "no-cache"
+        assert headers["ETag"] == etag
+
+        page = _handler("/")
+        page_sent = _sent(page)
+        with patch.object(studio.StudioHandler, "_trusted_host", return_value=True):
+            page.do_GET()
+        assert page_sent["statuses"] == [200]
+        assert dict(page_sent["headers"])["Cache-Control"] == "no-store"
+    assert etags[0] != etags[1]
+
+
+def test_no_static_answer_lets_a_browser_skip_revalidation():
+    """``max-age`` or ``immutable`` on an unversioned URL is what would let an
+    updated app run last version's script; the dashboard's URLs carry no
+    version stamp, so they must keep revalidating."""
+    source = (ROOT / "studio.py").read_text(encoding="utf-8")
+    static = source[source.index("# Static Web UI Files"):source.index("def _receive_project_backup")]
+    assert "max-age" not in static and "immutable" not in static
+    assert "asset = WEB_ASSETS.read(relative)" in static
