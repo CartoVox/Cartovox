@@ -310,9 +310,6 @@ _MODE_OF = {
     "march": "march", "marching": "march", "walk": "foot", "walking": "foot",
     "foot": "foot", "trek": "foot", "sail": "ship", "sailing": "ship",
 }
-#: How each pace reads after "some N days".
-_PACE_WORDS = {"horse": "on horseback", "march": "for a marching column",
-               "foot": "on foot", "ship": "under sail"}
 #: A stated time this much shorter than the fastest pace allows is reported.
 TOO_SHORT = 0.6
 #: How far into a scene an unattributed claim is read as the journey just made.
@@ -330,7 +327,7 @@ def _claimed_days(match: re.Match, month_days: float) -> float:
 def _pace(match: re.Match) -> str:
     word = next((match.group(group) for group in ("mode", "gerund", "on", "saddle")
                  if match.group(group)), "")
-    return _MODE_OF.get(word.casefold().split()[0], "horse")
+    return _MODE_OF.get(word.casefold().split()[0], "")
 
 
 class _Places:
@@ -368,16 +365,17 @@ class _Places:
 def journey_issues(scenes: list[dict[str, Any]], segments: list[dict[str, Any]],
                    labels: Mapping[str, str], entries: list[Mapping[str, Any]],
                    radius_km: float, month_days: float = 30.0,
-                   previous_place: Mapping[str, Any] | None = None) -> tuple[list[dict[str, Any]], Mapping[str, Any] | None]:
+                   previous_place: Mapping[str, Any] | None = None, *, reader=None,
+                   previous_scenes=None) -> tuple[list[dict[str, Any]], Mapping[str, Any] | None]:
     """Stated journey times against the map. Returns the issues and the last
     scene place, so the next chapter's opening can read from it."""
-    from ..gazetteer import OVERLAND_DETOUR, _haversine_km
-    from ..travel import MODES
     places = _Places(entries)
     by_id = {str(entry["id"]): entry for entry in entries}
     text_of = {segment["id"]: _clean(segment["text"]) for segment in segments}
     issues: list[dict[str, Any]] = []
     for scene in scenes:
+        before = (previous_scenes or {}).get(scene['id'])
+        previous_place = by_id.get(str((before or {}).get('location_id') or ''))
         here = by_id.get(str(scene.get("location_id") or ""))
         if here is not None and here.get("lat") is None:
             here = None
@@ -397,15 +395,26 @@ def journey_issues(scenes: list[dict[str, Any]], segments: list[dict[str, Any]],
                     pair = (previous_place, here)
                 else:
                     continue
-                distance = _haversine_km(pair[0]["lat"], pair[0]["lon"],
-                                         pair[1]["lat"], pair[1]["lon"], radius_km)
-                pace = _pace(match)
-                speed = float(MODES[pace]["speed_km_day"])
-                needed = distance * OVERLAND_DETOUR / speed
+                pace = _pace(match) or scene.get('travel_mode') or ''
+                departure_day = ((before or {}).get('day') if pair[0]['id'] == (before or {}).get('location_id') else None)
+                measured = reader.read(*pair, pace, departure_day if departure_day is not None else scene.get('day')) if reader else {
+                    'status': 'unavailable', 'reason': 'The saved world is needed to solve this journey.'}
+                if measured['status'] != 'available':
+                    # Unselected modes and missing routes are uncertainty, never
+                    # a zero-day trip or an invented horseback journey.
+                    issues.append(finding(scene['id'], labels.get(scene['id'], ''), 'journey-context',
+                        measured.get('reason', 'This journey could not be measured.'),
+                        quote=match.group(0).strip(), excerpt=excerpt(sentence, match.start(), match.end()),
+                        confidence='low', route=measured.get('params')))
+                    issues[-1]['journey_status'] = measured['status']
+                    continue
+                solved = measured['result']
+                distance = solved['distance_km']
+                needed = solved['travel_days']
                 claimed = _claimed_days(match, month_days)
                 if claimed <= 0 or claimed >= needed * TOO_SHORT or needed - claimed < 1:
                     continue
-                how = _PACE_WORDS[pace]
+                how = solved['mode_label'].lower()
                 said = match.group(0).strip()
                 world = (f"{pair[0]['name']} to {pair[1]['name']} is about {round(distance):,} km: "
                          f"some {round(needed):,} days {how}.")
@@ -417,7 +426,7 @@ def journey_issues(scenes: list[dict[str, Any]], segments: list[dict[str, Any]],
                     # from the scene cards may be another one.
                     confidence="high" if len(named) >= 2 else "low",
                     subjects=[pair[0]["name"], pair[1]["name"]],
-                    route=route_between(pair[0], pair[1], pace if pace in ("horse", "foot") else "horse")))
+                    route=measured['params']))
         if here is not None:
             previous_place = here
     return issues, previous_place

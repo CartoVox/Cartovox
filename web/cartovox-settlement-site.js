@@ -48,6 +48,116 @@ export function drawnRiverWidth(plan,r0){
  return Math.max(MIN_RIVER_M,Math.min(asked,Math.max(10,r0*RIVER_SHARE_OF_TOWN)));
 }
 
+/* Which bank a point is on: the side of the nearest centreline point, found through a
+   coarse bucket grid (the wall asks this of every cell of its raster). */
+function bankSide(centre,w){
+ const B=Math.max(40,w*2),buckets=new Map(),keyOf=(i,j)=>i*65536+j;
+ centre.forEach((c,k)=>{const key=keyOf(Math.floor(c.p[0]/B),Math.floor(c.p[1]/B));if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(k);});
+ return p=>{
+  const i0=Math.floor(p[0]/B),j0=Math.floor(p[1]/B);let best=Infinity,s=0;
+  for(let r=0;r<64;r++){
+   for(let i=i0-r;i<=i0+r;i++)for(let j=j0-r;j<=j0+r;j++){
+    if(Math.max(Math.abs(i-i0),Math.abs(j-j0))!==r)continue;
+    for(const k of buckets.get(keyOf(i,j))||[]){const c=centre[k],d=(p[0]-c.p[0])**2+(p[1]-c.p[1])**2;if(d<best){best=d;s=(p[0]-c.p[0])*-c.u[1]+(p[1]-c.p[1])*c.u[0];}}
+   }
+   // Anything in a ring further out is at least r*B away.
+   if(best<Infinity&&Math.sqrt(best)<=r*B)break;
+  }
+  return s;
+ };
+}
+
+/* The part of a closed ring where keep(p) >= 0 (Sutherland-Hodgman against one line). */
+function clipRing(ring,keep){
+ const out=[];
+ for(let i=0;i<ring.length;i++){
+  const a=ring[i],b=ring[(i+1)%ring.length],ka=keep(a),kb=keep(b);
+  if(ka>=0)out.push(a);
+  if((ka>=0)!==(kb>=0)){const t=ka/(ka-kb);out.push([round(a[0]+(b[0]-a[0])*t),round(a[1]+(b[1]-a[1])*t)]);}
+ }
+ return out;
+}
+
+/**
+ * A river course the world drew, as a frame for the channel (riverChannel's `axis`).
+ * `points` are the course in the town's metres (x east, y south), downstream. Local x runs
+ * down the course from the point nearest the town's centre, local y across it to the right
+ * of the flow, so the bends riverChannel lays along a straight axis follow the course
+ * instead. Near a vertex the direction turns smoothly over `blend` metres either side;
+ * positions stay on the course. Beyond its ends the course runs on straight.
+ * Returns {map(x,y), angle(x), offset, length}: `offset` is how far the town's centre
+ * stands across the course (positive to the right of the flow, as the sheet is drawn with y south).
+ */
+export function courseFrame(points,{blend=150}={}){
+ const pts=[];
+ for(const p of points){const q=[Number(p[0]),Number(p[1])];if(!pts.length||Math.hypot(q[0]-pts.at(-1)[0],q[1]-pts.at(-1)[1])>1e-6)pts.push(q);}
+ if(pts.length<2)return null;
+ const s=[0],dir=[];
+ for(let i=1;i<pts.length;i++){const dx=pts[i][0]-pts[i-1][0],dy=pts[i][1]-pts[i-1][1],d=Math.hypot(dx,dy);s.push(s[i-1]+d);dir.push([dx/d,dy/d]);}
+ const L=s.at(-1);
+ let s0=0,best=Infinity,offset=0;
+ for(let i=1;i<pts.length;i++){
+  const a=pts[i-1],u=dir[i-1],len=s[i]-s[i-1],t=Math.max(0,Math.min(len,-a[0]*u[0]-a[1]*u[1])),q=[a[0]+u[0]*t,a[1]+u[1]*t],d=Math.hypot(q[0],q[1]);
+  if(d<best){best=d;s0=s[i-1]+t;offset=-q[0]*-u[1]+-q[1]*u[0];}
+ }
+ const segment=t=>{let k=0;while(k<dir.length-1&&t>s[k+1])k++;return k;};
+ const mix=(u,v,f)=>{const x=u[0]*(1-f)+v[0]*f,y=u[1]*(1-f)+v[1]*f,d=Math.hypot(x,y)||1;return [x/d,y/d];};
+ const direction=t=>{
+  const k=segment(t);let u=dir[k];
+  if(k>0&&t-s[k]<blend)u=mix(dir[k-1],dir[k],.5+.5*Math.max(0,t-s[k])/blend);
+  else if(k<dir.length-1&&s[k+1]-t<blend)u=mix(dir[k],dir[k+1],.5-.5*Math.max(0,s[k+1]-t)/blend);
+  return u;
+ };
+ const at=t=>{const k=segment(t),u=dir[k],d=t-s[k];return [pts[k][0]+u[0]*d,pts[k][1]+u[1]*d];};
+ return {offset,length:L,s0,first:pts[0],firstDir:dir[0],last:pts.at(-1),lastDir:dir.at(-1),
+  map:(x,y)=>{const t=s0+x,p=at(t),u=direction(t);return [p[0]-u[1]*y,p[1]+u[0]*y];},
+  angle:x=>{const u=direction(s0+x);return Math.atan2(u[1],u[0]);}};
+}
+
+/**
+ * The river a world draws, on its own course: laid along `plan.course` where it runs, not
+ * moved to suit the plan. Only where the course would put the town's market in the water
+ * is it set off sideways, just far enough to clear it (`course_shift_m` says how far).
+ */
+function riverOnCourse(recipe,plan,{seed,sheetHalf,r0,width,name,properties}){
+ const b=recipe.settlement,frame=courseFrame(plan.course);
+ if(!frame)return null;
+ const reach=Math.max(sheetHalf*1.6,r0*12),braided=plan.riverForm==='braided',w=width*(braided?2.2:1);
+ // A large town on a modest river that runs through it is built on both banks.
+ const straddle=b.population>=2500&&width<=r0*.22&&Math.abs(frame.offset)<=r0*.6;
+ // The world has drawn where the river runs; at this scale it only bends about that line, within
+ // a belt of a couple of channel widths, along the whole sheet (no wider meanders beyond the town).
+ const beltMax=straddle?Math.max(width*1.5,r0*.1):Math.max(width*2,r0*.15);
+ const lay=shift=>riverChannel({half:sheetHalf,width,bearingDeg:plan.bearingDeg,form:plan.riverForm,floodplainM:plan.floodplainWidthM,seed,quay:QUAY_M,reach,beltMax,calmHalf:null,
+  axis:{map:(x,y)=>frame.map(x,y+shift),angle:frame.angle}});
+ let channel=lay(0);
+ if(!channel.ring||!channel.corridor)return null;
+ const clear=channel.beltHalf+w/2+QUAY_M+Math.max(16,r0*.08),home=frame.offset>=0?1:-1;
+ const shift=Math.abs(frame.offset)<clear?home*(Math.abs(frame.offset)-clear):0;
+ if(shift){channel=lay(shift);if(!channel.ring||!channel.corridor)return null;}
+ const body={kind:'river',ring:channel.ring,corridor:channel.corridor,centre:channel.centre,name,
+  properties:{...properties,source_basis:'world course',distance_m:round(Math.abs(frame.offset)),...(shift?{course_shift_m:round(Math.abs(shift))}:{})}};
+ // Where the world's river rises or ends on the sheet (a town at its source, or where it
+ // flows into the sea or a lake) the channel stops there, cut square across its course,
+ // instead of running on past the end the world gives it.
+ let bars=channel.bars;
+ const inSheet=p=>Math.max(Math.abs(p[0]),Math.abs(p[1]))<sheetHalf;
+ const ends=[...(inSheet(frame.first)?[{at:frame.map(-frame.s0,shift),u:frame.firstDir}]:[]),...(inSheet(frame.last)?[{at:frame.map(frame.length-frame.s0,shift),u:[-frame.lastDir[0],-frame.lastDir[1]]}]:[])];
+ for(const end of ends){
+  const keep=q=>(q[0]-end.at[0])*end.u[0]+(q[1]-end.at[1])*end.u[1];
+  body.ring=clipRing(body.ring,keep);body.corridor=clipRing(body.corridor,keep);
+  body.centre=body.centre.filter(c=>keep(c.p)>=0);
+  bars=bars.map(bar=>({...bar,points:clipRing(bar.points,keep)})).filter(bar=>bar.points.length>=3);
+  if(body.ring.length<3||body.corridor.length<3||body.centre.length<2)return null;
+ }
+ if(ends.length)body.properties.course_ends=ends.length;
+ const sideOf=bankSide(body.centre,w),bank=Math.sign(sideOf([0,0]))||1;
+ const site={bodies:[body],bars,basin:null,straddle,side:p=>Math.sign(sideOf(p))===bank?1:-1,width,offset:frame.offset-shift};
+ // The plan's +y side faces the water, as on any river site: its axis runs with the flow
+ // when the river lies to the town's right, against it when to its left.
+ return {kind:'river',width,straddle,course:true,facing:frame.offset>=0?Math.PI:0,at:()=>site};
+}
+
 /**
  * The site's surface water. Returns {kind, width, at(radius)}; `at` gives the bodies for
  * a plan radius: [{kind, ring, corridor, centre?, properties}], plus bars, a lake basin,
@@ -60,6 +170,12 @@ export function planSite(recipe,plan,{seed,relief=null,sheetHalf}){
  const surface=plan.surface;
  if(surface==='river'){
   const width=drawnRiverWidth(plan,r0);
+  if(Array.isArray(plan.course)&&plan.course.length>=2){
+   const properties={regime:plan.riverRegime,width_m:round(width),...(width<plan.riverWidthM-.01?{regional_width_m:round(plan.riverWidthM)}:{}),channel_form:plan.riverForm,showLabel:!!plan.waterName,
+    notes:'Laid along the course the saved world draws past this town; bends at this scale from the channel form.'};
+   const name=plan.waterName||`${plan.riverRegime==='none'||plan.riverRegime==='unknown'?'':plan.riverRegime+' '}river`.trim();
+   return riverOnCourse(recipe,plan,{seed,sheetHalf,r0,width,name,properties});
+  }
   // Long enough to run off any sheet the calibrated town can ask for.
   const reach=Math.max(sheetHalf*1.6,r0*12);
   const side=rng()<.5?1:-1;
@@ -103,22 +219,7 @@ export function planSite(recipe,plan,{seed,relief=null,sheetHalf}){
    const move=p=>[round(p[0]+n[0]*offset+u[0]*along),round(p[1]+n[1]*offset+u[1]*along)];
    const centre=channel.centre.map(c=>({...c,p:move(c.p)}));
    const body={kind:'river',ring:channel.ring.map(move),corridor:channel.corridor.map(move),centre,name,properties};
-   // Which bank a point is on: the side of the nearest centreline point, found through a
-   // coarse bucket grid (the wall asks this of every cell of its raster).
-   const B=Math.max(40,w*2),buckets=new Map(),keyOf=(i,j)=>i*65536+j;
-   centre.forEach((c,k)=>{const key=keyOf(Math.floor(c.p[0]/B),Math.floor(c.p[1]/B));if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(k);});
-   const sideOf=p=>{
-    const i0=Math.floor(p[0]/B),j0=Math.floor(p[1]/B);let best=Infinity,s=0;
-    for(let r=0;r<64;r++){
-     for(let i=i0-r;i<=i0+r;i++)for(let j=j0-r;j<=j0+r;j++){
-      if(Math.max(Math.abs(i-i0),Math.abs(j-j0))!==r)continue;
-      for(const k of buckets.get(keyOf(i,j))||[]){const c=centre[k],d=(p[0]-c.p[0])**2+(p[1]-c.p[1])**2;if(d<best){best=d;s=(p[0]-c.p[0])*-c.u[1]+(p[1]-c.p[1])*c.u[0];}}
-     }
-     // Anything in a ring further out is at least r*B away.
-     if(best<Infinity&&Math.sqrt(best)<=r*B)break;
-    }
-    return s;
-   };
+   const sideOf=bankSide(centre,w);
    const home=Math.sign(sideOf([0,0]))||1;
    return {bodies:[body],bars:channel.bars.map(bar=>({...bar,points:bar.points.map(move)})),basin:null,straddle,
     side:p=>Math.sign(sideOf(p))===home?1:-1,width,offset};
@@ -133,18 +234,22 @@ export function planSite(recipe,plan,{seed,relief=null,sheetHalf}){
   // in the fields. A lake an author asks for keeps its basin.
   const bowl=surface==='lake'&&plan.basis!=='world-evidence';
   const lake=bowl?lakeShore({radius:r0,bearingDeg:plan.bearingDeg,relief,seed}):null;
-  const ring=lake?lake.ring:coastShore({half:Math.max(sheetHalf*2,r0*8),radius:r0,shore:r0*.72,bearingDeg:plan.bearingDeg,relief:surface==='lake'?Math.min(relief,150):relief,seed,bay:r0*(b.port?.4:.22)});
+  // A shore the world draws stands where it does: `shoreDistanceM` from the town's centre
+  // toward its bearing, kept far enough off for the market to stay dry.
+  const placed=!bowl&&Number.isFinite(plan.shoreDistanceM)?Math.max(plan.shoreDistanceM,r0*.3):null;
+  const ring=lake?lake.ring:coastShore({half:Math.max(sheetHalf*2,r0*8,(placed??0)*2),radius:r0,shore:placed??r0*.72,bearingDeg:plan.bearingDeg,relief:surface==='lake'?Math.min(relief,150):relief,seed,bay:r0*(b.port?.4:.22)});
   if(!ring)return null;
   const corridor=grownRing(ring,{grow:QUAY_M,cell:2,window:Math.max(sheetHalf,r0*3)});
   const name=plan.waterName||(surface==='lake'?`${plan.lakeRegime==='none'||plan.lakeRegime==='unknown'?'':plan.lakeRegime+' '}lake`.trim():'Coast');
   const properties=surface==='lake'?{regime:plan.lakeRegime,showLabel:!!plan.waterName,notes:'Shore traced where the ground of the lake basin meets the water: bays up the low ground, headlands on the spurs. Reshape it to match a site survey.'}
    :{showLabel:!!plan.waterName,notes:'Shoreline traced at this scale, indented where the land has relief; reshape it to match a site survey.'};
+  if(placed!==null){properties.source_basis='world shore';properties.distance_m=round(plan.shoreDistanceM);if(placed>plan.shoreDistanceM+.01)properties.shore_shift_m=round(placed-plan.shoreDistanceM);}
   // A shore town, like a river town, grows along its waterfront: the sea stands about a
   // third of the plan's radius from its market (a harbour plan's quay row and a hill town
   // keep their own distance).
   const shoreShare=archetype=>archetype==='harbour'||archetype==='hilltop'?.72:.34;
   const at=(radius,archetype=null)=>{
-   const k=bowl?(radius-r0)*.82:radius*shoreShare(archetype)-r0*.72,move=p=>[round(p[0]+u[0]*k),round(p[1]+u[1]*k)];
+   const k=placed!==null?0:bowl?(radius-r0)*.82:radius*shoreShare(archetype)-r0*.72,move=p=>[round(p[0]+u[0]*k),round(p[1]+u[1]*k)];
    const body={kind:surface,ring:ring.map(move),corridor:corridor?corridor.map(move):null,name,properties};
    const basin=lake?(p=>lake.basin([p[0]-u[0]*k,p[1]-u[1]*k])):null;
    return {bodies:[body],bars:lake?lake.islands.map(points=>({points:points.map(move),island:true,lake:true})):[],basin,straddle:false,side:()=>1};

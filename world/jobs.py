@@ -43,7 +43,7 @@ HIGH_MEMORY = "high"
 LIGHT_MEMORY = "light"
 RENDER_KINDS = frozenset({
     "atlas_variants", "atlas_unlabelled", "atlas_deferred", "render_studio",
-    "player_atlas",
+    "player_atlas", "atlas_pdf",
 })
 
 
@@ -228,6 +228,9 @@ def _resume_action(kind: str, world_id: str,
                    state: Mapping[str, Any]) -> dict[str, Any]:
     """Name the saved-world action that safely continues interrupted work."""
 
+    if kind == 'atlas_pdf':
+        return {'resumable': True, 'route': f'/api/worlds/{world_id}/export/atlas_pdf',
+                'note': 'Review atlas freshness and retry the export. The previous PDF was kept.'}
     if kind in {"atlas_variants", "atlas_unlabelled", "atlas_deferred"} or (
             kind == "generation" and state.get("numerical_archive")):
         if state.get("deferred_plate_count") or kind != "generation":

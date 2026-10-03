@@ -1162,17 +1162,20 @@ def build_city_plans(world_dir: str, *, names: Dict[str, Any], cradles: List[dic
                      secondary: List[dict], realms: List[dict], fields: Dict[str, np.ndarray],
                      seed: int, width_px: int = DEFAULT_WIDTH_PX, max_plans: int = MAX_PLANS,
                      progress: Optional[Callable[[float, str], None]] = None,
-                     stop: Optional[Callable[[], bool]] = None) -> List[dict]:
+                     stop: Optional[Callable[[], bool]] = None,
+                     log: Optional[Callable[[str], None]] = None) -> List[dict]:
     """Draw a plan for every capital and seat; return the records saved."""
     out_dir = os.path.join(world_dir, CITY_PLANS_DIR)
     os.makedirs(out_dir, exist_ok=True)
-    for stale in os.listdir(out_dir):
-        if stale.endswith(".png"):
-            os.remove(os.path.join(out_dir, stale))
+    from .publication_reuse import PublicationReuse
+    reuse = PublicationReuse(world_dir, name='city-products', log=log)
+    wanted_files = set()
+    stopped = False
     sites = city_sites(names, cradles, secondary, realms, fields.get("realm"), max_plans)
     records: List[dict] = []
     for index, site in enumerate(sites):
         if stop is not None and stop():
+            stopped = True
             break
         if progress is not None:
             progress(index / max(1, len(sites)),
@@ -1181,7 +1184,20 @@ def build_city_plans(world_dir: str, *, names: Dict[str, Any], cradles: List[dic
         plan = plan_city(site, context, seed)
         filename = f"{site['key']}-{_slug(site['name'], site['key'].lower())}.png"
         path = os.path.join(out_dir, filename)
-        render_city_plan(plan, path, width_px=width_px, seed=seed)
+        relative = f"{CITY_PLANS_DIR}/{filename}"
+        wanted_files.add(filename)
+        key = reuse.key({'site':site, 'context':context, 'seed':int(seed),
+                         'width':int(width_px), 'schema':CITY_PLANS_SCHEMA_VERSION})
+        if not reuse.can_keep(site['key'], key, [relative]):
+            import tempfile
+            descriptor, temporary = tempfile.mkstemp(prefix='.plan-', suffix='.png', dir=out_dir)
+            os.close(descriptor)
+            try:
+                render_city_plan(plan, temporary, width_px=width_px, seed=seed)
+                os.replace(temporary, path)
+            finally:
+                if os.path.exists(temporary): os.unlink(temporary)
+            reuse.record(site['key'], key, [relative])
         records.append({
             "schema_version": CITY_PLANS_SCHEMA_VERSION,
             "key": site["key"],
@@ -1209,6 +1225,11 @@ def build_city_plans(world_dir: str, *, names: Dict[str, Any], cradles: List[dic
                                              for mark in plan["landmarks"]}]),
             "why": _why(site, plan),
         })
+    if not stopped:
+        for stale in os.listdir(out_dir):
+            if stale.endswith('.png') and stale not in wanted_files:
+                os.remove(os.path.join(out_dir, stale))
+        reuse.save()
     atomic_write_json(os.path.join(out_dir, "city_plans.json"), {
         "schema_version": CITY_PLANS_SCHEMA_VERSION, "plans": records})
     return records

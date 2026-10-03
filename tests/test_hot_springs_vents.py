@@ -296,6 +296,38 @@ def test_marine_zones_mark_the_vents_as_habitats(tmp_path):
     assert (marked[:, :10] == 0).all() and (marked == 10).any()
 
 
+def test_listing_marine_zones_measures_no_geosites(tmp_path, monkeypatch):
+    """The catalogue lists every view on each world open; measuring the
+    geosites for the Marine zones' vent habitats cost seconds there. The
+    vents and seeps are offered on any world with sea, and the drawn map's
+    key names only the ones it holds."""
+    from world import marine
+    from world.dynamic_maps import drawn_spec, dynamic_map_spec
+    fields = _thermal_fields()
+    world = _world(tmp_path, {**fields, "temp_coldest": fields["temp_annual"] - 4.0,
+                              "ice_fraction": np.zeros((ROWS, COLS), dtype=np.float32)})
+
+    def refuse(*_args, **_kwargs):
+        raise AssertionError("listing the catalogue measured the geosites")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(geosites, "build", refuse)
+        spec = dynamic_map_spec(str(world), "marine_zones")
+    assert {"vents", "seeps"} <= {row["key"] for row in spec["categories"]}
+    assert not (world / geosites.CACHE_DIR).exists()
+
+    habitats = marine.habitats_saved_world(str(world))
+    drawn = drawn_spec(str(world), "marine_zones", spec)
+    assert {row["value"] for row in drawn["categories"]} == \
+        {int(value) for value in np.unique(habitats)} - {0}
+    no_seeps = np.where(habitats == marine.VENT_HABITAT["cold_seep"], 7, habitats)
+    monkeypatch.setattr(marine, "habitats_saved_world", lambda _world: no_seeps)
+    keys = {row["key"] for row in drawn_spec(str(world), "marine_zones", spec)["categories"]}
+    assert "vents" in keys and "seeps" not in keys
+    # Other views' keys are left as listed.
+    assert drawn_spec(str(world), "volcanoes", spec) is spec
+
+
 def test_geojson_carries_the_temperature(tmp_path):
     world = _world(tmp_path)
     features = geosites.geojson_features(str(world))

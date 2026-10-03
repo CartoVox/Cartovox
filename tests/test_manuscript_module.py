@@ -1111,7 +1111,8 @@ def test_scene_details_save_by_id_and_moves_adopt_the_rewritten_text():
     assert result["heading"] == "Scene 2 · The landing · 3 words"
     assert result["setCall"] == {"action": "set_scene", "book": "Book", "chapter": "One", "scene": "s1",
                                  "details": {"title": "The vow", "pov": "Mara", "location": "", "when": "Day 3", "summary": "",
-                                             "day": "", "hour": "", "year": "", "location_id": ""}}
+                                             "day": "", "hour": "", "year": "", "location_id": "",
+                                             "travel_mode": "", "chronology": "", "journey_from_id": ""}}
     assert result["moveCall"]["scene"] == "s1" and result["moveCall"]["direction"] == -1 and result["moveCall"]["base_version"] == "v1"
     assert result["text"].startswith("<!-- atlas:scene id=s2 -->") and result["version"] == "v-moved"
     assert result["status"] == "saved" and result["dirty"] is False and result["movedScenes"] == 1

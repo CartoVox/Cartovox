@@ -391,7 +391,7 @@ def get_rainfall_bands(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
-def _keyed(response: RouteResponse, view: str, control_spec: Mapping,
+def _keyed(response: RouteResponse, world_dir: str, view: str, control_spec: Mapping,
            options: Mapping, query: Query) -> RouteResponse:
     """With ``key=1``, the downloaded picture gains its key in a band beneath
     it (world/map_key.py); otherwise it is returned as it came."""
@@ -399,8 +399,10 @@ def _keyed(response: RouteResponse, view: str, control_spec: Mapping,
         return response
     if not isinstance(response, BinaryResponse) or response.content_type != "image/png":
         return response
+    from world.dynamic_maps import drawn_spec
     from world.map_catalog import STATIC_MAP_VIEWS
     from world.map_key import append_key, describe
+    control_spec = drawn_spec(world_dir, view, dict(control_spec))
     title = next((row["title"] for row in STATIC_MAP_VIEWS if row["id"] == view), view)
     key = describe(control_spec, title, variant=options.get("variant"),
                    parameters={name: options.get(name) for name in
@@ -506,7 +508,7 @@ def get_dynamic_map(_world_id: str, world_dir: str, query: Query,
             body = render_dynamic_map(world_dir, view, **options)
             return _keyed(_projected(BinaryResponse(body, "image/png", body_etag=True),
                                      world_dir, query),
-                          view, control_spec, options, query)
+                          world_dir, view, control_spec, options, query)
 
         return _kept_picture(world_dir, query, view, ("dynamic", 1, options), draw)
     except FileNotFoundError as exc:
@@ -593,7 +595,7 @@ def get_scaled_map(world_id: str, world_dir: str, query: Query,
                 body = render_dynamic_map(world_dir, view, scale=scale, **options)
                 return _keyed(_projected(BinaryResponse(body, "image/png", body_etag=True),
                                          world_dir, query),
-                              view, control_spec, options, query)
+                              world_dir, view, control_spec, options, query)
 
             return _kept_picture(world_dir, query, view, ("dynamic", scale, options),
                                  draw_dynamic)
@@ -1370,6 +1372,11 @@ def get_manuscript_continuity(_world_id: str, world_dir: str, query: Query,
     from world.manuscript import continuity_report
 
     try:
+        previous = query_value(query, "fingerprint", "")
+        if previous:
+            from world.manuscript.check_coverage import input_fingerprint
+            current = input_fingerprint(world_dir, query_value(query, "book", ""))
+            return JsonResponse({"input_fingerprint": current, "fresh": current == previous})
         return JsonResponse(continuity_report(world_dir, query_value(query, "book", "")))
     except (OSError, ValueError, KeyError) as exc:
         return _manuscript_error(exc)
@@ -1394,7 +1401,21 @@ def get_manuscript_scene_context(_world_id: str, world_dir: str, query: Query,
     try:
         return JsonResponse(scene_context(
             world_dir, query_value(query, "location", ""), query_value(query, "day", None),
-            query_value(query, "hour", None), query_value(query, "from", None), query_value(query, "from_day", None)))
+            query_value(query, "hour", None), query_value(query, "from", None), query_value(query, "from_day", None),
+            mode=query_value(query, 'mode', None), year=query_value(query, 'year', None),
+            from_year=query_value(query, 'from_year', None), from_hour=query_value(query, 'from_hour', None),
+            book=query_value(query, 'book', None), chapter=query_value(query, 'chapter', None),
+            scene=query_value(query, 'scene', None), pov=query_value(query, 'pov', None),
+            chronology=query_value(query, 'chronology', None), journey_from_id=query_value(query, 'journey_from', None)))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_scene_start(_world_id: str, world_dir: str, query: Query,
+                              _params: Mapping[str, str]) -> JsonResponse:
+    from world.manuscript.handoff import review_scene_start
+    try:
+        return JsonResponse(review_scene_start(world_dir, query_value(query, 'place', '')))
     except (OSError, ValueError, KeyError) as exc:
         return _manuscript_error(exc)
 
@@ -1949,6 +1970,7 @@ WORLD_READ_ROUTES = (
                  "manuscript/continuity", get_manuscript_continuity),
     _world_route("/api/worlds/{world_id}/manuscript/scene-context",
                  "manuscript/scene-context", get_manuscript_scene_context),
+    _world_route('/api/worlds/{world_id}/manuscript/scene-start', 'manuscript/scene-start', get_manuscript_scene_start),
     _world_route("/api/worlds/{world_id}/manuscript/scene-map",
                  "manuscript/scene-map", get_manuscript_scene_map),
     _world_route("/api/worlds/{world_id}/manuscript/chapter-figure",

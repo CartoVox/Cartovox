@@ -5774,6 +5774,7 @@
                   <span class="manuscript-save-state" id="manuscript-status" role="status" aria-live="polite"></span>
                 </div>
                 <div class="manuscript-tools">
+                  <button type="button" id="manuscript-source-return" class="btn btn-ghost btn-sm hidden">Return to source view</button>
                   <button type="button" id="manuscript-plan-toggle" class="btn btn-ghost btn-sm" aria-pressed="false">Chapter</button>
                   <button type="button" id="manuscript-side-toggle" class="btn btn-ghost btn-sm" aria-pressed="false">World</button>
                   <button type="button" id="manuscript-search-toggle" class="btn btn-ghost btn-sm" aria-pressed="false">Find</button>
@@ -5930,6 +5931,9 @@
                           <label><span>Year</span><input id="manuscript-scene-year" type="number" step="1" inputmode="numeric" placeholder="optional"></label>
                         </div>
                         <label><span>When, in words</span><input id="manuscript-scene-when" type="text" maxlength="160" placeholder="The morning after the festival"></label>
+                        <label><span>Chronology</span><select id="manuscript-scene-chronology"><option value="">Presentation order; dates are advisory</option><option value="continuous">Continuous for this viewpoint</option><option value="flashback">Flashback</option><option value="parallel">Parallel scene</option></select></label>
+                        <label><span>Incoming journey</span><select id="manuscript-scene-travel-mode"><option value="">Choose a mode to measure it</option><option value="foot">On foot</option><option value="horse">Horseback</option><option value="caravan">Caravan</option><option value="wagon">Ox wagon</option><option value="courier">Relay courier</option><option value="march">Marching column</option><option value="ship">Sailing ship</option><option value="rail">By rail</option></select></label>
+                        <label><span>Journey from</span><select id="manuscript-scene-journey-from"><option value="">Preceding place of this viewpoint</option></select></label>
                         <label><span>Summary</span><textarea id="manuscript-scene-summary" maxlength="4000" rows="3" placeholder="What happens, in a line or two"></textarea></label>
                         <div class="manuscript-scene-save" id="manuscript-scene-save" role="status" aria-live="polite"></div>
                         <div id="manuscript-scene-world" class="manuscript-scene-world" aria-live="polite"></div>
@@ -6401,6 +6405,35 @@
       <p id="dock-live-work" class="dock-live-work hidden" aria-live="polite"></p>
     </div>
 
+    <div id="scene-start-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="scene-start-heading">
+      <div class="modal-content atlas-pdf-content">
+        <div class="modal-head"><div><span class="eyebrow">Manuscript scene</span><h2 id="scene-start-heading">Write a scene here</h2></div>
+          <button type="button" id="scene-start-close" class="close-modal" aria-label="Close scene destination">&times;</button></div>
+        <div class="modal-body atlas-pdf-body">
+          <p id="scene-start-place"></p>
+          <div class="atlas-pdf-fields">
+            <label>Book<select id="scene-start-book"></select><input id="scene-start-book-new" maxlength="120" placeholder="New book title"></label>
+            <label>Chapter<select id="scene-start-chapter"></select><input id="scene-start-chapter-new" maxlength="120" placeholder="New chapter title"></label>
+            <label>Scene<select id="scene-start-scene"><option value="">New scene</option></select></label>
+          </div>
+          <div class="atlas-pdf-fields">
+            <label>Scene title (optional)<input id="scene-start-title" maxlength="120"></label>
+            <label>Viewpoint (optional)<input id="scene-start-pov" maxlength="160"></label>
+            <label>Incoming journey mode<select id="scene-start-travel-mode"><option value="">Not chosen</option><option value="foot">On foot</option><option value="horse">Horseback</option><option value="caravan">Pack caravan</option><option value="wagon">Wagon</option><option value="courier">Relay courier</option><option value="march">Marching column</option><option value="ship">Ship</option><option value="rail">Train</option></select></label>
+          </div>
+          <div class="atlas-pdf-fields">
+            <label>Year (optional)<input id="scene-start-year" type="number"></label>
+            <label>Day (optional)<input id="scene-start-day" type="number" min="1" step="any"></label>
+            <label>Hour (optional)<input id="scene-start-hour" type="number" min="0" step="any"></label>
+          </div>
+          <p id="scene-start-status" role="status" aria-live="polite"></p>
+        </div>
+        <div class="modal-foot"><button type="button" id="scene-start-cancel" class="btn btn-ghost">Cancel</button>
+          <button type="button" id="scene-start-retry" class="btn btn-ghost">Review again</button>
+          <button type="button" id="scene-start-confirm" class="btn btn-primary" disabled>Start scene</button></div>
+      </div>
+    </div>
+
     <!-- The existing PDF plan is shown before the expensive file request.
          Quick export reaches the same progress surface but starts the A4,
          labelled default immediately. -->
@@ -6448,12 +6481,18 @@
               <div><dt>Print density</dt><dd id="atlas-pdf-plan-density">—</dd></div>
             </dl>
             <p id="atlas-pdf-limitations" class="side-note"></p>
+            <p id="atlas-pdf-freshness" class="side-note"></p>
+            <details><summary>Saved sheets and editions</summary><p id="atlas-pdf-provenance" class="side-note" style="white-space:pre-line"></p></details>
           </section>
+          <label><input type="checkbox" id="atlas-pdf-older"> Bind the saved sheets deliberately, without a current gazetteer or measured legend if their provenance is older or unverified.</label>
           <p id="atlas-pdf-status" class="atlas-pdf-status" role="status"
              aria-live="polite" data-panel-status></p>
         </div>
         <div class="modal-foot">
           <button type="button" id="btn-atlas-pdf-cancel" class="btn btn-ghost">Close</button>
+          <button type="button" id="btn-atlas-pdf-review" class="btn btn-ghost">Review / retry</button>
+          <button type="button" id="btn-atlas-pdf-stop" class="btn btn-ghost hidden">Stop export</button>
+          <button type="button" id="btn-atlas-pdf-refresh" class="btn btn-primary hidden">Refresh sheets and export</button>
           <button type="button" id="btn-atlas-pdf-export" class="btn btn-primary" disabled>
             Download PDF
           </button>
@@ -7894,6 +7933,7 @@
   <script src="narrative-impact.js" defer></script>
   <script src="place-canon.js" defer></script>
   <script src="place-actions.js" defer></script>
+  <script src="manuscript-handoff.js" defer></script>
   <script src="name-by-meaning.js" defer></script>
   <script src="lands-browser.js" defer></script>
   <script src="codex-content.js" defer></script>

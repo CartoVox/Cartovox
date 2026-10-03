@@ -1,0 +1,185 @@
+"""Check coverage and the saved inputs a continuity report describes.
+
+Display caches, export files and atlas renders are deliberately not inputs.
+The inexpensive freshness reading uses canonical file identities; it never
+opens the numerical archive or runs a check.
+"""
+from __future__ import annotations
+
+from functools import cached_property
+import hashlib
+import json
+import os
+from pathlib import Path
+from typing import Any, Callable
+
+from .. import gazetteer as gz
+from .storage import _book_dir
+
+LABELS = {
+    "text": "Chapter text", "references": "Links and figures",
+    "targets": "Chapter targets", "chronology": "Scene chronology",
+    "travel": "Dated journeys", "climate": "Climate and farming season",
+    "sky": "Daylight and moon", "characters": "Character dates and names",
+    "history": "Chronicle places and names", "spelling": "World-name spelling",
+    "journeys": "Journey times in prose", "years": "Year changes",
+    "distance": "Distances in prose", "realms": "Realm claims",
+    "kinds": "Place kinds", "renames": "Renamed places",
+    "canon": "Author canon", "accepted": "Accepted findings",
+}
+
+INPUT_FILES = (
+    "world_data.npz", "world_config.json", "world_summary.json", "world_lore.json",
+    "world_overrides.json", "lore_overrides.json", "name_registry.json",
+    "name_choices.json", "name_transfers.json", "historical_map.json",
+    "tongues.json", "physiography.json", "world_features.geojson",
+)
+
+
+def input_fingerprint(world_dir: str, book: Any, *, ignore_accepted: bool = False) -> str:
+    """Identify ordinary saved edits, including external chapter/canon edits.
+
+    Atomic writes change inode/mtime even when lengths are equal. A file which
+    cannot be stat'ed is represented as unreadable, not silently omitted.
+    No display-cache write changes this fingerprint.
+    """
+    root = Path(world_dir)
+    book_dir = Path(_book_dir(world_dir, book))
+    paths = {root / name for name in INPUT_FILES}
+    paths.add(book_dir / "manuscript.json")
+    if not ignore_accepted:
+        paths.add(book_dir / "continuity_accepted.json")
+    codex = root / "codex"
+    walk_errors: list[str] = []
+    for folder, dirs, files in os.walk(codex, onerror=lambda exc: walk_errors.append(str(exc.filename))):
+        dirs[:] = sorted(name for name in dirs if not name.startswith(".") and name != "_template")
+        paths.update(Path(folder) / name for name in files
+                     if name.endswith(".md") and not name.startswith("."))
+    records = []
+    for path in sorted(paths):
+        relative = path.relative_to(root).as_posix()
+        try:
+            stat = path.stat()
+            records.append((relative, stat.st_size, stat.st_mtime_ns, stat.st_ino))
+        except FileNotFoundError:
+            records.append((relative, "missing"))
+        except OSError:
+            records.append((relative, "unreadable"))
+    # Viewing a map may update other manifest metadata; only committed world
+    # identity matters to these checks.
+    try:
+        manifest = read_json_input(root, "world.json", optional=True)
+        identity = {key: manifest.get(key) for key in ("id", "created_at", "active_revision")}
+    except (OSError, ValueError):
+        identity = {"unreadable": True}
+    payload = [1, records, sorted(walk_errors), identity]
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+
+
+def read_json_input(root: str | Path, name: str, *, optional: bool = False) -> dict:
+    """Unlike presentation readers, a check must report damaged input."""
+    try:
+        with (Path(root) / name).open(encoding="utf-8") as stream:
+            value = json.load(stream)
+    except FileNotFoundError:
+        if optional:
+            return {}
+        raise
+    if not isinstance(value, dict):
+        raise ValueError(f"{name} must contain an object")
+    return value
+
+
+def error_message(error: Exception) -> str:
+    if isinstance(error, FileNotFoundError):
+        return "Required saved data is missing. Restore it and retry."
+    if isinstance(error, PermissionError):
+        return "Saved data could not be read. Check file access and retry."
+    if isinstance(error, (OSError, ValueError, KeyError, UnicodeError)):
+        return "Saved data is unavailable or damaged. Restore it and retry."
+    return "This check failed. Retry; if it persists, include the check name in a bug report."
+
+
+class Coverage:
+    def __init__(self):
+        self.rows: list[dict[str, Any]] = []
+
+    def add(self, key: str, status: str, eligible: int, reason: str = "") -> None:
+        self.rows.append({"id": key, "label": LABELS[key], "status": status,
+                          "eligible": eligible, "checked": eligible if status == "checked" else 0,
+                          "reason": reason})
+
+    def run(self, key: str, eligible: int, task: Callable, *, blocked: str = "", default=None):
+        if not eligible:
+            self.add(key, "not_applicable", 0, "No eligible scenes or passages.")
+            return default
+        if blocked:
+            self.add(key, "unavailable", eligible, blocked)
+            return default
+        try:
+            result = task()
+        except Exception as error:  # noqa: BLE001 - retained healthy checks must survive a failed family
+            status = "unavailable" if isinstance(error, (OSError, ValueError, KeyError)) else "failed"
+            self.add(key, status, eligible, error_message(error))
+            return default
+        self.add(key, "checked", eligible)
+        return result
+
+    @property
+    def complete(self) -> bool:
+        return all(row["status"] in {"checked", "not_applicable"} for row in self.rows)
+
+
+def aggregate_coverage(chapters: list[dict]) -> dict:
+    groups: dict[str, dict] = {}
+    severity = {"not_applicable": 0, "checked": 1, "unavailable": 2, "failed": 3}
+    for chapter in chapters:
+        for row in chapter["coverage"]:
+            merged = groups.setdefault(row["id"], {**row, "eligible": 0, "checked": 0, "chapters": []})
+            merged["eligible"] += row["eligible"]
+            merged["checked"] += row["checked"]
+            if severity[row["status"]] > severity[merged["status"]]:
+                merged.update(status=row["status"], reason=row["reason"])
+            if row["status"] in {"unavailable", "failed"}:
+                merged["chapters"].append(chapter["file"])
+    rows = list(groups.values())
+    complete = all(chapter["complete"] for chapter in chapters)
+    return {"complete": complete, "status": "complete" if complete else "partial", "checks": rows}
+
+
+class CheckedWorld(gz._World):
+    """Shared strict readings for scene checks, without presentation fallbacks."""
+    def _json(self, name: str, default: Any = None) -> Any:
+        return read_json_input(self.dir, name, optional=name not in {"world_config.json", "world_summary.json"}) or default
+
+    @cached_property
+    def calendar(self) -> dict:
+        from ..calendar import build_calendar
+        from ..config import load_saved_config
+        config, _report = load_saved_config(self.config)
+        return build_calendar(config)
+
+    @cached_property
+    def seasonal_fields(self):
+        import numpy as np
+        fields = {}
+        with np.load(os.path.join(self.dir, "world_data.npz"), allow_pickle=False) as archive:
+            for season in gz.SEASONS:
+                for suffix in ("temperature", "precip_raw"):
+                    name = f"season_{season}_{suffix}"
+                    field = archive[name]
+                    if field.ndim != 2 or not all(field.shape) or not np.isfinite(field).all():
+                        raise ValueError(f"Invalid {name}")
+                    fields[name] = field
+        return fields
+
+    def seasonal(self, lat, lon):
+        def at(name):
+            field = self.seasonal_fields[name]
+            h, w = field.shape
+            return float(field[min(h - 1, max(0, int((90 - lat) / 180 * h))),
+                               min(w - 1, max(0, int((lon + 180) / 360 * w)))])
+        raw = {season: at(f"season_{season}_precip_raw") for season in gz.SEASONS}
+        total = sum(raw.values())
+        return {season: {"temperature_c": at(f"season_{season}_temperature"),
+                         "rain_share": raw[season] / total if total else 0.0} for season in gz.SEASONS}

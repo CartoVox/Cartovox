@@ -117,7 +117,9 @@ def _golden_world(tmp_path: Path) -> str:
         create_chapter(world, "Book", title, markdown=text)
         for scene_id, card, _prose in scenes:
             update_manuscript(world, {"action": "set_scene", "book": "Book", "chapter": title,
-                                      "scene": scene_id, "details": card})
+                                      "scene": scene_id, "details": {"pov": "Traveller", **card,
+                                          "chronology": "continuous",
+                                          **({"travel_mode": "horse"} if title == "Summer" and scene_id == "s4" else {})}})
     return world
 
 
@@ -171,7 +173,7 @@ def test_journeys_offer_the_route_and_the_days_they_need(golden):
     by_kind = {issue["kind"]: issue for issue in _open(report)}
     travel = {action["kind"]: action for action in by_kind["travel"]["actions"]}
     assert travel["route"] == {"kind": "route", "from": "C1", "to": "s1", "from_name": "Highport",
-                               "to_name": "Eastwatch", "mode": "horse"}
+                               "to_name": "Eastwatch", "mode": "horse", "season": "midsummer", "profile": "balanced", "party_size": 4}
     days = travel["add_days"]
     assert days["chapter"] == "Summer" and days["scene"] == "s4" and days["days"] > 200
     claim = {action["kind"] for action in by_kind["distance-claim"]["actions"]}

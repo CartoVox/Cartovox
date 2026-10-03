@@ -20,7 +20,7 @@ from world.manuscript.scenes import scene_rows
 
 def test_scene_context_reads_place_date_weather_people_and_travel(tmp_path):
     world = str(build_world(tmp_path))
-    out = scene_context(world, "cities:C1", day=40, hour=7, from_location="cities:t1", from_day=38)
+    out = scene_context(world, "cities:C1", day=40, hour=7, from_location="cities:t1", from_day=38, mode="horse")
     assert out["entry"]["name"] == "Highport" and out["entry"]["kind"] == "cities"
     assert out["date"]["day"] == 40 and out["date"]["label"].startswith("Day 40")
     assert out["daylight"] and 0 < out["daylight"]["hours"] <= out["daylight"]["day_hours"]
@@ -96,7 +96,7 @@ def test_scene_checks_flag_order_travel_and_climate_against_the_world(tmp_path):
     for scene, details in (("open", {"location_id": "cities:C1", "day": 200}),
                            ("s1", {"location_id": "cities:s1", "day": 201}),
                            ("s2", {"location_id": "cities:C1", "day": 150})):
-        update_manuscript(world, {"action": "set_scene", "book": "Book", "chapter": "One", "scene": scene, "details": details})
+        update_manuscript(world, {"action": "set_scene", "book": "Book", "chapter": "One", "scene": scene, "details": {"pov": "Traveller", "travel_mode": "horse", "chronology": "continuous", **details}})
     report = continuity_report(world, "Book")
     issues = report["chapters"][0]["scene_issues"]
     kinds = {issue["kind"] for issue in issues}

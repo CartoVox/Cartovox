@@ -929,7 +929,17 @@ def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, A
     book = command.get("book")
     chapter = command.get("chapter")
     result: dict[str, Any] = {}
-    if action == "create_book":
+    expected_checks = command.get("checks_fingerprint")
+    checks_inputs = None
+    if action in ("accept_finding", "restore_finding", "add_travel_days") and expected_checks:
+        from .check_coverage import input_fingerprint
+        if input_fingerprint(world_dir, book) != expected_checks:
+            raise ManuscriptConflict("Checks are out of date. Run checks again before changing a finding.", {})
+        checks_inputs = input_fingerprint(world_dir, book, ignore_accepted=True)
+    if action == 'start_scene':
+        from .handoff import start_scene
+        result = {'handoff': start_scene(world_dir, command)}
+    elif action == "create_book":
         result = {"book": create_book(world_dir, command.get("title"))}
     elif action == "rename_book":
         result = {"book": rename_book(world_dir, book, command.get("title"))}
@@ -1010,4 +1020,8 @@ def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, A
         result = {"impact": review(world_dir)}
     else:
         raise ManuscriptError("Unknown manuscript action")
+    if checks_inputs is not None and action in ('accept_finding', 'restore_finding'):
+        from .check_coverage import input_fingerprint
+        result["checks_fresh"] = checks_inputs == input_fingerprint(world_dir, book, ignore_accepted=True)
+        result["checks_fingerprint"] = input_fingerprint(world_dir, book)
     return {**result, "manuscript": list_manuscript(world_dir)}

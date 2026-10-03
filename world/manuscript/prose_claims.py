@@ -111,7 +111,7 @@ _GAP_WORDS = re.compile(r"\b(?:years?|winters|summers|springs|autumns|seasons|de
 
 def year_change_issues(scenes: list[dict[str, Any]], segments: list[dict[str, Any]],
                        labels: Mapping[str, str], chapter_title: str,
-                       previous: Mapping[str, Any] | None, year_days: float
+                       previous: Mapping[str, Any] | None, year_days: float, *, previous_scenes=None
                        ) -> tuple[list[dict[str, Any]], Mapping[str, Any] | None]:
     """A scene in another year than the one before it that does not say so.
 
@@ -124,6 +124,12 @@ def year_change_issues(scenes: list[dict[str, Any]], segments: list[dict[str, An
     text_of = {segment["id"]: _clean(segment["text"]) for segment in segments}
     issues: list[dict[str, Any]] = []
     for scene in scenes:
+        if previous_scenes is not None:
+            before = previous_scenes.get(scene['id'])
+            previous = ({**before, 'label': f"Scene {before.get('index', 0) + 1}"}
+                        if before and before.get('year') is not None else None)
+        if scene.get('chronology') in ('flashback', 'parallel'):
+            continue
         year = scene.get("year")
         if year is None:
             continue

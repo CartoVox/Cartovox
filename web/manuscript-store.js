@@ -115,6 +115,8 @@
       try {
         storage.setItem(`${SELECTION_PREFIX}${view.worldId}`, JSON.stringify({
           book: view.bookId, chapter: view.chapter ? view.chapter.chapter : null,
+          ...(view.sceneId ? {scene:view.sceneId} : {}),
+          ...(view.returnSource ? {source:view.returnSource} : {}),
         }));
       } catch (error) { /* ignore */ }
     }
@@ -425,6 +427,7 @@
       }
       applyManuscript(result.body);
       const remembered = recallSelection(worldId);
+      view.returnSource = remembered?.source?.worldId === worldId ? remembered.source : null;
       if (remembered?.book && view.manuscript.books.some(row => row.id === remembered.book)) {
         view.bookId = remembered.book;
       }
@@ -434,6 +437,7 @@
       const first = book?.chapters?.find(row => row.file === wanted)
         || book?.chapters?.[0] || null;
       if (first) await openChapter(book.id, first.file);
+      if (remembered?.scene && view.chapter?.chapter === remembered.chapter) hub.selectScene?.(remembered.scene, {reveal:false});
       // openChapter moved the sequence on; the world still being this one is the guard.
       if (view.worldId === worldId && view.chapter) await hub.restoreBeside?.();
       loadLinkTargets();
@@ -548,6 +552,7 @@
     // ------------------------------------------------------------------
 
     function scheduleAutosave(slot = activeSlot()) {
+      hub.invalidateChecks?.();
       const loop = loopFor(slot);
       if (loop.autosaveTimer) cancel(loop.autosaveTimer);
       loop.autosaveTimer = schedule(() => {
@@ -715,6 +720,7 @@
       }
       if (view.worldId !== worldId) return null;
       applyManuscript(result.body.manuscript);
+      if (!['accept_finding', 'restore_finding'].includes(body.action)) hub.invalidateChecks?.();
       return result.body;
     }
 

@@ -13,7 +13,7 @@ export function validateWaterSystem(input){
  const value=input===undefined?DEFAULT_WATER_SYSTEM:input;
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Water system must be an object.');
  const plan={...copy(DEFAULT_WATER_SYSTEM),...copy(value)};
- const allowed=['version','basis','surface','bearingDeg','riverWidthM','riverRegime','riverForm','floodplainWidthM','lakeRegime','waterName','pondCount','pondKind','springCount','wellCount','cisternCount','showAquifer','aquiferId','aquiferName','groundwaterDepthM','groundwaterYieldM3Day','renewable','dailyLitresPerPerson','notes'];
+ const allowed=['version','basis','surface','bearingDeg','riverWidthM','riverRegime','riverForm','floodplainWidthM','lakeRegime','waterName','pondCount','pondKind','springCount','wellCount','cisternCount','showAquifer','aquiferId','aquiferName','groundwaterDepthM','groundwaterYieldM3Day','renewable','dailyLitresPerPerson','notes','course','shoreDistanceM'];
  for(const key of Object.keys(value))if(!allowed.includes(key))throw Error('Unknown water-system option: '+key);
  if(plan.version!==1)throw Error('Use water-system version 1.');
  if(!['authored','world-evidence'].includes(plan.basis))throw Error('Water-system basis must be authored or world-evidence.');
@@ -32,6 +32,10 @@ export function validateWaterSystem(input){
  if(plan.waterName!==null&&(typeof plan.waterName!=='string'||!plan.waterName.trim()||plan.waterName.length>80))throw Error('A river, lake or sea name must be short text, or empty.');
  for(const key of ['aquiferId','aquiferName'])if(plan[key]!==null&&['string','number'].includes(typeof plan[key])===false)throw Error('Aquifer identity must be text, a number or empty.');
  if(!Array.isArray(plan.notes)||plan.notes.length>30||plan.notes.some(note=>typeof note!=='string'||note.length>500))throw Error('Water-system notes must be a short text list.');
+ // Where a saved world draws its water (world/settlement_surroundings.py): a river's course
+ // in the town's metres, downstream; a shore's distance from the town's centre.
+ if(plan.course!==undefined&&(!Array.isArray(plan.course)||plan.course.length<2||plan.course.length>400||plan.course.some(p=>!Array.isArray(p)||p.length!==2||p.some(v=>!Number.isFinite(v)||Math.abs(v)>1e6))))throw Error('A river course is a list of 2 to 400 points in metres.');
+ if(plan.shoreDistanceM!==undefined)finite(plan.shoreDistanceM,0,1e6,'Shore distance');
  return plan;
 }
 

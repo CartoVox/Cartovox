@@ -1,0 +1,221 @@
+"""An edition never silently mixes old ink with current reference data."""
+import json
+from pathlib import Path
+import shutil
+
+import pytest
+from PIL import Image
+
+from atlas_helpers import stamp_atlas
+from test_pdf_atlas import _atlas_world as _book_world, _world
+from world.atlas_freshness import AtlasNeedsReview, AtlasSourceChanged, sources
+from world.pdf_atlas import atlas_plan, export_pdf_atlas
+from world.jobs import GenerationCancelled
+
+
+def rewrite(root, file, change):
+    path = Path(root) / file
+    value = json.loads(path.read_text())
+    change(value)
+    path.write_text(json.dumps(value))
+
+
+def test_unverified_legacy_sheets_need_explicit_review(tmp_path):
+    world = _world(tmp_path)
+    (Path(world) / 'atlas-provenance.json').unlink()
+    plan = atlas_plan(world)
+    assert plan['available'] and not plan['ready']
+    assert plan['freshness']['status'] == 'unknown'
+    with pytest.raises(AtlasNeedsReview):
+        export_pdf_atlas(world)
+    assert atlas_plan(world, allow_older=True)['ready']
+
+
+def test_rename_blocks_named_sheets_but_not_an_unlettered_sheet(tmp_path):
+    world = _book_world(tmp_path)
+    rewrite(world, 'world_summary.json', lambda row: row['names']['cities'].update(C1='New Tonoshima'))
+    rewrite(world, 'world.json', lambda row: row.update(health={'maps_stale': True}))
+    named = atlas_plan(world)
+    assert not named['ready'] and named['freshness']['status'] == 'older'
+    assert all(row['status'] == 'older' for row in named['freshness']['plates'])
+    assert atlas_plan(world, labelled=False)['ready']
+    with pytest.raises(AtlasNeedsReview):
+        export_pdf_atlas(world)
+
+
+def test_saved_sheets_have_no_current_gazetteer_and_state_provenance_in_pdf(tmp_path):
+    from pypdf import PdfReader
+    world = _book_world(tmp_path)
+    rewrite(world, 'world_summary.json', lambda row: row['names']['cities'].update(C1='New Tonoshima'))
+    result = export_pdf_atlas(world, allow_older=True)
+    assert result['edition'] == 'saved_sheets' and result['gazetteer']['pages'] == 0
+    assert result['legend']['pages'] == 0
+    text = ' '.join(' '.join(page.extract_text().split()) for page in PdfReader(result['path']).pages)
+    assert 'New Tonoshima' not in text and 'current gazetteer' in text
+    assert 'not certified current' in text
+
+
+def test_terrain_change_also_invalidates_unlettered_sheets(tmp_path):
+    world = _world(tmp_path)
+    rewrite(world, 'world_config.json', lambda row: row.update(radius_km=4200))
+    assert not atlas_plan(world, labelled=False)['ready']
+    assert atlas_plan(world, labelled=False)['freshness']['status'] == 'older'
+
+
+def test_provenance_survives_copy_or_backup_and_ignores_display_cache(tmp_path):
+    world = _world(tmp_path)
+    copy = tmp_path / 'preserved'
+    shutil.copytree(world, copy)
+    assert atlas_plan(str(copy))['ready']
+    (copy / 'geological_sites.json').write_text('{"cache":true}')
+    (copy / 'map-display.png').write_bytes(b'cache')
+    rewrite(str(copy), 'world.json', lambda row: row.update(active_revision='r999', updated_at='later'))
+    assert atlas_plan(str(copy))['ready']
+
+
+def test_a_replaced_png_loses_its_provenance_until_it_is_redrawn(tmp_path):
+    world = _world(tmp_path)
+    Image.new('RGB', (90, 45), 'red').save(Path(world) / 'plates' / '00-world.png')
+    assert atlas_plan(world)['freshness']['status'] == 'unknown'
+    stamp_atlas(world)
+    assert atlas_plan(world)['ready']
+
+
+def test_missing_requested_sheet_is_listed_and_current_export_waits(tmp_path):
+    world = _world(tmp_path)
+    rewrite(world, 'world_summary.json', lambda row: row.update(atlas_render={
+        'deferred':[{'file':'13-unfinished','kind':'region','title':'Unfinished realm'}]}))
+    plan = atlas_plan(world)
+    assert not plan['ready'] and plan['freshness']['not_drawn'] == 1
+    assert plan['freshness']['plates'][-1]['status'] == 'not_drawn'
+    assert atlas_plan(world, allow_older=True)['ready']
+
+
+def test_a_deleted_recorded_sheet_is_not_silently_left_out(tmp_path):
+    world = _book_world(tmp_path)
+    (Path(world) / 'plates' / '01-karesato.png').unlink()
+    plan = atlas_plan(world)
+    assert not plan['ready'] and plan['freshness']['not_drawn'] == 1
+    missing, = [row for row in plan['freshness']['plates'] if row['status'] == 'not_drawn']
+    assert missing['file'] == '01-karesato.png'
+
+
+@pytest.mark.parametrize('change', ['names', 'image', 'config'])
+def test_source_change_during_binding_keeps_previous_pdf(tmp_path, change):
+    world = _world(tmp_path)
+    target = Path(world) / 'exports' / 'atlas-a4.pdf'
+    target.parent.mkdir()
+    target.write_bytes(b'previous edition')
+    def changed(fraction, message):
+        if change == 'names':
+            rewrite(world, 'world_summary.json', lambda row: row['names'].update(world='Changed while binding'))
+        elif change == 'config':
+            rewrite(world, 'world_config.json', lambda row: row.update(radius_km=1000))
+        else:
+            Image.new('RGB', (90, 45), 'red').save(Path(world) / 'plates' / '00-world.png')
+    with pytest.raises(AtlasSourceChanged):
+        export_pdf_atlas(world, progress=changed)
+    assert target.read_bytes() == b'previous edition'
+    assert sorted(path.name for path in target.parent.iterdir()) == ['atlas-a4.pdf']
+
+
+def test_cancel_during_binding_keeps_previous_pdf(tmp_path):
+    world = _world(tmp_path)
+    target = Path(world) / 'exports' / 'atlas-a4.pdf'
+    target.parent.mkdir()
+    target.write_bytes(b'previous edition')
+    stopped = False
+    def progress(*args):
+        nonlocal stopped
+        stopped = True
+    def stop():
+        if stopped:
+            raise GenerationCancelled('Stopped')
+    with pytest.raises(GenerationCancelled):
+        export_pdf_atlas(world, progress=progress, stop=stop)
+    assert target.read_bytes() == b'previous edition'
+
+
+def test_a_saved_edition_shows_a_later_edit_and_guarded_download_does_not_rebind(tmp_path):
+    from studio_routes.world_exports import get_pdf_atlas
+    world = _world(tmp_path)
+    result = export_pdf_atlas(world)
+    assert atlas_plan(world)['saved_editions'][0]['status'] == 'current'
+    rewrite(world, 'world_summary.json', lambda row: row['names'].update(world='Later world'))
+    assert atlas_plan(world)['saved_editions'][0]['status'] == 'older'
+    response = get_pdf_atlas('world_book', world, {'saved':['1'], 'source_fingerprint':[result['source_fingerprint']]}, {})
+    assert response.path == result['path']
+    wrong = get_pdf_atlas('world_book', world, {'saved':['1'], 'source_fingerprint':['wrong']}, {})
+    assert wrong.status == 409
+
+
+def test_server_quick_export_and_job_enforce_the_freshness_review(tmp_path):
+    from studio_routes.world_exports import get_pdf_atlas
+    from studio_routes.jobs import post_pdf_atlas
+    world = _world(tmp_path)
+    rewrite(world, 'world.json', lambda row: row.update(health={'maps_stale':True}))
+    assert get_pdf_atlas('world_book', world, {}, {}).status == 409
+    launched = []
+    context = {'launch': lambda spec: (launched.append(spec) or {'world_id':'world_book'}, 202)}
+    assert post_pdf_atlas('world_book', world, {}, context).status == 409
+    assert launched == []
+    assert post_pdf_atlas('world_book', world, {'allow_older':True}, context).status == 202
+    assert launched[0].kind == 'atlas_pdf' and launched[0].cancellable
+
+
+def test_failed_redraw_or_changed_source_never_overwrites_finished_sheet(tmp_path, monkeypatch):
+    from world import atlas, deferred_atlas
+    world = _world(tmp_path)
+    target = str(Path(world) / 'plates' / '00-world.png')
+    original = Path(target).read_bytes()
+    def failed(*args, **kwargs):
+        Path(args[7]).write_bytes(b'partial')
+        raise MemoryError('Cannot complete')
+    monkeypatch.setattr(atlas, 'render_atlas', failed)
+    with pytest.raises(MemoryError):
+        deferred_atlas._render_published(*([None]*7 + [target]), world_dir=world, expected=sources(world))
+    assert Path(target).read_bytes() == original
+    before = sources(world)
+    def changed(*args, **kwargs):
+        Image.new('RGB', (90,45), 'red').save(args[7])
+        rewrite(world, 'world_summary.json', lambda row: row['names'].update(world='Concurrent rename'))
+    monkeypatch.setattr(atlas, 'render_atlas', changed)
+    with pytest.raises(AtlasSourceChanged):
+        deferred_atlas._render_published(*([None]*7 + [target]), world_dir=world, expected=before)
+    assert Path(target).read_bytes() == original
+
+
+def test_cancelled_pdf_runner_reaches_a_terminal_state(tmp_path):
+    from world.job_runners import PdfAtlasSpec, run_pdf_atlas
+    world = _world(tmp_path)
+    class Handle:
+        outcome = None
+        def cancel(self):
+            raise GenerationCancelled('Requested stop')
+        def cancelled(self, error, message, log_line):
+            self.outcome = ('cancelled', message)
+        def fail(self, *args):
+            self.outcome = ('failed', str(args))
+    handle = Handle()
+    run_pdf_atlas(handle, PdfAtlasSpec(world, 'a4', True, 'margins'))
+    assert handle.outcome[0] == 'cancelled' and 'previous PDF' in handle.outcome[1]
+
+
+def test_provenance_publication_failure_restores_previous_edition(tmp_path, monkeypatch):
+    from world import pdf_atlas
+    world = _world(tmp_path)
+    first = export_pdf_atlas(world)
+    target = Path(first['path'])
+    pdf, record = target.read_bytes(), Path(str(target) + '.json').read_bytes()
+    replace = pdf_atlas.os.replace
+    failed = False
+    def interrupted(source, destination):
+        nonlocal failed
+        if str(destination) == str(target) + '.json' and not failed:
+            failed = True
+            raise OSError('Disk write failed')
+        return replace(source, destination)
+    monkeypatch.setattr(pdf_atlas.os, 'replace', interrupted)
+    with pytest.raises(OSError, match='Disk write'):
+        export_pdf_atlas(world)
+    assert target.read_bytes() == pdf and Path(str(target) + '.json').read_bytes() == record

@@ -348,7 +348,7 @@ def normalise_style(value: Any, base: Mapping[str, Any] | None = None) -> dict[s
     return style
 
 
-def _load_manifest(book_dir: str) -> dict[str, Any]:
+def _load_manifest(book_dir: str, *, include_missing: bool = False) -> dict[str, Any]:
     data = read_json(os.path.join(book_dir, MANIFEST_NAME), None)
     if not isinstance(data, dict):
         raise ManuscriptNotFound("Book not found")
@@ -380,8 +380,9 @@ def _load_manifest(book_dir: str) -> dict[str, Any]:
             continue
         seen.add(stem.casefold())
         chapters.append(chapter)
-    chapters = [row for row in chapters
-                if os.path.isfile(os.path.join(book_dir, row["file"] + ".md"))]
+    if not include_missing:
+        chapters = [row for row in chapters
+                    if os.path.isfile(os.path.join(book_dir, row["file"] + ".md"))]
     try:
         style = normalise_style(data.get("style") or {})
     except ManuscriptError:

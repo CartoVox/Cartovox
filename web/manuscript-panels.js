@@ -44,6 +44,9 @@
     let detailsRevision = 0;
     let detailsSavedRevision = 0;
     let searchTimer = null;
+    let checksTimer = null;
+    let checksFreshnessBusy = false;
+    let checksRevision = 0;
 
     // ------------------------------------------------------------------
     // Panel shell
@@ -455,23 +458,66 @@
       const book = currentBook();
       if (!book || view.checksBusy) return null;
       if (!await flush()) return null;
+      const worldId = view.worldId;
+      const revision = checksRevision;
       view.checksBusy = true;
       if (!quiet) renderChecks();
       let result;
       try {
-        result = await api(manuscriptUrl(view.worldId, '/continuity', { book: book.id }));
+        result = await api(manuscriptUrl(worldId, '/continuity', { book: book.id }));
       } catch (error) {
         result = { ok: false, status: 0, body: { error: error.message } };
       }
       view.checksBusy = false;
+      if (view.worldId !== worldId || currentBook()?.id !== book.id) return null;
       if (!result.ok) {
         announceInteraction('failed', 'Checks did not run', result.body?.error || 'The report could not be built.');
         renderChecks();
         return null;
       }
       view.checks = result.body;
+      if (revision !== checksRevision) invalidateChecks('The book changed while these checks ran.');
       renderChecks();
       return view.checks;
+    }
+
+    function invalidateChecks(reason = 'The book changed since these checks ran.') {
+      checksRevision += 1;
+      if (view.checks) {
+        view.checks.fresh = false;
+        view.checks.stale_reason = reason;
+      }
+      renderChecks();
+    }
+
+    async function checkFreshness() {
+      checksTimer = null;
+      const report = view.checks;
+      if (!report?.input_fingerprint || report.fresh === false || checksFreshnessBusy
+          || view.checksBusy || !view.sideOpen || view.sideTab !== 'insights') return;
+      checksFreshnessBusy = true;
+      try {
+        const result = await api(manuscriptUrl(view.worldId, '/continuity', {
+          book: report.book, fingerprint: report.input_fingerprint,
+        }));
+        if (view.checks !== report) return;
+        if (!result.ok || result.body?.fresh !== true) {
+          invalidateChecks(result.ok ? 'The saved book or world changed since these checks ran.'
+            : 'The saved inputs could not be verified. Run checks again.');
+        }
+      } catch (_error) {
+        if (view.checks === report) invalidateChecks('The saved inputs could not be verified. Run checks again.');
+      } finally {
+        checksFreshnessBusy = false;
+        renderChecks();
+      }
+    }
+
+    function scheduleFreshness() {
+      if (checksTimer || checksFreshnessBusy || view.checksBusy || !view.sideOpen
+          || view.sideTab !== 'insights' || view.checks?.fresh === false
+          || !view.checks?.input_fingerprint) return;
+      checksTimer = schedule(checkFreshness, 5000);
     }
 
     function plural(count, word, many = `${word}s`) {
@@ -501,6 +547,7 @@
     function actionButtons(issue) {
       const buttons = [];
       for (const action of issue.actions || []) {
+        if (view.checks?.fresh === false && ['add_days', 'accept'].includes(action.kind)) continue;
         if (action.kind === 'route' && typeof deps.showRoute === 'function') {
           buttons.push(`<button type="button" class="ms-check-action" data-check-route="${escapeHtml(issue.id)}" title="Open Travel with the journey from ${escapeHtml(action.from_name || '')} to ${escapeHtml(action.to_name || '')}">Show the route</button>`);
         } else if (action.kind === 'add_days') {
@@ -548,6 +595,16 @@
       const low = open.filter(issue => issue.confidence === 'low').length;
       const shown = showLow ? open.length : open.length - low;
       const parts = [];
+      if (report.fresh === false) {
+        parts.push(`<p class="manuscript-checks-status" role="status"><strong>Checks are out of date.</strong> ${escapeHtml(report.stale_reason || 'The inputs changed while these checks ran.')} <button type="button" class="ms-check-action" data-check-retry>Run checks again</button></p>`);
+      }
+      const coverage = report.coverage;
+      if (coverage) {
+        const missing = (coverage.checks || []).filter(row => ['unavailable', 'failed'].includes(row.status));
+        parts.push(`<p class="manuscript-checks-status" role="status"><strong>${coverage.complete ? 'Checks completed' : 'Checks are incomplete'}</strong>${missing.length ? ` · ${plural(missing.length, 'check')} could not run. <button type="button" class="ms-check-action" data-check-retry>Retry checks</button>` : ''}</p>`);
+        const status = { checked: 'Checked', not_applicable: 'Nothing eligible', unavailable: 'Not checked', failed: 'Failed' };
+        parts.push(`<details class="manuscript-checks-kept"${missing.length ? ' open' : ''}><summary>Check coverage</summary>${(coverage.checks || []).map(row => `<p class="manuscript-checks-item"><strong>${escapeHtml(row.label)}</strong> · ${escapeHtml(status[row.status] || row.status)}${row.checked ? ` · ${Number(row.checked).toLocaleString()} examined` : ''}${row.reason ? `<br>${escapeHtml(row.reason)}` : ''}</p>`).join('')}</details>`);
+      }
       parts.push(`<p class="manuscript-checks-summary">${plural(shown, 'finding')} · `
         + `${plural(totals.unresolved_links || 0, 'unresolved reference')} · `
         + `${plural(totals.below_target || 0, 'chapter')} below target</p>`);
@@ -562,7 +619,8 @@
         const visible = (chapter.scene_issues || []).filter(issue => showLow || issue.confidence !== 'low');
         const folded = (chapter.scene_issues || []).length - visible.length;
         const count = (chapter.unresolved_links?.length || 0) + visible.length;
-        const state = count ? `${count} to look at` : folded ? `${plural(folded, 'low-confidence finding')}` : 'clear';
+        const state = report.fresh === false ? 'out of date' : chapter.complete === false ? 'not fully checked'
+          : count ? `${count} to look at` : folded ? `${plural(folded, 'low-confidence finding')}` : 'clear';
         parts.push(`<section class="manuscript-checks-chapter">
           <h4><button type="button" class="manuscript-checks-open" data-open-chapter="${escapeHtml(chapter.file)}">${escapeHtml(chapter.title)}</button>
             <span>${state}</span></h4>`);
@@ -574,6 +632,8 @@
           parts.push(`<p class="manuscript-checks-item"><span class="manuscript-wikilink">${escapeHtml(link.target)}</span> ${link.kind === 'figure' ? 'is not an available map or plan of this world.' : 'has no page in the vault.'}${meant.length ? ` Did you mean ${meant.join(' or ')}?` : ''}</p>`);
         }
         for (const issue of visible) parts.push(findingHtml(chapter, issue));
+        const uncertain = (chapter.journeys || []).filter(journey => journey.status !== 'available');
+        if (uncertain.length) parts.push(`<details class="manuscript-checks-kept"><summary>${plural(uncertain.length, 'scene journey')} needs context</summary>${uncertain.map(journey => `<p class="manuscript-checks-item">${escapeHtml(journey.reason || journey.chronology_note || 'This journey could not be checked.')}</p>`).join('')}</details>`);
         parts.push('</section>');
       }
       const settled = (report.chapters || []).flatMap(chapter =>
@@ -597,6 +657,7 @@
           + '</details>');
       }
       body.innerHTML = parts.join('');
+      scheduleFreshness();
     }
 
     /* Accept and Restore move one finding between the lists here and on
@@ -604,13 +665,15 @@
     async function acceptFinding(id, accept = true) {
       const found = findingById(id);
       const book = currentBook();
-      if (!found || !book) return null;
+      if (!found || !book || view.checks?.fresh === false) return null;
       const { chapter, issue } = found;
       const result = await runCommand(accept
-        ? { action: 'accept_finding', book: book.id,
+        ? { action: 'accept_finding', book: book.id, checks_fingerprint: view.checks?.input_fingerprint,
             finding: { id, kind: issue.kind, chapter: chapter.file, label: issue.label, message: issue.message } }
-        : { action: 'restore_finding', book: book.id, id });
+        : { action: 'restore_finding', book: book.id, id, checks_fingerprint: view.checks?.input_fingerprint });
       if (!result || view.checks?.book !== book.id) return null;
+      if (result.checks_fresh === true) view.checks.input_fingerprint = result.checks_fingerprint;
+      else if (result.checks_fresh === false) invalidateChecks();
       const from = accept ? 'scene_issues' : 'accepted';
       const to = accept ? 'accepted' : 'scene_issues';
       chapter[from] = (chapter[from] || []).filter(row => row.id !== id);
@@ -625,12 +688,13 @@
     }
 
     async function addTravelDays(id) {
+      if (view.checks?.fresh === false) return null;
       const found = findingById(id);
       const book = currentBook();
       const action = found?.issue.actions?.find(row => row.kind === 'add_days');
       if (!action || !book) return null;
       const result = await runCommand({ action: 'add_travel_days', book: book.id, chapter: action.chapter,
-                                        scene: action.scene, days: action.days });
+                                        scene: action.scene, days: action.days, checks_fingerprint: view.checks.input_fingerprint });
       const moved = result?.travel_days;
       if (!moved) return null;
       const when = row => `day ${row.day}${row.year !== null && row.year !== undefined ? `, year ${row.year}` : ''}`;
@@ -656,8 +720,10 @@
 
     async function onChecksClick(event) {
       const target = event?.target;
+      if (target?.closest?.('[data-check-retry]')) { await runChecks(); return; }
       const route = target?.closest?.('[data-check-route]');
       if (route) {
+        if (!await flush()) return;
         const action = findingById(route.dataset.checkRoute)?.issue.actions?.find(row => row.kind === 'route');
         if (action && typeof deps.showRoute === 'function') await deps.showRoute(action);
         return;
@@ -756,6 +822,7 @@
     function dispose() {
       if (detailsTimer) { cancel(detailsTimer); detailsTimer = null; }
       if (searchTimer) { cancel(searchTimer); searchTimer = null; }
+      if (checksTimer) { cancel(checksTimer); checksTimer = null; }
     }
 
     const panels = {
@@ -764,7 +831,7 @@
       saveChapterDetails, flushChapterDetails, detailsPending, cancelDetails, scheduleDetailsSave,
       renderSearch, searchBook, scheduleBookSearch, replaceAllInChapter,
       applyStyle, setBookStyle, renderStyleForm, setEditorZoom, stepEditorZoom,
-      runChecks, renderChecks, acceptFinding, addTravelDays, undoTravelDays,
+      runChecks, renderChecks, invalidateChecks, checkFreshness, acceptFinding, addTravelDays, undoTravelDays,
       bindPanels: bind, disposePanels: dispose,
     };
     Object.assign(hub, panels);

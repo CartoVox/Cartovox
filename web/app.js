@@ -404,6 +404,7 @@ const generationJobsDomain = window.AtlasGenerationJobs.create({
 });
 
 const travelDomain = window.AtlasTravel.create({
+  writeScene:(place, journey) => manuscriptHandoffDomain.open(place, journey),
   document,
   state,
   fetch: (...args) => window.fetch(...args),
@@ -588,6 +589,42 @@ const placeCanonDomain = window.AtlasPlaceCanon.create({
 
 /* The place-action row (web/place-actions.js), wherever a place is
    selected: each action is a door to what already exists. */
+const manuscriptHandoffDomain = window.AtlasManuscriptHandoff.create({
+  document, state, manuscript:manuscriptDomain, fetch:(...args) => window.fetch(...args), escapeHtml,
+  captureSource:() => ({worldId:state.activeWorldId,
+    tab:document.querySelector('.tab-view.active')?.id.replace(/^tab-/, '') || 'studio',
+    layer:state.activeLayer, zoom:state.mapZoom, pan:{...state.mapPan},
+    regionId:state.regionalProjectData?.active_id || null,
+    childView:regionalProjectsDomain.active()?.view || 'relief',
+    childScroll:{left:document.getElementById('region-project-map')?.scrollLeft || 0,
+                 top:document.getElementById('region-project-map')?.scrollTop || 0}}),
+  openManuscript:() => switchTab('manuscript'),
+  returnToSource:async source => {
+    try {
+      const response = await fetch(`/api/worlds/${encodeURIComponent(source.worldId)}`);
+      if (!response.ok) throw new Error('The source world is unavailable. The scene reference is kept for review.');
+      if (state.activeWorldId !== source.worldId) await loadWorldIntoStudio(source.worldId, {restoreTab:false});
+      if (state.activeWorldId !== source.worldId) throw new Error('The source world could not be opened.');
+      if (source.tab === 'region-project') {
+        await regionalProjectsDomain.load({force:true});
+        if (!state.regionalProjectData?.projects.some(row => row.id === source.regionId)) throw new Error('The source child map is unavailable. Its reference is kept; no other child map was selected.');
+        await regionalProjectsDomain.command({action:'activate',project_id:source.regionId});
+        const project = regionalProjectsDomain.active();
+        if (source.childView && state.regionalProjectData.views.some(row => row.id === source.childView)) project.view = source.childView;
+        regionalProjectsDomain.render();
+      }
+      switchTab(['studio','region-project','travel','lore','gazetteer'].includes(source.tab) ? source.tab : 'studio');
+      if (source.layer && state.mapCatalog?.some(row => row.id === source.layer)) selectMapView(source.layer);
+      state.mapZoom = Math.max(1, Math.min(8, Number(source.zoom) || 1));
+      state.mapPan = {x:Number(source.pan?.x) || 0, y:Number(source.pan?.y) || 0};
+      clampPan(); updateMapTransform();
+      const child = document.getElementById('region-project-map');
+      if (child && source.tab === 'region-project') { child.scrollLeft = source.childScroll?.left || 0; child.scrollTop = source.childScroll?.top || 0; }
+      return true;
+    } catch(error) { announceInteraction('unavailable', 'Return needs review', error.message); return false; }
+  },
+});
+manuscriptHandoffDomain.init();
 window.AtlasPlaceActions?.install(document, {
   inspect: place => focusWorldMapCoordinate(place.lat, place.lon,
     state.activeLayer || 'relief', true, { label: place.name, glyph: '◆' }),
@@ -604,6 +641,7 @@ window.AtlasPlaceActions?.install(document, {
     if (!document.getElementById('tab-studio')?.classList.contains('active')) switchTab('studio');
     return placeCanonDomain.show(feature);
   },
+  scene: place => manuscriptHandoffDomain.open(place),
 });
 
 // A name asked for by what it should mean (web/name-by-meaning.js); the one

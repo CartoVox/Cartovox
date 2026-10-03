@@ -18,6 +18,7 @@
     resolution_upgrade: ['Building full resolution', 'Full-resolution world ready', 'Resolution upgrade failed', 'Resolution upgrade stopped'],
     render_studio: ['Rendering a map', 'Map render ready', 'Map rendering failed', 'Map rendering stopped'],
     living_history: ['Running history', 'History written', 'History run failed', 'History run stopped'],
+    atlas_pdf: ['Binding the atlas PDF', 'Atlas PDF ready', 'Atlas export failed', 'Atlas export stopped'],
   });
   const ATLAS = ['Rendering the atlas', 'Atlas ready', 'Atlas rendering failed', 'Atlas rendering stopped'];
 
@@ -70,7 +71,7 @@
           : job.kind === 'living_history'
             ? 'Scrub the Chronicle\'s years to watch the borders move.'
             : 'Saved.',
-      recovery: sheets
+      recovery: job.kind === 'atlas_pdf' ? 'The previous PDF is kept. Review freshness and retry from Export.' : sheets
         ? 'Completed sheets remain saved.'
         : 'Your recipe is kept.',
       openLabel: atlas || job.kind === 'city_plans' ? 'View in Atlas' : 'Open in studio',

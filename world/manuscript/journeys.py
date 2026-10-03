@@ -1,0 +1,158 @@
+"""Scene journeys use Travel's saved-ground solver and viewpoint timelines."""
+from __future__ import annotations
+
+import math
+import os
+from typing import Any
+
+from .. import gazetteer as gz
+from ..travel import MODES, solve_travel_route
+from .check_coverage import error_message
+from .continuity_checks import finding, route_between
+
+
+def predecessors(chapters):
+    """Presentation order is a separate chain for each named viewpoint.
+
+    Flashbacks and parallel scenes do not move the current character chain.
+    An unreadable chapter interrupts it, since its missing scenes may matter.
+    """
+    previous, result = {}, {}
+    for chapter, scenes in chapters:
+        if scenes is None:
+            previous.clear()
+            continue
+        rows = {}
+        for scene in scenes:
+            pov = str(scene.get('pov') or '').strip().casefold()
+            if scene.get('chronology') in ('flashback', 'parallel'):
+                rows[scene['id']] = None
+                continue
+            rows[scene['id']] = previous.get(pov) if pov else None
+            if pov and (scene.get('location_id') or scene.get('day') is not None):
+                previous[pov] = {**scene, 'chapter': chapter}
+        result[chapter] = rows
+    return result
+
+
+def elapsed_days(before, after, year_days, day_hours):
+    if before.get('day') is None or after.get('day') is None:
+        return None
+    a, b = before.get('year'), after.get('year')
+    if (a is None) != (b is None):
+        return None
+    hours = ((float(after['hour']) - float(before['hour'])) / day_hours
+             if before.get('hour') is not None and after.get('hour') is not None else 0)
+    return float(after['day']) - float(before['day']) + ((b or 0) - (a or 0)) * year_days + hours
+
+
+class RouteReader:
+    """Reuse one solved journey within a report; keep every Travel assumption."""
+    def __init__(self, world_dir, world=None):
+        self.world_dir = world_dir
+        self.world = world or gz._World(world_dir)
+        self.cache = {}
+
+    def season(self, day):
+        from ..calendar import date_for_day
+        if day is None:
+            return 'annual'
+        season = date_for_day(self.world.calendar, float(day) - 1).get('season')
+        return {'summer': 'midsummer', 'winter': 'midwinter'}.get(season, season) or 'annual'
+
+    def read(self, a, b, mode, day=None):
+        if not mode:
+            return {'status': 'needs_mode', 'reason': 'Choose a travel mode to measure this journey.'}
+        params = route_between(a, b, mode)
+        if params is None:
+            return {'status': 'unavailable', 'reason': 'Travel currently routes between settlements; these places are not both route endpoints.'}
+        params.update(season=self.season(day), profile='balanced', party_size=4)
+        key = tuple(params.get(key) for key in ('from', 'to', 'mode', 'season', 'profile', 'party_size'))
+        if key not in self.cache:
+            try:
+                result = solve_travel_route(self.world_dir, params['from'], params['to'], mode=mode,
+                    season=params['season'], profile=params['profile'], party_size=params['party_size'])
+                self.cache[key] = {'status': 'available', 'params': params, 'result': result}
+            except (OSError, ValueError, KeyError) as error:
+                self.cache[key] = {'status': 'unavailable', 'params': params, 'reason': error_message(error)}
+            except Exception as error:  # noqa: BLE001 - isolate a failed journey without losing other findings
+                self.cache[key] = {'status': 'failed', 'params': params, 'reason': error_message(error)}
+        return self.cache[key]
+
+
+def evaluate(scenes, previous, entries, reader, *, year_days, day_hours):
+    """Independent chronology findings and measured incoming journeys."""
+    by_id = {entry['id']: entry for entry in entries}
+    out = {'chronology': [], 'travel': [], 'results': []}
+    for scene in scenes:
+        before = previous.get(scene['id'])
+        label = f"Scene {scene.get('index', 0) + 1}" + (f" · {scene['title']}" if scene.get('title') else '')
+        if scene.get('chronology') in ('flashback', 'parallel'):
+            out['results'].append({'scene': scene['id'], 'status': 'not_applicable',
+                                  'reason': f"Declared {scene['chronology']}; no journey from presentation order is inferred."})
+            continue
+        elapsed = elapsed_days(before, scene, year_days, day_hours) if before else None
+        if elapsed is not None and elapsed < 0:
+            out['chronology'].append(finding(scene['id'], label, 'order',
+                'comes before this viewpoint’s preceding scene in the calendar.',
+                world=f"The previous {scene.get('pov')} scene is {before.get('chapter', '')}, day {before['day']}.",
+                confidence='high' if scene.get('chronology') == 'continuous' else 'low'))
+        origin = scene.get('journey_from_id') or (before or {}).get('location_id')
+        target = scene.get('location_id')
+        if target and target not in by_id:
+            out['results'].append({'scene': scene['id'], 'status': 'unavailable',
+                                  'reason': 'The scene’s linked place no longer exists in the world.'})
+            continue
+        if not target or origin == target:
+            continue
+        if not origin:
+            if not scene.get('pov'):
+                out['results'].append({'scene': scene['id'], 'status': 'uncertain',
+                                      'reason': 'No viewpoint or explicit journey origin; no movement between viewpoints is inferred.'})
+            continue
+        a, b = by_id.get(origin), by_id.get(target)
+        if a is None or b is None:
+            measured = {'status': 'unavailable', 'reason': 'A linked journey place no longer exists in the world.'}
+        else:
+            departure_day = (before or {}).get('day') if origin == (before or {}).get('location_id') else None
+            measured = reader.read(a, b, scene.get('travel_mode'), departure_day if departure_day is not None else scene.get('day'))
+        result = {**measured, 'scene': scene['id'], 'from_id': origin, 'to_id': target,
+                  'elapsed_days': elapsed, 'previous_chapter': (before or {}).get('chapter')}
+        if measured['status'] == 'available':
+            route = measured['result']
+            needed = route['travel_days']
+            # An explicit origin may differ from the previous scene: its departure
+            # time is unknown, so the previous scene's timestamp cannot date it.
+            if scene.get('journey_from_id') and origin != (before or {}).get('location_id'):
+                elapsed = None
+                result['elapsed_days'] = None
+            allowance = .05 if scene.get('hour') is not None and before and before.get('hour') is not None else 1.0
+            result['time_precision'] = 'hour' if allowance == .05 else 'day'
+            result['too_far'] = elapsed is not None and elapsed >= 0 and needed > elapsed + allowance
+            if result['too_far']:
+                world_says = f"{a['name']} to {b['name']} is {route['distance_km']:,} km along the route, {needed} days {route['mode_label'].lower()}."
+                issue = finding(scene['id'], label, 'travel',
+                    f"{world_says} Only {round(elapsed, 2)} days pass for {scene.get('pov') or 'this journey'}.",
+                    world=world_says, subjects=[a['name'], b['name']], route=measured['params'],
+                    add_days=math.ceil(needed - elapsed))
+                out['travel'].append(issue)
+        if elapsed is None:
+            result['chronology_note'] = 'A departure or arrival date is missing; elapsed time cannot be checked.'
+        out['results'].append(result)
+    return out
+
+
+def book_predecessor(world_dir, book, chapter, scene, details=None):
+    from .storage import _book_dir, _load_manifest, _read_text
+    from .scenes import scene_rows
+    folder = _book_dir(world_dir, book)
+    manifest = _load_manifest(folder, include_missing=True)
+    chapters = [(row['file'], scene_rows(_read_text(os.path.join(folder, row['file'] + '.md')), row.get('scenes')))
+                for row in manifest['chapters']]
+    rows = next((rows for file, rows in chapters if file == chapter), [])
+    current = next((row for row in rows if row['id'] == scene), None)
+    if current is None:
+        raise KeyError('Scene no longer exists in this book')
+    if details:
+        current.update(details)
+    return current, predecessors(chapters).get(chapter, {}).get(scene)

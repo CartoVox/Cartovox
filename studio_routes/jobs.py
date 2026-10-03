@@ -126,6 +126,38 @@ def _project_conflict(world_id: str) -> dict[str, Any]:
 # Later atlas plates
 # ---------------------------------------------------------------------------
 
+def post_pdf_atlas(world_id: str, world_dir: str, body: Body,
+                   context: Context) -> JsonResponse:
+    from world.pdf_atlas import atlas_plan, DEFAULT_PAGE, DEFAULT_EDGES
+    from world.atlas_freshness import AtlasNeedsReview
+    try:
+        page = str(body.get('page') or DEFAULT_PAGE)
+        edges = str(body.get('edges') or DEFAULT_EDGES)
+        labelled = body.get('labels', 'named') != 'unlabelled'
+        refresh, older = bool(body.get('refresh')), bool(body.get('allow_older'))
+        if refresh and older:
+            raise ValueError('Choose refresh or saved sheets, not both.')
+        plan = atlas_plan(world_dir, page=page, labelled=labelled, edges=edges, allow_older=older)
+        if not plan['ready'] and not refresh:
+            raise AtlasNeedsReview(plan['freshness']['message'])
+        if refresh and not os.path.isfile(os.path.join(world_dir, 'atlas_source.json')):
+            return JsonResponse(atlas_source_missing_response(world_dir), 409)
+        fingerprint = str(body.get('source_fingerprint') or '')
+        if fingerprint and fingerprint != plan['source_fingerprint']:
+            return JsonResponse({'error': 'The saved world changed after review. Read the plan again and retry.'}, 409)
+    except AtlasNeedsReview as exc:
+        return JsonResponse({'error': str(exc), 'reason': 'atlas_needs_review'}, 409)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({'error': str(exc)}, 400)
+    manifest = load_manifest(world_dir) or {}
+    spec = job_runners.PdfAtlasSpec(world_dir, page, labelled, edges, refresh, older, fingerprint)
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=manifest.get('seed'), preset=str(manifest.get('preset') or 'balanced'),
+        first_line='Preparing the reviewed atlas edition', first_step='Reading atlas freshness…',
+        runner=lambda handle: job_runners.run_pdf_atlas(handle, spec),
+        kind='atlas_pdf', cancellable=True, world_dir=world_dir,
+        memory_estimate_bytes=atlas_memory_estimate(world_dir) if refresh else max(512 * 1024**2, plan['source_bytes'] * 4)))
+
 def _atlas_preconditions(world_dir: str
                          ) -> tuple[int | None, str | None, JsonResponse | None]:
     blocked = atlas_source_missing_response(world_dir)
@@ -1729,6 +1761,7 @@ def _restore_adapter(world_id: str, world_dir: str, body: Body,
 
 
 WORLD_JOB_ROUTES = (
+    _world_route('/api/worlds/{world_id}/export/atlas_pdf', 'export/atlas_pdf', post_pdf_atlas),
     _world_route("/api/worlds/{world_id}/rebuild-drafts", "rebuild-drafts", post_rebuild_drafts),
     _world_route("/api/worlds/{world_id}/atlas/render-variants",
                  "atlas/render-variants", post_atlas_render_variants),

@@ -161,6 +161,7 @@
         title: meta.title || '', pov: meta.pov || '', location: meta.location || '', when: meta.when || '', summary: meta.summary || '',
         location_id: meta.location_id || '',
         day: meta.day ?? null, hour: meta.hour ?? null, year: meta.year ?? null,
+        travel_mode: meta.travel_mode || '', chronology: meta.chronology || '', journey_from_id: meta.journey_from_id || '',
       };
     });
   }

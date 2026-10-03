@@ -176,26 +176,29 @@ def _weather(world_dir: str, lat: float, lon: float, day: float, radius_km: floa
     return today
 
 
-def _travel(world: gz._World, here: dict, there: dict) -> Optional[dict]:
+def _travel(world: gz._World, here: dict, there: dict, mode: str = '', day=None) -> Optional[dict]:
     if here.get("lat") is None or there.get("lat") is None:
         return None
     distance = gz._haversine_km(there["lat"], there["lon"], here["lat"], here["lon"], world.radius_km)
-    both_ports = False
-    if here["kind"] == "cities" and there["kind"] == "cities":
-        a = world.settlements_by_id.get(here["id"].split(":", 1)[1]) or {}
-        b = world.settlements_by_id.get(there["id"].split(":", 1)[1]) or {}
-        both_ports = bool((a.get("data") or {}).get("port")) and bool((b.get("data") or {}).get("port"))
-    estimates = gz._travel_estimates(distance, None, both_ports)
+    from .journeys import RouteReader
+    measured = RouteReader(world.dir, world).read(there, here, mode, day)
+    solved = measured.get('result') or {}
+    estimates = ([{'mode': solved['mode'], 'label': solved['mode_label'], 'days': solved['travel_days']}]
+                 if solved else [])
     return {
         "from": {"id": there["id"], "name": there["name"], "kind": there["kind"]},
-        "distance_km": round(distance),
+        "distance_km": solved.get('distance_km', round(distance)),
         "bearing": gz._bearing(there["lat"], there["lon"], here["lat"], here["lon"]),
         "estimates": estimates,
+        "status": measured['status'], "reason": measured.get('reason', ''),
+        "route": measured.get('params'), "grid_note": solved.get('grid_note'),
     }
 
 
 def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = None,
-                  from_location: Any = None, from_day: Any = None) -> Dict[str, Any]:
+                  from_location: Any = None, from_day: Any = None, *, mode=None, year=None,
+                  from_year=None, from_hour=None, book=None, chapter=None, scene=None,
+                  pov=None, chronology=None, journey_from_id=None) -> Dict[str, Any]:
     """Everything the world knows about one place on one day."""
     entry_id = str(location or "").strip()
     if not entry_id:
@@ -206,6 +209,27 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
     if entry is None:
         raise KeyError(f"No place {entry_id!r} in this world")
     world = gz._World(world_dir)
+    journey_note = ''
+    if book and chapter and scene:
+        from .journeys import book_predecessor
+        from .scenes import normalise_scene
+        fields = {'location_id': entry_id, 'day': day, 'hour': hour, 'year': year,
+                  'travel_mode': mode, 'pov': pov, 'chronology': chronology, 'journey_from_id': journey_from_id}
+        details = {key: value for key, value in fields.items() if value is not None}
+        clean = normalise_scene({'id': scene, **details}) or {}
+        current, before = book_predecessor(world_dir, book, chapter, scene,
+                                          {key: clean[key] for key in details})
+        mode, year = current.get('travel_mode'), current.get('year')
+        day, hour = current.get('day'), current.get('hour')
+        from_location = current.get('journey_from_id') or (before or {}).get('location_id')
+        from_day, from_year, from_hour = ((before or {}).get(key) for key in ('day', 'year', 'hour'))
+        if current.get('chronology') in ('flashback', 'parallel'):
+            from_location = None
+            journey_note = f"Declared {current['chronology']}; no journey from presentation order is inferred."
+        elif not current.get('pov') and not current.get('journey_from_id'):
+            journey_note = 'Choose a viewpoint or an explicit journey origin; no movement between viewpoints is inferred.'
+        elif current.get('journey_from_id') and current['journey_from_id'] != (before or {}).get('location_id'):
+            from_day = None
     lat, lon = entry.get("lat"), entry.get("lon")
     calendar = world.calendar or {}
     year_days = gz._num(((calendar.get("year") or {}).get("days"))) or gz._num(world.config.get("year_length_days")) or 365.0
@@ -335,20 +359,24 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
     if from_location:
         there = by_id.get(str(from_location).strip())
         if there and there["id"] != entry["id"]:
-            travel = _travel(world, entry, there)
+            travel = _travel(world, entry, there, mode or '', from_day if from_day not in (None, '') else day_number)
             if travel:
                 if day_number is not None and from_day not in (None, ""):
                     try:
-                        elapsed = day_number - float(from_day)
+                        from .journeys import elapsed_days
+                        elapsed = elapsed_days({'day': float(from_day), 'hour': from_hour, 'year': None if from_year in (None, '') else float(from_year)},
+                                               {'day': day_number, 'hour': hour_number, 'year': None if year in (None, '') else float(year)},
+                                               year_days, day_hours)
                     except (TypeError, ValueError):
                         elapsed = None
                     if elapsed is not None:
-                        if elapsed < 0:
-                            elapsed += year_days
                         travel["elapsed_days"] = round(elapsed, 1)
                         fastest = min((row["days"] for row in travel["estimates"]), default=None)
-                        travel["too_far"] = bool(fastest is not None and elapsed < fastest)
+                        allowance = .05 if hour_number is not None and from_hour not in (None, '') else 1.0
+                        travel["too_far"] = bool(fastest is not None and elapsed >= 0 and elapsed + allowance < fastest)
                 out["travel"] = travel
                 legs = ", ".join(f"{row['days']} days {row['label'].lower()}" for row in travel["estimates"][:3])
-                prose.append(f"From {there['name']} it is about {travel['distance_km']} km to the {travel['bearing']}: {legs}.")
+                if travel['status'] == 'available':
+                    prose.append(f"From {there['name']} the route is {travel['distance_km']} km to the {travel['bearing']}: {legs}.")
+    out['journey_note'] = journey_note
     return out

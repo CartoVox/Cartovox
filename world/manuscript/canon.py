@@ -117,21 +117,30 @@ class Canon:
         return None
 
 
-def _log_statements(world_dir: str) -> list[tuple[str, str]]:
+def _log_statements(world_dir: str, *, strict: bool = False) -> list[tuple[str, str]]:
     try:
         with open(os.path.join(world_dir, LOG_PAGE), encoding="utf-8") as handle:
             text = handle.read()
+    except FileNotFoundError:
+        return []
     except OSError:
+        if strict:
+            raise
         return []
     return [("log", line) for line in _statements(text)]
 
 
-def _override_statements(world_dir: str) -> list[tuple[str, str]]:
+def _override_statements(world_dir: str, *, strict: bool = False) -> list[tuple[str, str]]:
     """What the author wrote in CartoVox, each line led by what it is about."""
     from ..lore_override import get_lore_overrides
+    if strict:
+        from .check_coverage import read_json_input
+        read_json_input(world_dir, "lore_overrides.json", optional=True)
     try:
         data = get_lore_overrides(world_dir)
     except Exception:  # noqa: BLE001 - an unreadable file states no canon here
+        if strict:
+            raise
         return []
     names = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     names = names.get("names") or {}
@@ -170,9 +179,9 @@ def _override_statements(world_dir: str) -> list[tuple[str, str]]:
     return out
 
 
-def load_canon(world_dir: str) -> Canon:
+def load_canon(world_dir: str, *, strict: bool = False) -> Canon:
     """The log and the overrides, read once per report."""
-    return Canon([*_log_statements(world_dir), *_override_statements(world_dir)])
+    return Canon([*_log_statements(world_dir, strict=strict), *_override_statements(world_dir, strict=strict)])
 
 
 # --------------------------------------------------------------------------

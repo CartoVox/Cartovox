@@ -199,6 +199,8 @@
       let pdfPlanVersion = 0;
       let pdfExportVersion = 0;
       let pdfTimer = null;
+      let pdfPlan = null;
+      let pdfJobWorld = null;
 
       function node(id) {
         return doc.getElementById?.(id) || null;
@@ -284,6 +286,10 @@
         listen(node('atlas-pdf-page'), 'change', loadPdfPlan);
         listen(node('atlas-pdf-labels'), 'change', loadPdfPlan);
         listen(node('atlas-pdf-edges'), 'change', loadPdfPlan);
+        listen(node('atlas-pdf-older'), 'change', loadPdfPlan);
+        listen(node('btn-atlas-pdf-review'), 'click', loadPdfPlan);
+        listen(node('btn-atlas-pdf-refresh'), 'click', () => startConfiguredPdf(null, true));
+        listen(node('btn-atlas-pdf-stop'), 'click', stopPdfExport);
         listen(node('btn-atlas-pdf-export'), 'click', startConfiguredPdf);
         listen(node('btn-atlas-pdf-close'), 'click', closePdfSetup);
         listen(node('btn-atlas-pdf-cancel'), 'click', closePdfSetup);
@@ -1239,6 +1245,7 @@
           page: node('atlas-pdf-page')?.value || 'a4',
           labelled: node('atlas-pdf-labels')?.value !== 'unlabelled',
           edges: node('atlas-pdf-edges')?.value === 'bleed' ? 'bleed' : 'margins',
+          allowOlder: Boolean(node('atlas-pdf-older')?.checked),
         };
       }
 
@@ -1273,33 +1280,43 @@
       }
 
       function renderPdfPlan(plan) {
+        pdfPlan = plan;
+        const hasPlates = plan.available ?? Boolean(plan.plates);
+        const fresh = node('atlas-pdf-freshness');
+        if (fresh) fresh.textContent = plan.freshness?.message || '';
+        const provenance = node('atlas-pdf-provenance');
+        if (provenance) provenance.textContent = [
+          ...(plan.freshness?.plates || []).map(row => `${row.title || row.file}: ${row.status.replace('_', ' ')}. ${row.reason}${row.saved_at ? ` Saved ${row.saved_at}.` : ''}`),
+          ...(plan.saved_editions || []).map(row => `${row.file}: ${row.status} edition (${row.edition}).`),
+        ].join('\n');
+        node('btn-atlas-pdf-refresh')?.classList?.toggle('hidden', !plan.freshness?.can_refresh || plan.ready);
         const pageName = String(plan.page || '').toUpperCase();
         const dimensions = Array.isArray(plan.page_mm)
           ? ` · ${plan.page_mm.join(' × ')} mm`
             + (plan.edges === 'bleed' ? ` trim, ${plan.bleed_mm} mm bleed and crop marks` : '')
           : '';
         const title = node('atlas-pdf-plan-title');
-        if (title) title.textContent = plan.ready
+        if (title) title.textContent = hasPlates
           ? `${plan.world} · ${pageName}${dimensions}`
           : `${plan.world || 'This world'} has no illustrated plates to bind`;
         const summary = node('atlas-pdf-plan-summary');
         const gazetteer = plan.gazetteer?.pages
           ? `a gazetteer of ${Number(plan.gazetteer.entries).toLocaleString('en-US')} places, ` : '';
-        if (summary) summary.textContent = plan.ready
+        if (summary) summary.textContent = hasPlates
           ? `${plan.pages} pages: ${plan.plates} map plate${plan.plates === 1 ? '' : 's'}, title, contents, ${gazetteer}and production notes.`
           : 'Create the illustrated atlas first.';
         const counts = plan.counts || {};
         const sheets = node('atlas-pdf-plan-sheets');
-        if (sheets) sheets.textContent = plan.ready
+        if (sheets) sheets.textContent = hasPlates
           ? `${Number(counts.world || 0)} world · ${Number(counts.continent || 0)} continent · ${Number(counts.region || 0)} regional · ${plan.labelled ? 'named' : 'without labels'}`
           : 'None';
         const size = node('atlas-pdf-plan-size');
-        if (size) size.textContent = plan.ready
+        if (size) size.textContent = hasPlates
           ? `About ${formatBytes(plan.estimated_bytes)}` : 'No file yet';
         const density = plan.density || {};
         const densityNode = node('atlas-pdf-plan-density');
         if (densityNode) {
-          densityNode.textContent = plan.ready
+          densityNode.textContent = hasPlates
             ? density.minimum_dpi
               ? `Lowest plate ${density.minimum_dpi} DPI; highest ${density.maximum_dpi} DPI`
                 + (density.reduced_plates
@@ -1315,11 +1332,12 @@
       }
 
       async function loadPdfPlan() {
+        if (pdfJobWorld) return null;
         const modal = node('atlas-pdf-modal');
         const worldId = modal?.dataset?.worldId || state.activeWorldId;
         if (!worldId) return null;
         const version = ++pdfPlanVersion;
-        const { page, labelled, edges } = pdfOptions();
+        const { page, labelled, edges, allowOlder } = pdfOptions();
         if (modal) modal.dataset.interactionState = 'loading';
         const button = node('btn-atlas-pdf-export');
         if (button) button.disabled = true;
@@ -1327,7 +1345,7 @@
         try {
           const response = await request(
             `/api/worlds/${worldId}/export/atlas_pdf/plan?page=${encodeURIComponent(page)}`
-              + `&labels=${labelled ? 'named' : 'unlabelled'}&edges=${edges}`);
+              + `&labels=${labelled ? 'named' : 'unlabelled'}&edges=${edges}${allowOlder ? '&allow_older=1' : ''}`);
           const plan = await response.json();
           if (!initialized || version !== pdfPlanVersion) return null;
           if (!response.ok) throw new Error(plan.error || 'The PDF plan could not be read');
@@ -1368,21 +1386,59 @@
         if (page) page.value = 'a4';
         if (labels) labels.value = 'named';
         if (edges) edges.value = 'margins';
+        if (node('atlas-pdf-older')) node('atlas-pdf-older').checked = false;
         showPdfSetup(worldId);
         const plan = await loadPdfPlan();
         if (!plan?.ready) return false;
         return startPdfDownload(worldId, { page: 'a4', labelled: true, edges: 'margins' });
       }
 
-      async function startConfiguredPdf(event) {
+      async function startConfiguredPdf(event, refresh = false) {
         event?.preventDefault?.();
         const modal = node('atlas-pdf-modal');
         const worldId = modal?.dataset?.worldId || state.activeWorldId;
         if (!worldId) return false;
-        return startPdfDownload(worldId, pdfOptions());
+        return startPdfDownload(worldId, {...pdfOptions(), refresh, allowOlder: refresh ? false : pdfOptions().allowOlder});
+      }
+
+      async function stopPdfExport() {
+        if (!pdfJobWorld) return;
+        try {
+        const response = await request('/api/generate/cancel', {method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({world_id:pdfJobWorld})});
+        if (!response.ok) { const body = await response.json(); setPdfStatus(body.error || 'Could not stop the export.', true); }
+        else setPdfStatus('Stopping at the next safe boundary; the previous PDF is kept.');
+        } catch (error) { setPdfStatus(error.message || 'Could not request cancellation. Review Jobs.', true); }
+      }
+
+      async function bindPdfJob(worldId, options, version) {
+        const response = await request(`/api/worlds/${worldId}/export/atlas_pdf`, {
+          method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
+            page:options.page, labels:options.labelled ? 'named' : 'unlabelled', edges:options.edges,
+            refresh:Boolean(options.refresh), allow_older:Boolean(options.allowOlder),
+            source_fingerprint:pdfPlan.source_fingerprint,
+          })});
+        const started = await response.json();
+        if (!response.ok) throw new Error(started.error || 'The export could not start.');
+        pdfJobWorld = started.world_id;
+        node('btn-atlas-pdf-stop')?.classList?.remove('hidden');
+        for (;;) {
+          if (!initialized || version !== pdfExportVersion) throw new Error('The export view was closed. The job can be reviewed in Jobs.');
+          const status = await request(`/api/generate/status?world_id=${encodeURIComponent(pdfJobWorld)}`);
+          const job = await status.json();
+          if (!status.ok) throw new Error(job.error || 'The export progress could not be read. Review Jobs before retrying.');
+          setPdfStatus(`${job.current_step || 'Preparing atlas…'} · ${Math.round(Number(job.progress || 0))}% · ${Math.round(Number(job.elapsed || 0))}s elapsed.`);
+          if (job.status === 'completed') {
+            if (!job.outputs?.atlas_pdf) throw new Error(job.current_step || 'The export did not produce a PDF.');
+            return job.outputs.atlas_pdf;
+          }
+          if (job.status === 'failed' || job.status === 'cancelled') throw new Error(job.error || job.current_step || 'The export stopped; the previous PDF was kept.');
+          await new Promise(resolve => setTimeoutFn(resolve, 700));
+        }
       }
 
       async function startPdfDownload(worldId, options) {
+        if (pdfJobWorld || (!options.refresh && pdfPlan && !pdfPlan.ready)) return false;
         const version = ++pdfExportVersion;
         const modal = node('atlas-pdf-modal');
         const button = node('btn-atlas-pdf-export');
@@ -1403,14 +1459,18 @@
         };
         clearPdfTimer();
         updateElapsed();
-        pdfTimer = setIntervalFn(updateElapsed, 1000);
+        if (!pdfPlan?.source_fingerprint) pdfTimer = setIntervalFn(updateElapsed, 1000);
+        for (const id of ['atlas-pdf-page','atlas-pdf-labels','atlas-pdf-edges','atlas-pdf-older','btn-atlas-pdf-refresh','btn-atlas-pdf-review']) {
+          if (node(id)) node(id).disabled = true;
+        }
         announce('progress', 'Binding the atlas',
           `${page.toUpperCase()} · ${edition}`,
           'The download starts when the PDF is complete.');
         try {
+          const completed = pdfPlan?.source_fingerprint ? await bindPdfJob(worldId, {...options, page, edges}, version) : null;
           const response = await request(
             `/api/worlds/${worldId}/export/atlas_pdf?page=${encodeURIComponent(page)}`
-              + `&labels=${labels}&edges=${edges}`);
+              + `&labels=${labels}&edges=${edges}${completed ? `&saved=1&source_fingerprint=${encodeURIComponent(completed.source_fingerprint)}` : ''}${options.allowOlder ? '&allow_older=1' : ''}`);
           if (!response.ok) {
             let message = 'The PDF could not be created';
             try { message = (await response.json()).error || message; } catch (_) {}
@@ -1440,11 +1500,17 @@
           return false;
         } finally {
           if (version === pdfExportVersion) {
+            pdfJobWorld = null;
+            node('btn-atlas-pdf-stop')?.classList?.add('hidden');
+            for (const id of ['atlas-pdf-page','atlas-pdf-labels','atlas-pdf-edges','atlas-pdf-older','btn-atlas-pdf-refresh','btn-atlas-pdf-review']) {
+              if (node(id)) node(id).disabled = false;
+            }
             clearPdfTimer();
             if (button) {
-              button.disabled = false;
+              button.disabled = !pdfPlan?.ready;
               button.textContent = 'Download PDF';
             }
+            pdfPlan = null;
           }
         }
       }

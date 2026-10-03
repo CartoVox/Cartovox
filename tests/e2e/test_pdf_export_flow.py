@@ -73,3 +73,62 @@ def test_a_print_shop_binding_is_chosen_in_the_same_setup(atlas_page, tmp_path):
     assert float(first.trimbox.width) < float(first.mediabox.width)
     assert float(first.bleedbox.width) > float(first.trimbox.width)
     expect(page.locator('#atlas-pdf-status')).to_contain_text('-print.pdf')
+
+
+def test_rename_requires_review_for_quick_export_and_refresh_binds_current_names(atlas_page, tmp_path):
+    """Both export entrances guard old labels; the author can bind or refresh explicitly."""
+    import shutil
+    from playwright.sync_api import expect
+    from pypdf import PdfReader
+    from world.manager import invalidate_search_index
+    from world.gazetteer import _INDEX_CACHE
+    page = atlas_page.page
+    world = atlas_page.server.world_dir
+    before = tmp_path / 'before'
+    shutil.copytree(world, before)
+    name = 'V6 Newhaven'
+    requests = []
+    def collect(request):
+        if request.method == 'POST' and '/export/atlas_pdf' in request.url:
+            requests.append(request)
+    page.on('request', collect)
+    try:
+        atlas_page.open_fixture_world()
+        response = page.evaluate("""async name => {
+          const response = await fetch('/api/worlds/world_professionalization/names', {
+            method:'PATCH', headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({entity_id:'cities:C1',selected:name,locked:true})});
+          return {status:response.status, body:await response.json()};
+        }""", name)
+        assert response['status'] == 200
+        page.locator('#btn-export-dropdown').click()
+        page.locator('#btn-dl-atlas-pdf-quick').click()
+        expect(page.locator('#atlas-pdf-freshness')).to_contain_text('older saved sheets')
+        expect(page.locator('#btn-atlas-pdf-export')).to_be_disabled()
+        assert requests == []
+        page.locator('#atlas-pdf-older').check()
+        expect(page.locator('#btn-atlas-pdf-export')).to_be_enabled()
+        with page.expect_download(timeout=30_000) as download:
+            page.locator('#btn-atlas-pdf-export').click()
+        older = tmp_path / 'older.pdf'
+        download.value.save_as(older)
+        text = ' '.join(' '.join(row.extract_text().split()) for row in PdfReader(older).pages)
+        assert name not in text and 'not certified current' in text
+        page.locator('#atlas-pdf-older').uncheck()
+        expect(page.locator('#btn-atlas-pdf-refresh')).to_be_visible()
+        with page.expect_download(timeout=60_000) as download:
+            page.locator('#btn-atlas-pdf-refresh').click()
+        current = tmp_path / 'current.pdf'
+        download.value.save_as(current)
+        text = ' '.join(' '.join(row.extract_text().split()) for row in PdfReader(current).pages)
+        assert name in text and 'Gazetteer' in text
+        page.locator('#btn-atlas-pdf-review').click()
+        expect(page.locator('#atlas-pdf-freshness')).to_contain_text('match the current drawing inputs')
+        expect(page.locator('#btn-atlas-pdf-export')).to_be_enabled()
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    finally:
+        page.remove_listener('request', collect)
+        shutil.rmtree(world)
+        shutil.copytree(before, world)
+        invalidate_search_index(str(world.parent))
+        _INDEX_CACHE.pop(str(world.resolve()), None)

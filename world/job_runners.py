@@ -66,9 +66,11 @@ class AtlasVariantsSpec:
 
 def run_atlas_variants(handle: JobHandle, spec: AtlasVariantsSpec) -> None:
     from .deferred_atlas import render_saved_atlas_variants
+    from .atlas_freshness import sources
 
     world_dir = spec.world_dir
     try:
+        source_before = sources(world_dir)
         result = render_saved_atlas_variants(
             world_dir, label_output=spec.label_output,
             missing_only=spec.missing_only,
@@ -81,7 +83,8 @@ def run_atlas_variants(handle: JobHandle, spec: AtlasVariantsSpec) -> None:
         stopped = bool(result.get("stopped"))
         refresh_complete = (
             spec.refresh_labels and not stopped
-            and completed_count == requested_count)
+            and completed_count == requested_count
+            and source_before == sources(world_dir))
         if refresh_complete:
             update_manifest(world_dir, {"health": {
                 "maps_stale": False,
@@ -110,6 +113,67 @@ def run_atlas_variants(handle: JobHandle, spec: AtlasVariantsSpec) -> None:
                      "atlas_render": result.get("atlas_render") or {}})
     except Exception as exc:
         handle.fail(exc, f"Atlas redraw failed: {exc}", clear_atlas_phase=True)
+
+
+@dataclass(frozen=True)
+class PdfAtlasSpec:
+    world_dir: str
+    page: str
+    labelled: bool
+    edges: str
+    refresh: bool = False
+    allow_older: bool = False
+    expected_fingerprint: str = ''
+
+
+def run_pdf_atlas(handle: JobHandle, spec: PdfAtlasSpec) -> None:
+    """Refresh and bind one reviewed edition, with cancellable publication."""
+    from .pdf_atlas import atlas_plan, export_pdf_atlas
+    from .atlas_freshness import AtlasSourceChanged, AtlasNeedsReview, sources
+    from .deferred_atlas import render_saved_atlas_variants, render_deferred_atlas
+    try:
+        plan = atlas_plan(spec.world_dir, page=spec.page, labelled=spec.labelled,
+                          edges=spec.edges, allow_older=spec.allow_older)
+        if spec.expected_fingerprint and plan['source_fingerprint'] != spec.expected_fingerprint:
+            raise AtlasSourceChanged('The world changed after the export review. Read the plan again and retry.')
+        handle.cancel()
+        if spec.refresh:
+            source_before = sources(spec.world_dir)
+            label_output = 'named' if spec.labelled else 'unlabelled'
+            if (read_json(os.path.join(spec.world_dir, 'world_summary.json'), {}) or {}).get('atlas_plates'):
+                result = render_saved_atlas_variants(
+                    spec.world_dir, label_output=label_output, missing_only=False,
+                    progress_callback=lambda fraction, message: handle.progress(fraction * .75, message),
+                    stop_callback=handle.stop_requested, log_callback=handle.log)
+                if result.get('stopped'):
+                    raise GenerationCancelled('Atlas refresh stopped before binding.')
+            if plan['freshness']['not_drawn']:
+                result = render_deferred_atlas(
+                    spec.world_dir, label_output=label_output,
+                    progress_callback=lambda fraction, message: handle.progress(fraction * .75, message),
+                    stop_callback=handle.stop_requested, log_callback=handle.log)
+                handle.cancel()
+                if result.get('deferred'):
+                    raise AtlasNeedsReview('Some sheets could not be drawn. Their saved editions were kept; review and retry.')
+            handle.cancel()
+            if source_before != sources(spec.world_dir):
+                raise AtlasSourceChanged('The saved world changed during refresh. Review and retry.')
+            if spec.labelled:
+                update_manifest(spec.world_dir, {'health': {'maps_stale': False,
+                                                          'reason': 'Atlas labels match the current saved names.'}})
+        handle.progress(.75 if spec.refresh else 0, 'Binding the reviewed atlas…')
+        result = export_pdf_atlas(
+            spec.world_dir, page=spec.page, labelled=spec.labelled, edges=spec.edges,
+            allow_older=spec.allow_older, stop=handle.cancel,
+            progress=lambda fraction, message: handle.progress((.75 + .25 * fraction) if spec.refresh else fraction, message))
+        handle.complete('Atlas PDF ready to download', outputs={
+            'atlas_pdf': {'file': os.path.basename(result['path']), 'bytes': result['bytes'],
+                          'source_fingerprint': result['source_fingerprint'], 'edition': result['edition']}})
+    except GenerationCancelled as exc:
+        handle.cancelled(exc, 'Atlas export stopped; the previous PDF was kept.',
+                         '[cancelled] Atlas export stopped at a safe boundary.')
+    except Exception as exc:
+        handle.fail(exc, f'Atlas export failed: {exc}')
 
 
 @dataclass(frozen=True)

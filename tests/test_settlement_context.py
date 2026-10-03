@@ -7,6 +7,28 @@ from world.settlement_context import catalog, settlement_context
 from studio_routes.world_read import dispatch_world_read_route
 
 
+def add_features(world, features, replace=False):
+    path=world/'world_features.geojson';saved=json.loads(path.read_text())
+    if replace:saved['features']=[f for f in saved['features'] if (f.get('properties') or {}).get('type')!='River Reach']
+    saved['features']+=features;path.write_text(json.dumps(saved))
+
+
+def town_metres(world, site='C1'):
+    """(x east, y south) metres from a place -> (lon, lat), the inverse of the studio's frame."""
+    import math
+    summary=json.loads((world/'world_summary.json').read_text());config=json.loads((world/'world_config.json').read_text())
+    prefix={'cradles':'C','secondary_centres':'s','towns':'t'}
+    place=next(row for group in prefix for i,row in enumerate(summary.get(group) or [],1) if f'{prefix[group]}{i}'==site)
+    lat,lon=place['lat'],place['lon'];k=math.pi*float(config.get('radius_km') or 6371)*1000/180
+    return lambda x,y:[lon+x/(k*math.cos(math.radians(lat))),lat-y/k]
+
+
+def river_reach(world, points, discharge=100.0, number=1):
+    at=town_metres(world)
+    return {'type':'Feature','geometry':{'type':'LineString','coordinates':[at(x,y) for x,y in points]},
+            'properties':{'id':f'river_reach_{number}','type':'River Reach','mean_discharge_m3s':discharge,'downstream_reach':-1,'upstream_reaches':[]}}
+
+
 def test_catalog_keeps_all_minor_towns_and_stable_ids(tmp_path):
     world=build_professionalization_world(tmp_path)
     path=world/'world_summary.json';summary=json.loads(path.read_text())
@@ -66,6 +88,8 @@ def test_world_water_plan_uses_river_lake_season_and_aquifer_evidence(tmp_path):
     }
     fields.update(additions);fields['is_river'][row,col]=True;fields['channel_width_m'][row,col]=34;fields['channel_depth_m'][row,col]=3.2;fields['floodplain_width_km'][row,col]=1.4;fields['stream_order'][row,col]=4;fields['channel_regime_id'][row,col]=1;fields['channel_morphology_id']=np.zeros(shape,np.int8);fields['channel_morphology_id'][row,col]=3;fields['discharge_mean_m3s'][row,col]=82;fields['discharge_min_m3s'][row,col]=19;fields['discharge_peak_m3s'][row,col]=330;fields['discharge_midwinter_m3s'][row,col]=26
     np.savez_compressed(path,**fields)
+    # The river itself is the world's drawn reach, here running south past the town 200 m east.
+    add_features(world,[river_reach(world,[(200,-30000),(200,30000)],discharge=82)])
     (world/'aquifers.json').write_text(json.dumps({'schema_version':1,'aquifers':[{'id':1,'name':'Meridian Basin Aquifer','renewable':True,'confined_share':.5,'estimated_well_yield_m3_day':180,'supports_arid_settlement':False}]}))
     result=settlement_context(str(world),world.name,'C1','midwinter');e=result['context']['evidence'];water=result['recipe']['waterSystem']
     assert e['river_regime']=='perennial' and e['season_discharge_m3s']==26
@@ -81,6 +105,7 @@ def test_world_water_plan_uses_river_lake_season_and_aquifer_evidence(tmp_path):
 
     fields['is_river'][row,col]=False;fields['lake'][row,col]=True;fields['lake_id'][row,col]=7;fields['lake_depth_m'][row,col]=14;fields['lake_regime_id'][row,col]=1
     np.savez_compressed(path,**fields)
+    add_features(world,[],replace=True)
     lake=settlement_context(str(world),world.name,'C1')['recipe']['waterSystem']
     assert lake['surface']=='lake' and lake['lakeRegime']=='open'
     assert lake['riverForm']=='unknown' and lake['floodplainWidthM'] is None
@@ -149,17 +174,34 @@ def test_a_town_on_a_shore_gets_its_shore_and_water_is_named_by_the_world(tmp_pa
     with np.load(path,allow_pickle=False) as saved:
         fields={key:saved[key].copy() for key in saved.files}
     row,col=12,8
-    fields['land'][row,col-1]=False
+    # The coast is where the ground crosses sea level between the cell centres: a town at
+    # 1 m beside a sea cell 1,000 m deep, 797 km west in this coarse fixture, has its
+    # coastline 0.8 km west, on its sheet.
+    fields['land'][row,col-1]=False;fields['elevation'][row,col]=.5;fields['elevation'][row,col-1]=-1000
     np.savez_compressed(path,**fields)
     coast=settlement_context(str(world),world.name,'C1')
     water=coast['recipe']['waterSystem']
     assert water['surface']=='coast' and abs(water['bearingDeg']-270)<1, water
+    assert abs(water['shoreDistanceM']-796)<1, 'placed where the world draws its coast'
     assert water['waterName'] is None, 'no named bay nearby: no label'
-    # A lake cell beside the town is its lake, named from the world's lakes by its area.
+    # A sea 260 m below a town at 260 m is half a cell off. The town is still the port the
+    # world records beside the sea: it keeps its shore and harbour, drawn on the side where
+    # the world's coast lies, and the report gives the true distance.
+    fields['elevation'][row,col]=260;fields['elevation'][row,col-1]=-260
+    np.savez_compressed(path,**fields)
+    far=settlement_context(str(world),world.name,'C1')
+    water=far['recipe']['waterSystem']
+    assert water['surface']=='coast' and abs(water['bearingDeg']-270)<1 and 'shoreDistanceM' not in water
+    assert far['recipe']['settlement']['port'] and far['recipe']['settlement']['harbourSize']=='large'
+    report=far['context']['evidence']['surroundings']['coast']
+    assert report['kept'] and report['direction']=='west' and abs(report['distance_km']-399)<1
+    assert 'Coast 398 km west of the recorded centre; drawn on the west shore.' in water['notes']
+    # A town recorded in a lake cell stands on its shore, the lake named from the world's
+    # lakes by its area.
     fields['land'][row,col-1]=True
     shape=fields['land'].shape
-    fields['lake']=np.zeros(shape,bool);fields['lake'][row-1,col]=True
-    fields['lake_id']=np.full(shape,-1,np.int32);fields['lake_id'][row-1,col]=3
+    fields['lake']=np.zeros(shape,bool);fields['lake'][row,col]=True
+    fields['lake_id']=np.full(shape,-1,np.int32);fields['lake_id'][row,col]=3
     np.savez_compressed(path,**fields)
     feats=json.loads((world/'world_features.geojson').read_text())
     feats['features'].append({'type':'Feature','geometry':{'type':'Point','coordinates':[0,0]},'properties':{'id':'lake_3','type':'Lake Node','area_km2':812.0}})
@@ -168,7 +210,7 @@ def test_a_town_on_a_shore_gets_its_shore_and_water_is_named_by_the_world(tmp_pa
     summary.setdefault('names',{})['lake_sites']=[{'row':2,'col':2,'name':'Wrong Mere','area_km2':50.0},{'row':11,'col':8,'name':'Harrow Water','area_km2':810.0}]
     (world/'world_summary.json').write_text(json.dumps(summary))
     lake=settlement_context(str(world),world.name,'C1')['recipe']['waterSystem']
-    assert lake['surface']=='lake' and lake['waterName']=='Harrow Water' and abs(lake['bearingDeg'])%360<1, lake
+    assert lake['surface']=='lake' and lake['waterName']=='Harrow Water' and lake['shoreDistanceM']==0, lake
 
 
 def test_a_river_is_named_only_where_the_town_stands_on_its_main_stem():

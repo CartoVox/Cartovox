@@ -85,8 +85,8 @@ def test_an_unnamed_journey_reads_the_scene_cards_places(tmp_path):
     markdown = ("Highport at dawn.\n\n<!-- atlas:scene id=s1 -->\n\n"
                 "After three days' ride they came to the gates.\n")
     report = _report(tmp_path, markdown, scenes=[
-        ("Chapter 1", "open", {"location_id": "cities:C1"}),
-        ("Chapter 1", "s1", {"location_id": "cities:s1"}),
+        ("Chapter 1", "open", {"location_id": "cities:C1", "pov": "Mara"}),
+        ("Chapter 1", "s1", {"location_id": "cities:s1", "pov": "Mara"}),
     ])
     distance = _issues(report, "distance")
     assert len(distance) == 1 and distance[0]["scene"] == "s1", distance

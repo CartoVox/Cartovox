@@ -14,6 +14,7 @@ import os
 import numpy as np
 import pytest
 from PIL import Image
+from atlas_helpers import stamp_atlas
 
 from world.pdf_atlas import (
     MARGIN_MM, MAX_PAGE_DPI, PAGE_SIZES_MM, atlas_plan, build_pdf_atlas,
@@ -46,6 +47,7 @@ def _world(tmp_path, *, plates=True):
         encoding="utf-8")
     (root / "world_summary.json").write_text(
         json.dumps({"names": {"world": "Hanahara"}}), encoding="utf-8")
+    stamp_atlas(root)
     return str(root)
 
 
@@ -147,6 +149,7 @@ def test_a_page_never_renders_past_its_density_ceiling(tmp_path):
     says so, rather than allocating a page buffer nobody asked for."""
     world = _world(tmp_path)
     _plate(os.path.join(world, "plates", "02-dense.png"), 8000, 4000, 9)
+    stamp_atlas(world)
     result = build_pdf_atlas(world, str(tmp_path / "dense.pdf"), page="a5")
     dense = next(row for row in result["effective_dpi"]
                  if row["file"] == "02-dense.png")
@@ -373,6 +376,7 @@ def _atlas_world(tmp_path):
     }
     (tmp_path / "world_book" / "world_summary.json").write_text(
         json.dumps(summary), encoding="utf-8")
+    stamp_atlas(world)
     return world
 
 

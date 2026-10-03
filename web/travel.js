@@ -931,7 +931,13 @@
       el.end.value = to;
       refreshTravelModes();
       const wanted = [...(el.mode?.options || [])].find(option => option.value === route.mode && !option.disabled);
+      if (route.mode && !wanted) {
+        if (el.note) el.note.textContent = 'This journey’s travel mode is unavailable for these endpoints. Choose a mode to solve another journey.';
+        return false;
+      }
       if (wanted) el.mode.value = wanted.value;
+      for (const key of ['season', 'profile']) if (route[key] && el[key]) el[key].value = route[key];
+      if (route.party_size && el.partySize) el.partySize.value = route.party_size;
       await solveTravelRoute();
       return true;
     }
@@ -1008,6 +1014,7 @@
           <ol class="travel-journal-days">${journal.map(row => `<li class="travel-journal-day" ${Number.isFinite(row.lat) ? `data-travel-journal-lat="${Number(row.lat)}" data-travel-journal-lon="${Number(row.lon)}"` : ''}>
             <strong>${escapeHtml(row.title)}</strong><span>${escapeHtml(row.text)}</span></li>`).join('')}</ol>
           <div class="btn-row">
+            <button type="button" class="btn btn-ghost btn-sm" data-travel-write-scene>Write a scene at the destination</button>
             <button type="button" class="btn btn-ghost btn-sm" data-travel-journal-csv>Download the journey (CSV)</button>
             <button type="button" class="btn btn-ghost btn-sm" data-travel-journal-gpx>Download the route (GPX)</button>
           </div>
@@ -1131,6 +1138,12 @@
       solve: () => solveTravelRoute(),
       saveCampaign: () => context.saveToCampaign(),
       results: event => {
+        if (event.target.closest('[data-travel-write-scene]')) {
+          const result = state.travelResult;
+          if (result?.end) context.writeScene?.({id:result.end.id, gazetteerId:`cities:${result.end.id}`, name:result.end.name},
+                                               {from:result.start.id, mode:result.mode});
+          return;
+        }
         if (event.target.closest('[data-travel-journal-csv]')) { downloadJourney('csv'); return; }
         if (event.target.closest('[data-travel-journal-gpx]')) { downloadJourney('gpx'); return; }
         const button = event.target.closest('[data-travel-choice]');
