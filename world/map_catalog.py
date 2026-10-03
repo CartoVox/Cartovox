@@ -999,6 +999,54 @@ def _with_query(url: str, key: str, value: str) -> str:
     return f"{url}{separator}{quote(key, safe='')}={quote(str(value), safe='')}"
 
 
+_HERO_FILES = {"01_relief.png": "relief", "02_biomes.png": "biomes"}
+
+
+def _with_picture_revision(url: str, world_dir: str,
+                           revisions: dict[str, str | None]) -> str:
+    """Add ``rev=``: what the picture at this address is drawn from.
+
+    With the look (``appearance_revision``) and the request's own choices
+    already in the address, a current ``rev`` makes it name exactly one
+    picture. The server then lets the browser keep it for good and the
+    viewer holds it decoded, so returning to a view shows it at once.
+
+    A view an author can redraw in place (lore, the weather sheet, sculpt
+    edits) gets none, and is asked for again each time as before.
+    """
+    from urllib.parse import parse_qs, unquote, urlsplit
+    from . import render_cache
+    from .upsample import SCALED_VIEW_REGISTRY
+
+    if not url or "rev=" in url:
+        return url
+    parts = urlsplit(url)
+    query = parse_qs(parts.query)
+    view_id = None
+    if parts.path.endswith(("/dynamic-map", "/scaled-map")):
+        view_id = (query.get("view") or [""])[0]
+        if view_id not in SCALED_VIEW_REGISTRY:
+            return url
+    elif "/file/" in parts.path:
+        relative = unquote(parts.path.split("/file/", 1)[1])
+        if relative in _HERO_FILES and (query.get("projection") or query.get("appearance")):
+            view_id = _HERO_FILES[relative]
+        else:
+            token = f"file:{relative}"
+            if token not in revisions:
+                path = os.path.realpath(os.path.join(world_dir, relative))
+                revisions[token] = (render_cache.file_revision(path)
+                                    if path.startswith(os.path.realpath(world_dir) + os.sep)
+                                    and os.path.isfile(path) else None)
+            return _with_query(url, "rev", revisions[token]) if revisions[token] else url
+    else:
+        return url
+    if view_id not in revisions:
+        revisions[view_id] = (None if render_cache.is_volatile(view_id)
+                              else render_cache.view_revision(world_dir, view_id))
+    return _with_query(url, "rev", revisions[view_id]) if revisions[view_id] else url
+
+
 def _file_url(world_id: str, relative_path: str) -> str:
     return (
         f"/api/worlds/{quote(world_id, safe='')}/file/"
@@ -1798,8 +1846,8 @@ def _cache_contract(view: dict, stages: tuple[str, ...]) -> dict:
     elif dynamic:
         mode = "parameterized-memory"
         key = {
-            "algorithm": "tuple",
-            "function": "world.dynamic_maps._render_cached",
+            "algorithm": "sha256",
+            "function": "world.render_cache.key",
             "inputs": [
                 "world_data_path", "world_data_mtime_ns", "view_id",
                 "selected_categories", "selected_variant", "overlays",
@@ -2297,6 +2345,7 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
 
     interaction_points = _domestication_interaction_points(world_dir)
     world_stamp = _world_stamp(world_dir)
+    revisions: dict[str, str | None] = {}
 
     # A numeric world can rebuild the clean 1x relief even when an old or
     # partial project lost its durable PNG. Make that recovery path visible.
@@ -2333,6 +2382,14 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
             if view.get("dynamic") and view["dynamic"].get("endpoint"):
                 view["dynamic"]["endpoint"] = _with_query(
                     view["dynamic"]["endpoint"], "world_revision", world_stamp)
+        # And names exactly what it is drawn from, so a picture already seen
+        # is shown again without asking: see `_with_picture_revision`.
+        for key in ("url", "original_url"):
+            if view.get(key):
+                view[key] = _with_picture_revision(view[key], world_dir, revisions)
+        if view.get("dynamic") and view["dynamic"].get("endpoint"):
+            view["dynamic"]["endpoint"] = _with_picture_revision(
+                view["dynamic"]["endpoint"], world_dir, revisions)
         view["resolution"] = capability
         view["projection"] = _projection_contract(view)
         # Before the private keys below are dropped: the answer depends on

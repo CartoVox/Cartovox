@@ -85,8 +85,10 @@ BACKUP_FILES = frozenset({"project_backup.cartovox"})
 # they are simulated again, identically, when missing.
 # ``.deposits-cache`` holds the placed mineral deposits (world/deposits.py),
 # placed again from the saved fields whenever it is missing or stale.
+# ``.render-cache`` holds map pictures already drawn (world/render_cache.py),
+# so a second visit to a view does not draw it again.
 CACHE_DIRS = frozenset({".atlas-jobs", "previews", ".export-cache", ".stage-cache",
-                        ".regional-refinements", ".deposits-cache"})
+                        ".regional-refinements", ".deposits-cache", ".render-cache"})
 CACHE_PREFIXES = ("codex/_generated/",)
 # Worlds built before the vault was packed on request kept a second copy of
 # ``codex/`` here. Nothing reads it now; it is reclaimable like any cache.

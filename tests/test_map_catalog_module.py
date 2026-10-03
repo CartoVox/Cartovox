@@ -520,3 +520,69 @@ def test_a_world_kept_as_its_picture_opens_on_it_once():
       })();
     """)
     assert result == ["imported_map", "relief"]
+
+
+FAKE_IMAGE = """
+  class FakeImage {
+    constructor(){this.complete=false;this.naturalWidth=0;this.naturalHeight=0;}
+    set src(value){this._src=value;Promise.resolve().then(()=>{
+      this.complete=true;this.naturalWidth=100;this.naturalHeight=50;this.onload?.();});}
+    get src(){return this._src;}
+    decode(){return Promise.resolve();}
+  }
+"""
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_shown_pictures_are_held_decoded_within_a_byte_budget():
+    # A held picture is what makes a return to a view instant: the browser
+    # shows an address it already holds without a request or a decode.
+    result = _run(FAKE_IMAGE + """
+      const cache=mapCatalog.createPictureCache({Image:FakeImage,maxBytes:100*50*4*2});
+      cache.keep('/a.png');                       // no revision: not one picture
+      cache.keep('/b.png?rev=1');cache.keep('/c.png?rev=1');
+      (async()=>{
+        await Promise.resolve();await Promise.resolve();
+        const early={a:cache.has('/a.png'),b:cache.has('/b.png?rev=1')};
+        cache.keep('/b.png?rev=1');               // b becomes the most recent
+        cache.keep('/d.png?rev=1');
+        await Promise.resolve();await Promise.resolve();
+        process.stdout.write(JSON.stringify({early,size:cache.size(),bytes:cache.bytes(),
+          b:cache.has('/b.png?rev=1'),c:cache.has('/c.png?rev=1'),d:cache.has('/d.png?rev=1')}));
+      })();
+    """)
+    assert result == {"early": {"a": False, "b": True}, "size": 2,
+                      "bytes": 100 * 50 * 4 * 2, "b": True, "c": False, "d": True}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_view_seen_at_its_denser_drawing_reopens_on_it_directly():
+    # Before, every visit showed the plain sheet, waited for it, and only
+    # then asked for the denser drawing and swapped: two loads a visit.
+    result = _run(FAKE_IMAGE + """
+      const state={...baseState,activeLayer:'biomes'};
+      const view={id:'biomes',group:'terrain',title:'Biomes',available:true,
+        url:'/dyn?view=biomes&rev=1',layout:'figure',dynamic:{endpoint:'/dyn?view=biomes&rev=1',
+          categories:[],overlays:[]}};
+      state.mapCatalog=[view];
+      const detail='/scaled?view=biomes&scale=2&rev=1';
+      const pictureCache=mapCatalog.createPictureCache({Image:FakeImage});
+      const controller=mapCatalog.create({document,window:windowTarget,state,
+        elements,URL,origin:'http://localhost:8125',pictureCache,
+        mapDetailTarget:()=>({url:detail,scale:2,original:false}),
+        mapWorkspace:{resetView:()=>({zoom:1,pan:{x:0,y:0}})}});
+      controller.displayMapView(view);
+      const first=image.src;
+      pictureCache.keep(detail);
+      (async()=>{
+        await Promise.resolve();await Promise.resolve();
+        controller.displayMapView(view);
+        process.stdout.write(JSON.stringify({first,second:image.src,
+          scale:state.mapDetailActiveScale,active:state.mapDetailActiveUrl,
+          filtering:image.classes.has('is-filtering')}));
+      })();
+    """)
+    assert result["first"].startswith("/dyn?view=biomes")
+    assert result["second"] == "/scaled?view=biomes&scale=2&rev=1"
+    assert result["scale"] == 2 and result["active"] == result["second"]
+    assert result["filtering"] is False

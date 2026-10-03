@@ -1,0 +1,212 @@
+"""A second look at a map view must not draw it again.
+
+Tester report (Delta V4+): "it says that it should not take long when you
+switch map views after the first time, but it doesn't actually save it ...
+it seems to be a long load every time". Measured on a 1440x720 world: every
+visit re-requested and re-decoded the picture, a projected data map was
+warped again on every request (1-2.5 s each), and a change of look or
+projection threw away every kept drawing because the keys were the save
+time of presentation.json.
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+
+from tests.test_dynamic_maps import _saved_world
+from world import render_cache
+from world.presentation import (appearance_revision, parse_look_token,
+                                save_presentation)
+
+
+@pytest.fixture
+def world(tmp_path):
+    folder = tmp_path / "world_cache"
+    folder.mkdir()
+    _saved_world(str(folder))
+    render_cache.MEMORY.clear()
+    yield folder
+    render_cache.MEMORY.clear()
+
+
+def _catalog_query(world_dir, view_id):
+    from world.map_catalog import build_map_catalog
+    catalog = build_map_catalog("world_cache", str(world_dir))
+    view = next(row for row in catalog["views"] if row["id"] == view_id)
+    url = view["url"]  # what the viewer asks for: endpoint plus the look
+    return urlsplit(url), parse_qs(urlsplit(url).query)
+
+
+# -- the store ---------------------------------------------------------------
+
+def test_memory_is_bounded_by_bytes_and_forgets_the_oldest():
+    lru = render_cache.ByteLRU(100)
+    lru.put(("w", "a"), b"x" * 20)
+    lru.put(("w", "b"), b"x" * 20)
+    assert lru.get(("w", "a"))          # a is now the most recent
+    lru.put(("w", "c"), b"x" * 20)
+    lru.put(("w", "d"), b"x" * 20)
+    lru.put(("w", "e"), b"x" * 20)
+    lru.put(("w", "f"), b"x" * 20)
+    assert lru.total_bytes <= 100
+    assert lru.get(("w", "b")) is None and lru.get(("w", "a")) is not None
+    # One picture larger than a quarter of the budget never empties it.
+    assert lru.put(("w", "huge"), b"x" * 30) is False
+    assert lru.get(("w", "huge")) is None
+
+
+def test_kept_pictures_survive_a_restart_on_disk_and_prune_oldest_first(world):
+    key = render_cache.key("probe", 1)
+    render_cache.store(str(world), key, b"picture")
+    render_cache.MEMORY.clear()                      # a new process
+    assert render_cache.lookup(str(world), key) == b"picture"
+    for index in range(4):
+        render_cache.store(str(world), render_cache.key("probe", 2, index), b"y" * 100)
+    render_cache.prune(str(world), max_bytes=250)
+    assert render_cache.disk_bytes(str(world)) <= 250
+    assert render_cache.clear(str(world))["removed_files"] >= 1
+    assert render_cache.disk_bytes(str(world)) == 0
+
+
+def test_the_kept_pictures_are_display_cache_not_project_state():
+    from world.storage import backup_excludes, classify_path
+    assert classify_path(".render-cache/abc.png") == "derived_cache"
+    assert backup_excludes(".render-cache/abc.png")
+
+
+# -- what invalidates a drawing ----------------------------------------------
+
+def test_a_dynamic_map_is_drawn_once_per_look_whatever_the_projection(world):
+    from world import dynamic_maps
+    calls = []
+    real = dynamic_maps._render
+
+    def counting(*args, **kwargs):
+        calls.append(kwargs["map_style"])
+        return real(*args, **kwargs)
+
+    with patch.object(dynamic_maps, "_render", counting):
+        first = dynamic_maps.render_dynamic_map(str(world), "biomes")
+        save_presentation(str(world), {"projection": "robinson"})
+        assert dynamic_maps.render_dynamic_map(str(world), "biomes") == first
+        assert len(calls) == 1          # a projection is not a new drawing
+        save_presentation(str(world), {"map_style": "tropical"})
+        tropical = dynamic_maps.render_dynamic_map(str(world), "biomes")
+        save_presentation(str(world), {"map_style": "natural"})
+        assert dynamic_maps.render_dynamic_map(str(world), "biomes") == first
+        assert calls == ["natural", "tropical"]
+        assert tropical != first
+        render_cache.MEMORY.clear()     # the disk copy outlives the process
+        assert dynamic_maps.render_dynamic_map(str(world), "biomes") == first
+        assert len(calls) == 2
+
+
+def test_a_changed_world_is_drawn_again(world):
+    from world import dynamic_maps
+    before = dynamic_maps.render_dynamic_map(str(world), "biomes")
+    revision = render_cache.view_revision(str(world), "biomes")
+    summary = world / "world_summary.json"
+    summary.write_text(summary.read_text() + " ")
+    os.utime(summary, ns=(1, 1))
+    assert render_cache.view_revision(str(world), "biomes") != revision
+    with patch.object(dynamic_maps, "_render", return_value=b"redrawn") as render:
+        assert dynamic_maps.render_dynamic_map(str(world), "biomes") == b"redrawn"
+    render.assert_called_once()
+    assert before != b"redrawn"
+
+
+def test_a_return_to_a_look_restores_the_relief_instead_of_painting_it(world):
+    from world import upsample
+    save_presentation(str(world), {"map_style": "natural"})
+    natural = Path(upsample.render_scaled_source(str(world), "relief", 1)).read_bytes()
+    natural_key = upsample.scaled_source_cache_key(str(world), "relief", 1)
+    save_presentation(str(world), {"map_style": "tropical"})
+    upsample.render_scaled_source(str(world), "relief", 1)
+    save_presentation(str(world), {"projection": "robinson", "map_style": "natural"})
+    # Same look, new projection: the same key as before.
+    assert upsample.scaled_source_cache_key(str(world), "relief", 1) == natural_key
+    with patch("world.render.render_relief", side_effect=AssertionError("painted again")):
+        restored = upsample.render_scaled_source(str(world), "relief", 1)
+    assert Path(restored).read_bytes() == natural
+
+
+# -- addresses and headers ---------------------------------------------------
+
+def test_the_look_token_names_the_look_and_reads_back(world):
+    save_presentation(str(world), {"map_style": "tints_fine", "shallows": "flat"})
+    assert parse_look_token(appearance_revision(str(world))) == ("tints_fine", "flat")
+    assert parse_look_token("2-natural-glow") == ("natural", "glow")
+    for stale in ("1-natural-glow", "2-nonsense-glow", "2-1790484141045406122", "", None):
+        assert parse_look_token(stale) is None
+
+
+def test_a_current_address_may_be_kept_by_the_browser_for_good(world):
+    from studio_routes.world_read import get_dynamic_map
+    _parts, query = _catalog_query(world, "biomes")
+    assert query["rev"] and query["appearance_revision"] == ["2-natural-glow"]
+    response = get_dynamic_map("world_cache", str(world), query, {})
+    assert response.status == 200
+    assert response.cache_control == render_cache.IMMUTABLE
+    assert response.etag.startswith('"cv-')
+    # An address from before the world changed is asked about every time.
+    stale = {**query, "rev": ["0000000000000000"]}
+    assert get_dynamic_map("world_cache", str(world), stale, {}).cache_control \
+        == render_cache.REVALIDATE
+    # As is one with no look in it.
+    bare = {key: value for key, value in query.items() if key != "appearance_revision"}
+    assert get_dynamic_map("world_cache", str(world), bare, {}).cache_control \
+        == render_cache.REVALIDATE
+
+
+def test_a_view_an_author_edits_in_place_gets_no_permanent_address(world):
+    assert render_cache.is_volatile("faiths")
+    assert render_cache.is_volatile("tropical_cyclones")
+    assert not render_cache.is_volatile("biomes")
+    from world.map_catalog import _with_picture_revision
+    url = "/api/worlds/w/dynamic-map?view=faiths&appearance_revision=2-natural-glow"
+    assert "rev=" not in _with_picture_revision(url, str(world), {})
+
+
+def test_a_projected_map_is_warped_once(world):
+    from studio_routes import world_read
+    from world import presentation
+    save_presentation(str(world), {"projection": "robinson"})
+    _parts, query = _catalog_query(world, "biomes")
+    assert query["projection"] == ["robinson"]
+    real = presentation.project_png_bytes
+    with patch.object(presentation, "project_png_bytes", side_effect=real) as warp:
+        first = world_read.get_dynamic_map("world_cache", str(world), query, {})
+        second = world_read.get_dynamic_map("world_cache", str(world), query, {})
+        render_cache.MEMORY.clear()
+        third = world_read.get_dynamic_map("world_cache", str(world), query, {})
+    assert warp.call_count == 1
+    assert first.body == second.body == third.body
+    assert first.etag == second.etag
+    assert second.cache_control == render_cache.IMMUTABLE
+
+
+def test_an_address_for_a_look_since_left_is_still_answered_with_that_look(world):
+    from studio_routes import world_read
+    save_presentation(str(world), {"projection": "robinson", "map_style": "natural"})
+    _parts, natural_query = _catalog_query(world, "biomes")
+    natural = world_read.get_dynamic_map("world_cache", str(world), natural_query, {}).body
+    save_presentation(str(world), {"map_style": "tropical"})
+    again = world_read.get_dynamic_map("world_cache", str(world), natural_query, {})
+    assert again.body == natural
+
+
+def test_a_saved_file_with_its_revision_is_permanent_until_it_changes(world):
+    from studio_routes.world_read import get_world_file
+    from PIL import Image
+    Image.new("RGB", (24, 12), "red").save(world / "04_tectonics.png")
+    revision = render_cache.file_revision(str(world / "04_tectonics.png"))
+    current = get_world_file("w", str(world), {"rev": [revision]}, {"path": "04_tectonics.png"})
+    assert current.cache_control == render_cache.IMMUTABLE
+    Image.new("RGB", (24, 12), "blue").save(world / "04_tectonics.png")
+    os.utime(world / "04_tectonics.png", ns=(5, 5))
+    changed = get_world_file("w", str(world), {"rev": [revision]}, {"path": "04_tectonics.png"})
+    assert changed.cache_control == render_cache.REVALIDATE

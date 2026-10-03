@@ -142,14 +142,39 @@ def load_presentation(world_dir: str) -> Dict[str, Any]:
     return out
 
 
-def appearance_revision(world_dir: str) -> str:
-    """Separate successive choices, including a return to an in-flight palette."""
+def look(world_dir: str) -> Tuple[str, str]:
+    """The saved look a map is painted in: its style and its shallows."""
+    current = load_presentation(world_dir)
+    return current["map_style"], current["shallows"]
+
+
+def look_token(map_style: str, shallows: str) -> str:
     from .map_appearance import APPEARANCE_VERSION
-    try:
-        stamp = os.stat(os.path.join(world_dir, PRESENTATION_FILE)).st_mtime_ns
-    except FileNotFoundError:
-        stamp = 0
-    return f"{APPEARANCE_VERSION}-{stamp}"
+    return f"{APPEARANCE_VERSION}-{map_style}-{shallows}"
+
+
+def appearance_revision(world_dir: str) -> str:
+    """The look, as it goes in a picture's address.
+
+    It names the look itself, not the moment it was saved: a return to a
+    look is a return to the same addresses, so pictures already drawn in it
+    are shown again instead of drawn again. (It used to be the save time of
+    ``presentation.json``, so even a change of projection made every map new
+    to the browser and to the server's cache.)
+    """
+    return look_token(*look(world_dir))
+
+
+def parse_look_token(token: Optional[str]) -> Optional[Tuple[str, str]]:
+    """The look an address names, or None when it names none this build knows."""
+    from .map_appearance import APPEARANCE_VERSION, MAP_STYLES, SHALLOWS
+    parts = str(token or "").split("-")
+    if len(parts) != 3 or parts[0] != str(APPEARANCE_VERSION):
+        return None
+    style, shallows = parts[1], parts[2]
+    if style not in MAP_STYLES or shallows not in SHALLOWS:
+        return None
+    return style, shallows
 
 
 def save_presentation(world_dir: str, updates: Mapping[str, Any]) -> Dict[str, Any]:

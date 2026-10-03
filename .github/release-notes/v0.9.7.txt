@@ -28,6 +28,23 @@ This note grows as the work lands.
   default instead of unticked.
 - **Nothing you had moves.** Every volcano, cave and coastal landform a
   world already showed keeps its place and its name.
+- **A map you have already looked at opens at once.** The note said later
+  views would be quick, and they were not: every switch asked for the map
+  again, a data map in any projection but the plain one was warped again
+  each time (one to two and a half seconds on a 1440 × 720 world), and
+  changing the look or the projection threw away every map already drawn.
+  Now each map is drawn once per look and projection and kept — in memory,
+  and in the world's display cache on disk, so it is still there after a
+  restart — and the map view holds the pictures you have seen, at the
+  detail they settled on. Going back to a map, or back to a look or
+  projection you had before, takes a few milliseconds instead of seconds.
+  The first view of a map in a new look or projection is still drawn from
+  the saved world, and the note while it draws now says exactly that.
+- **The kept maps are display cache.** They sit with the world's other
+  rebuildable files: Settings › Storage counts and clears them, backups
+  leave them out, and a rebuild clears them. Maps you can edit in place
+  (faiths, the weather year's storms, edited coasts and borders) are
+  still checked each time they open, so an edit always shows.
 
 ## Fixes
 

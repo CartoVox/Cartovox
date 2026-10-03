@@ -6,6 +6,7 @@ import io
 import json
 import os
 import pickle
+import re
 import shutil
 import zipfile
 from dataclasses import replace
@@ -87,7 +88,8 @@ def test_the_checkpoint_is_a_cache_that_never_leaves_its_world():
     root = Path(__file__).resolve().parents[1]
     for module in ("rebuild_drafts.py", "rebuild_name_apply.py"):
         source = (root / "world" / module).read_text(encoding="utf-8")
-        assert "ignore_patterns(\".stage-cache\")" in source or "ignore_patterns('.stage-cache')" in source, module
+        # Other caches may be left behind beside it (the kept map pictures).
+        assert re.search(r"ignore_patterns\([^)]*['\"]\.stage-cache['\"]", source), module
 
 
 # ---------------------------------------------------------------------------

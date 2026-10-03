@@ -25,6 +25,87 @@
     // Physical relief whatever map they had left it showing.
     const MAP_VIEW_SESSION_KEY = 'cartovox.mapView';
 
+    /* Pictures already shown, held decoded so a return to a view is instant.
+
+       An <img> given an address the page already holds a loaded image for
+       shows it at once, with no request and no decode. Without a holder the
+       browser let each map go as soon as the next one replaced it, so every
+       visit asked the server again and decoded again -- a long wait each
+       time on a map drawn on request.
+
+       Only an address carrying `rev=` is held: the catalogue gives one to a
+       picture only when the address names exactly one picture (its look,
+       its choices and what it is drawn from). Bounded by decoded bytes. */
+    function createPictureCache(options = {}) {
+      const ImageConstructor = options.Image || null;
+      const maxBytes = options.maxBytes || 384 * 1024 * 1024;
+      const maxCount = options.maxCount || 48;
+      const kept = new Map();
+      let total = 0;
+
+      function keepable(url) {
+        return Boolean(url) && /[?&]rev=/.test(String(url));
+      }
+
+      function drop(url) {
+        const entry = kept.get(url);
+        if (!entry) return;
+        kept.delete(url);
+        total -= entry.bytes;
+      }
+
+      function evict(protectedUrl = null) {
+        for (const url of kept.keys()) {
+          if (total <= maxBytes && kept.size <= maxCount) break;
+          if (url !== protectedUrl) drop(url);
+        }
+      }
+
+      function keep(url, { low = false } = {}) {
+        if (!keepable(url) || !ImageConstructor) return null;
+        const existing = kept.get(url);
+        if (existing) {
+          kept.delete(url);
+          kept.set(url, existing);
+          return existing.image;
+        }
+        const image = new ImageConstructor();
+        const entry = { image, bytes: 0 };
+        kept.set(url, entry);
+        if (low) image.fetchPriority = 'low';
+        image.decoding = 'async';
+        image.onload = () => {
+          if (kept.get(url) !== entry) return;
+          entry.bytes = Math.max(1, (image.naturalWidth || 0) * (image.naturalHeight || 0) * 4);
+          total += entry.bytes;
+          image.decode?.().catch?.(() => {});
+          evict(url);
+        };
+        image.onerror = () => {
+          if (kept.get(url) === entry) drop(url);
+        };
+        image.src = url;
+        evict(url);
+        return image;
+      }
+
+      function has(url) {
+        const entry = kept.get(url);
+        return Boolean(entry?.image?.complete && entry.image.naturalWidth > 0);
+      }
+
+      function clear() {
+        kept.clear();
+        total = 0;
+      }
+
+      return Object.freeze({
+        keep, has, clear, keepable,
+        size: () => kept.size,
+        bytes: () => total,
+      });
+    }
+
     function create(context = {}) {
       const doc = context.document || {};
       const win = context.window || {};
@@ -49,9 +130,53 @@
       // that the author's own choice of view stands.
       let homeViewShownFor = null;
       let creationVersion = 0;
+      const pictures = context.pictureCache
+        || createPictureCache({ Image: context.Image || win.Image });
+      let picturesWorldId = null;
+      let prefetchTimer = null;
 
       function node(id) {
         return doc.getElementById?.(id) || null;
+      }
+
+      /* Every picture the map shows is held, so the next visit to it -- the
+         plain sheet or the denser drawing that replaced it -- is instant. */
+      function handleActiveMapLoad() {
+        const src = elements.activeMapImg?.getAttribute?.('src');
+        if (!src || !state.activeWorldId) return;
+        if (picturesWorldId !== state.activeWorldId) {
+          pictures.clear();
+          picturesWorldId = state.activeWorldId;
+        }
+        pictures.keep(src);
+        schedulePrefetch();
+      }
+
+      /* While the author looks at a map, its neighbours in the list are
+         fetched and decoded in the background -- saved sheets only, which
+         cost a file read; nothing is drawn on the author's behalf. */
+      const PREFETCH_MAX_PIXELS = 4.2e6;
+
+      function cheapToPrefetch(view) {
+        if (!view?.available || view.dynamic) return false;
+        const url = mapViewUrl(view);
+        if (!url || !url.includes('/file/') || /[?&]appearance=/.test(url)) return false;
+        const size = view.resolution?.source_dimensions;
+        const pixels = Number(size?.width) * Number(size?.height);
+        return Number.isFinite(pixels) && pixels > 0 && pixels <= PREFETCH_MAX_PIXELS;
+      }
+
+      function schedulePrefetch() {
+        if (prefetchTimer) (context.clearTimeout || clearTimeout)(prefetchTimer);
+        prefetchTimer = setTimeoutFn(() => {
+          prefetchTimer = null;
+          const views = catalogViewsForGroup(state.activeMapGroup);
+          const index = views.findIndex(view => view.id === state.activeLayer);
+          if (index < 0) return;
+          for (const view of [views[index + 1], views[index - 1]]) {
+            if (cheapToPrefetch(view)) pictures.keep(mapViewUrl(view), { low: true });
+          }
+        }, 700);
       }
 
       function rememberedViews() {
@@ -121,6 +246,7 @@
           'input', handleLegendInput);
         elements.mapLayerLegend?.addEventListener?.(
           'keydown', handleLegendKey);
+        elements.activeMapImg?.addEventListener?.('load', handleActiveMapLoad);
         return controller;
       }
 
@@ -154,6 +280,10 @@
           'input', handleLegendInput);
         elements.mapLayerLegend?.removeEventListener?.(
           'keydown', handleLegendKey);
+        elements.activeMapImg?.removeEventListener?.('load', handleActiveMapLoad);
+        if (prefetchTimer) (context.clearTimeout || clearTimeout)(prefetchTimer);
+        prefetchTimer = null;
+        pictures.clear();
       }
 
       function handleLayerClick(event) {
@@ -915,11 +1045,29 @@
         renderInteractionPoints(view);
         const image = elements.activeMapImg;
         if (!image) return;
-        setMapFiltering(image, Boolean(view.dynamic));
+        // The view opens at home; the denser drawing it settles on depends
+        // on that zoom, so it is set before choosing what to show first.
+        const reset = workspace?.resetView?.() || {
+          zoom: 1, pan: { x: 0, y: 0 },
+        };
+        state.mapZoom = reset.zoom;
+        state.mapPan = reset.pan;
+        // Seen before at the density it would settle on: show that drawing
+        // straight away rather than the plain sheet and then the swap.
+        const detail = context.mapDetailTarget?.(view);
+        const held = detail?.url && !detail.original && pictures.has(detail.url)
+          ? detail : null;
+        const shownUrl = held ? held.url : activeUrl;
+        if (held) {
+          state.mapDetailActiveScale = held.scale;
+          state.mapDetailActiveUrl = held.url;
+          context.updateMapDrawingActions?.(view, held);
+        }
+        setMapFiltering(image, Boolean(view.dynamic) && !pictures.has(shownUrl));
         image.addEventListener('error', () => {
           if (state.activeWorldId !== worldId
               || state.activeLayer !== view.id
-              || image.getAttribute('src') !== activeUrl) return;
+              || image.getAttribute('src') !== shownUrl) return;
           setMapFiltering(image, false);
           if (elements.activeMapViewDescription) {
             elements.activeMapViewDescription.textContent =
@@ -929,15 +1077,16 @@
         image.addEventListener('load', () => {
           if (state.activeWorldId !== worldId
               || state.activeLayer !== view.id
-              || image.getAttribute('src') !== activeUrl) return;
+              || image.getAttribute('src') !== shownUrl) return;
           setMapFiltering(image, false);
+          if (held) context.updateMapResolutionBadge?.(view);
           const selectedDetail = context.mapDetailSelection?.(view);
           if (selectedDetail === 'auto') context.scheduleAutoMapDetail?.();
           else if (selectedDetail !== 'original' && !state.mapDetailPending) {
             context.requestMapDetail?.(view);
           }
         }, { once: true });
-        image.src = activeUrl;
+        image.src = shownUrl;
 
         const relief = state.mapCatalog.find(
           item => item.id === 'relief' && item.available);
@@ -950,11 +1099,6 @@
           globeUrl === activeUrl ? image : null, globeUrl,
           globeView?.geo_frame || null);
 
-        const reset = workspace?.resetView?.() || {
-          zoom: 1, pan: { x: 0, y: 0 },
-        };
-        state.mapZoom = reset.zoom;
-        state.mapPan = reset.pan;
         // Which meridian the sheet is opened at is part of the view, so it
         // resets with the rest of it. Without this, showing a sheet left the
         // zoom and the pan at home and the world still turned, and on any
@@ -1161,8 +1305,10 @@
             if (title) title.textContent = updates.projection
               ? 'Redrawing the map in the new projection'
               : 'Repainting the map in the new look';
-            if (detail) detail.textContent = 'The first view in a projection is drawn '
-              + 'from the saved world; later ones are quick.';
+            // True since the pictures are kept (world/render_cache.py and
+            // the viewer's held images): it used to promise this and redraw
+            // every map on every visit.
+            if (detail) detail.textContent = 'Each map is drawn once per look and projection, then kept.';
           }
           panel.classList?.toggle('hidden', !busy);
         }
@@ -1436,5 +1582,5 @@
       return controller;
     }
 
-    return { create };
+    return { create, createPictureCache };
   }));

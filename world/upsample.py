@@ -1350,6 +1350,15 @@ def _scaled_dependency_records(world_dir: str,
         filenames.extend(SCALED_VIEW_REGISTRY[source_key].get(
             "cache_dependencies") or ())
     for filename in dict.fromkeys(filenames):
+        if filename == "presentation.json":
+            # The drawing depends on the look, not on when the file was
+            # saved: a change of projection saves this file too, and a
+            # return to a look must find the drawing already made in it.
+            from .presentation import look
+            map_style, shallows = look(world_dir)
+            records.append({"file": filename, "map_style": map_style,
+                            "shallows": shallows})
+            continue
         path = os.path.join(world_dir, filename)
         try:
             stat = os.stat(path)
@@ -1581,6 +1590,11 @@ def cleanup_scaled_cache(
 
 def invalidate_scaled_cache(world_dir: str) -> dict:
     """Delete only rebuildable display caches and derived sidecars."""
+    # The kept pictures (world/render_cache.py) are keyed by what they were
+    # drawn from, so a rebuild could never be shown a stale one; they go
+    # with the rest of the display cache so the space comes back too.
+    from .render_cache import clear as clear_render_cache
+    clear_render_cache(world_dir)
     removed_files = 0
     removed_bytes = 0
     outputs = []
@@ -1622,6 +1636,79 @@ def scaled_source_etag(world_dir: str, source_key: str, scale: int,
         cache_key = scaled_source_cache_key(
             world_dir, source_key, scale, variant)
     return f'"atlas-scaled-{cache_key}"'
+
+
+def _write_scaled_metadata(world_dir: str, source_key: str, scale: int,
+                           variant: str | None, output_path: str,
+                           cache_key: str) -> None:
+    from .manifest import atomic_write_json
+    atomic_write_json(_scaled_metadata_path(output_path), {
+        "schema_version": SCALED_RENDER_CACHE_SCHEMA_VERSION,
+        "cache_key": cache_key,
+        "renderer_version": SCALED_RENDER_VERSION,
+        "view": source_key,
+        "variant": variant,
+        "scale": scale,
+        "dependencies": _scaled_dependency_records(world_dir, source_key),
+    })
+
+
+def _archived_scaled_path(world_dir: str, cache_key: str) -> str:
+    from .render_cache import directory
+    return os.path.join(directory(world_dir), f"scaled-{cache_key}.png")
+
+
+def _archive_scaled_drawing(world_dir: str, output_path: str,
+                            cache_key: str) -> None:
+    """Keep a finished drawing under its key in the world's render cache,
+    so the next return to this look restores it instead of drawing it.
+
+    A hard link costs no space while the drawing is also the current one;
+    a copy is the fallback where a link is refused.
+    """
+    target = _archived_scaled_path(world_dir, cache_key)
+    if os.path.isfile(target):
+        return
+    try:
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        try:
+            os.link(output_path, target)
+        except OSError:
+            _copy_into(output_path, target)
+        from .render_cache import prune
+        prune(world_dir)
+    except OSError:
+        return
+
+
+def _copy_into(source: str, target: str) -> None:
+    """Copy a file into place atomically, so no reader sees half of it."""
+    import shutil
+    descriptor, temporary = tempfile.mkstemp(
+        prefix=".tmp-", suffix=".png", dir=os.path.dirname(target))
+    os.close(descriptor)
+    try:
+        shutil.copyfile(source, temporary)
+        os.replace(temporary, target)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def _restore_scaled_drawing(world_dir: str, source_key: str, scale: int,
+                            variant: str | None, output_path: str,
+                            cache_key: str) -> bool:
+    archived = _archived_scaled_path(world_dir, cache_key)
+    if not os.path.isfile(archived):
+        return False
+    try:
+        os.utime(archived, None)
+        _copy_into(archived, output_path)
+        _write_scaled_metadata(world_dir, source_key, scale, variant,
+                               output_path, cache_key)
+    except OSError:
+        return False
+    return True
 
 
 def _scaled_render_lock(output_path: str) -> threading.Lock:
@@ -1833,6 +1920,12 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                     pass
                 cleanup_scaled_cache(world_dir, preserve=output_path)
                 return output_path
+            # Drawn before -- in another look, or before the projection
+            # changed -- and still kept in the world's render cache.
+            if _restore_scaled_drawing(world_dir, source_key, scale, variant,
+                                       output_path, cache_key):
+                cleanup_scaled_cache(world_dir, preserve=output_path)
+                return output_path
 
             renderer = str(view_spec["renderer"])
             from .presentation import load_presentation
@@ -1929,17 +2022,9 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
 
                 os.replace(temporary_path, output_path)
                 temporary_path = ""
-                from .manifest import atomic_write_json
-                atomic_write_json(_scaled_metadata_path(output_path), {
-                    "schema_version": SCALED_RENDER_CACHE_SCHEMA_VERSION,
-                    "cache_key": cache_key,
-                    "renderer_version": SCALED_RENDER_VERSION,
-                    "view": source_key,
-                    "variant": variant,
-                    "scale": scale,
-                    "dependencies": _scaled_dependency_records(
-                        world_dir, source_key),
-                })
+                _write_scaled_metadata(world_dir, source_key, scale, variant,
+                                       output_path, cache_key)
+                _archive_scaled_drawing(world_dir, output_path, cache_key)
                 cleanup_scaled_cache(world_dir, preserve=output_path)
                 return output_path
             finally:

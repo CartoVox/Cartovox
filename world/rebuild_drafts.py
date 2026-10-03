@@ -83,7 +83,8 @@ def signature(source, version=2):
     rows = []
     for entry in sorted(Path(source).rglob("*")):
         relative = str(entry.relative_to(source))
-        ignored = relative.split(os.sep)[0] == "renders" or is_rebuildable_scaled_cache_path(relative) or version == 2 and _display_cache(relative)
+        # Kept map pictures arrive whenever the author looks at a map.
+        ignored = relative.split(os.sep)[0] in {"renders", ".render-cache"} or is_rebuildable_scaled_cache_path(relative) or version == 2 and _display_cache(relative)
         if ignored and relative not in inputs:
             continue
         if entry.is_symlink():
@@ -362,7 +363,7 @@ def run(handle, source, identifier):
         # The source's saved simulation is keyed to its own folder and is
         # never valid in the draft's.
         shutil.copytree(source, target, copy_function=copy_file,
-                        ignore=shutil.ignore_patterns(".stage-cache"))
+                        ignore=shutil.ignore_patterns(".stage-cache", ".render-cache"))
         if signature(source, state.get("signature_version", 1)) != state["source_signature"]:
             raise ValueError("The source changed while copying. Build a new draft.")
         _relocate_config(target, source, target)

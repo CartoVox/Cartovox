@@ -224,7 +224,7 @@ def prepare(folder, state):
     staging = folder/STAGE; staging.mkdir()
     try:
         shutil.copytree(source, staging/'world', copy_function=shutil.copy2,
-                        ignore=shutil.ignore_patterns('.stage-cache'))
+                        ignore=shutil.ignore_patterns('.stage-cache', '.render-cache'))
         if signature(source) != evidence['signature']:
             raise RuntimeError('The copied world changed while preparing name transfer. Build a fresh draft.')
         return staging

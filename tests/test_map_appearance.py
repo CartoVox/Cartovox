@@ -164,8 +164,9 @@ def test_card_globe_and_projection_export_follow_saved_style(tmp_path):
     globe = get_world_file('w', str(tmp_path), {'appearance': ['verdant']}, {'path': '01_relief.png'})
     export = get_projection('w', str(tmp_path), {'source': ['relief'], 'projection': ['mollweide']}, {'kind': 'projection'})
     for response in (card, globe, export):
-        assert hasattr(response, 'path'), response
-        pixels = np.asarray(Image.open(response.path).convert('RGB'))
+        # The projected card is served from the kept pictures, as bytes.
+        source = response.path if hasattr(response, 'path') else io.BytesIO(response.body)
+        pixels = np.asarray(Image.open(source).convert('RGB'))
         assert len(np.unique(pixels.reshape(-1, 3), axis=0)) > 10
     raw = get_world_file('w', str(tmp_path), {}, {'path': '01_relief.png'})
     assert raw.path == str(tmp_path / '01_relief.png')
@@ -196,17 +197,25 @@ def test_scalar_scale_grades_with_the_field_renderer(tmp_path, style):
     assert before != after
 
 
-def test_returning_to_a_palette_has_a_new_browser_revision(tmp_path):
+def test_returning_to_a_palette_returns_to_the_same_addresses(tmp_path):
+    """A look names its pictures; the time it was saved does not.
+
+    The revision used to be the save time of presentation.json, so a return
+    to a look -- or merely a change of projection -- made every map new to
+    the browser and to the server's cache, and each was drawn again.
+    """
     from world.map_catalog import build_map_catalog
     _saved_world(str(tmp_path))
     revisions, urls = [], []
-    for style in ('natural', 'tropical', 'natural'):
-        save_presentation(str(tmp_path), {'map_style': style})
+    for updates in ({'map_style': 'natural'}, {'map_style': 'tropical'},
+                    {'map_style': 'natural'}, {'shallows': 'flat'}):
+        save_presentation(str(tmp_path), updates)
         catalog = build_map_catalog('w', str(tmp_path))
         revisions.append(catalog['presentation']['appearance_revision'])
         urls.append(next(view['url'] for view in catalog['views'] if view['id'] == 'relief'))
-    assert len(set(revisions)) == 3
-    assert len(set(urls)) == 3  # A browser cannot reuse a superseded in-flight draw.
+    assert revisions[0] == revisions[2] and urls[0] == urls[2]
+    assert len({revisions[0], revisions[1], revisions[3]}) == 3
+    assert len({urls[0], urls[1], urls[3]}) == 3
 
 
 def test_png_only_world_does_not_offer_a_palette_it_cannot_draw(tmp_path):

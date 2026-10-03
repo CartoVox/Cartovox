@@ -735,9 +735,9 @@ class DynamicMapTests(unittest.TestCase):
             # render and one transfer rather than two of each.
             self.assertTrue(captured.get("etag"),
                             "a rendered map must carry an ETag")
-            self.assertEqual(
-                captured["etag"],
-                studio.StudioHandler._body_etag(captured["body"]))
+            # Named by what the picture is drawn from (world/render_cache.py),
+            # so it is known without hashing the picture.
+            self.assertTrue(captured["etag"].startswith('"cv-'))
             self.assertEqual(captured["content_type"], "image/png")
             self.assertEqual(Image.open(BytesIO(captured["body"])).size,
                              (24, 12))
@@ -794,10 +794,11 @@ class DynamicMapTests(unittest.TestCase):
                     world_dir, "biomes", rivers=False, lakes=False,
                     graticule=False, scale=4),
             )
-            self.assertEqual(
-                without_rivers["etag"],
-                studio.StudioHandler._body_etag(without_rivers["body"]),
-            )
+            # Each choice of overlays is its own picture to a validator.
+            self.assertEqual(len({with_rivers["etag"], without_rivers["etag"],
+                                  without_lakes["etag"]}), 3)
+            self.assertEqual(without_rivers["etag"],
+                             request("rivers=0&lakes=1&graticule=0")["etag"])
 
     def test_scalar_and_categorical_views_rerender_at_requested_density(self):
         from world.upsample import render_scaled_source

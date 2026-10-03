@@ -108,10 +108,8 @@ class ScaledMapEndpointTests(unittest.TestCase):
         self.assertIsNone(kwargs["selected_keys"])
         self.assertEqual(handler.file_responses, [])
         self.assertEqual(handler.byte_responses[0][:3], (body, "image/png", 200))
-        self.assertEqual(
-            handler.byte_responses[0][3]["etag"],
-            studio.StudioHandler._body_etag(body),
-        )
+        # Named by what the drawing is made from, not by hashing it.
+        self.assertTrue(handler.byte_responses[0][3]["etag"].startswith('"cv-'))
 
         invalid = self._dispatch(
             "?view=soil_properties&scale=2&variant=salinity")

@@ -38,6 +38,7 @@ class PlanetGlobe {
     this.ready = false;
     this.pendingTexture = null;
     this.pendingTextureFrame = null;
+    this.deferredTexture = null;
 
     /* 'sphere' or 'disks'. */
     this.mode = 'sphere';
@@ -552,6 +553,14 @@ class PlanetGlobe {
       this.pendingTextureFrame = frame;
       return;
     }
+    // Put away, the globe only notes which map it should wear; `animate`
+    // wraps it when the planet is shown. Every map switch used to fetch,
+    // decode and upload a second copy of the map for a globe nobody saw.
+    if (!this.canvas?.offsetParent) {
+      this.deferredTexture = [imageUrl, source, frame];
+      return;
+    }
+    this.deferredTexture = null;
     this._showStatus('Wrapping map onto the globe…');
 
     const apply = (loaded) => {
@@ -640,6 +649,7 @@ class PlanetGlobe {
        WebGL scene sixty times a second whether or not anyone can see it.
        When the planet is put away, stop. */
     if (!this.canvas?.offsetParent) return;
+    if (this.deferredTexture) this.updateTexture(...this.deferredTexture);
     if (this.isRotating && this.sphere && !this.isDragging) {
       if (this.mode === 'disks') this._spinDisks(-0.0016);
       // About the planet's own axis, wherever a drag has left it pointing.

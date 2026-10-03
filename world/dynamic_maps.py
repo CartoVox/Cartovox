@@ -1646,45 +1646,25 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
     return _FieldBundle(fields)
 
 
-def _dynamic_dependency_stamps(world_dir: str,
-                               view_id: str) -> tuple[tuple, ...]:
-    filenames = ["world_summary.json", "world_config.json", "presentation.json"]
-    filenames.extend(sorted(scaled_view_required_files(view_id)))
-    filenames.extend(
-        SCALED_VIEW_REGISTRY[view_id].get("cache_dependencies") or ())
-    stamps = []
-    for filename in dict.fromkeys(filenames):
-        try:
-            stat = os.stat(os.path.join(world_dir, filename))
-        except FileNotFoundError:
-            stamps.append((filename, "missing"))
-        else:
-            stamps.append((filename, int(stat.st_size), int(stat.st_mtime_ns)))
-    recipe_version = SCALED_VIEW_REGISTRY[view_id].get("recipe_version")
-    if recipe_version is not None:
-        stamps.append(("recipe_version", int(recipe_version)))
-    return tuple(stamps)
-
-
-@lru_cache(maxsize=36)
-def _render_cached(data_path: str, data_mtime_ns: int,
-                   dependency_stamps: tuple[tuple, ...],
-                   view_id: str, variant_key: str,
-                   origin_key: str, season_key: str, direction_key: str,
-                   sea_level_delta_key: str, species_key: str,
-                   selected_keys: tuple[str, ...],
-                   river_enabled: bool, lake_enabled: bool,
-                   graticule_enabled: bool, label_enabled: bool,
-                   spread_enabled: bool, wild_crops_enabled: bool,
-                   cradles_enabled: bool, arid_support_enabled: bool,
-                   scale: int, tracks_enabled: bool = False,
-                   active_only: bool = False) -> bytes:
-    del data_mtime_ns, dependency_stamps  # cache-busting inputs
+def _render(data_path: str, view_id: str, variant_key: str,
+            origin_key: str, season_key: str, direction_key: str,
+            sea_level_delta_key: str, species_key: str,
+            selected_keys: tuple[str, ...],
+            river_enabled: bool, lake_enabled: bool,
+            graticule_enabled: bool, label_enabled: bool,
+            spread_enabled: bool, wild_crops_enabled: bool,
+            cradles_enabled: bool, arid_support_enabled: bool,
+            scale: int, tracks_enabled: bool = False,
+            active_only: bool = False, *,
+            map_style: str = "natural", shallows: str = "glow") -> bytes:
     world_dir = os.path.dirname(data_path)
     with np.load(data_path, allow_pickle=False) as data:
         spec = dynamic_map_spec(world_dir, view_id)
         if not spec:
             raise ValueError(f"{view_id} is unavailable for this saved world")
+        # Painted in the look the picture is kept under, even if the author
+        # chose another while it was drawing.
+        spec["map_style"], spec["shallows"] = map_style, shallows
         categories = spec["categories"]
         valid = {row["key"] for row in categories}
         selected = set(selected_keys)
@@ -1903,12 +1883,25 @@ def render_dynamic_map(world_dir: str, view_id: str,
         selected_keys = [row["key"] for row in spec["categories"]
                          if row.get("default", True)]
     selected = tuple(sorted({str(value) for value in selected_keys if value}))
-    return _render_cached(
-        data_path, os.stat(data_path).st_mtime_ns,
-        _dynamic_dependency_stamps(world_dir, view_id), view_id, variant_key,
+    arguments = (
+        view_id, variant_key,
         parameter_values["origin"], parameter_values["season"],
         parameter_values["direction"], parameter_values["sea_level_delta"],
         parameter_values["species"], selected,
         bool(rivers), bool(lakes), bool(graticule), bool(labels),
         bool(spread), bool(wild_crops), bool(cradles), bool(arid_support),
         scale, bool(tracks), bool(active_only))
+    # Kept in memory and in the world's render cache (world/render_cache.py),
+    # keyed by the files the view is drawn from and the look -- not by when
+    # presentation.json was saved, which a projection change also touches.
+    from . import render_cache
+    map_style, shallows = spec["map_style"], spec.get("shallows", "glow")
+    records = render_cache.view_records(world_dir, view_id)
+    cache_key = render_cache.key("dynamic", records, map_style, shallows, arguments)
+
+    # The look is pinned for the draw; a world rebuilt during it is not, so
+    # such a picture is handed back but not kept.
+    return render_cache.cached(
+        world_dir, cache_key,
+        lambda: _render(data_path, *arguments, map_style=map_style, shallows=shallows),
+        keep=lambda: render_cache.view_records(world_dir, view_id) == records)

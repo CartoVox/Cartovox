@@ -76,6 +76,8 @@ def test_the_maps_list_shows_exported_projections_but_not_the_viewers_cache(tmp_
                                    "equal-earth")))
     _png(tmp_path / "projections" / "robinson" / "presentation" / "01_relief.png")
     catalog = build_map_catalog("footprint", str(tmp_path))
-    shown = [view["url"] for view in catalog["views"] if view.get("group") == "projections"]
+    # A saved file's address carries its revision (`?rev=`); the path is the point.
+    shown = [view["url"].split("?")[0] for view in catalog["views"]
+             if view.get("group") == "projections"]
     assert shown == ["/api/worlds/footprint/file/projections/mercator/01_relief_mercator.png"]
     json.dumps(catalog)

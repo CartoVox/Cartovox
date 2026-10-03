@@ -159,7 +159,8 @@ def test_render_routes_publish_typed_transport_and_preserve_defaults(tmp_path):
     assert isinstance(response, BinaryResponse)
     assert response.body == b"rendered-png"
     assert response.content_type == "image/png"
-    assert response.body_etag is True
+    # A validator named by the picture's inputs (world/render_cache.py).
+    assert response.etag.startswith('"cv-') and response.body_etag is False
     assert render.call_args.kwargs["sea_level_delta"] == 0
     assert render.call_args.kwargs["cradles"] is True
 

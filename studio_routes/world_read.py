@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 import os
 import re
@@ -411,6 +411,88 @@ def _keyed(response: RouteResponse, view: str, control_spec: Mapping,
                           cache_control=response.cache_control, body_etag=True)
 
 
+def _kept_picture(world_dir: str, query: Query, view: str, parts: tuple,
+                  draw: Callable[[], RouteResponse]) -> RouteResponse:
+    """A saved-field picture, kept so that a second visit costs nothing.
+
+    The drawing itself is kept further down (the dynamic renderer, the
+    scaled sheets). What is kept here is the picture as served: warped into
+    a projection, turned, keyed. That warp used to be redone on every
+    request, so in any projection but the plain one every visit to a data
+    map took a second or two however often it had been seen.
+
+    The address decides how long the browser may keep the answer. One whose
+    ``rev`` is the view's current revision and whose ``appearance_revision``
+    names the current look names exactly one picture, so the browser need
+    not ask again; anything else is revalidated.
+    """
+    from world import render_cache
+    from world.presentation import look, parse_look_token
+    from world.upsample import SCALED_VIEW_REGISTRY
+
+    if view not in SCALED_VIEW_REGISTRY:
+        return draw()
+    try:
+        projection, keep_caption, centre_lon = _viewing(query, world_dir)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    keyed = query_flag(query, "key", False)
+    transformed = (projection != "equirectangular" or not keep_caption
+                   or bool(centre_lon) or keyed)
+    saved = look(world_dir)
+    named = parse_look_token(query_value(query, "appearance_revision"))
+    records = render_cache.view_records(world_dir, view)
+
+    def key_for(chosen: tuple[str, str]) -> str:
+        return render_cache.key("picture", view, parts, list(chosen), records,
+                                projection, keep_caption, round(centre_lon, 4), keyed)
+
+    def answer(body: bytes, cache_key: str, control: str) -> BinaryResponse:
+        return BinaryResponse(body, "image/png", cache_control=control,
+                              etag=render_cache.etag(cache_key))
+
+    current = render_cache.revision_of(view, records)
+    if named and named != saved:
+        # An address for a look the world has since left: its picture is
+        # still the right answer to it, if it was kept.
+        old_key = key_for(named)
+        body = render_cache.lookup(world_dir, old_key)
+        if body is not None:
+            return answer(body, old_key, render_cache.cache_control(
+                query_value(query, "rev"), current,
+                volatile=render_cache.is_volatile(view)))
+    control = render_cache.cache_control(
+        query_value(query, "rev") if named == saved else None, current,
+        volatile=render_cache.is_volatile(view))
+    cache_key = key_for(saved)
+    if transformed:
+        body = render_cache.lookup(world_dir, cache_key)
+        if body is not None:
+            return answer(body, cache_key, control)
+    response = draw()
+    if not isinstance(response, (BinaryResponse, FileResponse)) or response.status != 200:
+        return response
+    if look(world_dir) != saved or render_cache.view_records(world_dir, view) != records:
+        # The world or its look changed while this was drawn.
+        return replace(response, cache_control=render_cache.REVALIDATE, etag=None)
+    if not transformed:
+        # Kept further down already. A drawing in memory is named by its key
+        # rather than by hashing it on every request; a file keeps its own.
+        permanent = {"cache_control": control} if control == render_cache.IMMUTABLE else {}
+        if isinstance(response, BinaryResponse):
+            return replace(response, etag=render_cache.etag(cache_key), body_etag=False,
+                           **permanent)
+        return replace(response, **permanent)
+    if isinstance(response, BinaryResponse):
+        body = response.body
+    else:
+        with open(response.path, "rb") as handle:
+            body = handle.read()
+    # A turned sheet has a value per degree; it is kept in memory only.
+    render_cache.store(world_dir, cache_key, body, persist=not centre_lon)
+    return answer(body, cache_key, control)
+
+
 def get_dynamic_map(_world_id: str, world_dir: str, query: Query,
                     _params: Mapping[str, str]) -> RouteResponse:
     from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
@@ -419,9 +501,14 @@ def get_dynamic_map(_world_id: str, world_dir: str, query: Query,
     try:
         control_spec = dynamic_map_spec(world_dir, view) or {}
         options = _dynamic_map_options(query, control_spec)
-        body = render_dynamic_map(world_dir, view, **options)
-        return _keyed(_projected(BinaryResponse(body, "image/png", body_etag=True), world_dir, query),
-                      view, control_spec, options, query)
+
+        def draw() -> RouteResponse:
+            body = render_dynamic_map(world_dir, view, **options)
+            return _keyed(_projected(BinaryResponse(body, "image/png", body_etag=True),
+                                     world_dir, query),
+                          view, control_spec, options, query)
+
+        return _kept_picture(world_dir, query, view, ("dynamic", 1, options), draw)
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, KeyError, ValueError) as exc:
@@ -501,17 +588,29 @@ def get_scaled_map(world_id: str, world_dir: str, query: Query,
             from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
             control_spec = dynamic_map_spec(world_dir, view) or {}
             options = _dynamic_map_options(query, control_spec)
-            body = render_dynamic_map(world_dir, view, scale=scale, **options)
-            return _keyed(_projected(BinaryResponse(body, "image/png", body_etag=True), world_dir, query),
-                          view, control_spec, options, query)
-        if variant is None:
-            target = render_scaled_source(world_dir, view, scale)
-            etag = scaled_source_etag(world_dir, view, scale)
-        else:
-            target = render_scaled_source(
-                world_dir, view, scale, variant=variant)
-            etag = scaled_source_etag(
-                world_dir, view, scale, variant=variant)
+
+            def draw_dynamic() -> RouteResponse:
+                body = render_dynamic_map(world_dir, view, scale=scale, **options)
+                return _keyed(_projected(BinaryResponse(body, "image/png", body_etag=True),
+                                         world_dir, query),
+                              view, control_spec, options, query)
+
+            return _kept_picture(world_dir, query, view, ("dynamic", scale, options),
+                                 draw_dynamic)
+
+        def draw_sheet() -> RouteResponse:
+            if variant is None:
+                target = render_scaled_source(world_dir, view, scale)
+                etag = scaled_source_etag(world_dir, view, scale)
+            else:
+                target = render_scaled_source(world_dir, view, scale, variant=variant)
+                etag = scaled_source_etag(world_dir, view, scale, variant=variant)
+            return _projected(FileResponse(
+                target, content_type="image/png",
+                cache_control="private, no-cache, must-revalidate", etag=etag),
+                world_dir, query)
+
+        return _kept_picture(world_dir, query, view, ("scaled", scale, variant), draw_sheet)
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 409)
     except (EOFError, KeyError, TypeError, ValueError,
@@ -525,9 +624,6 @@ def get_scaled_map(world_id: str, world_dir: str, query: Query,
             "error": "The high-density drawing is temporarily unavailable.",
             "detail": str(exc),
         }, 503)
-    return _projected(FileResponse(
-        target, content_type="image/png",
-        cache_control="private, no-cache, must-revalidate", etag=etag), world_dir, query)
 
 
 def get_cartographer_packs(world_id: str, world_dir: str, _query: Query,
@@ -1075,6 +1171,22 @@ def _requested_projection(query: Query, world_dir: str = "") -> str:
     return normalise_projection(raw) if raw and raw != "world" else "equirectangular"
 
 
+def _viewing(query: Query, world_dir: str) -> tuple[str, bool, float]:
+    """How a whole-world picture is looked at: projection, caption, meridian."""
+    projection = _requested_projection(query, world_dir)
+    keep_caption = (query_value(query, "caption", "") or "") not in ("0", "no", "off")
+    # Which meridian the sheet is opened at. A viewing gesture, so a turned
+    # sheet is never kept on disk: it has three hundred and sixty values.
+    try:
+        centre_lon = float(query_value(query, "centre_lon", "") or 0.0)
+    except (TypeError, ValueError):
+        raise ValueError("centre_lon must be a number") from None
+    if not math.isfinite(centre_lon):
+        raise ValueError("centre_lon must be a number")
+    centre_lon = ((centre_lon + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
+    return projection, keep_caption, centre_lon
+
+
 def _projected(response: RouteResponse, world_dir: str, query: Query) -> RouteResponse:
     """Serve a whole-world PNG in the requested presentation projection.
 
@@ -1083,18 +1195,10 @@ def _projected(response: RouteResponse, world_dir: str, query: Query) -> RouteRe
     way out. Anything that is not a PNG, or a request without a projection,
     passes through untouched.
     """
-    projection = _requested_projection(query, world_dir)
-    keep_caption = (query_value(query, "caption", "") or "") not in ("0", "no", "off")
-    # Which meridian the sheet is opened at. A viewing gesture, so it is
-    # rendered on the way out rather than cached: the projection cache is
-    # keyed by projection, and a turn has three hundred and sixty values.
     try:
-        centre_lon = float(query_value(query, "centre_lon", "") or 0.0)
-    except (TypeError, ValueError):
-        return JsonResponse({"error": "centre_lon must be a number"}, 400)
-    if not math.isfinite(centre_lon):
-        return JsonResponse({"error": "centre_lon must be a number"}, 400)
-    centre_lon = ((centre_lon + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
+        projection, keep_caption, centre_lon = _viewing(query, world_dir)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
     if projection == "equirectangular" and keep_caption and not centre_lon:
         return response
     from world.presentation import (project_png_bytes, project_png_file,
@@ -1352,7 +1456,13 @@ def get_world_file(_world_id: str, world_dir: str, query: Query,
             with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
                 can_redraw = set(scaled_view_required_fields(hero)).issubset(data.files)
             if can_redraw:
-                file_path = render_scaled_source(world_dir, hero, 1)
+                def draw() -> RouteResponse:
+                    return _projected(FileResponse(
+                        render_scaled_source(world_dir, hero, 1),
+                        cache_control="private, no-cache", sandboxed=True), world_dir, query)
+
+                # The same picture the scaled route serves at 1x, kept once.
+                return _kept_picture(world_dir, query, hero, ("scaled", 1, None), draw)
         except (OSError, KeyError, ValueError) as exc:
             return JsonResponse({"error": f"The map could not be redrawn: {exc}"}, 400)
     # Any file in the folder is served, including ones that arrived inside an
@@ -1360,8 +1470,14 @@ def get_world_file(_world_id: str, world_dir: str, query: Query,
     # origin of its own, so it cannot read the dashboard's session token; a
     # web page is handed over as a download rather than opened.
     page = os.path.splitext(file_path)[1].lower() in (".html", ".htm", ".xhtml", ".xml")
+    # An address carrying the file's current revision names exactly these
+    # bytes (in the projection it also names), so the browser may keep it.
+    from world import render_cache
+    revision = query_value(query, "rev")
+    control = (render_cache.cache_control(revision, render_cache.file_revision(file_path))
+               if revision and not page else "private, no-cache")
     return _projected(FileResponse(
-        file_path, cache_control="private, no-cache", sandboxed=True,
+        file_path, cache_control=control, sandboxed=True,
         download_name=os.path.basename(file_path) if page else None), world_dir, query)
 
 
