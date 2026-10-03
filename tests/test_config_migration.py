@@ -70,6 +70,23 @@ class LoadSavedConfigTests(unittest.TestCase):
         self.assertIs(
             report["filled_defaults"]["use_domestication_hearths"], False)
 
+    def test_a_saved_import_keeps_the_water_line_it_was_built_at(self):
+        # Ljosgardr (v16, built the day before the field): filled True, its
+        # placed canvas was re-read, the transparent margin became the sea
+        # floor and the whole import turned to land.
+        self.assertTrue(CONFIG.terrain_sea_level_auto)
+        saved = full_config()
+        saved.pop("terrain_sea_level_auto")
+        saved.update(terrain_heightmap_path="source_heightfield.png",
+                     terrain_sea_level_fraction=0.5)
+        cfg, report = load_saved_config(saved)
+        self.assertIs(cfg.terrain_sea_level_auto, False)
+        self.assertEqual(cfg.terrain_sea_level_fraction, 0.5)
+        self.assertIs(report["filled_defaults"]["terrain_sea_level_auto"], False)
+        # A world saved asking for the reading still gets it.
+        saved["terrain_sea_level_auto"] = True
+        self.assertIs(load_saved_config(saved)[0].terrain_sea_level_auto, True)
+
     def test_a_field_atlas_no_longer_has_is_reported_not_crashed_on(self):
         saved = full_config()
         saved["an_ancient_removed_knob"] = 7

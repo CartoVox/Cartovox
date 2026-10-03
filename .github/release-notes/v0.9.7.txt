@@ -48,6 +48,16 @@ This note grows as the work lands.
 
 ## Fixes
 
+- **An imported world from before mid-September rebuilds with its own
+  coastline.** A world built from an imported map before 15 September did not
+  record how its water line was chosen. Rebuilt in a newer version, it read
+  the line from the picture again, and when the map had been placed on a
+  larger world the empty border around it counted as sea, so the whole map
+  turned to land and every place on it moved: one tester world went from
+  27.6% land to 100% inside its map. A world like that now keeps the water
+  line it was built with, so **Update to this version** keeps its coast. Any
+  reading taken from a placed map now looks only at the map itself, never at
+  the empty border around it.
 - **A realm by the date line gets its own regional plate.** When a realm's
   hearth stood close to 180°, the atlas mixed up east and west in the coast
   around it, framed that realm's regional plate tens of degrees away over open

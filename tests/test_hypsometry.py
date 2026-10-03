@@ -272,6 +272,30 @@ def test_a_terrain_export_with_a_clipped_sea_keeps_its_coastline():
     assert pinned.land.mean() < 0.3 * land.mean()
 
 
+def test_a_placed_canvas_reads_its_water_line_inside_the_map_only():
+    """A world-completion canvas: the map in a box, transparent black around it.
+
+    Read over the whole sheet the margin is the biggest flat tone there is,
+    so it became the "clipped floor", the cut fell below every tone the
+    author drew and the whole box turned to land (Ljosgardr: 27.6% -> 100%).
+    """
+    elevation, land = synthetic_world()
+    tone = np.where(land, 0.5 + 0.13 * np.clip(elevation, 0, None) / elevation.max(), 0.27)
+    rgba = np.zeros((HEIGHT, WIDTH, 4), dtype=np.uint8)
+    box = (slice(25, HEIGHT - 25), slice(60, WIDTH - 60))
+    rgba[box + (slice(0, 3),)] = np.rint(tone[box] * 255).astype(np.uint8)[..., None]
+    rgba[box + (3,)] = 255
+    covered = rgba[..., 3] > 0
+    with tempfile.TemporaryDirectory() as folder:
+        result = _import(folder, Image.fromarray(rgba, mode="RGBA"), None,
+                         terrain_image_mode="heightfield")
+    water = result.report["mapping"]["water_line"]
+    assert water["method"] == "clipped floor"
+    assert 0.25 < result.report["mapping"]["sea_level_fraction"] < 0.5
+    inside, truth = result.land[covered], land[covered]
+    assert (inside & truth).sum() / (inside | truth).sum() > 0.95
+
+
 def test_the_workshop_hands_generation_the_level_it_read():
     """The reading has to survive the hand-off, or it fixed the preview only.
 

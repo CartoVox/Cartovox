@@ -568,8 +568,8 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
                           + rgb[:, :, 2] * 0.114).astype(np.float32)
             applied_mode = "heightfield"
 
-        from .hypsometry import (HYPSOMETRIC_CEILING_SHARE, elevation_from_tone,
-                                 water_tone)
+        from .hypsometry import (HYPSOMETRIC_CEILING_SHARE, _latitude_weights,
+                                 elevation_from_tone, water_tone)
         sea = float(cfg.terrain_sea_level_fraction)
         gamma = float(cfg.terrain_height_gamma)
         water_line = None
@@ -579,7 +579,13 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             land = categorical_land
         else:
             if bool(getattr(cfg, "terrain_sea_level_auto", True)):
-                sea, water_line = water_tone(normalized, stated=sea)
+                # Only the author's sheet carries a water line. A placed
+                # canvas's transparent margin is one flat black tone, and
+                # read with it that margin is the "clipped floor".
+                weights = None
+                if coverage is not None and not coverage.all():
+                    weights = _latitude_weights(normalized.shape) * coverage
+                sea, water_line = water_tone(normalized, weights=weights, stated=sea)
             land = normalized > sea
         summit_m = float(cfg.terrain_land_max_m)
         if applied_mode == "hypsometric-map":

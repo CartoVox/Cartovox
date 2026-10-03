@@ -1304,6 +1304,16 @@ SCHEMA_VERSION_FIELD = "config_schema_version"
 #: config never reports it as a field it dropped.
 _NON_FIELD_KEYS = {SCHEMA_VERSION_FIELD, BUILD_STAMP_FIELD}
 
+#: Fields a saved world fills with something other than the new-world
+#: default when its file predates them. ``terrain_sea_level_auto`` arrived
+#: without a schema bump (still 16), and its default reads the water line
+#: from the sheet afresh -- right for a raw sheet handed to the CLI, wrong
+#: for a saved world, whose stored sheet was already cut at its saved level
+#: and which every build since saves with False (the workshop and reseed
+#: settle the level once). Filled True, a world-completion canvas read its
+#: transparent margin as a clipped sea floor and the whole import became land.
+_SAVED_WORLD_FILLS = {"terrain_sea_level_auto": False}
+
 
 def write_world_config(world_dir: str, cfg: "PlanetConfig", **replacements) -> dict:
     """Write `world_config.json`: every field, stamped with this schema.
@@ -1365,11 +1375,13 @@ def load_saved_config(saved: dict, *, base: "PlanetConfig" = None):
         "rejected": {},
     }
 
+    overrides = {}
     for name in sorted(known):
         if name not in saved:
-            report["filled_defaults"][name] = getattr(base, name)
+            if name in _SAVED_WORLD_FILLS:
+                overrides[name] = _SAVED_WORLD_FILLS[name]
+            report["filled_defaults"][name] = overrides.get(name, getattr(base, name))
 
-    overrides = {}
     for key, value in saved.items():
         if key not in known:
             continue
