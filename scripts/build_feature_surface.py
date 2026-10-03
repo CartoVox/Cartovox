@@ -51,6 +51,10 @@ RETIRED_SINCE_BASELINE: dict[str, dict[str, str]] = {
     # of its own. The Updates row's one remaining action is recorded as a
     # rename, not a retirement, because finding a newer build still works.
     "controls": {
+        "data:a:data-open-workspace=home": (
+            "Author-requested desktop design (2026-10-03): the logo opens "
+            "search through rail-search; Library retains its workspace button "
+            "and search destination."),
         "data:button:data-update-action=|occurrence:1": "installer download",
         "data:button:data-update-action=|occurrence:2": "installer download",
         "data:button:data-update-release=|occurrence:1": "dead releases page",

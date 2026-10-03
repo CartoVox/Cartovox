@@ -369,7 +369,7 @@ def test_focus_map_is_a_labeled_persistent_header_action(page):
     }""")
     focus = page.locator('.map-head .title-group > #btn-focus-map')
     assert focus.count() == 1
-    assert focus.inner_text().strip() == 'Focus map'
+    assert focus.inner_text().strip() == 'Fullscreen'
     assert page.locator('#map-tools-menu #btn-focus-map').count() == 0
     assert page.locator('.map-hud-tools > #btn-focus-map').count() == 0
     for width, height in [(1600, 1000), (960, 720), (768, 900), (390, 844)]:
