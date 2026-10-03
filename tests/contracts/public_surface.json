@@ -104,6 +104,7 @@
     "data:button:data-panel-close=;data-panel-close-for=manuscript-insert-cancel": "button",
     "data:button:data-panel-close=;data-panel-close-for=vault-sync-cancel": "button",
     "data:button:data-panel-close=;data-theme-picker-close=": "button",
+    "data:button:data-region-project-tool=county": "button",
     "data:button:data-region-project-tool=hotspot": "button",
     "data:button:data-region-project-tool=inspect": "button",
     "data:button:data-region-project-tool=pin": "button",

@@ -1,7 +1,7 @@
 """Realms, roads and city plans on a refined child map's ground.
 
 A refinement (world/regional_refinement.py) re-simulates a child map's
-terrain, rivers and climate on a grid 2, 4 or 8 times finer than its world.
+terrain, rivers and climate on a grid 2 to 16 times finer than its world.
 The world's realms, roads and towns were placed on the coarse grid; this
 module sets them on the refined ground, under the same rule the rest of the
 refinement keeps: the world decides *what* and *where to within a cell*,

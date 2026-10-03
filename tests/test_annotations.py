@@ -248,7 +248,8 @@ class RoundTripTests(unittest.TestCase):
         self.assertEqual([row["id"] for row in project["routes"]], ["rt1"])
         self.assertEqual(project["inherited_feature_ids"], ["f1", "f2"])
         self.assertEqual(project["center"], {"lat": 89.5, "lon": -180.0})
-        self.assertEqual(project["radius_km"], 250)
+        # Clamped to the smallest lens any world can show (world/regions.py).
+        self.assertEqual(project["radius_km"], 50)
         self.assertEqual(project["view"], "relief")
         self.assertEqual(project["pins"][0]["lat"], -90.0)
         self.assertEqual(project["pins"][0]["colour"], "#ef886f")

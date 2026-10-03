@@ -69,6 +69,8 @@ This note grows as the work lands.
   marsh, a footpath is little use to a wagon and an old road is broken
   going. Each result says which roads and lines the journey runs on, and
   the day-by-day account names them.
+- **A county lens between the region and the town.** The regional lens now goes down to 100 km on a Full world (250 km on a coarser one; each world offers only the sizes its cells can honestly show). A child map that small is refined straight away, sixteen times finer than the world — 1.7 km cells with their own relief, streams, towns and roads — and a larger child map has a County lens tool that opens one wherever you click. From there a town opens in Settlement Studio planned on that finer ground: its height, climate, slope and river come from the county map, not the world's 27 km cell. Child maps you already have are drawn exactly as before.
+- **The finer the map, the finer the refinement.** A child map now offers only the refinements it can hold, each with its cell size, and picks the finest by default: 4× for 1,400 km, 8× for 900 km, 16× for 500 km and smaller. Sixteen is the limit — finer than that, the extra streams would come from the generator rather than from your world.
 
 ## Fixes
 

@@ -1745,7 +1745,9 @@ def get_settlement_context(
         _params: Mapping[str, str]) -> JsonResponse:
     from world.settlement_context import settlement_context
     try:
-        return JsonResponse(settlement_context(world_dir,world_id,query_value(query,'settlement',''),query_value(query,'season','annual')))
+        # region: a refined child map the town was opened from (a county
+        # lens); its ground stands in for the world's cell.
+        return JsonResponse(settlement_context(world_dir,world_id,query_value(query,'settlement',''),query_value(query,'season','annual'),region=query_value(query,'region','') or None))
     except FileNotFoundError as error:
         return JsonResponse({'error':str(error)},404)
     except (ValueError, OSError, KeyError) as error:

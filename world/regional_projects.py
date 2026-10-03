@@ -17,7 +17,7 @@ from typing import Any, Dict, Mapping
 from . import annotations as anno
 from .lore_map import build_lore_overlay
 from .manifest import atomic_write_json, read_json
-from .regions import REGION_VIEWS, regional_brief
+from .regions import COUNTY_RADII_KM, REGION_VIEWS, regional_brief
 
 
 PROJECT_FILE = "regional_projects.json"
@@ -99,7 +99,9 @@ def _normalise_project(value: Mapping[str, Any]) -> Dict[str, Any]:
     center = value.get("center") or {}
     lat = anno.latitude(center.get("lat", value.get("lat")), limit=89.5)
     lon = anno.longitude(center.get("lon", value.get("lon")))
-    radius = _number(value.get("radius_km", 1200), 250, 5000, "radius")
+    # The world's own floor (regions.lens_floor_km) is applied when a child
+    # map is made; this is only the bound any world could have.
+    radius = _number(value.get("radius_km", 1200), COUNTY_RADII_KM[0], 5000, "radius")
     view = _text(value.get("view"), 40)
     if view not in REGION_VIEWS:
         view = "relief"
@@ -130,6 +132,11 @@ def _normalise_project(value: Mapping[str, Any]) -> Dict[str, Any]:
     region_id = _text(value.get("region_id"), 120)
     if region_id:
         project["region_id"] = region_id
+    # A county lens opened from another child map remembers it, so the way
+    # back up leads there rather than to the world.
+    parent_project_id = _text(value.get("parent_project_id"), 80)
+    if parent_project_id:
+        project["parent_project_id"] = parent_project_id
     changes = _rebuild_changes(value.get("rebuild_changes"))
     if changes:
         project["rebuild_changes"] = changes
@@ -172,8 +179,17 @@ def _decorate(world_dir: str, data: Dict[str, Any]) -> Dict[str, Any]:
         return result
     overlay = build_lore_overlay(world_dir)
     by_id = {row["id"]: row for row in overlay.get("features") or []}
-    from .regional_refinement import is_fresh, roads_near
+    from .regional_refinement import factor_options, is_fresh, roads_near
+    from .regions import COUNTY_RADII_KM, radius_options, world_grid
+    grid = world_grid(world_dir)
+    # The county lens: the smallest lens this world shows honestly, when it
+    # has one below the regional sizes (None on a coarse world).
+    county = [radius for radius in radius_options(world_dir) if radius in COUNTY_RADII_KM]
+    result["county_radius_km"] = county[0] if county else None
     for project in result["projects"]:
+        # The factors this child map can be refined at, with their cell size.
+        project["refine_options"] = (factor_options(project["bounds"], grid[0], grid[1], grid[2])
+                                     if grid else [])
         # The world's roads across this map, drawn over any view; a fresh
         # refinement draws its own, routed on its ground, instead.
         project["world_roads"] = roads_near(overlay, project["bounds"])
@@ -309,6 +325,7 @@ def _update(world_dir: str, command: Mapping[str, Any], action: str) -> tuple[Di
             "parent_world_id": os.path.basename(os.path.realpath(world_dir)),
             "parent_revision": manifest.get("active_revision"),
             "region_id": command.get("region_id"),
+            "parent_project_id": command.get("parent_project_id"),
         })
         data["projects"].append(project)
         data["active_id"] = project["id"]
@@ -388,9 +405,18 @@ def _refine(world_dir: str, command: Mapping[str, Any], action: str) -> Dict[str
         base_bounds = list(project["bounds"])
         base_edits = list(project.get("refined_edits") or [])
         if action == "refine":
-            # A finer simulation of this child map, nested in the world.
+            # A finer simulation of this child map, nested in the world:
+            # at the factor asked for, or ("auto") the finest it fits.
+            asked = command.get("factor") or DEFAULT_FACTOR
+            if asked == "auto":
+                from .regional_refinement import auto_factor
+                from .regions import world_grid
+                grid = world_grid(world_dir)
+                if grid is None:
+                    raise ValueError("This world has no saved grid to refine")
+                asked = auto_factor(project["bounds"], grid[0], grid[1])
             try:
-                factor = int(command.get("factor") or DEFAULT_FACTOR)
+                factor = int(asked)
             except (TypeError, ValueError) as exc:
                 raise ValueError(f"Refinement must be one of {FACTORS}") from exc
         else:

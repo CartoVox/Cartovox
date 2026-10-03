@@ -43,11 +43,80 @@ def _clamp_center(lat: float, lon: float) -> tuple[float, float]:
     return lat, lon
 
 
-def _radius(value: float) -> float:
+#: Lens radii every world offers, and the county-scale ones a world offers
+#: only when its cells are small enough (see `lens_floor_km`).
+RADIUS_OPTIONS_KM = (500, 900, 1400, 2200, 3500)
+COUNTY_RADII_KM = (50, 100, 250)
+
+#: A lens must span about this many of the world's cells. Narrower, the
+#: world decides almost nothing inside it: a 50 km lens on a 27 km grid
+#: holds three or four cells, and everything a refinement drew there would
+#: be the refinement's own invention.
+LENS_MIN_CELLS_ACROSS = 7
+
+#: The smallest radius any lens ever had; a coarse world keeps it.
+LEGACY_FLOOR_KM = 250.0
+
+
+def world_grid(world_dir: str) -> tuple[int, int, float] | None:
+    """The saved grid's height, width and the planet's radius (km).
+
+    Read from the world's config, or from the saved grid's header without
+    loading the grid itself. None when neither says.
+    """
+    config = _json(os.path.join(world_dir, "world_config.json"), {})
+    radius = float(config.get("radius_km") or 6371.0)
+    try:
+        height, width = int(config["height"]), int(config["width"])
+    except (KeyError, TypeError, ValueError):
+        import zipfile
+        try:
+            with zipfile.ZipFile(os.path.join(world_dir, "world_data.npz")) as archive:
+                with archive.open("land.npy") as stream:
+                    version = np.lib.format.read_magic(stream)
+                    reader = (np.lib.format.read_array_header_1_0 if version == (1, 0)
+                              else np.lib.format.read_array_header_2_0)
+                    height, width = (int(value) for value in reader(stream)[0][:2])
+        except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+            return None
+    if height <= 0 or width <= 0:
+        return None
+    return height, width, radius
+
+
+def grid_cell_km(world_dir: str) -> float | None:
+    """North-south size of one of the world's cells, in km (None: unknown)."""
+    grid = world_grid(world_dir)
+    return None if grid is None else math.pi * grid[2] / grid[0]
+
+
+def lens_floor_km(world_dir: str) -> float:
+    """The smallest lens this world can show honestly (km of radius).
+
+    Seven of its cells across, but never more than the 250 km every world
+    already allowed: a coarse world keeps what it had and gains nothing.
+    """
+    cell = grid_cell_km(world_dir)
+    if cell is None:
+        return LEGACY_FLOOR_KM
+    return float(min(LEGACY_FLOOR_KM, max(COUNTY_RADII_KM[0],
+                                          math.ceil(LENS_MIN_CELLS_ACROSS / 2.0 * cell))))
+
+
+def radius_options(world_dir: str) -> list[int]:
+    """The lens radii this world offers, smallest first."""
+    cell = grid_cell_km(world_dir)
+    small = [] if cell is None else [
+        radius for radius in COUNTY_RADII_KM
+        if radius >= LENS_MIN_CELLS_ACROSS / 2.0 * cell]
+    return small + list(RADIUS_OPTIONS_KM)
+
+
+def _radius(value: float, floor_km: float = LEGACY_FLOOR_KM) -> float:
     value = float(value)
     if not math.isfinite(value):
         raise ValueError("regional radius must be finite")
-    return max(250.0, min(5000.0, value))
+    return max(float(floor_km), min(5000.0, value))
 
 
 def _bounds(lat: float, lon: float, radius_km: float) -> list[float]:
@@ -133,14 +202,14 @@ def region_catalog(world_dir: str) -> Dict[str, Any]:
         "schema_version": REGION_SCHEMA_VERSION,
         "regions": rows,
         "views": [{"id": key, "label": value[0]} for key, value in REGION_VIEWS.items()],
-        "radius_options_km": [500, 900, 1400, 2200, 3500],
+        "radius_options_km": radius_options(world_dir),
     }
 
 
 def regional_brief(world_dir: str, lat: float, lon: float,
                    radius_km: float = 1200.0) -> Dict[str, Any]:
     lat, lon = _clamp_center(lat, lon)
-    radius_km = _radius(radius_km)
+    radius_km = _radius(radius_km, lens_floor_km(world_dir))
     data_path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(data_path):
         raise FileNotFoundError("This world has no saved numerical fields")
@@ -355,7 +424,7 @@ def render_regional_image(world_dir: str, lat: float, lon: float,
                           view: str = "relief") -> bytes:
     """Crop a wrap-aware equirectangular map around a regional lens."""
     lat, lon = _clamp_center(lat, lon)
-    radius_km = _radius(radius_km)
+    radius_km = _radius(radius_km, lens_floor_km(world_dir))
     south, north, west, east = _bounds(lat, lon, radius_km)
     path = _scaled_source_path(world_dir, view, east - west)
     with Image.open(path) as source:

@@ -344,7 +344,25 @@ def layout_suggestion(seed, population, evidence):
     return options[-1][:2]
 
 
-def settlement_context(folder, world_id, settlement_id, season='annual'):
+def _refined_ground(folder, region_id, settlement_id):
+    """The ground at a town's refined site on one child map, or None.
+
+    None unless the child map exists, its refinement is fresh and the town
+    is on it: the town is then planned from the world's cell, as before.
+    """
+    from .regional_projects import load_regional_projects
+    from .regional_refinement import refined_site_ground
+    projects = load_regional_projects(folder, decorate=False)['projects']
+    project = next((row for row in projects if row['id'] == str(region_id)), None)
+    if project is None:
+        return None
+    ground = refined_site_ground(folder, project, settlement_id)
+    if ground is None:
+        return None
+    return {**ground, 'child_map_id': project['id'], 'child_map': project['title']}
+
+
+def settlement_context(folder, world_id, settlement_id, season='annual', region=None):
     if season not in SEASONS:
         raise ValueError('Choose an available season')
     snapshot=_snapshot(folder)
@@ -428,6 +446,32 @@ def settlement_context(folder, world_id, settlement_id, season='annual'):
         evidence['lake_regime'] = LAKE_REGIME_NAMES.get(int(evidence['lake_regime_id'] or 0), 'none')
         evidence['grid_cell_km'] = {'north_south':round(north_km,3),'east_west':round(east_km,3)}
         digest = data.key[1].hex()
+    refined = _refined_ground(folder, region, settlement_id) if region else None
+    if refined:
+        # Opened from a refined child map (a county lens): the town stands on
+        # its refined site, and its height, climate, biome, relief and river
+        # are read from that finer ground rather than the world's cell.
+        lat, lon = refined['lat'], refined['lon']
+        shift = None
+        if refined['temp_annual'] is not None and evidence.get('temp_annual') is not None:
+            shift = refined['temp_annual'] - evidence['temp_annual']
+        for key, value in (('elevation', refined['elevation']), ('temp_annual', refined['temp_annual']),
+                           ('precip_annual', refined['precip_annual'])):
+            if value is not None:
+                evidence[key] = round(value, 3)
+        if shift is not None and evidence.get('season_temperature_c') is not None:
+            evidence['season_temperature_c'] = round(evidence['season_temperature_c'] + shift, 3)
+        if refined['biome_id'] is not None and 0 <= refined['biome_id'] < len(BIOME_NAMES):
+            evidence['biome'] = BIOME_NAMES[refined['biome_id']]
+        if refined['relief_m'] is not None:
+            evidence['regional_relief_m'] = refined['relief_m']
+        evidence['uphill_angle_rad'] = refined['uphill_angle_rad']
+        evidence['is_river'] = 1.0 if refined['beside_river'] else evidence.get('is_river')
+        evidence['grid_cell_km'] = {'north_south': refined['fine_cell_km'],
+                                    'east_west': refined['fine_cell_east_km']}
+        evidence['refined_ground'] = {'child_map_id': refined['child_map_id'], 'child_map': refined['child_map'],
+                                      'factor': refined['factor'], 'fine_cell_km': refined['fine_cell_km'],
+                                      'relief_reach_km': refined['relief_reach_km']}
     roads=[]
     features=_json(folder,'world_features.geojson',{}).get('features',[])
     # The water's own name, where the world gives it one: the named river the town's reach
@@ -513,7 +557,7 @@ def settlement_context(folder, world_id, settlement_id, season='annual'):
     aquifer = _aquifer_at(_json(folder, 'aquifers.json', {}), evidence.get('aquifer_id'))
     evidence['aquifer'] = ({key:aquifer.get(key) for key in ('id','name','depth_to_water_m','saturated_thickness_m','annual_recharge_km3','renewable','confined_share','productivity','estimated_well_yield_m3_day','supports_arid_settlement')} if aquifer else None)
     design = {'forest_fraction':forest,'farm_fraction':max(0,min(1,farm))*(.45 if relief>500 else 1), 'farming_basis':farming_source,'layout_basis':'Seeded local design; rough terrain and river evidence favour elongated growth, while planned grids remain one option','orientation_rad':(evidence.get('uphill_angle_rad') or 0)+math.pi/2 if relief>300 else 0,'season_temperature_c':temp,'crop_candidates':evidence['regional_crop_tradition']}
-    context = {'version':1,'source':{'world_id':world_id,'world_name':manifest.get('name') or summary.get('world_name'),'world_created_at':manifest.get('created_at'),'revision':manifest.get('active_revision'),'settlement_id':settlement_id,'settlement_name':site['name'],'row':row,'col':col,'lat':lat,'lon':lon,'archive_sha256':digest,'captured_at':datetime.now(timezone.utc).isoformat()},'season':season,'evidence':evidence,'missing_fields':missing,'design':design,'population_basis':population_source,'scope':'Saved regional grid evidence; local street positions, crop planting and shore outlines are design choices, not a site survey.'}
+    context = {'version':1,'source':{'world_id':world_id,'world_name':manifest.get('name') or summary.get('world_name'),'world_created_at':manifest.get('created_at'),'revision':manifest.get('active_revision'),'settlement_id':settlement_id,'settlement_name':site['name'],'row':row,'col':col,'lat':lat,'lon':lon,'archive_sha256':digest,'captured_at':datetime.now(timezone.utc).isoformat()},'season':season,'evidence':evidence,'missing_fields':missing,'design':design,'population_basis':population_source,'scope':(f"Refined child-map ground ({refined['fine_cell_km']} km cells) for height, climate, biome, relief and river; other evidence from the world grid" if refined else 'Saved regional grid evidence')+'; local street positions, crop planting and shore outlines are design choices, not a site survey.'}
     recipe = {'version':1,'engine':'auto','seed':seed,'layout':layout,'shape':shape,'worldContext':context,'waterSystem':_water_design(population,evidence,aquifer),'settlement':{'name':site['name'][:80],'population':population,'biome':landscape,'walls':site['tier'] in ('Capital','Regional centre'),'temple':True,'capital':site['tier']=='Capital','citadel':site['tier']=='Capital','plaza':True,'trade':bool(site.get('port')),'port':bool(site.get('port')) and (evidence.get('shore') or {}).get('kind')=='ocean' and not evidence.get('is_river'),'roadBearings':roads+local_roads}}
     # A seaport's harbour: a larger one for a capital or a regional centre.
     if recipe['settlement']['port']:recipe['settlement']['harbourSize']='large' if site['tier'] in ('Capital','Regional centre') else 'small'

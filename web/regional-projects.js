@@ -17,6 +17,9 @@
     const planetRadiusKm = () => Number(state.activeWorldData?.summary?.planet?.radius_km) || 6371;
     const formatKm = km => (typeof context.displayUnit === 'function'
       ? context.displayUnit('distance-km', km, 0) : `${Math.round(km).toLocaleString()} km`);
+    // A refinement's cell: one decimal below ten (1.7 km, not 2 km).
+    const formatCellKm = km => (typeof context.displayUnit === 'function'
+      ? context.displayUnit('distance-km', km, km < 10 ? 1 : 0) : `${Number(km).toFixed(km < 10 ? 1 : 0)} km`);
     const state = context.state || {};
     const request = context.fetch;
     const localStorage = context.storage || {
@@ -93,6 +96,9 @@ function regionalProjectElements() {
 // REFINED_VIEWS): every view, realm territories included.
 const REFINED_VIEWS = ['relief', 'biomes', 'precipitation', 'realms'];
 
+// A child map this small (km of radius) is refined as soon as it is made.
+const COUNTY_AUTO_REFINE_KM = 250;
+
 function freshRefinement(project) {
   const refinement = project?.refinement;
   return refinement && !refinement.stale ? refinement : null;
@@ -128,15 +134,27 @@ function renderRegionalRefinement(project) {
   if (!el.refine) return;
   const refinement = project?.refinement;
   el.refineClear?.classList.toggle('hidden', !refinement);
-  if (el.refineFactor && refinement?.requested_factor
-      && [...el.refineFactor.options].some(row => Number(row.value) === refinement.requested_factor)) {
-    el.refineFactor.value = String(refinement.requested_factor);
+  // The factors this child map fits (world/regional_refinement.py
+  // factor_options), each with its cell size; the finest is the default,
+  // so the smaller the map the finer it is refined.
+  const options = project?.refine_options;
+  if (el.refineFactor && Array.isArray(options)) {
+    const chosen = Number(el.refineFactor.dataset.project === project.id ? el.refineFactor.value : 0);
+    el.refineFactor.innerHTML = options.map(row =>
+      `<option value="${row.factor}">${row.factor}× · ${escapeHtml(formatCellKm(row.fine_cell_km))}</option>`).join('');
+    const keep = [chosen, refinement?.requested_factor, options[options.length - 1]?.factor]
+      .find(value => options.some(row => row.factor === value));
+    if (keep) el.refineFactor.value = String(keep);
+    el.refineFactor.dataset.project = project.id;
   }
+  el.refine.disabled = Array.isArray(options) && !options.length;
   el.refine.textContent = refinement ? 'Refine again' : 'Refine this region';
   renderRegionalSculpt(project);
   if (!el.refineNote) return;
   const strokes = sculptSummary(project);
-  if (!refinement) {
+  if (Array.isArray(options) && !options.length) {
+    el.refineNote.textContent = 'Too large to refine. Make a smaller child map.';
+  } else if (!refinement) {
     el.refineNote.textContent = strokes
       ? `Drawn from the world’s own cells. ${strokes} once it is refined again.`
       : 'Drawn from the world’s own cells. Refine it to simulate this region on a finer grid.';
@@ -209,11 +227,14 @@ async function sendRegionalSculpt(command, control = null) {
   } catch (error) { setRegionalProjectStatus(error.message, true); }
 }
 
-async function refineRegionalProject() {
+/* Refine the open child map at the chosen factor, or ('auto') the finest
+   it fits. */
+async function refineRegionalProject(asked = null) {
   const project = activeRegionalProject();
   if (!project) return;
   const el = regionalProjectElements();
-  const factor = Number(el.refineFactor?.value || 4);
+  if (asked === 'auto' && Array.isArray(project.refine_options) && !project.refine_options.length) return;
+  const factor = asked === 'auto' ? 'auto' : Number(el.refineFactor?.value || 4);
   try {
     await regionalProjectCommand({ action: 'refine', project_id: project.id, factor }, {
       busy: { control: el.refine, working: 'Refining…', region: el.map,
@@ -360,7 +381,7 @@ function updateRegionalRouteDraftControls() {
     'hidden', state.activeRegionalProjectTool !== 'route');
   el.sculptActions?.classList.toggle('hidden', state.activeRegionalProjectTool !== 'sculpt');
   if (el.overlay) {
-    el.overlay.style.cursor = ['pin', 'hotspot', 'sculpt'].includes(state.activeRegionalProjectTool)
+    el.overlay.style.cursor = ['pin', 'hotspot', 'sculpt', 'county'].includes(state.activeRegionalProjectTool)
       || regionalHotspotDrawing() ? 'crosshair' : state.activeRegionalProjectTool === 'route'
         ? 'cell' : 'default';
   }
@@ -627,6 +648,19 @@ function regionalSculptMarkup(project) {
     : `<circle class="regional-sculpt-stroke is-${escapeHtml(stroke.brush.tool)}" cx="${points[0].x.toFixed(2)}" cy="${points[0].y.toFixed(2)}" r="${(width / 2).toFixed(1)}"></circle>`;
 }
 
+/* A town on this child map opens in Settlement Studio; on a fresh
+   refinement it is planned on its refined site and ground
+   (world/settlement_context.py, region=). */
+function townPlanLink(project, feature) {
+  const actions = globalThis.AtlasPlaceActions;
+  const id = String(feature.id || '');
+  if (!actions?.planHref || !actions.SETTLEMENT_ID?.test(id)) return '';
+  let href = actions.planHref({ id, name: feature.name }, state.activeWorldId);
+  const refined = Boolean(freshRefinement(project) && feature.refined_site);
+  if (refined) href += `&region=${encodeURIComponent(project.id)}`;
+  return `<a class="btn btn-ghost btn-sm regional-town-plan" data-regional-town-plan="${escapeHtml(id)}" href="${escapeHtml(href)}" title="${refined ? 'Plan this town on its refined ground' : 'Plan this town in Settlement Studio'}">Plan</a>`;
+}
+
 function renderRegionalProjectLedger(project) {
   const el = regionalProjectElements();
   if (!project) {
@@ -641,7 +675,7 @@ function renderRegionalProjectLedger(project) {
     ? project.inherited_features.map(feature => {
       const plan = plans.get(feature.id);
       const link = plan ? `<a class="btn btn-ghost btn-sm regional-city-plan" data-regional-city-plan="${escapeHtml(feature.id)}" href="${escapeHtml(regionalCityPlanUrl(project, feature.id))}" target="_blank" rel="noopener" title="${escapeHtml(`The plan of ${plan.name} on its refined site: ${plan.why}`)}">City plan</a>` : '';
-      return `<div><button type="button" data-regional-open-parent="${escapeHtml(feature.id)}"><strong>${escapeHtml(feature.name)}</strong><span>${escapeHtml(feature.kind || feature.category)}${feature.refined_site ? ' · on its refined site' : ''}</span></button>${link}</div>`;
+      return `<div><button type="button" data-regional-open-parent="${escapeHtml(feature.id)}"><strong>${escapeHtml(feature.name)}</strong><span>${escapeHtml(feature.kind || feature.category)}${feature.refined_site ? ' · on its refined site' : ''}</span></button>${link}${townPlanLink(project, feature)}</div>`;
     }).join('')
     : '<p class="side-note">No parent-world features fall inside this lens.</p>';
   if (project.missing_feature_ids?.length) {
@@ -680,6 +714,7 @@ function renderRegionalProjectStudio() {
     renderRegionalProjectMap(null);
     renderRegionalProjectLedger(null);
     renderRegionalHotspotList(null);
+    renderBackButton(null);
     setRegionalProjectStatus('Choose a regional lens in World, then open it as a child map.');
     updateRegionalRouteDraftControls();
     return;
@@ -701,6 +736,8 @@ function renderRegionalProjectStudio() {
   renderRegionalProjectLedger(project);
   renderRegionalHotspotList(project);
   renderRegionalRefinement(project);
+  renderCountyTool(project);
+  renderBackButton(project);
   updateRegionalRouteDraftControls();
   const missing = project.missing_feature_ids?.length || 0;
   const recovered = [
@@ -743,7 +780,62 @@ async function createRegionalProjectFromLens() {
     setRegionalProjectTool('inspect');
     switchTab('region-project');
     setRegionalProjectStatus('Child map created from the committed parent world.');
+    // A county-sized child map is a handful of the world's cells until it
+    // is refined, so it is refined straight away, as finely as it fits.
+    if (Number(region.radius_km) <= COUNTY_AUTO_REFINE_KM) await refineRegionalProject('auto');
   } catch (error) { setRegionalProjectStatus(error.message, true); }
+}
+
+/* The county lens: a child map of the smallest lens this world shows
+   honestly, centred where the author clicked on this one, refined as finely
+   as it fits. It remembers this map, so Back leads here. */
+async function openCountyLens(project, lon, lat) {
+  const radius = Number(state.regionalProjectData?.county_radius_km);
+  if (!radius) return;
+  const kmTo = feature => Math.hypot((Number(feature.lat) - lat) * 111.2,
+    (Number(feature.lon) - lon) * 111.2 * Math.cos(lat * Math.PI / 180));
+  const town = (project.inherited_features || [])
+    .filter(feature => globalThis.AtlasPlaceActions?.SETTLEMENT_ID?.test(String(feature.id)) && kmTo(feature) <= radius)
+    .sort((a, b) => kmTo(a) - kmTo(b))[0];
+  try {
+    await regionalProjectCommand({
+      action: 'create', title: town ? town.name : `${project.title} · county`,
+      lat, lon, radius_km: radius, view: project.view || 'relief', parent_project_id: project.id,
+    }, { busy: { region: regionalProjectElements().map, working: 'Opening…' } });
+    setRegionalProjectTool('inspect');
+    await refineRegionalProject('auto');
+  } catch (error) { setRegionalProjectStatus(error.message, true); }
+}
+
+/* The County lens tool: offered on a child map larger than a county, on a
+   world whose cells are small enough to show one. */
+function renderCountyTool(project) {
+  const button = document.querySelector?.('[data-region-project-tool="county"]');
+  if (!button) return;
+  const radius = Number(state.regionalProjectData?.county_radius_km);
+  const ready = Boolean(project && radius && Number(project.radius_km) > radius);
+  const tip = !radius ? 'This world’s cells are too coarse for a county lens'
+    : ready ? `Click the map to open a ${formatKm(radius)} lens there` : 'Already county scale';
+  // Through the disabled-control layer (interaction-state.js), so its reason
+  // is this one and enabling clears it; the tip is set after it.
+  const layer = globalThis.AtlasInteractionState;
+  if (layer?.setDisabled) layer.setDisabled(button, !ready, tip);
+  else button.disabled = !ready;
+  button.title = tip;
+  if (!ready && state.activeRegionalProjectTool === 'county') state.activeRegionalProjectTool = 'inspect';
+}
+
+function renderBackButton(project) {
+  const back = document.getElementById('region-project-back');
+  const parent = parentRegionalProject(project);
+  const name = parent && parent.title.length > 24 ? `${parent.title.slice(0, 23)}…` : parent?.title;
+  if (back) back.textContent = parent ? `← Back to ${name}` : '← Back to World';
+}
+
+/* Up one level: the child map a county lens was opened from, else World. */
+function parentRegionalProject(project = activeRegionalProject()) {
+  const id = project?.parent_project_id;
+  return id ? state.regionalProjectData?.projects?.find(row => row.id === id) || null : null;
 }
 
 /* A child map of one realm or division (world/divisions.py), framed on its
@@ -838,7 +930,12 @@ function setupRegionalProjects() {
   const el = regionalProjectElements();
   listen(el.editor, 'input', saveRegionalProjectDraft);
   listen(el.editor, 'change', saveRegionalProjectDraft);
-  listen(document.getElementById('region-project-back'), 'click', () => switchTab('studio'));
+  listen(document.getElementById('region-project-back'), 'click', async () => {
+    const parent = parentRegionalProject();
+    if (!parent) { switchTab('studio'); return; }
+    try { await regionalProjectCommand({ action: 'activate', project_id: parent.id }, { busy: { region: el.editor } }); }
+    catch (error) { setRegionalProjectStatus(error.message, true); }
+  });
   listen(el.select, 'change', async () => {
     // A select cannot carry a spinner; the editor it is about to refill dims.
     try { await regionalProjectCommand({ action: 'activate', project_id: el.select.value }, { busy: { region: el.editor } }); }
@@ -955,6 +1052,10 @@ function setupRegionalProjects() {
       return;
     }
     const coordinate = regionalProjectCoordinate(event, project, el.overlay);
+    if (state.activeRegionalProjectTool === 'county') {
+      await openCountyLens(project, coordinate[0], coordinate[1]);
+      return;
+    }
     if (state.activeRegionalProjectTool === 'hotspot') {
       setRegionalProjectTool('inspect');
       await hotspots()?.placeAt(coordinate[1], coordinate[0], { map: project.id, host: el.hotspotEditor });

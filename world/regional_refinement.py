@@ -3,7 +3,7 @@
 The HD region (`world.downscale`) answers "what might this rectangle look
 like closer up?" for as long as the author looks at it. A refinement is the
 same idea made into part of the world: a regional child map re-simulated at
-2, 4 or 8 times the parent's resolution, saved with the child map, and drawn
+2 to 16 times the parent's resolution, saved with the child map, and drawn
 from its own data -- relief, rivers, rainfall and biomes -- wherever that
 child map is shown.
 
@@ -68,9 +68,15 @@ SCHEMA_VERSION = 1
 #: pans are kept; realms, roads, city plans and sculpted ground follow.
 ALGORITHM = "cartovox-regional-refinement-v2"
 
-#: Refinement factors an author may choose. Past eight the generated detail
-#: outweighs what the parent simulation contributed to a fine cell.
-FACTORS = (2, 4, 8)
+#: Refinement factors an author may choose. Sixteen is the county lens's:
+#: on the Full grid its fine cells are 1.7 km, the scale of a county map,
+#: and below that a town's own plan (Settlement Studio) takes over. Past
+#: sixteen the method still runs, but what it adds is generated rather than
+#: the world's: at 32x a 100 km child map draws four times the streams of
+#: 16x (one every 6 km, from 8 km2 catchments) out of the same few dozen
+#: parent cells, and the sheet reads as noise (docs/scientific-evidence/
+#: county-lens-2026-10-02).
+FACTORS = (2, 4, 8, 16)
 DEFAULT_FACTOR = 4
 
 #: Parent cells carried around the child map on every side. The erosion,
@@ -160,6 +166,37 @@ def _rng(seed: int, bounds, factor: int):
     return np.random.default_rng(key % (2 ** 63))
 
 
+def _extent(bounds, height: int, width: int, margin: int = MARGIN_CELLS):
+    """Parent rows and columns a child map's window spans, margin included."""
+    south, north, west, east = bounds
+    rows = (north - south) / (180.0 / height) + 2 * margin + 1
+    cols = (east - west) / (360.0 / width) + 2 * margin + 1
+    return rows, cols
+
+
+def factor_options(bounds, height: int, width: int, planet_radius_km: float,
+                   margin: int = MARGIN_CELLS) -> list:
+    """The factors this child map can be refined at, finest last.
+
+    A factor is offered when its fine cells fit the budget as asked, so the
+    choice an author makes is the refinement they get. Each comes with the
+    size of its fine cells on the ground.
+    """
+    rows, cols = _extent(bounds, height, width, margin)
+    cell_km = math.pi * float(planet_radius_km) / height
+    return [{"factor": factor, "fine_cell_km": round(cell_km / factor, 2)}
+            for factor in FACTORS if rows * cols * factor * factor <= MAX_FINE_CELLS]
+
+
+def auto_factor(bounds, height: int, width: int, margin: int = MARGIN_CELLS) -> int:
+    """The finest factor a child map fits: the smaller the map, the finer.
+
+    On the Full grid a 900 km child map is refined 8x, one of 500 km or
+    less 16x. One too large even for 2x is refused, as `fit_factor` does.
+    """
+    return fit_factor(bounds, FACTORS[-1], height, width, margin)
+
+
 def fit_factor(bounds, factor: int, height: int, width: int,
                margin: int = MARGIN_CELLS) -> int:
     """The factor asked for, or the coarser one the cell budget allows.
@@ -171,9 +208,7 @@ def fit_factor(bounds, factor: int, height: int, width: int,
     factor = int(factor)
     if factor not in FACTORS:
         raise ValueError(f"Refinement must be one of {FACTORS}, not {factor!r}")
-    south, north, west, east = bounds
-    rows = (north - south) / (180.0 / height) + 2 * margin + 1
-    cols = (east - west) / (360.0 / width) + 2 * margin + 1
+    rows, cols = _extent(bounds, height, width, margin)
     while factor > FACTORS[0] and rows * cols * factor * factor > MAX_FINE_CELLS:
         factor //= 2
     if rows * cols * factor * factor > MAX_FINE_CELLS:
@@ -2338,6 +2373,77 @@ def _cached_arrays(world_dir: str, project: Mapping[str, Any]) -> Dict[str, Any]
         # is drawn is the same bytes however the arrays came to be there.
         data = _load_arrays(folder)
     return data
+
+
+#: Ground a town's plan reads its relief and slope from, around its refined
+#: site: about the reach of a town and its fields.
+SITE_REACH_KM = 2.5
+
+
+def refined_site_ground(world_dir: str, project: Mapping[str, Any],
+                        key: str) -> Optional[Dict[str, Any]]:
+    """What a fresh refinement says of the ground at one town's refined site.
+
+    None when the child map has no fresh refinement or the town is not on
+    it. Read from the refinement's arrays (simulated again, identically, if
+    they were cleared): the fine cell's height, temperature, rainfall and
+    biome; the relief and uphill direction within `SITE_REACH_KM`; and
+    whether a refined river runs beside it. Everything else a town plan
+    reads (river regime and width, groundwater, crops) stays the world's.
+    """
+    if not is_fresh(world_dir, project):
+        return None
+    record = project["refinement"]
+    site = (record.get("settlements") or {}).get(str(key))
+    if not site:
+        return None
+    data = _cached_arrays(world_dir, project)
+    window = data["window"]
+    factor = int(data["factor"])
+    z = data["elevation"]
+    height, width = z.shape
+    columns = int(round(360.0 / window["dlon"]))
+    row = int(math.floor(((90.0 - float(site["lat"])) / window["dlat"] - window["row0"]) * factor))
+    col = int(math.floor((((float(site["lon"]) + 180.0) / window["dlon"] - window["col0"])
+                          % columns) * factor))
+    if not (0 <= row < height and 0 <= col < width):
+        return None
+    dy_km = float(data["dy_km"])
+    dx_km = float(np.asarray(data["dx_km"])[row])
+    reach = max(1, int(math.ceil(SITE_REACH_KM / dy_km)))
+    rows = slice(max(0, row - reach), min(height, row + reach + 1))
+    cols = slice(max(0, col - reach), min(width, col + reach + 1))
+    patch = z[rows, cols][data["land"][rows, cols]]
+    relief = float(patch.max() - patch.min()) if patch.size else None
+    up, down = max(0, row - reach), min(height - 1, row + reach)
+    west, east = max(0, col - reach), min(width - 1, col + reach)
+    eastward = (z[row, east] - z[row, west]) / max(1e-9, (east - west) * dx_km * 1000.0)
+    southward = (z[down, col] - z[up, col]) / max(1e-9, (down - up) * dy_km * 1000.0)
+    rivers = data.get("is_river")
+    beside = (bool(np.asarray(rivers)[max(0, row - 1):row + 2, max(0, col - 1):col + 2].any())
+              if rivers is not None else False)
+
+    def at(name):
+        values = data.get(name)
+        if values is None:
+            return None
+        value = float(values[row, col])
+        return value if math.isfinite(value) else None
+
+    biome = data.get("biome_id")
+    return {
+        "lat": float(site["lat"]), "lon": float(site["lon"]),
+        "factor": factor, "fine_cell_km": round(dy_km, 3),
+        "fine_cell_east_km": round(dx_km, 3),
+        "elevation": at("elevation"), "temp_annual": at("temperature_c"),
+        "precip_annual": at("precip_mm"),
+        "biome_id": None if biome is None else int(biome[row, col]),
+        "relief_m": None if relief is None else round(relief, 1),
+        "relief_reach_km": round(reach * dy_km, 2),
+        "uphill_angle_rad": (math.atan2(southward, eastward)
+                             if abs(eastward) + abs(southward) > 1e-12 else None),
+        "beside_river": beside,
+    }
 
 
 def refined_city_plan(world_dir: str, project: Mapping[str, Any], key: str) -> Optional[bytes]:

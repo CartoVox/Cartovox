@@ -537,6 +537,14 @@
       }
     }
 
+    /* A county-sized lens is a few of the world's cells, drawn large: said
+       plainly, since the picture alone looks like missing detail. */
+    function smallLensNote(region) {
+      const cells = Number(region.resolution?.cells_across_lens);
+      if (!region.resolution?.available || !(cells <= 20)) return '';
+      return `<p class="region-narrative region-scale-note">Only ${cells} world cells across; a child map refines them.</p>`;
+    }
+
     function renderRegionalBrief(region) {
       if (!region) return;
       state.activeRegion = region;
@@ -564,7 +572,7 @@
           `<div class="region-stat"><span>${escapeHtml(label)}</span><strong title="${escapeHtml(value)}">${escapeHtml(value)}</strong></div>`
       ).join('') + `<p class="region-narrative">${
         (region.narrative || []).map(escapeHtml).join('. ')}${
-        region.narrative?.length ? '.' : ''}</p>`;
+        region.narrative?.length ? '.' : ''}</p>${smallLensNote(region)}`;
       const nearby = region.nearby_features || [];
       doc.getElementById('region-nearby').innerHTML = nearby.length
         ? `<strong>Nearby named features</strong><div class="region-nearby-list">${nearby.slice(0, 18).map(feature =>
