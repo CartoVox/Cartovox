@@ -112,6 +112,51 @@ def test_lore_editor_owns_durable_override_routes_and_all_save_paths():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize('bucket', ['world', 'cities', 'realms'])
+def test_saved_names_automatically_redraw_once_and_completion_does_not_loop(bucket):
+    result = _run(f"""
+      return (async () => {{
+        const bucket = {json.dumps(bucket)};
+        const names = {{world:'Before',cities:{{C1:'Before'}},realms:{{C1:'Before'}}}};
+        const state = {{activeWorldId:'one',activeWorldData:{{summary:{{names}}}}}};
+        const changed = JSON.parse(JSON.stringify(names));
+        if (bucket === 'world') changed.world = 'After'; else changed[bucket].C1 = 'After';
+        let redraws = 0;
+        const world = {{name:'After',manifest:{{health:{{maps_stale:true}}}},
+          summary:{{names:changed,atlas_plates:[{{kind:'world',variant:'named'}}]}}}};
+        const controller = lore.create({{document:{{getElementById:()=>null}}, state,
+          elements:{{activeWorldTitle:{{}}}},
+          fetch:async()=>({{ok:true,json:async()=>JSON.parse(JSON.stringify(world))}}),
+          refreshAtlasLabels:async()=>{{redraws++;}}}});
+        await controller.refreshWorldData();
+        await controller.refreshWorldData(); // completion / unrelated prose save
+        return {{redraws,names:state.activeWorldData.summary.names}};
+      }})();
+    """)
+    assert result['redraws'] == 1
+    assert result['names'][bucket] == ('After' if bucket == 'world' else {'C1': 'After'})
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_world_switch_during_name_refresh_cannot_redraw_the_next_world():
+    result = _run("""
+      return (async () => {
+        const state = {activeWorldId:'one', activeWorldData:{summary:{names:{world:'One'}}}};
+        let redraws=0, respond;
+        const controller = lore.create({document:{getElementById:()=>null},state,
+          fetch:()=>new Promise(resolve=>{respond=resolve;}),refreshAtlasLabels:()=>{redraws++;}});
+        const pending = controller.refreshWorldData();
+        state.activeWorldId='two';
+        respond({ok:true,json:async()=>({name:'Changed One',manifest:{health:{maps_stale:true}},
+          summary:{names:{world:'Changed One'},atlas_plates:[{kind:'world'}]}})});
+        await pending;
+        return {redraws,name:state.activeWorldData.summary.names.world};
+      })();
+    """)
+    assert result == {'redraws': 0, 'name': 'One'}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_lore_rename_catalog_groups_natural_regions_and_lists_every_settlement():
     result = _run("""
       const state = {activeWorldData: {

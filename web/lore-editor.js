@@ -271,8 +271,12 @@ async function toggleGeneratedLore() {
 }
 
 async function refreshWorldData() {
-  const res = await request(`/api/worlds/${state.activeWorldId}`);
+  const worldId = state.activeWorldId;
+  const previousNames = state.activeWorldData?.summary?.names;
+  const res = await request(`/api/worlds/${worldId}`);
   const world = await res.json();
+  if (!res.ok) throw new Error(world.error || 'The saved world could not be read');
+  if (state.activeWorldId !== worldId) return;
   state.activeWorldData = world;
   elements.activeWorldTitle.textContent = world.name;
   updateActiveWorldBadge(world);
@@ -282,6 +286,16 @@ async function refreshWorldData() {
   renderActiveCodexView();
   renderWorldDashboard(world);
   populateLoreEditor();
+  // All naming tools return here after saving. Start the existing cancellable
+  // drawing job once for changed ink, not for ordinary prose saves or its own
+  // completion refresh. Worlds with no drawn named sheets need no redraw.
+  if (previousNames && world.manifest?.health?.maps_stale
+      && JSON.stringify(previousNames) !== JSON.stringify(world.summary?.names)
+      && (world.summary?.atlas_plates || []).some(plate =>
+        String(plate.variant || 'named') !== 'unlabelled'
+          && String(plate.label_mode || 'full') !== 'none')) {
+    await context.refreshAtlasLabels?.();
+  }
 }
 
 /* `control` is the button that asked; it shows the save working until the

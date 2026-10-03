@@ -516,6 +516,7 @@ const loreEditorDomain = window.AtlasLoreEditor.create({
   renderWorldDashboard,
   announceInteraction,
   followJob: () => restoreGenerationState(),
+  refreshAtlasLabels: () => atlasPlateBrowserDomain.refreshLabels({ background: true }),
   openExternal: openAppFile,
   setTimeout: (callback, delay) => window.setTimeout(callback, delay),
   // Natural regions are the Lands browser's; the editor borrows its
@@ -2322,6 +2323,7 @@ const atlasPlateBrowserDomain = window.AtlasPlateBrowser.create({
   setGenerationCancellationAvailable,
   presentJob: job => generationRunnerDomain.presentJob(job),
   refreshWorldData,
+  announceInteraction,
   loadMapCatalog,
   renderLoreOverlay,
   saveLoreOverlayChoices,

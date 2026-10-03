@@ -108,6 +108,7 @@ def test_atlas_browser_loads_before_app_and_keeps_private_shims():
     app = (WEB / "app.js").read_text(encoding="utf-8")
     assert index.index('src="atlas-browser.js"') < index.index('src="app.js"')
     assert "const atlasPlateBrowserDomain = window.AtlasPlateBrowser.create({" in app
+    assert "refreshAtlasLabels: () => atlasPlateBrowserDomain.refreshLabels({ background: true })" in app
     for name, owner in (
         ("loadAtlasPlates", "load"),
         ("refreshAtlasLabels", "refreshLabels"),
@@ -130,6 +131,50 @@ def test_atlas_browser_owns_saved_source_routes_and_generation_handoffs():
     assert "refresh_labels: refreshLabels" in source
     assert source.count("pollGenerationLogs(result.world_id") == 3
     assert "version !== loadVersion || state.activeWorldId !== worldId" in source
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_stale_sheets_offer_refresh_in_atlas_and_current_sheets_do_not():
+    result = _run("""
+      const controller = atlas.create({});
+      return ['older', 'unknown', 'current', 'not_drawn'].map(status =>
+        controller.renderFreshnessCard({status, can_refresh:true, message:'Names <changed>'}));
+    """)
+    assert 'id="btn-refresh-atlas-labels"' in result[0]
+    assert 'Names &lt;changed&gt;' in result[0]
+    assert 'id="btn-refresh-atlas-labels"' in result[1]
+    assert result[2:] == ['', '']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_background_redraw_coalesces_further_name_saves_and_retries_latest_source():
+    result = _run("""
+      return (async () => {
+        const node = () => ({style:{},dataset:{},classList:{add(){},remove(){}}});
+        const elements = Object.fromEntries(['generationModal','generationProgressBar',
+          'generationStepText','generationSubtitle','generationClock','generationLogTerminal',
+          'btnViewGeneratedWorld'].map(key=>[key,node()]));
+        let starts=0, modalShows=0;
+        elements.generationModal.classList.remove=()=>{modalShows++;};
+        const polls=[];
+        const state={activeWorldId:'one',isGenerating:false};
+        const controller=atlas.create({document:{getElementById:()=>null},state,elements,
+          fetch:async()=>{starts++;return {ok:true,json:async()=>({world_id:'one'})};},
+          pollGenerationLogs:(id,options)=>polls.push(options)});
+        await controller.refreshLabels({background:true});
+        await controller.refreshLabels({background:true});
+        await controller.refreshLabels({background:true});
+        const firstStarts=starts;
+        state.isGenerating=false; // the poller reaches a terminal state
+        await polls[0].onFailure(); // source changed during the first drawing
+        const afterFailure=starts;
+        await controller.refreshLabels({background:true});
+        state.isGenerating=false;
+        await polls[1].onCancel(); // an explicit stop does not restart itself
+        return {firstStarts,afterFailure,starts,modalShows};
+      })();
+    """)
+    assert result == {'firstStarts': 1, 'afterFailure': 2, 'starts': 2, 'modalShows': 0}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

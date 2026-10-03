@@ -394,7 +394,7 @@
       ui.plan = null;
       ui.selected = plan.root;
       announce('completed', `${title(plan.from)} respelled ${title(plan.to)}`,
-        `${data.renamed} name${data.renamed === 1 ? '' : 's'} renamed and locked; the maps say so when their labels are redrawn.`);
+        `${data.renamed} name${data.renamed === 1 ? '' : 's'} renamed and locked; saved atlas labels refresh automatically.`);
       await context.refreshWorldData?.();
     }
 

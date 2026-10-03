@@ -41,6 +41,8 @@
     const atlasView = { zoom: 0, naturalW: 0, naturalH: 0 };
     let initialized = false;
     let loadVersion = 0;
+    let labelRefreshWorld = null;
+    let pendingLabelRefresh = null;
 
     function listen(target, type, handler, options, bucket = ownedListeners) {
       if (!target || typeof target.addEventListener !== 'function') return;
@@ -86,6 +88,17 @@
         <p>Drawn from the saved atlas; the world is not re-run.</p>
         <button type="button" class="btn btn-ghost btn-sm"
                 id="btn-create-missing-unlabelled">Create missing no-label versions</button>
+      </div>`;
+    }
+
+    function renderAtlasFreshnessCard(freshness) {
+      if (!freshness || !['older', 'unknown'].includes(freshness.status)) return '';
+      return `<div class="atlas-deferred-card" role="status">
+        <strong>${freshness.status === 'older' ? 'Atlas labels need refreshing' : 'Saved atlas labels need checking'}</strong>
+        <p>${escapeHtml(freshness.message || 'Refresh these sheets from the saved world.')}</p>
+        ${freshness.can_refresh ? `<button type="button" class="btn btn-primary btn-sm"
+          id="btn-refresh-atlas-labels">Refresh atlas labels</button>` :
+          '<p>Rebuild this world once to enable atlas refreshing.</p>'}
       </div>`;
     }
 
@@ -348,7 +361,8 @@
         }, { region: [list, styles, packs], notice: false });
         if (version !== loadVersion || state.activeWorldId !== worldId) return;
         const plates = data.plates || [];
-        const deferredAction = renderAtlasDeferredCard(data.atlas_render, data.author_regions)
+        const deferredAction = renderAtlasFreshnessCard(data.atlas_freshness)
+          + renderAtlasDeferredCard(data.atlas_render, data.author_regions)
           + renderCityPlansCard(data.city_plans);
         const variantAction = renderMissingAtlasVariantCard(plates);
         sheetView.sheets = buildSheets(plates);
@@ -422,6 +436,8 @@
           'click', () => renderSavedAtlasVariants({
             labelOutput: 'unlabelled', missingOnly: true,
           }));
+        listenForRender(doc.getElementById('btn-refresh-atlas-labels'),
+          'click', () => refreshAtlasLabels());
         if (styles) {
           // Each style by its own name and its own small preview; the count
           // in the heading is whatever this world actually has.
@@ -574,12 +590,23 @@
 
     async function renderSavedAtlasVariants({
       labelOutput = 'both', missingOnly = false, refreshLabels = false,
-      quality = '',
+      quality = '', background = false,
     } = {}) {
       if (!state.activeWorldId || state.isGenerating) return;
+      const worldId = state.activeWorldId;
+      if (refreshLabels) labelRefreshWorld = worldId;
+      async function finishLabelRefresh(retryPending = true) {
+        if (!refreshLabels) return;
+        labelRefreshWorld = null;
+        const pending = pendingLabelRefresh;
+        pendingLabelRefresh = null;
+        if (retryPending && pending === state.activeWorldId) {
+          await refreshAtlasLabels({ background: true });
+        }
+      }
       state.isGenerating = true;
       presentJob({ kind: 'atlas_variants', status: 'running' });
-      elements.generationModal.classList.remove('hidden');
+      if (!background) elements.generationModal.classList.remove('hidden');
       elements.generationProgressBar.style.width = '0%';
       elements.generationProgressBar.classList.add('working');
       elements.generationProgressBar.classList.remove('failed');
@@ -592,7 +619,7 @@
       setGenerationCancellationAvailable(true, true);
       try {
         const response = await request(
-          `/api/worlds/${encodeURIComponent(state.activeWorldId)}/atlas/render-variants`,
+          `/api/worlds/${encodeURIComponent(worldId)}/atlas/render-variants`,
           { method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               label_output: labelOutput, missing_only: missingOnly,
@@ -609,27 +636,48 @@
             ? 'Atlas labels now match the current canon.'
             : 'Atlas lettering variants are ready.',
           onComplete: async () => {
+            await finishLabelRefresh();
+            if (state.activeWorldId !== worldId) return;
             await refreshWorldData();
             await loadMapCatalog();
             await loadAtlasPlates();
+          },
+          onFailure: async () => {
+            await finishLabelRefresh();
+            if (state.activeWorldId === worldId) await loadAtlasPlates();
+          },
+          onCancel: async () => {
+            await finishLabelRefresh(false);
+            if (state.activeWorldId === worldId) await loadAtlasPlates();
           },
         });
       } catch (error) {
         presentJob({ kind: 'atlas_variants', status: 'failed' });
         state.isGenerating = false;
         state.activeJobId = null;
+        await finishLabelRefresh(false);
         setGenerationCancellationAvailable(false);
         elements.generationProgressBar.classList.remove('working');
         elements.generationProgressBar.classList.add('failed');
         elements.generationModal.dataset.interactionState = 'failed';
         elements.generationStepText.textContent =
           `Could not redraw atlas variants: ${error.message}. Existing maps, simulation fields, and plates remain unchanged.`;
+        if (background) {
+          context.announceInteraction?.('failed', 'Names saved; atlas labels need refreshing',
+            String(error.message), 'Retry Refresh atlas labels in Atlas.');
+        }
       }
     }
 
-    function refreshAtlasLabels() {
+    function refreshAtlasLabels({ background = false } = {}) {
+      // Coalesce further saves while a redraw is running. Its source guard
+      // keeps old ink safe; the next job picks up the latest saved names.
+      if (background && state.isGenerating && labelRefreshWorld === state.activeWorldId) {
+        pendingLabelRefresh = state.activeWorldId;
+        return;
+      }
       return renderSavedAtlasVariants({
-        labelOutput: 'named', refreshLabels: true,
+        labelOutput: 'named', refreshLabels: true, background,
       });
     }
 
@@ -841,6 +889,7 @@
     }
 
     function dispose() {
+      pendingLabelRefresh = null;
       stageObserver?.disconnect?.();
       stageObserver = null;
       loadVersion += 1;
@@ -861,6 +910,7 @@
       show: showAtlasPlate,
       renderDeferredCard: renderAtlasDeferredCard,
       renderMissingVariantCard: renderMissingAtlasVariantCard,
+      renderFreshnessCard: renderAtlasFreshnessCard,
     });
     return controller;
   }

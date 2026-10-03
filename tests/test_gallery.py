@@ -113,8 +113,8 @@ def test_items_carry_the_atlas_tab_records_and_a_preview_for_each_kind(tmp_path)
     world = items[("world_aaa", "00-world.png")]
     assert world["kind"] == "world" and world["variant"] == "named"
     assert world["title"] == "Illustrated world"
-    assert world["url"] == "/api/worlds/world_aaa/file/plates/00-world.png"
-    assert world["preview_url"] == "/api/worlds/world_aaa/plate-preview/plates/00-world.png"
+    assert world["url"].startswith("/api/worlds/world_aaa/file/plates/00-world.png?rev=")
+    assert world["preview_url"].startswith("/api/worlds/world_aaa/plate-preview/plates/00-world.png?rev=")
     unlabelled = items[("world_aaa", "00-world-unlabelled.png")]
     assert unlabelled["variant"] == "unlabelled"
     assert unlabelled["sheet"] == world["sheet"], "variants share one sheet"

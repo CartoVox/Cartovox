@@ -234,8 +234,9 @@ defend. The differences that matter, in the order they matter:
   stopped the moisture.
 - **Names, maps, and prose stay in step.** Rename a settlement once and the
   dossier, the routes, the Compendium, and the exports follow it. Maps that
-  print names into the picture, such as the illustrated atlas plates, are
-  marked out of date until you redraw them, and your manuscript is never
+  print names into the picture, such as the illustrated atlas plates, refresh
+  automatically after saved name edits. Atlas shows a refresh action if drawing
+  is stopped or fails, and your manuscript is never
   rewritten: Write lists every chapter that still uses the old name.
 - **Your work is a file, not an account.** Worlds live on your disk in an open,
   documented layout, with an Obsidian-compatible vault, GeoJSON, SVG, OBJ/STL,

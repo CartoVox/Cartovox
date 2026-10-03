@@ -1574,7 +1574,13 @@ def get_plates(world_id: str, world_dir: str, _query: Query,
     # How many regions of their own the author could frame plates on; the
     # Atlas tab offers "Plates follow my regions" only when there are some.
     records["author_regions"] = len(author_regions(world_dir))
-    return JsonResponse(records)
+    from world.atlas_freshness import freshness
+    named = [dict(row, path=os.path.join(world_dir, "plates", row["file"]))
+             for row in records["plates"]
+             if row["kind"] != "city" and row["variant"] == "named"]
+    records["atlas_freshness"] = freshness(world_dir, named)
+    return JsonResponse(records, body_etag=True,
+                        cache_control="private, no-cache, must-revalidate")
 
 
 def world_plate_records(world_id: str, world_dir: str) -> dict:
@@ -1583,6 +1589,13 @@ def world_plate_records(world_id: str, world_dir: str) -> dict:
     Shared by the Atlas tab (one world) and the gallery (every world), so a
     sheet is described the same way wherever it appears.
     """
+    from world.render_cache import file_revision
+    summary = read_json(
+        os.path.join(world_dir, "world_summary.json"), {}) or {}
+    plate_records = {
+        str(row.get("file")): row for row in summary.get("atlas_plates") or []
+        if isinstance(row, dict)
+    }
     plates = []
     plates_dir = os.path.join(world_dir, "plates")
     if os.path.isdir(plates_dir):
@@ -1604,10 +1617,13 @@ def world_plate_records(world_id: str, world_dir: str) -> dict:
                 base_title = (
                     source_filename[3:-4].replace("-", " ").title()
                     if len(source_filename) > 7 else source_filename)
+                record = plate_records.get(os.path.splitext(source_filename)[0]) or {}
+                base_title = record.get("title") or base_title
                 title = (
                     f"{base_title} — "
                     f"{'no labels' if unlabelled else 'labeled'}")
             variant = "unlabelled" if unlabelled else "named"
+            revision = file_revision(os.path.join(plates_dir, filename))
             plates.append({
                 "file": filename,
                 "source_file": os.path.splitext(source_filename)[0],
@@ -1615,8 +1631,8 @@ def world_plate_records(world_id: str, world_dir: str) -> dict:
                 "title": title,
                 "variant": variant,
                 "label_mode": "none" if variant == "unlabelled" else "full",
-                "url": f"/api/worlds/{world_id}/file/plates/{filename}",
-                "preview_url": f"/api/worlds/{world_id}/plate-preview/plates/{filename}",
+                "url": f"/api/worlds/{world_id}/file/plates/{filename}?rev={revision}",
+                "preview_url": f"/api/worlds/{world_id}/plate-preview/plates/{filename}?rev={revision}",
             })
     # A style is shown by the name the map viewer gives it ("Swiss analytical
     # relief"), never by its file key ("imhof"); the key stays the id.

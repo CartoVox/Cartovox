@@ -961,6 +961,7 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     # rivers, continents and oceans exist only in this registry. Computing the
     # substitution map afterwards silently lost their old export labels.
     names = summary.get("names") or {}
+    previous_names = copy.deepcopy(names)
     generated_for_subs = copy.deepcopy(lore)
     pristine_names = copy.deepcopy(baseline['generated_names'] if baseline['status'] == 'verified'
                                    else load_generated_names(world_dir, summary))
@@ -1078,7 +1079,7 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
             != "none"
             for plate in (summary.get("atlas_plates") or [])
         )
-        if subs and labelled_atlas:
+        if names != previous_names and labelled_atlas:
             manifest_update["health"] = {
                 "maps_stale": True,
                 "reason": "Canon names changed; textual exports are current and raster map labels can be refreshed when ready.",
