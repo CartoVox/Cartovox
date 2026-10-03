@@ -120,7 +120,7 @@ export const BRAIDED_WIDTH=2.2;
  * Bars are lens-shaped, drawn out along the flow, and always leave a running
  * channel between them and either bank.
  */
-export function riverChannel({half,width,bearingDeg,form='unknown',floodplainM=null,seed=0,quay=0,reach:reachM=null,beltMax=null,calmHalf=null}){
+export function riverChannel({half,width,bearingDeg,form='unknown',floodplainM=null,seed=0,quay=0,reach:reachM=null,beltMax=null,calmHalf=null,axis=null}){
  const rng=random(seed^0x5ba4c3),braided=form==='braided';
  const w=width*(braided?BRAIDED_WIDTH:1),k=FORM_SINUOSITY[form]||FORM_SINUOSITY.unknown;
  const lambda=Math.max(24,MEANDER_WIDTHS*width);
@@ -202,15 +202,19 @@ export function riverChannel({half,width,bearingDeg,form='unknown',floodplainM=n
  for(let j=0;j<H;j++){F[j*W]=-margin;F[j*W+W-1]=-margin;}
  for(let i=0;i<W;i++){F[i]=-margin;F[(H-1)*W+i]=-margin;}
  const angle=bearingDeg*Math.PI/180-Math.PI/2,c=Math.cos(angle),sn=Math.sin(angle);
+ // The channel is built along a straight valley axis through the sheet's middle, or, with
+ // `axis` ({map(x,y), angle(x)}: cartovox-settlement-site.js courseFrame), along a course
+ // the world drew: x down it, y across it, the same bends laid onto that line.
+ const place=axis?(x,y)=>axis.map(x,y):(x,y)=>[x*c-y*sn,x*sn+y*c],turn=axis?x=>axis.angle(x):()=>angle;
  // Simplified to about a fourteenth of the channel's width: finer than any drawn bank, and every
  // point of it is paid for again by each dry-ground test in the plan.
- const toSheet=(gx,gy)=>{const lx=x0+gx*cell,ly=y0+gy*cell;return [lx*c-ly*sn,lx*sn+ly*c];};
+ const toSheet=(gx,gy)=>place(x0+gx*cell,y0+gy*cell);
  // The centreline in sheet metres, with the bank on either hand and the way it runs:
  // what a bridge is set square to, and what says which bank a point stands on.
  const extras=()=>{
   if(!quay)return {};
   const every=Math.max(1,Math.round(Math.max(2,w/3)/step)),centre=[];
-  for(let i=0;i<line.length;i+=every){const p=line[i];centre.push({p:[round(p.x*c-p.y*sn),round(p.x*sn+p.y*c)],u:[Math.cos(p.theta+angle),Math.sin(p.theta+angle)],left:p.left,right:p.right,s:p.s});}
+  for(let i=0;i<line.length;i+=every){const p=line[i];const q=place(p.x,p.y),a=p.theta+turn(p.x);centre.push({p:[round(q[0]),round(q[1])],u:[Math.cos(a),Math.sin(a)],left:p.left,right:p.right,s:p.s});}
   const G=Float64Array.from(F,v=>v+quay);
   // The widened field keeps its closed rim, so the corridor too is one ring off the sheet.
   for(let j=0;j<H;j++){G[j*W]=-1;G[j*W+W-1]=-1;}for(let i=0;i<W;i++){G[i]=-1;G[(H-1)*W+i]=-1;}

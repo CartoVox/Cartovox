@@ -106,3 +106,21 @@ This note grows as the work lands.
 - **Update a world to this version.** A world made by an earlier Delta build now offers *Update to this version* on its World overview and its Library card. It rebuilds the whole world with this version's generator, from the same seed, settings, brief, imported or drawn map and every edit you saved. Names, notes, canon and pins follow their places, and anything whose place is gone waits for you in the Naming studio. Before it starts, it says roughly how long it takes and what the generator changed since your world's build. The world keeps its place in the Library, so your books, scenes and links still point at it. Afterwards the overview says how the land changed and how many of your names were kept, and the warning about an older build is gone. Nothing changes until you press the button. *Update all* in the Library updates every older world one at a time, and you can stop it; a stopped world is left exactly as it was.
 - **The previous version stays in your Library.** Before anything is rebuilt, the world as it is now is kept as its own world, "Name (Delta V4)". It is a copy, not a revision, because restoring a revision rebuilds with the running generator and can never bring back the old ground. On a Mac the copy takes almost no extra disk space until you change one of the two. Open it to compare. *Use this version* puts it back in the world's place, under its name, and the updated world goes to Trash. If you are happy with the update, delete the copy.
 
+## Settlements
+
+- **A town from your world keeps the world's river where it runs.** Settlement Studio
+  used to put a river through the middle of any town whose map cell held one, and said
+  it was 0 km away, even when the world's river passed several kilometres off. Now the
+  river is laid along the course your world draws, and a river beyond the town's sheet
+  is listed with its real distance and direction ("River 3.4 km east") instead of being
+  drawn through the town. Ports keep their harbour and shore towns their sea or lake,
+  now facing the side where your world's coast really lies; the report gives the true
+  distance ("Coast 26 km south of the recorded centre; drawn on the south shore"). The
+  report's numbers are rounded, and it now says which world roads reach the town.
+- **World roads arrive at the town.** A road your world runs to a town used to stop up
+  to 55 km short of it, and Settlement Studio pointed the town's roads at its nearest
+  neighbours instead. Now the town's roads leave on the world's own roads, right where
+  they cross the sheet's edge, and a road passing nearby gets a branch toward it. Towns
+  with no river or road nearby are drawn exactly as before, and saved scenes are not
+  changed.
+

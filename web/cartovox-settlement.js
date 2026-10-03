@@ -183,6 +183,22 @@ export function paintFor(r){
  for(const [key,dest] of Object.entries(aliases))if(theme[key])colors[dest]=colour(theme[key]);
  return colors;
 }
+/* Where a line running out from the town (a world road's `path`, in the town's metres)
+   leaves the square sheet of half-side `h`. A line that starts beyond the sheet (a spur to a
+   road passing nearby) leaves it on the way from the centre to its first point. Null when
+   the line never leaves the sheet. */
+export function pathExit(path,h){
+ const pts=path.filter(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite));
+ if(!pts.length)return null;
+ const inside=p=>Math.abs(p[0])<=h&&Math.abs(p[1])<=h;
+ const line=inside(pts[0])?pts:[[0,0],...pts];
+ for(let i=1;i<line.length;i++){
+  const a=line[i-1],b=line[i];if(!inside(a)||inside(b))continue;
+  let t=1;for(const k of [0,1]){const d=b[k]-a[k];if(Math.abs(d)>1e-9)for(const edge of [h,-h]){const u=(edge-a[k])/d;if(u>=0&&u<t&&Math.abs(a[1-k]+(b[1-k]-a[1-k])*u)<=h+1e-9)t=u;}}
+  return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+ }
+ return null;
+}
 export function generate(input){
  const recipe=validateRecipe(input),b=recipe.settlement,rng=random(recipe.seed),village=recipe.engine==='village'||recipe.engine==='auto'&&b.population<=1000;
  const target=Math.max(1,Math.ceil(b.population/(b.urbanDensity|| (village?4:8))));
@@ -234,7 +250,7 @@ export function generate(input){
  // street runs with the water, and the lanes down to the quays run across it.
  // A town on a shore faces its water: the plan's +y side (a harbour plan's quay row) turned
  // toward the lake or the sea.
- const planAxis=site?.kind==='river'?(waterPlan.bearingDeg*Math.PI/180-Math.PI/2)+(random(recipe.seed^0x4a11)()-.5)*.3
+ const planAxis=site?.kind==='river'?(waterPlan.bearingDeg*Math.PI/180-Math.PI/2)+(site.facing||0)+(random(recipe.seed^0x4a11)()-.5)*.3
   :site?(siteBearing*Math.PI/180+Math.PI)+(random(recipe.seed^0x4a11)()-.5)*.3:angle;
  // ...and grows along its waterfront rather than out into the fields: the plan is drawn out
  // along the bank and in across it. A street village, a harbour row and a hill town have
@@ -463,7 +479,11 @@ export function generate(input){
  for(const input of approaches){const record=typeof input==='number'?{bearing_deg:input}:dict(input,'Road');const bearing=number(record.bearing_deg,-36000,36000,'Road bearing');if(record.kind==='sea')continue;
   const kind=record.kind||'main';if(!['royal','main','market','town','local','trail','footpath','road','foot','roads','trails'].includes(kind))throw Error('Unknown land road class.');
   if(record.relief&&!['flat','valley','descent','ascent','ridge'].includes(record.relief))throw Error('Unknown road relief hint.');
-  const a=(bearing-90)*Math.PI/180,turn=record.through?0:({valley:-.12,descent:-.06,ascent:.06,ridge:.12}[record.relief]||.03),mid=[Math.cos(a+turn)*radius*.55,Math.sin(a+turn)*radius*.55];
+  // A world road arrives along its own line (`path`, the town's metres, running out from
+  // the town): the road leaves the sheet where that line does, so it meets the world's road.
+  const arrival=Array.isArray(record.path)?pathExit(record.path,half*.99):null;
+  const a=arrival?Math.atan2(arrival[1],arrival[0]):(bearing-90)*Math.PI/180,turn=arrival||record.through?0:({valley:-.12,descent:-.06,ascent:.06,ridge:.12}[record.relief]||.03),mid=[Math.cos(a+turn)*radius*.55,Math.sin(a+turn)*radius*.55];
+  const {path:_path,...props}=record;
   if(record.followsRiver&&b.rivers?.length){const points=b.rivers.flatMap(r=>coordinates(r.centreline,2,'River'));const nearest=points.reduce((best,p)=>Math.hypot(p[0]-mid[0],p[1]-mid[1])<Math.hypot(best[0]-mid[0],best[1]-mid[1])?p:best);mid[0]=(mid[0]+nearest[0])*.5;mid[1]=(mid[1]+nearest[1])*.5;}
   for(const key of ['through','followsRiver'])if(record[key]!==undefined&&typeof record[key]!=='boolean')throw Error(key+' must be true or false.');
   let join=[0,0],best=Infinity;
@@ -474,7 +494,7 @@ export function generate(input){
   // degrees either way, rather than being left out: a walled town on one bank of a
   // winding river otherwise kept one road and one gate.
   route:for(const swing of [0,12,-12,24,-24,36,-36]){
-  const aa=a+swing*Math.PI/180,toEdge=half*.99/Math.max(Math.abs(Math.cos(aa)),Math.abs(Math.sin(aa))),edge=[Math.cos(aa)*toEdge,Math.sin(aa)*toEdge];
+  const aa=a+swing*Math.PI/180,toEdge=half*.99/Math.max(Math.abs(Math.cos(aa)),Math.abs(Math.sin(aa))),edge=arrival&&!swing?arrival:[Math.cos(aa)*toEdge,Math.sin(aa)*toEdge];
   let start=null;
   // The plan already brings each approach into the town along its own street. A road cut
   // straight from the sheet's edge to a point halfway in crossed the blocks the plan had
@@ -517,7 +537,7 @@ export function generate(input){
     // Only a road that gets somewhere: one the river turns back before the sheet's edge
     // would end on a bank in the open fields.
     const last=first?.at(-1);
-    if(first&&pathLength(first)>20&&Math.hypot(last[0]-edge[0],last[1]-edge[1])<30){street(first.map(p=>p.map(round)),{...record,class:kind,width,role:'approach',beyond_bridge:true});break route;}
+    if(first&&pathLength(first)>20&&Math.hypot(last[0]-edge[0],last[1]-edge[1])<30){street(first.map(p=>p.map(round)),{...props,class:kind,width,role:'approach',beyond_bridge:true});break route;}
     // The river turns the far-bank road back: try the road along this bank instead.
     continue route;}
   }
@@ -527,7 +547,7 @@ export function generate(input){
   // A road the water would cut short of the sheet's edge is not drawn: it would end on a
   // bank in the open fields. The plan's own approach still leads out of the town.
   if(siteWater&&partitionPathByPolygons(points,siteWater.bodies.map(body=>body.ring)).sections.length>1)continue route;
-  street(points,{...record,class:kind,width,...(across?{follows_contour:true}:{})});
+  street(points,{...props,class:kind,width,...(across?{follows_contour:true}:{})});
   break route;
   }
  }
