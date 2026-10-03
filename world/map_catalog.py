@@ -314,7 +314,7 @@ MAP_SPECIFIC_LIMITATIONS = {
     "uv_exposure": "A rule over sun height and saved climate; assumes Earth-like ozone and a Sun-like spectrum.",
     "languages": "Families follow realm borders; dialects, scripts and minority tongues are the author's.",
     "faiths": "Only faiths the lore records; a generated world asks the question rather than invent one.",
-    "volcanoes": "Sites and states are read from plate boundaries, rock and relief; no eruption is simulated.",
+    "volcanoes": "Sites and states are read from plate boundaries, rock and relief; no eruption is simulated and water temperatures are estimates.",
     "karst": "Potential from rock, rain, permeability and relief; caves are placed, not surveyed.",
     "coastal_landforms": "Found from the saved shore at grid scale; inlets narrower than a cell are not seen.",
     "species_ranges": "Habitat envelopes from annual climate, soil, relief and rivers (sea species: depth, sea temperature and the fisheries index); not a census of where a species lives, nor a yield or herd-size forecast.",
@@ -375,9 +375,11 @@ STATIC_MAP_VIEWS = (
         "description": "The strongest geological resource province, shaded by relative prospectivity.",
     },
     {
-        "id": "volcanoes", "group": "terrain", "title": "Volcanoes",
+        "id": "volcanoes", "group": "terrain", "title": "Volcanoes & hot springs",
         "filename": "__dynamic_volcanoes.png", "inspectable": True,
-        "description": "Named volcanoes by kind and state, with hotspot tracks.",
+        "description": "Volcanoes by state, geysers, hot springs and sea-floor vents.",
+        "keywords": "volcano active eruption geyser hot spring thermal baths "
+                    "hydrothermal vent black smoker cold seep seamount caldera",
     },
     {
         "id": "karst", "group": "terrain", "title": "Karst & caves",
@@ -437,6 +439,7 @@ STATIC_MAP_VIEWS = (
         "id": "marine_zones", "group": "water_air",
         "title": "Marine zones",
         "filename": "__dynamic_marine_zones.png", "inspectable": True,
+        "keywords": "ocean habitat reef kelp hydrothermal vent black smoker cold seep",
         "description": "The sea as a living place: warm coral shallows, cold kelp coasts, tidal flats, upwelling coasts, sunlit shelf seas, the polar ice edge, warm and cool open ocean, and the deep trenches. Read from depth, surface temperature, currents and tides.",
     },
     {

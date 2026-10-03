@@ -46,6 +46,11 @@ MARINE_CLASSES = (
     ("open_cool", "Cool open ocean", (44, 88, 140), 7),
     ("open_warm", "Warm open ocean · blue-water gyre", (30, 62, 122), 8),
     ("trench", "Hadal trench", (14, 22, 52), 9),
+    # Sea-floor habitats fed by chemistry, not sunlight: marked round the
+    # vent fields and seeps the geosites find (world/geosites.py), never by
+    # classify_arrays itself.
+    ("vents", "Hydrothermal vents · life without sunlight", (150, 110, 168), 10),
+    ("seeps", "Cold seeps · methane-fed beds", (120, 170, 140), 11),
 )
 MARINE_BY_VALUE = {row[3]: row for row in MARINE_CLASSES}
 
@@ -231,6 +236,53 @@ def classify_saved_world(world_dir: str) -> np.ndarray:
 def productivity_saved_world(world_dir: str) -> np.ndarray:
     real = os.path.realpath(world_dir)
     return _productivity_cached(real, saved_world_stamp(real))
+
+
+#: Marine habitat value of each sea-floor geosite kind.
+VENT_HABITAT = {"vent_field": 10, "cold_seep": 11}
+#: How far round a vent field its habitat is marked, so a site one cell
+#: wide still reads on a world map.
+VENT_MARK_KM = 60.0
+
+
+def mark_vents(classes: np.ndarray, sites, radius_km: float = 6100.0) -> np.ndarray:
+    """``classes`` with each sea-floor vent field and seep marked as its
+    habitat in a small disc of sea round it."""
+    out = np.array(classes, copy=True)
+    rows, cols = out.shape
+    cell_km = np.pi * float(radius_km) / rows
+    reach = max(1, int(round(VENT_MARK_KM / cell_km)))
+    for site in sites or ():
+        value = VENT_HABITAT.get(site.get("kind"))
+        if value is None:
+            continue
+        r0, c0 = int(site["row"]), int(site["col"])
+        for dr in range(-reach, reach + 1):
+            r = r0 + dr
+            if not 0 <= r < rows:
+                continue
+            for dc in range(-reach, reach + 1):
+                if dr * dr + dc * dc > reach * reach + reach:
+                    continue
+                c = (c0 + dc) % cols
+                if out[r, c] > 0:
+                    out[r, c] = value
+    return out
+
+
+def habitats_saved_world(world_dir: str) -> np.ndarray:
+    """The marine zones with the sea-floor vents and seeps marked; the plain
+    zones where the sites cannot be read."""
+    classes = classify_saved_world(world_dir)
+    try:
+        from .geosites import _read_json, world_geosites
+        sites = [row for row in world_geosites(world_dir).get("sites") or []
+                 if row.get("family") == "vent"]
+        config = _read_json(os.path.join(world_dir, "world_config.json")) or {}
+        radius = float(config.get("radius_km", 6100.0) or 6100.0)
+    except (OSError, ValueError, KeyError, TypeError):
+        return classes
+    return mark_vents(classes, sites, radius) if sites else classes
 
 
 def class_row(value: int):

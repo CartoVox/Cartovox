@@ -302,9 +302,9 @@ def _view_categories(world_dir: str, view_id: str,
     if view_id == "sea_ice":
         return _sea_ice_categories(world_dir)
     if view_id == "marine_zones":
-        from .marine import MARINE_CLASSES, classify_saved_world
+        from .marine import MARINE_CLASSES, habitats_saved_world
         present = {int(value) for value in np.unique(
-            classify_saved_world(world_dir)) if int(value) > 0}
+            habitats_saved_world(world_dir)) if int(value) > 0}
         return [_category(key, label, color, value)
                 for key, label, color, value in MARINE_CLASSES
                 if value in present]
@@ -664,6 +664,8 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     if view_id in {"volcanoes", "coastal_landforms"}:
         overlays.append({"key": "labels", "label": "Names", "default": True})
     if view_id == "volcanoes":
+        overlays.append({"key": "active_only", "label": "Active only",
+                         "default": False})
         from .geosites import _read_json
         summary = _read_json(os.path.join(world_dir, "world_summary.json")) or {}
         if summary.get("mantle_plumes"):
@@ -1604,9 +1606,9 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
     elif computed == "marine_zones":
         if not world_dir:
             raise ValueError("a saved world path is required for marine zones")
-        from .marine import classify_saved_world as classify_marine
+        from .marine import habitats_saved_world
         fields["marine_zone_class"] = upsample_categorical(
-            classify_marine(world_dir), scale)
+            habitats_saved_world(world_dir), scale)
     elif computed == "fisheries":
         native = np.nan_to_num(_fisheries_native(data), nan=0.0)
         fields["marine_productivity"] = upsample_continuous(native, scale)
@@ -1675,7 +1677,8 @@ def _render_cached(data_path: str, data_mtime_ns: int,
                    graticule_enabled: bool, label_enabled: bool,
                    spread_enabled: bool, wild_crops_enabled: bool,
                    cradles_enabled: bool, arid_support_enabled: bool,
-                   scale: int, tracks_enabled: bool = False) -> bytes:
+                   scale: int, tracks_enabled: bool = False,
+                   active_only: bool = False) -> bytes:
     del data_mtime_ns, dependency_stamps  # cache-busting inputs
     world_dir = os.path.dirname(data_path)
     with np.load(data_path, allow_pickle=False) as data:
@@ -1801,7 +1804,16 @@ def _render_cached(data_path: str, data_mtime_ns: int,
                       else set(VIEW_KINDS["karst"]))
             draw_sites(image, world_dir, view_id, chosen, scale,
                        labels=label_enabled or view_id == "karst",
-                       tracks=tracks_enabled)
+                       tracks=tracks_enabled, active_only=active_only)
+        if view_id == "marine_zones":
+            # The vent fields and seeps marked as habitats carry their
+            # symbol, so a site one cell wide reads at world scale.
+            from .geosite_maps import draw_sites
+            from .marine import VENT_HABITAT
+            keys = {"vent_field": "vents", "cold_seep": "seeps"}
+            chosen = {kind for kind in VENT_HABITAT if keys[kind] in selected}
+            if chosen:
+                draw_sites(image, world_dir, view_id, chosen, scale, labels=False)
 
     output = BytesIO()
     image.save(output, format="PNG", compress_level=4)
@@ -1819,6 +1831,7 @@ def render_dynamic_map(world_dir: str, view_id: str,
                        cradles: bool | None = None,
                        arid_support: bool | None = None,
                        tracks: bool | None = None,
+                       active_only: bool | None = None,
                        variant: str | None = None,
                        origin: str | None = None,
                        season: str | None = None,
@@ -1878,12 +1891,14 @@ def render_dynamic_map(world_dir: str, view_id: str,
         arid_support = bool(overlay_defaults.get("arid_support", False))
     if tracks is None:
         tracks = bool(overlay_defaults.get("tracks", False))
+    if active_only is None:
+        active_only = bool(overlay_defaults.get("active_only", False))
     if spec.get("mode") in {"scalar", "variants"}:
         # Scalar plates intentionally expose no contextual overlay controls;
         # their 1x dynamic source and cached density redraw must therefore use
         # the same clean field-only presentation.
         rivers = lakes = graticule = labels = False
-        spread = wild_crops = cradles = arid_support = tracks = False
+        spread = wild_crops = cradles = arid_support = tracks = active_only = False
     if selected_keys is None:
         selected_keys = [row["key"] for row in spec["categories"]
                          if row.get("default", True)]
@@ -1896,4 +1911,4 @@ def render_dynamic_map(world_dir: str, view_id: str,
         parameter_values["species"], selected,
         bool(rivers), bool(lakes), bool(graticule), bool(labels),
         bool(spread), bool(wild_crops), bool(cradles), bool(arid_support),
-        scale, bool(tracks))
+        scale, bool(tracks), bool(active_only))

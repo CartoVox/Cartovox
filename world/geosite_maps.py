@@ -12,8 +12,10 @@ fissure field a cracked line, cinder cones three small cones, geyser field a
 spout, seamount a cone drawn in outline under the sea, guyot a flat-topped
 cone, atoll a broken ring; cave an arch, sinkhole field a ringed pit, lava tube
 a rust arch; fjord a notch, sound a channel, lagoon a filled oval, barrier
-islands a dashed line, cays a scatter of dots. State: active filled and inked,
-dormant filled pale, extinct in outline only.
+islands a dashed line, cays a scatter of dots; hot spring a steaming pool
+(paler warm, darker boiling), vent field a smoking chimney (a dark plume for
+black smokers, a pale one for white), cold seep a string of bubbles. State:
+active filled and inked, dormant filled pale, extinct in outline only.
 """
 
 from __future__ import annotations
@@ -39,6 +41,8 @@ VIEW_KINDS = {
     "volcanoes": geosites.VOLCANO_VIEW_KINDS,
     "coastal_landforms": geosites.COAST_KINDS,
     "karst": geosites.CAVE_KINDS,
+    # The marine zones view marks the sea-floor vents as habitats.
+    "marine_zones": geosites.VENT_KINDS,
 }
 STATE_NOTE = "Filled: active · pale: dormant · outline: extinct."
 
@@ -121,7 +125,8 @@ def _mix(a: Tuple[int, int, int], b: Tuple[int, int, int], t: float) -> Tuple[in
 
 
 def _symbol(draw: ImageDraw.ImageDraw, kind: str, status: Optional[str], x: float, y: float,
-            r: float, width: int) -> None:
+            r: float, width: int, *, temperature_class: Optional[str] = None,
+            vent_type: Optional[str] = None) -> None:
     colour = _rgb(geosites.KIND_COLOURS[kind])
     if status == "active" or status is None:
         fill, outline = colour, _INK
@@ -164,6 +169,23 @@ def _symbol(draw: ImageDraw.ImageDraw, kind: str, status: Optional[str], x: floa
                       (x + r, y + 0.8 * r), (x - r, y + 0.8 * r)], fill=None, outline=colour, width=line)
     elif kind == "atoll":
         draw.arc((x - r, y - r, x + r, y + r), 30, 330, fill=colour, width=max(2, line + 1))
+    elif kind == "hot_spring":
+        tone = {"warm": _mix(colour, _PAPER, 0.45), "boiling": _mix(colour, _INK, 0.3)}.get(
+            temperature_class, colour)
+        draw.ellipse((x - r, y - 0.15 * r, x + r, y + 0.85 * r), fill=tone, outline=_INK, width=1)
+        for dx in (-0.4, 0.4):
+            draw.line([(x + dx * r, y - 0.3 * r), (x + (dx + 0.2) * r, y - 0.75 * r),
+                       (x + dx * r, y - 1.2 * r)], fill=_INK, width=1)
+    elif kind == "vent_field":
+        draw.polygon([(x - 0.6 * r, y + r), (x - 0.3 * r, y - 0.1 * r), (x + 0.3 * r, y - 0.1 * r),
+                      (x + 0.6 * r, y + r)], fill=colour, outline=_INK, width=1)
+        white = vent_type == "white smokers"
+        draw.ellipse((x - 0.55 * r, y - 1.25 * r, x + 0.55 * r, y - 0.2 * r),
+                     fill=_PAPER if white else _INK, outline=_INK if white else colour, width=1)
+    elif kind == "cold_seep":
+        for dx, dy, s in ((-0.35, 0.5, 0.45), (0.3, -0.05, 0.36), (-0.1, -0.6, 0.28)):
+            cx, cy, rr = x + dx * r, y + dy * r, s * r
+            draw.ellipse((cx - rr, cy - rr, cx + rr, cy + rr), fill=colour, outline=_INK, width=1)
     elif kind in ("karst_cave", "lava_tube"):
         ink = colour if kind == "karst_cave" else _rgb(geosites.KIND_COLOURS["lava_tube"])
         draw.chord((x - r, y - r, x + r, y + r), 180, 360, fill=_mix(ink, _PAPER, 0.25), outline=_INK, width=1)
@@ -201,9 +223,11 @@ def _font(size: int):
 
 
 def draw_sites(image: Image.Image, world_dir: str, view_id: str, selected: Iterable[str],
-               scale: int, *, labels: bool = True, tracks: bool = False) -> None:
+               scale: int, *, labels: bool = True, tracks: bool = False,
+               active_only: bool = False) -> None:
     """Symbols (and, with ``labels``, names) for the chosen kinds, and the
-    plumes' hotspot tracks with ``tracks``."""
+    plumes' hotspot tracks with ``tracks``. ``active_only`` leaves out the
+    dormant and the extinct; sites with no state (springs, vents) stay."""
     result = geosites.world_geosites(world_dir)
     rows, cols = result["shape"]
     width, height = image.size
@@ -227,7 +251,8 @@ def draw_sites(image: Image.Image, world_dir: str, view_id: str, selected: Itera
                     draw.line(dash, fill=_INK, width=max(2, int(round(3 * unit))))
                     draw.line(dash, fill=_PAPER, width=max(1, int(round(1.4 * unit))))
     kinds = set(VIEW_KINDS[view_id]) & chosen
-    sites = [row for row in result.get("sites") or [] if row["kind"] in kinds]
+    sites = [row for row in result.get("sites") or [] if row["kind"] in kinds
+             and not (active_only and row.get("status") in ("dormant", "extinct"))]
     # Live volcanoes over dead ones, so a crowded arc shows what still erupts.
     order = {"active": 0, "dormant": 1, "extinct": 2, None: 1}
     sites.sort(key=lambda row: (-order.get(row.get("status"), 1), row["id"]))
@@ -235,7 +260,8 @@ def draw_sites(image: Image.Image, world_dir: str, view_id: str, selected: Itera
     for row in sites:
         x = (row["col"] + 0.5) * sx
         y = (row["row"] + 0.5) * sy
-        _symbol(draw, row["kind"], row.get("status"), x, y, r, max(1, int(round(unit))))
+        _symbol(draw, row["kind"], row.get("status"), x, y, r, max(1, int(round(unit))),
+                temperature_class=row.get("temperature_class"), vent_type=row.get("vent_type"))
     if not labels:
         return
     font = _font(max(9, int(round(9.5 * unit))))

@@ -62,8 +62,16 @@ CATEGORIES = (
     {"id": "drawn_cities", "label": "Placed cities", "colour": "#ffd8a8",
      "default": True, "geometry": "point"},
     # Named volcanoes, caves and coastal landforms (world/geosites.py), so
-    # their names can stand on the relief and any other map.
-    {"id": "volcanoes", "label": "Volcanoes", "colour": "#d0614f",
+    # their names can stand on the relief and any other map. The live
+    # volcanoes and the hot ground are on from the start; the dormant and
+    # extinct ones are a choice, so ticking only the first reads "active only".
+    {"id": "active_volcanoes", "label": "Active volcanoes", "colour": "#e0533f",
+     "default": True, "geometry": "point"},
+    {"id": "volcanoes", "label": "Dormant & extinct volcanoes", "colour": "#a7867a",
+     "default": False, "geometry": "point"},
+    {"id": "hot_springs", "label": "Hot springs & geysers", "colour": "#d77a8c",
+     "default": True, "geometry": "point"},
+    {"id": "sea_vents", "label": "Sea-floor vents", "colour": "#9b8fc4",
      "default": False, "geometry": "point"},
     {"id": "caves", "label": "Caves", "colour": "#a48fc4",
      "default": False, "geometry": "point"},
@@ -146,8 +154,12 @@ def _icon(category: str, properties: Mapping[str, Any]) -> str:
         return "fleet" if properties.get("kind") == "fleet" else "regiment"
     if category == "markets":
         return "market"
-    if category == "volcanoes":
+    if category in ("volcanoes", "active_volcanoes"):
         return "volcano"
+    if category == "hot_springs":
+        return "spring"
+    if category == "sea_vents":
+        return "vent"
     if category == "caves":
         return "dungeon"
     if category == "coastal_landforms":
@@ -674,13 +686,21 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
         geosite_rows = world_geosites(world_dir, write_cache=False).get("sites") or []
     except (OSError, ValueError, KeyError, TypeError):
         geosite_rows = []
-    overlay_category = {"volcano": "volcanoes", "cave": "caves", "coast": "coastal_landforms"}
+    overlay_category = {"volcano": "volcanoes", "cave": "caves", "coast": "coastal_landforms",
+                        "spring": "hot_springs", "vent": "sea_vents"}
     for site in geosite_rows:
-        if not site.get("name"):
+        if not site.get("name") or site.get("family") not in overlay_category:
             continue
-        state = f", {site['status']}" if site.get("status") else ""
+        category = overlay_category[site["family"]]
+        if site["kind"] == "geyser":
+            category = "hot_springs"
+        elif category == "volcanoes" and site.get("status") == "active":
+            category = "active_volcanoes"
+        state = site.get("status") or (site.get("vent_type") if site["kind"] == "vent_field"
+                                        else site.get("temperature_class"))
+        state = f", {state}" if state else ""
         row = _feature(
-            f"geosite_{site['id']}", str(site["name"]), overlay_category[site["family"]],
+            f"geosite_{site['id']}", str(site["name"]), category,
             float(site["lat"]), float(site["lon"]), source="geosites",
             properties={"kind": f"{site.get('kind_label')}{state}"},
             lore={"summary": site.get("reason"), "canon_status": "generated"})

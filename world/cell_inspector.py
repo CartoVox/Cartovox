@@ -583,8 +583,8 @@ def inspect_world_cell(world_dir: str, latitude: float,
         if not land:
             try:
                 from .marine import class_row as marine_row
-                from .marine import classify_saved_world as classify_marine
-                row_spec = marine_row(int(classify_marine(world_dir)[row, col]))
+                from .marine import habitats_saved_world
+                row_spec = marine_row(int(habitats_saved_world(world_dir)[row, col]))
                 marine_zone = ({"key": row_spec[0], "name": row_spec[1]}
                                if row_spec else None)
             except (FileNotFoundError, OSError, KeyError, TypeError,

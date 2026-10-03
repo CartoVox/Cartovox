@@ -24,6 +24,8 @@
       shrine: '<path d="M-4 4h8M-3 2.8h6M-2.2 2.8V-.5M2.2 2.8V-.5M-3.5-.5h7L0-4.5Z"/>',
       dungeon: '<path d="M-4 3.8V.5a4 4 0 0 1 8 0v3.3ZM-1.2 3.8V1.1h2.4v2.7"/>',
       volcano: '<path d="M-5 4.2-1.6-2.4h3.2L5 4.2ZM-1.6-2.4-.6-3.6M1.6-2.4.6-3.6M0-3.8V-6"/>',
+      spring: '<path d="M-4.6 3.6c1.4 1 7.8 1 9.2 0M-4 1.6h8M-2.2-.4c-.9-1.1.9-2.2 0-3.4M0-.4c-.9-1.4.9-2.6 0-4.2M2.2-.4c-.9-1.1.9-2.2 0-3.4"/>',
+      vent: '<path d="M-4.6 4.4h9.2M-1.6 4.4-1-1.8H1l.6 6.2M-.4-1.8C-2.4-3-1.2-4.4.2-4.6c1.6-.2 3 .8 2.4 2"/>',
       coast: '<path d="M-5 3c1.2-1.2 2.3-1.2 3.4 0s2.3 1.2 3.4 0 2.3-1.2 3.2 0M-5-.2c1.2-1.2 2.3-1.2 3.4 0s2.3 1.2 3.4 0 2.3-1.2 3.2 0M-4.4-4.6h3.4L0-2.6"/>',
       pass: '<path d="M-5 3.8-2-2l2.1 3.5L2-1.2l3 5M0-4.5v3.2M-1.3-3.2h2.6"/>',
       regiment: '<path d="M-4-4 4 4M4-4-4 4M-4.6 1.8-1.8 4.6M4.6 1.8 1.8 4.6"/>',
@@ -87,6 +89,9 @@
         storage?.setItem(loreOverlayStorageKey(), JSON.stringify({
           enabled: state.loreOverlayEnabled,
           categories: Array.from(state.loreOverlayCategories),
+          // Every category the author has been offered, so one added later
+          // arrives with its own default rather than unticked.
+          known: Array.from(state.loreOverlayKnown || []),
           sculpt: state.sculptLandmarks !== false,
         }));
       } catch (_) { /* local persistence may be unavailable */ }
@@ -102,7 +107,15 @@
         ? saved.categories.filter(value => valid.has(value))
         : (data.categories || []).filter(
           row => row.default !== false).map(row => row.id);
+      if (Array.isArray(saved?.categories) && Array.isArray(saved?.known)) {
+        const known = new Set(saved.known);
+        (data.categories || []).forEach(row => {
+          if (!known.has(row.id) && row.default !== false) selected.push(row.id);
+        });
+      }
       state.loreOverlayCategories = new Set(selected);
+      state.loreOverlayKnown = new Set(
+        [...valid, ...(Array.isArray(saved?.known) ? saved.known : [])]);
       state.loreOverlayEnabled = Boolean(saved?.enabled);
       state.sculptLandmarks = saved?.sculpt !== false;
     }

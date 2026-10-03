@@ -3,3 +3,29 @@ CartoVox Delta V6 — in development
 Delta V6 is the sixth Delta release. Everything below is new or fixed
 since Delta V5, which was shared with invited testers on 2 October 2026.
 This note grows as the work lands.
+## Maps
+
+- **Hot springs, and not only beside volcanoes.** Every world now has named
+  hot springs: next to live volcanoes, and also along rifts and young faults,
+  at the foot of wet mountain ranges where rain sinks deep and comes back
+  warm, and over hot young crust. Each says how hot its water is (warm, hot
+  or boiling, with an estimate in °C; water boils cooler high up) and why it
+  is there. They are in the gazetteer, the cell inspector, Landmarks and the
+  GeoJSON export, and they work on every saved world without a rebuild.
+- **Vents on the sea floor.** Hydrothermal vent fields — black and white
+  smokers — sit on spreading ridges, in the basins behind island arcs and on
+  arc volcanoes that never reached the surface; cold seeps sit on quiet
+  margins below coasts that hold oil or salt. They are named, open their own
+  dossiers, and show as a habitat on the Marine zones map.
+- **Volcanoes & hot springs is easy to find.** The Volcanoes map is now
+  "Volcanoes & hot springs" and holds the new springs and vents beside
+  geysers and volcanoes; typing "geyser", "hot spring" or "vent" in the
+  command palette or the gazetteer finds them. A new **Active only** switch
+  leaves out the dormant and extinct. In Landmarks, active volcanoes and hot
+  springs & geysers are ticked from the start; dormant and extinct volcanoes
+  and sea-floor vents are their own choices. Landmarks also remembers which
+  categories it has offered you, so ones added later arrive with their own
+  default instead of unticked.
+- **Nothing you had moves.** Every volcano, cave and coastal landform a
+  world already showed keeps its place and its name.
+

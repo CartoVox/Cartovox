@@ -104,7 +104,7 @@ import numpy as np
 
 SCHEMA_VERSION = 1
 #: Bump when any rule, count or name changes, so cached files are rebuilt.
-RULES_VERSION = 1
+RULES_VERSION = 2
 CACHE_DIR = ".geosites-cache"
 CACHE_FILE = "geosites.json"
 
@@ -112,6 +112,8 @@ FAMILIES = (
     ("volcano", "Volcanoes"),
     ("cave", "Caves and karst"),
     ("coast", "Coastal landforms"),
+    ("spring", "Hot springs"),
+    ("vent", "Sea-floor vents"),
 )
 FAMILY_LABELS = dict(FAMILIES)
 
@@ -151,6 +153,12 @@ KINDS = (
      "Tiny low islands of reef sand on warm shallow banks."),
     ("atoll", "coast", "Atoll", "#4fb7a5",
      "Coral ring around the lagoon of a sunken volcano."),
+    ("hot_spring", "spring", "Hot spring", "#de6aa6",
+     "Ground water heated deep below, rising warm, hot or boiling."),
+    ("vent_field", "vent", "Hydrothermal vents", "#f2775a",
+     "Sea-floor chimneys gushing hot mineral water; life there needs no sunlight."),
+    ("cold_seep", "vent", "Cold seep", "#9fd8c6",
+     "Methane and brine seeping from the sea floor, feeding mussel and tube-worm beds."),
 )
 KIND_IDS = tuple(row[0] for row in KINDS)
 KIND_FAMILY = {row[0]: row[1] for row in KINDS}
@@ -160,10 +168,18 @@ KIND_NOTES = {row[0]: row[4] for row in KINDS}
 VOLCANO_KINDS = tuple(k for k in KIND_IDS if KIND_FAMILY[k] == "volcano")
 CAVE_KINDS = tuple(k for k in KIND_IDS if KIND_FAMILY[k] == "cave")
 COAST_KINDS = tuple(k for k in KIND_IDS if KIND_FAMILY[k] == "coast")
+SPRING_KINDS = tuple(k for k in KIND_IDS if KIND_FAMILY[k] == "spring")
+VENT_KINDS = tuple(k for k in KIND_IDS if KIND_FAMILY[k] == "vent")
 #: The classes of the Volcanoes view: atolls are coastal landforms but sit
-#: on a hotspot track, so the volcano view draws them too.
-VOLCANO_VIEW_KINDS = VOLCANO_KINDS + ("atoll",)
+#: on a hotspot track, so the volcano view draws them too; hot springs and
+#: sea-floor vents are the same heat reaching water. New kinds go on the
+#: end, so the class values of the old ones never move.
+VOLCANO_VIEW_KINDS = VOLCANO_KINDS + ("atoll",) + SPRING_KINDS + VENT_KINDS
 STATUSES = ("active", "dormant", "extinct")
+#: Hot springs by the temperature their water reaches the surface at.
+SPRING_CLASSES = ("warm", "hot", "boiling")
+#: Below this a vent's water is a white smoker's, at or above a black smoker's.
+BLACK_SMOKER_C = 300
 
 #: Saved fields the rules read. Only ``land`` and ``elevation`` are required.
 FIELDS = (
@@ -172,7 +188,7 @@ FIELDS = (
     "continental_crust", "precip_annual", "temp_annual", "ice_fraction",
     "permafrost_fraction", "substrate_permeability", "depth_to_water_m",
     "glacial_erosion_m", "glacial_intensity", "coastal_tidal_range_m", "biome_id",
-    "lake", "realm",
+    "lake", "realm", "resource_hydrocarbons", "resource_evaporites",
 )
 #: Files whose change can move or rename a site.
 FINGERPRINT_FILES = (
@@ -382,7 +398,7 @@ class _Ground:
 
     def __init__(self, fields: Mapping[str, Any], *, radius_km: float = 6100.0):
         from .sphere import Grid
-        from .tectonics import ARC, RIDGE, RIFT, SUBDUCT
+        from .tectonics import ARC, COLLIDE, RIDGE, RIFT, SUBDUCT, TRANSFORM
 
         self.land = np.asarray(fields["land"], dtype=bool)
         self.shape = self.land.shape
@@ -428,6 +444,8 @@ class _Ground:
         self.tide = get("coastal_tidal_range_m", 2.0)
         self.biome = get("biome_id", -1, np.int32)
         self.realm = get("realm", -1, np.int32)
+        self.hydrocarbons = get("resource_hydrocarbons")
+        self.evaporites = get("resource_evaporites")
 
         from .surface import BEDROCK_INDEX
         self.rock = {key: self.land & (self.bedrock == index) for key, index in BEDROCK_INDEX.items()}
@@ -435,6 +453,7 @@ class _Ground:
         self._arc_mask = np.isin(self.btype, (SUBDUCT, ARC))
         self._rift_mask = self.btype == RIFT
         self._ridge_mask = self.btype == RIDGE
+        self._fault_mask = np.isin(self.btype, (TRANSFORM, COLLIDE))
         top = float(np.quantile(self.bint[self.btype > 0], 0.9)) if (self.btype > 0).any() else 1.0
         self.bint_top = max(top, 1e-6)
 
@@ -459,6 +478,13 @@ class _Ground:
     @cached_property
     def d_sea(self) -> np.ndarray:
         return self._distance(self.sea)
+
+    @cached_property
+    def d_fault(self) -> np.ndarray:
+        """Distance to a transform or collision boundary: young faults,
+        measured on a coarser grid -- the rules ask only within 160 km."""
+        from .deposits import distance_km
+        return distance_km(self._fault_mask, self.radius_km, max_width=360)
 
     @cached_property
     def arc_intensity(self) -> np.ndarray:
@@ -830,6 +856,230 @@ def volcanoes(g: _Ground, seed: int, plumes: Sequence[Mapping[str, Any]]) -> Lis
 
 
 # ---------------------------------------------------------------------------
+# Hot springs and sea-floor vents
+# ---------------------------------------------------------------------------
+#
+# Read after every other site and placed clear of them, so adding them moved
+# no volcano, cave or coast and renamed none.
+
+#: Why a hot spring is where it is, by the setting that heats it.
+_SPRING_REASONS = {
+    "volcanic": "Ground water heated by the magma under a live volcano",
+    "rift": "Water rising hot along the faults of a continental rift",
+    "fault": "Water circulating deep along a young fault and rising hot",
+    "range_front": "Rain sinks kilometres into the mountains and rises warm at their foot",
+    "young_crust": "Hot, young crust close below heats the ground water",
+}
+_SPRING_SETTINGS = tuple(_SPRING_REASONS)
+
+
+def _boiling_c(elevation_m: float) -> float:
+    """Water boils about a degree cooler for every 300 m of height."""
+    return 100.0 - max(float(elevation_m), 0.0) / 300.0
+
+
+def spring_class(temperature_c: float, elevation_m: float = 0.0) -> str:
+    """Warm below 40 C, boiling within 5 C of the boiling point, else hot."""
+    if temperature_c >= _boiling_c(elevation_m) - 5.0:
+        return "boiling"
+    return "hot" if temperature_c >= 40.0 else "warm"
+
+
+def _spring_heat(g: _Ground, volcano_rows: Sequence[Mapping[str, Any]]) -> Dict[str, np.ndarray]:
+    """How much each setting heats the ground water of every cell, 0..1."""
+    zero = np.zeros(g.shape)
+    terms: Dict[str, np.ndarray] = {}
+    live = [(row, 1.0 if row.get("status") == "active" else 0.65) for row in volcano_rows
+            if row.get("status") in ("active", "dormant") and row["elevation_m"] > 0
+            and row["kind"] != "geyser"]
+    near = zero.copy()
+    if live and g.ground.any():
+        xyz = g.grid.xyz.reshape(-1, 3)
+        flat = np.flatnonzero(g.ground.reshape(-1))
+        reach = np.zeros(flat.size)
+        lo, hi = math.cos(170.0 / g.radius_km), math.cos(25.0 / g.radius_km)
+        for row, weight in live:
+            dot = xyz[flat] @ _unitv(row["lat"], row["lon"])
+            reach = np.maximum(reach, weight * smoothstep(lo, hi, dot))
+        near.reshape(-1)[flat] = reach
+    terms["volcanic"] = near * (0.7 + 0.3 * np.clip(g.geothermal / 0.8, 0.0, 1.0))
+    rift_activity = np.clip(g.rift_intensity / g.bint_top, 0.0, 1.0)
+    terms["rift"] = 0.8 * smoothstep(190.0, 15.0, g.d_rift) * (0.4 + 0.6 * rift_activity) \
+        * smoothstep(60.0, 160.0, g.d_ridge)
+    fault_activity = np.clip(_window_max(np.where(g._fault_mask, g.bint, 0.0),
+                                         max(2, int(round(150.0 / g.cell_km)))) / g.bint_top, 0.0, 1.0)
+    terms["fault"] = 0.62 * smoothstep(160.0, 10.0, g.d_fault) * (0.5 + 0.5 * fault_activity)
+    # Deep circulation: high ground within a hundred kilometres, the foot of it
+    # low, and rain enough to feed the water down.
+    reach = max(2, int(round(100.0 / g.cell_km)))
+    rise = _window_max(np.where(g.land, g.elevation, -1e4), reach) - g.elevation
+    terms["range_front"] = 0.5 * smoothstep(900.0, 2400.0, rise) * smoothstep(1600.0, 400.0, g.elevation) \
+        * smoothstep(350.0, 1100.0, g.precip)
+    terms["young_crust"] = 0.62 * smoothstep(0.25, 0.7, g.geothermal) * smoothstep(450.0, 80.0, g.age)
+    usable = g.ground & (g.ice < 0.6)
+    return {key: np.where(usable, value, 0.0) for key, value in terms.items()}
+
+
+def hot_springs(g: _Ground, seed: int, volcano_rows: Sequence[Mapping[str, Any]],
+                taken: List[np.ndarray]) -> List[Dict[str, Any]]:
+    """Hot springs, volcanic and not: each setting gets its share of the
+    world's springs first, so a rift or a range front with no volcano near it
+    still has its own, then the hottest ground left takes the rest."""
+    rng = _rng(seed, "hot-springs")
+    terms = _spring_heat(g, volcano_rows)
+    stack = np.stack([terms[key] for key in _SPRING_SETTINGS])
+    heat = stack.max(axis=0)
+    setting = stack.argmax(axis=0)
+    land_mkm2 = float(g.area[g.land].sum()) / 1e6
+    count = int(np.clip(round(2 + 0.1 * land_mkm2), 2, 14))
+    share = {"volcanic": 0.3, "rift": 0.2, "fault": 0.15, "range_front": 0.2, "young_crust": 0.15}
+    picks: List[Tuple[int, int, float]] = []
+    held = list(taken)
+    for k, key in enumerate(_SPRING_SETTINGS):
+        budget = max(1, int(round(share[key] * count)))
+        eligible = (setting == k) & (heat >= 0.3)
+        got = _pick(g, heat, eligible, budget, 320.0, rng,
+                    held + [_unitv(*g.latlon(r, c)) for r, c, _s in picks], 90.0)
+        picks.extend(got)
+    if len(picks) < count:
+        more = _pick(g, heat, heat >= 0.3, count - len(picks), 320.0, rng,
+                     held + [_unitv(*g.latlon(r, c)) for r, c, _s in picks], 90.0)
+        picks.extend(more)
+    out = []
+    for r, c, h in picks[:count]:
+        key = _SPRING_SETTINGS[int(setting[r, c])]
+        z = float(g.elevation[r, c])
+        air = float(g.temp[r, c])
+        # Deeper heat, hotter water: a range-front spring comes up warm, one
+        # beside a live volcano at the boil.
+        temperature = min(air + 4.0 + 100.0 * h ** 1.5, _boiling_c(z))
+        temperature = int(round(temperature))
+        row = _record(g, "hot_spring", r, c, setting=key, temperature_c=temperature,
+                      temperature_class=spring_class(temperature, z), heat=round(float(h), 2),
+                      reason=_SPRING_REASONS[key])
+        out.append(row)
+    return out
+
+
+#: Why a vent field is where it is.
+_VENT_REASONS = {
+    "ridge": "On a spreading ridge, where sea water meets new crust and comes back scalding",
+    "back_arc": "In a basin pulling apart behind an island arc",
+    "submarine_arc": "On a volcano of the island arc that stays below the sea",
+    "seamount": "On a live seamount over a mantle plume",
+    "passive_margin": "Methane and brine from buried oil and salt, seeping out on a quiet margin",
+}
+
+
+def _rank01(values: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """Each cell's value as its rank among the masked cells, 0..1: the
+    boundary intensities bunch near their top, so a fast ridge and a slow
+    one would otherwise read alike."""
+    out = np.zeros(values.shape)
+    pool = np.sort(values[mask])
+    if pool.size:
+        out = np.searchsorted(pool, values, side="right") / float(pool.size)
+    return np.clip(out, 0.0, 1.0)
+
+
+def _vent_type(temperature_c: float) -> str:
+    return "black smokers" if temperature_c >= BLACK_SMOKER_C else "white smokers"
+
+
+def sea_vents(g: _Ground, seed: int, volcano_rows: Sequence[Mapping[str, Any]],
+              taken: List[np.ndarray]) -> List[Dict[str, Any]]:
+    """Hydrothermal vent fields on spreading ridges, in back-arc basins and
+    on submarine arc volcanoes and live seamounts; cold seeps where a quiet
+    margin's oil and salt run out under the sea."""
+    rng = _rng(seed, "sea-vents")
+    out: List[Dict[str, Any]] = []
+    sea = g.sea & (g.elevation < -200.0)
+    held = list(taken)
+
+    def take(rows):
+        held.extend(_unitv(row["lat"], row["lon"]) for row in rows)
+
+    # Spreading ridges: the axis, at the depth a ridge crest stands.
+    spreading = _rank01(_window_max(np.where(g._ridge_mask, g.bint, 0.0), 2), g._ridge_mask)
+    axis = sea & (g.d_ridge < 45.0) & (g.elevation > -4300.0) & (g.elevation < -1200.0)
+    ridge_km = float(g._ridge_mask.sum()) * g.cell_km
+    ridge_count = int(np.clip(round(ridge_km / 9000.0), 1, 8)) if axis.any() else 0
+    ridge_rows = []
+    for r, c, s in _pick(g, 0.3 + spreading, axis, ridge_count, 900.0, rng, held, 120.0):
+        activity = float(spreading[r, c])
+        temperature = int(round(270.0 + 130.0 * activity))
+        ridge_rows.append(_record(g, "vent_field", r, c, setting="ridge", temperature_c=temperature,
+                                  vent_type=_vent_type(temperature), reason=_VENT_REASONS["ridge"]))
+    out.extend(ridge_rows)
+    take(ridge_rows)
+
+    # Back-arc basins: deep sea further from the trench than an island arc's
+    # volcanoes and on their side of it -- nearer the volcano than the trench
+    # is far.
+    island = [row for row in volcano_rows if row.get("setting") == "island_arc"]
+    if island:
+        xyz = g.grid.xyz.reshape(-1, 3)
+        band = sea & (g.d_arc > 150.0) & (g.d_arc < 700.0) & (g.elevation < -1000.0) \
+            & (g.elevation > -4800.0) & (g.d_ridge > 200.0)
+        flat = np.flatnonzero(band.reshape(-1))
+        behind = np.zeros(flat.size, dtype=bool)
+        d_cell = g.d_arc.reshape(-1)[flat]
+        for row in island:
+            v = _unitv(row["lat"], row["lon"])
+            dist = np.arccos(np.clip(xyz[flat] @ v, -1.0, 1.0)) * g.radius_km
+            d_v = float(g.d_arc[row["row"], row["col"]])
+            behind |= (dist < 500.0) & (dist + 0.5 * d_v < d_cell)
+        mask = np.zeros(g.shape, dtype=bool)
+        mask.reshape(-1)[flat[behind]] = True
+        arc_activity = _rank01(g.arc_intensity, g._arc_mask)
+        count = int(np.clip(math.ceil(len(island) / 6.0), 0, 5))
+        rows_ = []
+        for r, c, s in _pick(g, 0.3 + arc_activity, mask, count, 600.0, rng, held, 150.0):
+            temperature = int(round(240.0 + 120.0 * float(arc_activity[r, c])))
+            rows_.append(_record(g, "vent_field", r, c, setting="back_arc", temperature_c=temperature,
+                                 vent_type=_vent_type(temperature), reason=_VENT_REASONS["back_arc"]))
+        out.extend(rows_)
+        take(rows_)
+
+    # Submarine arc volcanoes: summits of the volcanic front under the sea.
+    front = smoothstep(420.0, 160.0, g.d_arc) * smoothstep(25.0, 80.0, g.d_arc)
+    summits = sea & ~g.continental & (front > 0.35) & g.peak2 & (g.elevation > -2600.0)
+    arc_activity = _rank01(g.arc_intensity, g._arc_mask)
+    count = int(np.clip(round(float(g._arc_mask.sum()) * g.cell_km / 4000.0), 0, 6))
+    rows_ = []
+    for r, c, s in _pick(g, front * (0.4 + arc_activity), summits, count, 500.0, rng, held, 110.0):
+        temperature = int(round(180.0 + 160.0 * float(arc_activity[r, c])))
+        rows_.append(_record(g, "vent_field", r, c, setting="submarine_arc", temperature_c=temperature,
+                             vent_type=_vent_type(temperature), reason=_VENT_REASONS["submarine_arc"]))
+    # A live seamount over a plume (Loihi) vents too.
+    for row in volcano_rows:
+        if row["kind"] == "seamount" and row.get("status") == "active":
+            temperature = 200
+            rows_.append(_record(g, "vent_field", row["row"], row["col"], setting="seamount",
+                                 temperature_c=temperature, vent_type=_vent_type(temperature),
+                                 host=row.get("id"), reason=_VENT_REASONS["seamount"]))
+    out.extend(rows_)
+    take(rows_)
+
+    # Cold seeps: the continental slope of a margin far from any boundary,
+    # below a coast whose basins hold oil or salt.
+    reach = max(2, int(round(250.0 / g.cell_km)))
+    source = _window_max(np.where(g.land, np.maximum(g.hydrocarbons, 0.8 * g.evaporites), 0.0), reach)
+    quiet = (g.d_arc > 700.0) & (g.d_ridge > 500.0) & (g.d_rift > 400.0) & (g.d_fault > 400.0)
+    near_land = _dilate(g.land, max(1, int(round(300.0 / g.cell_km))))
+    slope = sea & (g.elevation < -400.0) & (g.elevation > -3200.0) & near_land & quiet
+    score = source * smoothstep(-3600.0, -1200.0, g.elevation)
+    count = int(np.clip(round(float(g.area[slope & (source >= 0.35)].sum()) / 250000.0), 0, 6))
+    rows_ = []
+    for r, c, s in _pick(g, score, slope & (source >= 0.35), count, 700.0, rng, held, 150.0):
+        rows_.append(_record(g, "cold_seep", r, c, setting="passive_margin",
+                             temperature_c=int(round(max(2.0, min(float(g.temp[r, c]), 4.0)))),
+                             vent_type="cold seep", reason=_VENT_REASONS["passive_margin"]))
+    out.extend(rows_)
+    return out
+
+
+# ---------------------------------------------------------------------------
 # Karst and caves
 # ---------------------------------------------------------------------------
 
@@ -1132,9 +1382,12 @@ _GENERICS = {
     "barrier": ("The {s} Banks", "The {s} Barrier Islands", "The {s} Strand"),
     "cay": ("The {s} Cays", "The {s} Keys"),
     "atoll": ("{s} Atoll",),
+    "hot_spring": ("{s} Hot Springs", "The Springs of {s}", "{s} Baths", "The {s} Springs"),
+    "vent_field": ("The {s} Vents", "The {s} Smokers", "{s} Vent Field"),
+    "cold_seep": ("The {s} Seep", "The {s} Seeps"),
 }
 _COMPOSE_KIND = {
-    "volcano": "range", "cave": "range", "coast": "bay",
+    "volcano": "range", "cave": "range", "coast": "bay", "spring": "river", "vent": "sea",
 }
 
 
@@ -1293,7 +1546,7 @@ def fingerprint(world_dir: str) -> str:
     return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()[:24]
 
 
-_PREFIX = {"volcano": "V", "cave": "K", "coast": "F"}
+_PREFIX = {"volcano": "V", "cave": "K", "coast": "F", "spring": "H", "vent": "D"}
 
 
 def place(fields: Mapping[str, Any], *, seed: int, radius_km: float = 6100.0,
@@ -1309,10 +1562,17 @@ def place(fields: Mapping[str, Any], *, seed: int, radius_km: float = 6100.0,
         row["id"] = f"V{k}"
     cave_rows = caves(g, seed, volcano_rows)
     coast_rows = atolls + coastal_landforms(g, seed, atolls, named_waters)
-    for family, rows in (("cave", cave_rows), ("coast", coast_rows)):
+    # Springs and vents last, clear of every other site, so the sites and
+    # names above are the same with or without them.
+    taken = [_unitv(row["lat"], row["lon"]) for row in volcano_rows + cave_rows + coast_rows]
+    spring_rows = hot_springs(g, seed, volcano_rows, taken)
+    vent_rows = sea_vents(g, seed, volcano_rows + atolls, taken + [
+        _unitv(row["lat"], row["lon"]) for row in spring_rows])
+    for family, rows in (("cave", cave_rows), ("coast", coast_rows),
+                         ("spring", spring_rows), ("vent", vent_rows)):
         for k, row in enumerate(rows, 1):
             row["id"] = f"{_PREFIX[family]}{k}"
-    return volcano_rows + cave_rows + coast_rows, g
+    return volcano_rows + cave_rows + coast_rows + spring_rows + vent_rows, g
 
 
 def build(world_dir: str) -> Dict[str, Any]:
@@ -1422,6 +1682,13 @@ def cached_volcanic_ground(world_dir: str) -> np.ndarray:
                 return ground
     except (OSError, KeyError, ValueError):
         pass
+    # Not measured yet: measuring the sites keeps the ground beside them, so
+    # the view and its symbols cost one measuring, not two.
+    world_geosites(world_dir)
+    with _LOCK:
+        held = _GROUND_MEMORY.get(world_dir)
+    if held and held[0] == key:
+        return held[1]
     # Sites cached before the ground was kept, or kept without it: measure
     # both again (the cached sites stay as they are).
     with _LOCK:
@@ -1500,7 +1767,8 @@ def world_geosites(world_dir: str, *, write_cache: bool = True) -> Dict[str, Any
 # ---------------------------------------------------------------------------
 
 #: gazetteer kind of each family: the id a site opens in the World panel
-GAZETTEER_KIND = {"volcano": "volcanoes", "cave": "caves", "coast": "coasts"}
+GAZETTEER_KIND = {"volcano": "volcanoes", "cave": "caves", "coast": "coasts",
+                  "spring": "springs", "vent": "vents"}
 
 
 def select(result: Mapping[str, Any], *, families: Optional[Sequence[str]] = None,
@@ -1580,7 +1848,8 @@ def route_payload(world_dir: str, *, families: Optional[Sequence[str]] = None,
     }
 
 
-_GEOJSON_TYPES = {"volcano": "Volcano", "cave": "Cave", "coast": "Coastal landform"}
+_GEOJSON_TYPES = {"volcano": "Volcano", "cave": "Cave", "coast": "Coastal landform",
+                  "spring": "Hot spring", "vent": "Sea-floor vent"}
 
 
 def geojson_features(world_dir: str) -> List[Dict[str, Any]]:
@@ -1596,7 +1865,8 @@ def geojson_features(world_dir: str) -> List[Dict[str, Any]]:
         props = {"type": _GEOJSON_TYPES[site["family"]], "id": site["id"],
                  "name": site.get("label"), "kind": site["kind"],
                  "kind_label": site.get("kind_label")}
-        for key in ("status", "elevation_m", "age_myr", "length_km", "depth_m", "reason"):
+        for key in ("status", "elevation_m", "age_myr", "length_km", "depth_m", "temperature_c",
+                    "temperature_class", "vent_type", "reason"):
             if site.get(key) is not None:
                 props[key] = site[key]
         town = site.get("nearest_settlement") or {}

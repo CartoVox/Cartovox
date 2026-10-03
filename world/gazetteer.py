@@ -76,6 +76,8 @@ KINDS: Tuple[Tuple[str, str, str], ...] = (
     ("volcanoes", "Volcano", "lands"),
     ("caves", "Cave", "lands"),
     ("coasts", "Coastal landform", "waters"),
+    ("springs", "Hot spring", "lands"),
+    ("vents", "Sea-floor vent", "waters"),
     ("characters", "Character", "peoples"),
 )
 KIND_LABELS = {kind: label for kind, label, _group in KINDS}
@@ -84,6 +86,7 @@ KIND_RANK = {
     "characters": 0, "cities": 0, "world": 1, "extremes": 1, "realms": 1, "continents": 2, "ranges": 2, "rivers": 2,
     "powers": 2, "divisions": 3, "cultures": 3, "religions": 3, "tongues": 3, "deserts": 3, "lakes": 3, "oceans": 3,
     "waters": 3, "biomes": 4, "lands": 5, "volcanoes": 3, "coasts": 3, "caves": 4,
+    "springs": 4, "vents": 4,
 }
 KIND_GROUPS = {kind: group for kind, _label, group in KINDS}
 GROUP_LABELS = {
@@ -908,7 +911,8 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
 
     for kind, site in _geosite_rows(world_dir):
         entries.append(_entry(kind, str(site["id"]), str(site["name"]), _geosite_subtitle(site),
-                              site.get("lat"), site.get("lon")))
+                              site.get("lat"), site.get("lon"),
+                              aliases=_GEOSITE_SEARCH_WORDS.get(site["kind"], ())))
 
     # Author-made characters: their pages in codex/characters.
     try:
@@ -1596,7 +1600,7 @@ def _nearby_landmarks(world: _World, lat: Any, lon: Any, *, exclude_id: str = ""
     rows = []
     for entry in index["entries"]:
         if entry["kind"] not in ("ranges", "rivers", "lakes", "deserts", "waters", "oceans", "powers", "lands",
-                                 "continents", "volcanoes", "caves", "coasts"):
+                                 "continents", "volcanoes", "caves", "coasts", "springs", "vents"):
             continue
         if entry["id"] == exclude_id or entry["lat"] is None or entry["lon"] is None:
             continue
@@ -2910,7 +2914,15 @@ def _power_dossier(world: _World, fid: str) -> Dict[str, Any]:
 
 
 #: gazetteer kind -> geosite family (world/geosites.py)
-GEOSITE_KINDS = {"volcanoes": "volcano", "caves": "cave", "coasts": "coast"}
+GEOSITE_KINDS = {"volcanoes": "volcano", "caves": "cave", "coasts": "coast",
+                 "springs": "spring", "vents": "vent"}
+#: Words an author may search by that a site's own name and kind do not say.
+_GEOSITE_SEARCH_WORDS = {
+    "geyser": ("hot springs", "geysers", "fumaroles"),
+    "hot_spring": ("hot springs", "thermal springs", "baths"),
+    "vent_field": ("hydrothermal vents", "black smokers", "white smokers", "sea-floor vents"),
+    "cold_seep": ("cold seeps", "methane seeps", "sea-floor vents"),
+}
 _GEOSITE_KIND_OF = {family: kind for kind, family in GEOSITE_KINDS.items()}
 
 
@@ -2932,6 +2944,13 @@ def _geosite_subtitle(site: Mapping[str, Any]) -> str:
     bits = [str(site.get("kind_label") or "")]
     if site.get("status"):
         bits.append(str(site["status"]))
+    if site.get("family") in ("spring", "vent") and site.get("temperature_c") is not None:
+        if site.get("kind") == "vent_field":
+            bits.append(str(site.get("vent_type") or ""))
+        elif site.get("kind") == "hot_spring":
+            bits.append(str(site.get("temperature_class") or ""))
+        bits.append(f"{_fmt(site['temperature_c'])} °C")
+        return " · ".join(bit for bit in bits if bit)
     if site.get("length_km"):
         bits.append(_km(site["length_km"]))
     elif site.get("family") == "volcano" and site.get("elevation_m") is not None:
@@ -2960,9 +2979,18 @@ def _geosite_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
         facts.append(_fact("State", _STATE_WORDS.get(site["status"], site["status"]), DERIVED))
     if site.get("reason"):
         facts.append(_fact("Why here", site["reason"], DERIVED))
+    if site.get("temperature_c") is not None:
+        kind_word = {"hot_spring": site.get("temperature_class"), "vent_field": site.get("vent_type"),
+                     "cold_seep": "as cold as the deep water round it"}.get(site["kind"])
+        value = f"about {_fmt(site['temperature_c'])} °C" + (f", {kind_word}" if kind_word else "")
+        where = {"vent_field": "Water at the vent", "cold_seep": "Water at the seep"}.get(
+            site["kind"], "Water at the spring")
+        facts.append(_fact(where, value, SUGGESTION))
     elevation = _num(site.get("elevation_m"))
     if elevation is not None and site["family"] != "coast":
-        if site["family"] == "cave":
+        if site["family"] in ("spring", "vent"):
+            label = "Depth" if elevation < 0 else "Height"
+        elif site["family"] == "cave":
             label = "Entrance at" if site["kind"] != "sinkholes" else "Ground level"
         else:
             label = "Summit" if elevation > 0 else "Summit below the sea"
@@ -2992,7 +3020,8 @@ def _geosite_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
     town = site.get("nearest_settlement") or {}
     if town.get("name"):
         facts.append(_fact("Nearest settlement", f"{town['name']}, {_km(town.get('distance_km'))}", DERIVED))
-    title = {"volcano": "The volcano", "cave": "The cave", "coast": "The landform"}[site["family"]]
+    title = {"volcano": "The volcano", "cave": "The cave", "coast": "The landform",
+             "spring": "The spring", "vent": "The vents"}[site["family"]]
     dossier["sections"].append(_section("geosite", title, facts))
     _landmark_common(world, dossier, lat, lon, name=name, radius_km=200.0)
     dossier["caveats"].append(

@@ -71,7 +71,7 @@ def _integer_query(query: Query, name: str, default: str) -> int:
 
 DYNAMIC_MAP_OVERLAY_KEYS = (
     "rivers", "lakes", "graticule", "labels", "spread", "wild_crops",
-    "cradles", "arid_support", "tracks",
+    "cradles", "arid_support", "tracks", "active_only",
 )
 
 

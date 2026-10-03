@@ -210,6 +210,7 @@
         id: `view:${view.id}`, group: 'Map view',
         label: view.title || view.id,
         hint: view.description || '',
+        keywords: view.keywords || '',
         needsWorld: true,
         run: () => { go('studio'); after(() => g('selectMapView')?.(view.id), 60); },
       }));

@@ -117,15 +117,39 @@ def test_overlay_preferences_are_world_scoped_and_drop_unknown_categories():
         # with the world's other overlay choices; on unless turned off.
         "writes": [["cartovox.loreOverlay.world_7", {
             "enabled": True, "categories": ["capitals"], "sculpt": True,
+            "known": ["capitals", "wonders"],
         }]],
     }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_category_added_since_the_last_save_arrives_with_its_default():
+    result = _run("""
+      const storage = {
+        getItem() { return JSON.stringify({
+          enabled: true, categories: ['capitals'], known: ['capitals', 'ports'],
+        }); },
+        setItem() {},
+      };
+      const state = {activeWorldId:'world_7', loreOverlayEnabled:false,
+        loreOverlayCategories:new Set()};
+      const controller = exploration.create({document:{}, state, storage});
+      controller.restoreChoices({categories:[
+        {id:'capitals', default:true}, {id:'ports', default:true},
+        {id:'active_volcanoes', default:true}, {id:'sea_vents', default:false},
+      ]});
+      return [...state.loreOverlayCategories];
+    """)
+    # Ports were offered and turned off: they stay off. Active volcanoes are
+    # new since the save and on by default; sea-floor vents are new but off.
+    assert result == ["capitals", "active_volcanoes"]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_landmark_symbols_are_semantic_vector_shapes():
     result = _run("""
       return ['capital','port','wonder','fortress','ruins','shrine',
-        'dungeon','pass','landmark'].map(icon => [
+        'dungeon','pass','landmark','volcano','spring','vent'].map(icon => [
           icon, exploration.markerGlyph(icon),
         ]);
     """)

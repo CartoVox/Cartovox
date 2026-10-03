@@ -752,7 +752,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "elevation", "land", "temp_annual", "temp_coldest",
             "ice_fraction"),
         "primary_field": "marine_zone_class", "dynamic_filter": True,
-        "computed": "marine_zones",
+        "computed": "marine_zones", "recipe_version": 2,
     },
     "fisheries": {
         "output": "__scaled_fisheries.png", "renderer": "dynamic",
@@ -774,7 +774,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "output": "__scaled_volcanoes.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land", "boundary_type"),
         "primary_field": "volcanic_ground", "dynamic_filter": True,
-        "computed": "volcanoes", "recipe_version": 1,
+        "computed": "volcanoes", "recipe_version": 2,
     },
     "karst": {
         "output": "__scaled_karst.png", "renderer": "dynamic",

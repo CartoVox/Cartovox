@@ -166,7 +166,7 @@ def _of(records, kind):
 # ------------------------------------------------------------------ the rules
 
 def test_every_kind_has_a_family_a_colour_and_a_short_note():
-    assert len(geosites.KIND_IDS) == len(set(geosites.KIND_IDS)) == 17
+    assert len(geosites.KIND_IDS) == len(set(geosites.KIND_IDS)) == 20
     for kind, family, label, colour, note in geosites.KINDS:
         assert family in geosites.FAMILY_LABELS
         assert colour.startswith("#") and len(colour) == 7
