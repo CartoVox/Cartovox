@@ -251,6 +251,19 @@ def _smallest_arc(lon):
     return float(ordered[widest + 1]), float(ordered[widest] + 360.0)
 
 
+def _beside(lon, lon_c):
+    """Longitudes taken round the date line to the side ``lon_c`` is on.
+
+    A hearth at -177 degrees with coast at +178 is five degrees from it, not
+    355; averaged as written, the two came out near 0 and a regional sheet was
+    framed on open ocean. Values already within 180 degrees are returned as
+    they are, so a mean away from the line is the one it always was.
+    """
+    lon = np.asarray(lon, dtype=float)
+    return np.where(lon - lon_c > 180.0, lon - 360.0,
+                    np.where(lon - lon_c < -180.0, lon + 360.0, lon))
+
+
 def _bbox_window(grid, cells, margin=0.10, min_height_km=1500.0, aspect=1.35,
                  max_expand=0.20):
     """A window around a set of cells, padded and forced to a sane aspect.
@@ -389,7 +402,8 @@ def choose_plates(grid, cfg, land, elev, hydro, civ, fantasy, settle, names,
                 if near.any():
                     ys, xs = np.nonzero(near)
                     pull_lat += weight * float(np.mean(grid.lat2d_deg[ys, xs]))
-                    pull_lon += weight * float(np.mean(grid.lon2d_deg[ys, xs]))
+                    pull_lon += weight * float(np.mean(
+                        _beside(grid.lon2d_deg[ys, xs], lon_c)))
                     wt += weight
             if wt > 0:
                 # Only a third of the way, so the hearth stays on the sheet.
@@ -401,7 +415,8 @@ def choose_plates(grid, cfg, land, elev, hydro, civ, fantasy, settle, names,
             if fantasy is not None:
                 for r in getattr(fantasy, "regions", []):
                     dy = abs(r["lat"] - lat_c)
-                    if dy < 14 and abs(r["lon"] - lon_c) < 20:
+                    dx = abs(r["lon"] - lon_c) % 360.0
+                    if dy < 14 and min(dx, 360.0 - dx) < 20:
                         has_power = True
                         break
             plates.append({

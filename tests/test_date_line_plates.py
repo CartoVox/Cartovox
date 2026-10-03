@@ -24,7 +24,7 @@ import pytest
 from world import atlas
 from world.atlas import plate_window
 from world.atlas_stages import PlateWindow
-from world.plates import _bbox_window, _smallest_arc, _window_from_km
+from world.plates import _bbox_window, _smallest_arc, _window_from_km, choose_plates
 from world.sphere import Grid
 
 from test_atlas_stage_parity import _rich_plate_inputs
@@ -116,6 +116,45 @@ def test_a_bounding_window_crosses_the_line_only_when_its_cells_do():
     lat0, lat1, lon0, lon1 = _window_from_km(grid, 0.0, 179.0, 2000.0, wrap=True)
     assert lon0 < 179.0 < 180.0 < lon1 and lon1 - lon0 == pytest.approx(
         _window_from_km(grid, 0.0, 0.0, 2000.0)[3] * 2)
+
+
+def _hearth_by_the_line(shift=0):
+    """An island astride the date line, its hearth three degrees east of it."""
+    grid = Grid(720, 360, 6371.0)
+    centre = grid.xyz[249, 0] + grid.xyz[249, -1]
+    land = grid.great_circle_km(grid.xyz, centre / np.linalg.norm(centre)) < 900.0
+    elev = np.where(land, 300.0, -3000.0)
+    row, col = 249, 5                         # 34.75 S, 177.25 W
+    assert land[row, col]
+    civ = SimpleNamespace(cradles=[{"row": row, "col": (col + shift) % grid.w}])
+    land, elev = np.roll(land, shift, axis=1), np.roll(elev, shift, axis=1)
+    from world.config import PlanetConfig
+    cfg = PlanetConfig()
+    region = [p for p in choose_plates(
+        grid, cfg, land, elev, SimpleNamespace(), civ, None, None, {})
+        if p["kind"] == "region"]
+    assert len(region) == 1
+    return grid, land, civ.cradles[0], region[0]["region"]
+
+
+def test_a_hearth_by_the_line_is_framed_on_its_own_coast_not_the_ocean():
+    # The pull toward nearby coast averaged longitudes as numbers: coast at
+    # +178 and -178 came out near 0, and Ljosgardr's Dominion of Nigh'Karak
+    # was framed 43 degrees east of its hearth, on open ocean -- a plate with
+    # no shore at all, which the coast stage then could not draw.
+    grid, land, hearth, region = _hearth_by_the_line()
+    r0, r1, c0, c1 = plate_window(grid, region)
+    assert r0 <= hearth["row"] < r1 and c0 <= hearth["col"] < c1, (region, hearth)
+    assert land[r0:r1, c0:c1].mean() > 0.3, region
+
+    # The pull is the one the same island gets away from the line: turned 90
+    # degrees east, its frame is this one turned 90 degrees -- slid back off
+    # the line here, as a regional sheet whose hearth is on the map always is.
+    _, _, _, off = _hearth_by_the_line(shift=180)
+    assert (region[0], region[1]) == pytest.approx((off[0], off[1]))
+    west, east = off[2] - 90.0, off[3] - 90.0
+    assert west < -180.0 < east
+    assert (region[2], region[3]) == pytest.approx((-180.0, east + (-180.0 - west)))
 
 
 def test_the_legend_and_the_rebuild_key_read_a_window_across_the_line():
