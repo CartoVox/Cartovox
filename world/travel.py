@@ -20,6 +20,9 @@ import numpy as np
 from .biomes import BIOME_INDEX, BIOME_NAMES
 from .manifest import read_json
 from .resources import RESOURCE_NAMES
+from .route_kinds import (RAIL_KINDS, RAIL_SPEED_KM_DAY,
+                          ROAD_KIND_PRIORITY, ROAD_KIND_SLOPE_RELIEF,
+                          ROAD_KIND_WET_RELIEF, rail_kind, road_factor, road_kind)
 from .sphere import Grid
 
 
@@ -39,7 +42,13 @@ MODES = {
     # and baggage, and it keeps to roads where it can.
     "march": {"label": "Marching column", "speed_km_day": 18.0, "road": 0.75},
     "ship": {"label": "Sailing ship", "speed_km_day": 175.0, "road": 1.0},
+    # A train on the author's railways: a main line's pace, a branch line's
+    # slower, and on foot to and from the line (world/route_kinds.py).
+    # Offered only on a world that has a railway.
+    "rail": {"label": "By rail", "speed_km_day": RAIL_SPEED_KM_DAY["mainline"], "road": 1.0},
 }
+#: The overland mode a rail journey walks at off the line.
+RAIL_WALK = "foot"
 #: How each overland mode meets the ground: climb and rock, bog and cold,
 #: seasonal mud, and at borders and in camp. The first three rows are the
 #: values the planner has always used.
@@ -118,6 +127,7 @@ def travel_places(world_dir: str, town_limit: int = 90,
     realm_names = names.get("realms") or {}
 
     rows = list(_place_rows(summary))
+    railed = _has_railways(world_dir)
     fixed = [item for item in rows if not item[0].startswith("t")]
     towns = sorted(
         (item for item in rows if item[0].startswith("t")),
@@ -139,6 +149,8 @@ def travel_places(world_dir: str, town_limit: int = 90,
         modes = list(LAND_COSTS)
         if port or coast <= 80.0:
             modes.append("ship")
+        if railed:
+            modes.append("rail")
         places.append({
             "id": place_id,
             "name": str(city_names.get(place_id) or row.get("name") or place_id),
@@ -155,7 +167,8 @@ def travel_places(world_dir: str, town_limit: int = 90,
         })
     return {
         "places": places,
-        "modes": [{"id": key, **value} for key, value in MODES.items()],
+        "modes": [{"id": key, **value} for key, value in MODES.items()
+                  if key != "rail" or railed],
         "seasons": [{"id": key, "label": value} for key, value in SEASONS.items()],
         "profiles": [{"id": key, **value} for key, value in PROFILES.items()],
         "note": "Routes use the saved physical simulation and are story-scale estimates, not turn-by-turn navigation.",
@@ -184,36 +197,124 @@ def _block_mode(values: np.ndarray, factor: int) -> np.ndarray:
     return categories[np.argmax(counts, axis=0)].astype(values.dtype)
 
 
-def _road_mask(world_dir: str, height: int, width: int) -> np.ndarray:
-    mask = np.zeros((height, width), dtype=bool)
+def _line_cells(geometry: Mapping[str, Any], height: int, width: int):
+    """Every routing cell a LineString or MultiLineString runs through."""
+    lines = geometry.get("coordinates") or []
+    if geometry.get("type") == "LineString":
+        lines = [lines]
+    for line in lines:
+        cells = []
+        for lon, lat, *_ in line:
+            row = int(np.clip(
+                (90.0 - float(lat)) / 180.0 * height, 0, height - 1))
+            col = int(((float(lon) + 180.0) / 360.0 * width) % width)
+            cells.append((row, col))
+        for (r0, c0), (r1, c1) in zip(cells, cells[1:]):
+            dc = ((c1 - c0 + width // 2) % width) - width // 2
+            steps = max(abs(r1 - r0), abs(dc), 1)
+            for step in range(steps + 1):
+                t = step / steps
+                yield int(round(r0 + (r1 - r0) * t)), int(round(c0 + dc * t)) % width
+
+
+def _route_layers(world_dir: str, height: int, width: int
+                  ) -> Tuple[np.ndarray, np.ndarray]:
+    """The saved roads and railways on the routing grid.
+
+    Returns ``(road_kind, rail_kind)``: per cell, the index of the best road
+    kind there in :data:`world.route_kinds.ROAD_KIND_PRIORITY` (-1 for none),
+    and of the best railway in :data:`world.route_kinds.RAIL_KINDS`.
+    """
+    road = np.full((height, width), len(ROAD_KIND_PRIORITY), dtype=np.int16)
+    rail = np.full((height, width), len(RAIL_KINDS), dtype=np.int16)
     features = _load_json(os.path.join(world_dir, "world_features.geojson"), {})
     for feature in features.get("features") or []:
         geometry = feature.get("geometry") or {}
         properties = feature.get("properties") or {}
         feature_type = str(properties.get("type", "")).lower()
-        geometry_type = geometry.get("type")
-        if (geometry_type not in {"LineString", "MultiLineString"}
-                or ("road" not in feature_type and "highway" not in feature_type)):
+        if geometry.get("type") not in {"LineString", "MultiLineString"}:
             continue
-        lines = geometry.get("coordinates") or []
-        if geometry_type == "LineString":
-            lines = [lines]
-        for line in lines:
-            cells = []
-            for lon, lat, *_ in line:
-                row = int(np.clip(
-                    (90.0 - float(lat)) / 180.0 * height, 0, height - 1))
-                col = int(((float(lon) + 180.0) / 360.0 * width) % width)
-                cells.append((row, col))
-            for (r0, c0), (r1, c1) in zip(cells, cells[1:]):
-                dc = ((c1 - c0 + width // 2) % width) - width // 2
-                steps = max(abs(r1 - r0), abs(dc), 1)
-                for step in range(steps + 1):
-                    t = step / steps
-                    rr = int(round(r0 + (r1 - r0) * t))
-                    cc = int(round(c0 + dc * t)) % width
-                    mask[rr, cc] = True
-    return mask
+        if feature_type == "railway":
+            target, code = rail, RAIL_KINDS.index(rail_kind(properties.get("route_class")))
+        elif "road" in feature_type or "highway" in feature_type:
+            kind = road_kind(properties.get("road_kind")
+                             or properties.get("route_class"))
+            target, code = road, ROAD_KIND_PRIORITY.index(kind)
+        else:
+            continue
+        for row, col in _line_cells(geometry, height, width):
+            if code < target[row, col]:
+                target[row, col] = code
+    road[road == len(ROAD_KIND_PRIORITY)] = -1
+    rail[rail == len(RAIL_KINDS)] = -1
+    return road, rail
+
+
+def _road_mask(world_dir: str, height: int, width: int) -> np.ndarray:
+    return _route_layers(world_dir, height, width)[0] >= 0
+
+
+def _has_railways(world_dir: str) -> bool:
+    """Whether the world has a railway a train can take."""
+    features = _load_json(os.path.join(world_dir, "world_features.geojson"), {})
+    return any(str((feature.get("properties") or {}).get("type") or "") == "Railway"
+               for feature in features.get("features") or [] if isinstance(feature, Mapping))
+
+
+def _road_going(cell_cost: np.ndarray, road_code: np.ndarray, mode: str, *,
+                climb: np.ndarray, wet: np.ndarray) -> np.ndarray:
+    """The going on the roads: each kind gives its share of a made road's
+    saving (world/route_kinds.py); a pass road eases the climb, a causeway
+    lifts the traveller off the wet ground."""
+    out = np.asarray(cell_cost, dtype=float).copy()
+    base = float(MODES[mode]["road"])
+    for index, kind in enumerate(ROAD_KIND_PRIORITY):
+        on = road_code == index
+        if not on.any():
+            continue
+        ground = out[on]
+        ground = ground - ROAD_KIND_SLOPE_RELIEF.get(kind, 0.0) * climb[on]
+        ground = ground - ROAD_KIND_WET_RELIEF.get(kind, 0.0) * wet[on]
+        out[on] = ground * road_factor(mode, base, kind)
+    return out
+
+
+def _route_kinds_along(path: List[Tuple[int, int]], road_code: np.ndarray,
+                       rail_code: np.ndarray) -> List[Dict[str, Any]]:
+    """Which roads and railways a route runs on, by share of its cells."""
+    total = max(1, len(path))
+    counts: Dict[Tuple[str, str], int] = {}
+    for cell in path:
+        if rail_code[cell] >= 0:
+            kind = RAIL_KINDS[int(rail_code[cell])]
+            key = ("railway", kind)
+        elif road_code[cell] >= 0:
+            key = ("road", ROAD_KIND_PRIORITY[int(road_code[cell])])
+        else:
+            continue
+        counts[key] = counts.get(key, 0) + 1
+    from .route_kinds import route_label
+    return [{"type": kind_type, "kind": kind, "label": route_label(kind_type, kind),
+             "share": round(count / total, 3)}
+            for (kind_type, kind), count in sorted(counts.items(), key=lambda item: -item[1])]
+
+
+#: How the day's account names a road of a kind that is not a rank.
+ROAD_KIND_WORDS = {"royal": "the royal road", "cart": "a cart road", "pass": "the pass road",
+                   "causeway": "a causeway", "footpath": "a footpath", "old": "an old road"}
+
+
+def _road_words(cells, road_code, how: str) -> str:
+    """"on a made road", or the kind the day's road mostly is."""
+    kind = None
+    if road_code is not None:
+        codes = [int(road_code[c]) for c in cells if road_code[c] >= 0]
+        if codes:
+            kind = ROAD_KIND_PRIORITY[max(set(codes), key=codes.count)]
+    words = ROAD_KIND_WORDS.get(kind)
+    if how == "on":
+        return f"on {words}" if words else "on a made road"
+    return f"part of the way on {words}" if words else "part of the way by road"
 
 
 def _nearest(mask: np.ndarray, row: int, col: int, radius: int = 12) -> Tuple[int, int]:
@@ -630,7 +731,8 @@ def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
              rivers: np.ndarray, realm: np.ndarray, roads: np.ndarray,
              runoff: np.ndarray, land: np.ndarray, places, factor: int,
              realm_name, vocabulary: str = "terran",
-             max_entries: int = 40) -> List[Dict[str, Any]]:
+             max_entries: int = 40, road_code: Any = None,
+             rail_code: Any = None) -> List[Dict[str, Any]]:
     """A day-by-day account of the route, written from the cells crossed.
 
     Each entry is what a traveller would have noticed that day: the ground
@@ -694,11 +796,17 @@ def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
                 notes.append("a river to ford")
             elif fords > 1:
                 notes.append(f"{fords} rivers to ford")
+            rail = (float(np.mean([rail_code[c] >= 0 for c in cells]))
+                    if rail_code is not None else 0.0)
             road = float(np.mean([roads[c] for c in cells]))
-            if road > 0.6:
-                notes.append("on a made road")
+            if rail > 0.6:
+                notes.append("by rail")
+            elif rail > 0.25:
+                notes.append("part of the way by rail")
+            elif road > 0.6:
+                notes.append(_road_words(cells, road_code, "on"))
             elif road > 0.25:
-                notes.append("part of the way by road")
+                notes.append(_road_words(cells, road_code, "part"))
             dry = float(np.mean([bool(parched[c]) or float(runoff[c]) <= dry_threshold
                                  for c in cells]))
             if dry > 0.6:
@@ -807,7 +915,11 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
 
     h, w = land.shape
     grid = Grid(w, h, radius)
-    roads = _road_mask(world_dir, h, w)
+    road_code, rail_code = _route_layers(world_dir, h, w)
+    roads = road_code >= 0
+    rails = rail_code >= 0
+    if mode == "rail" and not rails.any():
+        raise ValueError("This world has no railway; draw one with the Road tool")
     gy, gx = np.gradient(elevation)
     dy_m = max(np.pi * radius / h * 1000.0, 1.0)
     dx_m = np.maximum(2.0 * np.pi * radius * np.cos(grid.lat2d) / w * 1000.0, 1.0)
@@ -821,14 +933,18 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         cell_cost += 0.55 * np.clip(fantasy, 0.0, 1.0)
     else:
         passable = land & ~lakes
-        costs = _land(mode)
-        cell_cost = 1.0 + costs["slope"] * np.clip(slope, 0.0, 0.25)
+        # A rail journey walks to and from the line.
+        gait = RAIL_WALK if mode == "rail" else mode
+        costs = _land(gait)
+        climb = costs["slope"] * np.clip(slope, 0.0, 0.25)
+        cell_cost = 1.0 + climb
         cell_cost += costs["rock"] * rockiness
         # Soft waterlogged ground and impassable cold, by trait rather than
         # by name: a caravan is slowed by the going, not by the label.
         from .biome_traits import get_vocabulary
         terrain = get_vocabulary(config.get("biome_vocabulary") or "terran")
-        cell_cost += terrain.weight(biome, "waterlogged") * costs["waterlogged"]
+        wet = terrain.weight(biome, "waterlogged") * costs["waterlogged"]
+        cell_cost += wet
         cell_cost += terrain.weight(biome, "impassable_cold") * costs["cold"]
         cell_cost += np.clip((temperature - 34.0) / 12.0, 0.0, 1.0) * 0.45
         cell_cost += np.clip((-temperature - 12.0) / 22.0, 0.0, 1.0) * 0.7
@@ -836,7 +952,19 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                                          if land.any() else 1.0, 1.0), 0.0, 2.0)
         if season in {"spring", "autumn"}:
             cell_cost += wet_scale * costs["mud"]
-        cell_cost = np.where(roads, cell_cost * MODES[mode]["road"], cell_cost)
+        cell_cost = _road_going(cell_cost, road_code, gait, climb=climb, wet=wet)
+        if mode == "rail":
+            # On the line a train runs at its own pace: a main line's is the
+            # mode's speed, a branch line's slower; off it, the walk's pace
+            # in the train's terms.
+            walk = cell_cost * (MODES["rail"]["speed_km_day"]
+                                / MODES[RAIL_WALK]["speed_km_day"])
+            on_line = np.ones_like(walk)
+            for index, kind in enumerate(RAIL_KINDS):
+                on_line[rail_code == index] = (MODES["rail"]["speed_km_day"]
+                                               / RAIL_SPEED_KM_DAY[kind])
+            cell_cost = np.where(rails, on_line, walk)
+            passable = passable | rails
 
     def endpoint(place):
         row = int(np.clip(int(place["row"]) // factor, 0, h - 1))
@@ -978,7 +1106,8 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         rivers=rivers, realm=realm, roads=roads, runoff=runoff, land=land,
         places=[p for p in catalog["places"] if p["id"] not in {start_id, end_id}],
         factor=factor, realm_name=realm_name,
-        vocabulary=config.get("biome_vocabulary") or "terran")
+        vocabulary=config.get("biome_vocabulary") or "terran",
+        road_code=road_code, rail_code=rail_code)
     primary_cells = set(path)
     alternatives = []
     for alternate_profile in PROFILES:
@@ -1042,6 +1171,11 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         "river_crossings": int(river_crossings),
         "road_share": (round(float(np.mean([roads[cell] for cell in path])), 3)
                        if mode != "ship" else None),
+        # Which roads and railways the route runs on, by share of its length.
+        "route_kinds": (_route_kinds_along(path, road_code, rail_code)
+                        if mode != "ship" else []),
+        "rail_share": (round(float(np.mean([rails[cell] for cell in path])), 3)
+                       if mode == "rail" else None),
         "hazards": hazards,
         "resources_encountered": [RESOURCE_NAMES[index] for index in path_resources],
         "elevation_profile": elevation_profile,

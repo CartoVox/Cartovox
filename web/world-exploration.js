@@ -203,14 +203,17 @@
       const tintMarkup = tints.map(row =>
         `<path class="lore-realm-tint${row.chosen ? ' is-chosen' : ''}" data-realm-shape="${row.index}"
                fill-rule="evenodd" style="--tint:${escapeHtml(row.colour)}"><title>${escapeHtml(row.title)}</title></path>`).join('');
+      // A road's kind and a railway's ties are drawn by its class
+      // (world/route_kinds.py); a railway is its line and a path of ties.
       const routeMarkup = visibleRoutes.flatMap(route =>
-        (route.segments || []).map((_segment, index) =>
-          `<path class="lore-route is-${escapeHtml(route.category)}"
+        (route.segments || []).flatMap((_segment, index) =>
+          ['', ...(route.category === 'railways' ? [' is-ties'] : [])].map(extra =>
+          `<path class="lore-route is-${escapeHtml(route.category)} is-kind-${escapeHtml(route.kind || '')}${extra}"
                data-lore-route="${escapeHtml(route.id)}"
                data-route-segment="${index}"
                style="--marker-colour:${escapeHtml(colour.get(route.category) || '#c0956d')}">
              <title>${escapeHtml(route.name)}</title>
-           </path>`)).join('');
+           </path>`))).join('');
       // Where an imported map's faiths and peoples are held, filled under
       // the routes; each area in its own colour when the file gave one.
       const areaFills = drawn ? (data.areas || []).filter(area =>

@@ -196,7 +196,7 @@
         }
       } else if (action === 'remove'
           && ['civilization', 'fantasy', 'story', 'settlement'].includes(operation.domain)
-          && !['road', 'sea_lane', 'realm'].includes(operation.feature_type)) {
+          && !['road', 'sea_lane', 'railway', 'realm'].includes(operation.feature_type)) {
         const from = point(operation.lat, operation.lon);
         if (from) marks.push({ ...base, kind: 'remove', from, to: null });
       }

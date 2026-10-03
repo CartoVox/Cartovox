@@ -34,6 +34,8 @@ from xml.sax.saxutils import escape, quoteattr
 
 import numpy as np
 
+from .route_kinds import (RAIL_INK, RAIL_KIND_LABELS, RAIL_KINDS, RAIL_SYMBOL, ROAD_KIND_LABELS,
+                          ROAD_KINDS, VECTOR_STYLE, rail_kind)
 from .presentation import (BUTTERFLY_IDS, PROJECTIONS, forward_fraction,
                            load_presentation, normalise_projection, sheet_aspect)
 
@@ -69,6 +71,7 @@ LAYERS: Tuple[Tuple[str, str, bool], ...] = (
     ("currents", "Ocean currents", False),
     ("winds", "Prevailing winds", False),
     ("routes", "Roads and sea lanes", True),
+    ("railways", "Railways", True),
     ("graticule", "Graticule", True),
     ("settlements", "Settlements", True),
     ("places-of-power", "Places of power", True),
@@ -138,8 +141,13 @@ class Lines:
     stroke: str
     width: float
     opacity: float = 1.0
-    dash: Optional[Tuple[float, float]] = None
+    dash: Optional[Tuple[float, ...]] = None
     closed: bool = False
+    #: "round", or "butt" for a railway's ties.
+    cap: str = "round"
+    #: The dash is in points on the sheet, in the PDF as in the SVG (the PDF
+    #: writer would otherwise scale it by the line's width).
+    exact_dash: bool = False
 
 
 @dataclass
@@ -900,6 +908,7 @@ class _Builder:
         except (OSError, ValueError, KeyError):
             routes = []
         cities = self.names.get("cities") if isinstance(self.names.get("cities"), dict) else {}
+        keyed = set()
         for kind, label, ink, dash in (("road", "Road", ROAD_INK, None),
                                        ("sea_lane", "Sea lane", LANE_INK, (3.0, 2.0))):
             for route in routes:
@@ -923,10 +932,72 @@ class _Builder:
                         int(route.get("number") or 1), kind)
                 else:
                     name = f"{label}: {ends}" if ends else label
+                if kind == "road" and route.get("class") in VECTOR_STYLE:
+                    # A road of a kind beyond the ranks, under its own symbol.
+                    layer.items.extend(self.route_lines(name, sheet, "road", route["class"]))
+                    keyed.add(route["class"])
+                    continue
+                if kind == "road":
+                    keyed.add("road")
                 scaled = None if dash is None else (dash[0] * self.scale, dash[1] * self.scale)
                 layer.items.append(Lines(self.ids(name), name, sheet, ink,
                                          self.width_of(0.55 if kind == "road" else 0.45),
                                          opacity=0.9, dash=scaled))
+        if keyed & set(VECTOR_STYLE):
+            # A key only where a road is more than a road; the ranks share
+            # one symbol here, so one row.
+            self.legend(layer, ([("route:road:spur", "", "Road")] if "road" in keyed else [])
+                        + [(f"route:road:{kind}", "", ROAD_KIND_LABELS[kind])
+                           for kind in ROAD_KINDS if kind in keyed and kind in VECTOR_STYLE])
+        return layer
+
+    def route_lines(self, name: str, sheet: List[np.ndarray], feature: str,
+                    kind: str) -> List[Lines]:
+        """One road of a kind beyond the ranks, or one railway, as sheet lines
+        (world/route_kinds.py): a railway is its line and the ties across it."""
+        if feature == "railway":
+            line, tie, length, gap = RAIL_SYMBOL.get(kind, RAIL_SYMBOL["mainline"])
+            return [Lines(self.ids(name), name, sheet, RAIL_INK, self.width_of(line * 0.5),
+                          opacity=0.95),
+                    Lines(self.ids(f"{name} ties"), f"{name} ties", sheet, RAIL_INK,
+                          self.width_of(length * 0.5), opacity=0.95,
+                          dash=(round(tie * 0.5 * self.scale ** 0.6, 3),
+                                round(gap * 0.5 * self.scale ** 0.6, 3)),
+                          cap="butt", exact_dash=True)]
+        width, dash, ink, opacity = VECTOR_STYLE[kind]
+        scaled = None if dash is None else tuple(round(value * self.scale, 3) for value in dash)
+        return [Lines(self.ids(name), name, sheet, ink, self.width_of(width), opacity=opacity,
+                      dash=scaled, exact_dash=True)]
+
+    def railways(self) -> Layer:
+        """The author's railways, each a line with ties across it."""
+        from .feature_routes import drawn_road_name, saved_routes
+        from .render import _chaikin
+        layer = Layer(self.ids("Railways"), "Railways")
+        try:
+            routes = [route for route in saved_routes(self.world_dir, self.shape)
+                      if route["kind"] == "railway"]
+        except (OSError, ValueError, KeyError):
+            routes = []
+        cities = self.names.get("cities") if isinstance(self.names.get("cities"), dict) else {}
+        keyed = set()
+        for route in routes:
+            cells = np.asarray(route["path"], dtype=np.float64).reshape(-1, 2)
+            if len(cells) < 2:
+                continue
+            degrees = _chaikin(unwrap_longitudes(cell_degrees(cells[:, 1], cells[:, 0], self.shape)),
+                               rounds=2)
+            sheet = self.lens.lines([degrees])
+            if not sheet:
+                continue
+            kind = rail_kind(route.get("class"))
+            name = "Railway: " + drawn_road_name(route.get("name"), route.get("roles"), cities,
+                                                 int(route.get("number") or 1), "railway")
+            layer.items.extend(self.route_lines(name, sheet, "railway", kind))
+            keyed.add(kind)
+        if keyed:
+            self.legend(layer, [(f"route:railway:{kind}", "", RAIL_KIND_LABELS[kind])
+                                for kind in RAIL_KINDS if kind in keyed])
         return layer
 
     def graticule(self) -> Layer:
@@ -1673,6 +1744,15 @@ class _Builder:
                             np.array([[tip[0] - barb, middle - barb * 0.6], tip,
                                       [tip[0] - barb, middle + barb * 0.6]])],
                             colour, self.width_of(0.45)))
+                    elif kind.startswith("route:"):
+                        _route, feature, route_kind = kind.split(":", 2)
+                        sample = [np.array([[cx, middle], [cx + swatch_w, middle]])]
+                        if feature == "road" and route_kind not in VECTOR_STYLE:
+                            key.items.append(Lines(self.ids(f"key {label}"), label, sample,
+                                                   ROAD_INK, self.width_of(0.55), opacity=0.9))
+                        else:
+                            key.items.extend(self.route_lines(f"key {label}", sample, feature,
+                                                              route_kind))
                     elif kind.startswith("mark:"):
                         key.items.append(Mark(self.ids(f"key {label}"), label, kind[5:],
                                               cx + swatch_w / 2.0, middle, round(swatch_h * 0.42, 2),
@@ -1695,6 +1775,7 @@ class _Builder:
             "lakes": self.lakes, "realm-fills": self.realm_fills,
             "realm-borders": self.realm_borders, "contours": self.contours,
             "coastline": self.coastline, "rivers": self.rivers, "routes": self.routes,
+            "railways": self.railways,
             "graticule": self.graticule, "settlements": self.settlements,
             "places-of-power": self.places_of_power, "labels": self.labels,
             "frame": self.frame,
@@ -1845,8 +1926,8 @@ def _svg_item(item: Any, out: List[str], defs: List[str], indent: str) -> None:
             "id": item.id, "inkscape:label": item.label, "fill": "none", "stroke": item.stroke,
             "stroke-width": _number(item.width),
             "stroke-opacity": None if item.opacity >= 1 else f"{item.opacity:.2f}",
-            "stroke-linecap": "round", "stroke-linejoin": "round",
-            "stroke-dasharray": None if not item.dash else f"{_number(item.dash[0])} {_number(item.dash[1])}",
+            "stroke-linecap": item.cap, "stroke-linejoin": "round",
+            "stroke-dasharray": None if not item.dash else " ".join(_number(v) for v in item.dash),
             "d": path_data(item.lines, item.closed)}) + "/>")
     elif isinstance(item, Mark):
         common = {"id": item.id, "inkscape:label": item.label, "fill": item.fill,
@@ -1973,10 +2054,14 @@ def to_pdf(document: VectorMap) -> bytes:
                 axes.add_patch(patch)
             elif isinstance(item, Lines) and item.lines:
                 segments = [np.vstack([line, line[:1]]) if item.closed else line for line in item.lines]
+                dash = item.dash
+                if dash and item.exact_dash and item.width > 0:
+                    # Matplotlib scales a dash by the line's width.
+                    dash = tuple(value / item.width for value in dash)
                 collection = LineCollection(
                     segments, colors=item.stroke, linewidths=item.width, alpha=item.opacity,
-                    capstyle="round", joinstyle="round",
-                    linestyles=[(0, item.dash)] if item.dash else "solid", zorder=order())
+                    capstyle=item.cap, joinstyle="round",
+                    linestyles=[(0, dash)] if dash else "solid", zorder=order())
                 axes.add_collection(collection)
             elif isinstance(item, Mark):
                 style = dict(facecolor=item.fill, edgecolor=item.stroke,

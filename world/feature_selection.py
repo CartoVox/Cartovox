@@ -149,11 +149,12 @@ def selection_mask(world_dir: str, feature_id: str) -> tuple[np.ndarray, str]:
             mask[row, col] = True
             label = {"story_pin": "author landmark", "pass": "held pass",
                      "place_of_power": "place of power"}[kind]
-        elif (domain == "settlement" and kind in {"road", "sea_lane"}
+        elif (domain == "settlement" and kind in {"road", "sea_lane", "railway"}
               and (len(parts) == 3 or (len(parts) == 4 and parts[2] == "drawn"))):
             from .feature_routes import route_selection_mask
+            from .route_kinds import route_noun
             mask = route_selection_mask(world_dir, feature_id, shape)
-            label = "road" if kind == "road" else "sea lane"
+            label = route_noun(kind)
         elif (domain == "settlement" and kind == "realm"
               and len(parts) == 4):
             if "realm" not in data.files:

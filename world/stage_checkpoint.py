@@ -109,8 +109,8 @@ READ: Dict[str, frozenset] = {
     "Civilization": frozenset({"suitability", "towns", "secondary", "cradles"}),
     "Fantasy": frozenset({"id_map", "intensity", "leylines", "regions"}),
     "Settlements": frozenset({"land", "realm", "realm_seats", "roads", "road_ends",
-                              "road_class", "sea_lanes", "sea_lane_ends",
-                              "sea_lane_roles", "forts", "realm_reach"}),
+                              "road_class", "road_kind", "railways", "sea_lanes",
+                              "sea_lane_ends", "sea_lane_roles", "forts", "realm_reach"}),
 }
 
 #: Large attributes of the ground's stage objects the peoples and the publishing

@@ -3213,6 +3213,16 @@ input[type=range]::-moz-range-thumb {
 .sculpt-road.is-sea-lane .sculpt-road-line { stroke: #7fc4dc; stroke-dasharray: 3 4; }
 .sculpt-road.is-sea-lane.is-prospective .sculpt-road-line { stroke: #a9dcec; stroke-dasharray: none; }
 .sculpt-road.is-sea-lane .sculpt-road-node { stroke: #7fc4dc; }
+/* Each kind of road and a railway in the symbol the maps give it
+   (world/route_kinds.py): a railway is its line and the ties across it. */
+.sculpt-road.is-railway .sculpt-road-line { stroke-dasharray: none; stroke-width: 1.6; }
+.sculpt-road.is-railway .sculpt-road-ties { stroke-width: 7; stroke-linecap: butt; stroke-dasharray: 1.6 6; }
+.sculpt-road.is-kind-royal .sculpt-road-line { stroke-width: 3.4; }
+.sculpt-road.is-kind-royal .sculpt-road-casing { stroke-width: 6.4; }
+.sculpt-road.is-kind-causeway .sculpt-road-casing { stroke-width: 7; }
+.sculpt-road.is-kind-footpath .sculpt-road-line { stroke-width: 1.8; stroke-dasharray: 1 4; }
+.sculpt-road.is-kind-old .sculpt-road-line { stroke-dasharray: 9 6; opacity: .7; }
+.sculpt-road.is-kind-pass .sculpt-road-line { stroke-dasharray: 9 3 2 3; }
 .sculpt-road-node {
   fill: rgba(12, 14, 18, .88); stroke: #e2b07a; stroke-width: 1.6;
   vector-effect: non-scaling-stroke;
@@ -3438,6 +3448,14 @@ input[type=range]::-moz-range-thumb {
   opacity: .82;
 }
 .lore-route.is-sea_lanes { stroke-width: 1.45; stroke-dasharray: 7 5; }
+.lore-route.is-railways { stroke-width: 1.2; opacity: .95; }
+.lore-route.is-railways.is-ties { stroke-width: 5; stroke-linecap: butt; stroke-dasharray: 1.2 5; }
+.lore-route.is-kind-royal { stroke-width: 2.6; }
+.lore-route.is-kind-causeway { stroke-width: 2.4; stroke-dasharray: 12 1.5; }
+.lore-route.is-kind-pass { stroke-dasharray: 8 3 2 3; }
+.lore-route.is-kind-footpath { stroke-width: 1.2; stroke-dasharray: 1 3.5; }
+.lore-route.is-kind-old { stroke-width: 1.4; stroke-dasharray: 6 5; opacity: .6; }
+.lore-route.is-kind-cart { stroke-width: 1.4; }
 .lore-marker circle {
   fill: var(--marker-colour);
   stroke: rgba(12, 14, 18, .92);

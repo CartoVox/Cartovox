@@ -213,7 +213,8 @@ def test_an_imported_maps_sea_routes_are_its_own_sea_lanes():
         "  1 road and 2 sea lanes from your imported Azgaar map are now yours to "
         "select, remove or redraw in the Sculptor")
     assert recipe_roads.counts(rows) == {"roads_drawn": 0, "roads_imported": 1,
-                                         "sea_lanes_drawn": 0, "sea_lanes_imported": 2}
+                                         "sea_lanes_drawn": 0, "sea_lanes_imported": 2,
+                                         "railways_drawn": 0, "railways_imported": 0}
     # Lanes brought with only the author's places: only the author's lanes.
     from world.import_outcomes import road_fields
     report = {"drawn_canvas": {"roads": [], "sea_lanes": drawn["sea_lanes"]}}

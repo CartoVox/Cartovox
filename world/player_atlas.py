@@ -189,7 +189,11 @@ def player_inputs(inputs: Mapping[str, Any], campaign: Mapping[str, Any],
     settle = inputs["settlement"]
     changes: Dict[str, Any] = {}
     if "roads" not in categories:
-        changes.update(roads=[], road_class=[], road_ends=[], road_drawn=[], road_names=[])
+        changes.update(roads=[], road_class=[], road_ends=[], road_drawn=[], road_names=[],
+                       road_kind=[])
+    if "railways" not in categories:
+        changes.update(railways=[], railway_class=[], railway_ends=[], railway_drawn=[],
+                       railway_names=[])
     if "sea_lanes" not in categories:
         changes.update(sea_lanes=[], sea_lane_ends=[], sea_lane_roles=[], sea_lane_drawn=[],
                        sea_lane_names=[])

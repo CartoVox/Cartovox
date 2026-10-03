@@ -320,3 +320,40 @@ def test_a_road_the_author_drew_is_on_the_vector_map_under_its_name(world, tmp_p
     # Unnamed, it is called after the town it leaves.
     assert "Road: Road from Harrow & Moot" in routes
     assert "Road from Harrow &amp; Moot" in text
+
+
+def test_railways_are_their_own_layer_with_ties_and_a_kind_has_its_own_symbol(world, tmp_path):
+    """A railway is a line and its ties; a causeway is not drawn as a road."""
+    import shutil
+    copy = tmp_path / "rail_world"
+    shutil.copytree(world, copy)
+    (copy / "atlas_source.json").write_text(json.dumps({
+        "schema_version": 2,
+        "civilization": {"cradles": [{"row": 30, "col": 70}, {"row": 34, "col": 4}],
+                         "secondary": [{"row": 26, "col": 100}]},
+        "settlement": {
+            "roads": [[[30, 70], [28, 85], [26, 100]], [[30, 70], [31, 80], [30, 90]]],
+            "road_class": ["spur", "spur"], "road_kind": ["spur", "causeway"],
+            "road_ends": [["C1", "s1"], ["C1", ""]],
+            "road_drawn": [None, "edit_road_dyke"], "road_names": [None, "The Dyke"],
+            "railways": [[[30, 70], [29, 85], [26, 100]]], "railway_class": ["mainline"],
+            "railway_ends": [["C1", "s1"]], "railway_drawn": ["edit_rail_1"],
+            "railway_names": ["Iron Way"], "sea_lanes": []}}))
+    document, text, _root = _svg(str(copy), layers=["routes", "railways"])
+    by_label = {layer.label: layer for layer in document.layers}
+    rails = by_label["Railways"]
+    lines = [item for item in rails.items if isinstance(item, vm.Lines)]
+    assert [item.label for item in lines] == ["Railway: Iron Way", "Railway: Iron Way ties"]
+    ties = lines[1]
+    assert ties.cap == "butt" and ties.dash and ties.width > lines[0].width * 2
+    causeway = next(item for item in by_label["Roads and sea lanes"].items
+                    if item.label == "Road: The Dyke")
+    assert causeway.stroke == vm.VECTOR_STYLE["causeway"][2]
+    # Both layers carry a key naming what is on the sheet.
+    assert 'stroke-linecap="butt"' in text and "Main line" in text and "Causeway" in text
+    assert bytes(vm.to_pdf(document)[:5]) == b"%PDF-"
+
+
+def test_a_world_without_railways_has_no_railway_layer(world):
+    document, _text, _root = _svg(world)
+    assert "Railways" not in [layer.label for layer in document.layers]

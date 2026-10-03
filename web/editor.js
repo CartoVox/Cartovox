@@ -56,8 +56,23 @@ const GESTURE_FINISH_PX = 13;   // clicking the last peak again ends the trail
 // (AtlasSculptLandmarks.roadJoin), and a road holds as many points as a
 // blank-canvas road (world/drawn_rivers.py).
 const ROAD_MAX_POINTS = 500;
-// A route's kind: the Rank select's Sea lane is a sea lane, the rest roads.
-const ROUTE_TYPES = Object.freeze(['road', 'sea_lane']);
+// A route's kind: the Kind select's railway lines are railways, its Sea lane
+// a sea lane, the rest roads (world/route_kinds.py).
+const ROUTE_TYPES = Object.freeze(['road', 'sea_lane', 'railway']);
+const ROUTE_KIND_LABELS = Object.freeze({
+  royal: 'Royal road', trunk: 'Trunk road', spur: 'Road', cart: 'Cart road',
+  pass: 'Pass road', causeway: 'Causeway', track: 'Track', footpath: 'Footpath',
+  old: 'Old road', mainline: 'Main line', branch: 'Branch line', sea_lane: 'Sea lane',
+});
+const RAIL_KINDS = Object.freeze(['mainline', 'branch']);
+/** The feature type a Kind select value draws. */
+function routeTypeOf(kind) {
+  return kind === 'sea_lane' ? 'sea_lane' : RAIL_KINDS.includes(kind) ? 'railway' : 'road';
+}
+/** What a route is called in the editor's words: "sea lane", "railway", "road". */
+function routeNoun(type) {
+  return type === 'sea_lane' ? 'sea lane' : type === 'railway' ? 'railway' : 'road';
+}
 const ROAD_SNAP_CATEGORIES = Object.freeze(['capitals', 'settlements', 'ports', 'drawn_cities']);
 
 /* One key per tool, matching the Draw canvas where the two share a tool
@@ -2360,8 +2375,8 @@ class MapEditor {
       const length = count > 1
         ? window.AtlasMapGeometry?.pathDistanceKm?.(gesture.points, planet) || 0 : 0;
       const joined = gesture.points.filter(point => point.town).map(point => point.town);
-      const sea = document.getElementById('editor-road-class')?.value === 'sea_lane';
-      return `${sea ? 'Sea lane' : 'Road'} · ${count} point${count === 1 ? '' : 's'}`
+      const kind = document.getElementById('editor-road-class')?.value || 'spur';
+      return `${ROUTE_KIND_LABELS[kind] || 'Road'} · ${count} point${count === 1 ? '' : 's'}`
         + `${length >= 1 ? ` · ${editorDisplayUnit('distance-km', length, 0)}` : ''}`
         + `${joined.length ? ` · joins ${joined.join(' and ')}` : ''} — `
         + (count >= 2 ? 'click the last point again or press Enter to finish'
@@ -2991,7 +3006,7 @@ class MapEditor {
     const stagedRouteOperation = (this.pendingEdits.feature_removals || []).find(
       operation => operation.feature_id === this.selectedFeature?.id
         && operation.domain === 'settlement'
-        && ['road', 'sea_lane'].includes(operation.feature_type));
+        && ROUTE_TYPES.includes(operation.feature_type));
     const stagedKeptValley = (this.pendingEdits.elevation_nudges || []).find(
       operation => operation.source_feature_id === this.selectedFeature?.id
         && operation.mode === 'protect');
@@ -3043,7 +3058,7 @@ class MapEditor {
             && this.selectedFeature.type === 'magical_region'));
     const canReshapeRoute = canReshape
       && this.selectedFeature.domain === 'settlement'
-      && ['road', 'sea_lane'].includes(this.selectedFeature.type);
+      && ROUTE_TYPES.includes(this.selectedFeature.type);
     const canReshapeSettlement = canReshape
       && this.selectedFeature.domain === 'civilization'
       && this.selectedFeature.type === 'settlement';
@@ -3093,7 +3108,7 @@ class MapEditor {
       routeActions.hidden = !canReshapeRoute;
       const heading = routeActions.querySelector(':scope > span');
       if (heading) heading.textContent = this.selectedFeature.drawn
-        ? `Reshape the ${this.selectedFeature.type === 'sea_lane' ? 'sea lane' : 'road'} you drew`
+        ? `Reshape the ${routeNoun(this.selectedFeature.type)} you drew`
         : 'Re-solve generated route';
     }
     if (civilizationActions) {
@@ -3190,7 +3205,7 @@ class MapEditor {
       } else if (this.selectedFeature.type === 'magical_region') {
         next.textContent = 'Remove clears this whole generated magical footprint. Expand or shrink moves its boundary one band; leylines, routes, names, lore and maps rebuild on Apply & re-simulate.';
       } else if (this.selectedFeature.drawn) {
-        const noun = this.selectedFeature.type === 'sea_lane' ? 'sea lane' : 'road';
+        const noun = routeNoun(this.selectedFeature.type);
         next.textContent = `A ${noun} you drew, or one your drawing or imported map brought, is author canon. Remove takes it off on the next Apply; Redraw takes it off and lets you draw it again with the Road tool. Only the peoples are rebuilt.`;
       } else if (canReshapeRoute) {
         next.textContent = 'Remove excludes this endpoint pair. Reroute makes the coral avoid zone expensive and lets least-cost pathfinding find another course; it does not draw a freehand line.';
@@ -3379,7 +3394,7 @@ class MapEditor {
     const feature = this.selectedFeature;
     const worldId = this.currentWorldId;
     if (!worldId || feature?.domain !== 'settlement'
-        || !['road', 'sea_lane'].includes(feature.type)
+        || !ROUTE_TYPES.includes(feature.type)
         || !(feature.actions || []).includes('reshape') || action !== 'reroute') return;
     if ((this.pendingEdits.feature_removals || []).some(
       operation => operation.feature_id === feature.id)) return;
@@ -4604,8 +4619,9 @@ class MapEditor {
         : operation.domain === 'civilization'
           ? 'settlement change · roads, realms, names and maps rebuild'
         : operation.action === 'draw' && ROUTE_TYPES.includes(operation.feature_type)
-          ? `${operation.points?.length || 0} points · ${operation.feature_type === 'sea_lane' ? 'sea lane'
-            : ({ trunk: 'trunk road', track: 'track' })[operation.road_class] || 'road'}`
+          ? `${operation.points?.length || 0} points · ${(operation.feature_type === 'sea_lane'
+            ? 'Sea lane' : ROUTE_KIND_LABELS[operation.road_class]
+              || (operation.feature_type === 'railway' ? 'Railway' : 'Road')).toLowerCase()}`
             + `${({ blank_canvas: ' · from your drawing', geojson: ' · from your imported GeoJSON', azgaar: ' · from your imported Azgaar map' })[operation.origin] || ''}`
             + ' · author canon, the peoples rebuild'
         : `${operation.domain || 'world'} · applied during re-simulation`;
@@ -5640,7 +5656,7 @@ class MapEditor {
   roadLabel(name, points, kind = 'road') {
     const text = String(name || '').trim();
     if (text) return text;
-    const noun = kind === 'sea_lane' ? 'sea lane' : 'road';
+    const noun = routeNoun(kind);
     const ends = [points[0]?.town, points[points.length - 1]?.town].filter(Boolean);
     if (ends.length === 2 && ends[0] !== ends[1]) return `${ends[0]}–${ends[1]} ${noun}`;
     if (ends.length) return `${noun[0].toUpperCase()}${noun.slice(1)} from ${ends[0]}`;
@@ -5662,15 +5678,16 @@ class MapEditor {
     const nameInput = document.getElementById('editor-road-name');
     const name = String(nameInput?.value || '').trim();
     const roadClass = document.getElementById('editor-road-class')?.value || 'spur';
-    const kind = roadClass === 'sea_lane' ? 'sea_lane' : 'road';
+    const kind = routeTypeOf(roadClass);
     const label = this.roadLabel(name, gesture.points, kind);
     const middle = gesture.points[Math.floor((gesture.points.length - 1) / 2)];
     this.recordOperation('feature_removals', {
       domain: 'settlement', action: 'draw', feature_type: kind,
       feature_name: label, feature_action_label: `Draw ${label}`,
       ...(name ? { name } : {}),
-      ...(kind === 'road'
-        ? { road_class: ['trunk', 'spur', 'track'].includes(roadClass) ? roadClass : 'spur' } : {}),
+      // A road's kind or a railway's line (world/route_kinds.py).
+      ...(kind !== 'sea_lane'
+        ? { road_class: ROUTE_KIND_LABELS[roadClass] ? roadClass : 'spur' } : {}),
       points: gesture.points.map(point => [point.lon, point.lat]),
       ends: [gesture.points[0].town || '', gesture.points[gesture.points.length - 1].town || ''],
       lat: middle.lat, lon: middle.lon,
@@ -5681,7 +5698,9 @@ class MapEditor {
     this.refreshImmediatePreview();
     this.renderPendingList?.();
     const roads = window.AtlasEditorBridge?.realms?.current?.();
-    const off = kind === 'sea_lane' ? roads?.sea_lanes === 'none' : roads?.roads === 'none';
+    // A railway is laid whatever the Roads setting says.
+    const off = kind === 'sea_lane' ? roads?.sea_lanes === 'none'
+      : kind === 'road' && roads?.roads === 'none';
     this.flashFeedback(off
       ? (kind === 'sea_lane'
         ? `Staged ${label}. This world is set to No sea lanes: switch Sea lanes to Only my sea lanes, or it will not be laid.`
@@ -5726,9 +5745,13 @@ class MapEditor {
     if (options.prospective) classes.push('is-prospective');
     if (options.disabled) classes.push('is-disabled');
     if (options.sea) classes.push('is-sea-lane');
+    const rail = RAIL_KINDS.includes(options.kind);
+    if (rail) classes.push('is-railway');
+    if (options.kind && ROUTE_KIND_LABELS[options.kind]) classes.push(`is-kind-${options.kind}`);
     return `<g class="${classes.join(' ')}">`
       + this.pathMarkup(segments, plate, 'sculpt-road-casing')
       + this.pathMarkup(segments, plate, 'sculpt-road-line')
+      + (rail ? this.pathMarkup(segments, plate, 'sculpt-road-line sculpt-road-ties') : '')
       + `${nodes}${label}</g>`;
   }
 
@@ -5738,7 +5761,7 @@ class MapEditor {
       .filter(operation => operation.action === 'draw' && ROUTE_TYPES.includes(operation.feature_type))
       .map(operation => this.roadMarkup(operation.points, plate, {
         label: operation.feature_name, disabled: operation.enabled === false,
-        sea: operation.feature_type === 'sea_lane' }))
+        sea: operation.feature_type === 'sea_lane', kind: operation.road_class }))
       .join('');
     // A road you drew, selected in Applied edits, shows where you drew it.
     const selected = this.appliedEdits.find(operation =>
@@ -5746,12 +5769,13 @@ class MapEditor {
       && operation.action === 'draw' && ROUTE_TYPES.includes(operation.feature_type));
     const applied = selected
       ? this.roadMarkup(selected.points, plate, { label: selected.feature_name,
-        sea: selected.feature_type === 'sea_lane' }) : '';
+        sea: selected.feature_type === 'sea_lane', kind: selected.road_class }) : '';
     const gesture = this.gesture?.phase === 'road' ? this.gesture : null;
     const drawing = gesture
       ? this.roadMarkup([...gesture.points, ...(gesture.current ? [gesture.current] : [])],
         plate, { prospective: true,
-          sea: document.getElementById('editor-road-class')?.value === 'sea_lane' })
+          sea: document.getElementById('editor-road-class')?.value === 'sea_lane',
+          kind: document.getElementById('editor-road-class')?.value })
         + this.gestureReadoutMarkup(plate)
       : '';
     return pending + applied + drawing;
@@ -5771,7 +5795,10 @@ class MapEditor {
     const nameInput = document.getElementById('editor-road-name');
     if (nameInput) nameInput.value = applied.name || '';
     const rank = document.getElementById('editor-road-class');
-    if (rank) rank.value = applied.feature_type === 'sea_lane' ? 'sea_lane' : (applied.road_class || 'spur');
+    if (rank) {
+      rank.value = applied.feature_type === 'sea_lane' ? 'sea_lane'
+        : (applied.road_class || (applied.feature_type === 'railway' ? 'mainline' : 'spur'));
+    }
     this.flashFeedback(`Draw ${applied.name || feature.name || 'the road'} again: click its points, Enter finishes. The old line goes when you apply.`);
   }
 

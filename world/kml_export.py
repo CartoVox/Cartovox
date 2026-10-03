@@ -39,6 +39,18 @@ ROUTE_STYLES = {
     "sea-lane": ("ff9b7d54", 1.5),
 }
 RANKS = {"trunk": "Trunk road", "spur": "Road", "track": "Track"}
+#: Roads of a kind beyond the ranks, and railways (world/route_kinds.py);
+#: written into a document only when it has one.
+KIND_STYLES = {
+    "road-royal": ("ff1e3a5a", 3.4),
+    "road-cart": ("ff4a6886", 1.6),
+    "road-pass": ("ff2a3f8a", 2.0),
+    "road-causeway": ("ff6b6559", 2.4),
+    "road-footpath": ("ff364a5e", 1.0),
+    "road-old": ("aa78858f", 1.4),
+    "railway-mainline": ("ff1c2024", 2.6),
+    "railway-branch": ("ff1c2024", 1.6),
+}
 
 
 def split_at_antimeridian(points: Sequence[Sequence[float]]) -> List[List[List[float]]]:
@@ -88,16 +100,25 @@ def _coordinates(piece: Sequence[Sequence[float]]) -> str:
 
 
 def _route_placemark(properties: Mapping[str, Any], pieces: List[List[List[float]]],
-                     *, sea: bool, author: bool) -> str:
+                     *, sea: bool, author: bool, rail: bool = False) -> str:
+    from .route_kinds import RAIL_KIND_LABELS, ROAD_KIND_LABELS, rail_kind
     rank = str(properties.get("route_class") or ("sea_lane" if sea else "spur"))
-    style = "sea-lane" if sea else f"road-{rank if rank in RANKS else 'spur'}"
-    words = ["Sea lane" if sea else RANKS.get(rank, "Road")]
+    kind = str(properties.get("road_kind") or "")
+    if rail:
+        rank = rail_kind(rank)
+        style, words = f"railway-{rank}", [RAIL_KIND_LABELS[rank]]
+    elif kind in ROAD_KIND_LABELS and f"road-{kind}" in KIND_STYLES:
+        style, words = f"road-{kind}", [ROAD_KIND_LABELS[kind]]
+    else:
+        style = "sea-lane" if sea else f"road-{rank if rank in RANKS else 'spur'}"
+        words = ["Sea lane" if sea else RANKS.get(rank, "Road")]
     if author:
         words.append("yours")
     length = properties.get("length_km")
     if isinstance(length, (int, float)) and math.isfinite(length):
         words.append(f"{length:,.0f} km")
     data = {"cartovox_id": properties.get("id"), "rank": rank,
+            "kind": kind or None,
             "source": "author" if author else "generated",
             "origin": properties.get("origin")}
     if isinstance(length, (int, float)):
@@ -121,14 +142,18 @@ def _route_placemark(properties: Mapping[str, Any], pieces: List[List[List[float
 def _route_folders(features: Sequence[Mapping[str, Any]]) -> tuple[List[str], Dict[str, int]]:
     """The Roads and Sea lanes folders, and how many lines each holds."""
     groups: Dict[str, List[str]] = {"author": [], "generated": [],
-                                    "sea_author": [], "sea": []}
+                                    "sea_author": [], "sea": [], "rail": []}
     for feature in features:
         properties = feature.get("properties") or {}
         kind = properties.get("type")
-        if kind not in ("Road", "Sea Lane"):
+        if kind not in ("Road", "Sea Lane", "Railway"):
             continue
         pieces = split_at_antimeridian(_route_points(feature.get("geometry") or {}))
         if not pieces:
+            continue
+        if kind == "Railway":
+            groups["rail"].append(_route_placemark(properties, pieces, sea=False,
+                                                   author=True, rail=True))
             continue
         sea = kind == "Sea Lane"
         author = properties.get("source") == "author"
@@ -138,7 +163,8 @@ def _route_folders(features: Sequence[Mapping[str, Any]]) -> tuple[List[str], Di
     parts: List[str] = []
     for title, kinds in (("Roads", (("author", "Your roads"), ("generated", "Generated roads"))),
                          ("Sea lanes", (("sea_author", "Your sea lanes"),
-                                        ("sea", "Generated sea lanes")))):
+                                        ("sea", "Generated sea lanes"))),
+                         ("Railways", (("rail", "Your railways"),))):
         if not any(groups[key] for key, _label in kinds):
             continue
         parts.append(f"    <Folder>\n      <name>{title}</name>\n")
@@ -152,6 +178,8 @@ def _route_folders(features: Sequence[Mapping[str, Any]]) -> tuple[List[str], Di
               "your_roads": len(groups["author"]),
               "sea_lanes": len(groups["sea_author"]) + len(groups["sea"]),
               "your_sea_lanes": len(groups["sea_author"])}
+    if groups["rail"]:
+        counts["railways"] = len(groups["rail"])
     return parts, counts
 
 
@@ -188,7 +216,11 @@ def places_kml(world_dir: str) -> Dict[str, Any]:
              "  <Document>\n",
              f"    <name>{_text(title)}</name>\n",
              f"    <description>{_text(note)}</description>\n"]
-    for style, (colour, width) in ROUTE_STYLES.items():
+    route_parts, route_counts = _route_folders(world.features)
+    used = "".join(route_parts)
+    styles = {**ROUTE_STYLES, **{key: value for key, value in KIND_STYLES.items()
+                                 if f"<styleUrl>#{key}</styleUrl>" in used}}
+    for style, (colour, width) in styles.items():
         parts.append(f'    <Style id="{style}"><LineStyle><color>{colour}</color>'
                      f"<width>{width}</width></LineStyle></Style>\n")
     counts: Dict[str, int] = {}
@@ -198,7 +230,7 @@ def places_kml(world_dir: str) -> Dict[str, Any]:
         parts.append(f"    <Folder>\n      <name>{_text(label)}</name>\n")
         parts.extend(folders[kind])
         parts.append("    </Folder>\n")
-    route_parts, routes = _route_folders(world.features)
+    routes = route_counts
     parts.extend(route_parts)
     parts.append("  </Document>\n</kml>\n")
     return {"kml": "".join(parts), "counts": counts, "routes": routes, "world": title}

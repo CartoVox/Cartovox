@@ -125,7 +125,11 @@
       const roads = { generated: ['Roads: generated', ...own],
         authored: ['Roads: only your own', ...(own.length ? own : ['none drawn yet'])],
         none: ['Roads: none'] }[roadsOf(setting)];
-      return [...roads, ...lanes].join(' · ');
+      // Railways are only ever the author's own (world/route_kinds.py).
+      const rails = ['drawn', 'imported'].map(key => Math.max(0, Number(setting.counts?.[`railways_${key}`]) || 0));
+      const railWords = [rails[0] ? `${rails[0]} railway${rails[0] === 1 ? '' : 's'} you drew` : '',
+        rails[1] ? `${rails[1]} railway${rails[1] === 1 ? '' : 's'} from your map` : ''].filter(Boolean);
+      return [...roads, ...railWords, ...lanes].join(' · ');
     }
 
     /** The world's realms in words: "Generated realms · 9 realms". */

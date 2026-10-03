@@ -1314,9 +1314,13 @@
       return a && b && a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
     }
 
-    /* A road's rank, as the Sculptor's Road tool offers it
-       (world/drawn_rivers.ROAD_RANKS), and a sea lane between harbours. */
-    const ROAD_RANKS = Object.freeze(['trunk', 'spur', 'track', 'sea_lane']);
+    /* A route's kind, as the Sculptor's Road tool offers it
+       (world/route_kinds.py): each kind of road, a railway's two lines, and
+       a sea lane between harbours. A railway rides in the drawing's roads
+       and becomes a railway when the world is built (world/recipe_roads.py). */
+    const ROAD_RANKS = Object.freeze(['royal', 'trunk', 'spur', 'cart', 'pass', 'causeway',
+      'track', 'footpath', 'old', 'mainline', 'branch', 'sea_lane']);
+    const RAIL_KINDS = Object.freeze(['mainline', 'branch']);
 
     function normaliseRoads(raw, width = CANVAS_WIDTH, height = CANVAS_HEIGHT) {
       const roads = [];
@@ -2746,13 +2750,25 @@
         ctx.strokeStyle = 'rgba(6, 14, 28, 0.6)';
         ctx.lineWidth = width + 2;
         ctx.stroke();
+        const kind = options.active ? state.lastRoadClass : road.road_class;
         const sea = road.road_class === 'sea_lane'
           || (options.active && state.lastRoadClass === 'sea_lane');
         ctx.strokeStyle = options.selected ? '#ffd27a' : options.active
           ? (sea ? '#a9dcec' : '#f3dcc0') : (sea ? '#7fc4dc' : '#c9a27a');
-        ctx.lineWidth = width;
-        ctx.setLineDash(options.active ? [4, 4] : [8, 5]);
-        ctx.stroke();
+        if (RAIL_KINDS.includes(kind)) {
+          // A railway: its line, and ties across it.
+          ctx.lineWidth = width * 0.6;
+          ctx.stroke();
+          ctx.lineCap = 'butt';
+          ctx.lineWidth = width * 2.6;
+          ctx.setLineDash([width * 0.6, width * 2.4]);
+          ctx.stroke();
+        } else {
+          ctx.lineWidth = kind === 'royal' ? width * 1.4 : kind === 'footpath' ? width * 0.7 : width;
+          ctx.setLineDash(options.active ? [4, 4]
+            : kind === 'footpath' ? [1, 4] : kind === 'old' ? [10, 8] : [8, 5]);
+          ctx.stroke();
+        }
         ctx.setLineDash([]);
         ctx.restore();
       }

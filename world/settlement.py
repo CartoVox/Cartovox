@@ -20,6 +20,7 @@ from .progress import checkpoint
 from .sphere import smoothstep
 from .biomes import BIOME_INDEX
 from .drawn_rivers import ROAD_RANKS
+from .route_kinds import rail_kind, rank_of, road_kind
 
 
 #: What share of a disc of its own reach a realm actually ends up holding.
@@ -227,6 +228,19 @@ class Settlements:
         self.author_sea_lanes = []
         self.sea_lane_drawn = []
         self.sea_lane_names = []
+        # Railways the author drew (the Road tool's railway kinds, the blank
+        # canvas): the same records, laid by the same rule, never generated.
+        # Parallel lists like the roads': path, kind (mainline or branch),
+        # ends, the edit it came from, and its name.
+        self.author_railways = []
+        self.railways = []
+        self.railway_class = []
+        self.railway_ends = []
+        self.railway_drawn = []
+        self.railway_names = []
+        # Per road, parallel to `roads`: what it is on the ground
+        # (world/route_kinds.py); a generated road's kind is its rank.
+        self.road_kind = []
         # Drawn route edit id -> how it was built, for the rebuild's report.
         self.author_road_results = {}
 
@@ -401,6 +415,7 @@ class Settlements:
             self._build_generated_routes()
         self.road_drawn = [None] * len(self.roads)
         self.road_names = [None] * len(self.roads)
+        self.road_kind = list(self.road_class)
         self.build_author_roads()
         return self.roads
 
@@ -494,7 +509,7 @@ class Settlements:
         """The roads the author drew, built as drawn (see _lay_author_routes)."""
         self.author_road_results = {
             key: row for key, row in (getattr(self, "author_road_results", None) or {}).items()
-            if row.get("kind") == "sea_lane"}
+            if row.get("kind") in ("sea_lane", "railway")}
         roads = list(getattr(self, "author_roads", None) or [])
         if not roads:
             return []
@@ -503,13 +518,36 @@ class Settlements:
                 self.author_road_results[str(road.get("id"))] = {"status": "roads_off"}
             return []
         built = []
+        if len(getattr(self, "road_kind", None) or []) != len(self.road_class):
+            self.road_kind = list(self.road_class)
         for key, path, ends, _records, _span, road in self._lay_author_routes(roads, "road"):
-            cls = str(road.get("road_class") or "spur")
+            # A drawn road's kind (a royal road, a causeway...) and the rank
+            # the maps draw it at.
+            kind = road_kind(road.get("road_class"))
             self.roads.append(path)
-            self.road_class.append(cls if cls in ROAD_CLASSES else "spur")
+            self.road_class.append(rank_of(kind))
+            self.road_kind.append(kind)
             self.road_ends.append(ends)
             self.road_drawn.append(key)
             self.road_names.append(str(road.get("name") or "").strip() or None)
+            built.append(path)
+        return built
+
+    def build_author_railways(self):
+        """The railways the author drew, laid as drawn (see _lay_author_routes).
+
+        Never generated, and not switched by Roads: a world has exactly the
+        railways its author drew."""
+        self.railways, self.railway_class, self.railway_ends = [], [], []
+        self.railway_drawn, self.railway_names = [], []
+        rails = list(getattr(self, "author_railways", None) or [])
+        built = []
+        for key, path, ends, _records, _span, rail in self._lay_author_routes(rails, "railway"):
+            self.railways.append(path)
+            self.railway_class.append(rail_kind(rail.get("road_class")))
+            self.railway_ends.append(ends)
+            self.railway_drawn.append(key)
+            self.railway_names.append(str(rail.get("name") or "").strip() or None)
             built.append(path)
         return built
 
@@ -1334,6 +1372,7 @@ class Settlements:
 
     def run(self):
         self.build_routes()
+        self.build_author_railways()
         self.build_realms()
         self.build_sea_lanes()
         self.find_passes()

@@ -686,7 +686,13 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     # A road or sea lane the author drew or imported:
                     # withdrawn as the applied edit it is, or redrawn with the
                     # Road tool.
-                    noun = "sea lane" if route["kind"] == "sea_lane" else "road"
+                    from .route_kinds import route_label, route_noun
+                    noun = route_noun(route["kind"])
+                    if route["kind"] == "road" and route.get("class") not in (
+                            None, "trunk", "spur", "track"):
+                        noun = route_label("road", route.get("class")).lower()
+                    elif route["kind"] == "railway":
+                        noun = route_label("railway", route.get("class")).lower()
                     editable_features.append({
                         "id": route["id"],
                         "domain": "settlement",

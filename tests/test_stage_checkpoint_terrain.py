@@ -510,7 +510,8 @@ def test_the_realms_and_settlements_route(tmp_path):
                                        "drawn_roads": True, "build_sea_lanes": True,
                                        "drawn_sea_lanes": True}
     assert preview.body["counts"] == {"realms": 0, "briefed": 0, "drawn": 0, "roads_drawn": 0,
-                  "roads_imported": 0, "sea_lanes_drawn": 0, "sea_lanes_imported": 0}
+                  "roads_imported": 0, "sea_lanes_drawn": 0, "sea_lanes_imported": 0,
+                                       "railways_drawn": 0, "railways_imported": 0}
     assert preview.body["labels"]["realm_source"] == {
         "generated": "Generated realms", "authored": "Only the realms I draw"}
     assert preview.body["price"]["starts_at"] == "tectonics"  # this world kept no ground
@@ -544,7 +545,8 @@ def test_the_realms_and_settlements_route(tmp_path):
         "build_sea_lanes": True, "drawn_sea_lanes": True, "roads": "generated",
         "sea_lanes": "generated", "road_join_km": 30.0,
         "counts": {"realms": 0, "briefed": 0, "drawn": 0, "roads_drawn": 0,
-                  "roads_imported": 0, "sea_lanes_drawn": 0, "sea_lanes_imported": 0}}
+                  "roads_imported": 0, "sea_lanes_drawn": 0, "sea_lanes_imported": 0,
+                  "railways_drawn": 0, "railways_imported": 0}}
 
 
 def test_roads_and_sea_lanes_on_a_saved_world(tmp_path):

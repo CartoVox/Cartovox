@@ -39,6 +39,22 @@ def _plain(value: Any) -> Any:
     return str(value)
 
 
+def _route_extras(settlement: Any) -> dict:
+    """Road kinds and railways, saved only where a world has them, so a world
+    without them saves exactly what it always has (world/route_kinds.py)."""
+    out = {}
+    classes = list(getattr(settlement, "road_class", []) or [])
+    kinds = list(getattr(settlement, "road_kind", []) or [])
+    if kinds and len(kinds) == len(classes) and any(
+            kind != cls for kind, cls in zip(kinds, classes)):
+        out["road_kind"] = _plain(kinds)
+    if getattr(settlement, "railways", None):
+        for key in ("railways", "railway_class", "railway_ends", "railway_drawn",
+                    "railway_names"):
+            out[key] = _plain(getattr(settlement, key, []) or [])
+    return out
+
+
 def write_atlas_source(world_dir: str, hydrology: Any, civilization: Any,
                        settlement: Any, fantasy: Any) -> str:
     """Save non-raster linework and point records used by atlas rendering."""
@@ -82,6 +98,7 @@ def write_atlas_source(world_dir: str, hydrology: Any, civilization: Any,
             "sea_lane_roles": _plain(getattr(
                 settlement, "sea_lane_roles", []) or []),
             "forts": _plain(getattr(settlement, "forts", []) or []),
+            **_route_extras(settlement),
         },
         "fantasy": {
             "regions": _plain(getattr(fantasy, "regions", []) or []) if fantasy else [],
@@ -173,6 +190,12 @@ def _saved_atlas_inputs(world_dir: str, quality: str = "") -> dict:
             road_ends=list(settlement_source.get("road_ends") or []),
             road_drawn=list(settlement_source.get("road_drawn") or []),
             road_names=list(settlement_source.get("road_names") or []),
+            road_kind=list(settlement_source.get("road_kind") or []),
+            railways=[np.asarray(row) for row in settlement_source.get("railways") or []],
+            railway_class=list(settlement_source.get("railway_class") or []),
+            railway_ends=list(settlement_source.get("railway_ends") or []),
+            railway_drawn=list(settlement_source.get("railway_drawn") or []),
+            railway_names=list(settlement_source.get("railway_names") or []),
             sea_lanes=[np.asarray(row) for row in settlement_source.get("sea_lanes") or []],
             sea_lane_drawn=list(settlement_source.get("sea_lane_drawn") or []),
             sea_lane_names=list(settlement_source.get("sea_lane_names") or []),

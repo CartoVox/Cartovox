@@ -99,7 +99,8 @@ def test_the_wider_transport_modes_route_overland_at_their_own_pace(tmp_path):
     world = build_professionalization_world(tmp_path)
     places = travel_places(str(world))
     assert {"wagon", "courier", "march"} <= set(places["places"][0]["modes"])
-    assert {row["id"] for row in places["modes"]} == set(MODES)
+    # A train is offered only on a world with a railway; this one has none.
+    assert {row["id"] for row in places["modes"]} == set(MODES) - {"rail"}
     routes = {mode: solve_travel_route(str(world), "C1", "s1", mode, "annual", profile="balanced", party_size=6)
               for mode in ("foot", "horse", "caravan", "wagon", "courier", "march")}
     assert routes["courier"]["travel_days"] < routes["horse"]["travel_days"] < routes["foot"]["travel_days"]
@@ -108,4 +109,5 @@ def test_the_wider_transport_modes_route_overland_at_their_own_pace(tmp_path):
     assert routes["courier"]["supplies"]["pack_animals"] == 12, "a relay rider changes horses"
     assert routes["wagon"]["supplies"]["pack_animals"] == 3 and routes["march"]["supplies"]["pack_animals"] == 2
     assert all(route["mode_label"] == MODES[mode]["label"] for mode, route in routes.items())
-    assert set(LAND_COSTS) == set(MODES) - {"ship"}
+    # A ship sails and a train runs on rails; both walk ashore on foot.
+    assert set(LAND_COSTS) == set(MODES) - {"ship", "rail"}

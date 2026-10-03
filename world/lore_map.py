@@ -27,6 +27,9 @@ CATEGORIES = (
      "default": True, "geometry": "line"},
     {"id": "sea_lanes", "label": "Sea lanes", "colour": "#58aeca",
      "default": True, "geometry": "line"},
+    # The author's railways (world/route_kinds.py); never generated.
+    {"id": "railways", "label": "Railways", "colour": "#ece4d2",
+     "default": True, "geometry": "line"},
     # Where one realm ends and the next begins (world/divisions.py), and
     # each realm's name on its land.
     {"id": "realm_borders", "label": "Realm borders", "colour": "#f2d488",
@@ -298,14 +301,15 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
                               for key in ("type", "route_class")).lower()
         segments = _route_segments(geometry)
         if segments and ("road" in route_kind or "highway" in route_kind
-                         or "sea lane" in route_kind):
-            category = "sea_lanes" if "sea lane" in route_kind else "roads"
+                         or "sea lane" in route_kind or "railway" in route_kind):
+            category = ("sea_lanes" if "sea lane" in route_kind
+                        else "railways" if "railway" in route_kind else "roads")
             route_id = str(properties.get("id") or f"route_{index}")
             routes.append({
                 "id": route_id,
                 "name": str(properties.get("name") or route_id),
                 "category": category,
-                "kind": str(properties.get("route_class")
+                "kind": str(properties.get("road_kind") or properties.get("route_class")
                             or properties.get("type") or category),
                 "segments": segments,
                 "length_km": properties.get("length_km"),
@@ -750,7 +754,9 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
         # so are a realm's and a division's.
         if row["category"] != "provinces" and row["source"] not in ("realms", "divisions"):
             counts[row["category"]] = counts.get(row["category"], 0) + 1
-    categories = [{**row, "count": counts.get(row["id"], 0)} for row in CATEGORIES]
+    # Railways are offered only by a world that has one.
+    categories = [{**row, "count": counts.get(row["id"], 0)} for row in CATEGORIES
+                  if row["id"] != "railways" or counts.get("railways")]
     # Filled areas are offered only by a world that has them: an imported
     # map's religions and cultures.
     for row in AREA_CATEGORIES:

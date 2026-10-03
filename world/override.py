@@ -1406,6 +1406,9 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
     drawn_lanes = sum(1 for key in getattr(settle, "sea_lane_drawn", []) or [] if key)
     if drawn_lanes:
         step(f"  {len(settle.sea_lanes)} sea lanes, {drawn_lanes} of them yours")
+    rails = len(getattr(settle, "railways", []) or [])
+    if rails:
+        step(f"  {rails} railway{'s' if rails != 1 else ''} you drew")
     for kept, switch, setting, noun in (
             (settle.author_roads, "drawn_roads", "Roads is set to no roads", "road"),
             (getattr(settle, "author_sea_lanes", []), "drawn_sea_lanes",

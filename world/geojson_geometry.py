@@ -23,11 +23,12 @@ import json
 import re
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
-from .drawn_rivers import (ROAD_RANKS, normalise_cities, normalise_labels, normalise_realms,
+from .drawn_rivers import (normalise_cities, normalise_labels, normalise_realms,
                            normalise_rivers, normalise_roads)
+from .route_kinds import RAIL_KINDS, ROAD_KINDS
 
 KIND_KEYS = ("kind", "type", "category", "class", "feature", "waterway", "highway",
-             "place", "natural", "boundary")
+             "railway", "place", "natural", "boundary")
 NAME_KEYS = ("name", "title", "label", "Name", "NAME", "Title")
 COLOUR_KEYS = ("colour", "color", "fill", "stroke")
 
@@ -38,7 +39,11 @@ RIVER_WORDS = ("river", "stream", "creek", "brook", "waterway", "canal", "tribut
 SEA_LANE_WORDS = ("sea lane", "sea route", "searoute", "searoutes", "shipping lane",
                   "shipping route", "ferry", "sea road", "sailing route")
 ROAD_WORDS = ("road", "route", "highway", "path", "track", "trail", "street", "causeway",
-              "motorway", "trunk", "primary", "secondary", "tertiary")
+              "motorway", "trunk", "primary", "secondary", "tertiary", "footway", "bridleway")
+#: A line that is a railway: read before the road words, so a "rail road" is
+#: a railway. A branch or light line is a branch line, the rest main lines.
+RAIL_WORDS = ("railway", "railroad", "rail", "train line", "tramway", "light rail", "narrow gauge")
+RAIL_BRANCH_WORDS = ("branch", "light rail", "tramway", "narrow gauge", "spur", "siding")
 CAPITAL_WORDS = ("capital",)
 TOWN_WORDS = ("city", "town", "village", "hamlet", "settlement", "port", "harbour", "harbor",
               "fort", "fortress", "castle", "keep", "citadel", "outpost")
@@ -55,16 +60,22 @@ LABEL_WORDS = {
 }
 MAX_FEATURES = 20_000
 
-#: How a road's kind words rank it, the way OpenStreetMap's highway classes
-#: and a GIS author's own words say it; the first rank whose words match.
+#: What kind of road a road's words make it (world/route_kinds.py), the way
+#: OpenStreetMap's highway classes and a GIS author's own words say it; the
+#: first kind whose words match.
 ROAD_RANK_WORDS = (
-    ("trunk", ("motorway", "trunk", "primary", "highway", "main", "king's road",
-               "kings road", "royal road", "causeway")),
-    ("track", ("track", "trail", "path", "footpath", "bridleway", "pass", "lane")),
+    ("royal", ("king's road", "kings road", "royal road", "imperial road", "paved road")),
+    ("causeway", ("causeway", "raised road", "dike road", "dyke road")),
+    ("old", ("old road", "ancient road", "ruined road", "ruined", "abandoned road")),
+    ("pass", ("pass road", "mountain pass", "pass")),
+    ("footpath", ("footpath", "footway", "path", "bridleway", "pedestrian")),
+    ("cart", ("cart road", "cart track", "wagon road")),
+    ("trunk", ("motorway", "trunk", "primary", "highway", "main")),
+    ("track", ("track", "trail", "lane")),
     ("spur", ("secondary", "tertiary", "road", "route", "street", "residential")),
 )
-#: Properties that may state a road's rank outright.
-RANK_KEYS = ("road_class", "rank", "route_class")
+#: Properties that may state a road's kind or rank outright.
+RANK_KEYS = ("road_kind", "road_class", "rank", "route_class")
 
 
 def _words(value: Any) -> str:
@@ -91,11 +102,21 @@ def _name(properties: Mapping[str, Any]) -> str:
     return ""
 
 
-def road_rank(properties: Mapping[str, Any], kind: str = "") -> str:
-    """A road's rank from what its properties say; a spur when they say nothing."""
+def rail_line(properties: Mapping[str, Any], kind: str = "") -> str:
+    """A railway's kind from what its properties say; a main line by default."""
     for key in RANK_KEYS:
         value = _words(properties.get(key))
-        if value in ROAD_RANKS:
+        if value in RAIL_KINDS:
+            return value
+    return "branch" if _has(kind or _kind(properties), RAIL_BRANCH_WORDS) else "mainline"
+
+
+def road_rank(properties: Mapping[str, Any], kind: str = "") -> str:
+    """A road's kind from what its properties say; a spur (a plain road) when
+    they say nothing."""
+    for key in RANK_KEYS:
+        value = _words(properties.get(key))
+        if value in ROAD_KINDS:
             return value
     kind = kind or _kind(properties)
     for rank, words in ROAD_RANK_WORDS:
@@ -171,9 +192,19 @@ def read(document: Any) -> Dict[str, Any]:
         if lines:
             target = (rivers if _has(kind, RIVER_WORDS)
                       else sea_lanes if _has(kind, SEA_LANE_WORDS)
+                      else "rail" if _has(kind, RAIL_WORDS)
                       else roads if _has(kind, ROAD_WORDS) else None)
             if target is None:
                 skipped["lines"] += 1
+                continue
+            if target == "rail":
+                # A railway rides with the roads, under a railway kind; the
+                # build lays it as the author's own railway
+                # (world/recipe_roads.py).
+                extra = {"road_class": rail_line(properties, kind)}
+                if name:
+                    extra["name"] = name
+                roads.extend({"points": line, **extra} for line in lines)
                 continue
             if target is roads:
                 # A road keeps its name and its rank: a trunk road, a spur

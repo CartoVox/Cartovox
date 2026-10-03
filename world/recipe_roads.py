@@ -50,7 +50,12 @@ IMPORTED = ("geojson", "azgaar")
 #: How the recipe holds each kind of route, its feature type, and the word in
 #: its edit id.
 KINDS = (("roads", "road", "road"), ("sea_lanes", "sea_lane", "lane"))
-NOUNS = {"road": ("road", "roads"), "sea_lane": ("sea lane", "sea lanes")}
+#: A railway drawn on the blank canvas rides in its ``roads`` with a railway
+#: kind (world/route_kinds.RAIL_KINDS) and becomes a railway edit
+#: (``edit_canvas_rail_001``).
+RAIL_WORD = "rail"
+NOUNS = {"road": ("road", "roads"), "sea_lane": ("sea lane", "sea lanes"),
+         "railway": ("railway", "railways")}
 
 #: How near a recipe town a route's end must be drawn to be joined to it: the
 #: Road tool's own floor (world/settlement.AUTHOR_ROUTE_JOIN_KM). A joined end
@@ -73,7 +78,8 @@ def origin_of_edit(operation: Mapping[str, Any]) -> str | None:
         return str(origin)
     text = str(operation.get("id") or "")
     for name, (word, _where) in ORIGINS.items():
-        if any(text.startswith(f"edit_{word}_{kind}_") for _key, _type, kind in KINDS):
+        if any(text.startswith(f"edit_{word}_{kind}_")
+               for kind in [row[2] for row in KINDS] + [RAIL_WORD]):
             return name
     return None
 
@@ -121,13 +127,18 @@ def road_operations(drawn: Mapping[str, Any]) -> List[Dict[str, Any]]:
     it, as the Road tool joins one.
     """
     from .drawn_rivers import normalise_cities
+    from .route_kinds import RAIL_KINDS
     origin = origin_of(drawn)
     word, where = ORIGINS[origin]
     cities = normalise_cities(drawn.get("cities"))
     operations = []
-    for key, feature_type, kind in KINDS:
-        noun = NOUNS[feature_type][0]
-        for index, road in enumerate(normalise_roads(drawn.get(key)), 1):
+    for key, base_type, base_kind in KINDS:
+        numbers = {}
+        for road in normalise_roads(drawn.get(key)):
+            rail = base_type == "road" and road.get("road_class") in RAIL_KINDS
+            feature_type, kind = ("railway", RAIL_WORD) if rail else (base_type, base_kind)
+            numbers[kind] = index = numbers.get(kind, 0) + 1
+            noun = NOUNS[feature_type][0]
             points = road["points"]
             middle = points[(len(points) - 1) // 2]
             label = road.get("name") or f"{noun.capitalize()} {index} from {where}"
@@ -143,6 +154,8 @@ def road_operations(drawn: Mapping[str, Any]) -> List[Dict[str, Any]]:
             }
             if feature_type == "road":
                 operation["road_class"] = road.get("road_class") or "spur"
+            elif feature_type == "railway":
+                operation["road_class"] = road["road_class"]
             if road.get("name"):
                 operation["name"] = road["name"]
             operations.append(operation)
@@ -213,11 +226,13 @@ def counts(operations: List[Mapping[str, Any]]) -> Dict[str, int]:
     tool or the blank canvas) or from a map file the author imported."""
     from .feature_edits import is_author_route
     out = {"roads_drawn": 0, "roads_imported": 0,
-           "sea_lanes_drawn": 0, "sea_lanes_imported": 0}
+           "sea_lanes_drawn": 0, "sea_lanes_imported": 0,
+           "railways_drawn": 0, "railways_imported": 0}
     for operation in operations:
         if not is_author_route(operation) or operation.get("enabled", True) is False:
             continue
-        kind = "roads" if operation.get("feature_type") == "road" else "sea_lanes"
+        kind = {"road": "roads", "railway": "railways"}.get(
+            operation.get("feature_type"), "sea_lanes")
         made = "imported" if origin_of_edit(operation) in IMPORTED else "drawn"
         out[f"{kind}_{made}"] += 1
     return out

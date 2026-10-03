@@ -1022,6 +1022,9 @@
         `<button type="button" class="travel-alternative active" data-travel-choice="-1"><strong>${escapeHtml(result.profile_label || 'Balanced')}</strong><span>${result.travel_days} days</span></button>`,
         ...(result.alternatives || []).map((row, index) => `<button type="button" class="travel-alternative" data-travel-choice="${index}"><strong>${escapeHtml(row.profile_label)}</strong><span>${row.travel_days} days · ${isShip ? `${row.route_difference_pct}% different` : `${Math.round(row.road_share * 100)}% road · ${row.route_difference_pct}% different`}</span></button>`),
       ].join('');
+      // Which roads and railways the route runs on (world/route_kinds.py).
+      const routeKinds = (result.route_kinds || []).slice(0, 2)
+        .map(row => `${row.label} ${Math.round(Number(row.share || 0) * 100)}%`).join(' · ');
       const routeMetrics = isShip ? `
           <article><span>Open water</span><strong>${escapeHtml(displayUnit('distance-km', nautical.open_water_distance_km || 0, 0))}</strong><small>${Math.round(Number(nautical.open_water_share || 0) * 100)}% beyond coastal cells</small></article>
           <article><span>Longest sea leg</span><strong>${escapeHtml(displayUnit('distance-km', nautical.longest_open_water_leg_km || 0, 0))}</strong><small>${Number(nautical.longest_open_water_leg_days || 0).toLocaleString()} days without coastal shelter</small></article>
@@ -1031,7 +1034,8 @@
           <article><span>Total ascent</span><strong>${escapeHtml(displayUnit('length-m', elevation.ascent_m || 0, 0))}</strong><small>${escapeHtml(displayUnit('length-m', elevation.highest_m || 0, 0))} highest route point</small></article>
           <article><span>Realm borders</span><strong>${result.border_crossings}</strong></article>
           <article><span>River crossings</span><strong>${result.river_crossings}</strong></article>
-          <article><span>Established road</span><strong>${Math.round(result.road_share * 100)}%</strong></article>
+          ${result.mode === 'rail' ? `<article><span>On the railway</span><strong>${Math.round(Number(result.rail_share || 0) * 100)}%</strong></article>` : ''}
+          <article><span>Established road</span><strong>${Math.round(result.road_share * 100)}%</strong>${routeKinds ? `<small>${escapeHtml(routeKinds)}</small>` : ''}</article>
           <article><span>Objective</span><strong>${escapeHtml(result.profile_label || 'Balanced')}</strong></article>`;
       const profilePanel = isShip ? `
         <div class="travel-elevation-panel">

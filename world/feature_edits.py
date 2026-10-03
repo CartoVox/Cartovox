@@ -567,9 +567,9 @@ def report_route_feature_changes(
     return reports
 
 
-#: The routes an author draws: a road, or a sea lane between harbours. One
-#: record (``domain: settlement, action: draw``) and one builder for both.
-AUTHOR_ROUTE_TYPES = ("road", "sea_lane")
+#: The routes an author draws: a road, a sea lane between harbours, or a
+#: railway. One record (``domain: settlement, action: draw``) and one builder.
+AUTHOR_ROUTE_TYPES = ("road", "sea_lane", "railway")
 
 
 def is_author_route(operation: Any) -> bool:
@@ -596,23 +596,27 @@ def author_road(operation: Mapping[str, Any]) -> dict | None:
     that town a little further on a rebuild (world/settlement.AUTHOR_ROUTE_FOLLOW).
     """
     from .drawn_rivers import normalise_roads
-    from .settlement import ROAD_CLASSES
+    from .route_kinds import rail_kind, road_kind
     rows = normalise_roads([{"points": operation.get("points")}])
     if not rows:
         return None
-    road_class = str(operation.get("road_class") or "spur")
+    # A road's kind (world/route_kinds.py: the three ranks and the kinds
+    # beyond them), or a railway's.
+    road_class = (rail_kind(operation.get("road_class"))
+                  if operation.get("feature_type") == "railway"
+                  else road_kind(operation.get("road_class")))
     ends = operation.get("ends")
     ends = list(ends) if isinstance(ends, (list, tuple)) else []
     return {"id": str(operation.get("id") or ""), "points": rows[0]["points"],
             "name": str(operation.get("name") or "").strip()[:120],
-            "road_class": road_class if road_class in ROAD_CLASSES else "spur",
+            "road_class": road_class,
             "joined": [bool(ends[index]) if index < len(ends) else False for index in (0, 1)]}
 
 
 def configure_author_roads(settlement, operations: Iterable[Mapping[str, Any]]) -> None:
-    """Hand the settlements every enabled road and sea lane the author drew,
-    in drawing order."""
-    roads, lanes, invalid = [], [], []
+    """Hand the settlements every enabled road, sea lane and railway the
+    author drew, in drawing order."""
+    roads, lanes, rails, invalid = [], [], [], []
     for operation in enabled_operations(operations):
         if not is_author_route(operation):
             continue
@@ -620,9 +624,11 @@ def configure_author_roads(settlement, operations: Iterable[Mapping[str, Any]]) 
         if road is None:
             invalid.append(str(operation.get("id")))
             continue
-        (lanes if operation.get("feature_type") == "sea_lane" else roads).append(road)
+        {"sea_lane": lanes, "railway": rails}.get(
+            operation.get("feature_type"), roads).append(road)
     settlement.author_roads = roads
     settlement.author_sea_lanes = lanes
+    settlement.author_railways = rails
     settlement.author_road_invalid = invalid
 
 

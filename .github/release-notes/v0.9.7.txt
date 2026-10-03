@@ -45,6 +45,30 @@ This note grows as the work lands.
   leave them out, and a rebuild clears them. Maps you can edit in place
   (faiths, the weather year's storms, edited coasts and borders) are
   still checked each time they open, so an edit always shows.
+- **Railways.** The Sculptor's Road tool (W) and the blank canvas's Road
+  tool now draw railways: pick **Main line** or **Branch line** in the new
+  **Kind** list and click the line out. Ends drawn by a town join it, just
+  as a road's do, and applying rebuilds only the peoples. Railways are only
+  ever yours — no world grows them on its own, and a world without any is
+  exactly as it was. They are drawn as the classic line with ties on the
+  settlement and landmarks maps, the atlas plates and their keys, the live
+  map's Landmarks (a new **Railways** category), Render Studio, and the
+  vector SVG and PDF as a layer of their own; they travel in the GeoJSON and
+  KML exports, open in the gazetteer's routes out of a town, and the
+  Realms & settlements row counts them ("1 railway you drew").
+- **Kinds of road.** Beside trunk road, road and track, a road can now be a
+  **Royal road**, **Cart road**, **Pass road**, **Causeway**, **Footpath** or
+  **Old road**, each with its own symbol on every map and in the vector
+  export's key. Your existing roads keep their rank and draw exactly as
+  before. A GeoJSON import reads them too: a "causeway", "footway" or
+  "railway" line comes in as one.
+- **Travel by rail, and roads that differ.** Travel offers **By rail** on a
+  world with a railway: the train runs at a main line's or a branch line's
+  pace and walks to and from the line. A royal road is quicker than a
+  plain one, a pass road eases the climb, a causeway keeps you out of the
+  marsh, a footpath is little use to a wagon and an old road is broken
+  going. Each result says which roads and lines the journey runs on, and
+  the day-by-day account names them.
 
 ## Fixes
 

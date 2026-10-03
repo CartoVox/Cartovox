@@ -63,20 +63,35 @@ def _endpoint_roles(paths, saved_roles, roles, places, width):
 #: A sea lane the author drew or imported is known the same way.
 DRAWN_ROAD_PREFIX = "settlement:road:drawn:"
 DRAWN_SEA_LANE_PREFIX = "settlement:sea_lane:drawn:"
+DRAWN_RAILWAY_PREFIX = "settlement:railway:drawn:"
 #: The saved settlement's per-route lists for each kind: paths, ends, the
 #: author edit each came from, and the author's names.
 ROUTE_LISTS = (("road", "roads", "road_ends", "road_drawn", "road_names"),
-               ("sea_lane", "sea_lanes", "sea_lane_roles", "sea_lane_drawn", "sea_lane_names"))
+               ("sea_lane", "sea_lanes", "sea_lane_roles", "sea_lane_drawn", "sea_lane_names"),
+               ("railway", "railways", "railway_ends", "railway_drawn", "railway_names"))
+
+
+def route_classes(settlement: Mapping[str, Any], kind: str) -> list:
+    """Each saved route's kind on the ground: a road's kind (its rank where
+    the world saved no kinds), a railway's line, ``sea_lane`` for a lane."""
+    from .route_kinds import kinds_of, rail_kind
+    if kind == "road":
+        return kinds_of(list(settlement.get("road_class") or []),
+                        settlement.get("road_kind"))
+    if kind == "railway":
+        return [rail_kind(value) for value in settlement.get("railway_class") or []]
+    return ["sea_lane"] * len(settlement.get("sea_lanes") or [])
 
 
 def drawn_road_name(name: Any, ends: Any, cities: Any, number: int,
                     kind: str = "road") -> str:
     """What a drawn road or sea lane is called: its own name, else the towns
     it joins."""
+    from .route_kinds import route_noun
     text = str(name or "").strip()
     if text:
         return text
-    noun = "sea lane" if kind == "sea_lane" else "road"
+    noun = route_noun(kind)
     cities = cities if isinstance(cities, Mapping) else {}
     joined = [str(cities.get(str(role), role)) for role in (ends or []) if role]
     if len(joined) == 2:
@@ -107,6 +122,7 @@ def saved_routes(world_dir: str, shape: tuple[int, int] | None = None
         saved_roles = list(settlement.get(role_key) or [])
         drawn = list(settlement.get(drawn_key) or [])
         given = list(settlement.get(name_key) or [])
+        classes = route_classes(settlement, kind)
         for index, path in enumerate(paths):
             edit_id = drawn[index] if index < len(drawn) else None
             if not edit_id:
@@ -115,6 +131,7 @@ def saved_routes(world_dir: str, shape: tuple[int, int] | None = None
             result.append({
                 "id": f"settlement:{kind}:drawn:{edit_id}",
                 "kind": kind,
+                "class": classes[index] if index < len(classes) else None,
                 "roles": [str(role) for role in ends or [] if role],
                 "path": np.asarray(path, dtype=int),
                 "drawn": str(edit_id),
@@ -123,18 +140,20 @@ def saved_routes(world_dir: str, shape: tuple[int, int] | None = None
             })
         keep = [index for index in range(len(paths))
                 if not (index < len(drawn) and drawn[index])]
+        kept_classes = [classes[index] if index < len(classes) else None for index in keep]
         paths = [paths[index] for index in keep]
         saved_roles = [saved_roles[index] for index in keep if index < len(saved_roles)]
         endpoints = _endpoint_roles(
             paths, saved_roles, roles, places,
             shape[1])
-        for path, pair in zip(paths, endpoints):
+        for path, pair, cls in zip(paths, endpoints, kept_classes):
             if not pair[0] or not pair[1] or pair[0] == pair[1]:
                 continue
             canonical = tuple(sorted(pair))
             result.append({
                 "id": f"settlement:{kind}:{canonical[0]}~{canonical[1]}",
                 "kind": kind,
+                "class": cls,
                 "roles": list(canonical),
                 "path": np.asarray(path, dtype=int),
             })
@@ -252,7 +271,8 @@ def build_route_feature_operation(
         shape = tuple(saved["elevation"].shape)
     route = route_reference(world_dir, feature_id, shape)
     if route.get("drawn"):
-        noun = "sea lane" if route.get("kind") == "sea_lane" else "road"
+        from .route_kinds import route_noun
+        noun = route_noun(route.get("kind"))
         raise ValueError(f"A {noun} you drew runs where you drew it: redraw it with "
                          "the Road tool rather than rerouting it")
     latitude, longitude = float(latitude), float(longitude)

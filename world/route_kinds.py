@@ -1,0 +1,251 @@
+"""The kinds of route an author can draw: roads by kind, and railways.
+
+One table, read by everything that lays, draws, exports or travels a route,
+so a causeway is a causeway on the relief map, the atlas plate, the vector
+file and the Travel planner alike.
+
+A road has a *rank* and a *kind*. The rank (trunk, spur, track) is what the
+generated network has always had: which places a road joins, and so how
+heavily the maps draw it and whether a world sheet shows it. The kind is what
+the road is on the ground -- a paved royal road, a cart road, a footpath, a
+road over a pass, a causeway over a marsh, a ruined old road -- and carries
+its own map symbol and its own pace. The three ranks are kinds too and draw
+exactly as they always have, so every saved road keeps its look.
+
+A railway is its own route, never generated: the author draws it with the
+Road tool and it is laid by the same rule as a drawn road (ends join towns
+within :func:`world.settlement.author_route_join_km`).
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any, Dict, Iterable, Optional, Sequence, Tuple
+
+#: A road's rank, as the generated network gives it (world/settlement.py).
+ROAD_RANKS = ("trunk", "spur", "track")
+
+#: Every road kind: (id, label, rank). The ranks come first, in rank order.
+ROAD_KIND_ROWS: Tuple[Tuple[str, str, str], ...] = (
+    ("trunk", "Trunk road", "trunk"),
+    ("spur", "Road", "spur"),
+    ("track", "Track", "track"),
+    ("royal", "Royal road", "trunk"),
+    ("cart", "Cart road", "spur"),
+    ("pass", "Pass road", "spur"),
+    ("causeway", "Causeway", "spur"),
+    ("footpath", "Footpath", "track"),
+    ("old", "Old road", "track"),
+)
+ROAD_KINDS = tuple(row[0] for row in ROAD_KIND_ROWS)
+ROAD_KIND_LABELS = {row[0]: row[1] for row in ROAD_KIND_ROWS}
+ROAD_KIND_RANK = {row[0]: row[2] for row in ROAD_KIND_ROWS}
+
+#: Railways: (id, label, pace in km a day).
+RAIL_KIND_ROWS: Tuple[Tuple[str, str, float], ...] = (
+    ("mainline", "Main line", 480.0),
+    ("branch", "Branch line", 300.0),
+)
+RAIL_KINDS = tuple(row[0] for row in RAIL_KIND_ROWS)
+RAIL_KIND_LABELS = {row[0]: row[1] for row in RAIL_KIND_ROWS}
+RAIL_SPEED_KM_DAY = {row[0]: row[2] for row in RAIL_KIND_ROWS}
+
+#: Every value a drawn route's ``road_class`` may hold.
+ROUTE_CLASSES = ROAD_KINDS + RAIL_KINDS + ("sea_lane",)
+
+#: The nouns a route goes by, by feature type.
+ROUTE_NOUNS = {"road": ("road", "roads"), "sea_lane": ("sea lane", "sea lanes"),
+               "railway": ("railway", "railways")}
+
+
+def road_kind(value: Any, default: Optional[str] = "spur") -> Optional[str]:
+    """A road kind from a record's ``road_class``; ``default`` if it is none."""
+    text = str(value or "").strip().lower()
+    return text if text in ROAD_KINDS else default
+
+
+def rail_kind(value: Any, default: Optional[str] = "mainline") -> Optional[str]:
+    """A railway kind from a record's ``road_class``; ``default`` if it is none."""
+    text = str(value or "").strip().lower()
+    return text if text in RAIL_KINDS else default
+
+
+def rank_of(kind: Any) -> str:
+    """The rank a road kind is drawn and filtered at."""
+    return ROAD_KIND_RANK.get(str(kind or ""), "spur")
+
+
+def route_noun(feature_type: Any, plural: bool = False) -> str:
+    one, many = ROUTE_NOUNS.get(str(feature_type or "road"), ROUTE_NOUNS["road"])
+    return many if plural else one
+
+
+def route_label(feature_type: Any, kind: Any) -> str:
+    """What the maps' keys call a route of this type and kind."""
+    if feature_type == "railway":
+        return RAIL_KIND_LABELS.get(str(kind or ""), "Railway")
+    if feature_type == "sea_lane":
+        return "Sea lane"
+    return ROAD_KIND_LABELS.get(str(kind or ""), "Road")
+
+
+def kinds_of(classes: Sequence[Any], kinds: Optional[Sequence[Any]]) -> list:
+    """Each road's kind: the saved kinds where a world has them, else its rank."""
+    kinds = list(kinds or [])
+    return [road_kind(kinds[index] if index < len(kinds) and kinds[index] else cls)
+            for index, cls in enumerate(classes)]
+
+
+# ---------------------------------------------------------------------------
+# Travel
+# ---------------------------------------------------------------------------
+
+#: How much of a made road's saving each kind gives, by how the party moves:
+#: (walking, riding, hauling). The three ranks give a made road's whole
+#: saving, as every road always has.
+ROAD_KIND_TRAVEL: Dict[str, Tuple[float, float, float]] = {
+    "trunk": (1.0, 1.0, 1.0),
+    "spur": (1.0, 1.0, 1.0),
+    "track": (1.0, 1.0, 1.0),
+    # Paved, with posts: the fastest road there is.
+    "royal": (1.1, 1.25, 1.25),
+    "cart": (1.0, 0.9, 0.9),
+    # Graded up the slope; see ROAD_KIND_SLOPE_RELIEF.
+    "pass": (1.0, 1.0, 1.0),
+    # Raised over the wet; see ROAD_KIND_WET_RELIEF.
+    "causeway": (1.0, 1.0, 1.0),
+    # Fine on foot, poor on a horse, no use to a cart.
+    "footpath": (0.8, 0.4, 0.0),
+    # Broken paving and lost bridges.
+    "old": (0.6, 0.5, 0.4),
+}
+#: How a travel mode moves, for ROAD_KIND_TRAVEL.
+MODE_GAIT = {"foot": 0, "march": 0, "horse": 1, "courier": 1, "caravan": 2, "wagon": 2}
+#: Share of the climb's cost a pass road takes off.
+ROAD_KIND_SLOPE_RELIEF = {"pass": 0.5}
+#: Share of the wet ground's cost a causeway takes off.
+ROAD_KIND_WET_RELIEF = {"causeway": 1.0}
+#: When two roads share a cell, the better one counts.
+ROAD_KIND_PRIORITY = ("royal", "trunk", "spur", "causeway", "pass", "cart",
+                      "track", "footpath", "old")
+
+
+def road_factor(mode: str, road_factor_for_mode: float, kind: str) -> float:
+    """A cell's going on a road of this kind, as a share of the open ground's.
+
+    ``road_factor_for_mode`` is the mode's made-road factor (world/travel.MODES);
+    a kind gives some share of that saving, or a little more for a royal road.
+    """
+    gait = MODE_GAIT.get(mode, 0)
+    benefit = ROAD_KIND_TRAVEL.get(kind, (1.0, 1.0, 1.0))[gait]
+    return max(0.3, 1.0 - (1.0 - float(road_factor_for_mode)) * benefit)
+
+
+# ---------------------------------------------------------------------------
+# Map symbols
+# ---------------------------------------------------------------------------
+
+#: Matplotlib lines for the kinds that are not ranks: (width, style, colour,
+#: alpha). The ranks keep each map's own table.
+MPL_STYLE = {
+    "royal": (1.9, "-", "#4a2c18", 0.92),
+    "cart": (0.85, "-", "#86684a", 0.78),
+    "pass": (1.1, "-.", "#8a3f2a", 0.86),
+    "causeway": (1.35, "-", "#59656b", 0.88),
+    "footpath": (0.75, ":", "#5e4a36", 0.85),
+    "old": (0.85, (0, (6, 4)), "#8f8578", 0.62),
+}
+RAIL_INK = "#24201c"
+#: Railway symbol, as (line width, tie width, tie length, tie spacing) in the
+#: unit each renderer gives it: the line, and the sleepers across it.
+RAIL_SYMBOL = {"mainline": (0.9, 0.7, 3.4, 4.2), "branch": (0.65, 0.55, 2.6, 6.0)}
+
+
+def mpl_rail(ax, xs, ys, kind: str, zorder: int = 2) -> None:
+    """A railway on a matplotlib map: the line, and ties across it (a short,
+    wide, square-ended dash is a tie)."""
+    line, tie, length, gap = RAIL_SYMBOL.get(kind, RAIL_SYMBOL["mainline"])
+    ax.plot(xs, ys, color=RAIL_INK, linewidth=line, alpha=0.92, zorder=zorder)
+    ax.plot(xs, ys, color=RAIL_INK, linewidth=length, alpha=0.92, zorder=zorder,
+            linestyle=(0, (tie / length, gap / length)), solid_capstyle="butt",
+            dash_capstyle="butt")
+
+
+#: Vector-map lines for the kinds that are not ranks: (width pt, dash, ink,
+#: opacity); the ranks draw as every road always has.
+VECTOR_STYLE = {
+    "royal": (0.85, None, "#5a3017", 0.95),
+    "cart": (0.42, None, "#86684a", 0.9),
+    "pass": (0.55, (2.4, 0.9, 0.6, 0.9), "#8a3f2a", 0.92),
+    "causeway": (0.7, None, "#59656b", 0.92),
+    "footpath": (0.35, (0.5, 0.9), "#5e4a36", 0.9),
+    "old": (0.45, (3.0, 2.0), "#8f8578", 0.65),
+}
+
+
+def _walk(pts: Sequence[Tuple[float, float]], spacing: float) -> Iterable[Tuple[float, float, float, float]]:
+    """Points every ``spacing`` along a polyline, with the unit direction there."""
+    carry = spacing * 0.5
+    for a, b in zip(pts[:-1], pts[1:]):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        length = math.hypot(dx, dy)
+        if length < 1e-9:
+            continue
+        ux, uy = dx / length, dy / length
+        at = carry
+        while at <= length:
+            yield a[0] + ux * at, a[1] + uy * at, ux, uy
+            at += spacing
+        carry = at - length
+
+
+def pil_ties(draw, pts, fill, width: int, half: float, spacing: float) -> None:
+    """Sleepers across a polyline drawn with PIL."""
+    if spacing <= 0:
+        return
+    for x, y, ux, uy in _walk(pts, spacing):
+        draw.line([(x - uy * half, y + ux * half), (x + uy * half, y - ux * half)],
+                  fill=fill, width=max(1, int(width)))
+
+
+#: PIL symbols for plates and their keys, as fractions of the symbol scale:
+#: ("cased", casing, fill, casing colour, fill colour) or ("line", width,
+#: colour, dash, gap) where a dash of 0 is a solid line.
+PIL_ROAD = {
+    "royal": ("cased", 0.24, 0.14, (60, 38, 24, 230), (236, 198, 122, 240)),
+    "cart": ("line", 0.07, (122, 88, 58, 230), 0.0, 0.0),
+    "pass": ("cased", 0.14, 0.075, (138, 56, 38, 230), (226, 208, 170, 235)),
+    "causeway": ("cased", 0.18, 0.11, (70, 74, 78, 225), (214, 212, 200, 240)),
+    "footpath": ("line", 0.045, (96, 72, 50, 235), 0.05, 0.11),
+    "old": ("line", 0.08, (110, 96, 82, 175), 0.30, 0.20),
+}
+#: Railways on plates: line width, tie width, tie half-length, tie spacing.
+PIL_RAIL = {"mainline": (0.06, 0.035, 0.11, 0.30), "branch": (0.045, 0.03, 0.08, 0.42)}
+PIL_RAIL_INK = (34, 30, 28, 235)
+
+
+def pil_road(draw, pts, kind: str, scale: float, dashed) -> bool:
+    """Draw one road of a non-rank kind; False for a rank (the caller's own)."""
+    spec = PIL_ROAD.get(kind)
+    if spec is None:
+        return False
+    if spec[0] == "cased":
+        _shape, casing, fill, case_ink, fill_ink = spec
+        draw.line(pts, fill=case_ink, width=max(2, int(scale * casing)))
+        draw.line(pts, fill=fill_ink, width=max(1, int(scale * fill)))
+        return True
+    _shape, width, ink, dash, gap = spec
+    if dash <= 0:
+        draw.line(pts, fill=ink, width=max(1, int(scale * width)))
+    else:
+        dashed(draw, pts, ink, max(1, int(scale * width)),
+               dash=max(2, int(scale * dash)), gap=max(2, int(scale * gap)))
+    return True
+
+
+def pil_rail(draw, pts, kind: str, scale: float) -> None:
+    """Draw one railway: the line and its ties."""
+    line, tie, half, spacing = PIL_RAIL.get(kind, PIL_RAIL["mainline"])
+    draw.line(pts, fill=PIL_RAIL_INK, width=max(1, int(scale * line)))
+    pil_ties(draw, pts, PIL_RAIL_INK, max(1, int(scale * tie)),
+             max(1.5, scale * half), max(3.0, scale * spacing))

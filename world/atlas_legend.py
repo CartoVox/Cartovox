@@ -205,6 +205,9 @@ def legend_inputs(world_dir: str) -> Optional[Dict[str, Any]]:
             road_ends=list(settle.get("road_ends") or []),
             road_drawn=list(settle.get("road_drawn") or []),
             road_names=list(settle.get("road_names") or []),
+            road_kind=list(settle.get("road_kind") or []),
+            railways=[np.asarray(row) for row in settle.get("railways") or []],
+            railway_class=list(settle.get("railway_class") or []),
             sea_lanes=[np.asarray(row) for row in settle.get("sea_lanes") or []],
             sea_lane_drawn=list(settle.get("sea_lane_drawn") or []),
             sea_lane_names=list(settle.get("sea_lane_names") or []),
@@ -368,6 +371,8 @@ def _measure_marks(inputs, plates, windows, mark, ground_cells) -> int:
     name_of = {name: index for index, name in enumerate(BIOME_NAMES)}
     kind_of = {index: key for key, index in FANTASY_INDEX.items()}
     classes = list(getattr(settle, "road_class", None) or [])
+    from .route_kinds import ROAD_KIND_LABELS, kinds_of, rail_kind, RAIL_KIND_LABELS
+    kinds = kinds_of(classes, getattr(settle, "road_kind", None))
     land_total = 0
 
     for plate in plates:
@@ -415,10 +420,22 @@ def _measure_marks(inputs, plates, windows, mark, ground_cells) -> int:
             if mode == "world" and cls == "track":
                 continue
             if _path_in(road, window):
+                kind = kinds[index] if index < len(kinds) else cls
+                if kind not in ("trunk", "spur", "track"):
+                    # A kind beyond the ranks keys under its own symbol.
+                    mark("lines", f"road_{kind}", ROAD_KIND_LABELS[kind], plate,
+                         [{"type": "road", "class": kind}])
+                    continue
                 key = {"trunk": "road_trunk", "track": "road_track"}.get(cls, "road_spur")
                 label = {"road_trunk": "Trunk road, joining the great towns",
                          "road_spur": "Road", "road_track": "Track"}[key]
                 mark("lines", key, label, plate, [{"type": "road", "class": cls}])
+        rail_lines = list(getattr(settle, "railway_class", None) or [])
+        for index, rail in enumerate(getattr(settle, "railways", None) or []):
+            if _path_in(rail, window):
+                kind = rail_kind(rail_lines[index] if index < len(rail_lines) else None)
+                mark("lines", f"railway_{kind}", RAIL_KIND_LABELS[kind], plate,
+                     [{"type": "railway", "class": kind}])
         if any(_path_in(lane, window) for lane in getattr(settle, "sea_lanes", []) or []):
             mark("lines", "sea_lane", "Sea lane", plate, [{"type": "sea_lane"}])
         if (bool(getattr(cfg, "draw_leylines", False)) and mode == "region"
@@ -523,8 +540,10 @@ def _finish_rows(rows, plates, ground_cells, land_total) -> List[Dict[str, Any]]
     return sorted(out, key=lambda row: (order[row["section"]], _row_rank(row)))
 
 
-_RANK = ["capital", "city", "town", "port", "fort", "river", "frontier", "road_trunk",
-         "road_spur", "road_track", "sea_lane", "leyline", "graticule", "mountain",
+_RANK = ["capital", "city", "town", "port", "fort", "river", "frontier", "road_royal",
+         "road_trunk", "road_spur", "road_cart", "road_pass", "road_causeway",
+         "road_track", "road_footpath", "road_old", "railway_mainline", "railway_branch",
+         "sea_lane", "leyline", "graticule", "mountain",
          "hill", "volcano", "tree_conifer", "tree_broad", "tree_palm", "tree_marsh",
          "dune", "ice", "veil", "sea", "lake"]
 
@@ -716,6 +735,13 @@ def _draw_chip(image, draw, chip, width, height, seed, variants, palette):
         colour = (158, 62, 54)
         draw.rectangle([0, 0, width, mid], fill=(*colour, 40))
         _dashes(draw, span, (*colour, 205), max(2, int(unit * 0.5)), unit * 1.6, unit * 0.7)
+    elif kind == "railway":
+        from .route_kinds import pil_rail
+        pil_rail(draw, span, chip.get("class") or "mainline", unit * 6.0)
+    elif kind == "road" and (chip.get("class") or "spur") not in ("trunk", "spur", "track"):
+        from .route_kinds import pil_road
+        pil_road(draw, span, chip["class"], unit * 6.0,
+                 lambda d, pts, fill, width, dash, gap: _dashes(d, pts, fill, width, dash, gap))
     elif kind == "road":
         cls = chip.get("class") or "spur"
         casing, fill = {"trunk": (0.20, 0.115), "spur": (0.14, 0.075),

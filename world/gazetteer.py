@@ -458,7 +458,7 @@ class _World:
         out: Dict[str, List[dict]] = {}
         for feature in self.features:
             props = feature.get("properties") or {}
-            if props.get("type") not in ("Road", "Sea Lane"):
+            if props.get("type") not in ("Road", "Sea Lane", "Railway"):
                 continue
             ends = props.get("endpoints") or []
             if len(ends) != 2:
@@ -466,7 +466,8 @@ class _World:
             for here, there in ((ends[0], ends[1]), (ends[1], ends[0])):
                 out.setdefault(str(here), []).append({
                     "to": str(there), "name": props.get("name"),
-                    "kind": "sea lane" if props.get("type") == "Sea Lane" else "road",
+                    "kind": {"Sea Lane": "sea lane", "Railway": "railway"}.get(
+                        props.get("type"), "road"),
                     "route_class": props.get("route_class"),
                     "length_km": _num(props.get("length_km")),
                 })
@@ -1547,13 +1548,21 @@ def _travel_estimates(distance_km: float, route: Optional[dict], port_to_port: b
                 continue
             length = route["length_km"] if route and route.get("length_km") else distance_km * 1.15
         else:
-            if route and route.get("kind") == "road" and route.get("length_km"):
+            if route and route.get("kind") in ("road", "railway") and route.get("length_km"):
                 length = route["length_km"]
             else:
                 length = distance_km * OVERLAND_DETOUR
         days = length / speed
         rows.append({"mode": mode, "label": label, "days": round(days, 1) if days < 10 else round(days),
                      "distance_km": round(length)})
+    if route and route.get("kind") == "railway" and route.get("length_km"):
+        # A railway between the two: a train at its line's pace
+        # (world/route_kinds.py), first in the list.
+        from .route_kinds import RAIL_SPEED_KM_DAY, rail_kind
+        days = route["length_km"] / RAIL_SPEED_KM_DAY[rail_kind(route.get("route_class"))]
+        rows.insert(0, {"mode": "rail", "label": "by rail",
+                        "days": round(days, 1) if days < 10 else round(days),
+                        "distance_km": round(route["length_km"])})
     return rows
 
 

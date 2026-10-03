@@ -860,6 +860,10 @@ def stage_roads(img: Image.Image, geometry: PlateGeometry,
     road_weights = {"trunk": (0.20, 0.115), "spur": (0.14, 0.075),
                     "track": (0.09, 0.040)}
     classes = getattr(settle, "road_class", None) or []
+    # What each road is on the ground: a royal road, a causeway... drawn
+    # with its own symbol (world/route_kinds.py); a rank draws as it always has.
+    from .route_kinds import kinds_of, pil_rail, pil_road, rail_kind
+    kinds = kinds_of(list(classes), getattr(settle, "road_kind", None))
 
     def runs_of(path: Any) -> list:
         """
@@ -898,10 +902,13 @@ def stage_roads(img: Image.Image, geometry: PlateGeometry,
         if mode == "world" and cls == "track":
             continue                    # a cart track is not a world-sheet fact
         casing_w, fill_w = road_weights.get(cls, road_weights["spur"])
+        kind = kinds[ri] if ri < len(kinds) else cls
         for pts in runs_of(road):
             if len(pts) <= 2:
                 continue
             pts = _chaikin(pts, 2)
+            if pil_road(d, pts, kind, sym * SS, _dashed):
+                continue
             d.line(pts, fill=(74, 56, 40, 220),
                    width=max(2, int(sym * SS * casing_w)))
             if cls == "track":
@@ -912,6 +919,15 @@ def stage_roads(img: Image.Image, geometry: PlateGeometry,
             else:
                 d.line(pts, fill=(226, 208, 170, 235),
                        width=max(2, int(sym * SS * fill_w)))
+
+    # Railways the author drew: a dark line with ties across it.
+    lines = list(getattr(settle, "railway_class", None) or [])
+    for ri, rail in enumerate(getattr(settle, "railways", None) or []):
+        kind = rail_kind(lines[ri] if ri < len(lines) else None)
+        for pts in runs_of(rail):
+            if len(pts) <= 2:
+                continue
+            pil_rail(d, _chaikin(pts, 2), kind, sym * SS)
 
     # Sea lanes: dashed ochre, the maritime counterpart of the road, and
     # subject to the same seam.

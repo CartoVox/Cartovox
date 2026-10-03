@@ -27,6 +27,7 @@ from matplotlib.lines import Line2D
 from .biomes import BIOME_COLORS, BIOME_NAMES
 from .surface import SOIL_COLORS
 from .resources import RESOURCE_COLORS
+from .route_kinds import MPL_STYLE as ROAD_MPL_STYLE, kinds_of
 from .tectonics import (COLLIDE, SUBDUCT, ARC, RIFT, RIDGE, TRANSFORM,
                         BOUNDARY_NAMES)
 from .sphere import smoothstep, normalize
@@ -1170,6 +1171,17 @@ def _civilization_town_labels(civ, limit=54):
     return selected
 
 
+def _plot_railways(ax, grid, settlement):
+    """The author's railways on a matplotlib map: a line with ties across it."""
+    from .route_kinds import mpl_rail, rail_kind
+    lines = list(getattr(settlement, "railway_class", []) or [])
+    for index, route in enumerate(getattr(settlement, "railways", []) or []):
+        kind = rail_kind(lines[index] if index < len(lines) else None)
+        for segment in _civilization_route_segments(grid, route):
+            xs, ys = zip(*segment)
+            mpl_rail(ax, xs, ys, kind, zorder=2)
+
+
 def render_civilization(grid, land, civ, hydro, out_path, names=None,
                          settlement=None):
     fig, ax = _base_fig(grid)
@@ -1183,17 +1195,20 @@ def render_civilization(grid, land, civ, hydro, out_path, names=None,
     city_names = (names or {}).get("cities") or {}
     if settlement is not None:
         classes = list(getattr(settlement, "road_class", []) or [])
+        kinds = kinds_of(classes, getattr(settlement, "road_kind", None))
         road_style = {
             "trunk": (1.45, "-", "#60462e", 0.86),
             "spur": (0.95, "-", "#73583d", 0.76),
             "track": (0.72, "--", "#82694e", 0.66),
+            **ROAD_MPL_STYLE,
         }
         for index, route in enumerate(getattr(settlement, "roads", []) or []):
-            kind = classes[index] if index < len(classes) else "spur"
+            kind = kinds[index] if index < len(kinds) else "spur"
             width, style, color, alpha = road_style.get(kind, road_style["spur"])
             for segment in _civilization_route_segments(grid, route):
                 ax.plot(*zip(*segment), color=color, linewidth=width,
                         linestyle=style, alpha=alpha, zorder=2)
+        _plot_railways(ax, grid, settlement)
         for route in getattr(settlement, "sea_lanes", []) or []:
             for segment in _civilization_route_segments(grid, route):
                 ax.plot(*zip(*segment), color="#287492", linewidth=0.8,
@@ -1289,18 +1304,21 @@ def render_landmarks_routes(grid, elev, land, civ, hydro, out_path, names=None,
 
     if settlement is not None:
         classes = list(getattr(settlement, "road_class", []) or [])
+        kinds = kinds_of(classes, getattr(settlement, "road_kind", None))
         styles = {
             "trunk": (1.65, "-", "#563b28", 0.9),
             "spur": (1.05, "-", "#6f5137", 0.8),
             "track": (0.75, "--", "#806a53", 0.7),
+            **ROAD_MPL_STYLE,
         }
         for index, route in enumerate(getattr(settlement, "roads", []) or []):
             width, style, colour, alpha = styles.get(
-                classes[index] if index < len(classes) else "spur",
+                kinds[index] if index < len(kinds) else "spur",
                 styles["spur"])
             for segment in _civilization_route_segments(grid, route):
                 ax.plot(*zip(*segment), color=colour, linewidth=width,
                         linestyle=style, alpha=alpha, zorder=2)
+        _plot_railways(ax, grid, settlement)
         for route in getattr(settlement, "sea_lanes", []) or []:
             for segment in _civilization_route_segments(grid, route):
                 ax.plot(*zip(*segment), color="#287f98", linewidth=1.05,

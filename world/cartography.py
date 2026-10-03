@@ -738,7 +738,7 @@ def lore_overlay(source):
 
 def lore_records(source, layer):
     data = lore_overlay(source)
-    if layer in ("roads", "sea_lanes"):
+    if layer in ("roads", "sea_lanes", "railways"):
         categories = (layer,)
         records = []
         for record in data["routes"]:
@@ -771,9 +771,23 @@ def routes(window, cache, layer):
         cache[key] = [np.array([[(lon + 180) / 360 * window.source.columns,
                                (90 - lat) / 180 * window.source.rows] for lon, lat in segment])
                       for record in lore_records(window.source, layer) for segment in record["segments"]]
-    return np.asarray(_draw_polylines(window, cache[key],
+    image = _draw_polylines(window, cache[key],
         (142, 92, 52, 220) if layer == "roads" else (84, 125, 155, 190),
-        stroke_weight(window.plan["resolution"]["width"]) * style(window.plan, layer).get("width", 1)))
+        stroke_weight(window.plan["resolution"]["width"]) * style(window.plan, layer).get("width", 1))
+    if layer == "roads":
+        # The author's railways ride with the roads, in a dark ink.
+        rails = ("saved_routes", "railways")
+        if rails not in cache:
+            cache[rails] = [np.array([[(lon + 180) / 360 * window.source.columns,
+                                      (90 - lat) / 180 * window.source.rows] for lon, lat in segment])
+                            for record in lore_records(window.source, "railways")
+                            for segment in record["segments"]]
+        if cache[rails]:
+            image = Image.alpha_composite(image, _draw_polylines(
+                window, cache[rails], (36, 32, 28, 235),
+                stroke_weight(window.plan["resolution"]["width"])
+                * style(window.plan, layer).get("width", 1) * 0.8))
+    return np.asarray(image)
 
 
 def landmarks(window, cache):

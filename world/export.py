@@ -163,7 +163,9 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
     # Export the same ranks and seam-safe geometry the rendered maps use.
     if settle and hasattr(settle, "roads"):
         from world.feature_routes import drawn_road_name
+        from world.route_kinds import ROAD_RANKS, kinds_of
         classes = list(getattr(settle, "road_class", []) or [])
+        kinds = kinds_of(classes, getattr(settle, "road_kind", None))
         ends = list(getattr(settle, "road_ends", []) or [])
         drawn = list(getattr(settle, "road_drawn", []) or [])
         given = list(getattr(settle, "road_names", []) or [])
@@ -187,6 +189,11 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                     "endpoints": [role for role in roles if role] if edit_id else list(roles),
                     "length_km": round(_route_length_km(grid, pts), 1),
                 }
+                kind = kinds[i - 1] if i <= len(kinds) else route_class
+                if kind not in ROAD_RANKS:
+                    # What the road is on the ground (world/route_kinds.py);
+                    # route_class stays its rank.
+                    properties["road_kind"] = kind
                 if edit_id:
                     # The author's own: drawn with the Sculptor's Road tool or
                     # on the blank canvas, or brought by an imported map
@@ -233,6 +240,39 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                 # an imported map (world/recipe_roads.py).
                 properties.update(source="author", edit_id=str(edit_id),
                                   **_route_origin(edit_id))
+            features.append({
+                "type": "Feature",
+                "geometry": _reach_geojson_geometry(
+                    grid, np.column_stack((pts[:, 1], pts[:, 0]))),
+                "properties": properties,
+            })
+
+    # 4b. Railways: only the author's own, drawn with the Road tool or on
+    # the blank canvas (world/route_kinds.py), laid like a drawn road.
+    if settle and getattr(settle, "railways", None):
+        from world.feature_routes import drawn_road_name
+        lines = list(getattr(settle, "railway_class", []) or [])
+        ends = list(getattr(settle, "railway_ends", []) or [])
+        drawn = list(getattr(settle, "railway_drawn", []) or [])
+        given = list(getattr(settle, "railway_names", []) or [])
+        for i, rail in enumerate(settle.railways, 1):
+            pts = np.asarray(rail)
+            if len(pts) < 2:
+                continue
+            roles = ends[i - 1] if i <= len(ends) else []
+            edit_id = drawn[i - 1] if i <= len(drawn) else None
+            properties = {
+                "id": f"railway_{i}",
+                "name": drawn_road_name(given[i - 1] if i <= len(given) else None,
+                                        roles, named_cities, i, "railway"),
+                "type": "Railway",
+                "route_class": lines[i - 1] if i <= len(lines) else "mainline",
+                "endpoints": [role for role in roles if role],
+                "length_km": round(_route_length_km(grid, pts), 1),
+                "source": "author",
+            }
+            if edit_id:
+                properties.update(edit_id=str(edit_id), **_route_origin(edit_id))
             features.append({
                 "type": "Feature",
                 "geometry": _reach_geojson_geometry(
@@ -641,6 +681,17 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                 d_str = " ".join([f'{"M" if k==0 else "L"} {pt[1]*sx:.1f} {pt[0]*sy:.1f}' for k, pt in enumerate(pts)])
                 svg.append(f'    <path d="{d_str}" class="road"/>')
     svg.append('  </g>')
+    if settle and getattr(settle, "railways", None):
+        # The author's railways: a line with ties across it.
+        svg.append('  <g id="layer-railways">')
+        for rail in settle.railways:
+            pts = np.asarray(rail)
+            if len(pts) >= 2:
+                d_str = " ".join([f'{"M" if k==0 else "L"} {pt[1]*sx:.1f} {pt[0]*sy:.1f}' for k, pt in enumerate(pts)])
+                svg.append(f'    <path d="{d_str}" fill="none" stroke="#24201c" stroke-width="0.9"/>')
+                svg.append(f'    <path d="{d_str}" fill="none" stroke="#24201c" stroke-width="3.4" '
+                           f'stroke-dasharray="0.7,4.2"/>')
+        svg.append('  </g>')
 
     # Layer 4: Hydrology V2 canonical river geometry
     svg.append('  <!-- Layer 4: Directed river reaches -->')

@@ -2786,7 +2786,7 @@
                         <button class="editor-tool-btn" data-tool="pin" title="A named landmark"><svg class="icon"><use href="#i-sc-pin"/></svg><span>Story pin</span></button>
                         <button class="editor-tool-btn" data-tool="region" title="Drag out an area and say what is there"><svg class="icon"><use href="#i-sc-region"/></svg><span>Describe a region</span></button>
                         <button class="editor-tool-btn" data-tool="realm" title="Trace a realm's border, name it and place its capital. It is founded from the peoples onward; the terrain stays as it is."><svg class="icon"><use href="#i-sc-realm"/></svg><span>Realm</span></button>
-                        <button class="editor-tool-btn" data-tool="road" title="Draw a road (W): click its points; an end beside a town joins the town; Enter or a double-click finishes. Roads you draw are author canon, kept by every rebuild even with generated roads off; applying them rebuilds only the peoples."><svg class="icon"><use href="#i-sc-road"/></svg><span>Road</span></button>
+                        <button class="editor-tool-btn" data-tool="road" title="Road, railway or sea lane (W): ends beside a town join it"><svg class="icon"><use href="#i-sc-road"/></svg><span>Road</span></button>
                       </div>
                     </div>
                   </section>
@@ -2930,12 +2930,26 @@
                         <label for="editor-road-name">Name</label>
                         <input id="editor-road-name" type="text" maxlength="120"
                                placeholder="Named after the towns it joins">
-                        <label for="editor-road-class">Rank</label>
-                        <select id="editor-road-class" title="How the maps draw it: a trunk road as a highway, a spur as a road, a track as a path.">
-                          <option value="trunk">Trunk road · between capitals</option>
-                          <option value="spur" selected>Road</option>
-                          <option value="track">Track</option>
-                          <option value="sea_lane">Sea lane · between harbours</option>
+                        <label for="editor-road-class">Kind</label>
+                        <select id="editor-road-class" title="Sets its map symbol and travel pace">
+                          <optgroup label="Roads">
+                            <option value="royal">Royal road</option>
+                            <option value="trunk">Trunk road</option>
+                            <option value="spur" selected>Road</option>
+                            <option value="cart">Cart road</option>
+                            <option value="pass">Pass road</option>
+                            <option value="causeway">Causeway</option>
+                            <option value="track">Track</option>
+                            <option value="footpath">Footpath</option>
+                            <option value="old">Old road</option>
+                          </optgroup>
+                          <optgroup label="Railways">
+                            <option value="mainline">Main line</option>
+                            <option value="branch">Branch line</option>
+                          </optgroup>
+                          <optgroup label="Sea">
+                            <option value="sea_lane">Sea lane</option>
+                          </optgroup>
                         </select>
                         <small id="editor-road-hint" role="status" aria-live="polite"></small>
                       </div>
@@ -7076,7 +7090,7 @@
               </select>
             </div>
             <div class="wc-strip-group" id="world-canvas-strip-territory" data-wc-group="territory" role="group" aria-label="Realms">
-              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-realm" id="world-canvas-tool-realm" aria-pressed="false" title="Realm (K): draw a kingdom's border; land inside belongs to it">Realm border</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-city" id="world-canvas-tool-city" aria-pressed="false" title="City (C): place and name a capital or town">City</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-road" id="world-canvas-tool-road" aria-pressed="false" title="Road (R): built exactly as drawn, joining the towns at its ends">Road</button>
+              <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-realm" id="world-canvas-tool-realm" aria-pressed="false" title="Realm (K): draw a kingdom's border; land inside belongs to it">Realm border</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-city" id="world-canvas-tool-city" aria-pressed="false" title="City (C): place and name a capital or town">City</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-road" id="world-canvas-tool-road" aria-pressed="false" title="Road, railway or sea lane (R): ends on a city join it">Road</button>
             </div>
             <div class="wc-strip-group" id="world-canvas-strip-annotate" data-wc-group="annotate" role="group" aria-label="Annotate">
               <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-label" id="world-canvas-tool-label" aria-pressed="false" title="Label (8): click to name a place, region, sea, range or river">Label</button>
@@ -7239,11 +7253,25 @@
             <select id="world-canvas-city-realm" class="hidden" aria-label="Realm this city belongs to">
               <option value="">No realm</option>
             </select>
-            <select id="world-canvas-road-class" class="hidden" aria-label="Road rank">
-              <option value="trunk">Trunk road · between capitals</option>
-              <option value="spur" selected>Road</option>
-              <option value="track">Track</option>
-              <option value="sea_lane">Sea lane · between harbours</option>
+            <select id="world-canvas-road-class" class="hidden" aria-label="Route kind">
+              <optgroup label="Roads">
+                <option value="royal">Royal road</option>
+                <option value="trunk">Trunk road</option>
+                <option value="spur" selected>Road</option>
+                <option value="cart">Cart road</option>
+                <option value="pass">Pass road</option>
+                <option value="causeway">Causeway</option>
+                <option value="track">Track</option>
+                <option value="footpath">Footpath</option>
+                <option value="old">Old road</option>
+              </optgroup>
+              <optgroup label="Railways">
+                <option value="mainline">Main line</option>
+                <option value="branch">Branch line</option>
+              </optgroup>
+              <optgroup label="Sea">
+                <option value="sea_lane">Sea lane</option>
+              </optgroup>
             </select>
             <div class="world-canvas-label-actions">
               <button type="submit" class="btn btn-primary btn-sm" id="world-canvas-label-save">Save</button>
