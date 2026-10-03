@@ -391,7 +391,7 @@ def get_rainfall_bands(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
-def _keyed(response: RouteResponse, view: str, control_spec: Mapping,
+def _keyed(response: RouteResponse, world_dir: str, view: str, control_spec: Mapping,
            options: Mapping, query: Query) -> RouteResponse:
     """With ``key=1``, the downloaded picture gains its key in a band beneath
     it (world/map_key.py); otherwise it is returned as it came."""
@@ -399,8 +399,10 @@ def _keyed(response: RouteResponse, view: str, control_spec: Mapping,
         return response
     if not isinstance(response, BinaryResponse) or response.content_type != "image/png":
         return response
+    from world.dynamic_maps import drawn_spec
     from world.map_catalog import STATIC_MAP_VIEWS
     from world.map_key import append_key, describe
+    control_spec = drawn_spec(world_dir, view, dict(control_spec))
     title = next((row["title"] for row in STATIC_MAP_VIEWS if row["id"] == view), view)
     key = describe(control_spec, title, variant=options.get("variant"),
                    parameters={name: options.get(name) for name in
@@ -506,7 +508,7 @@ def get_dynamic_map(_world_id: str, world_dir: str, query: Query,
             body = render_dynamic_map(world_dir, view, **options)
             return _keyed(_projected(BinaryResponse(body, "image/png", body_etag=True),
                                      world_dir, query),
-                          view, control_spec, options, query)
+                          world_dir, view, control_spec, options, query)
 
         return _kept_picture(world_dir, query, view, ("dynamic", 1, options), draw)
     except FileNotFoundError as exc:
@@ -593,7 +595,7 @@ def get_scaled_map(world_id: str, world_dir: str, query: Query,
                 body = render_dynamic_map(world_dir, view, scale=scale, **options)
                 return _keyed(_projected(BinaryResponse(body, "image/png", body_etag=True),
                                          world_dir, query),
-                              view, control_spec, options, query)
+                              world_dir, view, control_spec, options, query)
 
             return _kept_picture(world_dir, query, view, ("dynamic", scale, options),
                                  draw_dynamic)

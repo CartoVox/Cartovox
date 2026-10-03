@@ -302,9 +302,17 @@ def _view_categories(world_dir: str, view_id: str,
     if view_id == "sea_ice":
         return _sea_ice_categories(world_dir)
     if view_id == "marine_zones":
-        from .marine import MARINE_CLASSES, habitats_saved_world
+        from .marine import MARINE_CLASSES, VENT_HABITAT, classify_saved_world
         present = {int(value) for value in np.unique(
-            habitats_saved_world(world_dir)) if int(value) > 0}
+            classify_saved_world(world_dir)) if int(value) > 0}
+        # The vent and seep habitats come from the geosites, and measuring
+        # those takes seconds: listing the catalogue (every world open) must
+        # not wait for it. Like the Volcanoes view's kinds they are offered
+        # on every world with sea, so the list does not change once the
+        # sites are measured; the drawn map and its downloaded key show only
+        # the ones there (drawn_spec).
+        if present:
+            present |= set(VENT_HABITAT.values())
         return [_category(key, label, color, value)
                 for key, label, color, value in MARINE_CLASSES
                 if value in present]
@@ -725,6 +733,20 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
         if scale and scale.get("gradient"):
             scale["gradient"] = [grade_hex(color, style) for color in scale["gradient"]]
     return spec
+
+
+def drawn_spec(world_dir: str, view_id: str, spec: dict) -> dict:
+    """``spec`` with only the classes the drawn map holds, for its key.
+
+    The catalogue offers the Marine zones' vent and seep habitats on every
+    world with sea, so listing it never waits for the geosites; once the map
+    has been drawn they are measured, and the key names only those there."""
+    if view_id != "marine_zones" or not spec.get("categories"):
+        return spec
+    from .marine import habitats_saved_world
+    present = {int(value) for value in np.unique(habitats_saved_world(world_dir))}
+    return {**spec, "categories": [row for row in spec["categories"]
+                                   if int(row["value"]) in present]}
 
 
 def _neutral_geography(grid: Grid, elevation: np.ndarray,
