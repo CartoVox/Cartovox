@@ -508,3 +508,10 @@ This note grows as the work lands.
   browser journeys now wait for the world's loading indicator at initial,
   updated and previous-version opens. Names, the retained previous world,
   failed-update recovery and cancellation keep their full existing checks.
+
+- **Candidate validation includes the named-rock integration.** The prepared
+  Mac/Linux validation now combines rock maps, the complete saved-map source
+  units and the reopening corrections on one fixed committed tree. It retains
+  the existing required browser journeys and adds rock authoring/reopen at
+  all three widths. Fresh measurements and full execution results remain
+  separate from this verified preparation.
