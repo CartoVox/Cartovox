@@ -112,12 +112,38 @@ def test_generated_realms_are_cleared_and_a_drawn_realm_is_founded(atlas_page):
     row.locator("[data-realms-cost]").filter(has_text="Rebuilds from the peoples onward").wait_for()
     assert "Terrain, climate and rivers stay identical" in row.locator("[data-realms-cost]").inner_text()
     assert row.locator('[data-realms-action="apply"]').is_enabled()
+    # Return the real price preview only after the action's response wait
+    # starts. A late preview shares the endpoint, but cannot confirm a rebuild.
+    delayed_preview = []
+
+    def hold_preview(route):
+        body = route.request.post_data_json
+        if body.get("preview") and body.get("realm_source") == "generated":
+            delayed_preview.append((route, route.fetch()))
+        else:
+            route.continue_()
+
+    page.route("**/civilisation", hold_preview)
     row.locator('[data-realms-field="realms"]').select_option("generated")
     assert row.locator('[data-realms-action="apply"]').is_disabled()
+    for _ in range(100):
+        if delayed_preview:
+            break
+        page.wait_for_timeout(50)
+    assert len(delayed_preview) == 1, "the real price preview must be held"
 
     # 2. Clear generated realms: every town stays, no realm is invented.
-    with page.expect_response("**/civilisation") as started:
+    with page.expect_response(
+        lambda response: response.request.method == "POST"
+        and response.url.endswith(f"/api/worlds/{WORLD_ID}/civilisation")
+        and response.request.post_data_json.get("clear") is True
+    ) as started:
+        preview_route, preview_response = delayed_preview.pop()
+        assert preview_response.ok
+        assert preview_response.json()["wanted"]["realm_source"] == "generated"
+        preview_route.fulfill(response=preview_response)
         row.locator('[data-realms-action="clear"]').click()
+    page.unroute("**/civilisation", hold_preview)
     assert started.value.ok and started.value.json()["label"] == "Generated realms cleared"
     _wait_for_rebuild(world_dir, 1)
     _settle(page)
@@ -189,7 +215,11 @@ def test_generated_realms_are_cleared_and_a_drawn_realm_is_founded(atlas_page):
     assert len(brief["realms"][0]["border"]) == 4
     found = page.locator("#editor-realm-found")
     assert found.is_enabled()
-    with page.expect_response("**/civilisation") as started:
+    with page.expect_response(
+        lambda response: response.request.method == "POST"
+        and response.url.endswith(f"/api/worlds/{WORLD_ID}/civilisation")
+        and response.request.post_data_json.get("found_drawn") is True
+    ) as started:
         found.click()
     assert started.value.ok and started.value.json()["price"]["starts_at"] == "peoples"
     _wait_for_rebuild(world_dir, 2)

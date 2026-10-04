@@ -465,3 +465,8 @@ This note grows as the work lands.
   bytecode caches inside the installed app. Mac installer verification also
   checks the signature again after its runtime smoke, so changes made during
   startup fail verification instead of escaping the initial signature check.
+
+- **Realm journey checks wait for the authoring action.** A late cost preview
+  can no longer be mistaken for clearing generated realms or founding a drawn
+  realm. The browser journey releases a real delayed preview while awaiting
+  the action, then checks both rebuilds, retained towns and unchanged terrain.
