@@ -42,10 +42,14 @@ def switcher_worlds(atlas_server):
     ids = (SECOND_ID, LONG_ID, FAILED_ID, *EXTRA_IDS)
 
     def remove():
-        for world_id in ids:
-            if (root / world_id).exists():
-                shutil.rmtree(root / world_id)
-        rebuild_index()
+        # The browser context is closed at module teardown, but a previously
+        # accepted read may still publish a lazy arms image. Drain it before
+        # deleting the worlds and rebuilding the shared fixture index.
+        with atlas_server.request_lifecycle.quiesce():
+            for world_id in ids:
+                if (root / world_id).exists():
+                    shutil.rmtree(root / world_id)
+            rebuild_index()
 
     remove()
     try:

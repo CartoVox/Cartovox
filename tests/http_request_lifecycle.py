@@ -1,0 +1,62 @@
+"""Drain real HTTP handlers before a fixture removes their temporary data."""
+from contextlib import contextmanager
+import threading
+
+
+class RequestLifecycle:
+    def __init__(self):
+        self._condition = threading.Condition()
+        self._active = 0
+        self._paused = False
+
+    def install(self, server):
+        dispatch = server.process_request
+        handle = server.process_request_thread
+
+        def tracked_dispatch(request, address):
+            with self._condition:
+                self._condition.wait_for(lambda: not self._paused)
+                self._active += 1
+            try:
+                dispatch(request, address)
+            except BaseException:
+                self._finished()
+                raise
+
+        def tracked_handler(request, address):
+            try:
+                handle(request, address)
+            finally:
+                self._finished()
+
+        server.process_request = tracked_dispatch
+        server.process_request_thread = tracked_handler
+        return self
+
+    def _finished(self):
+        with self._condition:
+            self._active -= 1
+            self._condition.notify_all()
+
+    @contextmanager
+    def quiesce(self, timeout=30):
+        """Stop dispatch, drain accepted handlers, then allow fixture cleanup.
+
+        Closing a browser does not stop a server thread already publishing an
+        image. Reserve handlers at dispatch so a thread that has not started
+        yet is also drained. New dispatch resumes even if cleanup raises.
+        """
+        with self._condition:
+            if not self._condition.wait_for(lambda: not self._paused, timeout):
+                raise TimeoutError('Another HTTP fixture cleanup did not finish')
+            self._paused = True
+            if not self._condition.wait_for(lambda: self._active == 0, timeout):
+                self._paused = False
+                self._condition.notify_all()
+                raise TimeoutError('HTTP handlers did not finish before fixture cleanup')
+        try:
+            yield
+        finally:
+            with self._condition:
+                self._paused = False
+                self._condition.notify_all()

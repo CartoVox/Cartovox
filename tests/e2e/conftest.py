@@ -83,6 +83,7 @@ class AtlasServer:
     #: context is a first run, so without it the tour opens a modal over the
     #: journey each test is trying to drive.
     version: str = ""
+    request_lifecycle: Any = None
 
 
 @dataclass
@@ -376,6 +377,8 @@ def atlas_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[AtlasServ
     try:
         world_dir = _fixture_world(data_root)
         server, port = studio.create_server(port=0, host="127.0.0.1")
+        from http_request_lifecycle import RequestLifecycle
+        request_lifecycle = RequestLifecycle().install(server)
         thread = threading.Thread(
             target=server.serve_forever,
             kwargs={"poll_interval": 0.05},
@@ -407,7 +410,7 @@ def atlas_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[AtlasServ
             version = ""
         yield AtlasServer(
             url=url, data_root=data_root, world_dir=world_dir, logs=logs,
-            version=version)
+            version=version, request_lifecycle=request_lifecycle)
     finally:
         if server is not None:
             server.shutdown()
@@ -482,7 +485,10 @@ def atlas_page(
     # Browser storage is already per-context. Reset the exact deterministic
     # saved world as well, so a failed authoring journey cannot leak a draft,
     # era, campaign, or revision into the next viewport.
-    _fixture_world(atlas_server.data_root)
+    # A closed browser can leave an accepted image read finishing in its
+    # server thread. Reset the saved world after those publications finish.
+    with atlas_server.request_lifecycle.quiesce():
+        _fixture_world(atlas_server.data_root)
     context = browser_engine.new_context(
         viewport={"width": viewport["width"], "height": viewport["height"]},
         # The viewport was pinned and the clock was not, so a screen showing

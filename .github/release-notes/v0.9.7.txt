@@ -15,13 +15,23 @@ This note grows as the work lands.
   8,778 tests and 78 subtests, all 256 source commands and all 16 required modules
   without module skips. All previous source failures passed in that full run;
   its visual shard also passed all 69 recorded screen comparisons across the
-  three widths and the light-theme inventory check. The complete functional
-  browser and later candidate checks continue. Subsequent category-count and
+  three widths and the light-theme inventory check. The complete browser run
+  then reported 24 fixture-teardown errors after temporary-world cleanup raced
+  an unfinished image read; downstream checks stopped. The corrected complete
+  switcher/read/write group passed 97 tests with one existing viewport skip.
+  A fresh full candidate run and later checks remain required. Category-count and
   tool-drawer changes passed 2,064 source tests across 144 affected modules
-  in a separate clean copy; its browser integration and final payload checks
-  continue. The 341 measurement source files still match the completed Mac run.
+  in a separate clean copy. Its browser integration passed 69 cases, including
+  all 22 required workflows, with seven existing viewport skips. Final payload
+  checks remain pending. The 341 measurement source files still match the Mac run.
 
 ## Maps
+
+- **Browser fixtures finish their reads before cleanup.** Temporary-world
+  resets and removal now drain accepted HTTP reads before changing their files.
+  A late arms-image publication cannot interrupt cleanup and leave a partial
+  fixture in later tests. Regressions cover disconnected reads, cleanup failures
+  and timeout recovery; browser failure collectors remain strict.
 
 - **Shared tool-drawer readability.** Weather, Climate Lab, Erosion Lab,
   tectonics, Cell Inspector, regional lens, Planet Advisor, landmarks, lore
