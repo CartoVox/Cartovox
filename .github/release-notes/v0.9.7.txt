@@ -14,6 +14,8 @@ This note grows as the work lands.
   validation is pinned to the corrected source. Its complete source gate passed
   8,778 tests and 78 subtests, all 256 source commands and all 16 required modules
   without module skips. All previous source failures passed in that full run;
+  its visual shard also passed all 69 recorded screen comparisons across the
+  three widths and the light-theme inventory check. The complete functional
   browser and later candidate checks continue.
 
 ## Maps
