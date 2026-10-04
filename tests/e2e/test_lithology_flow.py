@@ -13,6 +13,7 @@ def test_named_rocks_authoring_cover_and_reopen(atlas_page,tmp_path):
         fields={name:data[name] for name in data.files}
     fields['bedrock_id']=np.where(fields['land'],1,0).astype(np.int16)
     fields['continental_crust']=fields['land'].copy()
+    fields['glacial_deposition_m']=np.full(fields['land'].shape,2.)
     np.savez_compressed(archive,**fields)
     before=archive.read_bytes()
     atlas_page.open_fixture_world()

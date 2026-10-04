@@ -236,3 +236,27 @@ def test_corrupt_optional_rock_regions_do_not_hide_other_cell_readings(tmp_path)
     assert cell['surface_geology']['bedrock']
     assert cell['surface_geology']['rock_source']=='Unavailable'
     assert 'restore' in cell['surface_geology']['rock_error']
+
+
+@pytest.mark.parametrize('stored', [False, True], ids=['older-world', 'native-rocks'])
+def test_saved_map_route_accepts_every_optional_rock_source(tmp_path, stored):
+    from studio_routes.world_read import get_maps
+    from world.upsample import SCALED_VIEW_REGISTRY
+    fields=saved(tmp_path,stored)
+    fields.update(glacial_deposition_m=np.full(fields['land'].shape,2.),
+                  salt_pan=np.zeros(fields['land'].shape,bool),
+                  resource_evaporites=np.full(fields['land'].shape,.7))
+    np.savez_compressed(tmp_path/'world_data.npz',**fields)
+    before=(tmp_path/'world_data.npz').read_bytes()
+    response=get_maps('rocks',str(tmp_path),{}, {})
+    assert response.status==200, response.body
+    by_id={view['id']:view for view in response.body['views']}
+    for key in ('rock_types','rock_families'):
+        view=by_id[key]
+        assert view['available']
+        sources={row['id']:row['unit'] for row in view['contract']['source']['fields']}
+        expected=set(SCALED_VIEW_REGISTRY[key]['optional_fields']) & fields.keys()
+        assert expected <= sources.keys()
+        assert sources['glacial_deposition_m']=='m'
+        assert sources['resource_evaporites']=='relative prospectivity'
+    assert (tmp_path/'world_data.npz').read_bytes()==before

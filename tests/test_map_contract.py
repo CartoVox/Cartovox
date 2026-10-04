@@ -333,3 +333,10 @@ def test_map_image_uses_the_contract_alt_text():
     source = (ROOT / "web" / "map-catalog.js").read_text(encoding="utf-8")
     assert "view.contract?.visual_encoding?.accessibility?.alt_text" in source
     assert "view.contract?.availability?.message" in source
+
+
+def test_every_scaled_map_required_and_optional_source_has_a_declared_unit():
+    from world.map_catalog import _field_unit
+    for view_id, spec in SCALED_VIEW_REGISTRY.items():
+        for field in (*spec.get('required_fields',()), *spec.get('optional_fields',())):
+            assert _field_unit(field).strip(), (view_id, field)

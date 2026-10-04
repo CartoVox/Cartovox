@@ -5,6 +5,11 @@ since Delta V5, which was shared with invited testers on 2 October 2026.
 This note grows as the work lands.
 ## Maps
 
+- **Saved-map loading with glacial deposits.** Rock-map source metadata now
+  declares glacial-deposit depth in metres. Worlds carrying that optional
+  field can load the entire map catalogue without a retry error. Regression
+  checks cover older and native rock datasets and every registered map source.
+
 - **Named rocks and rock families.** Rock types refines broad parent-material
   provinces into 25 named candidates, including granite, limestone, basalt,
   marble, gneiss and schist. Rock families provides an igneous, sedimentary and
