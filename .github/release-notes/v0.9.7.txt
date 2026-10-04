@@ -7,8 +7,10 @@ This note grows as the work lands.
 - **Current validation roadmap.** The five implemented follow-ups now have a
   single ordered verification plan with exact candidate identity, completed
   Mac timing evidence and explicit remaining source, browser, installer,
-  native Linux and installed author-workflow checks. Earlier reports retain
-  their original source identities; Windows checks are deferred. Fresh
+  Docker Linux package/runtime and installed author-workflow checks. Earlier
+  reports retain their original source identities; Windows checks are deferred.
+  V5 upgrades and native Linux CPU timings were removed from the active scope
+  at the user's request; current V6 data-retention checks remain included. Fresh
   validation is pinned to the corrected source, with full results still pending.
 
 ## Maps
@@ -499,7 +501,9 @@ This note grows as the work lands.
   handoff now carries a complete offline Git bundle, exact source identity,
   checksums and a verified fresh-clone procedure. Its observation form separates
   planned seeds from actual completed measurements. Native CPU timing results
-  remain separate evidence from preparing and checking the packet.
+  remain separate evidence from preparing and checking the packet. Native Linux
+  CPU measurements were subsequently excluded by the user; Docker package and
+  runtime checks remain included.
 
 - **Packaged startup keeps the application's signed contents intact.** An
   early frozen-runtime hook now prevents dependency imports from writing Python
@@ -516,7 +520,9 @@ This note grows as the work lands.
   copy of the retained older app passes its original signature after removal
   of added Python caches. Its other files and build record stay intact, and
   the retained original copy is preserved. This prepares the app baseline;
-  the missing original installer and installed upgrade results remain separate.
+  it does not establish an installed upgrade. V5 upgrade checks were subsequently
+  excluded because the old files were deleted to save space, and the idle trial
+  was cancelled. Current V6 removal/reinstall data-retention checks remain included.
 
 - **World-update checks finish reopening before inspecting the drawer.** The
   browser journeys now wait for the world's loading indicator at initial,
@@ -535,4 +541,8 @@ This note grows as the work lands.
   deposits, present ice and their model version. The complete native Mac
   three-seed matrix matched numeric, pixel and reference outputs across all
   three map tiers. Source identity and offline Linux handoff checks are recorded;
-  final candidate gates and native Linux measurements remain separate evidence.
+  final candidate gates remain separate evidence. Native Linux CPU measurements
+  were subsequently excluded by the user. On the corrected source, the first
+  completed Mac seed also matched all saved outputs across 6 pairs/24 calls;
+  its 341 source hashes and 57 archived files were independently checked while
+  the remaining matrix and candidate gates continue.
