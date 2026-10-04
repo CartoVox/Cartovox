@@ -591,3 +591,9 @@ This note grows as the work lands.
   all 341 measured source hashes checked, and records the actual full-source
   start. Complete browser, package and installed-workflow results remain
   separate from preparation and launch evidence.
+  The contrast-corrected snapshot also completed full source qualification:
+  8,781 tests, 78 subtests, all 256 commands and all 17 required feature modules
+  passed. Both calibration cohorts had no material drift; all 148 saved arrays,
+  11 map plates, stable summary and worldbook matched their deterministic replay.
+  The source archive was independently checked, and explicit skips retain their
+  reasons. Browser, package and installed-workflow checks continue separately.
