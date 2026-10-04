@@ -26,8 +26,8 @@ What each artifact has to prove, in the order it proves it:
            bundle still carries every web asset, font, licence document and
            provenance file; and, when this build was signed, the
            notarization ticket is stapled to the image. Then the frozen
-           runtime passes the packaged smoke and its world library is still
-           there afterwards.
+           runtime passes the packaged smoke, its signature still verifies,
+           and its world library is still there afterwards.
   Windows  the installer is installed silently into a scratch directory and
            the installed tree is checked the same way; the installed
            executable passes the packaged smoke; then the uninstaller runs
@@ -578,6 +578,8 @@ def verify_macos(installer: Path, *, app: Path | None, scratch: Path) -> Report:
         report, app / "Contents" / "MacOS" / APP_DISPLAY_NAME, keep_data=keep_data
     )
     require_library_survived(report, keep_data, "Shutting the application down")
+    run(report, ["codesign", "--verify", "--deep", "--strict", "--verbose=2", app])
+    report.passed("the application's signature still verifies after packaged startup")
     return report
 
 

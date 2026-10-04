@@ -105,7 +105,7 @@ analysis = Analysis(
                    + PLATFORM_IMPORTS),
     hookspath=[],
     hooksconfig={},
-    runtime_hooks=[],
+    runtime_hooks=[str(DESKTOP / "build" / "frozen_startup.py")],
     excludes=["pytest", "desktop.build", "desktop.delta_access.issuer"],
     noarchive=False,
     optimize=1,

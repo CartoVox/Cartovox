@@ -910,6 +910,63 @@ def test_a_signed_macos_build_must_carry_a_stapled_ticket(tmp_path, monkeypatch)
     assert staple[:3] == ["xcrun", "stapler", "validate"]
 
 
+def test_bundled_dependencies_import_without_changing_the_application(tmp_path):
+    import ast
+    import hashlib
+    import subprocess
+    import sys
+
+    spec = ROOT / "desktop" / "build" / "cartovox.spec"
+    analysis = next(node for node in ast.walk(ast.parse(spec.read_text()))
+                    if isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name) and node.func.id == "Analysis")
+    hooks = next(keyword.value for keyword in analysis.keywords
+                 if keyword.arg == "runtime_hooks")
+    paths = eval(compile(ast.Expression(hooks), str(spec), "eval"),
+                 {"__builtins__": {"str": str}, "ROOT": ROOT,
+                  "DESKTOP": ROOT / "desktop"})
+    dependency = tmp_path / "dependency_probe.py"
+    dependency.write_text("answer = 42\n")
+    before = {str(path.relative_to(tmp_path)): hashlib.sha256(path.read_bytes()).hexdigest()
+              for path in tmp_path.rglob("*") if path.is_file()}
+    # Frozen Python starts independently of the builder's bytecode setting.
+    # Exercise an ordinary dependency kept as source beside the frozen runtime.
+    code = """import json, runpy, sys
+sys.dont_write_bytecode = False
+for hook in json.loads(sys.argv[1]):
+    runpy.run_path(hook)
+sys.path.insert(0, sys.argv[2])
+import dependency_probe
+assert dependency_probe.answer == 42
+"""
+    subprocess.run([sys.executable, "-c", code, json.dumps(paths), str(tmp_path)],
+                   check=True)
+    after = {str(path.relative_to(tmp_path)): hashlib.sha256(path.read_bytes()).hexdigest()
+             for path in tmp_path.rglob("*") if path.is_file()}
+    assert after == before, "importing a bundled dependency changed the signed application"
+
+
+def test_macos_verification_rejects_a_bundle_changed_by_runtime_smoke(tmp_path, monkeypatch):
+    from installer_fixtures import FakeShell
+
+    original = FakeShell._respond
+
+    def respond(shell, words):
+        if "smoke_frozen_app.py" in " ".join(words):
+            executable = Path(words[words.index("--executable") + 1])
+            cache = executable.parents[2] / "Contents" / "Resources" / "dependency" / "__pycache__"
+            cache.mkdir(parents=True)
+            (cache / "dependency.pyc").write_bytes(b"unexpected Python cache")
+        if words[0] == "codesign":
+            if list(Path(words[-1]).rglob("*.pyc")):
+                return 1, "a sealed resource was added during runtime smoke\n"
+        return original(shell, words)
+
+    monkeypatch.setattr(FakeShell, "_respond", respond)
+    with pytest.raises(VerificationError, match="codesign failed"):
+        verification_run("macos", tmp_path, monkeypatch)
+
+
 def test_a_machine_missing_a_tool_fails_rather_than_skipping_the_check(
     tmp_path, monkeypatch
 ):

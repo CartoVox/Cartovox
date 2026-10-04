@@ -408,7 +408,7 @@ This note grows as the work lands.
   keeping the same random sequence, spacing and picture. Serial comparisons
   across three seeds at Sketch, Quick and Full matched every checked numeric,
   map and reference output. On the measured Mac, first road applies improved
-  by median paired amounts of about 17%, 11% and 5%; repeats and no-edit
+  by median paired amounts of about 17%, 10% and 5%; repeats and no-edit
   controls were essentially unchanged. The performance guide keeps the exact
   measurements and their source, runtime and machine limits.
 
@@ -459,3 +459,9 @@ This note grows as the work lands.
   checksums and a verified fresh-clone procedure. Its observation form separates
   planned seeds from actual completed measurements. Native CPU timing results
   remain separate evidence from preparing and checking the packet.
+
+- **Packaged startup keeps the application's signed contents intact.** An
+  early frozen-runtime hook now prevents dependency imports from writing Python
+  bytecode caches inside the installed app. Mac installer verification also
+  checks the signature again after its runtime smoke, so changes made during
+  startup fail verification instead of escaping the initial signature check.
