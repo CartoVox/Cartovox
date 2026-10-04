@@ -446,3 +446,16 @@ This note grows as the work lands.
   layout sweeps now wait for saved-world restoration and atlas startup work
   before their deliberate page reloads, including theme and tour checks.
   Loading errors continue to fail the checks.
+
+- **Opening a world and saving a name keep their arms drawings intact.**
+  Overlapping heraldry requests now publish each world's drawings in order,
+  with separate temporary files for each SVG and PNG. The pictures and their
+  design index stay consistent, and completed temporary files are removed.
+  A failed picture publication retains the previous design marker so a retry
+  redraws the missing change.
+
+- **Native Linux timing preparation includes its own source.** The prepared
+  handoff now carries a complete offline Git bundle, exact source identity,
+  checksums and a verified fresh-clone procedure. Its observation form separates
+  planned seeds from actual completed measurements. Native CPU timing results
+  remain separate evidence from preparing and checking the packet.

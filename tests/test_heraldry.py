@@ -155,6 +155,92 @@ def test_the_routes_read_the_arms_and_draw_a_design(world):
     assert refused.status == 200 and not refused.body["valid"] and "rule of tincture" in refused.body["reason"]
 
 
+def test_overlapping_read_and_save_publish_one_complete_design(world, monkeypatch):
+    """A first draw and a newer authored design must not share pending files."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    from world import heraldry_png
+
+    entered = threading.Event()
+    release = threading.Event()
+    second_started = threading.Event()
+    second_finished = threading.Event()
+    first_thread = []
+    draw_png = heraldry_png.png
+
+    def pause_first_picture(*args, **kwargs):
+        if threading.get_ident() == first_thread[0] and not entered.is_set():
+            entered.set()
+            assert release.wait(5), "The first drawing was never released"
+        return draw_png(*args, **kwargs)
+
+    def first_draw():
+        first_thread.append(threading.get_ident())
+        return h.write(str(world))
+
+    def authored_draw():
+        second_started.set()
+        try:
+            return h.write(str(world))
+        finally:
+            second_finished.set()
+
+    monkeypatch.setattr(heraldry_png, "png", pause_first_picture)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(first_draw)
+        try:
+            assert entered.wait(5), "The first drawing did not start"
+            lore = json.loads((world / "world_lore.json").read_text())
+            lore["realms"][1]["arms"]["field"]["tinctures"] = ["azure"]
+            (world / "world_lore.json").write_text(json.dumps(lore))
+            second = pool.submit(authored_draw)
+            assert second_started.wait(5), "The overlapping save did not start"
+            # Let an independent publisher finish; a serialized publisher
+            # proceeds once the first drawing is released below.
+            second_finished.wait(1)
+        finally:
+            release.set()
+        assert len(first.result(timeout=10)) == len(second.result(timeout=10)) == 2
+
+    expected = h.realm_arms(str(world))
+    saved = json.loads((world / "arms" / "arms.json").read_text())
+    for row, published in zip(expected, saved["realms"], strict=True):
+        assert published["spec"] == row["spec"]
+        assert (world / "arms" / f"{row['id']}.svg").read_text() == h.svg(
+            row["spec"], title=f"Arms of {row['name']}: {row['blazon']}")
+        assert (world / "arms" / f"{row['id']}.png").read_bytes() == draw_png(
+            row["spec"], h.PNG_WIDTH)
+    assert not list((world / "arms").glob("*.tmp"))
+
+
+def test_failed_picture_publication_retains_the_design_marker_for_retry(world, monkeypatch):
+    """A failed PNG must not mark its newer design as already drawn."""
+    h.write(str(world))
+    drawing = world / "arms" / "realm_2.svg"
+    picture = world / "arms" / "realm_2.png"
+    previous_svg, previous_png = drawing.read_bytes(), picture.read_bytes()
+    lore = json.loads((world / "world_lore.json").read_text())
+    lore["realms"][1]["arms"]["field"]["tinctures"] = ["azure"]
+    (world / "world_lore.json").write_text(json.dumps(lore))
+    replace = h.os.replace
+
+    def fail_picture(source, destination):
+        if str(destination) == str(picture):
+            raise OSError("Picture publication failed")
+        return replace(source, destination)
+
+    with monkeypatch.context() as failed:
+        failed.setattr(h.os, "replace", fail_picture)
+        with pytest.raises(OSError, match="Picture publication failed"):
+            h.write(str(world))
+    assert drawing.read_bytes() == previous_svg
+    assert picture.read_bytes() == previous_png
+    assert not list((world / "arms").glob("*.tmp"))
+    h.write(str(world))
+    assert drawing.read_bytes() != previous_svg
+    assert picture.read_bytes() != previous_png
+
+
 def test_the_codex_realm_page_shows_the_arms_and_their_blazon(tmp_path):
     from world.codex import _write_realm_file
     realm = {"name": "Grimvhorzad", "capital": "Zothfelak", "culture_name": "The Zothfi"}

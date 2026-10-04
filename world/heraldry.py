@@ -26,6 +26,9 @@ import json
 import math
 import os
 import random
+import tempfile
+import threading
+import weakref
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 SCHEMA_VERSION = 1
@@ -619,6 +622,8 @@ def path_for(realm_id: str) -> str:
 
 #: How wide the PNG beside each SVG is drawn.
 PNG_WIDTH = 400
+_WRITE_LOCKS: weakref.WeakValueDictionary[str, Any] = weakref.WeakValueDictionary()
+_WRITE_LOCK_GUARD = threading.Lock()
 
 
 def png_path_for(realm_id: str) -> str:
@@ -628,6 +633,40 @@ def png_path_for(realm_id: str) -> str:
 def write(world_dir: str, lore: Optional[Mapping[str, Any]] = None,
           summary: Optional[Mapping[str, Any]] = None, seed: Optional[int] = None) -> List[Dict[str, Any]]:
     """Draw every realm's arms into ``arms/``; returns what was drawn."""
+    # A lazy read can draw the same arms as a simultaneous author save. Keep
+    # the pictures, SVG design markers and index in one publication order.
+    with _write_lock(world_dir):
+        return _write_arms(world_dir, lore, summary, seed)
+
+
+def _write_lock(world_dir: str) -> Any:
+    key = os.path.normcase(os.path.realpath(world_dir))
+    with _WRITE_LOCK_GUARD:
+        lock = _WRITE_LOCKS.get(key)
+        if lock is None:
+            lock = threading.RLock()
+            _WRITE_LOCKS[key] = lock
+        return lock
+
+
+def _publish_drawing(target: str, contents: bytes) -> None:
+    """Publish through a temporary file owned by this writer."""
+    fd, temporary = tempfile.mkstemp(
+        prefix=f".{os.path.basename(target)}-", suffix=".tmp",
+        dir=os.path.dirname(target))
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(contents)
+        os.replace(temporary, target)
+    finally:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+
+
+def _write_arms(world_dir: str, lore: Optional[Mapping[str, Any]],
+                summary: Optional[Mapping[str, Any]], seed: Optional[int]) -> List[Dict[str, Any]]:
     from .manifest import atomic_write_json
     rows = realm_arms(world_dir, lore, summary, seed)
     folder = os.path.join(world_dir, FOLDER)
@@ -640,22 +679,20 @@ def write(world_dir: str, lore: Optional[Mapping[str, Any]] = None,
         text = svg(row["spec"], title=f"Arms of {row['name']}: {row['blazon']}")
         target = os.path.join(folder, name)
         changed = _read_text(target) != text
-        if changed:
-            temporary = target + ".tmp"
-            with open(temporary, "w", encoding="utf-8") as handle:
-                handle.write(text)
-            os.replace(temporary, target)
         # The same arms as a picture, for manuscripts (world/heraldry_png.py);
-        # drawn again only when the design changed.
+        # drawn again only when the design changed. Publish it before the SVG
+        # design marker, so a failed picture is still redrawn on the next call.
         if changed or not os.path.isfile(os.path.join(folder, picture)):
             from .heraldry_png import png
-            temporary = os.path.join(folder, picture + ".tmp")
-            with open(temporary, "wb") as handle:
-                handle.write(png(row["spec"], PNG_WIDTH))
-            os.replace(temporary, os.path.join(folder, picture))
+            _publish_drawing(os.path.join(folder, picture), png(row["spec"], PNG_WIDTH))
+        if changed:
+            _publish_drawing(target, text.encode("utf-8"))
     for stale in os.listdir(folder):
         if stale.endswith((".svg", ".png")) and stale not in keep:
-            os.remove(os.path.join(folder, stale))
+            try:
+                os.remove(os.path.join(folder, stale))
+            except FileNotFoundError:
+                pass
     atomic_write_json(os.path.join(folder, "arms.json"), {
         "schema_version": SCHEMA_VERSION,
         "realms": [{key: row[key] for key in ("id", "key", "name", "authored", "blazon", "spec")} for row in rows]})
