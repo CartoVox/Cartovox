@@ -20,6 +20,9 @@ This note grows as the work lands.
 
 ## Maps
 
+- **Map category counts stay visible.** Every Map layers category shows its
+  available/total map count, including categories where every map is ready.
+
 - **Geology contract and text checks.** Saved rock-region text now reads as
   UTF-8. Coverage names the scalar rock-model version and the export-only
   authored mask explicitly, includes geology routes and categorical scaling,
