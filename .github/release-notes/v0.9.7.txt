@@ -3,6 +3,13 @@ CartoVox Delta V6 — in development
 Delta V6 is the sixth Delta release. Everything below is new or fixed
 since Delta V5, which was shared with invited testers on 2 October 2026.
 This note grows as the work lands.
+
+- **Current validation roadmap.** The five implemented follow-ups now have a
+  single ordered verification plan with exact candidate identity, completed
+  Mac timing evidence and explicit remaining source, browser, installer,
+  native Linux and installed author-workflow checks. Earlier reports retain
+  their original source identities; Windows checks are deferred.
+
 ## Maps
 
 - **Saved-map loading with glacial deposits.** Rock-map source metadata now
