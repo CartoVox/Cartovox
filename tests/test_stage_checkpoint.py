@@ -216,6 +216,12 @@ def library(tmp_path_factory):
 
 
 def test_a_pin_starts_at_the_names_and_draws_what_a_full_rebuild_draws(library):
+    with np.load(library.built / 'world_data.npz', allow_pickle=False) as saved:
+        from world.lithology import FIELD_NAMES, FAMILY_IDS
+        assert set(FIELD_NAMES).issubset(saved.files)
+        assert int(saved['lithology_model_version']) == 1
+        np.testing.assert_array_equal(saved['rock_family_id'], FAMILY_IDS[saved['lithology_id']])
+        assert saved['present_ice_cover'].dtype == np.bool_
     assert "kept the simulated world" in library.first_log
     assert (library.first / checkpoint.CACHE_DIR / checkpoint.DATA_NAME).is_file()
     resumed, resumed_log = library.rebuild(library.first, PIN_B, "resumed")

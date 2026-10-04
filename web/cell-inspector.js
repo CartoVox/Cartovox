@@ -94,6 +94,7 @@
       }
 
       function dispose() {
+        context.disposeRockEditor?.();
         if (!initialized) return;
         initialized = false;
         for (const entry of listeners.splice(0)) {
@@ -412,6 +413,7 @@
 
       async function inspect(lat, lon, options = {}) {
         if (!state.activeWorldId || !elements.cellInspector) return;
+        context.disposeRockEditor?.();
         const worldId = state.activeWorldId;
         const version = ++inspectVersion;
         explanationVersion += 1;
@@ -476,6 +478,9 @@
                 </aside>${elements.cellInspectorBody.innerHTML}`;
             }
           }
+          context.mountRockEditor?.(
+            elements.cellInspectorBody?.querySelector?.('[data-cell-rock-editor]'),
+            {lat: Number(lat), lon: Number(lon)}, data.surface_geology);
           if (options.focusSection) {
             revealSection(doc.getElementById?.(options.focusSection));
           }
@@ -649,7 +654,7 @@
             ] : []),
             ['Surface-parent crust age', cellValue(sg.surface_crust_age_myr, ' Myr', 0)],
             ['Flood-basalt intensity', cellValue(sg.flood_basalt_intensity, '', 3)],
-          ])}${isWater ? '<p class="cell-grid-note">Bedrock and crust describe the substrate beneath the water. Terrestrial soil readings do not apply here.</p>' : ''}</section>
+          ])}${typeof context.mountRockEditor === 'function' ? '<div data-cell-rock-editor></div>' : ''}${isWater ? '<p class="cell-grid-note">Bedrock and crust describe the substrate beneath the water. Terrestrial soil readings do not apply here.</p>' : ''}</section>
           <section id="cell-section-glacial" tabindex="-1"><h4>Glacial history</h4>${cellRows([
             ['Legacy strength', cellValue(gh.legacy_intensity == null ? null : gh.legacy_intensity * 100, '%', 0)],
             ['Maximum ice', cellMeasurement('length-m', gh.maximum_ice_thickness_m, 0)],

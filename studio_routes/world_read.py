@@ -72,6 +72,7 @@ def _integer_query(query: Query, name: str, default: str) -> int:
 DYNAMIC_MAP_OVERLAY_KEYS = (
     "rivers", "lakes", "graticule", "labels", "spread", "wild_crops",
     "cradles", "arid_support", "tracks", "active_only",
+    "marine_sediments", "land_deposits", "ice_cover",
 )
 
 
@@ -1879,7 +1880,19 @@ def get_geosites(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def get_geology(world_id: str, world_dir: str, query: Query,
+                params: Mapping[str, str]) -> JsonResponse:
+    from world.lithology import catalogue
+    try:
+        return JsonResponse(catalogue(world_dir))
+    except FileNotFoundError:
+        return JsonResponse({"error": "This world has no saved geology grid."}, 404)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": str(exc)}, 422)
+
+
 WORLD_READ_ROUTES = (
+    _world_route("/api/worlds/{world_id}/geology", "geology", get_geology),
     _world_route("/api/worlds/{world_id}/deposits", "deposits", get_deposits),
     _world_route("/api/worlds/{world_id}/geosites", "geosites", get_geosites),
     _world_route("/api/worlds/{world_id}/settlement-catalog", "settlement-catalog", get_settlement_catalog),

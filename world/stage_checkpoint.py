@@ -161,7 +161,8 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
         "coastal_range_m", "enabled", "intertidal_fraction", "stats", "tidal_range_m"}),
     "SurfaceGeology": frozenset({
         "bedrock_id", "crust_age_myr", "drainage", "fertility", "organic_carbon",
-        "rockiness", "soil_depth_m", "soil_id"}),
+        "rockiness", "soil_depth_m", "soil_id", "lithology_id",
+        "rock_family_id", "surface_cover_id", "present_ice_cover"}),
     "GeologicalResources": frozenset({
         "banded_iron_potential", "coal_potential", "copper_potential",
         "development_potential", "diversity", "evaporites_potential",

@@ -9,6 +9,7 @@ author notes, revisions, or other personal project files are included.
 from __future__ import annotations
 
 import json
+from collections import ChainMap
 import os
 import tempfile
 import zipfile
@@ -20,7 +21,7 @@ from PIL import Image
 from .manifest import read_json
 
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 # Public, documented cell fields only.  Keeping this allowlist here makes the
 # download's privacy boundary auditable and prevents later project files from
@@ -111,6 +112,11 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
         "units": "category, negative is none",
         "categories": "metadata/physiography.json::regions",
     },
+    "lithology_id": {"title": "Effective named rock candidate", "units": "category", "categories": "metadata/geology.json::rocks"},
+    "rock_family_id": {"title": "Effective rock family", "units": "category", "categories": "metadata/geology.json::families"},
+    "surface_cover_id": {"title": "Surficial deposit cover", "units": "category", "categories": "metadata/geology.json::covers"},
+    "present_ice_cover": {"title": "Present ice cover", "units": "boolean", "categories": "metadata/geology.json::ice"},
+    "lithology_authored": {"title": "Author-selected bedrock", "units": "boolean", "categories": "metadata/geology.json::authored"},
     "bedrock_id": {"title": "Bedrock parent-material class", "units": "category"},
     "soil_id": {"title": "Terrestrial soil class", "units": "category"},
     "soil_depth_m": {"title": "Estimated soil profile depth", "units": "metres"},
@@ -160,7 +166,7 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
 
 _CATEGORICAL = {
     "plate_id", "boundary_type", "biome_id", "realm", "fantasy_id",
-    "geologic_terrane_id", "bedrock_id", "soil_id",
+    "geologic_terrane_id", "bedrock_id", "soil_id", "lithology_id", "rock_family_id", "surface_cover_id",
     "resource_primary_id", "resource_diversity",
     "drainage_basin_id", "depression_id", "lake_id", "lake_regime_id",
     "channel_regime_id", "stream_order", "channel_morphology_id", "aquifer_id",
@@ -168,7 +174,7 @@ _CATEGORICAL = {
 }
 _BOOLEAN = {
     "land", "continental_crust", "is_river", "lake", "salt_pan",
-    "lake_outlet",
+    "lake_outlet", "present_ice_cover", "lithology_authored",
 }
 _METADATA_FILES = (
     "simulation_health.json", "tectonic_provenance.json",
@@ -298,7 +304,24 @@ def export_scientific_bundle(world_dir: str) -> str:
             raster_dir = os.path.join(staging, "rasters")
             os.makedirs(raster_dir)
             with np.load(data_path, allow_pickle=False) as archive:
-                dictionary = build_data_dictionary(archive, radius_km=radius_km)
+                # Keep native arrays lazy; only effective geology needs an
+                # overlay. Holding every native raster through TIFF export
+                # would add another whole-world allocation on large grids.
+                exported = ChainMap({}, archive)
+                geology_metadata = None
+                if {"land", "bedrock_id"}.issubset(archive.files):
+                    from .lithology import effective, catalogue, FAMILIES, COVERS
+                    geology, source, _ = effective(world_dir, archive)
+                    exported.update(geology)
+                    geology_metadata = catalogue(world_dir)
+                    # Do not export private region names or author notes. The
+                    # effective raster and authored mask carry the choices.
+                    geology_metadata.pop('regions', None)
+                    geology_metadata['rocks'] = [dict(value=i, **row) for i, row in enumerate(geology_metadata['rocks'])]
+                    geology_metadata['families'] = [dict(value=i, name=name, code=code, color=color) for i,name,code,color in FAMILIES]
+                    geology_metadata['covers'] = [dict(value=i, name=name) for i,name in enumerate(COVERS)]
+                    geology_metadata.update(ice={"0": "No", "1": "Present ice"}, authored={"0": "Model candidate", "1": "Author region"})
+                dictionary = build_data_dictionary(exported, radius_km=radius_km)
                 height = dictionary["grid"]["height"]
                 width = dictionary["grid"]["width"]
                 world_text = _world_file(width, height)
@@ -306,7 +329,7 @@ def export_scientific_bundle(world_dir: str) -> str:
                 for name, metadata in dictionary["fields"].items():
                     tiff_path = os.path.join(raster_dir, f"{name}.tif")
                     metadata.update(_save_numeric_tiff(
-                        tiff_path, name, np.asarray(archive[name])))
+                        tiff_path, name, np.asarray(exported[name])))
                     with open(os.path.join(raster_dir, f"{name}.tfw"),
                               "w", encoding="ascii") as handle:
                         handle.write(world_text)
@@ -326,13 +349,15 @@ def export_scientific_bundle(world_dir: str) -> str:
                     "Keep its matching .tfw and .prj beside it. Values and "
                     "units are documented in data_dictionary.json. Category "
                     "lookups and physical reports are under metadata/. The "
-                    "NPZ file is the lossless native dataset.\n")
+                    "NPZ file is the lossless generated dataset. Named-rock TIFFs include author choices; metadata/geology.json describes their IDs and provenance.\n")
 
             with zipfile.ZipFile(temporary_zip, "w", zipfile.ZIP_DEFLATED,
                                  compresslevel=6) as bundle:
                 bundle.write(readme_path, "README.txt")
                 bundle.write(dictionary_path, "data_dictionary.json")
                 bundle.write(data_path, "native/world_data.npz")
+                if geology_metadata is not None:
+                    bundle.writestr("metadata/geology.json", json.dumps(geology_metadata, indent=2) + "\n")
                 bundle.writestr(
                     "metadata/simulation_parameters.json",
                     json.dumps(public_parameters, indent=2,

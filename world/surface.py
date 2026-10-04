@@ -443,4 +443,18 @@ class SurfaceGeology:
         self._parent_material()
         self._profiles()
         self._summary()
+        from .lithology import classify
+        fields = dict(elevation=self.elevation, land=self.land, bedrock_id=self.bedrock_id,
+                      soil_id=self.soil_id, biome_id=self.biome_id,
+                      reef_distance_km=self.reef_distance_km,
+                      boundary_type=getattr(self.tectonics, 'btype', np.zeros(self.land.shape)),
+                      continental_crust=getattr(self.tectonics, 'continental_mask', self.land),
+                      geologic_crust_age_myr=getattr(self.tectonics, 'foundation_crust_age_myr', np.full(self.land.shape, 1e9)),
+                      lake=getattr(self.hydrology, 'lake', np.zeros(self.land.shape, bool)),
+                      salt_pan=getattr(self.hydrology, 'salt_pan', np.zeros(self.land.shape, bool)),
+                      ice_fraction=getattr(self.climate, 'ice_fraction', np.zeros(self.land.shape)))
+        if self.glaciation is not None:
+            fields['glacial_deposition_m'] = getattr(self.glaciation, 'deposition_m', np.zeros(self.land.shape))
+        for name, values in classify(fields, self.cfg.seed, self.g.radius_km).items():
+            setattr(self, name, values)
         return self

@@ -43,7 +43,7 @@ AUTHORITATIVE_FILES = (
     "world_canon_reconciliation.json",
     "world_lore.json",
     "lore_overrides.json",
-    "overrides.json",
+    "overrides.json", "rock_overrides.json",
     "world_brief.json",
     "name_choices.json",
     "lexicon.json",

@@ -2711,6 +2711,11 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
             igneous_province_intensity=np.asarray(
                 getattr(tec, "igneous_province_intensity",
                         np.zeros_like(elev)), dtype=np.float32),
+            lithology_model_version=np.array(1, dtype=np.int16),
+            lithology_id=surface.lithology_id,
+            rock_family_id=surface.rock_family_id,
+            surface_cover_id=surface.surface_cover_id,
+            present_ice_cover=surface.present_ice_cover,
             bedrock_id=surface.bedrock_id,
             soil_id=surface.soil_id,
             soil_depth_m=surface.soil_depth_m.astype(np.float32),

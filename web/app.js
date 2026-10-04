@@ -1910,7 +1910,21 @@ const mapMeasurementDomain = window.AtlasMapMeasurement.create({
   requestTextInput,
 });
 
+const rockEditorDomain = window.AtlasRockEditor.create({
+  state,
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+  announce: announceInteraction,
+  onChanged: async worldId => {
+    if (state.activeWorldId === worldId && !await loadMapCatalog()) {
+      throw new Error("Map catalogue is temporarily unavailable");
+    }
+  },
+});
+
 const cellInspectorDomain = window.AtlasCellInspector.create({
+  mountRockEditor: (...args) => rockEditorDomain.mount(...args),
+  disposeRockEditor: () => rockEditorDomain.dispose(),
   document,
   state,
   elements: {

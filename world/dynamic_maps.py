@@ -290,6 +290,9 @@ def _view_categories(world_dir: str, view_id: str,
     if view_id == "bedrock":
         return [_category(row[0], row[1], row[2], index)
                 for index, row in enumerate(BEDROCKS) if row[0] != "water"]
+    if view_id in {"rock_types", "rock_families"}:
+        from .lithology import categories
+        return categories(view_id == "rock_families")
     if view_id == "geological_survey":
         from .geological_survey import categories
         return categories("boundary_type" in data.files)
@@ -702,14 +705,14 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
             "key": "rivers", "label": "Rivers",
             "default": view_id not in {
                 "river_regimes", "stream_order", "domestication", "koppen",
-                "sea_ice", "groundwater", "geological_survey",
+                "sea_ice", "groundwater", "geological_survey", "rock_types", "rock_families",
                 "marine_zones", "fisheries", "languages", "faiths",
                 "volcanoes", "coastal_landforms", "landmark_sites", *_HAZARD_CATEGORY_VIEWS},
         })
     if "lake" in fields:
         overlays.append({
             "key": "lakes", "label": "Lakes",
-            "default": view_id not in {"lake_regimes", "sea_ice"},
+            "default": view_id not in {"lake_regimes", "sea_ice", "rock_types", "rock_families"},
         })
     if view_id == "natural_regions":
         overlays.append({
@@ -719,12 +722,20 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
         overlays.append({
             "key": "labels", "label": "Rock unit codes", "default": True,
         })
+    if view_id in {"rock_types", "rock_families"}:
+        overlays.extend([
+            {"key": "labels", "label": "Rock codes", "default": True},
+            {"key": "marine_sediments", "label": "Marine sediment · / hatch", "default": True},
+            {"key": "land_deposits", "label": "Land deposits · \u005c hatch", "default": True},
+            {"key": "ice_cover", "label": "Present ice · white dots", "default": True},
+        ])
     overlays.append({"key": "graticule", "label": "30 degree grid", "default": False})
     return {
         "schema_version": DYNAMIC_MAP_SCHEMA_VERSION,
         "mode": mode,
         "categories": categories,
         "overlays": overlays,
+        "optional_source_fields": [name for name in SCALED_VIEW_REGISTRY[view_id].get("optional_fields", ()) if name in fields],
     }
 
 
@@ -742,6 +753,14 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     if view_id == "geological_survey":
         from .geological_survey import READING_NOTE
         spec["reading_note"] = READING_NOTE
+    if view_id in {"rock_types", "rock_families"}:
+        from .lithology import READING_NOTE, catalogue
+        try:
+            saved_geology = catalogue(world_dir)
+            spec["authored_regions"] = len(saved_geology['regions'])
+            spec["reading_note"] = READING_NOTE + ' ' + saved_geology['source'] + f"; {len(saved_geology['regions'])} authored regions."
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+            spec["reading_note"] = READING_NOTE + ' Saved author regions cannot be read: ' + str(exc)
     if view_id == "volcanoes":
         from .geosite_maps import STATE_NOTE
         spec["reading_note"] = STATE_NOTE
@@ -764,6 +783,12 @@ def drawn_spec(world_dir: str, view_id: str, spec: dict) -> dict:
     The catalogue offers the Marine zones' vent and seep habitats on every
     world with sea, so listing it never waits for the geosites; once the map
     has been drawn they are measured, and the key names only those there."""
+    if view_id in {"rock_types", "rock_families"} and spec.get("categories"):
+        from .lithology import effective
+        fields, _, _ = effective(world_dir)
+        field = "rock_family_id" if view_id == "rock_families" else "lithology_id"
+        present = set(map(int, np.unique(fields[field])))
+        return {**spec, "categories": [row for row in spec["categories"] if int(row["value"]) in present]}
     if view_id != "marine_zones" or not spec.get("categories"):
         return spec
     from .marine import habitats_saved_world
@@ -1487,7 +1512,7 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
     if computed in {"koppen", "sea_ice", "marine_zones", "fisheries",
                     "vegetation_types", "biodiversity", "uv_exposure",
                     "languages", "faiths", "hazard",
-                    "volcanoes", "coastal_landforms", "landmark_sites"}:
+                    "volcanoes", "coastal_landforms", "landmark_sites", "lithology"}:
         # Threshold categories are classified once on the native simulation
         # grid, then enlarged with nearest-neighbour semantics. This prevents
         # a high-density redraw from changing the scientific class boundary.
@@ -1503,6 +1528,14 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
     fields["elevation"] = upsample_continuous(elevation, scale)
     fields["land"] = fields["elevation"] > 0.0
 
+    if computed == "lithology":
+        from .lithology import effective
+        if world_dir is None:
+            raise ValueError("Rock maps require a saved world")
+        native, _, _ = effective(world_dir, data)
+        fields["land"] = upsample_categorical(np.asarray(data["land"], bool), scale)
+        for name, values in native.items():
+            fields[name] = upsample_categorical(values, scale)
     if computed == "environment":
         from .environment_maps import calculate
         native = {name: np.asarray(data[name]) for name in _REQUIRED_FIELDS[view_id]}
@@ -1729,7 +1762,8 @@ def _render(data_path: str, view_id: str, variant_key: str,
             spread_enabled: bool, wild_crops_enabled: bool,
             cradles_enabled: bool, arid_support_enabled: bool,
             scale: int, tracks_enabled: bool = False,
-            active_only: bool = False, *,
+            active_only: bool = False, marine_sediments: bool = False,
+            land_deposits: bool = False, ice_cover: bool = False, *,
             map_style: str = "natural", shallows: str = "glow") -> bytes:
     world_dir = os.path.dirname(data_path)
     with np.load(data_path, allow_pickle=False) as data:
@@ -1773,6 +1807,11 @@ def _render(data_path: str, view_id: str, variant_key: str,
         elif view_id == "precipitation":
             rgb = _paint_precipitation(
                 rgb, render_data, categories, selected, land)
+        elif view_id in {"rock_types", "rock_families"}:
+            from .lithology import paint
+            rgb = paint(shade, render_data, categories, selected,
+                        view_id == "rock_families", marine_sediments=marine_sediments,
+                        land_deposits=land_deposits, ice_cover=ice_cover, scale=scale)
         elif view_id == "geological_survey":
             from .geological_survey import paint
             rgb = paint(shade, render_data, categories, selected, land)
@@ -1848,6 +1887,11 @@ def _render(data_path: str, view_id: str, variant_key: str,
             draw_unit_labels(image, render_data["bedrock_id"], exposed,
                              categories, selected, scale,
                              _region_label_font(max(10, 9 * scale)))
+        if view_id in {"rock_types", "rock_families"} and label_enabled:
+            from .geological_survey import draw_unit_labels
+            draw_unit_labels(image, render_data[_VIEW_ARRAY[view_id]],
+                             np.ones(land.shape, bool), categories, selected, scale,
+                             _region_label_font(max(10, 9 * scale)))
         if view_id == "groundwater" and label_enabled:
             _draw_groundwater_labels(
                 image, values, selected, world_dir, scale)
@@ -1899,6 +1943,9 @@ def render_dynamic_map(world_dir: str, view_id: str,
                        arid_support: bool | None = None,
                        tracks: bool | None = None,
                        active_only: bool | None = None,
+                       marine_sediments: bool | None = None,
+                       land_deposits: bool | None = None,
+                       ice_cover: bool | None = None,
                        variant: str | None = None,
                        origin: str | None = None,
                        season: str | None = None,
@@ -1960,6 +2007,12 @@ def render_dynamic_map(world_dir: str, view_id: str,
         tracks = bool(overlay_defaults.get("tracks", False))
     if active_only is None:
         active_only = bool(overlay_defaults.get("active_only", False))
+    if marine_sediments is None:
+        marine_sediments = bool(overlay_defaults.get("marine_sediments", False))
+    if land_deposits is None:
+        land_deposits = bool(overlay_defaults.get("land_deposits", False))
+    if ice_cover is None:
+        ice_cover = bool(overlay_defaults.get("ice_cover", False))
     if spec.get("mode") in {"scalar", "variants"}:
         # Scalar plates intentionally expose no contextual overlay controls;
         # their 1x dynamic source and cached density redraw must therefore use
@@ -1977,7 +2030,8 @@ def render_dynamic_map(world_dir: str, view_id: str,
         parameter_values["species"], selected,
         bool(rivers), bool(lakes), bool(graticule), bool(labels),
         bool(spread), bool(wild_crops), bool(cradles), bool(arid_support),
-        scale, bool(tracks), bool(active_only))
+        scale, bool(tracks), bool(active_only),
+        bool(marine_sediments), bool(land_deposits), bool(ice_cover))
     # Kept in memory and in the world's render cache (world/render_cache.py),
     # keyed by the files the view is drawn from and the look -- not by when
     # presentation.json was saved, which a projection change also touches.

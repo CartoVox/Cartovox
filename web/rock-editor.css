@@ -1,0 +1,25 @@
+.rock-reading { margin: var(--space-3) 0; }
+.rock-reading > div { display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(0, 1.3fr); gap: var(--space-3); padding: var(--space-1) 0; }
+.rock-reading dt { color: var(--ink-2); }
+.rock-reading dd { margin: 0; overflow-wrap: anywhere; }
+.rock-editor { margin-top: var(--space-3); padding: var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--r-sm); }
+.rock-editor summary { cursor: pointer; font-weight: 600; }
+.rock-region-form { display: grid; gap: var(--space-2); }
+.rock-region-form label, .rock-editor-field { display: grid; gap: var(--space-1); }
+.rock-region-form input, .rock-region-form select { width: 100%; min-width: 0; }
+.rock-editor-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.rock-region-list { list-style: none; padding: 0; }
+.rock-region-list li { display: flex; align-items: start; justify-content: space-between; gap: var(--space-1); margin: var(--space-3) 0; }
+.rock-region-list li span { min-width: 0; overflow-wrap: anywhere; }
+.rock-region-list small { display: block; color: var(--ink-2); }
+.rock-editor [data-rock-status] { overflow-wrap: anywhere; }
+.rock-editor figure { margin: var(--space-3) 0; }
+.rock-editor figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line-strong); }
+.rock-editor figcaption { font-size: var(--text-sm); color: var(--ink-2); margin-top: var(--space-1); }
+/* These controls sit in a fixed-dark map instrument, including on parchment.
+   Override the sheet-wide hover recipe without changing other panels. */
+#app #cell-inspector .rock-editor .btn-ghost { background: transparent; border-color: var(--dock-line-strong); color: var(--dock-ink-2); }
+#app #cell-inspector .rock-editor .btn-ghost:hover { background: var(--dock-bg-hover); color: var(--dock-ink); }
+#app #cell-inspector .rock-editor .btn-primary { background: var(--dock-accent); color: var(--dock-ink-inverse); }
+#app #cell-inspector .rock-editor .btn-primary:hover { background: var(--dock-accent-hi); color: var(--dock-ink-inverse); }
+#app #cell-inspector .rock-editor > summary:hover { background: var(--dock-bg-hover); }

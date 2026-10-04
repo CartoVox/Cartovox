@@ -15,6 +15,7 @@ from contextlib import nullcontext
 from typing import Any, Mapping, Optional
 
 import numpy as np
+from .lithology import cell_reading as rock_cell_reading
 
 from .cell_data import open_cell_data
 from .biomes import BIOME_NAMES
@@ -977,6 +978,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     data, "intertidal_fraction", row, col, shape), 3),
             },
             "surface_geology": {
+                **rock_cell_reading(world_dir, row, col, data),
                 "bedrock_id": bedrock_id if bedrock_id >= 0 else None,
                 "bedrock": (BEDROCK_NAMES[bedrock_id]
                             if 0 <= bedrock_id < len(BEDROCK_NAMES) else None),

@@ -862,7 +862,28 @@ def post_sculpt_preview(world_id: str, world_dir: str, body: Body,
         }, 422)
 
 
+def post_geology(world_id: str, world_dir: str, body: Body,
+                 context: Context) -> JsonResponse:
+    from world.lithology import change, RevisionConflict
+    from world.jobs import REGISTRY
+    # Hold the same lock used to launch generation while validating/writing.
+    # A queued or running rebuild may replace authoritative project files.
+    with REGISTRY.lock:
+        job = REGISTRY.jobs.get(world_id) or {}
+        if job.get("status") in {"running", "queued", "starting"}:
+            return JsonResponse({"error": "Wait for this world's build to finish before editing rocks."}, 409)
+        try:
+            return JsonResponse(change(world_dir, body))
+        except RevisionConflict as exc:
+            return JsonResponse({"error": str(exc)}, 409)
+        except (ValueError, TypeError, KeyError) as exc:
+            return JsonResponse({"error": str(exc)}, 400)
+        except (OSError, EOFError, zipfile.BadZipFile) as exc:
+            return JsonResponse({"error": "Saved geology could not be read or written.", "detail": str(exc)}, 422)
+
+
 WORLD_ACTION_ROUTES = (
+    _world_route("/api/worlds/{world_id}/geology", "geology", post_geology),
     _world_route("/api/worlds/{world_id}/lore-import", "lore-import", post_lore_import),
     _world_route("/api/worlds/{world_id}/arms/preview", "arms/preview", post_arms_preview),
     _world_route("/api/worlds/{world_id}/map-documents", "map-documents",

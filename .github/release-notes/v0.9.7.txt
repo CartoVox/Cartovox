@@ -5,6 +5,28 @@ since Delta V5, which was shared with invited testers on 2 October 2026.
 This note grows as the work lands.
 ## Maps
 
+- **Named rocks and rock families.** Rock types refines broad parent-material
+  provinces into 25 named candidates, including granite, limestone, basalt,
+  marble, gneiss and schist. Rock families provides an igneous, sedimentary and
+  metamorphic overview. Related palettes, short codes, contacts and filters
+  work at every drawing density. These are modelled candidates; undifferentiated
+  ground stays explicit, and roughness remains a separate map.
+- **Separate deposits and present ice.** Marine sediment, land deposits and
+  current ice are independent hatch/dot overlays. Hide them to reveal unchanged
+  bedrock. They do not claim sediment thickness or maximum Ice Age extent.
+- **Author rock regions.** The Cell Inspector offers named rock, family,
+  source, surface cover and material-use readings, plus a spherical region
+  editor. Preview its actual saved cells, save durable choices, remove a region
+  or undo its removal. Overlaps respect author order; stale-window edits and
+  queued/running builds cannot silently overwrite geology.
+- **Geology across old worlds and exports.** New worlds save native rock,
+  family, cover and ice fields. Older worlds infer these layers from available
+  saved fields without changing their archive and label that provenance. Rock
+  regions survive reopening, rebuilds, project backups and checkpoint recovery.
+  GIS bundles export effective geology and author masks with category lookups;
+  private region names stay in the project. Possible building stone, lime,
+  clay or toolstone uses are not proven reserves or automatic production.
+
 - **Choose where people begin.** Human migration scenario lets you choose a
   saved or authored settlement as the origin, read terrain-weighted land
   reach, and follow outward arrows towards reachable named settlements.

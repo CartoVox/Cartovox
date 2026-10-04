@@ -52,7 +52,7 @@ SCHEMA_VERSION = 1
 #: keyed by the file's stamp).
 AUTHOR_EDITED_FILES = frozenset({
     "world_lore.json", "weather_sheet.json", "overrides.json",
-    "world_features.geojson",
+    "world_features.geojson", "rock_overrides.json",
 })
 
 IMMUTABLE = "private, max-age=31536000, immutable"

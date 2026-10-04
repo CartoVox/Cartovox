@@ -204,6 +204,7 @@ MAP_EVIDENCE_CLASS_BY_ID = {
     "soil_properties": "deterministic_derivative",
     "bedrock": "deterministic_derivative",
     "geological_survey": "deterministic_derivative",
+    "rock_types": "heuristic", "rock_families": "heuristic",
     "glacial": "simulated_field",
     "resources": "proxy",
     "natural_regions": "heuristic",
@@ -278,6 +279,8 @@ EVIDENCE_CLASS_LIMITATIONS = {
 }
 
 MAP_SPECIFIC_LIMITATIONS = {
+    "rock_types": "Named rock candidates refine broad provinces using a seeded field; no surveyed formations, stratigraphy or metamorphic grade. Materials are possibilities, not reserves.",
+    "rock_families": "Modelled bedrock families and author choices; sediment and present-ice overlays are independent of bedrock. Roughness is a separate terrain measurement.",
     "geological_survey": (
         "Broad parent-material provinces and modelled tectonic boundaries; "
         "no surveyed faults, formation stratigraphy, or depositional ages."),
@@ -372,6 +375,18 @@ STATIC_MAP_VIEWS = (
         "id": "geological_survey", "group": "terrain", "title": "Geological survey",
         "filename": "__dynamic_geological_survey.png", "inspectable": True,
         "description": "Survey-style bedrock colors, unit codes, contacts, and saved tectonic boundaries. Broad modelled provinces, not surveyed formations or depositional ages.",
+    },
+    {
+        "id": "rock_types", "group": "terrain", "title": "Rock types",
+        "filename": "__dynamic_rock_types.png", "inspectable": True,
+        "description": "Named bedrock candidates with independent sediment and present-ice overlays. Inspect a cell to author rock regions.",
+        "keywords": "lithology geology granite limestone marble sediments ice quarry stone",
+    },
+    {
+        "id": "rock_families", "group": "terrain", "title": "Rock families",
+        "filename": "__dynamic_rock_families.png", "inspectable": True,
+        "description": "Igneous, sedimentary and metamorphic bedrock, including beneath marine sediments. Roughness remains a separate map.",
+        "keywords": "lithology geology granite limestone marble sediments ice quarry stone",
     },
     {
         "id": "glacial", "group": "terrain", "title": "Glacial legacy",
@@ -820,6 +835,8 @@ MAP_FIELD_UNITS = {
     "soil_fertility": "relative index", "soil_depth_m": "m",
     "soil_drainage": "relative index", "soil_rockiness": "relative index",
     "soil_organic_carbon": "relative index", "bedrock_id": "bedrock class",
+    "lithology_id": "named rock candidate", "rock_family_id": "rock family",
+    "surface_cover_id": "surficial cover class", "present_ice_cover": "boolean",
     "surface_crust_age_myr": "Myr",
     "igneous_province_intensity": "relative index",
     "physiographic_region": "region ID", "farming_potential": "relative index",
@@ -921,6 +938,8 @@ VIEW_INVALIDATION_STAGES = {
     "soil_properties": ("surface", "render"),
     "bedrock": ("surface", "render"),
     "geological_survey": ("tectonics", "surface", "render"),
+    "rock_types": ("tectonics", "surface", "render"),
+    "rock_families": ("tectonics", "surface", "render"),
     "glacial": ("glaciation", "render"),
     "resources": ("resources", "render"),
     "natural_regions": ("physiography", "render"),
@@ -1921,6 +1940,8 @@ def _evidence_classes_for_view(view: dict) -> tuple[str, ...]:
             or view_id == "style_realms"
             or (view_id.startswith("atlas_")
                 and view.get("variant") != "unlabelled")):
+        classes.append("authored_override")
+    if view_id in {"rock_types", "rock_families"} and (view.get("dynamic") or {}).get("authored_regions"):
         classes.append("authored_override")
     if view_id == "landmarks_routes":
         classes.append("heuristic")
