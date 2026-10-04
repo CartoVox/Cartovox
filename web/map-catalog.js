@@ -542,9 +542,9 @@
             <button type="button" class="btn btn-ghost btn-sm"
                     data-retry-map-catalog>Retry maps</button>`;
           context.announce?.(
-            'retrying', 'Saved maps are temporarily unavailable',
+            'retrying', options.title || 'Saved maps are temporarily unavailable',
             options.message || 'CartoVox could not reach the saved map catalogue.',
-            'The map files remain on disk. Retry now, or restart CartoVox and open this world again.');
+            options.recovery || 'The map files remain on disk. Retry now, or restart CartoVox and open this world again.');
         }
       }
 
@@ -1442,11 +1442,16 @@
             try {
               catalog = text ? JSON.parse(text) : {};
             } catch (_parseError) {
-              throw new Error(`map service returned HTTP ${response.status}`);
+              const error = new Error(
+                `The map service returned an unreadable response (HTTP ${response.status}).`);
+              error.serviceResponded = true;
+              throw error;
             }
             if (!response.ok) {
-              throw new Error(catalog.error
+              const error = new Error(catalog.error
                 || `map catalogue request failed (${response.status})`);
+              error.serviceResponded = true;
+              throw error;
             }
             if (!initialized || version !== catalogVersion
                 || state.activeWorldId !== worldId) return false;
@@ -1492,8 +1497,15 @@
         }
         context.logError?.(
           'Failed to load generated map catalogue:', lastError);
-        clearMapCatalog('Connection interrupted', {
-          message: 'The saved maps are still on disk, but the local CartoVox service could not be reached. Restart CartoVox if needed, then retry.',
+        const serviceResponded = Boolean(lastError?.serviceResponded);
+        clearMapCatalog(serviceResponded ? 'Maps unavailable' : 'Connection interrupted', {
+          title: serviceResponded ? 'Saved maps could not be loaded' : null,
+          message: serviceResponded
+            ? `CartoVox is running, but could not load the saved map list. ${lastError.message}`
+            : 'The saved maps are still on disk, but the local CartoVox service could not be reached. Restart CartoVox if needed, then retry.',
+          recovery: serviceResponded
+            ? 'The map files remain on disk. Retry maps; if this continues, restart CartoVox and open this world again.'
+            : null,
           retry: true,
         });
         return false;

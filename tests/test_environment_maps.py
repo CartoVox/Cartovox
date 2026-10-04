@@ -140,6 +140,27 @@ def test_catalog_and_legacy_world_report_missing_evidence(world):
     assert dynamic_map_spec(str(directory), "bathymetry")
 
 
+def test_environment_required_and_optional_sources_have_units():
+    from world.map_catalog import _field_unit
+    for view in em.SCALED_VIEWS.values():
+        for field in (*view["required_fields"], *view.get("optional_fields", ())):
+            assert _field_unit(field), field
+
+
+def test_catalog_accepts_saved_flow_receivers_in_metallurgy_sources(world):
+    directory, fields = world
+    fields["flow_receiver_a"] = np.full(fields["land"].shape, -1, np.int32)
+    np.savez_compressed(directory / "world_data.npz", **fields)
+    before = (directory / "world_data.npz").read_bytes()
+    catalog = build_map_catalog("test", str(directory))
+    views = {row["id"]: row for row in catalog["views"]}
+    for view_id in ("bronze_age", "iron_age"):
+        assert views[view_id]["available"]
+        sources = {row["id"]: row["unit"] for row in views[view_id]["contract"]["source"]["fields"]}
+        assert sources["flow_receiver_a"] == "flattened cell index (-1 = no receiver)"
+    assert (directory / "world_data.npz").read_bytes() == before
+
+
 def test_insolation_reads_actual_saved_era_orbit_and_publishes_its_sources(world):
     directory, f = world
     configured = em.calculate("annual_insolation", f, str(directory))["annual_insolation_wm2"]

@@ -167,6 +167,37 @@ def test_a_late_catalog_response_cannot_replace_the_new_world():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("failure", ["http", "invalid_json", "network"])
+def test_catalog_errors_distinguish_server_responses_from_lost_connections(failure):
+    result = _run("""
+      const failure=""" + json.dumps(failure) + """;
+      const announcements=[];let requests=0;
+      const controller=mapCatalog.create({document,window:windowTarget,
+        state:{...baseState},elements,requestAnimationFrame:()=>{},
+        setTimeout:fn=>fn(),announce:(...args)=>announcements.push(args),
+        fetch:async()=>{requests+=1;
+          if(failure==='network')throw new TypeError('Failed to fetch');
+          return {ok:failure!=='http',status:failure==='http'?503:200,
+            text:async()=>failure==='http'
+              ? JSON.stringify({error:'The generated map catalogue is temporarily unavailable.'})
+              : '<html>Unexpected response</html>'};}});
+      controller.init();controller.loadMapCatalog().then(loaded=>{
+        process.stdout.write(JSON.stringify({loaded,requests,
+          announcement:announcements.at(-1),description:description.textContent,
+          retry:categoryBar.innerHTML.includes('data-retry-map-catalog')}));});
+    """)
+    assert result["loaded"] is False and result["requests"] == 3
+    assert result["retry"] is True
+    if failure == "network":
+        assert result["announcement"][1] == "Saved maps are temporarily unavailable"
+        assert "could not be reached" in result["description"]
+    else:
+        assert result["announcement"][1] == "Saved maps could not be loaded"
+        assert "CartoVox is running" in result["description"]
+        assert "could not be reached" not in result["description"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_dynamic_map_url_is_stable_and_keeps_variants_and_overlays():
     result = _run("""
       const state={...baseState};

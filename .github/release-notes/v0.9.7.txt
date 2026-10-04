@@ -142,6 +142,18 @@ This note grows as the work lands.
 
 ## Fixes
 
+- **Development validation output was trimmed.** About 19.4 GiB of obsolete
+  local browser traces, generated test worlds and superseded handoff binaries
+  were removed. Compact reports, current handoffs, required validation evidence,
+  build runtimes and saved worlds were retained. This was a development
+  workspace cleanup; the app does not delete an author's projects.
+
+- **Saved maps open on worlds with routed rivers.** The expanded atlas now
+  declares the saved flow-receiver field used by metallurgy scenarios, so
+  its map list no longer fails on generated worlds that contain that field.
+  A map-list failure also distinguishes a response from the running service
+  from a lost connection; saved map files stay available on disk.
+
 - **Atlas names follow saved edits.** Changing a world or place name refreshes
   existing named atlas plates in the background. Newly opened plates use the
   current world title and label revision. Saving prose without changing names

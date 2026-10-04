@@ -798,6 +798,7 @@ MAP_FIELD_UNITS = {
     "orbital_obliquity_deg": "degrees", "orbital_eccentricity": "dimensionless",
     "orbital_precession_deg": "degrees", "orbital_distance_au": "AU",
     "discharge_mean_m3s": "m³/s",
+    "flow_receiver_a": "flattened cell index (-1 = no receiver)",
     "is_major_river": "boolean mask", "lake": "boolean mask",
     "plate_id": "plate ID", "boundary_type": "boundary class",
     "boundary_intensity": "relative index",
