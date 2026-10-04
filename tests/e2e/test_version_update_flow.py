@@ -100,6 +100,16 @@ def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _wait_for_world_open(page):
+    # A title arrives before the catalogue and panels. The loading indicator
+    # covers the final drawer reset as well, so inspect/open the drawer only
+    # after that work finishes.
+    page.wait_for_function("""() => {
+        const dashboard = document.getElementById('world-dashboard');
+        return dashboard && dashboard.getAttribute('aria-busy') !== 'true';
+    }""")
+
+
 def _open(atlas_page, name: str):
     page = atlas_page.page
     atlas_page.reload()
@@ -107,6 +117,7 @@ def _open(atlas_page, name: str):
     page.locator("#tab-studio.active").wait_for(state="visible")
     page.wait_for_function(
         f"document.getElementById('active-world-title')?.textContent?.includes({json.dumps(name)})")
+    _wait_for_world_open(page)
     return atlas_page.open_world_panel()
 
 
@@ -146,6 +157,7 @@ def test_a_world_an_older_build_made_is_updated_and_its_previous_version_kept(at
         view = page.locator("#btn-view-generated-world")
         if view.is_visible():
             view.click()
+        _wait_for_world_open(page)
 
         # The world is this build's now: same id and name, stamp current.
         from world.build_stamp import current_stamp, world_generator_notice
@@ -180,6 +192,7 @@ def test_a_world_an_older_build_made_is_updated_and_its_previous_version_kept(at
         row.get_by_role("button", name="Open previous version", exact=True).click()
         page.wait_for_function(
             "document.getElementById('active-world-title')?.textContent?.includes('(Delta V4)')")
+        _wait_for_world_open(page)
         dashboard = atlas_page.open_world_panel()
         dashboard.locator("#world-version-update").filter(
             has_text="Previous version of Ashvale Journey").wait_for()

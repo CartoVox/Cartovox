@@ -470,3 +470,14 @@ This note grows as the work lands.
   can no longer be mistaken for clearing generated realms or founding a drawn
   realm. The browser journey releases a real delayed preview while awaiting
   the action, then checks both rebuilds, retained towns and unchanged terrain.
+
+- **V5 Mac upgrade preparation retains the original signed files.** A private
+  copy of the retained older app passes its original signature after removal
+  of added Python caches. Its other files and build record stay intact, and
+  the retained original copy is preserved. This prepares the app baseline;
+  the missing original installer and installed upgrade results remain separate.
+
+- **World-update checks finish reopening before inspecting the drawer.** The
+  browser journeys now wait for the world's loading indicator at initial,
+  updated and previous-version opens. Names, the retained previous world,
+  failed-update recovery and cancellation keep their full existing checks.
