@@ -104,7 +104,7 @@ import numpy as np
 
 SCHEMA_VERSION = 1
 #: Bump when any rule, count or name changes, so cached files are rebuilt.
-RULES_VERSION = 2
+RULES_VERSION = 3
 CACHE_DIR = ".geosites-cache"
 CACHE_FILE = "geosites.json"
 
@@ -114,6 +114,7 @@ FAMILIES = (
     ("coast", "Coastal landforms"),
     ("spring", "Hot springs"),
     ("vent", "Sea-floor vents"),
+    ("landmark", "Peaks, waterfalls and oases"),
 )
 FAMILY_LABELS = dict(FAMILIES)
 
@@ -159,6 +160,12 @@ KINDS = (
      "Sea-floor chimneys gushing hot mineral water; life there needs no sunlight."),
     ("cold_seep", "vent", "Cold seep", "#9fd8c6",
      "Methane and brine seeping from the sea floor, feeding mussel and tube-worm beds."),
+    ("peak", "landmark", "Mountain peak", "#886d58",
+     "Prominent local summit resolved on the saved terrain grid."),
+    ("waterfall", "landmark", "Waterfall candidate", "#50a9d1",
+     "Steep river reach; individual falls cannot be resolved at world-grid scale."),
+    ("oasis", "landmark", "Oasis candidate", "#5d9959",
+     "Shallow groundwater in dry ground; salinity and drinking-water quality are unknown."),
 )
 KIND_IDS = tuple(row[0] for row in KINDS)
 KIND_FAMILY = {row[0]: row[1] for row in KINDS}
@@ -170,6 +177,7 @@ CAVE_KINDS = tuple(k for k in KIND_IDS if KIND_FAMILY[k] == "cave")
 COAST_KINDS = tuple(k for k in KIND_IDS if KIND_FAMILY[k] == "coast")
 SPRING_KINDS = tuple(k for k in KIND_IDS if KIND_FAMILY[k] == "spring")
 VENT_KINDS = tuple(k for k in KIND_IDS if KIND_FAMILY[k] == "vent")
+LANDMARK_KINDS = tuple(k for k in KIND_IDS if KIND_FAMILY[k] == "landmark")
 #: The classes of the Volcanoes view: atolls are coastal landforms but sit
 #: on a hotspot track, so the volcano view draws them too; hot springs and
 #: sea-floor vents are the same heat reaching water. New kinds go on the
@@ -189,6 +197,7 @@ FIELDS = (
     "permafrost_fraction", "substrate_permeability", "depth_to_water_m",
     "glacial_erosion_m", "glacial_intensity", "coastal_tidal_range_m", "biome_id",
     "lake", "realm", "resource_hydrocarbons", "resource_evaporites",
+    "is_river", "flow_receiver_a", "discharge_mean_m3s", "aridity", "salt_pan",
 )
 #: Files whose change can move or rename a site.
 FINGERPRINT_FILES = (
@@ -1386,8 +1395,12 @@ _GENERICS = {
     "vent_field": ("The {s} Vents", "The {s} Smokers", "{s} Vent Field"),
     "cold_seep": ("The {s} Seep", "The {s} Seeps"),
 }
+_GENERICS.update({"peak": ("Mount {s}", "{s} Peak"),
+                  "waterfall": ("{s} Falls", "The Falls of {s}"),
+                  "oasis": ("{s} Oasis", "The Wells of {s}")})
 _COMPOSE_KIND = {
     "volcano": "range", "cave": "range", "coast": "bay", "spring": "river", "vent": "sea",
+    "landmark": "range",
 }
 
 
@@ -1546,7 +1559,41 @@ def fingerprint(world_dir: str) -> str:
     return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()[:24]
 
 
-_PREFIX = {"volcano": "V", "cave": "K", "coast": "F", "spring": "H", "vent": "D"}
+_PREFIX = {"volcano": "V", "cave": "K", "coast": "F", "spring": "H", "vent": "D", "landmark": "L"}
+
+
+def landmarks(g: _Ground, fields: Mapping[str, Any], seed: int) -> List[Dict[str, Any]]:
+    """Prominent peaks and evidence-backed water-site candidates.
+
+    Independent seeded streams, appended after all older site families, keep
+    their placement and names stable. Missing hydrology never invents falls.
+    """
+    low = _window_min(g.elevation, 2)
+    prominence = np.maximum(g.elevation - low, 0)
+    peak = g.ground & g.peak2 & (g.elevation > 700) & (prominence > 200)
+    rows = [_record(g, "peak", r, c, reason="a prominent local summit on the saved terrain grid")
+            for r, c, _ in _pick(g, prominence, peak, 160, 180, _rng(seed, "landmark-peaks"))]
+    if {"is_river", "flow_receiver_a", "discharge_mean_m3s"} <= set(fields):
+        receiver = np.asarray(fields["flow_receiver_a"], dtype=int)
+        flat = g.elevation.reshape(-1)
+        valid = (receiver >= 0) & (receiver < flat.size)
+        target = np.clip(receiver, 0, flat.size - 1)
+        drop = np.maximum(g.elevation - flat[target], 0)
+        river = np.asarray(fields["is_river"], dtype=bool)
+        flow = np.asarray(fields["discharge_mean_m3s"], dtype=float)
+        falls = g.ground & river & valid & g.ground.reshape(-1)[target] & (drop > 80) & (flow > 1)
+        for r, c, _ in _pick(g, drop * np.sqrt(np.maximum(flow, 0)), falls, 80, 140, _rng(seed, "landmark-falls")):
+            rows.append(_record(g, "waterfall", r, c, drop_across_cell_m=round(float(drop[r, c]), 1),
+                                reason="a steep routed river reach; the drop spans a simulation cell, not a measured waterfall"))
+    if {"aridity", "depth_to_water_m", "salt_pan"} <= set(fields):
+        depth = np.asarray(fields["depth_to_water_m"], dtype=float)
+        dry = np.asarray(fields["aridity"], dtype=float) < 1
+        pan = np.asarray(fields["salt_pan"], dtype=bool)
+        oasis = g.ground & dry & ~pan & np.isfinite(depth) & (depth >= 0) & (depth < 12)
+        for r, c, _ in _pick(g, 12 - depth, oasis, 80, 140, _rng(seed, "landmark-oases")):
+            rows.append(_record(g, "oasis", r, c, depth_to_water_m=round(float(depth[r, c]), 1),
+                                reason="dry ground over shallow groundwater; water salinity and potability are not modelled"))
+    return rows
 
 
 def place(fields: Mapping[str, Any], *, seed: int, radius_km: float = 6100.0,
@@ -1568,11 +1615,12 @@ def place(fields: Mapping[str, Any], *, seed: int, radius_km: float = 6100.0,
     spring_rows = hot_springs(g, seed, volcano_rows, taken)
     vent_rows = sea_vents(g, seed, volcano_rows + atolls, taken + [
         _unitv(row["lat"], row["lon"]) for row in spring_rows])
+    landmark_rows = landmarks(g, fields, seed)
     for family, rows in (("cave", cave_rows), ("coast", coast_rows),
-                         ("spring", spring_rows), ("vent", vent_rows)):
+                         ("spring", spring_rows), ("vent", vent_rows), ("landmark", landmark_rows)):
         for k, row in enumerate(rows, 1):
             row["id"] = f"{_PREFIX[family]}{k}"
-    return volcano_rows + cave_rows + coast_rows + spring_rows + vent_rows, g
+    return volcano_rows + cave_rows + coast_rows + spring_rows + vent_rows + landmark_rows, g
 
 
 def build(world_dir: str) -> Dict[str, Any]:
@@ -1768,7 +1816,7 @@ def world_geosites(world_dir: str, *, write_cache: bool = True) -> Dict[str, Any
 
 #: gazetteer kind of each family: the id a site opens in the World panel
 GAZETTEER_KIND = {"volcano": "volcanoes", "cave": "caves", "coast": "coasts",
-                  "spring": "springs", "vent": "vents"}
+                  "spring": "springs", "vent": "vents", "landmark": "landmarks"}
 
 
 def select(result: Mapping[str, Any], *, families: Optional[Sequence[str]] = None,
@@ -1849,7 +1897,7 @@ def route_payload(world_dir: str, *, families: Optional[Sequence[str]] = None,
 
 
 _GEOJSON_TYPES = {"volcano": "Volcano", "cave": "Cave", "coast": "Coastal landform",
-                  "spring": "Hot spring", "vent": "Sea-floor vent"}
+                  "spring": "Hot spring", "vent": "Sea-floor vent", "landmark": "Landmark"}
 
 
 def geojson_features(world_dir: str) -> List[Dict[str, Any]]:
@@ -1866,7 +1914,7 @@ def geojson_features(world_dir: str) -> List[Dict[str, Any]]:
                  "name": site.get("label"), "kind": site["kind"],
                  "kind_label": site.get("kind_label")}
         for key in ("status", "elevation_m", "age_myr", "length_km", "depth_m", "temperature_c",
-                    "temperature_class", "vent_type", "reason"):
+                    "temperature_class", "vent_type", "reason", "drop_across_cell_m", "depth_to_water_m"):
             if site.get(key) is not None:
                 props[key] = site[key]
         town = site.get("nearest_settlement") or {}

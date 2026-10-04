@@ -46,7 +46,7 @@ import numpy as np
 
 #: Bumped when the catalogue or the picker's output changes shape (2: the
 #: sea, bees and silkworms, uses, needs and the key; river reach in km).
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 GROUPS = (
     ("crops", "Crops"),
@@ -55,6 +55,9 @@ GROUPS = (
     ("wild_animals", "Wild animals"),
     ("wild_plants", "Wild plants and trees"),
     ("sea", "Sea and shore"),
+    ("pests", "Pests"),
+    ("medicinal", "Medicinal and culinary plants"),
+    ("toxic", "Poisonous plants"),
 )
 GROUP_LABELS = dict(GROUPS)
 #: Groups that live in the ocean rather than on land.
@@ -422,6 +425,9 @@ SPECIES: tuple = (
      "depth": (150, None), "sst": (-2, 16), "productivity": (0.2, None), "ice_max": 0.7},
 )
 
+from .species_catalog import ADDITIONAL_SPECIES
+
+SPECIES += ADDITIONAL_SPECIES
 SPECIES_BY_ID = {row["id"]: row for row in SPECIES}
 DEFAULT_SPECIES = "cattle"
 #: Fields the envelopes read from world_data.npz.

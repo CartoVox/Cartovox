@@ -4636,7 +4636,7 @@ class MapEditor {
       raise: 'Raise', lower: 'Lower', smooth: 'Smooth', flatten: 'Flatten',
       noise: 'Roughen', mountains: 'Mountains', coast: 'Coast',
       land: 'Paint land', sea: 'Paint sea', terrace: 'Terrace',
-      cliff: 'Cliff',
+      cliff: 'Cliff', canyon: 'Canyon', mesa: 'Mesa',
       forest: 'Forest', clearing: 'Clearing',
     })[stroke] || 'Stroke';
   }

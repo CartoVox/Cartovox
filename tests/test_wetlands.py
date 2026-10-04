@@ -65,7 +65,8 @@ def test_new_classes_are_appended_and_old_ids_keep_their_places():
     assert keys[:4] == ["ocean", "shelf", "reef", "lake"]
     # The one wetland class is the marsh it mostly was, at its old id.
     assert keys[21] == "marsh" and keys[22] == "mangrove"
-    assert keys[23:] == ["swamp", "bog", "salt_marsh"]
+    assert keys[23:26] == ["swamp", "bog", "salt_marsh"]
+    assert keys[26:] == ["sand_dunes"]
     assert "wetland" not in BIOME_INDEX
     assert set(biomes.WETLAND_CLASSES) <= set(keys)
 

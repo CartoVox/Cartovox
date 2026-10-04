@@ -432,7 +432,7 @@
      Painted strokes (world/sculpt_stroke.py). */
   const STROKE_TOOLS = Object.freeze([
     'raise', 'lower', 'smooth', 'flatten', 'noise', 'mountains', 'coast',
-    'land', 'sea', 'terrace', 'cliff', 'forest', 'clearing',
+    'land', 'sea', 'terrace', 'cliff', 'forest', 'clearing', 'canyon', 'mesa',
   ]);
   /* Forest and clearing paint the biomes (world/sculpt_stroke.py,
      woodland_from_strokes), never the ground: the live terrain is untouched
@@ -656,6 +656,12 @@
     } else if (tool === 'cliff') {
       // The weight already carries the face and the tableland (strokeWeights).
       next = base + weight * amount;
+    } else if (tool === 'canyon' || tool === 'mesa') {
+      const face = weight ** 4;
+      const target = tool === 'canyon' ? base - amount : params.targetM;
+      next = base > 0
+        ? Math.max(KEEP_COAST_MARGIN_M, base + (target - base) * face * strength)
+        : base;
     } else {
       const row = Math.floor(index / grid.w);
       const column = index - row * grid.w;

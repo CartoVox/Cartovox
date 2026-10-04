@@ -93,6 +93,7 @@ TERRAN_TRAITS: Dict[str, Dict[str, float]] = {
     # Flushed by every tide, like the mangrove, and firm enough on its
     # upper turf to graze.
     "salt_marsh":       {"waterlogged": 0.7},
+    "sand_dunes":       {"parched": 1.0},
 }
 
 #: What a road out of each biome carries to market. Prose rather than physics,

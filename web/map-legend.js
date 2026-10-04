@@ -439,7 +439,8 @@
               <span>${number(active.minimum)}</span>
               <i style="--map-property-gradient:${escape(gradient)}"></i>
               <span>${number(active.maximum)} ${escape(display.unit)}</span>
-            </div>`;
+            </div>
+            ${view.dynamic.reading_note ? `<p class="map-reading-note">${escape(view.dynamic.reading_note)}</p>` : ''}`;
           target.classList.add('is-interactive', 'is-variant');
           target.classList.remove('hidden');
           return;

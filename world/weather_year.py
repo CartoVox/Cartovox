@@ -90,6 +90,9 @@ LAYERS: Dict[str, Dict[str, Any]] = {
              "moves": False,
              "note": "Typical range between low and high tide along each "
                      "coast. It does not change with the step."},
+    "itcz": {"label": "ITCZ (modelled belt)", "unit": "index", "covers": "all",
+             "moves": True,
+             "note": "The climate model's tropical convergence belt follows the sun and shifts farther over land. A seasonal model guide, not observed storm tracks."},
 }
 
 OVERLAYS: Dict[str, Dict[str, Any]] = {
@@ -118,6 +121,7 @@ RAMPS: Dict[str, Tuple[Tuple[float, str], ...]] = {
     "storm": ((0.0, "#1b2432"), (0.4, "#ff9e00"), (0.7, "#ff5400"),
               (1.0, "#9d0208")),
     "tide": ((0.0, "#1b2432"), (0.5, "#2a9d8f"), (1.0, "#e9f5db")),
+    "itcz": ((0.0, "#1b2432"), (0.3, "#245d85"), (0.7, "#49a89a"), (1.0, "#ffe5a0")),
 }
 
 SEA_BASE_RGB = (24, 32, 44)
@@ -185,6 +189,10 @@ class YearData:
     orbit: Dict[str, float]
     bounds: Dict[str, Tuple[float, float]]
     speed_reference: Dict[str, float]
+    itcz_land_pull: Optional[np.ndarray] = None
+    itcz_shift_deg: float = 10.0
+    itcz_land_boost: float = 0.4
+    obliquity_deg: float = 23.4
 
     @property
     def shape(self) -> Tuple[int, int]:
@@ -238,6 +246,7 @@ def _layer_bounds(frames: Dict[str, Dict[str, np.ndarray]],
     bounds["wind"] = (0.0, wind_p99)
 
     bounds["storm"] = (0.0, 1.0)
+    bounds["itcz"] = (0.0, 1.0)
 
     if coastal_tide is not None and np.any(coastal_tide > 0):
         tide_hi = float(np.percentile(coastal_tide[coastal_tide > 0], 99.0))
@@ -250,8 +259,8 @@ def _layer_bounds(frames: Dict[str, Dict[str, np.ndarray]],
 
 
 @functools.lru_cache(maxsize=4)
-def _year_data(path: str, mtime_ns: int) -> YearData:
-    del mtime_ns  # cache-busting input
+def _year_data(path: str, mtime_ns: int, config_mtime_ns: int = 0) -> YearData:
+    del mtime_ns, config_mtime_ns  # cache-busting inputs
     world_dir = os.path.dirname(path)
     cfg = _load_config(world_dir)
     season_names = list(getattr(cfg, "seasons", ()) or
@@ -263,6 +272,8 @@ def _year_data(path: str, mtime_ns: int) -> YearData:
     frames: Dict[str, Dict[str, np.ndarray]] = {}
     with np.load(path, allow_pickle=False) as data:
         available = set(data.files)
+        from .environment_maps import saved_orbit
+        climate_orbit = saved_orbit(data)
         for name in season_names:
             keys = {field: f"season_{name}_{field}" for field in SEASON_FIELDS}
             if not all(key in available for key in keys.values()):
@@ -308,6 +319,10 @@ def _year_data(path: str, mtime_ns: int) -> YearData:
         "periapsis_phase_deg": float(getattr(cfg, "periapsis_phase_deg", 0.0)),
     }
     bounds, reference = _layer_bounds(frames, coastal_tide)
+    from .sphere import Grid
+    from .orbit import fixed_orbital_state
+    native_grid = Grid(land_full.shape[1], land_full.shape[0], cfg.radius_km)
+    land_pull = _block_mean(native_grid.smooth(land_full.astype(float), passes=10, weight=.6))
     if current_u is not None:
         current_speed = np.hypot(current_u, current_v)
         sea_speed = current_speed[~land]
@@ -330,6 +345,10 @@ def _year_data(path: str, mtime_ns: int) -> YearData:
         orbit=orbit,
         bounds=bounds,
         speed_reference=reference,
+        itcz_land_pull=land_pull,
+        itcz_shift_deg=cfg.itcz_shift_deg,
+        itcz_land_boost=cfg.itcz_land_boost,
+        obliquity_deg=fixed_orbital_state(cfg, climate_orbit).obliquity_deg,
     )
 
 
@@ -347,7 +366,9 @@ def load_year(world_dir: str) -> YearData:
     path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(path):
         raise FileNotFoundError("This world has no saved cell data")
-    return _year_data(path, os.stat(path).st_mtime_ns)
+    config_path = os.path.join(world_dir, "world_config.json")
+    config_mtime = os.stat(config_path).st_mtime_ns if os.path.isfile(config_path) else 0
+    return _year_data(path, os.stat(path).st_mtime_ns, config_mtime)
 
 
 # ---------------------------------------------------------------------------
@@ -482,6 +503,13 @@ def scalar_field(year: YearData, layer: str, step: int, steps: int
                         blended_field(year, "wind_v", phase))
     if layer == "storm":
         return storm_index(year, blended_field(year, "temperature", phase))
+    if layer == "itcz":
+        declination = -year.obliquity_deg * np.cos(2 * np.pi * phase)
+        shift = declination / max(year.obliquity_deg, 1e-6) * year.itcz_shift_deg
+        pull = year.itcz_land_pull if year.itcz_land_pull is not None else np.zeros(year.shape)
+        centre = shift * (1 + year.itcz_land_boost * pull)
+        latitude = year.latitude_deg[:, None]
+        return np.exp(-((latitude - centre) / 5.) ** 2).astype(np.float32)
     if layer == "tide":
         if year.coastal_tide_m is None:
             return np.zeros(year.shape, dtype=np.float32)
@@ -567,8 +595,8 @@ def paint_frame(year: YearData, layer: str, step: int, steps: int,
 
 @functools.lru_cache(maxsize=192)
 def _frame_png_cached(path: str, mtime_ns: int, layer: str, step: int,
-                      steps: int, ice: bool) -> bytes:
-    year = _year_data(path, mtime_ns)
+                      steps: int, ice: bool, config_mtime_ns: int = 0) -> bytes:
+    year = _year_data(path, mtime_ns, config_mtime_ns)
     from PIL import Image
     rgb = paint_frame(year, layer, step, steps, ice=ice)
     buffer = io.BytesIO()
@@ -587,8 +615,10 @@ def frame_png(world_dir: str, layer: str, step: Any = 0,
     path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(path):
         raise FileNotFoundError("This world has no saved cell data")
+    config_path = os.path.join(world_dir, "world_config.json")
+    config_mtime = os.stat(config_path).st_mtime_ns if os.path.isfile(config_path) else 0
     return _frame_png_cached(path, os.stat(path).st_mtime_ns, layer, index,
-                             count, bool(ice))
+                             count, bool(ice), config_mtime)
 
 
 # ---------------------------------------------------------------------------

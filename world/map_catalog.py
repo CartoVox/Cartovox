@@ -61,7 +61,9 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # Schema 32 adds the `sheet_redraw` density mode: figures, globes and derived
 # styles drawn again at a multiple of their own saved size
 # (world.sheet_density), and a plain reason on every sheet that has none.
-MAP_CATALOG_SCHEMA_VERSION = 32
+# Schema 33 adds environmental readings and named landmark candidates.
+# Schema 34 adds evaporation diagnostics, scenario controls and migration views.
+MAP_CATALOG_SCHEMA_VERSION = 34
 MAP_CONTRACT_SCHEMA_VERSION = 2
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
@@ -320,6 +322,13 @@ MAP_SPECIFIC_LIMITATIONS = {
     "species_ranges": "Habitat envelopes from annual climate, soil, relief and rivers (sea species: depth, sea temperature and the fisheries index); not a census of where a species lives, nor a yield or herd-size forecast.",
 }
 
+
+from .environment_maps import CATALOG_VIEWS as ENVIRONMENT_VIEWS, BY_ID as ENVIRONMENT_BY_ID
+
+MAP_EVIDENCE_CLASS_BY_ID.update({key: row["evidence"] for key, row in ENVIRONMENT_BY_ID.items()})
+MAP_SPECIFIC_LIMITATIONS.update({key: row["limitation"] for key, row in ENVIRONMENT_BY_ID.items()})
+MAP_EVIDENCE_CLASS_BY_ID["landmark_sites"] = "heuristic"
+MAP_SPECIFIC_LIMITATIONS["landmark_sites"] = "Prominent peaks and water-site candidates at grid scale. River drops do not resolve individual waterfalls; groundwater salinity and potability are unknown."
 
 STATIC_MAP_VIEWS = (
     {
@@ -685,6 +694,12 @@ STATIC_MAP_VIEWS = (
         "description": "Midday UV index through the year, from sun height, star, altitude, cloud and canopy.",
     },
 )
+STATIC_MAP_VIEWS += ENVIRONMENT_VIEWS + (
+    {"id": "landmark_sites", "title": "Peaks, waterfalls & oases", "group": "terrain",
+     "filename": "__dynamic_landmark_sites.png", "inspectable": True,
+     "description": "Named prominent peaks, steep river reaches that may contain waterfalls, and dry ground over shallow groundwater."},
+)
+
 
 
 STYLE_TITLES = {
@@ -778,7 +793,11 @@ VECTOR_SOURCE_FIELDS = (
 )
 
 MAP_FIELD_UNITS = {
-    "elevation": "m", "land": "boolean mask", "is_river": "boolean mask",
+    "elevation": "m", "land": "boolean mask", "is_river": "boolean mask", "salt_pan": "boolean mask",
+    "geologic_crust_age_myr": "million years", "continental_crust": "boolean mask",
+    "orbital_obliquity_deg": "degrees", "orbital_eccentricity": "dimensionless",
+    "orbital_precession_deg": "degrees", "orbital_distance_au": "AU",
+    "discharge_mean_m3s": "m³/s",
     "is_major_river": "boolean mask", "lake": "boolean mask",
     "plate_id": "plate ID", "boundary_type": "boundary class",
     "boundary_intensity": "relative index",
@@ -792,6 +811,9 @@ MAP_FIELD_UNITS = {
     "fantasy_intensity": "relative index", "temp_annual": "°C",
     "temp_warmest": "°C", "temp_coldest": "°C",
     "precip_annual": "mm/year", "aridity": "× Köppen dry threshold",
+    "evaporation_annual_mm": "mm/year equivalent",
+    "ocean_evaporation_mm": "mm/year equivalent",
+    "land_evapotranspiration_mm": "mm/year equivalent",
     "ice_fraction": "fraction", "drainage_km2": "km²",
     "soil_id": "soil class",
     "soil_fertility": "relative index", "soil_depth_m": "m",
@@ -960,6 +982,10 @@ VIEW_INVALIDATION_STAGES = {
     "tropical_cyclones": ("climate", "render"),
     "storm_climate": ("climate", "hydrology", "biomes", "render"),
 }
+VIEW_INVALIDATION_STAGES.update({
+    key: ("tectonics", "climate", "hydrology", "surface", "render")
+    for key in (*ENVIRONMENT_BY_ID, "landmark_sites")
+})
 
 UNAVAILABLE_REASON_MESSAGES = {
     "numerical_archive_unreadable": (
@@ -1622,6 +1648,7 @@ def _source_field_names(view: dict) -> tuple[str, ...]:
     view_id = str(view.get("id") or "")
     if view_id in SCALED_VIEW_REGISTRY:
         fields = set(scaled_view_required_fields(view_id))
+        fields.update((view.get("dynamic") or {}).get("optional_source_fields", ()))
         if view_id == "geological_survey" and any(
                 row["key"].startswith("boundary_")
                 for row in (view.get("dynamic") or {}).get("categories", [])):

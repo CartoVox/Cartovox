@@ -34,6 +34,7 @@ VIEW_FAMILIES = {
     "volcanoes": ("volcano",),
     "karst": ("cave",),
     "coastal_landforms": ("coast",),
+    "landmark_sites": ("landmark",),
 }
 #: The kinds each categorical view offers as classes. Atolls are coastal
 #: landforms but sit on a hotspot track, so the volcano view draws them too.
@@ -43,6 +44,7 @@ VIEW_KINDS = {
     "karst": geosites.CAVE_KINDS,
     # The marine zones view marks the sea-floor vents as habitats.
     "marine_zones": geosites.VENT_KINDS,
+    "landmark_sites": geosites.LANDMARK_KINDS,
 }
 STATE_NOTE = "Filled: active · pale: dormant · outline: extinct."
 
@@ -213,6 +215,18 @@ def _symbol(draw: ImageDraw.ImageDraw, kind: str, status: Optional[str], x: floa
             s = 0.3 * r
             draw.ellipse((x + dx * r - s, y + dy * r - s, x + dx * r + s, y + dy * r + s),
                          fill=colour, outline=_INK, width=1)
+    elif kind == "peak":
+        draw.polygon([(x, y - r), (x + r, y + r), (x - r, y + r)], fill=colour, outline=_INK, width=line)
+        draw.line([(x - .4 * r, y), (x, y - r), (x + .4 * r, y)], fill=_PAPER, width=line)
+    elif kind == "waterfall":
+        draw.line([(x - r, y - r), (x + r, y - r)], fill=_INK, width=line)
+        for dx in (-.6, 0, .6):
+            draw.line([(x + dx * r, y - r), (x + dx * r, y + r)], fill=colour, width=line)
+        draw.arc((x - r, y, x + r, y + 1.5 * r), 0, 180, fill=colour, width=line)
+    elif kind == "oasis":
+        draw.ellipse((x - r, y, x + r, y + .7 * r), fill="#73c5d7", outline=_INK)
+        draw.line([(x, y), (x, y - r)], fill=_INK, width=line)
+        draw.line([(x - r, y - .5 * r), (x, y - r), (x + r, y - .5 * r)], fill=colour, width=line)
     else:  # pragma: no cover - every kind has a symbol
         draw.ellipse((x - r, y - r, x + r, y + r), fill=fill, outline=outline)
 

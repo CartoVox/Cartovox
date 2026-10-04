@@ -8,6 +8,7 @@
   .map-style-swatches { display: none; }
 }
 .map-reading-note {
+  grid-column: 1 / -1;
   margin: var(--space-2) 0;
   font-size: var(--text-sm);
   line-height: 1.5;

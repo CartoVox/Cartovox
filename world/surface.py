@@ -391,7 +391,7 @@ class SurfaceGeology:
         )) & (leaching > 0.44)] = SOIL_INDEX["laterite"]
         soil[L & np.isin(self.biome_id, (
             BIOME_INDEX["hot_desert"], BIOME_INDEX["cold_desert"],
-            BIOME_INDEX["semi_arid"]
+            BIOME_INDEX["semi_arid"], BIOME_INDEX["sand_dunes"]
         ))] = SOIL_INDEX["arid"]
         # Exposed parent rock beats the ordinary climate-zone soil. Exceptional
         # cover-forming processes below can still lay permafrost, peat, ash, or

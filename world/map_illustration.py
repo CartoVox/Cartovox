@@ -88,6 +88,7 @@ _PAINT = {
     "monsoon_forest": (112, 162, 72), "tropical_rain": (62, 134, 60),
     "marsh": (106, 148, 106), "mangrove": (90, 136, 98),
     "swamp": (76, 124, 88), "bog": (146, 134, 118), "salt_marsh": (132, 164, 142),
+    "sand_dunes": (224, 193, 123),
 }
 PAINT_COLORS = np.array([_PAINT[key] for key, _, _ in BIOMES], dtype=np.float64)
 
@@ -117,7 +118,7 @@ for _key in ("temperate_forest", "temperate_rain", "marsh", "swamp", "mediterran
     _MIXED[BIOME_INDEX[_key]] = True
 #: Biomes that never carry trees regardless of a stray canopy value.
 _TREELESS = np.zeros(len(BIOMES), dtype=bool)
-for _key in ("ocean", "shelf", "reef", "ice_cap", "salt_marsh"):
+for _key in ("ocean", "shelf", "reef", "ice_cap", "salt_marsh", "sand_dunes"):
     _TREELESS[BIOME_INDEX[_key]] = True
 
 
@@ -130,8 +131,8 @@ def _biome_set(*keys):
 
 #: Dry country where a rare dead tree stands; sand seas that ripple; grass
 #: that streaks; wetlands that carry reed tufts.
-_DRY = _biome_set("hot_desert", "cold_desert", "semi_arid", "cold_steppe", "tundra", "polar_desert", "salt_pan")
-_DUNES = _biome_set("hot_desert", "cold_desert")
+_DRY = _biome_set("hot_desert", "cold_desert", "semi_arid", "cold_steppe", "tundra", "polar_desert", "salt_pan", "sand_dunes")
+_DUNES = _biome_set("hot_desert", "cold_desert", "sand_dunes")
 _SCRUB = _biome_set("semi_arid")
 _GRASS = _biome_set("temperate_grass", "savanna", "cold_steppe", "tundra", "semi_arid")
 _MARSH = _biome_set("marsh", "mangrove", "swamp", "bog", "salt_marsh")

@@ -278,6 +278,9 @@ def _view_categories(world_dir: str, view_id: str,
     if SCALED_VIEW_REGISTRY[view_id].get("dynamic_mode") in {
             "scalar", "variants"}:
         return []
+    if SCALED_VIEW_REGISTRY[view_id].get("computed") == "environment":
+        from .environment_maps import categories
+        return categories(view_id, data)
     if view_id in _HAZARD_CATEGORY_VIEWS:
         from .hazard_maps import categories
         return categories(world_dir, view_id)
@@ -331,7 +334,7 @@ def _view_categories(world_dir: str, view_id: str,
                    else faith_regions(world_dir))
         return [_category(row["key"], row["label"], row["color"], row["value"])
                 for row in (regions or {}).get("categories") or []]
-    if view_id in {"volcanoes", "coastal_landforms"}:
+    if view_id in {"volcanoes", "coastal_landforms", "landmark_sites"}:
         from .geosite_maps import categories as geosite_categories
         return geosite_categories(world_dir, view_id)
     if view_id == "precipitation":
@@ -505,6 +508,7 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
            for filename in scaled_view_required_files(view_id)):
         return None
     scenario_source = None
+    environment_parameters = None
     try:
         with np.load(data_path, allow_pickle=False) as data:
             if not _REQUIRED_FIELDS[view_id].issubset(data.files):
@@ -515,6 +519,11 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
             if view_id in {"languages", "faiths"} and not categories:
                 return None
             fields = set(data.files)
+            from .atlas_scenarios import SCENARIO_VIEWS, parameters as scenario_parameters
+            if view_id in SCENARIO_VIEWS:
+                environment_parameters = scenario_parameters(world_dir, view_id, data)
+                if environment_parameters is None:
+                    return None
             # Built here, while the archive is open: a log plate reads its
             # bounds off the data rather than off the registry.
             scale = (_scalar_scale(view_id, data)
@@ -542,6 +551,7 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
             "mode": mode,
             "categories": [],
             "overlays": [],
+            "optional_source_fields": [name for name in SCALED_VIEW_REGISTRY[view_id].get("optional_fields", ()) if name in fields],
         }
         # The overlay list stays empty for both modes: a clean field plate is
         # a deliberate choice here, and the 1x source and the cached density
@@ -640,6 +650,14 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
                         "a deliberate canonical terrain change."
                     ),
                 }
+        if environment_parameters is not None:
+            result["parameters"] = environment_parameters
+            result["scenario_contract"] = {
+                "canonical_world_changed": False,
+                "revisions_changed": False,
+                "dated_history": False,
+                "maximum_routing_grid": [240, 120],
+            }
         return result
     if view_id == "domestication":
         overlays.extend([
@@ -669,7 +687,7 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
                 "default": True,
             },
         ])
-    if view_id in {"volcanoes", "coastal_landforms"}:
+    if view_id in {"volcanoes", "coastal_landforms", "landmark_sites"}:
         overlays.append({"key": "labels", "label": "Names", "default": True})
     if view_id == "volcanoes":
         overlays.append({"key": "active_only", "label": "Active only",
@@ -686,7 +704,7 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
                 "river_regimes", "stream_order", "domestication", "koppen",
                 "sea_ice", "groundwater", "geological_survey",
                 "marine_zones", "fisheries", "languages", "faiths",
-                "volcanoes", "coastal_landforms", *_HAZARD_CATEGORY_VIEWS},
+                "volcanoes", "coastal_landforms", "landmark_sites", *_HAZARD_CATEGORY_VIEWS},
         })
     if "lake" in fields:
         overlays.append({
@@ -727,6 +745,11 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     if view_id == "volcanoes":
         from .geosite_maps import STATE_NOTE
         spec["reading_note"] = STATE_NOTE
+    if SCALED_VIEW_REGISTRY[view_id].get("computed") == "environment":
+        from .environment_maps import BY_ID
+        spec["reading_note"] = BY_ID[view_id]["limitation"]
+    if view_id == "landmark_sites":
+        spec["reading_note"] = "Grid-scale peaks and candidate waterfalls/oases. River drops span cells; groundwater salinity is unknown."
     for row in spec.get("categories", []):
         row["color"] = grade_hex(row["color"], style)
     for scale in [spec.get("value_scale")] + list(spec.get("variants", [])):
@@ -777,8 +800,10 @@ def _paint_categories(rgb: np.ndarray, shade: np.ndarray,
         mask = values == int(row["value"])
         if view_id in {"soils", "bedrock", "realms", "river_regimes",
                        "stream_order", "lake_regimes", "drainage_basins",
-                       "koppen", "vegetation_types", "faiths"}:
+                       "koppen", "vegetation_types", "faiths", "dryland_landforms", "endorheic_basins"}:
             mask &= land
+        if view_id == "seafloor":
+            mask &= ~land
         color = np.array(ImageColor_getrgb(row["color"]), dtype=float)
         lit = color * (0.76 + 0.31 * shade[..., None])
         rgb = np.where(mask[..., None], lit, rgb)
@@ -1462,7 +1487,7 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
     if computed in {"koppen", "sea_ice", "marine_zones", "fisheries",
                     "vegetation_types", "biodiversity", "uv_exposure",
                     "languages", "faiths", "hazard",
-                    "volcanoes", "coastal_landforms"}:
+                    "volcanoes", "coastal_landforms", "landmark_sites"}:
         # Threshold categories are classified once on the native simulation
         # grid, then enlarged with nearest-neighbour semantics. This prevents
         # a high-density redraw from changing the scientific class boundary.
@@ -1477,6 +1502,33 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
     elevation = np.asarray(data["elevation"], dtype=float)
     fields["elevation"] = upsample_continuous(elevation, scale)
     fields["land"] = fields["elevation"] > 0.0
+
+    if computed == "environment":
+        from .environment_maps import calculate
+        native = {name: np.asarray(data[name]) for name in _REQUIRED_FIELDS[view_id]}
+        native.update({name: np.asarray(data[name]) for name in
+                       SCALED_VIEW_REGISTRY[view_id].get("optional_fields", ()) if name in data.files})
+        radius_km = 6371.0
+        if world_dir:
+            try:
+                with open(os.path.join(world_dir, "world_config.json"), encoding="utf-8") as handle:
+                    radius_km = float(json.load(handle).get("radius_km", radius_km))
+            except (OSError, TypeError, ValueError):
+                pass
+        calculated = calculate(view_id, native, world_dir, radius_km,
+                               origin=origin_key, season=season_key)
+        if "atlas_routes" in calculated:
+            fields["atlas_routes"] = calculated["atlas_routes"]
+        component = str(variant["field"]) if variant else _VIEW_ARRAY[view_id]
+        values = np.asarray(calculated[component])
+        if variant:
+            finite = upsample_categorical(np.isfinite(values).astype(np.uint8), scale) > 0
+            weights = upsample_continuous(np.isfinite(values).astype(float), scale)
+            smooth = upsample_continuous(np.nan_to_num(values, nan=0.0), scale) / np.maximum(weights, 1e-6)
+            fields[component] = np.where(finite, smooth, np.nan)
+        else:
+            fields[component] = upsample_categorical(values, scale)
+        return _FieldBundle(fields)
 
     if computed == "hazard":
         # Solved once on the saved grid, then enlarged: categories
@@ -1659,7 +1711,7 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
                 fields[f"language_weight_{row['value']}"] = np.clip(
                     upsample_continuous(np.asarray(weight, dtype=float), scale),
                     0.0, 1.0)
-    elif computed in {"volcanoes", "coastal_landforms"}:
+    elif computed in {"volcanoes", "coastal_landforms", "landmark_sites"}:
         if not world_dir:
             raise ValueError("a saved world path is required for named sites")
         from .geosite_maps import ground_classes
@@ -1705,6 +1757,12 @@ def _render(data_path: str, view_id: str, variant_key: str,
         grid = Grid(elevation.shape[1], elevation.shape[0], 6371.0)
         rgb, shade = _neutral_geography(grid, elevation, land, spec["map_style"],
                                         spec.get("shallows", "glow"))
+        if view_id in {"bathymetry", "ocean_crust_age"}:
+            # These are ocean-only sheets: no continental hypsometry or
+            # shading. Submerged continental crust is blank on the age map.
+            rgb[land] = (244, 241, 232)
+            if view_id == "ocean_crust_age":
+                rgb[~np.isfinite(render_data["ocean_age_myr"])] = (244, 241, 232)
 
         if spec.get("mode") in {"scalar", "variants"}:
             rgb = _paint_scalar(
@@ -1721,7 +1779,7 @@ def _render(data_path: str, view_id: str, variant_key: str,
         elif view_id == "languages":
             rgb = _paint_languages(rgb, shade, render_data, categories,
                                    selected, land)
-        elif view_id in {"volcanoes", "coastal_landforms"}:
+        elif view_id in {"volcanoes", "coastal_landforms", "landmark_sites"}:
             from .geosite_maps import paint_ground
             rgb = paint_ground(
                 rgb, np.asarray(render_data[_VIEW_ARRAY[view_id]]),
@@ -1800,7 +1858,7 @@ def _render(data_path: str, view_id: str, variant_key: str,
         if view_id in _HAZARD_CATEGORY_VIEWS:
             from .hazard_maps import draw_marks
             draw_marks(image, world_dir, view_id, selected, scale)
-        if view_id in {"volcanoes", "coastal_landforms", "karst"}:
+        if view_id in {"volcanoes", "coastal_landforms", "landmark_sites", "karst"}:
             from .geosite_maps import VIEW_KINDS, draw_sites
             chosen = (selected if view_id != "karst"
                       else set(VIEW_KINDS["karst"]))
@@ -1816,6 +1874,13 @@ def _render(data_path: str, view_id: str, variant_key: str,
             chosen = {kind for kind in VENT_HABITAT if keys[kind] in selected}
             if chosen:
                 draw_sites(image, world_dir, view_id, chosen, scale, labels=False)
+
+        if view_id == "isotherms":
+            from .environment_maps import draw_isotherms
+            draw_isotherms(image, render_data["isotherm_temperature_c"], scale)
+        if "atlas_routes" in render_data.files:
+            from .atlas_scenarios import draw_routes
+            draw_routes(image, render_data["atlas_routes"], scale)
 
     output = BytesIO()
     image.save(output, format="PNG", compress_level=4)

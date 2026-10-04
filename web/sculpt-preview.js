@@ -183,6 +183,20 @@
       intensityLabel: 'Height',
       defaults: { intensity: 300 },
     },
+    canyon: {
+      name: 'Canyon', kind: 'paint', stroke: 'canyon',
+      controls: ['radius', 'intensity', 'strength', ...PAINT_CONTROLS.slice(1)],
+      description: 'Cuts a narrow inner floor with steep sides through land. Sea cells and the coastline stay in place; rivers are recalculated after Apply.',
+      instruction: 'Draw the canyon course. Depth sets the cut; Width sets the corridor. Quick look previews the new ground; Apply saves it and recalculates water.',
+      intensityLabel: 'Depth', defaults: { intensity: 700, strength: 1 },
+    },
+    mesa: {
+      name: 'Mesa', kind: 'paint', stroke: 'mesa',
+      controls: ['radius', 'target', 'strength', ...PAINT_CONTROLS.slice(1)],
+      description: 'Levels a flat inner tableland at the target height, with a short scarp around it. Sea cells and the coastline stay in place.',
+      instruction: 'Click for a mesa or fill a polygon for its outline. Target height sets the flat top; Width and Hardness shape the scarp. Apply recalculates climate and water.',
+      defaults: { target: 1200, strength: 1 },
+    },
     forest: {
       name: 'Forest', kind: 'paint', stroke: 'forest', invert: 'clearing',
       controls: ['radius', 'strength', 'hardness', 'pressure'],

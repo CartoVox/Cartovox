@@ -119,6 +119,15 @@ GOODS: Dict[str, tuple] = {
     "saltpetre": ("saltpetre", "materials", 4.5),
     "dyes": ("dyestuffs", "materials", 5.0),
     "rare_minerals": ("rare minerals and glass flux", "materials", 6.0),
+    "phosphate": ("phosphate rock", "materials", 2.5),
+    "potash": ("potash salts", "materials", 2.8),
+    "limestone": ("limestone", "materials", 1.5),
+    "mica": ("insulating mica", "materials", 4.0),
+    "abrasives": ("mineral abrasives", "materials", 3.0),
+    "lime": ("burnt lime", "materials", 2.5),
+    "dressed_marble": ("dressed marble", "materials", 5.5),
+    "cellulose": ("cellulose pulp", "materials", 2.5),
+    "paper": ("paper", "materials", 4.0),
     # metals
     "lead": ("lead", "metals", 3.0),
     "zinc": ("zinc", "metals", 3.2),
@@ -126,6 +135,7 @@ GOODS: Dict[str, tuple] = {
     "copper": ("copper", "metals", 3.8),
     "tin": ("tin", "metals", 5.0),
     "bronze": ("bronze", "metals", 5.5),
+    "steel": ("steel", "metals", 6.5),
     "mercury": ("quicksilver", "metals", 7.0),
     "silver": ("silver", "metals", 9.0),
     "bullion": ("silver and gold", "metals", 9.0),
@@ -224,6 +234,7 @@ _STAPLE_SPECIES = (
     ("sorghum", "grain"), ("millet", "grain"), ("rice", "rice"),
     ("sheep", "wool"), ("alpaca", "wool"), ("yak", "wool"), ("llama", "wool"),
     ("oak", "timber"), ("pine", "timber"),
+    ("birch", "timber"), ("bamboo", "timber"),
 )
 #: A crop the ground suits: (good, species, weight). The weight ranks a crop
 #: against the town's other candidates -- a hive does well almost anywhere,
@@ -243,7 +254,10 @@ _PASTORAL_CROPS = frozenset({"honey", "mead", "beer", "spirits"})
 _PASTORAL = "steppe margin / pastoral"
 #: Sea creatures near a port and what its boats bring in.
 _SEA_GOODS = (("pearl_oyster", ("pearls", "shells")), ("murex", ("purple_dye", "shells")),
-              ("coral", ("coral",)), ("cod", ("fish",)), ("whale", ("whale_oil",)))
+              ("coral", ("coral",)), ("cod", ("fish",)), ("whale", ("whale_oil",)),
+              ("squid", ("fish",)), ("cephalopod", ("fish",)),
+              ("mollusk", ("fish", "shells")), ("crab", ("fish",)),
+              ("salmon", ("fish",)), ("eel", ("fish",)), ("warm_water_fish", ("fish",)))
 #: Summary-word goods the species ranges decide instead, once they can be read.
 _SPECIES_DECIDE = frozenset({"wine", "oil", "spices", "dyes", "dates", "rice", "flax"})
 #: Rock-province goods the worked deposits decide instead. Pitch stays with
@@ -651,6 +665,28 @@ def _km(a: Mapping[str, float], b: Mapping[str, float], radius_km: float = 6100.
 # Markets and what they hold
 # ---------------------------------------------------------------------------
 
+def manufacture(supply: Dict[str, int]) -> None:
+    """Interpret local feedstocks as craft potential, without factory output.
+
+    The market reckoning assumes the craft is known. Values still count
+    supplying settlements, never tonnes or industrial capacity.
+    """
+    fuel = any(supply.get(key, 0) > 0 for key in ("charcoal", "coal"))
+    if supply.get("timber", 0) > 0:
+        supply["lumber"] = min(supply["timber"], TIER_WEIGHT[0])
+        supply["cellulose"] = min(supply["timber"], TIER_WEIGHT[0])
+    if any(supply.get(key, 0) > 0 for key in ("cellulose", "linen", "flax", "hemp_rope")) and fuel:
+        supply["paper"] = 1
+    if supply.get("iron", 0) > 0 and fuel:
+        supply["steel"] = 1
+    if supply.get("limestone", 0) > 0 and fuel:
+        supply["lime"] = 1
+    if supply.get("marble", 0) > 0:
+        supply["dressed_marble"] = 1
+    if any(supply.get(key, 0) > 0 for key in ("garnet", "diamond", "ruby", "sapphire")):
+        supply["abrasives"] = 1
+
+
 def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlements: Mapping[str, List[str]],
               names: Optional[Mapping[str, Any]] = None, radius_km: float = 6100.0, *,
               world_dir: Optional[str] = None, ground: Optional[Mapping[str, Any]] = None
@@ -723,8 +759,7 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
             supply["textiles"] = min(fibre, TIER_WEIGHT[0])
             if any(good in supply for good in _DYES):
                 supply["dyed_cloth"] = 1
-        if "timber" in supply:
-            supply["lumber"] = min(supply["timber"], TIER_WEIGHT[0])
+        manufacture(supply)
         supplies[market["id"]] = supply
         specialties[market["id"]] = sorted(
             found, key=lambda item: (places[item["settlement"]]["tier"], -item["score"], item["settlement"]))

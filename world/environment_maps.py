@@ -1,0 +1,391 @@
+"""Saved-world environmental views requested by atlas testers.
+
+Bathymetry, ages and insolation read physical fields/configuration. Seafloor
+and dryland classes are explicitly interpreted at simulation-cell scale.
+No view changes terrain, hydrology, species populations or canonical data.
+"""
+from __future__ import annotations
+
+import json
+import os
+
+import numpy as np
+
+BASE = ("elevation", "land")
+ORBIT_FIELDS = {
+    "orbital_obliquity_deg": "obliquity_deg",
+    "orbital_eccentricity": "eccentricity",
+    "orbital_precession_deg": "precession_deg",
+    "orbital_distance_au": "semi_major_axis_au",
+}
+
+
+def _variant(key, label, field, unit, lo, hi, cmap, **mask):
+    ramps = {
+        "Blues": ("#f7fbff", "#6baed6", "#08306b"),
+        "viridis": ("#440154", "#21918c", "#fde725"),
+        "magma": ("#000004", "#b73779", "#fcfdbf"),
+        "cividis": ("#00224e", "#7d7c78", "#fee838"),
+        "inferno": ("#000004", "#bc3754", "#fcffa4"),
+        "YlGnBu": ("#ffffd9", "#41b6c4", "#081d58"),
+        "coolwarm": ("#3b4cc0", "#dddcdc", "#b40426"),
+    }
+    return dict(key=key, label=label, field=field, unit=unit,
+                scalar=dict(vmin=lo, vmax=hi, cmap=cmap, **mask),
+                gradient=ramps[cmap])
+
+
+def _view(key, title, group, fields, description, evidence, limitation,
+          variants=(), categories=(), required_files=()):
+    primary = variants[0]["field"] if variants else key + "_class"
+    spec = dict(output=f"__scaled_{key}.png", renderer="dynamic",
+                required_fields=BASE + tuple(fields), primary_field=primary,
+                dynamic_filter=True, computed="environment", recipe_version=1)
+    if variants:
+        spec.update(dynamic_mode="variants", variants=variants)
+    if required_files:
+        spec.update(required_files=required_files, cache_dependencies=required_files)
+    return dict(id=key, title=title, group=group, description=description,
+                filename=f"__dynamic_{key}.png", inspectable=True,
+                evidence=evidence, limitation=limitation, spec=spec,
+                categories=categories)
+
+
+SEAFLOOR_CLASSES = (
+    ("shelf", "Continental shelf", "#80c7bf"),
+    ("slope", "Continental slope", "#4799b6"),
+    ("rise", "Continental rise candidate", "#54759d"),
+    ("abyssal", "Abyssal floor", "#293d6a"),
+    ("ridge", "Oceanic ridge", "#cb8e65"),
+    ("trench", "Hadal trench", "#201e40"),
+    ("canyon", "Submarine canyon candidate", "#895b9e"),
+    ("fan", "Abyssal fan candidate", "#a1a270"),
+)
+DRYLAND_CLASSES = (
+    ("dune", "Sand dune habitat potential", "#e7c878"),
+    ("dry_lake", "Dry lake / salt pan", "#d9d4c9"),
+    ("sabkha", "Coastal sabkha candidate", "#b4b2a0"),
+    ("canyon", "Incised river corridor", "#915b40"),
+    ("mesa", "Mesa candidate", "#c39463"),
+    ("rift", "Rift valley candidate", "#987da6"),
+)
+VIEWS = (
+    _view("bathymetry", "Ocean-only bathymetry", "water_air", (),
+          "Seabed depth below sea level, with continents left blank.", "deterministic_derivative",
+          "Saved elevation below sea level; lakes and continental relief are excluded.",
+          (_variant("depth", "Seabed depth", "ocean_depth_m", "m below sea level", 0, 11000, "Blues", mask_land=True),)),
+    _view("seafloor", "Seafloor landforms", "water_air", ("continental_crust", "boundary_type"),
+          "Shelf, slope, rise, abyssal floor, ridges, trenches and interpreted submarine canyons and fans.", "heuristic",
+          "Depth, continental crust, relief and plate seams at grid scale. Rise, canyon and fan candidates do not simulate sediment transport.",
+          categories=SEAFLOOR_CLASSES),
+    _view("ocean_crust_age", "Ocean crust ages", "terrain", ("geologic_crust_age_myr", "continental_crust"),
+          "Saved deep-time ages of oceanic crust; continental crust is excluded even where submerged.", "simulated_field",
+          "Requires saved deep-time crust ages. Submerged continental shelves are blank; ages are not inferred from depth.",
+          (_variant("age", "Oceanic crust age", "ocean_age_myr", "million years", 0, 220, "viridis", mask_land=True),)),
+    _view("rugosity", "Terrain & seabed roughness", "terrain", (),
+          "Local elevation variation and slope across saved simulation cells.", "deterministic_derivative",
+          "Grid-scale relief and slope, not measured surface-area rugosity or rock microtexture. Bedrock types remain in Geological survey.",
+          (_variant("relief", "Local relief", "local_relief_m", "m across 3 × 3 cells", 0, 3000, "magma"),
+           _variant("slope", "Surface slope", "surface_slope", "m / m", 0, .15, "cividis"))),
+    _view("annual_insolation", "Mean annual insolation", "climate", (),
+          "Orbit-weighted annual sunlight at the top of the atmosphere, in W/m².", "deterministic_derivative",
+          "Daily-mean top-of-atmosphere flux integrated over the saved orbit; clouds, terrain shadows and surface absorption are excluded.",
+          (_variant("flux", "Mean annual solar flux", "annual_insolation_wm2", "W/m²", 0, 600, "inferno"),),
+          required_files=("world_config.json",)),
+    _view("doldrums", "Doldrums potential", "water_air", ("wind_u", "wind_v"),
+          "Weak annual winds in the tropical belt; seasonal ITCZ position is available in Weather year.", "proxy",
+          "Weak annual-mean tropical winds may conceal strong opposing seasonal winds. This is not a forecast of calm sailing weather.",
+          (_variant("calms", "Tropical calm potential", "tropical_calms", "relative index", 0, 1, "YlGnBu", mask_land=True),)),
+    _view("dryland_landforms", "Drylands, canyons & mesas", "terrain",
+          ("aridity", "salt_pan", "is_river", "boundary_type"),
+          "Dune habitat potential, dry salt pans, coastal sabkha candidates, incised rivers, mesas and rift valleys.", "heuristic",
+          "Interprets saved relief and aridity; dune sand supply, individual mesas, canyon walls and historical lake levels are not simulated. Viewing this map does not sculpt terrain.",
+          categories=DRYLAND_CLASSES),
+    _view("endorheic_basins", "Endorheic drainage basins", "water_air", ("drainage_basin_id",),
+          "Whole catchments draining inland, distinguished from catchments with an ocean terminus.", "deterministic_derivative",
+          "Reads saved Hydrology V2 termini. Unclassified catchments remain unknown rather than being inferred from aridity.",
+          categories=(("ocean", "Ocean outlet", "#518bad"),
+                      ("closed", "Closed inland terminus", "#c99a59"),
+                      ("unknown", "Unclassified terminus", "#b2aaa0")),
+          required_files=("hydrology_graph.json",)),
+    _view("isotherms", "Temperature & isotherms", "climate", ("temp_annual",),
+          "Mean annual temperature with contours at 10 °C intervals.", "deterministic_derivative",
+          "Contours interpolate annual cell temperatures; they do not resolve local daily extremes.",
+          (_variant("temperature", "Annual temperature", "isotherm_temperature_c", "°C", -50, 50, "coolwarm"),)),
+    _view("mantle_activity", "Mantle activity indicators", "terrain",
+          ("boundary_type", "boundary_intensity", "resource_geothermal"),
+          "Saved plume roots and geothermal indicators alongside upwelling and subduction seams.", "proxy",
+          "Surface indicators and prescribed plume locations, not a mantle temperature, depth section or convection simulation.",
+          (_variant("heat", "Geothermal / plume indicators", "mantle_heat_indicator", "relative index", 0, 1, "inferno"),
+           _variant("seams", "Upwelling (+) / subduction (−) seams", "mantle_seam_indicator", "signed relative index", -1, 1, "coolwarm")),
+          required_files=("world_summary.json",)),
+    _view("ocean_biodiversity", "Oceanic biodiversity potential", "life_society",
+          ("temp_annual", "temp_warmest", "temp_coldest", "precip_annual", "canopy",
+           "soil_fertility", "soil_drainage", "is_river", "lake", "drainage_km2", "biome_id", "ice_fraction"),
+          "Overlap of suitable feeding habitats in the app's marine species catalogue.", "heuristic",
+          "Counts catalogue habitat envelopes at suitability ≥ 0.5; broad duplicate mollusk and cephalopod groups are excluded. Not observed species richness or abundance.",
+          (_variant("overlap", "Suitable marine habitat envelopes", "ocean_habitat_overlap", "catalogue envelopes", 0, 20, "YlGnBu", mask_land=True),)),
+)
+SCENARIO_FIELDS = ("temp_annual", "aridity", "soil_fertility")
+SCENARIO_NOTE = (
+    "Choose a starting settlement (including one you place in Sculptor). "
+    "A terrain-weighted land-only planning scenario on today's geography, not "
+    "dated history or simulated population. Yellow arrows point away from the "
+    "white origin towards reachable named settlements. Mixed coast cells may "
+    "close passages on the bounded 240 × 120 routing graph."
+)
+VIEWS += (
+    _view("annual_evaporation", "Mean annual evaporation", "climate",
+          ("evaporation_annual_mm", "ocean_evaporation_mm", "land_evapotranspiration_mm"),
+          "Annual ocean moisture uptake and land recycling recorded by the climate solver.", "simulated_field",
+          "Saved annual moisture-source diagnostics, using the rainfall calibration. Land recycling is an evapotranspiration proxy; values are mm/year equivalent, not measured actual or potential ET. Older worlds need a climate rebuild.",
+          (_variant("total", "Ocean evaporation + land recycling", "annual_evaporation_equivalent", "mm/year equivalent", 0, 3000, "YlGnBu"),
+           _variant("ocean", "Ocean moisture uptake", "annual_ocean_evaporation", "mm/year equivalent", 0, 3000, "YlGnBu", mask_land=True),
+           _variant("land", "Land recycling source", "annual_land_recycling", "mm/year equivalent", 0, 3000, "YlGnBu", mask_ocean=True))),
+    _view("bioluminescence", "Oceanic bioluminescence potential", "water_air", ("temp_annual", "ice_fraction"),
+          "Surface plankton environment and available mesopelagic water-column habitat.", "heuristic",
+          "Broad bioluminescent plankton environment (temperature, ice and coastal access) and the available 200–1000 m water column. No organism census, bloom, night-time brightness, salinity or agitation is simulated.",
+          (_variant("surface", "Surface plankton environment", "biolum_surface", "relative habitat index", 0, 1, "Blues", mask_land=True),
+           _variant("deep", "Mesopelagic water-column habitat", "biolum_deep", "available fraction of 200–1000 m layer", 0, 1, "Blues", mask_land=True))),
+    _view("biogeographic_regions", "Biogeographic region candidates", "life_society",
+          ("temp_annual", "aridity"),
+          "Connected modern habitats divided by oceans, climate and high-mountain barriers.", "heuristic",
+          "Present-day connected habitat regions, with longitude wrapping and high-mountain barriers. The 48 largest regions have individual keys; smaller regions share a key. Ancestry, historical dispersal, extinction and changing land bridges are unknown; these are candidates for authored biogeography."),
+    _view("human_migration", "Human migration scenario", "life_society", SCENARIO_FIELDS,
+          "Choose an origin and trace terrain-weighted land dispersal towards saved settlements.", "scenario",
+          SCENARIO_NOTE,
+          (_variant("reach", "Land dispersal cost", "human_migration_index", "terrain-weighted km (not years)", 0, 15000, "viridis", mask_ocean=True),),
+          required_files=("world_summary.json", "world_config.json")),
+    _view("stone_age", "Stone Age settlement scenario", "life_society", SCENARIO_FIELDS,
+          "Land reach and agricultural environment from a selected starting settlement.", "scenario",
+          "Assumes an agrarian Stone Age scenario, using soil fertility, aridity, thermal comfort and terrain reach from your origin. It does not represent every Stone Age society, invent dated settlements or establish technology history.",
+          (_variant("potential", "Agrarian settlement potential", "stone_age_index", "relative scenario index", 0, 1, "YlGnBu", mask_ocean=True),),
+          required_files=("world_summary.json", "world_config.json")),
+    _view("bronze_age", "Bronze Age metallurgy scenario", "life_society", SCENARIO_FIELDS,
+          "Agrarian settlement reach with access to both copper and tin prospects.", "scenario",
+          "Assumes tin-bronze working is known. Soil, climate and origin reach are limited by terrain access to both modelled copper and tin prospects. No tin access means zero bronze opportunity. Trade imports, arsenical bronze, dates and actual technology adoption are unresolved.",
+          (_variant("potential", "Tin-bronze settlement opportunity", "bronze_age_index", "relative scenario index", 0, 1, "YlGnBu", mask_ocean=True),),
+          required_files=("world_summary.json", "world_config.json")),
+    _view("iron_age", "Iron Age metallurgy scenario", "life_society", SCENARIO_FIELDS,
+          "Agrarian settlement reach constrained by access to iron prospects.", "scenario",
+          "Assumes iron working is known. Soil, climate and origin reach are limited by terrain access to modelled iron prospects. Furnace technology, fuel logistics, imports, dates and actual adoption are unresolved.",
+          (_variant("potential", "Iron-working settlement opportunity", "iron_age_index", "relative scenario index", 0, 1, "YlGnBu", mask_ocean=True),),
+          required_files=("world_summary.json", "world_config.json")),
+    _view("spheres_of_influence", "Spheres of influence potential", "life_society", SCENARIO_FIELDS + ("realm",),
+          "Select a realm and explore its terrain-constrained reach beyond its borders.", "scenario",
+          "A realm's saved territory seeds a land-only influence index, decaying over 1500 terrain-weighted km. It can extend beyond borders without changing ownership. Power, alliances, naval reach, rival competition and political events are not simulated. Mixed coast cells may close passages on the 240 × 120 graph.",
+          (_variant("reach", "Selected realm's land influence", "spheres_of_influence_index", "relative scenario index", 0, 1, "YlGnBu", mask_ocean=True),),
+          required_files=("world_summary.json", "world_config.json")),
+    _view("bird_migration", "Bird migration candidates", "life_society", ("temp_annual", "canopy"),
+          "Candidate wooded-habitat flyways between warm winter and cooler breeding areas.", "heuristic",
+          "A migratory woodland-bird analogue: warm and cool wooded endpoints, with penalties for ocean flight and mountains. At most one route per hemisphere, only where both endpoints exist. Spring arrows go north, autumn south; southern seasons are reversed. These are candidate flyways, not tracked birds or stopover/weather forecasts; graph ≤ 240 × 120.",
+          (_variant("habitat", "Woodland migration habitat", "bird_migration_index", "relative habitat index", 0, 1, "YlGnBu"),)),
+    _view("whale_migration", "Whale migration candidates", "life_society", ("temp_annual", "ice_fraction"),
+          "Ocean-constrained routes between warm breeding and cool feeding habitat analogues.", "heuristic",
+          "A humpback-like analogue: warm low-latitude breeding and cool higher-latitude feeding water, with land and sea-ice barriers. At most one reachable route per hemisphere. Spring goes north, autumn south; southern seasons are reversed. Prey, learned routes and actual animals are unknown; graph ≤ 240 × 120 conservatively closes mixed coast cells.",
+          (_variant("habitat", "Breeding / feeding environment", "whale_migration_index", "relative habitat index", 0, 1, "YlGnBu", mask_land=True),)),
+)
+BY_ID = {row["id"]: row for row in VIEWS}
+SCALED_VIEWS = {key: row["spec"] for key, row in BY_ID.items()}
+SCALED_VIEWS["annual_insolation"]["optional_fields"] = tuple(ORBIT_FIELDS)
+SCALED_VIEWS["ocean_biodiversity"]["optional_fields"] = ("sst_anomaly", "current_v", "discharge_mean_m3s")
+from .deposits import FIELDS as DEPOSIT_FIELDS, FINGERPRINT_FILES as DEPOSIT_FILES
+for metallurgy_view in ("bronze_age", "iron_age"):
+    SCALED_VIEWS[metallurgy_view]["optional_fields"] = tuple(
+        name for name in DEPOSIT_FIELDS
+        if name not in SCALED_VIEWS[metallurgy_view]["required_fields"])
+    SCALED_VIEWS[metallurgy_view]["cache_dependencies"] = DEPOSIT_FILES
+CATALOG_VIEWS = tuple({k: v for k, v in row.items()
+                       if k not in {"spec", "categories", "evidence", "limitation"}}
+                      for row in VIEWS)
+
+
+def categories(view_id, fields=None):
+    if view_id == "biogeographic_regions" and fields is not None:
+        from .atlas_scenarios import biogeographic_regions
+        return biogeographic_regions(fields)[1]
+    return [dict(key=key, label=label, color=color, value=i, default=True)
+            for i, (key, label, color) in enumerate(BY_ID[view_id]["categories"], 1)]
+
+
+def neighbours(field):
+    """Wrap longitude; clamp latitude instead of joining opposite poles."""
+    a = np.asarray(field)
+    padded = np.pad(a, ((1, 1), (0, 0)), mode="edge")
+    return [np.roll(padded[1 + dr:1 + dr + a.shape[0]], dc, axis=1)
+            for dr in (-1, 0, 1) for dc in (-1, 0, 1)]
+
+
+def relief_and_slope(elevation, radius_km):
+    elevation = np.asarray(elevation, dtype=float)
+    local = neighbours(elevation)
+    relief = np.maximum.reduce(local) - np.minimum.reduce(local)
+    lat = np.deg2rad(90 - (np.arange(elevation.shape[0]) + .5) * 180 / elevation.shape[0])
+    dy = np.pi * radius_km * 1000 / elevation.shape[0]
+    dx = 2 * np.pi * radius_km * 1000 / elevation.shape[1] * np.maximum(np.cos(lat), .01)[:, None]
+    north = np.vstack((elevation[:1], elevation[:-1]))
+    south = np.vstack((elevation[1:], elevation[-1:]))
+    slope = np.hypot((np.roll(elevation, -1, 1) - np.roll(elevation, 1, 1)) / (2 * dx),
+                     (south - north) / (2 * dy))
+    return relief, slope
+
+
+def calculate(view_id, fields, world_dir=None, radius_km=6371., *, origin=None, season="spring"):
+    elevation = np.asarray(fields["elevation"], dtype=float)
+    land = np.asarray(fields["land"], dtype=bool)
+    depth = np.maximum(-elevation, 0.)
+    from .atlas_scenarios import SCENARIO_VIEWS
+    if view_id in SCENARIO_VIEWS:
+        from .atlas_scenarios import calculate as scenario
+        return scenario(view_id, fields, world_dir, radius_km, origin, season)
+    if view_id == "biogeographic_regions":
+        from .atlas_scenarios import biogeographic_regions
+        return {"biogeographic_regions_class": biogeographic_regions(fields)[0]}
+    if view_id == "annual_evaporation":
+        return {"annual_evaporation_equivalent": fields["evaporation_annual_mm"],
+                "annual_ocean_evaporation": np.where(land, np.nan, fields["ocean_evaporation_mm"]),
+                "annual_land_recycling": np.where(land, fields["land_evapotranspiration_mm"], np.nan)}
+    if view_id == "bioluminescence":
+        from .deposits import distance_km
+        thermal = np.exp(-((np.asarray(fields["temp_annual"]) - 18) / 12) ** 2)
+        ice_free = 1 - np.clip(fields["ice_fraction"], 0, 1)
+        coastal = .35 + .65 * np.exp(-distance_km(land, radius_km) / 600)
+        return {"biolum_surface": np.where(land, np.nan, thermal * ice_free * coastal),
+                "biolum_deep": np.where(land, np.nan, np.clip((depth - 200) / 800, 0, 1))}
+    if view_id == "bathymetry":
+        return {"ocean_depth_m": np.where(land, np.nan, depth)}
+    if view_id == "ocean_crust_age":
+        age = np.asarray(fields["geologic_crust_age_myr"], dtype=float)
+        oceanic = ~land & ~np.asarray(fields["continental_crust"], dtype=bool)
+        return {"ocean_age_myr": np.where(oceanic, age, np.nan)}
+    if view_id == "annual_insolation":
+        from .config import load_saved_config
+        from .orbit import fixed_orbital_state, daily_mean_insolation, orbital_time_weights, stellar_flux_wm2
+        with open(os.path.join(world_dir, "world_config.json"), encoding="utf-8") as handle:
+            cfg, _ = load_saved_config(json.load(handle))
+        orbit = fixed_orbital_state(cfg, saved_orbit(fields))
+        phases = np.arange(360) / 360.
+        weights = orbital_time_weights(orbit, phases)
+        lat = np.deg2rad(90 - (np.arange(land.shape[0]) + .5) * 180 / land.shape[0])
+        flux = np.zeros(lat.shape)
+        for phase, weight in zip(phases, weights):
+            decl = -np.deg2rad(orbit.obliquity_deg) * np.cos(2 * np.pi * phase)
+            flux += weight * daily_mean_insolation(lat, decl, float(stellar_flux_wm2(orbit, phase)))
+        return {"annual_insolation_wm2": np.broadcast_to(flux[:, None], land.shape)}
+    if view_id == "isotherms":
+        return {"isotherm_temperature_c": np.asarray(fields["temp_annual"], dtype=float)}
+    if view_id == "doldrums":
+        speed = np.hypot(fields["wind_u"], fields["wind_v"])
+        lat = 90 - (np.arange(land.shape[0]) + .5) * 180 / land.shape[0]
+        calm = np.clip(1 - speed / 5, 0, 1) * np.clip((25 - np.abs(lat)) / 10, 0, 1)[:, None]
+        return {"tropical_calms": np.where(land, np.nan, calm)}
+    if view_id == "ocean_biodiversity":
+        from .species_ranges import Habitat, SPECIES, is_sea_species
+        habitat = Habitat(fields)
+        overlap = np.zeros(land.shape, dtype=np.float32)
+        for row in SPECIES:
+            if is_sea_species(row) and row["id"] not in {"mollusk", "cephalopod"}:
+                overlap += habitat.suitability(row) >= .5
+                habitat._memo.clear()  # one full-grid species raster at a time
+        return {"ocean_habitat_overlap": np.where(land, np.nan, overlap)}
+    if view_id == "mantle_activity":
+        from .tectonics import RIDGE, RIFT, SUBDUCT, ARC
+        btype = np.asarray(fields["boundary_type"])
+        intensity = np.nan_to_num(np.asarray(fields["boundary_intensity"], dtype=float), nan=0.)
+        top = float(np.percentile(intensity[intensity > 0], 95)) if (intensity > 0).any() else 1.
+        strength = np.clip(intensity / max(top, 1e-6), 0, 1)
+        heat = np.clip(np.asarray(fields["resource_geothermal"], dtype=float), 0, 1).copy()
+        with open(os.path.join(world_dir, "world_summary.json"), encoding="utf-8") as handle:
+            summary = json.load(handle)
+        from .deposits import great_circle_km
+        lat = (90 - (np.arange(land.shape[0]) + .5) * 180 / land.shape[0])[:, None]
+        lon = (-180 + (np.arange(land.shape[1]) + .5) * 360 / land.shape[1])[None, :]
+        lat, lon = np.broadcast_arrays(lat, lon)
+        for plume in summary.get("mantle_plumes", []):
+            if plume.get("lat") is not None and plume.get("lon") is not None:
+                distance = great_circle_km(float(plume["lat"]), float(plume["lon"]), lat, lon, radius_km)
+                heat = np.maximum(heat, np.exp(-(distance / 200.) ** 2))
+        seams = np.where(np.isin(btype, (RIDGE, RIFT)), strength,
+                         np.where(np.isin(btype, (SUBDUCT, ARC)), -strength, 0.))
+        return {"mantle_heat_indicator": heat, "mantle_seam_indicator": seams}
+    if view_id == "endorheic_basins":
+        with open(os.path.join(world_dir, "hydrology_graph.json"), encoding="utf-8") as handle:
+            graph = json.load(handle)
+        basin = np.asarray(fields["drainage_basin_id"], dtype=int)
+        classes = np.where(land, 3, 0).astype(np.int16)
+        for row in graph.get("drainage_basins", []):
+            kind = row.get("terminal_kind")
+            if kind in {"ocean", "closed_lake", "closed_sink"}:
+                classes[land & (basin == int(row["id"]))] = 1 if kind == "ocean" else 2
+        return {"endorheic_basins_class": classes}
+    relief, slope = relief_and_slope(elevation, radius_km)
+    if view_id == "rugosity":
+        return {"local_relief_m": relief, "surface_slope": slope}
+    from .tectonics import RIDGE, RIFT
+    btype = np.asarray(fields["boundary_type"])
+    if view_id == "seafloor":
+        from .deposits import distance_km
+        continental = np.asarray(fields["continental_crust"], dtype=bool)
+        margin_distance = distance_km(continental | land, radius_km)
+        continental_margin = margin_distance < 350
+        classes = np.full(land.shape, 4, dtype=np.int16)
+        classes[(depth > 200) & (depth < 3000) & continental_margin] = 2
+        classes[(depth >= 3000) & (depth < 4500) & continental_margin & (slope < .02)] = 3
+        classes[(depth <= 200) & continental] = 1
+        # Depressed rough reaches on the margin; sediment fans are only
+        # candidates downstream of those reaches, never observed deposits.
+        depression = elevation < sum(neighbours(elevation)) / 9 - 150
+        canyon = (classes == 2) & depression & (relief > 500)
+        classes[(classes == 3) & np.maximum.reduce(neighbours(canyon))] = 8
+        classes[canyon] = 7
+        classes[(btype == RIDGE) & ~continental] = 5
+        classes[depth >= 6500] = 6
+        classes[land] = 0
+        return {"seafloor_class": classes}
+    if view_id == "dryland_landforms":
+        from .deposits import distance_km
+        arid = np.asarray(fields["aridity"], dtype=float) < 1
+        pan = np.asarray(fields["salt_pan"], dtype=bool)
+        river = np.asarray(fields["is_river"], dtype=bool)
+        classes = np.zeros(land.shape, dtype=np.int16)
+        classes[land & arid & (relief < 100) & ~pan & ~river] = 1
+        classes[land & pan] = 2
+        classes[land & pan & (elevation < 30) & (distance_km(~land, radius_km) < 80)] = 3
+        classes[land & arid & (elevation > 300) & (slope < .015) & (relief > 250)] = 5
+        classes[land & river & (relief > 300)] = 4
+        depressed = elevation < sum(neighbours(elevation)) / 9
+        classes[land & (btype == RIFT) & depressed] = 6
+        return {"dryland_landforms_class": classes}
+    raise ValueError(f"Unknown environmental map {view_id}")
+
+
+def saved_orbit(fields):
+    """Use the climate snapshot's actual orbit, including a deep-time era."""
+    return {key: float(np.asarray(fields[field]).reshape(-1)[0])
+            for field, key in ORBIT_FIELDS.items() if field in fields
+            and np.size(fields[field]) and np.isfinite(np.asarray(fields[field]).reshape(-1)[0])}
+
+
+def draw_isotherms(image, temperatures, scale):
+    """Contour vertices on a wrapped longitude raster, including labels."""
+    import contourpy
+    from PIL import ImageDraw
+    from .dynamic_maps import _region_label_font
+    values = np.asarray(temperatures, dtype=float)
+    if min(values.shape) < 2 or not np.isfinite(values).any():
+        return
+    wrapped = np.column_stack((values[:, -1:], values, values[:, :1]))
+    generator = contourpy.contour_generator(z=wrapped, name="serial", corner_mask=True)
+    draw = ImageDraw.Draw(image)
+    font = _region_label_font(max(9, 9 * scale))
+    for level in range(-80, 81, 10):
+        for line in generator.lines(level):
+            points = [(float(x) - .5, float(y) + .5) for x, y in line]
+            if len(points) < 2:
+                continue
+            draw.line(points, fill="#353535", width=max(1, scale))
+            if len(points) > 30 * scale and image.width > 120 * scale:
+                x, y = points[len(points) // 2]
+                if 25 * scale < x < image.width - 25 * scale and 10 * scale < y < image.height - 10 * scale:
+                    draw.text((x, y), f"{level}°", fill="#252525", font=font,
+                              stroke_width=max(1, scale), stroke_fill="#f5f1e5")

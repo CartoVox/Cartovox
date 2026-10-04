@@ -239,6 +239,11 @@ class ResolutionContractTests(unittest.TestCase):
             "is_river": "binary_boundary",
             "lake_outlet": "binary_boundary",
             "land": "derived",
+            "geologic_crust_age_myr": "continuous",
+            "continental_crust": "categorical",
+            "ocean_evaporation_mm": "continuous",
+            "land_evapotranspiration_mm": "continuous",
+            "evaporation_annual_mm": "continuous",
         }
         self.assertEqual(dict(FIELD_RESAMPLING), expected)
         self.assertEqual(dict(RESAMPLING_METHODS), {

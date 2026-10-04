@@ -110,9 +110,10 @@ BIOME_TERRAIN = {
     "mediterranean": "forest", "hot_desert": "desert", "semi_arid": "steppe", "savanna": "steppe",
     "monsoon_forest": "jungle", "tropical_rain": "jungle", "marsh": "marsh", "mangrove": "swamp",
     "swamp": "swamp", "bog": "marsh", "salt_marsh": "marsh",
+    "sand_dunes": "desert",
 }
 #: Dry country that turns to badlands, not green hills, where it is rough.
-DRY_BIOMES = frozenset(("hot_desert", "cold_desert", "semi_arid", "salt_pan"))
+DRY_BIOMES = frozenset(("hot_desert", "cold_desert", "semi_arid", "salt_pan", "sand_dunes"))
 #: Terrains relief does not overrule: ice stays ice, and wetlands are flat.
 RELIEF_KEEPS = frozenset(("snow", "swamp", "marsh", "lake", "sea"))
 FARMABLE = frozenset(("grassland", "steppe", "forest"))

@@ -1116,11 +1116,15 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         grid, land, biome_id, feature_removals)
     # The climate rides along so an author working while the world builds
     # can read it cell by cell. References only: nothing is computed for it.
+    # Which described sand shows where: open, dry ground inside the shape.
+    from .desert_ground import ground_surface_map, dune_biomes, region_report as _sand_report
+    ground_surface = ground_surface_map(grid, land, biome_id, region_briefs)
+    if cfg.biome_vocabulary == "terran":
+        from .biomes import BIOME_INDEX
+        biome_id = dune_biomes(grid, land, biome_id, ground_surface, region_briefs)
+        canopy = np.where(biome_id == BIOME_INDEX["sand_dunes"], 0.0, canopy)
     emit_preview("biomes", biome_id=biome_id, land=land, grid=grid,
                  temperature=clim.temp_annual, precipitation=clim.precip_annual)
-    # Which described sand shows where: open, dry ground inside the shape.
-    from .desert_ground import ground_surface_map, region_report as _sand_report
-    ground_surface = ground_surface_map(grid, land, biome_id, region_briefs)
 
     step("surface geology: bedrock, soil depth, fertility and rockiness")
     surface = SurfaceGeology(

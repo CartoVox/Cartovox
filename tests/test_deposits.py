@@ -107,7 +107,7 @@ def _provinces(records, mineral):
 # ---------------------------------------------------------------- the rules
 
 def test_every_mineral_has_a_group_colour_reason_and_name():
-    assert len(deposits.MINERAL_IDS) == len(set(deposits.MINERAL_IDS)) == 27
+    assert len(deposits.MINERAL_IDS) == len(set(deposits.MINERAL_IDS)) == 31
     for spec in deposits.MINERALS:
         assert spec["group"] in deposits.GROUP_LABELS
         assert spec["rarity"] in deposits.DENSITY

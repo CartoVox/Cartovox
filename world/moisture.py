@@ -10,13 +10,16 @@ import numpy as np
 from .manifest import atomic_write_json
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 PROVENANCE_FILENAME = "moisture_provenance.json"
 SOURCE_FIELD_NAMES = (
     "precip_ocean_source_mm",
     "precip_recycled_source_mm",
     "precip_unresolved_source_mm",
     "moisture_unresolved_fraction",
+    "ocean_evaporation_mm",
+    "land_evapotranspiration_mm",
+    "evaporation_annual_mm",
 )
 
 

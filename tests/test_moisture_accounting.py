@@ -57,7 +57,7 @@ class MoistureSolverTests(unittest.TestCase):
             self.grid, self.cfg, self.elevation, self.land).run()
         fields = moisture_export_fields(climate)
 
-        self.assertEqual(int(fields["moisture_provenance_schema"][0]), 1)
+        self.assertEqual(int(fields["moisture_provenance_schema"][0]), 2)
         np.testing.assert_allclose(
             fields["precip_ocean_source_mm"]
             + fields["precip_recycled_source_mm"]
@@ -67,6 +67,13 @@ class MoistureSolverTests(unittest.TestCase):
             climate.moisture_provenance["closure_relative"], 1e-8)
         self.assertIn("numerical_transport_adjustment",
                       climate.moisture_provenance["budget"])
+        np.testing.assert_allclose(fields["evaporation_annual_mm"],
+                                   fields["ocean_evaporation_mm"] + fields["land_evapotranspiration_mm"],
+                                   rtol=2e-6)
+        self.assertTrue((fields["ocean_evaporation_mm"][self.land] == 0).all())
+        self.assertTrue((fields["land_evapotranspiration_mm"][~self.land] == 0).all())
+        self.assertGreater(float(fields["ocean_evaporation_mm"].sum()), 0)
+        self.assertGreater(float(fields["land_evapotranspiration_mm"].sum()), 0)
 
     def test_sidecar_and_health_report_publish_the_declared_tolerance(self):
         climate = Climate(

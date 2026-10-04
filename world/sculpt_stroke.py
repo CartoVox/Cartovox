@@ -40,7 +40,7 @@ import numpy as np
 #: Every painted tool. Their meanings are spelled out in :func:`apply_stroke`.
 STROKE_TOOLS = (
     "raise", "lower", "smooth", "flatten", "noise", "mountains", "coast",
-    "land", "sea", "terrace", "cliff", "forest", "clearing",
+    "land", "sea", "terrace", "cliff", "forest", "clearing", "canyon", "mesa",
 )
 #: The tools that paint where trees grow rather than where the ground is.
 #: They ride the stroke machinery (validation, the pending list, undo, the
@@ -585,6 +585,16 @@ def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any]) -> None:
         # The weights already hold the face and the tableland behind it
         # (stroke_weights); the height is the cliff's, the low side has w 0.
         new = h + w * abs(delta)
+    elif tool in {"canyon", "mesa"}:
+        # A flat inner footprint with a short scarp. Both are terrestrial
+        # landforms: saved sea cells and the coastline are preserved.
+        # Steepen the falloff without a weight threshold: light pen pressure
+        # must still make a smaller landform rather than silently do nothing.
+        face = w ** 4
+        target = h - abs(delta) if tool == "canyon" else params["target_m"]
+        new = np.where(h > 0.0,
+                       np.maximum(KEEP_COAST_MARGIN_M,
+                                  h + (target - h) * face * strength), h)
     else:  # noise, mountains
         xyz = grid.xyz[first:last + 1][selected]
         noise = PortableNoise(params["seed"])

@@ -146,7 +146,7 @@ import numpy as np
 SCHEMA_VERSION = 1
 #: Bump when any rule, count or name changes, so cached files are rebuilt.
 #: 2: oil and gas fields, on land and on the shelf.
-RULES_VERSION = 2
+RULES_VERSION = 3
 CACHE_DIR = ".deposits-cache"
 CACHE_FILE = "deposits.json"
 
@@ -401,6 +401,25 @@ MINERALS: tuple = (
      },
      "generics": ("Burning Springs", "Eternal Fires", "Gas Fields"),
      "offshore_generics": ("Gas Fields", "Fire Shoals", "Bubbling Shoals")},
+)
+# Append: the existing mineral streams and deposit IDs remain stable.
+MINERALS += (
+    {"id": "phosphate", "name": "Phosphate rock", "group": "other", "rarity": "uncommon", "colour": "#9baa68",
+     "note": "Broad sedimentary phosphate prospect; enrichment chemistry is not simulated.",
+     "settings": {"sedimentary": "phosphatic beds in a sedimentary basin"},
+     "generics": ("Phosphate Beds", "Phosphate Quarry")},
+    {"id": "potash", "name": "Potash salts", "group": "other", "rarity": "uncommon", "colour": "#d4acb1",
+     "note": "Potassium-rich evaporite prospect; brine chemistry is not simulated.",
+     "settings": {"evaporite": "potash salts in an evaporite basin"},
+     "generics": ("Potash Beds", "Saltworks")},
+    {"id": "limestone", "name": "Limestone", "group": "other", "rarity": "common", "colour": "#d5ccad",
+     "note": "Carbonate building stone and lime feedstock.",
+     "settings": {"carbonate": "limestone in a carbonate province"},
+     "generics": ("Limestone Quarry", "Lime Hills")},
+    {"id": "mica", "name": "Mica", "group": "other", "rarity": "uncommon", "colour": "#bab3c5",
+     "note": "Sheet-mica prospect in felsic and metamorphic country; an insulating material.",
+     "settings": {"pegmatite": "mica in felsic pegmatite", "metamorphic": "mica in metamorphic country"},
+     "generics": ("Mica Quarry", "Mica Hills")},
 )
 MINERALS_BY_ID = {row["id"]: row for row in MINERALS}
 MINERAL_IDS = tuple(row["id"] for row in MINERALS)
@@ -824,6 +843,13 @@ def _settings(g: Ground) -> Dict[str, Dict[str, np.ndarray]]:
             "cave": 0.3 * carbonate * smoothstep(0.3, 1.0, g.aridity) * smoothstep(4.0, 14.0, g.temp),
         },
     }
+    settings.update({
+        "phosphate": {"sedimentary": 0.65 * np.maximum(sedimentary, carbonate) * g.lowland},
+        "potash": {"evaporite": np.clip(g.evaporites / 0.7, 0.0, 1.0)},
+        "limestone": {"carbonate": carbonate},
+        "mica": {"pegmatite": 0.6 * felsic * g.old,
+                 "metamorphic": 0.65 * orogen * folded},
+    })
     settings.update(_fuel_settings(g))
     domain = g.fuel_domain.astype(np.float64)
     out: Dict[str, Dict[str, np.ndarray]] = {}

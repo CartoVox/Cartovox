@@ -43,6 +43,7 @@ docs/scientific-evidence/desert-sand-2026-09-28/.
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
@@ -140,7 +141,7 @@ REFERENCE = GroundMaterial(
 #: The ground that shows a sand's colour and follows its heat: open, dry
 #: country. A sand written over a forest stays a forest.
 OPEN_DRY_BIOMES = ("hot_desert", "cold_desert", "polar_desert", "salt_pan",
-                   "semi_arid", "cold_steppe")
+                   "semi_arid", "cold_steppe", "sand_dunes")
 
 
 def material(key_or_id: Any) -> Optional[GroundMaterial]:
@@ -454,6 +455,28 @@ def ground_surface_map(grid, land: np.ndarray, biome_id: np.ndarray,
     out = np.zeros(np.shape(land), dtype=np.int8)
     for mask, key in regions:
         out[mask & open_dry] = MATERIAL_INDEX[key]
+    return out
+
+
+def dune_biomes(grid, land, biome_id, surface, briefs):
+    """Recognize explicitly authored dune deserts, preserving all other ids.
+
+    A sand colour alone does not establish dunes. The region must describe a
+    dune field or sand sea, and the solved ground must already be desert.
+    This saves a habitat class; dune formation and transport are unresolved.
+    """
+    from .biomes import BIOME_INDEX
+    from .region_briefs import region_mask, surface_briefs
+    out = np.asarray(biome_id).copy()
+    if surface is None:
+        return out
+    desert = np.asarray(land, bool) & np.isin(out, [BIOME_INDEX[key] for key in
+                                                  ("hot_desert", "cold_desert", "sand_dunes")])
+    sand = np.isin(surface, [MATERIAL_INDEX[key] for key in
+                             ("gypsum", "quartz", "golden", "red", "basalt")])
+    for brief, _ in surface_briefs(briefs):
+        if re.search(r"\b(?:dunes?|dunefields?|erg|sand seas?)\b", str(brief.get("text") or ""), re.I):
+            out[region_mask(grid, brief) & desert & sand] = BIOME_INDEX["sand_dunes"]
     return out
 
 

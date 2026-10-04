@@ -5,6 +5,74 @@ since Delta V5, which was shared with invited testers on 2 October 2026.
 This note grows as the work lands.
 ## Maps
 
+- **Choose where people begin.** Human migration scenario lets you choose a
+  saved or authored settlement as the origin, read terrain-weighted land
+  reach, and follow outward arrows towards reachable named settlements.
+  It is a planning scenario on the current world, not a dated population
+  history. Mixed coast cells conservatively close passages on its bounded
+  routing graph; changing the origin does not change your world.
+- **Stone, Bronze and Iron Age scenarios.** Three settlement opportunity maps
+  combine origin reach, soil and climate. The agrarian Stone Age view assumes
+  farming; the tin-bronze view needs terrain access to both copper and tin
+  prospects; the iron-working view needs iron. These maps assume the selected
+  craft is known. They do not invent a timeline, technology adoption, fuel
+  production or trade imports.
+- **Explore influence beyond borders.** Select a realm in Spheres of influence
+  potential to see its land reach fade with terrain-weighted distance beyond
+  its saved territory. Borders and ownership stay as you wrote them; alliances,
+  naval power and competition between powers remain outside this scenario.
+- **Candidate bird and whale flyways.** Migration maps join suitable seasonal
+  habitat analogues with direction arrows. Bird routes penalize ocean flight
+  and mountains. Humpback-like whale routes stay in connected, ice-free ocean
+  water. Spring points north and autumn south, with southern seasons reversed.
+  If suitable endpoints are disconnected, no route is drawn. These are habitat
+  candidates, not observed animals or weather forecasts.
+- **Biogeography and glowing seas.** Biogeographic region candidates divides
+  connected modern habitats by oceans, climate and high mountains, with keys
+  for the 48 largest regions. Oceanic bioluminescence potential separates a
+  broad surface-plankton environment from available 200–1000 m water-column
+  habitat. Neither map claims evolutionary history, organism counts or a
+  forecast of a glowing bloom.
+- **Annual evaporation has saved data.** The climate solver now records ocean
+  moisture uptake and land recycling before boundary-layer mixing. Mean annual
+  evaporation offers total, ocean and land views, in mm/year equivalent using
+  the rainfall calibration. Land recycling is a proxy rather than measured
+  actual or potential evapotranspiration. Older worlds need a climate rebuild
+  to supply these fields.
+- **Sculpt canyons and mesas.** Canyon cuts a narrow inner floor with steep
+  sides. Mesa levels a flat inner tableland at your target height with a short
+  scarp. Both work as strokes or filled polygons, preview live, undo as one
+  edit, preserve existing sea cells and coasts, and use the same terrain
+  arithmetic in the browser and the rebuild. Apply recalculates water and
+  climate around the edited ground.
+- **Dune deserts are a biome.** Describe a drawn desert region as a dune field,
+  dune sea or sand sea to give its sandy desert ground the Sand dune desert
+  biome. It has a dry-ground travel trait and appears in biomes, vegetation,
+  illustrated and hex maps. Plain sand beaches, forests, salt flats and stony
+  deserts keep their classes. This recognizes authored dunes; wind-driven
+  deposition and dune migration are not simulated. Older biome IDs stay put.
+
+- **More ways to read the world.** Ocean-only bathymetry, seafloor landforms,
+  ocean crust ages, terrain and seabed roughness, dryland landforms,
+  endorheic catchments, annual insolation, temperature with isotherms,
+  doldrums potential, mantle activity indicators and ocean biodiversity
+  potential join the Map library. Each explains its saved data and limits.
+  Crust ages require a deep-time world; candidate landforms and habitat
+  envelopes are identified as interpretations rather than surveyed features.
+- **Peaks, waterfalls and oases have their own marks.** Prominent grid summits,
+  steep routed river reaches and dry ground above shallow groundwater can
+  have names, symbols and dossiers. A waterfall mark describes a drop across
+  simulation cells; an oasis mark does not establish drinking-water quality.
+- **Follow the ITCZ through the year.** Weather year's new convergence-belt
+  layer follows the climate model's seasonal solar shift and land influence.
+- **More life and materials.** Species & varieties adds 39 habitat envelopes,
+  including marine animals, berries and poppies, pests, medicinal and culinary
+  plants, and poisonous plants. Deposits adds phosphate rock, potash salts,
+  limestone and mica. Markets adds those materials and craft opportunities
+  for steel, burnt lime, dressed marble, abrasives, cellulose pulp and paper;
+  timber can supply lumber and pulp. These are habitat and craft possibilities,
+  not population counts, medical claims or industrial output estimates.
+
 - **Hot springs, and not only beside volcanoes.** Every world now has named
   hot springs: next to live volcanoes, and also along rifts and young faults,
   at the foot of wet mountain ranges where rain sinks deep and comes back
@@ -73,6 +141,11 @@ This note grows as the work lands.
 - **The finer the map, the finer the refinement.** A child map now offers only the refinements it can hold, each with its cell size, and picks the finest by default: 4× for 1,400 km, 8× for 900 km, 16× for 500 km and smaller. Sixteen is the limit — finer than that, the extra streams would come from the generator rather than from your world.
 
 ## Fixes
+
+- **Atlas names follow saved edits.** Changing a world or place name refreshes
+  existing named atlas plates in the background. Newly opened plates use the
+  current world title and label revision. Saving prose without changing names
+  no longer marks atlas labels stale.
 
 - **Opening the map list does not measure the sea-floor sites.** Listing
   Marine zones used to measure volcanoes, springs and vents just to describe

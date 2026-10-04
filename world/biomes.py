@@ -42,6 +42,8 @@ BIOMES = [
     ("swamp",              "Swamp forest",            (58, 96, 78)),
     ("bog",                "Bog and fen",             (116, 100, 104)),
     ("salt_marsh",         "Salt marsh",              (122, 152, 140)),
+    # Append only: older worlds persist every earlier biome's numeric id.
+    ("sand_dunes",         "Sand dune desert",         (224, 193, 123)),
 ]
 
 BIOME_INDEX = {b[0]: i for i, b in enumerate(BIOMES)}

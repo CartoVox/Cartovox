@@ -160,6 +160,15 @@ workflow.
 - **Generated lore is a proposal.** Geography and measurements are derived;
   social history, politics, and story hooks are explicitly non-canon until the
   author accepts or edits them.
+- **More atlas readings.** The Map library includes ocean-only bathymetry,
+  seafloor landforms, ocean crust ages, roughness, annual insolation, isotherms,
+  closed drainage basins, mantle indicators and named peaks/water-site
+  candidates. Species & varieties includes marine fauna, pests and medicinal
+  plants; Weather year includes the modelled ITCZ belt. Further views cover
+  saved annual evaporation, bioluminescence and biogeographic candidates,
+  migration routes and author-controlled civilization/influence scenarios.
+  Sculptor has physical Canyon/Mesa brushes and described dune biomes. See the
+  [tester request coverage and limits](docs/tester-atlas-expansion.md).
 - **Planet first, map second.** Simulation happens on a sphere and is displayed
   equirectangularly in 2D. East and west wrap, and the poles are real poles.
 - **This is a worldbuilding model, not scientific forecasting.** The causal

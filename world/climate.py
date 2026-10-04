@@ -762,6 +762,8 @@ class Climate:
             "unresolved": np.zeros(self.elev.shape),
         }
         source_precip = {key: np.zeros(self.elev.shape) for key in source_q}
+        evaporation_source = np.zeros(self.elev.shape)
+        evapotranspiration_source = np.zeros(self.elev.shape)
         budget = {
             "initial_storage": self._area_total(q),
             "ocean_evaporation": 0.0,
@@ -858,6 +860,7 @@ class Climate:
             evap = cfg.evaporation_rate * np.maximum(qsat_sea - q, 0.0) * self.ocean
             q = q + evap
             source_q["ocean"] += evap
+            evaporation_source += evap
             budget["ocean_evaporation"] += self._area_total(evap)
 
             # Uplift terms. Rain needs air to rise: over flat open ocean with
@@ -899,6 +902,9 @@ class Climate:
             # advection produces Turing-style banding right across every
             # continent at the scale of the mixing length.
             returned = p * np.where(self.land, recycle, 0.0)
+            # Record the land source before boundary-layer mixing spreads it
+            # across cell boundaries. Diagnostics do not change the solver.
+            evapotranspiration_source += returned
             returned = g.smooth(returned, passes=3, weight=0.55)
             q = q + returned
             source_q["recycled"] += returned
@@ -919,6 +925,8 @@ class Climate:
         )
         self._last_moisture_diagnostic = {
             "source_precip_raw": source_precip,
+            "evaporation_raw": evaporation_source,
+            "evapotranspiration_raw": evapotranspiration_source,
             "budget": budget,
         }
 
@@ -1004,6 +1012,7 @@ class Climate:
             rainfall = None
             source_rainfall = None
             moisture_budget = None
+            evaporative_sources = None
             middle = si * per_season + per_season // 2
             for offset, index in enumerate(group):
                 ph = float(sample_phases[index])
@@ -1022,6 +1031,15 @@ class Climate:
                 rainfall = (pr * weights[offset] if rainfall is None
                             else rainfall + pr * weights[offset])
                 diagnostic = self._last_moisture_diagnostic
+                weighted_evaporation = {
+                    key: diagnostic[key] * weights[offset]
+                    for key in ("evaporation_raw", "evapotranspiration_raw")
+                }
+                if evaporative_sources is None:
+                    evaporative_sources = weighted_evaporation
+                else:
+                    for key, value in weighted_evaporation.items():
+                        evaporative_sources[key] += value
                 weighted_sources = {
                     key: value * weights[offset]
                     for key, value in diagnostic["source_precip_raw"].items()
@@ -1058,6 +1076,7 @@ class Climate:
             self.seasons[name]["precip_raw"] = rainfall
             self.seasons[name]["precip_source_raw"] = source_rainfall
             self.seasons[name]["moisture_budget"] = moisture_budget
+            self.seasons[name].update(evaporative_sources)
             beat(6 + si)
 
         # Calibrate to a global mean rather than to a percentile: pinning the
@@ -1078,6 +1097,15 @@ class Climate:
         raw_all = g.smooth(raw_all, passes=3, weight=0.4)
 
         self.precip_annual = raw_all * scale
+        for source, attribute in (
+                ("evaporation_raw", "ocean_evaporation_mm"),
+                ("evapotranspiration_raw", "land_evapotranspiration_mm")):
+            setattr(self, attribute, np.tensordot(
+                season_weights,
+                np.stack([season[source] for season in self.seasons.values()]),
+                axes=(0, 0)) * scale)
+        self.evaporation_annual_mm = (
+            self.ocean_evaporation_mm + self.land_evapotranspiration_mm)
         annual_sources = {}
         for key in ("ocean", "recycled", "unresolved"):
             raw_source = np.tensordot(
@@ -1134,10 +1162,11 @@ class Climate:
         }
         total_source_rain = max(sum(source_totals.values()), 1e-12)
         self.moisture_provenance = {
-            "schema_version": 1,
+            "schema_version": 2,
             "method": "diagnostic source tracers beside unchanged semi-Lagrangian rainfall",
             "units": {
                 "saved_source_fields": "mm/year",
+                "evaporative_source_fields": "mm/year equivalent using rainfall calibration",
                 "budget": "global area-weighted mean mm/year equivalent",
             },
             "budget": {key: round(value, 8) for key, value in equivalent.items()},
@@ -1153,6 +1182,11 @@ class Climate:
             "model_scope": (
                 "A climatological moisture-proxy budget with diagnostic source "
                 "tracers; it is not a CFD atmosphere or a prognostic water cycle."
+            ),
+            "evaporation_scope": (
+                "Ocean moisture uptake plus land precipitation recycling before "
+                "boundary-layer mixing, with the rainfall calibration applied. "
+                "Land recycling is a proxy, not measured actual or potential ET."
             ),
         }
 

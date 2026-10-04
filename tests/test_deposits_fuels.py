@@ -49,12 +49,13 @@ def _shelf_fields():
 def test_the_minerals_placed_before_oil_and_gas_did_not_move():
     for seed, (count, digest) in BEFORE_FUELS.items():
         records = [row for row in deposits.place(base._fields(), seed=seed)
-                   if row["mineral"] not in FUELS]
+                   if row["mineral"] not in FUELS + ("phosphate", "potash", "limestone", "mica")]
         assert (len(records), _digest(records)) == (count, digest), seed
 
 
 def test_oil_and_gas_are_the_last_kinds_in_their_own_group():
-    assert deposits.MINERAL_IDS[-2:] == FUELS
+    assert tuple(key for key in deposits.MINERAL_IDS
+                 if deposits.MINERALS_BY_ID[key]["group"] == "fuels") == FUELS
     assert deposits.GROUPS[-1] == ("fuels", "Oil and gas")
     for mineral in FUELS:
         spec = deposits.MINERALS_BY_ID[mineral]

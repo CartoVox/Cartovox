@@ -174,7 +174,7 @@ def measure_realm_geography(grid, land, elev, hydro, civ, settle, fant,
 
     # --- deserts --------------------------------------------------------
     desert_ids = [BIOME_INDEX["hot_desert"], BIOME_INDEX["cold_desert"],
-                  BIOME_INDEX["polar_desert"]]
+                  BIOME_INDEX["polar_desert"], BIOME_INDEX["sand_dunes"]]
     _, dcomps = label_components(grid, land & np.isin(biome_id, desert_ids),
                                  min_area_km2=60000.0)
     for i, c in numbered(dcomps, numbering.get("deserts"), 12):

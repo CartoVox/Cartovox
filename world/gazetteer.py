@@ -78,6 +78,7 @@ KINDS: Tuple[Tuple[str, str, str], ...] = (
     ("coasts", "Coastal landform", "waters"),
     ("springs", "Hot spring", "lands"),
     ("vents", "Sea-floor vent", "waters"),
+    ("landmarks", "Peak, waterfall or oasis", "lands"),
     ("characters", "Character", "peoples"),
 )
 KIND_LABELS = {kind: label for kind, label, _group in KINDS}
@@ -2924,7 +2925,7 @@ def _power_dossier(world: _World, fid: str) -> Dict[str, Any]:
 
 #: gazetteer kind -> geosite family (world/geosites.py)
 GEOSITE_KINDS = {"volcanoes": "volcano", "caves": "cave", "coasts": "coast",
-                 "springs": "spring", "vents": "vent"}
+                 "springs": "spring", "vents": "vent", "landmarks": "landmark"}
 #: Words an author may search by that a site's own name and kind do not say.
 _GEOSITE_SEARCH_WORDS = {
     "geyser": ("hot springs", "geysers", "fumaroles"),
@@ -3001,6 +3002,8 @@ def _geosite_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
             label = "Depth" if elevation < 0 else "Height"
         elif site["family"] == "cave":
             label = "Entrance at" if site["kind"] != "sinkholes" else "Ground level"
+        elif site["family"] == "landmark" and site["kind"] != "peak":
+            label = "Ground level"
         else:
             label = "Summit" if elevation > 0 else "Summit below the sea"
         facts.append(_fact(label, _m(abs(elevation))))
@@ -3030,7 +3033,7 @@ def _geosite_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
     if town.get("name"):
         facts.append(_fact("Nearest settlement", f"{town['name']}, {_km(town.get('distance_km'))}", DERIVED))
     title = {"volcano": "The volcano", "cave": "The cave", "coast": "The landform",
-             "spring": "The spring", "vent": "The vents"}[site["family"]]
+             "spring": "The spring", "vent": "The vents", "landmark": "The landmark"}[site["family"]]
     dossier["sections"].append(_section("geosite", title, facts))
     _landmark_common(world, dossier, lat, lon, name=name, radius_km=200.0)
     dossier["caveats"].append(

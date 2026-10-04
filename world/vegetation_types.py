@@ -141,7 +141,7 @@ def classify_arrays(*, land, elevation, biome_id, temp_coldest, temp_warmest, pr
     # Ice, bare ground and the wetlands keep their biome's own reading.
     put(biome_is("ice_cap", "polar_desert"), "ice")
     put(biome_is("salt_pan"), "salt_pan")
-    put(biome_is("hot_desert", "cold_desert"), "desert")
+    put(biome_is("hot_desert", "cold_desert", "sand_dunes"), "desert")
     put(biome_is("tundra"), "tundra")
     put(biome_is("alpine"), "alpine")
     put(biome_is("mangrove"), "mangrove")

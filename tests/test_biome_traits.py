@@ -52,7 +52,7 @@ class TerranTests(unittest.TestCase):
             "impassable_cold": {"alpine", "ice_cap"},
             "forested": {"temperate_forest", "temperate_rain", "taiga", "swamp"},
             "parched": {"polar_desert", "cold_desert", "hot_desert",
-                        "semi_arid", "salt_pan"},
+                        "semi_arid", "salt_pan", "sand_dunes"},
             "aquatic": {"ocean", "shelf", "reef", "lake"},
         }
         for trait, expected in cases.items():

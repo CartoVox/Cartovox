@@ -43,6 +43,7 @@ from PIL import Image
 
 from .hazard_maps import REQUIRED_FIELDS as _HAZARD_FIELDS
 from .sphere import Grid
+from .environment_maps import SCALED_VIEWS as ENVIRONMENT_VIEWS
 
 
 # Dashboard density is an absolute multiple of the saved simulation grid. A
@@ -54,7 +55,7 @@ SUPPORTED_SCALES = (1, 2, 3, 4)
 MAX_SCALE = SUPPORTED_SCALES[-1]
 RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
 SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
-SCALED_RENDER_VERSION = 21
+SCALED_RENDER_VERSION = 23
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -63,6 +64,12 @@ SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 # would only enlarge their labels and margins.  Dynamic views are painted from
 # the archive at the requested density instead.
 SCALED_VIEW_REGISTRY = MappingProxyType({
+    **ENVIRONMENT_VIEWS,
+    "landmark_sites": {
+        "output": "__scaled_landmark_sites.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land"), "primary_field": "landmark_ground",
+        "dynamic_filter": True, "computed": "landmark_sites", "recipe_version": 1,
+    },
     "relief": {
         "output": "01_relief.png", "renderer": "relief",
         "required_fields": ("elevation",),
@@ -1069,11 +1076,16 @@ _SCALED_CACHE_CLEANUP_LOCKS: dict[str, threading.Lock] = {}
 # New fields must be classified here before they may be exposed through a
 # scaled dashboard view.
 FIELD_RESAMPLING = MappingProxyType({
+    "geologic_crust_age_myr": "continuous",
+    "continental_crust": "categorical",
     "elevation": "continuous",
     "drainage_km2": "continuous",
     "canopy": "continuous",
     "lake_depth_m": "continuous",
     "precip_annual": "continuous",
+    "ocean_evaporation_mm": "continuous",
+    "land_evapotranspiration_mm": "continuous",
+    "evaporation_annual_mm": "continuous",
     "temp_annual": "continuous",
     "temp_warmest": "continuous",
     "temp_coldest": "continuous",

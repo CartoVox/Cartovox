@@ -265,6 +265,24 @@ def test_the_sand_shows_only_on_open_dry_ground():
 
 # --- where authors see it -----------------------------------------------------
 
+def test_explicit_dune_regions_save_a_biome_without_relabelling_beaches_or_rock():
+    grid, land, _ = _world()
+    biome = np.where(land, BIOME_INDEX["hot_desert"], BIOME_INDEX["ocean"])
+    biome[:, 30:36] = BIOME_INDEX["temperate_forest"]
+    brief = _brief("white gypsum dunes", -2., lat=0.)
+    surface = dg.ground_surface_map(grid, land, biome, [brief])
+    dunes = dg.dune_biomes(grid, land, biome, surface, [brief])
+    assert np.any(dunes == BIOME_INDEX["sand_dunes"])
+    assert np.all(dunes[~land] == biome[~land])
+    assert np.all(dunes[biome == BIOME_INDEX["temperate_forest"]] == BIOME_INDEX["temperate_forest"])
+    mask = rb.region_mask(grid, brief)
+    np.testing.assert_array_equal(dunes[~mask], biome[~mask])
+    for text in ("white sand beach", "stony desert", "salt flat"):
+        brief = _brief(text, -2., lat=0.)
+        surface = dg.ground_surface_map(grid, land, biome, [brief])
+        np.testing.assert_array_equal(dg.dune_biomes(grid, land, biome, surface, [brief]), biome)
+
+
 def test_the_inspector_reading_compares_with_ordinary_ground():
     white = dg.cell_ground(surface_id=dg.MATERIAL_INDEX["gypsum"], biome_key="hot_desert",
                            latitude_deg=-14.0, warmest_c=30.0, coldest_c=20.0,
