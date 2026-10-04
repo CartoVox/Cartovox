@@ -574,3 +574,11 @@ This note grows as the work lands.
   171 independently checked archived files and all 148 saved arrays. Median
   paired first-road-apply reductions were 19.325% Sketch, 13.328% Quick and
   4.562% Full on the native Mac host. Remaining candidate gates continue.
+
+- **Corrected V6 validation preserves the measured source boundary.** The
+  clean validation candidate includes category counts, consistent tool drawers
+  and the HTTP fixture correction. Its prepared Mac/Linux workflow omits V5
+  assets and native Linux timing, retains the completed Mac measurements with
+  all 341 measured source hashes checked, and records the actual full-source
+  start. Complete browser, package and installed-workflow results remain
+  separate from preparation and launch evidence.
