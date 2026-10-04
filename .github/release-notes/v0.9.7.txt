@@ -8,7 +8,8 @@ This note grows as the work lands.
   single ordered verification plan with exact candidate identity, completed
   Mac timing evidence and explicit remaining source, browser, installer,
   native Linux and installed author-workflow checks. Earlier reports retain
-  their original source identities; Windows checks are deferred.
+  their original source identities; Windows checks are deferred. Fresh
+  validation is pinned to the corrected source, with full results still pending.
 
 ## Maps
 
