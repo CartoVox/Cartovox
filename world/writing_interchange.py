@@ -1655,11 +1655,14 @@ def prepare_writing_file(raw: bytes, filename: str, source: str) -> dict[str, An
         accepted = ", ".join(sorted(TARGET_EXTENSIONS[source]))
         raise ValueError(f"{source.title()} import accepts {accepted}")
     stem = _safe_stem(original_name)
+    transfer = None
     if extension == ".zip":
         # A Scrivener project: its binder already says where every chapter
         # begins, so nothing is guessed from headings.
         stem = _safe_stem(re.sub(r"\.scriv$", "", Path(original_name).stem, flags=re.I))
-        sections = scrivener_sections(scrivener_project.files_from_zip(raw))
+        from .manuscript.transfer import read_transfer
+        transfer = read_transfer(raw)
+        sections = transfer['sections'] if transfer else scrivener_sections(scrivener_project.files_from_zip(raw))
         markdown = "\n\n".join(
             f"# {section['title']}\n\n{_without_scene_markers(section['markdown'])}"
             for section in sections).strip()
@@ -1676,6 +1679,7 @@ def prepare_writing_file(raw: bytes, filename: str, source: str) -> dict[str, An
         "stem": stem,
         "markdown": markdown,
         "sections": sections,
+        **({'world_reference':transfer['world_reference']} if transfer else {}),
     }
 
 

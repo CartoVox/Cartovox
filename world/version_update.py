@@ -28,6 +28,7 @@ from __future__ import annotations
 import ctypes
 import ctypes.util
 import os
+import re
 import shutil
 import sys
 import time
@@ -47,6 +48,86 @@ RECORD_NAME = "version_update.json"
 SKIPPED = (".stage-cache",)
 #: Headroom a plain (non-clone) copy must leave on the disk.
 SPARE_BYTES = 512 * 1024 * 1024
+# Written only after the complete copy has its final absolute recipe paths.
+# Incomplete copies have no marker and are never published after a restart.
+STAGED_COPY_MARKER = ".version-update-ready.json"
+_STAGED_COPY_NAME = re.compile(r"\.(world_[A-Za-z0-9_]+)\.version-update\Z")
+
+
+def staged_copy_dir(target_dir: str) -> str:
+    return os.path.join(os.path.dirname(target_dir),
+                        f".{os.path.basename(target_dir)}.version-update")
+
+
+def prepare_staged_copy(directory: str, target_dir: str, world_id: str) -> None:
+    """Make a completed private copy discoverable after a force-close."""
+    _relocate(directory, directory, target_dir)
+    atomic_write_json(os.path.join(directory, STAGED_COPY_MARKER), {
+        "schema_version": 1, "source_world_id": world_id,
+        "kept_world_id": os.path.basename(target_dir),
+    })
+
+
+def _remove_staged_marker(directory: str) -> None:
+    try:
+        os.unlink(os.path.join(directory, STAGED_COPY_MARKER))
+    except OSError:
+        # Publication already succeeded. A leftover private marker cannot
+        # cause another recovery because this is now a public world folder.
+        pass
+
+
+def recover_staged_copies(worlds_root: str, *, live_world_ids=(),
+                          world_id: Optional[str] = None) -> list[Dict[str, Any]]:
+    """Publish completed previous versions whose update worker is gone.
+
+    Call while holding the job registry lock. Never overwrite a destination,
+    follow a staging symlink, or touch an incomplete/unrecognised copy.
+    The updated world is left as it is; its previous version can be opened
+    or put back through the ordinary Library action.
+    """
+    recovered = []
+    try:
+        entries = list(os.scandir(worlds_root))
+    except OSError:
+        return recovered
+    for entry in entries:
+        match = _STAGED_COPY_NAME.fullmatch(entry.name)
+        if not match or not entry.is_dir(follow_symlinks=False):
+            continue
+        keep_id = match.group(1)
+        marker_path = os.path.join(entry.path, STAGED_COPY_MARKER)
+        manifest_path = os.path.join(entry.path, "world.json")
+        if (os.path.islink(marker_path) or os.path.islink(manifest_path)):
+            continue
+        marker = read_json(marker_path, None)
+        manifest = load_manifest(entry.path) or {}
+        previous = kept_from(manifest)
+        if not isinstance(marker, dict) or not previous:
+            continue
+        source_id = marker.get("source_world_id")
+        if (marker.get("schema_version") != 1
+                or marker.get("kept_world_id") != keep_id
+                or manifest.get("id") != keep_id
+                or manifest.get("project_status") != "completed"
+                or not isinstance(source_id, str)
+                or not re.fullmatch(r"world_[A-Za-z0-9_]+", source_id)
+                or previous.get("world_id") != source_id
+                or source_id in live_world_ids
+                or (world_id is not None and source_id != world_id)):
+            continue
+        target_dir = os.path.join(worlds_root, keep_id)
+        if os.path.lexists(target_dir):
+            continue
+        try:
+            os.rename(entry.path, target_dir)
+        except OSError:
+            # Keep the complete private copy for a later retry.
+            continue
+        _remove_staged_marker(target_dir)
+        recovered.append({"world_id": source_id, "kept_world_id": keep_id,
+                          "name": str(manifest.get("name") or keep_id)})
+    return recovered
 
 
 def running_label() -> str:
@@ -326,6 +407,30 @@ def put_back(worlds_root: str, kept_id: str) -> Dict[str, Any]:
     can be restored like any deleted world. Folder renames only: the copy is
     not rebuilt, so it is the old world exactly as it was.
     """
+    from .folder_access import moving
+
+    kept_dir = os.path.join(worlds_root, kept_id)
+    kept = kept_from(load_manifest(kept_dir))
+    if not kept:
+        raise ValueError("This world is not a previous version kept by an update.")
+    world_id = str(kept.get("world_id") or "")
+    if not world_id or os.path.basename(world_id) != world_id:
+        raise ValueError("This copy does not say which world it was kept from.")
+    # Map renders can write caches for several seconds. Wait for their HTTP
+    # reads (including file transmission) before moving either directory.
+    with moving(kept_dir, os.path.join(worlds_root, world_id)):
+        from .jobs import REGISTRY
+        # A new job may have started while a preview was finishing. Recheck
+        # after the wait and reserve the registry until replacement is done.
+        with REGISTRY.lock:
+            if any(REGISTRY.jobs.get(item, {}).get("status") in {"running", "queued"}
+                   for item in (kept_id, world_id)):
+                raise RuntimeError("Wait for the running job to finish first.")
+            return _put_back(worlds_root, kept_id)
+
+
+def _put_back(worlds_root: str, kept_id: str) -> Dict[str, Any]:
+    """Re-read the copy and restore it while both folder paths are reserved."""
     from .manager import invalidate_search_index, rebuild_index
     from .trash import move_to_trash, restore_from_trash
 
@@ -342,7 +447,11 @@ def put_back(worlds_root: str, kept_id: str) -> Dict[str, Any]:
     trashed = None
     if os.path.isdir(world_dir):
         current = load_manifest(world_dir) or {}
-        if current.get("project_status") not in (None, "completed"):
+        # A failed write leaves an incomplete original. Replacing it with
+        # the intact kept version is precisely the recovery offered here.
+        # The route separately rejects live/queued jobs on either world.
+        if current.get("project_status") not in (
+                None, "completed", "incomplete", "failed", "interrupted"):
             raise RuntimeError("Wait for the updated world's job to finish first.")
         # Named in Trash for what it is, beside the version taking its place.
         current["name"] = f"{name} ({kept.get('updated_to') or 'updated'})"

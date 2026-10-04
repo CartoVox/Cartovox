@@ -380,6 +380,9 @@ class PerPlateDeferralTests(unittest.TestCase):
                 width = int(kwargs["width_px"])
                 Image.new("RGB", (width, max(1, width // 2)),
                           (30, 60, 90)).save(_args[7])
+                if kwargs.get("companion_path"):
+                    Image.new("RGB", (width, max(1, width // 2)),
+                              (30, 60, 90)).save(kwargs["companion_path"])
 
             logged = []
             with patch("world.deferred_atlas.atlas.render_atlas", fake_render):
@@ -387,7 +390,7 @@ class PerPlateDeferralTests(unittest.TestCase):
                     str(world_dir), log_callback=logged.append)
 
             completed = [row["file"] for row in result["completed"]]
-            self.assertEqual(completed, ["00-world", "11-vale"])
+            self.assertEqual(completed, ["00-world", "00-world-unlabelled", "11-vale"])
 
             still = result["deferred"]
             self.assertEqual([row["file"] for row in still], ["01-tall"])
@@ -413,6 +416,8 @@ class PerPlateDeferralTests(unittest.TestCase):
             def fake_render(*_args, **kwargs):
                 widths[Path(_args[7]).stem] = int(kwargs["width_px"])
                 Image.new("RGB", (8, 4), (0, 0, 0)).save(_args[7])
+                if kwargs.get("companion_path"):
+                    Image.new("RGB", (8, 4), (0, 0, 0)).save(kwargs["companion_path"])
 
             with patch("world.deferred_atlas.atlas.render_atlas", fake_render):
                 render_deferred_atlas(str(world_dir), quality="draft")
@@ -422,7 +427,7 @@ class PerPlateDeferralTests(unittest.TestCase):
         self.assertEqual(widths["01-tall"], 2100)
         self.assertEqual(widths["00-world"], 600)
 
-    def test_a_failed_world_retry_removes_a_stale_unlabelled_companion(self):
+    def test_a_failed_world_retry_preserves_the_previous_unlabelled_companion(self):
         with tempfile.TemporaryDirectory() as folder:
             world_dir = Path(folder)
             world_plate = [self.DEFERRED[0]]
@@ -431,12 +436,13 @@ class PerPlateDeferralTests(unittest.TestCase):
             plates.mkdir()
             stale = plates / "00-world-unlabelled.png"
             Image.new("RGB", (8, 4), (255, 0, 0)).save(stale)
+            previous = stale.read_bytes()
 
             with patch("world.deferred_atlas.atlas.render_atlas",
                        side_effect=MemoryError("retry failed")):
                 result = render_deferred_atlas(str(world_dir))
 
-            self.assertFalse(stale.exists())
+            self.assertEqual(stale.read_bytes(), previous)
             self.assertEqual([row["file"] for row in result["deferred"]],
                              ["00-world"])
 

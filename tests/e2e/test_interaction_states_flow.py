@@ -198,3 +198,59 @@ def test_opening_a_world_shows_it_on_the_button_that_started_it(atlas_page):
     assert not button.is_disabled()
     assert button.inner_text().strip() == "Open"
     assert button.locator(".busy-spinner").count() == 0
+
+
+@pytest.mark.parametrize("first_finished", ["first", "second"])
+@pytest.mark.parametrize("reject_first", [False, True])
+def test_overlapping_reads_release_regions_only_when_both_finish(
+        atlas_page, first_finished, reject_first):
+    page = atlas_page.page
+    held = {}
+
+    def hold(route):
+        key = route.request.url.rsplit("=", 1)[-1]
+        held[key] = route
+
+    page.route("**/api/settings?busy-region=*", hold)
+    with page.expect_request("**/api/settings?busy-region=first"), \
+            page.expect_request("**/api/settings?busy-region=second"):
+        page.evaluate("""rejectFirst => {
+          const regions = ["world-dashboard", "atlas-pack-list"]
+            .map(id => document.getElementById(id));
+          window.busyRegionTasks = {};
+          for (const key of ["first", "second"]) {
+            window.busyRegionTasks[key] = window.AtlasInteractionState.track(
+              document, async () => {
+                const response = await fetch("/api/settings?busy-region=" + key);
+                const value = await response.json();
+                if (rejectFirst && value.reject) throw new Error("read failed");
+                return value;
+              }, {region: regions, notice: false}
+            ).then(value => ({value}), error => ({error: error.message}));
+          }
+        }""", reject_first)
+
+    regions = [page.locator("#world-dashboard"), page.locator("#atlas-pack-list")]
+    for region in regions:
+        assert region.get_attribute("aria-busy") == "true"
+        assert "busy-region" in region.get_attribute("class").split()
+
+    held[first_finished].fulfill(
+        status=200, content_type="application/json",
+        body='{"reject": true}' if reject_first else '{"read": "first"}')
+    result = page.evaluate(
+        "async key => await window.busyRegionTasks[key]", first_finished)
+    if reject_first:
+        assert result == {"error": "read failed"}
+    for region in regions:
+        assert region.get_attribute("aria-busy") == "true"
+        assert "busy-region" in region.get_attribute("class").split()
+
+    remaining = "second" if first_finished == "first" else "first"
+    held[remaining].fulfill(status=200, content_type="application/json",
+                            body='{"read": "second"}')
+    page.evaluate("async key => await window.busyRegionTasks[key]", remaining)
+    for region in regions:
+        assert region.get_attribute("aria-busy") is None
+        assert "busy-region" not in region.get_attribute("class").split()
+    page.unroute("**/api/settings?busy-region=*")

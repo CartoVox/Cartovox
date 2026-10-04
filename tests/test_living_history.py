@@ -303,6 +303,26 @@ def test_the_health_report_measures_a_plausible_history(world):
     assert all(row["evidence"] and row["expectation"] for row in health["checks"])
 
 
+def test_travel_and_scene_history_share_the_existing_political_timeline(world):
+    from world.historical_state import HistoricalState, PREVIEW
+    lh.run_history(world, {'span':100, 'tempo':'turbulent'}, write_chronicle=False)
+    with np.load(Path(world, 'history_parcels.npz'), allow_pickle=False) as data:
+        labels = data['labels']
+    expected = {}
+    for year in (0,25,99):
+        values = np.asarray(lh.political_map(world,year)['owners'],np.int32)
+        owners, known = HistoricalState(world,year,PREVIEW).realm_grid(*labels.shape)
+        valid = labels >= 0
+        assert np.array_equal(known,valid)
+        assert np.array_equal(owners[valid],values[labels[valid]])
+        expected[year] = owners.copy()
+    lh.apply_to_chronicle(world)
+    for year, owners in expected.items():
+        accepted = HistoricalState(world,year)
+        assert accepted.metadata['basis'] == 'canon' and accepted.metadata['status'] == 'known'
+        assert np.array_equal(accepted.realm_grid(*labels.shape)[0],owners)
+
+
 # ---------------------------------------------------------------------------
 # The Chronicle as consequence
 # ---------------------------------------------------------------------------

@@ -107,15 +107,17 @@ function freshRefinement(project) {
 /* What makes one refinement's pictures differ from another's: when it was
    made (to the second), its factor and the strokes sculpted into it. */
 function refinementStamp(refinement) {
-  return [refinement?.created_at || '', refinement?.factor || '', refinement?.edits_digest || ''].join('.');
+  return [refinement?.created_at || '', refinement?.factor || '', refinement?.edits_digest || '', refinement?.input_digest || ''].join('.');
 }
 
 /* What the refinement added, in a line an author can read. */
 function refinementSummary(refinement) {
   const m = refinement.measurements || {};
-  const parts = [`${refinement.factor}× finer: cells of ${Number(refinement.fine_cell_km).toFixed(1)} km`];
+  const parts = [`${refinement.factor}× finer than the world: cells of ${Number(refinement.fine_cell_km).toFixed(1)} km`];
+  if (refinement.source_project_id) parts.push(refinement.relative_factor === 1
+    ? 'keeps the parent’s existing cells' : `${refinement.relative_factor}× finer than its immediate parent`);
   if (m.drainage_density_gain) parts.push(`${m.drainage_density_gain}× the river length per area`);
-  if (m.rivers?.reproduced_share != null) parts.push(`${Math.round(m.rivers.reproduced_share * 100)}% of the world's rivers kept`);
+  if (m.rivers?.reproduced_share != null) parts.push(`${Math.round(m.rivers.reproduced_share * 100)}% of the parent’s rivers kept`);
   if (m.coast?.parent_cells_agreeing_share != null) parts.push(`coast agrees in ${Math.round(m.coast.parent_cells_agreeing_share * 100)}% of cells`);
   if (m.settlements?.count) parts.push(`${m.settlements.count} town${m.settlements.count === 1 ? '' : 's'} placed on the refined ground`);
   if (m.roads?.pieces) parts.push(`${m.roads.pieces} road${m.roads.pieces === 1 ? '' : 's'} routed on it`);
@@ -152,19 +154,27 @@ function renderRegionalRefinement(project) {
   renderRegionalSculpt(project);
   if (!el.refineNote) return;
   const strokes = sculptSummary(project);
-  if (Array.isArray(options) && !options.length) {
+  const inheritance = project?.inheritance;
+  if (inheritance && !inheritance.ready) {
+    el.refineNote.textContent = `${inheritance.message} The map currently shows a world preview. Your own strokes are kept.`;
+  } else if (inheritance?.legacy) {
+    el.refineNote.textContent = `This older child was refined directly from the world. Refine again to inherit ${inheritance.parent_title} and retain your own strokes.`;
+  } else if (Array.isArray(options) && !options.length) {
     el.refineNote.textContent = 'Too large to refine. Make a smaller child map.';
   } else if (!refinement) {
-    el.refineNote.textContent = strokes
+    el.refineNote.textContent = inheritance
+      ? `${inheritance.message} Refine this child to use those cells. The map currently shows a world preview.`
+      : strokes
       ? `Drawn from the world’s own cells. ${strokes} once it is refined again.`
       : 'Drawn from the world’s own cells. Refine it to simulate this region on a finer grid.';
   } else if (refinement.stale) {
-    el.refineNote.textContent = 'The world has changed since this region was refined, so the map shows the world’s own cells. Refine again to follow it'
+    el.refineNote.textContent = 'The parent has changed since this region was refined, so the map shows the world’s own cells. Refine again to follow it'
       + (strokes ? `; your ${project.refined_edits.length} sculpted stroke${project.refined_edits.length === 1 ? ' is' : 's are'} kept and laid on the new ground.` : '.');
   } else {
     const served = refinement.factor !== refinement.requested_factor
       ? ` (${refinement.requested_factor}× would not fit, so ${refinement.factor}×)` : '';
     el.refineNote.textContent = `${refinementSummary(refinement)}${served}. Realm borders, roads and city plans follow the refined ground.`
+      + (inheritance ? ` Inherited from ${inheritance.parent_title}; the effective limit remains 16× the world resolution.` : '')
       + (strokes ? ` ${strokes}.` : '');
   }
 }
@@ -233,16 +243,18 @@ async function refineRegionalProject(asked = null) {
   const project = activeRegionalProject();
   if (!project) return;
   const el = regionalProjectElements();
-  if (asked === 'auto' && Array.isArray(project.refine_options) && !project.refine_options.length) return;
   const factor = asked === 'auto' ? 'auto' : Number(el.refineFactor?.value || 4);
   try {
+    if (asked === 'auto' && Array.isArray(project.refine_options) && !project.refine_options.length) {
+      throw new Error(project.inheritance?.message || 'This child map is too large to refine. Choose a smaller radius.');
+    }
     await regionalProjectCommand({ action: 'refine', project_id: project.id, factor }, {
       busy: { control: el.refine, working: 'Refining…', region: el.map,
         notice: { title: 'Refining this region', detail: 'Eroding the finer ground, routing its rivers and downscaling its climate. The world itself is not changed.' } },
     });
     const refined = activeRegionalProject()?.refinement;
     setRegionalProjectStatus(refined ? `Refined in ${refined.seconds ?? '?'} s: ${refinementSummary(refined)}.` : 'Refined.');
-  } catch (error) { setRegionalProjectStatus(error.message, true); }
+  } catch (error) { renderRegionalProjectStudio(); setRegionalProjectStatus(error.message, true); }
 }
 
 function activeRegionalProject() {
@@ -591,6 +603,12 @@ function renderRegionalProjectMap(project = activeRegionalProject()) {
       className: 'regional-parent-pin', radius: 4.5, title: feature.name,
       attributes: { 'data-regional-parent-feature': feature.id },
     }, project_)).join('');
+  const parentPins = (project.parent_pins || []).map(pin =>
+    annotations.pointMarkup(pin.lon, pin.lat, {
+      className: 'regional-parent-pin', radius: 5, label: pin.title,
+      title: `${pin.title} · inherited from a parent map`,
+      attributes: { 'data-regional-inherited-pin': pin.id, 'data-source-project': pin.source_project_id },
+    }, project_)).join('');
   const pins = (project.pins || []).map(pin =>
     annotations.pointMarkup(pin.lon, pin.lat, {
       className: 'regional-author-pin', colourVar: annotations.COLOUR_VARIABLES.pin, colour: pin.colour,
@@ -599,6 +617,8 @@ function renderRegionalProjectMap(project = activeRegionalProject()) {
     }, project_)).join('');
   const routes = (project.routes || []).map(route =>
     `<g><title>${escapeHtml(route.title)}</title>${regionalProjectRouteMarkup(project, route)}</g>`).join('');
+  const parentRoutes = (project.parent_routes || []).map(route =>
+    `<g data-regional-inherited-route="${escapeHtml(route.id)}" data-source-project="${escapeHtml(route.source_project_id)}"><title>${escapeHtml(route.title)} · inherited from a parent map</title>${regionalProjectRouteMarkup(project, route, false)}</g>`).join('');
   const draft = state.regionalRouteDraft.length > 1
     ? regionalProjectRouteMarkup(project, { coordinates: state.regionalRouteDraft, colour: '#f4d489', draft: true }) : '';
   const draftPoints = state.regionalRouteDraft.map(coordinate => {
@@ -612,8 +632,8 @@ function renderRegionalProjectMap(project = activeRegionalProject()) {
     line: 'regional-region-inner', colour: '#f3e2b3' }, project_)).join('')
     + (outline.rings || []).map(ring => annotations.pathMarkup([...ring, ring[0]], {
       line: 'regional-region-border', colour: '#f2d488', title: outline.name }, project_)).join('') : '';
-  el.overlay.innerHTML = region + regionalRoadMarkup(project) + routes + draft + draftPoints
-    + inherited + pins + regionalHotspotMarkup(project, project_) + regionalSculptMarkup(project);
+  el.overlay.innerHTML = region + regionalRoadMarkup(project) + parentRoutes + routes + draft + draftPoints
+    + inherited + parentPins + pins + regionalHotspotMarkup(project, project_) + regionalSculptMarkup(project);
   el.overlay.classList.toggle('is-placing',
     state.activeRegionalProjectTool !== 'inspect' || regionalHotspotDrawing(project));
 }
@@ -624,7 +644,7 @@ function renderRegionalProjectMap(project = activeRegionalProject()) {
    the sheet (where it meets the world outside), and the sheet cuts it. */
 function regionalRoadMarkup(project) {
   const refined = freshRefinement(project)?.roads;
-  const roads = refined?.length
+  const roads = Array.isArray(refined)
     ? refined.map(road => ({ ...road, title: road.name, lines: [road.coordinates], refined: true }))
     : (project.world_roads || []).map(road => ({ ...road, title: road.name, lines: road.lines || [] }));
   const className = road => (road.refined ? 'regional-world-road is-refined' : 'regional-world-road');
@@ -811,9 +831,11 @@ async function openCountyLens(project, lon, lat) {
     await regionalProjectCommand({
       action: 'create', title: town ? town.name : `${project.title} · county`,
       lat, lon, radius_km: radius, view: project.view || 'relief', parent_project_id: project.id,
-    }, { busy: { region: regionalProjectElements().map, working: 'Opening…' } });
-    setRegionalProjectTool('inspect');
+    }, { render: false, busy: { region: regionalProjectElements().map, working: 'Opening…' } });
+    // Keep the parent visible while the child inherits it. Rendering a world
+    // preview here flashes the wrong ground and immediately cancels its image.
     await refineRegionalProject('auto');
+    setRegionalProjectTool('inspect');
   } catch (error) { setRegionalProjectStatus(error.message, true); }
 }
 
@@ -823,9 +845,11 @@ function renderCountyTool(project) {
   const button = document.querySelector?.('[data-region-project-tool="county"]');
   if (!button) return;
   const radius = Number(state.regionalProjectData?.county_radius_km);
-  const ready = Boolean(project && radius && Number(project.radius_km) > radius);
+  const ready = Boolean(project && radius && Number(project.radius_km) > radius && freshRefinement(project));
   const tip = !radius ? 'This world’s cells are too coarse for a county lens'
-    : ready ? `Click the map to open a ${formatKm(radius)} lens there` : 'Already county scale';
+    : project && Number(project.radius_km) <= radius ? 'Already county scale'
+      : !freshRefinement(project) ? 'Refine this map first so the county inherits its ground'
+        : `Click the map to open a ${formatKm(radius)} lens there`;
   // Through the disabled-control layer (interaction-state.js), so its reason
   // is this one and enabling clears it; the tip is set after it.
   const layer = globalThis.AtlasInteractionState;

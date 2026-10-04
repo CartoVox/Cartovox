@@ -94,6 +94,7 @@
 
       function activatePrimaryTab(btn) {
         const tabId = btn.dataset.tab;
+        state.primaryNavigationRevision = (state.primaryNavigationRevision || 0) + 1;
         closeCompactWorldPanels(tabId);
         elements.tabs.forEach(tab => tab.classList.remove('active'));
         elements.tabViews.forEach(view => view.classList.remove('active'));

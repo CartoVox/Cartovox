@@ -465,10 +465,12 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
 
     def _commit() -> None:
         nonlocal committed
-        committed = True
-        hold.close()
         if commit_callback is not None:
             commit_callback()
+        # The caller may need to publish its recovery copy at this boundary.
+        # If that fails, the input hold still puts the original back.
+        committed = True
+        hold.close()
 
     try:
         with installed_tongues(specs_from_world_dir(world_dir)), cancel_scope(cancel_callback):

@@ -2,6 +2,7 @@
 import json
 import shutil
 
+from compendium_helpers import open_compendium_section
 import pytest
 from playwright.sync_api import expect
 
@@ -69,7 +70,7 @@ def test_a_vineyard_capital_is_known_for_its_named_wine(vineyard_page, tmp_path)
     page.locator("#le-markets").screenshot(path=str(tmp_path / "market-specialties.png"))
 
     # Westhaven's dossier says what it is known for.
-    page.get_by_role("link", name="Gazetteer", exact=True).click()
+    open_compendium_section(page, "gazetteer")
     page.locator("#gazetteer-search").fill("Westhaven")
     page.locator("#gazetteer-results [data-gazetteer-id='cities:C1']").click()
     article = page.locator(".gazetteer-article")

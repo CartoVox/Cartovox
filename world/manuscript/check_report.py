@@ -107,6 +107,36 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
     previous_scenes = predecessors([(row['file'], None if text_errors[row['file']] else
                                     scene_rows(texts[row['file']], row.get('scenes')))
                                    for row in manifest['chapters']])
+    from ..historical_state import HistoricalState
+    history_states = {}
+    for row in manifest['chapters']:
+        for scene in scene_rows(texts[row['file']], row.get('scenes')):
+            if scene.get('year') is not None:
+                key = scene['year'], scene.get('history_branch', 'canon')
+                if key not in history_states:
+                    history_states[key] = HistoricalState(world_dir, *key)
+    known_ids = {entry['id'] for entry in entries}
+    for state in history_states.values():
+        if state.metadata['status'] != 'unavailable':
+            for entry in state.entries():
+                if entry['id'] not in known_ids:
+                    entries.append(entry)
+                    known_ids.add(entry['id'])
+    if facts:
+        facts.history_states = history_states
+        for state in history_states.values():
+            if state.metadata['status'] == 'unavailable':
+                continue
+            for entry in state.entries():
+                name = entry['name']
+                facts.place_ids.setdefault(name.casefold(), entry['id'])
+                facts.settlements.setdefault(name.casefold(), {'name':name,'tier':'','realm':None,'port':False,'coast_km':None})
+            for realm_id, name in state.realm_names.items():
+                fid = f"historical:{state.branch}:{state.year}:{realm_id}"
+                facts.realm_names[fid] = name
+                facts.realm_by_name.setdefault(name.casefold(), fid)
+                facts.realm_by_name.setdefault(claims._bare_the(name).casefold(), fid)
+    readings['history_states'] = history_states
     route_reader = RouteReader(world_dir, world)
     world_summary, _ = _read(lambda: world.summary, {})
     day_hours = (gz._num((world_summary.get('planet') or {}).get('day_length_hours'))
@@ -151,6 +181,11 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
         dated = sum(scene.get("day") is not None for scene in scenes)
         located = sum(bool(scene.get("location_id")) and scene.get("day") is not None for scene in scenes)
         historical = sum(scene.get("year") is not None for scene in scenes)
+        historical_context = [{"scene": scene['id'], **history_states[scene['year'], scene.get('history_branch', 'canon')].metadata}
+                              for scene in scenes if scene.get('year') is not None]
+        unknown_history = [item for item in historical_context if item['status'] in ('unknown', 'unavailable', 'partial')]
+        coverage.add('historical_state', 'unavailable' if unknown_history else 'checked' if historical else 'not_applicable',
+                     historical, unknown_history[0]['note'] if unknown_history else '')
         characters = sum(bool(scene.get("pov")) or "[[" in segment["text"]
                          for scene, segment in zip(scenes, segments))
         issues = []
@@ -192,7 +227,9 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
             ("distance", lambda: claims.distance_claim_issues(scenes, segments, labels, entries, radius_km, cell_km), index_error or world_error),
             ("realms", lambda: claims.realm_issues(scenes, segments, labels, facts), index_error or facts_error),
             ("kinds", lambda: claims.kind_issues(scenes, segments, labels, facts, shared["vocabulary"]), index_error or facts_error or shared_error),
-            ("renames", lambda: claims.renamed_issues(segments, labels, pairs, current_names), pairs_error or index_error),
+            ("renames", lambda: claims.renamed_issues(
+                [segment for segment in segments if next((scene.get('year') for scene in scenes if scene['id'] == segment['id']), None) is None],
+                labels, pairs, current_names), pairs_error or index_error),
         ):
             issues += coverage.run(key, 1 if text_error else passages, task, blocked=text_error or blocked, default=[])
         coverage.run("canon", 1, lambda: canon, blocked=canon_error)
@@ -251,7 +288,8 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
         chapters.append({"file": row["file"], "title": row["title"], "status": row["status"],
             "words": words if not text_error else None, "target_words": row["target_words"], "below_target": below,
             "unresolved_links": unresolved, "scene_issues": open_issues, "settled": settled, "accepted": kept_out,
-            "coverage": coverage.rows, "complete": coverage.complete, "journeys": journey_context})
+            "coverage": coverage.rows, "complete": coverage.complete, "journeys": journey_context,
+            "historical_context": historical_context})
     fingerprint = input_fingerprint(world_dir, book)
     changed = fingerprint != started_fingerprint
     return {"schema_version": SCHEMA_VERSION, "book": os.path.basename(book_dir), "title": manifest["title"],

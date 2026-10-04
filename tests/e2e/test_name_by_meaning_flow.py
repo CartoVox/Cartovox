@@ -4,6 +4,7 @@ author's words, says which root carries which word, and the one chosen is
 locked with that meaning."""
 import json
 
+from compendium_helpers import open_compendium_section
 import pytest
 from playwright.sync_api import expect
 
@@ -34,7 +35,7 @@ def test_a_name_is_found_by_what_it_means_and_kept_with_that_meaning(atlas_page,
     _seed_vahlen_name(world)
     atlas_page.open_fixture_world()
     atlas_page.open_workspace("write", "dossier")
-    page.get_by_role("link", name="Naming studio", exact=True).click()
+    open_compendium_section(page, "names")
 
     card = page.locator("article.name-record:visible").filter(
         has=page.locator("h3", has_text="Westhaven")).first

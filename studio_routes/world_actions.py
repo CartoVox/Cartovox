@@ -204,6 +204,8 @@ def post_writing_import(_world_id: str, world_dir: str, body: Body,
             raw = decode_data_url(body.get("data_url") or "")
             filename = body.get("filename") or ""
         prepared = prepare_writing_file(raw, filename, body.get("source") or "")
+        from world.manuscript.transfer import bind_transfer_places
+        bind_transfer_places(world_dir, prepared)
         if body.get("preview"):
             # Say what would happen, and write nothing.
             #
@@ -222,6 +224,7 @@ def post_writing_import(_world_id: str, world_dir: str, body: Body,
                 "chapter_count": len(sections),
                 "word_count": sum(section_words(section["markdown"])
                                   for section in sections),
+                **({'warnings':prepared['warnings']} if prepared.get('warnings') else {}),
                 "chapters": [
                     {"title": clean_title(section["title"], what="Chapter"),
                      "words": section_words(section["markdown"])}
@@ -318,6 +321,9 @@ def post_travel_route(_world_id: str, world_dir: str, body: Body,
             season=str(body.get("season") or "annual"),
             profile=str(body.get("profile") or "balanced"),
             party_size=body.get("party_size") or 4,
+            **({"year": body.get("year"), "history_branch": body.get("history_branch") or "canon"}
+               if body.get("year") not in (None, "") else
+               {"history_branch": body['history_branch']} if body.get('history_branch') and body['history_branch'] != 'canon' else {}),
         )
         return JsonResponse(result)
     except FileNotFoundError as exc:

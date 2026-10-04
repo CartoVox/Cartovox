@@ -1,4 +1,9 @@
-"""Benchmark-only references before portable reuse: 2bc23b3 (2026-09-08)."""
+"""Benchmark-only references before portable reuse: 2bc23b3 (2026-09-08).
+
+The original solver arithmetic and RNG remain frozen. On 2026-10-04, the
+precipitation reference gained observational ocean/land source accumulators
+for Delta V6's saved evaporation diagnostics, before boundary-layer mixing.
+"""
 
 from __future__ import annotations
 
@@ -211,6 +216,8 @@ def precipitation(self, u, v, temp, sst):
             "unresolved": np.zeros(self.elev.shape),
         }
         source_precip = {key: np.zeros(self.elev.shape) for key in source_q}
+        evaporation_source = np.zeros(self.elev.shape)
+        evapotranspiration_source = np.zeros(self.elev.shape)
         budget = {
             "initial_storage": self._area_total(q),
             "ocean_evaporation": 0.0,
@@ -303,6 +310,7 @@ def precipitation(self, u, v, temp, sst):
             evap = cfg.evaporation_rate * np.maximum(qsat_sea - q, 0.0) * self.ocean
             q = q + evap
             source_q["ocean"] += evap
+            evaporation_source += evap
             budget["ocean_evaporation"] += self._area_total(evap)
 
             # Uplift terms. Rain needs air to rise: over flat open ocean with
@@ -352,6 +360,7 @@ def precipitation(self, u, v, temp, sst):
             # continent at the scale of the mixing length.
             recycle = cfg.land_recycle * np.clip((temp - 2.0) / 22.0, 0.0, 1.0)
             returned = p * np.where(self.land, recycle, 0.0)
+            evapotranspiration_source += returned
             returned = g.smooth(returned, passes=3, weight=0.55)
             q = q + returned
             source_q["recycled"] += returned
@@ -372,6 +381,8 @@ def precipitation(self, u, v, temp, sst):
         )
         self._last_moisture_diagnostic = {
             "source_precip_raw": source_precip,
+            "evaporation_raw": evaporation_source,
+            "evapotranspiration_raw": evapotranspiration_source,
             "budget": budget,
         }
 

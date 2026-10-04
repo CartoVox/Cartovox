@@ -226,6 +226,11 @@ class MapCatalogTests(unittest.TestCase):
                 ):
                     handler.do_GET()
 
+            self.assertEqual(captured["status"], 200)
+            self.assertEqual(captured["options"], {
+                "body_etag": True,
+                "cache_control": "private, no-cache, must-revalidate"})
+            self.assertEqual(captured["data"]["atlas_freshness"]["status"], "unknown")
             rows = captured["data"]["plates"]
             self.assertEqual({row["variant"] for row in rows}, {
                 "named", "unlabelled"})

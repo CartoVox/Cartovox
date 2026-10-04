@@ -139,6 +139,17 @@ This note grows as the work lands.
   the day-by-day account names them.
 - **A county lens between the region and the town.** The regional lens now goes down to 100 km on a Full world (250 km on a coarser one; each world offers only the sizes its cells can honestly show). A child map that small is refined straight away, sixteen times finer than the world — 1.7 km cells with their own relief, streams, towns and roads — and a larger child map has a County lens tool that opens one wherever you click. From there a town opens in Settlement Studio planned on that finer ground: its height, climate, slope and river come from the county map, not the world's 27 km cell. Child maps you already have are drawn exactly as before.
 - **The finer the map, the finer the refinement.** A child map now offers only the refinements it can hold, each with its cell size, and picks the finest by default: 4× for 1,400 km, 8× for 900 km, 16× for 500 km and smaller. Sixteen is the limit — finer than that, the extra streams would come from the generator rather than from your world.
+- **A county keeps its parent's edited ground.** Nested maps now inherit their
+  immediate refined parent's terrain, drainage and incoming rivers, relocated
+  towns, road identities and railway alignment. Parent pins and drawn routes
+  remain visible without copying their ownership. A child's own sculpting
+  changes only that child; ancestral strokes are already in the inherited
+  ground and are not applied twice. Resolution choices stay within 16× the
+  world grid: a child at its parent's resolution keeps the same physical cells.
+  Reopening and clearing caches reproduce the saved ground. Backup/import keeps
+  the ancestry and strokes for rebuilding. Parent changes make descendants
+  stale, missing or circular links explain the problem, and older nested maps
+  explicitly migrate when refined again.
 
 ## Fixes
 
@@ -150,6 +161,20 @@ This note grows as the work lands.
   empty bordered boxes, and Deep Time's arrow sits beside its heading
   without taking a separate row. Keyboard access, tooltips and saved panel
   choices remain available across desktop and compact layouts.
+
+- **New mineral prospects require saved host evidence.** Phosphate and
+  limestone read saved bedrock; mica pegmatites also require saved crust age.
+  Metamorphic mica reads saved young-orogen rock, and potash reads saved
+  evaporites. An elevation-only world no longer invents these host conditions.
+  Older prospect caches refresh automatically. Existing minerals retain their
+  placement, IDs and seed streams; supported prospects still export as GIS
+  points with their identities and geological reasons.
+- **V6 integration checks cover the new tools.** All 22 new finite map views
+  were added to workflow routing, and Canyon and Mesa joined the generated
+  control inventory. Saved evaporation fields were classified against their
+  map readers. Climate reference checks now compare ocean uptake and land
+  recycling diagnostics beside the unchanged original solver; the older-site
+  comparison still checks every volcano, cave and coastal record exactly.
 
 - **Development validation output was trimmed.** About 19.4 GiB of obsolete
   local browser traces, generated test worlds and superseded handoff binaries
@@ -163,10 +188,34 @@ This note grows as the work lands.
   A map-list failure also distinguishes a response from the running service
   from a lost connection; saved map files stay available on disk.
 
+- **Small road and realm edits kept their saved ground.** Ground checkpoints
+  retained the new annual evaporation and land-recycling diagnostics. Changes
+  to roads or realms no longer fell back to a second full tectonics, climate
+  and hydrology simulation because those fields were missing. Saved moisture
+  fields, map pixels and published outputs were checked against full rebuilds.
+
+- **A loaded panel stops looking busy.** Overlapping reads of the World
+  overview or atlas could leave a finished panel dimmed, or clear its loading
+  state while another read was still running. The loading state now lasts
+  until every read finishes, including a failed read, and then restores the
+  panel's previous state.
+
 - **Atlas names follow saved edits.** Changing a world or place name refreshes
   existing named atlas plates in the background. Newly opened plates use the
   current world title and label revision. Saving prose without changing names
   no longer marks atlas labels stale.
+
+- **Stopping an update leaves no temporary world on the shelf.** A version
+  update now keeps its recovery copy private while it can still be stopped,
+  then adds the previous version to the Library when writing begins. After a
+  force-close, restarting also brings a completed recovery copy into the
+  Library so it can be opened or put back. Stop
+  leaves the original unchanged and removes the private copy. A failure
+  before writing restores its inputs; a failure after writing retains the
+  previous version for recovery. *Use this version* also restores that copy
+  after a failed or incomplete update, once its worker has stopped; the
+  failed world stays recoverable in Trash. Restore waits for map reads to
+  finish before moving either world, so an in-flight preview keeps working.
 
 - **Opening the map list does not measure the sea-floor sites.** Listing
   Marine zones used to measure volcanoes, springs and vents just to describe
@@ -198,6 +247,18 @@ This note grows as the work lands.
   rebuilt. Every other plate keeps exactly the frame it had.
 - **The Library opens on your own work.** For a moment after launch the Library showed its old layout, with "Begin a new world." and an empty shelf, before Continue and your worlds took over. A Delta V5 tester saw this as the previous version coming up first. The page now stays blank until your worlds have been read, and then appears once, already arranged. A slow read shows a quiet "Opening the library…" line. Your worlds, the shelf and Continue are unchanged, and the list also arrives a little sooner.
 - **Nothing shifts as the window opens.** The rail's Search button no longer pops in a moment after the others, which used to push every button below it down a step. The Continue description no longer jumps as its typeface finishes loading.
+
+- **The Library loading guard arrives with the page.** Returning authors no
+  longer see the welcome shelf flash before the workspace stylesheet loads.
+  The loading state stays quiet until their saved projects are ready.
+
+- **Opening a world respects your next destination.** If you choose Write
+  or another workspace while a large world finishes opening, its last panel
+  no longer takes you back to World. Normal opens still arrive on the map.
+
+- **Seed search fits on phones.** “Find 12 strong matches” now has a full
+  row in the compact Create workspace, so its label and button stay inside
+  the sheet at every description step.
 - **Looking at a map no longer makes a rebuild draft out of date.** The
   volcanoes, hot springs, vents and mineral deposits are measured the first
   time a map needs them and kept beside the world. Keeping them counted as a
@@ -234,6 +295,18 @@ This note grows as the work lands.
 
 ## Writing and checks
 
+- **Saved history remains readable when map targets need repair.** A damaged
+  place, route or lore catalog now shows an explicit unavailable notice in
+  the event editor, while the Chronicle retains its saved eras and events.
+  Dated facts continue to report unavailable evidence until the world data
+  is repaired.
+
+- **Compendium tools stay open through their own edits.** Opening nested
+  provinces and applying edits no longer makes the Compendium mistake a
+  replaced control for a click outside the editor. Vault review dialogs also
+  retain the transfer panel through import, undo and recovery. Clicking outside, choosing
+  another section and Escape still close its tools as expected.
+
 - **Checks say what they checked.** The report now distinguishes checks
   that ran, checks that have nothing to examine, and checks that could not
   read the world or the book. A missing world index, unreadable chapter or
@@ -256,6 +329,37 @@ This note grows as the work lands.
   line. Show the route opens the journey the finding measured. Add travel
   days uses that result and remains undoable. A route that cannot be found
   says so; it is never counted as a zero-day trip.
+
+- **The whole journey stays with the scene.** Travel's active solved route
+  now supplies its preference, party size and season as well as its mode and
+  endpoints. These choices can be reviewed in Write a scene here and edited
+  in Plan. They survive reload, Checks, Show the route and project backups.
+  An explicit season stays selected when dates change; From departure date
+  follows the calendar. Older scenes keep Balanced, four travellers and their
+  date-derived season. Invalid preferences, seasons and party sizes are
+  refused before a scene is written.
+
+- **Writing transfers bring scene details back.** Scrivener transfer ZIPs
+  now include a CartoVox section with the scene markers and metadata, alongside
+  the portable Markdown, RTF and outline. Reimporting that ZIP restores dates,
+  viewpoints and journey choices. A transfer from another world explains that
+  its place links need to be selected again and keeps those references
+  unresolved, so another world's C1 cannot silently become the scene's town.
+  Private chapter notes stay out of the transfer; reader exports keep their
+  existing prose presentation.
+
+- **A scene reads its own year of history.** Plan now selects Canon, an
+  alternate history or the labelled generated preview. Travel, the scene's
+  world card and Checks use that year's established owners, settlement names
+  and presence, and open roads and railways. Chronicle events can record these
+  consequences explicitly, and a Living History run keeps its accepted dated
+  state. An alternate retains its state when canon is rerun. A missing branch,
+  damaged snapshot or older world input asks for review; unrecorded past facts
+  remain unknown. Journey choices, year and branch follow through Write a scene
+  here, reload, Show the route, transfers and project backups. A journey across
+  years uses its departure year's transport and borders. Calendar and weather
+  still describe the saved physical world; undated languages, markets and
+  tolls are not presented as established facts about the past.
 
 - **Write a scene here.** A place's action row now opens the manuscript
   desk with that place already chosen. Pick the book and chapter, or create
@@ -299,6 +403,15 @@ This note grows as the work lands.
 
 ## Everyday editing
 
+- **The first road apply draws its ridge symbols faster.** The style renderer
+  now finds nearby symbols without repeatedly scanning the whole recent list,
+  keeping the same random sequence, spacing and picture. Serial comparisons
+  across three seeds at Sketch, Quick and Full matched every checked numeric,
+  map and reference output. On the measured Mac, first road applies improved
+  by median paired amounts of about 17%, 11% and 5%; repeats and no-edit
+  controls were essentially unchanged. The performance guide keeps the exact
+  measurements and their source, runtime and machine limits.
+
 - **Small edits redraw what they change.** Rebuilds now reuse unchanged
   town plans and map products as well as the simulation checkpoints and atlas
   plates already kept. A road edit leaves unrelated geological maps alone;
@@ -314,3 +427,13 @@ This note grows as the work lands.
   about half to two thirds less time, with matching saved outputs. A first
   terrain edit still recalculates the ground; these are measurements of
   those worlds and settings, not a promised time for every machine.
+
+- **Windows build checks preserve their runtime arguments.** The prepared
+  validation runner now keeps its Python architecture check intact under
+  Windows PowerShell 5.1. Native test, timing and installer results remain
+  separate evidence from preparing the commands.
+
+- **Layout checks finish opening a world before reloading it.** Desktop
+  layout sweeps now wait for saved-world restoration and atlas startup work
+  before their deliberate page reloads, including theme and tour checks.
+  Loading errors continue to fail the checks.

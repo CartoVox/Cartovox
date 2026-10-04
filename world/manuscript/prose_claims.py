@@ -351,6 +351,8 @@ class PlaceFacts:
                 for name in (entry["name"], _bare_the(entry["name"])):
                     self.kinds_of.setdefault(str(name).casefold(), set()).add(kind)
         self.features = [entry for entry in entries if entry.get("kind") in _FEATURE_NOUNS]
+        self.place_ids = {str(entry['name']).casefold(): str(entry['id']) for entry in entries if entry.get('kind') == 'cities'}
+        self.history_states = {}
         try:
             self.chronicle = _chronicle_text(world_dir)
         except Exception:  # noqa: BLE001 - a world without a chronicle changed no hands
@@ -385,6 +387,7 @@ def realm_issues(scenes: list[dict[str, Any]], segments: list[dict[str, Any]],
     said: set[tuple[str, str]] = set()
     for scene in scenes:
         text = text_of.get(scene["id"], "")
+        dated = facts.history_states.get((scene.get('year'), scene.get('history_branch', 'canon')))
         for pattern, confidence in patterns:
             for match in pattern.finditer(text):
                 row = facts.settlements.get(" ".join(match.group("place").split()).casefold())
@@ -392,12 +395,21 @@ def realm_issues(scenes: list[dict[str, Any]], segments: list[dict[str, Any]],
                 if row is None or claimed_fid is None:
                     continue
                 place, claimed, actual = row["name"], facts.realm_names[claimed_fid], row["realm"]
-                if actual and (actual == claimed or facts.overlord.get(actual.casefold()) == claimed.casefold()):
+                if scene.get('year') is not None:
+                    if dated is None or dated.metadata['status'] == 'unavailable':
+                        continue
+                    historical = dated.place_facts(facts.place_ids.get(place.casefold(), ''))
+                    if not historical.get('realm_known') or str(historical.get('name') or '').casefold() != place.casefold():
+                        continue
+                    actual = historical.get('realm')
+                if actual and (actual == claimed or (scene.get('year') is None
+                        and facts.overlord.get(actual.casefold()) == claimed.casefold())):
                     continue
-                if (place.casefold(), claimed.casefold()) in said:
+                scope = (scene['id'], place.casefold(), claimed.casefold())
+                if scope in said:
                     continue
-                said.add((place.casefold(), claimed.casefold()))
-                level = "low" if not actual or place.casefold() in facts.chronicle else confidence
+                said.add(scope)
+                level = confidence if dated else "low" if not actual or place.casefold() in facts.chronicle else confidence
                 world = f"{place} is in {actual}." if actual else f"{place} lies outside every realm."
                 issues.append(finding(
                     scene["id"], labels.get(scene["id"], ""), "realm",
@@ -506,7 +518,11 @@ def kind_issues(scenes: list[dict[str, Any]], segments: list[dict[str, Any]],
         text = text_of.get(scene["id"], "")
         folded_text = text.casefold()
         label = labels.get(scene["id"], "")
-        issues.extend(_settlement_kind_issues(scene["id"], label, text, facts, settlement_forms, said))
+        # Present-day settlement tiers and capital titles are undated. Natural
+        # feature kinds remain physical facts, but do not project modern titles
+        # into a historical scene.
+        if scene.get('year') is None:
+            issues.extend(_settlement_kind_issues(scene["id"], label, text, facts, settlement_forms, said))
         for entry, folded, forms in features:
             if folded not in folded_text:
                 continue

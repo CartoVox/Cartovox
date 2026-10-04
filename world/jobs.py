@@ -231,6 +231,12 @@ def _resume_action(kind: str, world_id: str,
     if kind == 'atlas_pdf':
         return {'resumable': True, 'route': f'/api/worlds/{world_id}/export/atlas_pdf',
                 'note': 'Review atlas freshness and retry the export. The previous PDF was kept.'}
+    if kind == "version_update":
+        return {
+            "resumable": False, "route": None,
+            "note": ("Review the saved world and the previous-version copy in "
+                     "the Library before starting the update again."),
+        }
     if kind in {"atlas_variants", "atlas_unlabelled", "atlas_deferred"} or (
             kind == "generation" and state.get("numerical_archive")):
         if state.get("deferred_plate_count") or kind != "generation":

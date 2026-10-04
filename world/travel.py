@@ -113,7 +113,7 @@ def _place_rows(summary: Mapping[str, Any]) -> Iterable[Tuple[str, str, dict]]:
 
 
 def travel_places(world_dir: str, town_limit: int = 90,
-                  include: Iterable[str] = ()) -> Dict[str, Any]:
+                  include: Iterable[str] = (), *, year=None, history_branch="canon") -> Dict[str, Any]:
     """List named route endpoints and the modes each can support.
 
     Towns beyond the ``town_limit`` most suitable are listed only when
@@ -165,12 +165,29 @@ def travel_places(world_dir: str, town_limit: int = 90,
             "realm": realm,
             "modes": modes,
         })
+    from .historical_state import HistoricalState, choices, scene_year
+    historical_year = scene_year(year)
+    history = None
+    if historical_year is not None:
+        history = HistoricalState(world_dir, historical_year, history_branch, places=places)
+        if history.metadata["status"] == "unavailable":
+            places = []
+        else:
+            places = [copy for copy in history.places.values() if copy.get("presence") != "absent"]
+            railed = any(str((row.get("properties") or {}).get("type") or '').lower() == "railway" for row in history.routes)
+            for row in places:
+                row["modes"] = [mode for mode in row.get("modes", LAND_COSTS) if mode != "rail"]
+                if railed:
+                    row["modes"].append("rail")
+                row["realm"] = history.place_facts(row["id"]).get("realm")
     return {
         "places": places,
         "modes": [{"id": key, **value} for key, value in MODES.items()
                   if key != "rail" or railed],
         "seasons": [{"id": key, "label": value} for key, value in SEASONS.items()],
         "profiles": [{"id": key, **value} for key, value in PROFILES.items()],
+        "history_branches": choices(world_dir),
+        "history": history.metadata if history else None,
         "note": "Routes use the saved physical simulation and are story-scale estimates, not turn-by-turn navigation.",
     }
 
@@ -217,7 +234,7 @@ def _line_cells(geometry: Mapping[str, Any], height: int, width: int):
                 yield int(round(r0 + (r1 - r0) * t)), int(round(c0 + dc * t)) % width
 
 
-def _route_layers(world_dir: str, height: int, width: int
+def _route_layers(world_dir: str, height: int, width: int, *, features=None
                   ) -> Tuple[np.ndarray, np.ndarray]:
     """The saved roads and railways on the routing grid.
 
@@ -227,8 +244,9 @@ def _route_layers(world_dir: str, height: int, width: int
     """
     road = np.full((height, width), len(ROAD_KIND_PRIORITY), dtype=np.int16)
     rail = np.full((height, width), len(RAIL_KINDS), dtype=np.int16)
-    features = _load_json(os.path.join(world_dir, "world_features.geojson"), {})
-    for feature in features.get("features") or []:
+    if features is None:
+        features = (_load_json(os.path.join(world_dir, "world_features.geojson"), {}).get("features") or [])
+    for feature in features:
         geometry = feature.get("geometry") or {}
         properties = feature.get("properties") or {}
         feature_type = str(properties.get("type", "")).lower()
@@ -848,7 +866,7 @@ def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
 def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                        mode: str = "foot", season: str = "annual",
                        profile: str = "balanced",
-                       party_size: int = 4) -> Dict[str, Any]:
+                       party_size: int = 4, *, year=None, history_branch="canon") -> Dict[str, Any]:
     """Solve and explain a route between two named saved-world settlements."""
     if mode not in MODES:
         raise ValueError("Unknown travel mode")
@@ -857,11 +875,18 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     if profile not in PROFILES:
         raise ValueError("Unknown travel objective")
     party_size = max(1, min(50, int(party_size)))
-    catalog = travel_places(world_dir, include=(start_id, end_id))
+    from .historical_state import HistoricalState, scene_year, branch_id
+    year, history_branch = scene_year(year), branch_id(history_branch)
+    temporal = HistoricalState(world_dir, year, history_branch) if year is not None else None
+    if temporal and temporal.metadata["status"] == "unavailable":
+        raise ValueError(temporal.metadata["note"])
+    catalog = travel_places(world_dir, include=(start_id, end_id), **({"year": year, "history_branch": history_branch} if year is not None else {}))
     by_id = {row["id"]: row for row in catalog["places"]}
     if start_id == end_id:
         raise ValueError("Choose two different places")
     if start_id not in by_id or end_id not in by_id:
+        if temporal and any((temporal.place(pid) or {}).get("presence") == "absent" for pid in (start_id, end_id)):
+            raise ValueError("A route endpoint did not stand in the selected historical year")
         raise ValueError("Unknown route endpoint")
     start_place, end_place = by_id[start_id], by_id[end_id]
     if mode == "ship" and (mode not in start_place["modes"]
@@ -915,11 +940,18 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
 
     h, w = land.shape
     grid = Grid(w, h, radius)
-    road_code, rail_code = _route_layers(world_dir, h, w)
+    if temporal:
+        realm, _known_realms = temporal.realm_grid(h, w)
+        # Historical-only towns use the saved grid's geometry too.
+        for place in catalog["places"]:
+            place["row"] = int(np.clip((90 - place["lat"]) / 180 * h0, 0, h0 - 1))
+            place["col"] = int(((place["lon"] + 180) / 360 * w0) % w0)
+    road_code, rail_code = _route_layers(world_dir, h, w, **({"features": temporal.routes} if temporal else {}))
     roads = road_code >= 0
     rails = rail_code >= 0
     if mode == "rail" and not rails.any():
-        raise ValueError("This world has no railway; draw one with the Road tool")
+        raise ValueError("No railway is established in this historical year" if temporal else
+                         "This world has no railway; draw one with the Road tool")
     gy, gx = np.gradient(elevation)
     dy_m = max(np.pi * radius / h * 1000.0, 1.0)
     dx_m = np.maximum(2.0 * np.pi * radius * np.cos(grid.lat2d) / w * 1000.0, 1.0)
@@ -997,8 +1029,8 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     border_crossings = max(0, len(realm_sequence) - 1)
     summary = _load_json(os.path.join(world_dir, "world_summary.json"), {})
     realm_names = (summary.get("names") or {}).get("realms") or {}
-    realm_name = lambda value: str(realm_names.get(f"C{int(value) + 1}")
-                                   or f"Realm {int(value) + 1}")
+    realm_name = lambda value: str(temporal.realm_names.get(int(value), "Unknown realm") if temporal else
+                                  realm_names.get(f"C{int(value) + 1}") or f"Realm {int(value) + 1}")
     border_legs = [
         {"from": realm_name(a), "to": realm_name(b)}
         for a, b in zip(realm_sequence, realm_sequence[1:])
@@ -1163,6 +1195,10 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         "profile_label": PROFILES[profile]["label"],
         "profile_description": PROFILES[profile]["description"],
         "party_size": party_size,
+        "year": year,
+        "history_branch": history_branch,
+        "history": temporal.metadata if temporal else {"status": "current", "basis": "current_world", "year": None,
+                    "branch_id": history_branch, "note": "No year selected; using the current saved world."},
         "distance_km": round(distance_km, 1),
         "effective_distance_km": round(effective_distance_km, 1),
         "routing_score": round(routing_score, 1),
@@ -1183,9 +1219,10 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         "wind_advantage": wind_effect,
         "nautical": nautical,
         "supplies": supplies,
-        "tolls": tolls if mode != "ship" else None,
-        "market_opportunities": market_opportunities[:6],
-        "market_stops": market_stops[:10],
+        "border_legs": border_legs if mode != "ship" else [],
+        "tolls": tolls if mode != "ship" and not temporal else None,
+        "market_opportunities": market_opportunities[:6] if not temporal else [],
+        "market_stops": market_stops[:10] if not temporal else [],
         "journal": journal,
         "alternatives": alternatives,
         "route": {"type": "LineString", "coordinates": coordinates},

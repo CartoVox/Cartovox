@@ -572,6 +572,10 @@ def accumulate(weight: np.ndarray, receiver: np.ndarray, order: np.ndarray,
 def _local(index: int, window, width: int) -> Tuple[float, float, bool]:
     """A parent cell's row and unwrapped column in the window's frame."""
     row, col = divmod(int(index), width)
+    if "source_origin" in window:
+        row += window["source_origin"][0]
+        col += window["source_origin"][1]
+        width = window["source_width"]
     local_row = row - window["row0"]
     # Of the column's representations one world apart, the one nearest the
     # window's middle: a cell just west of the window is at -1, not width-1.
@@ -694,9 +698,16 @@ def parent_boundary(fields, window, coarse_land, cell_area) -> Dict[str, Any]:
         ring.add((rows, local_col))
     for local_row, local_col in sorted(ring):
         global_row = window["row0"] + local_row
+        if "source_origin" in window:
+            global_row -= window["source_origin"][0]
         if not 0 <= global_row < height:
             continue
-        global_col = (window["col0"] + local_col) % width
+        if "source_origin" in window:
+            global_col = window["col0"] + local_col - window["source_origin"][1]
+            if not 0 <= global_col < width:
+                continue
+        else:
+            global_col = (window["col0"] + local_col) % width
         if not land[global_row, global_col]:
             continue
         target = int(receiver[global_row, global_col])
@@ -806,6 +817,7 @@ def _slope_to_receiver(z, receiver, dy_km, dx_km):
 
 def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: int,
              *, settlements=(), roads=(), edits=(),
+             source_grid=None,
              timings: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
     """Refine one child map's window. Pure: reads `fields`, returns arrays.
 
@@ -824,8 +836,13 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
 
     elevation = np.asarray(fields["elevation"], dtype=float)
     height, width = elevation.shape
-    factor = fit_factor(bounds, factor, height, width)
-    window = _window(bounds, height, width, factor)
+    if source_grid is None:
+        factor = fit_factor(bounds, factor, height, width)
+        window = _window(bounds, height, width, factor)
+    else:
+        from .regional_inheritance import source_window
+        window = source_window(bounds, source_grid, factor)
+        height = source_grid["height"]
     sea_level = float(getattr(cfg, "sea_level_m", 0.0))
     radius_km = float(getattr(cfg, "radius_km", 6100.0))
     dy_km, dx_km, fine_lat = _grid_geometry(window, radius_km, height)
@@ -833,6 +850,10 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     steps = _steps_km(shape, dy_km, dx_km)
     area = np.broadcast_to((dy_km * dx_km).reshape(-1, 1), shape).copy()
     rng = _rng(seed, bounds, factor)
+
+    if source_grid is not None and factor == 1 and not edits:
+        from .regional_inheritance import retain_cells
+        return retain_cells(fields, cfg, window, settlements, roads)
 
     coarse_z = _take(fields, "elevation", window)
     coarse_land = (_take(fields, "land", window, bool) if "land" in fields
@@ -1092,8 +1113,16 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
         "elevation": z, "land": land, "lake": lake, "lake_shown": lake_shown, "filled": filled,
         "salt_pan": pan,
         "receiver": receiver, "drainage_km2": drainage, "discharge_m3s": discharge,
+        "mean_flow_m3s": mean_flow if runoff is not None else discharge,
         "is_river": rivers, "river_drawn": drawn,
         "temperature_c": climate.get("temp_annual"), "precip_mm": rain,
+        "temp_warmest": climate.get("temp_warmest"),
+        "temp_coldest": climate.get("temp_coldest"), "runoff_annual_mm": runoff,
+        "wind_u": None if fields.get("wind_u") is None else ds._bilinear(_take(fields, "wind_u", window), factor),
+        "wind_v": None if fields.get("wind_v") is None else ds._bilinear(_take(fields, "wind_v", window), factor),
+        "soil_rockiness": None if fields.get("soil_rockiness") is None else ds._bilinear(_take(fields, "soil_rockiness", window), factor),
+        "soil_drainage": None if fields.get("soil_drainage") is None else ds._bilinear(_take(fields, "soil_drainage", window), factor),
+        "discharge_peak_m3s": peak_flow if runoff is not None else discharge,
         "biome_id": biome, "settlements": placed, "boundary": boundary,
         "realm": realm, "roads": refined_roads, "canopy": canopy,
         "elevation_target": target_z if edits else None, "edit_count": len(edits or ()),
@@ -1969,7 +1998,9 @@ _SAFE = re.compile(r"[^A-Za-z0-9_.-]+")
 #: measure it again; the rest is simulated on request.
 SAVED_ARRAYS = ("elevation", "land", "lake", "lake_shown", "salt_pan", "receiver",
                 "drainage_km2", "discharge_m3s", "is_river", "river_drawn", "temperature_c",
-                "precip_mm", "biome_id", "dx_km", "realm", "canopy")
+                "precip_mm", "biome_id", "dx_km", "realm", "canopy", "filled",
+                "temp_warmest", "temp_coldest", "runoff_annual_mm", "wind_u", "wind_v",
+                "soil_rockiness", "soil_drainage", "discharge_peak_m3s", "mean_flow_m3s")
 
 
 def refinement_dir(world_dir: str, project_id: str) -> str:
@@ -1981,6 +2012,19 @@ def parent_stamp(world_dir: str) -> list:
     from .manifest import saved_world_stamp
 
     return [list(row) for row in saved_world_stamp(world_dir)]
+
+
+def overlay_stamp(world_dir: str) -> list:
+    """Inputs that can move inherited towns, realms or authored transport."""
+    out = []
+    for name in ("world_summary.json", "world_lore.json", "world_features.geojson", "overrides.json",
+                 "terrain_import_recipe.json", "terrain_import.json"):
+        try:
+            stat = os.stat(os.path.join(world_dir, name))
+            out.append([name, stat.st_size, stat.st_mtime_ns])
+        except FileNotFoundError:
+            out.append([name, None, None])
+    return out
 
 
 def _parent_fields(world_dir: str):
@@ -2134,9 +2178,11 @@ def run(world_dir: str, bounds, factor: int = DEFAULT_FACTOR, edits=()) -> Dict[
     return result
 
 
-def _save_arrays(folder: str, result: Mapping[str, Any]) -> None:
+def _save_arrays(folder: str, result: Mapping[str, Any], input_digest: str = "") -> None:
     os.makedirs(folder, exist_ok=True)
     arrays = {}
+    arrays["input_digest"] = np.array(input_digest)
+    arrays["inheritance_fields_version"] = np.array(1, dtype=np.int8)
     for name in SAVED_ARRAYS:
         value = result.get(name)
         if value is None:
@@ -2171,6 +2217,8 @@ def _load_arrays(folder: str) -> Optional[Dict[str, Any]]:
     data["dy_km"] = dy_km
     data["sea_level"] = sea_level
     data["parent_river_km2"] = parent_river_km2
+    data["input_digest"] = str(data.pop("input_digest", ""))
+    data["inheritance_fields_version"] = int(data.pop("inheritance_fields_version", 0))
     for name in ("elevation", "drainage_km2", "temperature_c", "precip_mm", "dx_km", "canopy"):
         if name in data:
             data[name] = data[name].astype(np.float64)
@@ -2251,20 +2299,34 @@ def refine_project(world_dir: str, project: Mapping[str, Any],
     bounds = [float(value) for value in project["bounds"]]
     edits = normalise_edits(project.get("refined_edits"))
     stamp = parent_stamp(world_dir)
-    result = run(world_dir, bounds, factor, edits=edits)
+    overlay_inputs = overlay_stamp(world_dir)
+    result = _run_project(world_dir, project, factor, edits)
+    from .regional_inheritance import ALGORITHM as NESTED_ALGORITHM, fingerprint
+    inputs = fingerprint({"parent_stamp": stamp, "overlay_stamp": overlay_inputs,
+                          "bounds": bounds, "factor": int(factor),
+                          "edits_digest": digest(edits),
+                          "source_fingerprint": result.get("source_fingerprint", "")})
+    if stamp != parent_stamp(world_dir) or overlay_inputs != overlay_stamp(world_dir):
+        raise ValueError("The world changed while this child map was being refined. Refine it again.")
+    if result.get("source_project_id"):
+        from .regional_inheritance import parent_fingerprint, projects_by_id
+        parent = projects_by_id(world_dir).get(result["source_project_id"])
+        if parent is None or not is_fresh(world_dir, parent) or parent_fingerprint(parent) != result["source_fingerprint"]:
+            raise ValueError("The parent changed while this child map was being refined. Refine it again.")
     folder = refinement_dir(world_dir, project["id"])
     if os.path.isdir(folder):
         shutil.rmtree(folder, ignore_errors=True)
     # Sheets and city plans are drawn the first time each is asked for
     # (refined_sheet, refined_city_plan): most child maps are only ever
     # looked at in one or two views.
-    _save_arrays(folder, result)
+    _save_arrays(folder, result, inputs)
     record_extra: Dict[str, Any] = {
         "edits_digest": digest(edits), "edit_count": len(edits),
         "roads": [{**road, "coordinates": [[round(lon, 4), round(lat, 4)]
                                            for lon, lat in road["coordinates"]]}
                   for road in result.get("roads") or []],
         "city_plans": _city_plans(world_dir, result),
+        "input_digest": inputs,
     }
     rings = _region_rings(world_dir, project, result)
     if rings:
@@ -2272,14 +2334,19 @@ def refine_project(world_dir: str, project: Mapping[str, Any],
     return {
         **record_extra,
         "schema_version": SCHEMA_VERSION,
-        "algorithm": ALGORITHM,
-        "factor": int(result["factor"]),
+        "algorithm": NESTED_ALGORITHM if project.get("parent_project_id") else ALGORITHM,
+        "factor": int(result.get("effective_factor", result["factor"])),
+        "relative_factor": int(result["factor"]),
+        "source_factor": int(result.get("source_factor", 1)),
+        "source_project_id": result.get("source_project_id"),
+        "source_fingerprint": result.get("source_fingerprint"),
         "requested_factor": int(factor),
         "seed": int(result["seed"]),
         "bounds": [round(value, 6) for value in bounds],
         "fine_cell_km": round(float(result["dy_km"]), 3),
         "shape": [int(value) for value in result["elevation"].shape],
         "parent_stamp": stamp,
+        "overlay_stamp": overlay_inputs,
         "created_at": int(time.time()),
         "seconds": result["timings"].get("total"),
         "measurements": result["measurements"],
@@ -2313,13 +2380,20 @@ def normalise_record(value: Any) -> Optional[Dict[str, Any]]:
     return record
 
 
-def is_fresh(world_dir: str, project: Mapping[str, Any]) -> bool:
+def is_fresh(world_dir: str, project: Mapping[str, Any], *, _projects=None, _seen=None) -> bool:
     """Whether a child map's refinement still describes its parent and bounds."""
     record = project.get("refinement")
     if not isinstance(record, Mapping):
         return False
-    if record.get("algorithm") != ALGORITHM:
+    from .regional_inheritance import ALGORITHM as NESTED_ALGORITHM, parent_for, parent_fingerprint, projects_by_id
+    nested = bool(project.get("parent_project_id"))
+    if record.get("algorithm") != (NESTED_ALGORITHM if nested else ALGORITHM):
         return False
+    seen = set() if _seen is None else set(_seen)
+    key = project.get("id")
+    if key in seen:
+        return False
+    seen.add(key)
     try:
         same_bounds = np.allclose([float(v) for v in record.get("bounds") or []],
                                   [float(v) for v in project.get("bounds") or []], atol=1e-5)
@@ -2327,7 +2401,20 @@ def is_fresh(world_dir: str, project: Mapping[str, Any]) -> bool:
         return False
     from .regional_sculpt import digest, normalise_edits
     same_edits = record.get("edits_digest", "") == digest(normalise_edits(project.get("refined_edits")))
-    return bool(same_bounds) and same_edits and record.get("parent_stamp") == parent_stamp(world_dir)
+    if not (bool(same_bounds) and same_edits and record.get("parent_stamp") == parent_stamp(world_dir)):
+        return False
+    if "overlay_stamp" in record and record["overlay_stamp"] != overlay_stamp(world_dir):
+        return False
+    if nested:
+        projects = projects_by_id(world_dir) if _projects is None else _projects
+        try:
+            parent = parent_for(project, projects)
+        except ValueError:
+            return False
+        return (record.get("source_project_id") == parent["id"]
+                and record.get("source_fingerprint") == parent_fingerprint(parent)
+                and is_fresh(world_dir, parent, _projects=projects, _seen=seen))
+    return True
 
 
 def refined_sheet(world_dir: str, project: Mapping[str, Any], view: str) -> Optional[bytes]:
@@ -2362,18 +2449,34 @@ def refined_sheet(world_dir: str, project: Mapping[str, Any], view: str) -> Opti
         return handle.read()
 
 
-def _cached_arrays(world_dir: str, project: Mapping[str, Any]) -> Dict[str, Any]:
+def _run_project(world_dir, project, factor, edits):
+    if project.get("parent_project_id"):
+        from .regional_inheritance import run as run_nested
+        return run_nested(world_dir, project, factor, edits)
+    return run(world_dir, project["bounds"], factor, edits=edits)
+
+
+def _cached_arrays(world_dir: str, project: Mapping[str, Any], *, _require_parent=False) -> Dict[str, Any]:
     """A fresh refinement's arrays, simulated again (identically) if missing."""
     from .regional_sculpt import normalise_edits
 
     folder = refinement_dir(world_dir, project["id"])
-    data = _load_arrays(folder)
-    if data is None:
-        record = project["refinement"]
-        result = run(world_dir, record["bounds"], int(record.get("requested_factor")
-                                                      or record["factor"]),
-                     edits=normalise_edits(project.get("refined_edits")))
-        _save_arrays(folder, result)
+    if not is_fresh(world_dir, project):
+        raise ValueError("This child map's inherited ground is stale. Refine its ancestry first.")
+    try:
+        data = _load_arrays(folder)
+    except (OSError, ValueError, EOFError):
+        data = None
+    record = project["refinement"]
+    if (data is None or data.get("input_digest", "") != record.get("input_digest", "")
+            or (_require_parent and not data.get("inheritance_fields_version"))):
+        result = _run_project(world_dir, project, int(record.get("requested_factor") or record["factor"]),
+                              normalise_edits(project.get("refined_edits")))
+        # A parent rebuilt during reconstruction cannot publish data for the
+        # earlier saved record, even though the simulation itself succeeded.
+        if not is_fresh(world_dir, project):
+            raise ValueError("The parent changed while its saved cells were being restored. Refine again.")
+        _save_arrays(folder, result, record.get("input_digest", ""))
         # Read back from the archive, never from the run in memory, so what
         # is drawn is the same bytes however the arrays came to be there.
         data = _load_arrays(folder)

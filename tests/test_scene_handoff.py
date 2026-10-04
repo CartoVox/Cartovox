@@ -19,13 +19,18 @@ def world(tmp_path):
 
 
 def command(root, **change):
-    review = review_scene_start(str(root), 'cities:C1')
+    details = change.get('details', {'year':400})
+    reviewed_year = details.get('year') if isinstance(details, dict) else None
+    if reviewed_year == 'nonsense':
+        reviewed_year = None
+    review = review_scene_start(str(root), 'cities:C1', year=reviewed_year)
     book = next(row for row in review['books'] if row['id'] == 'Journey')
     return {'action':'start_scene', 'place_id':'cities:C1', 'place_fingerprint':review['place_fingerprint'],
             'book':'Journey', 'chapter':'One', 'new_book':False, 'new_chapter':False,
             'manifest_version':book['manifest_version'], 'base_version':book['chapters'][0]['version'],
             'details':{'title':'The arrival', 'pov':'Mara', 'day':150,'hour':4, 'year':400,
-                       'travel_mode':'courier','journey_from_id':'cities:s1'}, **change}
+                       'travel_mode':'courier','journey_from_id':'cities:s1',
+                       'travel_profile':'safer','travel_party_size':17,'travel_season':'midwinter'}, **change}
 
 
 def files(root):
@@ -46,6 +51,8 @@ def test_new_scene_keeps_prose_and_card_and_history(world):
     assert result['scene'] == 's1' and chapter['words'] == 4
     assert chapter['scenes'][1]['location_id'] == 'cities:C1' and chapter['scenes'][1]['pov'] == 'Mara'
     assert chapter['scenes'][1]['travel_mode'] == 'courier' and chapter['history']
+    assert (chapter['scenes'][1]['travel_profile'], chapter['scenes'][1]['travel_party_size'],
+            chapter['scenes'][1]['travel_season']) == ('safer', 17, 'midwinter')
 
 
 def test_new_book_and_chapter_are_one_complete_blank_linked_scene(world):
@@ -64,7 +71,8 @@ def test_existing_scene_gets_the_place_without_changing_its_prose(world):
     assert chapter['scenes'][0]['location_id'] == 'cities:C1'
 
 
-@pytest.mark.parametrize('details', [{'day':999}, {'hour':999}, {'year':'nonsense'}, {'travel_mode':'flight'}, {'journey_from_id':'cities:gone'}])
+@pytest.mark.parametrize('details', [{'day':999}, {'hour':999}, {'year':'nonsense'}, {'travel_mode':'flight'}, {'journey_from_id':'cities:gone'},
+                                   {'travel_profile':'wrong'}, {'travel_party_size':4.001}, {'travel_party_size':True}, {'travel_season':'monsoon'}])
 def test_invalid_details_create_nothing(world, details):
     before = files(world)
     with pytest.raises((ManuscriptError, ManuscriptNotFound)):

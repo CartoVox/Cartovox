@@ -497,6 +497,35 @@
     };
   }
 
+  const regionState = new WeakMap();
+
+  function busyRegion(region) {
+    let entry = regionState.get(region);
+    if (!entry) {
+      entry = {
+        count: 0,
+        busy: region.getAttribute('aria-busy'),
+        dimmed: region.classList.contains('busy-region'),
+      };
+      regionState.set(region, entry);
+    }
+    entry.count += 1;
+    region.setAttribute('aria-busy', 'true');
+    region.classList.add('busy-region');
+    let ended = false;
+    return () => {
+      if (ended) return;
+      ended = true;
+      entry.count -= 1;
+      if (entry.count) return;
+      regionState.delete(region);
+      if (entry.dimmed) region.classList.add('busy-region');
+      else region.classList.remove('busy-region');
+      if (entry.busy === null) region.removeAttribute('aria-busy');
+      else region.setAttribute('aria-busy', entry.busy);
+    };
+  }
+
   /**
    * Run ``task`` (a function returning a promise, or a promise) and show that
    * it is working until it settles. Resolves or rejects exactly as the task.
@@ -515,16 +544,7 @@
     const started = Date.now();
     const endActivity = activity(doc);
     const controls = list(options.control).map(control => busyControl(doc, control, options.working || ''));
-    const regions = list(options.region).map(region => {
-      const busy = region.getAttribute('aria-busy');
-      region.setAttribute('aria-busy', 'true');
-      region.classList.add('busy-region');
-      return () => {
-        region.classList.remove('busy-region');
-        if (busy === null) region.removeAttribute('aria-busy');
-        else region.setAttribute('aria-busy', busy);
-      };
-    });
+    const regions = list(options.region).map(busyRegion);
     const noticeOptions = options.notice === false ? null : (options.notice || {});
     let notice = null;
     const tick = () => {

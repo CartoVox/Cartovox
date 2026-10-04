@@ -1066,27 +1066,39 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
     made_with = update.made_with_label(saved_before)
     running = update.running_label()
     name_before = str((load_manifest(world_dir) or {}).get("name") or "")
+    # A cancellable update can still discard this copy. Keep it off the
+    # Library shelf until the write boundary, so a refresh cannot start
+    # loading its thumbnails (or invite edits) just before Stop removes it.
+    kept_staging = update.staged_copy_dir(spec.keep_dir)
     kept = False
     committed = False
 
     def _commit() -> None:
         nonlocal committed
-        committed = True
+        if os.path.lexists(spec.keep_dir):
+            raise FileExistsError(f"{spec.keep_id} already exists")
         handle.protect(
             "Writing the updated world; cancellation is no longer offered "
             "so the maps and the archive cannot disagree. The previous "
             f"version stays in the Library as {spec.keep_name}.")
+        os.rename(kept_staging, spec.keep_dir)
+        committed = True
+        update._remove_staged_marker(spec.keep_dir)
 
     try:
         handle.progress(0.0, f"Keeping a copy as {spec.keep_name}…")
         copied = update.keep_previous_version(
-            world_dir, spec.keep_dir, spec.keep_id, spec.keep_name,
+            world_dir, kept_staging, spec.keep_id, spec.keep_name,
             cancel=handle.cancel)
         kept = True
+        # Prepare paths for the final folder while stopping is still safe.
+        # The commit then needs only the atomic directory rename.
+        update.prepare_staged_copy(kept_staging, spec.keep_dir, spec.world_id)
         rebuild_index()
         invalidate_search_index()
         handle.log(f"[update] made with {made_with}; the world as it was is "
-                   f"kept in the Library as {spec.keep_name}"
+                   f"kept safely as {spec.keep_name}; it appears in the Library "
+                   "when the updated world begins saving"
                    f"{' (a clone)' if copied['cloned'] else ''}")
         before = update.measure_before(world_dir)
         discard_checkpoint(world_dir)
@@ -1148,7 +1160,7 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
         # of it is not needed.
         _set_project_status(world_dir, "completed")
         if kept:
-            update.discard_kept(spec.keep_dir)
+            update.discard_kept(kept_staging)
             rebuild_index()
         handle.cancelled(
             exc, "Update cancelled; the world is unchanged",
@@ -1157,7 +1169,7 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
         _set_project_status(
             world_dir, "incomplete" if committed else "completed")
         if kept and not committed:
-            update.discard_kept(spec.keep_dir)
+            update.discard_kept(kept_staging)
         try:
             rebuild_index()
         except OSError:

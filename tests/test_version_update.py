@@ -144,7 +144,7 @@ class _Handle:
         pass
 
     def cancel(self) -> None:
-        if self.cancel_after_copy and any("kept in the Library" in line for line in self.logs):
+        if self.cancel_after_copy and any("kept safely" in line for line in self.logs):
             raise GenerationCancelled("Cancelled by the author")
 
     def protect(self, note: str) -> None:
@@ -250,7 +250,8 @@ def _spec(world: Path, worlds: Path):
                              str(worlds / keep_id), planned["keep"]["name"])
 
 
-def test_an_update_keeps_the_old_world_and_carries_the_authors_work(library):
+def test_an_update_keeps_the_old_world_and_carries_the_authors_work(library, monkeypatch):
+    from world import manager, override
     from world.build_stamp import world_generator_notice
     from world.job_runners import run_version_update
     from world.manifest import load_manifest
@@ -264,8 +265,30 @@ def test_an_update_keeps_the_old_world_and_carries_the_authors_work(library):
     spec = _spec(world, worlds)
     assert spec.keep_name == "Tollmere (Delta V4)"
     handle = _Handle()
+    resimulate = override.resimulate_with_overrides
+    publication = []
+
+    def observed(*args, **kwargs):
+        # A refresh during cancellable computation must not offer a copy
+        # that Stop can still delete, including its thumbnail URLs.
+        assert not Path(spec.keep_dir).exists()
+        assert spec.keep_id not in {row["id"] for row in manager.list_worlds()}
+        commit = kwargs["commit_callback"]
+
+        def writing():
+            commit()
+            assert handle.protected
+            assert spec.keep_id in {row["id"] for row in manager.list_worlds()}
+            assert _sha(Path(spec.keep_dir) / "world_data.npz") == before["world_data.npz"]
+            publication.append("write-boundary")
+
+        kwargs["commit_callback"] = writing
+        return resimulate(*args, **kwargs)
+
+    monkeypatch.setattr(override, "resimulate_with_overrides", observed)
     run_version_update(handle, spec)
     assert handle.result[0] == "completed", handle.result
+    assert publication == ["write-boundary"]
 
     # The previous version is a separate world, byte for byte the old one.
     kept = worlds / spec.keep_id
@@ -344,6 +367,68 @@ def test_an_update_keeps_the_old_world_and_carries_the_authors_work(library):
     assert any("updated from Delta V4" in line for line in handle.logs)
 
 
+def test_failure_after_writing_keeps_the_published_previous_world(library, monkeypatch):
+    from world import override
+    from world.job_runners import run_version_update
+    from world.manifest import load_manifest
+
+    world = library["fresh"]()
+    spec = _spec(world, library["worlds"])
+    original = _sha(world / "world_data.npz")
+
+    def partial_write(*_args, commit_callback, **_kwargs):
+        commit_callback()
+        (world / "world_data.npz").write_bytes(b"partial write")
+        raise OSError("The disk stopped while saving")
+
+    monkeypatch.setattr(override, "resimulate_with_overrides", partial_write)
+    handle = _Handle()
+    run_version_update(handle, spec)
+    assert handle.result[0] == "failed" and handle.protected
+    assert load_manifest(str(world))["project_status"] == "incomplete"
+    kept = Path(spec.keep_dir)
+    assert _sha(kept / "world_data.npz") == original
+    assert load_manifest(str(kept))["project_status"] == "completed"
+    assert "previous version is in the Library" in handle.result[2]
+    # The recovery action must work after the failed worker has finished;
+    # an incomplete original is the reason to use the kept version.
+    from studio_routes.jobs import post_version_update
+    response = post_version_update(
+        spec.keep_id, str(kept), {"action": "put-back"},
+        {"worlds_root": lambda: str(library["worlds"])})
+    assert response.status == 200, response
+    assert _sha(world / "world_data.npz") == original
+    assert load_manifest(str(world))["project_status"] == "completed"
+    assert not kept.exists()
+
+
+def test_a_publication_collision_leaves_the_world_and_existing_folder_alone(library, monkeypatch):
+    from world import override
+    from world.job_runners import run_version_update
+    from world.manifest import load_manifest
+
+    world = library["fresh"]()
+    spec = _spec(world, library["worlds"])
+    original = _sha(world / "world_data.npz")
+    occupied = Path(spec.keep_dir)
+
+    def attempt_save(*_args, commit_callback, **_kwargs):
+        occupied.mkdir()
+        (occupied / "sentinel.txt").write_text("another project owns this folder")
+        commit_callback()
+        pytest.fail("An occupied Library destination must stop publication")
+
+    monkeypatch.setattr(override, "resimulate_with_overrides", attempt_save)
+    handle = _Handle()
+    run_version_update(handle, spec)
+    assert handle.result[0] == "failed" and not handle.protected
+    assert (occupied / "sentinel.txt").read_text() == "another project owns this folder"
+    assert _sha(world / "world_data.npz") == original
+    assert load_manifest(str(world))["project_status"] == "completed"
+    assert not any((load_manifest(str(path)) or {}).get("kept_version")
+                   for path in library["worlds"].iterdir() if path.is_dir())
+
+
 def test_a_cancelled_update_leaves_the_world_and_no_copy(library):
     from world.job_runners import run_version_update
     from world.manifest import load_manifest
@@ -362,3 +447,5 @@ def test_a_cancelled_update_leaves_the_world_and_no_copy(library):
     assert changed <= {"world.json"}, changed
     assert load_manifest(str(world))["project_status"] == "completed"
     assert version_update.offer(str(world))["available"]
+    assert not any((load_manifest(str(path)) or {}).get("kept_version")
+                   for path in worlds.iterdir() if path.is_dir())

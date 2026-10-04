@@ -132,6 +132,7 @@ def _renames(value: Any) -> List[Dict[str, str]]:
 
 
 def _normalise_event(value: Mapping[str, Any]) -> Dict[str, Any]:
+    from .historical_state import state_changes
     event_type = str(value.get("type") or "other")
     if event_type not in EVENT_TYPES:
         event_type = "other"
@@ -157,6 +158,7 @@ def _normalise_event(value: Mapping[str, Any]) -> Dict[str, Any]:
         # Names this event changes ("Westhaven → Saltmere"): a chapter set
         # before it that already uses the new name is flagged.
         "renames": _renames(value.get("renames")),
+        "state_changes": state_changes(value.get("state_changes")),
         "source_event_id": _text(value.get("source_event_id"), 120) or None,
         "canon_status": _text(value.get("canon_status"), 60) or "author_canon",
         "author_question": _presentation_text(
@@ -341,6 +343,7 @@ def _normalise_branch(value: Mapping[str, Any], order: int) -> tuple[Dict[str, A
         "fork_year": _year(value.get("fork_year")),
         "created_at": anno.timestamp(value.get("created_at")),
         "active_era_id": _text(value.get("active_era_id"), 100),
+        "state_key": _text(value.get("state_key"), 64) or None,
         "eras": _ordered(eras[:MAX_ERAS]),
     }, skipped
 
@@ -350,7 +353,7 @@ def _lines(raw: Mapping[str, Any]) -> tuple[list[Dict[str, Any]], int]:
     canon, skipped = _normalise_all(raw.get("eras"))
     lines = [{"id": CANON, "title": "Canon", "note": "", "forked_from": None, "fork_year": None,
               "created_at": 0, "active_era_id": _text(raw.get("active_era_id"), 100),
-              "eras": _ordered(canon[:MAX_ERAS])}]
+              "eras": _ordered(canon[:MAX_ERAS]), "state_key": _text(raw.get("state_key"), 64) or None}]
     for order, value in enumerate(list(raw.get("branches") or [])[:MAX_BRANCHES]):
         if not isinstance(value, Mapping):
             skipped += 1
@@ -364,7 +367,7 @@ def _lines(raw: Mapping[str, Any]) -> tuple[list[Dict[str, Any]], int]:
 
 def _summary(line: Mapping[str, Any]) -> Dict[str, Any]:
     return {**{key: line[key] for key in ("id", "title", "note", "forked_from", "fork_year", "created_at",
-                                          "active_era_id")},
+                                          "active_era_id", "state_key")},
             "era_count": len(line["eras"]),
             "event_count": sum(len(era["events"]) for era in line["eras"]),
             "eras": line["eras"]}
@@ -381,8 +384,22 @@ def load_historical_map(world_dir: str, branch: str | None = None) -> Dict[str, 
     result = _payload(world_dir, copy.deepcopy(line["eras"]), line["active_era_id"],
                       raw.get("base_map_view") or "style_realms", raw.get("realm_growth"))
     result["branch_id"] = line["id"]
+    result["state_key"] = line.get("state_key")
     result["branches"] = [_summary(row) for row in lines]
     result["skipped_records"] = skipped
+    from .historical_state import map_targets, STATE_ACTIONS
+    try:
+        result["state_targets"] = map_targets(world_dir)
+    except (OSError, ValueError, KeyError, TypeError):
+        # The optional target picker must not hide a readable Chronicle when
+        # its current world catalog is damaged. Dated-state readers continue
+        # to report unavailable evidence instead of inferring past facts.
+        result["state_targets"] = {}
+        result["state_target_error"] = (
+            "Saved map targets are unavailable. Check the world's place, "
+            "route and lore data, then reload. Existing event details are preserved."
+        )
+    result["state_actions"] = [{"id": key, "label": label} for key, label in STATE_ACTIONS.items()]
     return result
 
 
@@ -408,13 +425,17 @@ def save_historical_map(world_dir: str, data: Mapping[str, Any]) -> Dict[str, An
         for row in lines:
             if row["id"] == branch_id:
                 row["eras"], row["active_era_id"] = active_eras, _text(data.get("active_era_id"), 100)
+                row["state_key"] = _text(data.get("state_key"), 64) or None
     canon = _payload(world_dir, canon_eras, canon_active, data.get("base_map_view") or "style_realms",
                      data.get("realm_growth"))
     stored = {key: canon[key] for key in ("schema_version", "active_era_id", "base_map_view", "eras")}
+    state_key = data.get("state_key") if branch_id == CANON else (canon_row or {}).get("state_key")
+    if state_key:
+        stored["state_key"] = _text(state_key, 64)
     if canon["realm_growth"]["enabled"] or canon["realm_growth"]["start_year"] is not None:
         stored["realm_growth"] = canon["realm_growth"]
     branches = [{key: row[key] for key in ("id", "title", "note", "forked_from", "fork_year", "created_at",
-                                            "active_era_id", "eras")}
+                                            "active_era_id", "eras", "state_key")}
                 for row in lines if row["id"] != CANON]
     if branches or branch_id != CANON:
         stored["active_branch_id"] = branch_id
@@ -431,12 +452,14 @@ def _branch_action(data: Dict[str, Any], action: str, command: Mapping[str, Any]
     # The line being edited, as it now stands.
     lines[data["branch_id"]]["eras"] = data["eras"]
     lines[data["branch_id"]]["active_era_id"] = data.get("active_era_id")
+    lines[data["branch_id"]]["state_key"] = data.get("state_key")
     target = _text(command.get("branch_id"), 100)
 
     def switch(branch_id: str) -> None:
         data["branch_id"] = branch_id
         data["eras"] = lines[branch_id]["eras"]
         data["active_era_id"] = lines[branch_id]["active_era_id"]
+        data["state_key"] = lines[branch_id].get("state_key")
 
     if action == "create_branch":
         if len(lines) > MAX_BRANCHES:
@@ -445,7 +468,8 @@ def _branch_action(data: Dict[str, Any], action: str, command: Mapping[str, Any]
         branch = {"id": _id("branch"), "title": _presentation_text(command.get("title"), 120) or "What if",
                   "note": _presentation_text(command.get("note"), 2000), "forked_from": source["id"],
                   "fork_year": _year(command.get("fork_year")), "created_at": int(time.time()),
-                  "active_era_id": source["active_era_id"], "eras": copy.deepcopy(source["eras"])}
+                  "active_era_id": source["active_era_id"], "eras": copy.deepcopy(source["eras"]),
+                  "state_key": source.get("state_key")}
         data["branches"].append(branch)
         lines[branch["id"]] = branch
         switch(branch["id"])
@@ -473,6 +497,7 @@ def _branch_action(data: Dict[str, Any], action: str, command: Mapping[str, Any]
         branch, canon = lines[target], lines[CANON]
         branch["eras"], canon["eras"] = canon["eras"], branch["eras"]
         branch["active_era_id"], canon["active_era_id"] = canon["active_era_id"], branch["active_era_id"]
+        branch["state_key"], canon["state_key"] = canon.get("state_key"), branch.get("state_key")
         branch["title"], branch["note"] = f"Before “{branch['title']}”", "The canon this branch replaced."
         switch(CANON)
 
@@ -529,7 +554,10 @@ def update_historical_map(world_dir: str,
             merged = {**era, **copy.deepcopy(dict(command.get("updates") or {}))}
             era.update(_normalise_era(merged, era["order"]))
         elif action == "save_event":
-            event = _normalise_event(command.get("event") or {})
+            from .historical_state import freeze_routes, state_changes
+            raw_event = command.get("event") or {}
+            state_changes(raw_event.get('state_changes'), strict=True)
+            event = _normalise_event(freeze_routes(world_dir, _normalise_event(raw_event)))
             era["events"] = [row for row in era["events"] if row["id"] != event["id"]]
             era["events"].append(event)
         elif action == "delete_event":

@@ -1369,8 +1369,12 @@ body.create-workspace-ready #app #tab-explorer[data-create-detour="true"] :is(.b
     gap: 6px;
   }
 
+  body.create-workspace-ready #app #tab-explorer .create-framed > .create-describe-foot {
+    flex-wrap: wrap;
+  }
+
   body.create-workspace-ready #app #tab-explorer .create-describe-foot > #btn-roll-batch {
-    flex: 1 1 auto;
+    flex: 1 1 100%;
     min-width: 0;
     justify-content: center;
   }

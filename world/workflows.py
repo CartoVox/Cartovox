@@ -74,6 +74,13 @@ MAP_LIBRARY_VIEWS = (
     # Volcanoes, karst and coastal landforms as named sites (2026-10-02
     # tester round).
     "volcanoes", "karst", "coastal_landforms",
+    # Saved environment diagnostics and planning scenarios (Delta V6).
+    "bathymetry", "seafloor", "ocean_crust_age", "rugosity",
+    "annual_insolation", "doldrums", "dryland_landforms", "endorheic_basins",
+    "isotherms", "mantle_activity", "ocean_biodiversity", "annual_evaporation",
+    "bioluminescence", "biogeographic_regions", "human_migration",
+    "stone_age", "bronze_age", "iron_age", "spheres_of_influence",
+    "bird_migration", "whale_migration", "landmark_sites",
 )
 
 # Decision-oriented maps and the landmark/route sheet joined after the

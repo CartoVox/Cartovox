@@ -288,9 +288,9 @@ def test_the_library_ships_blank_until_its_worlds_are_read():
             'data-library-state="loading" aria-busy="true">') in index
     page = index[index.index('<section id="tab-archive"'):index.index('<section id="tab-gallery"')]
     assert '<p class="library-loading" role="status">' in page
-    css = (WEB / "library-workspace.css").read_text(encoding="utf-8")
+    # The loading guard arrives with the document, independently of CSS reads.
     assert ('#app #tab-archive[data-library-state="loading"] .page > '
-            ':not(.library-loading) { visibility: hidden; }') in css
+            ':not(.library-loading) { visibility: hidden; }') in index[:index.index('</head>')]
     # A render-blocking stylesheet, so the rule holds for the first paint.
     assert '<link rel="stylesheet" href="/library-workspace.css">' in index[:index.index('</head>')]
     # The list is asked for before Create's presets, not after them.

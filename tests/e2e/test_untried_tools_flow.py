@@ -5,6 +5,7 @@ step round it; these journeys put it back.
 """
 
 import json
+import re
 
 import pytest
 
@@ -24,7 +25,9 @@ def _show_the_line(atlas_page):
 
 def _count(page):
     text = page.locator("#untried-tools-count").text_content()
-    return int(text.split("tried ")[1].split(" of")[0])
+    match = re.fullmatch(r"Discover (\d+) tools", text)
+    assert match, text
+    return int(match.group(1))
 
 
 def test_using_a_tool_retires_it_and_opening_the_list_moves_nothing(atlas_page):
@@ -55,8 +58,8 @@ def test_using_a_tool_retires_it_and_opening_the_list_moves_nothing(atlas_page):
     page.locator("#map-tools-menu > summary").click()
     page.locator("#map-tools-menu > summary").click()
     page.wait_for_function(
-        f"() => !document.getElementById('untried-tools-count')"
-        f".textContent.includes('tried {start} ')")
+        f"() => document.getElementById('untried-tools-count')"
+        f".textContent === 'Discover {start - 1} tools'")
     assert _count(page) == start - 1
     stored = json.loads(page.evaluate(
         "() => localStorage.getItem('cartovox.untriedTools.v1')"))

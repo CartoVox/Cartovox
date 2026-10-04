@@ -4225,6 +4225,7 @@ async function loadWorldIntoStudio(worldId, options = {}) {
   // it shows the spinner alone. Callers with no control (startup, the
   // command palette, a rebuilt draft) still dim the dashboard.
   const control = options.control || null;
+  const openingNavigationRevision = state.primaryNavigationRevision || 0;
   const name = state.savedWorlds.find(world => world.id === worldId)?.name;
   let opened = false;
   return trackWork(async () => {
@@ -4336,7 +4337,10 @@ async function loadWorldIntoStudio(worldId, options = {}) {
         restoreWorldPanelArrangement();
       }
     
-      if (options.restoreTab !== false) switchTab('studio');
+      if (options.restoreTab !== false
+          && (state.primaryNavigationRevision || 0) === openingNavigationRevision) {
+        switchTab('studio');
+      }
       renderCapabilityTour();
     } catch (err) {
       console.error('Failed to load world into studio:', err);

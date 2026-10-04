@@ -2,6 +2,7 @@
 character makes the page (its tongue set) and opens its dossier."""
 import json
 
+from compendium_helpers import open_compendium_section
 import pytest
 from playwright.sync_api import expect
 
@@ -25,7 +26,7 @@ def test_a_name_from_a_tongue_becomes_a_character(atlas_page, tmp_path):
     _seed_vahlen(world)
     atlas_page.open_fixture_world()
     atlas_page.open_workspace("write", "dossier")
-    page.get_by_role("link", name="Gazetteer", exact=True).click()
+    open_compendium_section(page, "gazetteer")
     page.locator("#gazetteer-search").fill("Vahlen")
     page.locator('[data-gazetteer-id="tongues:vahlen"]').first.click()
 

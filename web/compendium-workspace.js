@@ -109,8 +109,14 @@
     }
     doc.addEventListener('click', event => {
       // Other app dialogs can be part of an editor operation.
+      // A row handler can replace its button before the click reaches this
+      // listener. The original event path still identifies the open tool.
+      const path = event.composedPath?.() || [];
+      const inTool = path.includes(footer) || footer.contains(event.target);
+      const inDialog = path.some(node => node.matches?.('dialog, .modal, [role="dialog"]'))
+        || event.target.closest('dialog, .modal, [role="dialog"]');
       if (event.target.closest('.codex-nav-link')
-          || (!footer.contains(event.target) && !event.target.closest('.modal, [role="dialog"]'))) closeTools();
+          || (!inTool && !inDialog)) closeTools();
     });
     doc.addEventListener('keydown', event => {
       if (event.key === 'Escape' && footer.contains(doc.activeElement)) {

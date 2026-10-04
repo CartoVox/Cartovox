@@ -310,7 +310,11 @@
       sceneDay: 'manuscript-scene-day',
       sceneHour: 'manuscript-scene-hour',
       sceneYear: 'manuscript-scene-year',
+      sceneHistoryBranch: 'manuscript-scene-history-branch',
       sceneTravelMode: 'manuscript-scene-travel-mode',
+      sceneTravelProfile: 'manuscript-scene-travel-profile',
+      sceneTravelPartySize: 'manuscript-scene-travel-party-size',
+      sceneTravelSeason: 'manuscript-scene-travel-season',
       sceneChronology: 'manuscript-scene-chronology',
       sceneJourneyFromId: 'manuscript-scene-journey-from',
       scenePlaceResults: 'manuscript-scene-place-results',
@@ -411,7 +415,8 @@
       if (deps.state.activeWorldId !== worldId || !await store.flush()) return null;
       if (!isCurrent()) return null;
       if (!await store.load() || view.worldId !== worldId) return null;
-      const reviewed = await hub.api(hub.manuscriptUrl(worldId, '/scene-start', {place:command.place_id}));
+      const reviewed = await hub.api(hub.manuscriptUrl(worldId, '/scene-start', {place:command.place_id,
+        year:command.details?.year ?? '', history_branch:command.details?.history_branch || 'canon'}));
       if (!reviewed.ok || reviewed.body.place_fingerprint !== command.place_fingerprint) {
         deps.announceInteraction('failed', 'Scene handoff needs review', reviewed.body.error || 'The place changed after review. Choose it again before starting the scene.');
         return null;

@@ -200,6 +200,54 @@ def test_a_world_an_older_build_made_is_updated_and_its_previous_version_kept(at
         _clean()
 
 
+def test_a_failed_update_can_use_its_kept_previous_version(atlas_page):
+    from world import version_update
+    from world.manager import invalidate_search_index, rebuild_index
+    from world.manifest import update_manifest
+
+    page = atlas_page.page
+    _clean()
+    try:
+        world_dir = _build_world(WORLD_ID, "Ashvale Recovery", 4242)
+        # The module's shared pristine cache may have the earlier test's
+        # Library name; this recovery case chooses its own name explicitly.
+        update_manifest(str(world_dir), {"name": "Ashvale Recovery"})
+        original = _sha(world_dir / "world_data.npz")
+        kept_id = WORLD_ID + "_recovery_kept"
+        kept_dir = world_dir.parent / kept_id
+        version_update.keep_previous_version(
+            str(world_dir), str(kept_dir), kept_id, "Ashvale Recovery (Delta V4)")
+        update_manifest(str(world_dir), {"project_status": "incomplete"})
+        (world_dir / "world_data.npz").write_bytes(b"failed updated archive")
+        rebuild_index()
+        invalidate_search_index()
+        dashboard = _open(atlas_page, "Ashvale Recovery (Delta V4)")
+        dashboard.get_by_role("button", name="Use this version", exact=True).click()
+        dialog = page.locator("#text-input-modal:not(.hidden)")
+        dialog.wait_for()
+        with page.expect_response(lambda response:
+                response.url.endswith(f"/api/worlds/{kept_id}/version-update")
+                and response.request.method == "POST") as received:
+            dialog.locator(".modal-foot").get_by_role(
+                "button", name="Use this version", exact=True).click()
+        assert received.value.status == 200
+        page.wait_for_function("id => state.activeWorldId === id", arg=WORLD_ID)
+        page.wait_for_function(
+            "document.getElementById('active-world-title')?.textContent === 'Ashvale Recovery'")
+        assert _sha(world_dir / "world_data.npz") == original
+        assert _read(world_dir / "world.json")["project_status"] == "completed"
+        assert not kept_dir.exists()
+        assert page.locator("#active-world-title").inner_text() == "Ashvale Recovery"
+        # Finish the newly opened preview before removing the fixture;
+        # recovery itself is exercised while old-world reads may be running.
+        page.wait_for_function("""() => {
+            const image = document.getElementById('active-map-img');
+            return image?.complete && image.naturalWidth > 0 && !state.mapDetailPending;
+        }""", timeout=60_000)
+    finally:
+        _clean()
+
+
 def test_update_all_runs_one_at_a_time_and_stopping_leaves_the_world_as_it_was(atlas_page):
     if atlas_page.viewport["name"] != "desktop":
         pytest.skip("a real rebuild is the point")

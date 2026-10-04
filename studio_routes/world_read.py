@@ -921,7 +921,10 @@ def get_travel_places(_world_id: str, world_dir: str, query: Query,
         # ``include``: settlement ids to list even outside the busiest towns,
         # so the Manuscript's "Show the route" can open any journey.
         include = [part.strip() for part in query_value(query, "include", "").split(",") if part.strip()][:8]
-        return JsonResponse(travel_places(world_dir, include=include) if include else travel_places(world_dir))
+        options = {"include": include} if include else {}
+        if query_value(query, "year", ""):
+            options.update(year=query_value(query, "year"), history_branch=query_value(query, "history_branch", "canon"))
+        return JsonResponse(travel_places(world_dir, **options))
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, KeyError, ValueError) as exc:
@@ -1403,6 +1406,9 @@ def get_manuscript_scene_context(_world_id: str, world_dir: str, query: Query,
             world_dir, query_value(query, "location", ""), query_value(query, "day", None),
             query_value(query, "hour", None), query_value(query, "from", None), query_value(query, "from_day", None),
             mode=query_value(query, 'mode', None), year=query_value(query, 'year', None),
+            profile=query_value(query, 'profile', None), party_size=query_value(query, 'party_size', None),
+            season=query_value(query, 'season', None),
+            history_branch=query_value(query, 'history_branch', None),
             from_year=query_value(query, 'from_year', None), from_hour=query_value(query, 'from_hour', None),
             book=query_value(query, 'book', None), chapter=query_value(query, 'chapter', None),
             scene=query_value(query, 'scene', None), pov=query_value(query, 'pov', None),
@@ -1415,7 +1421,8 @@ def get_manuscript_scene_start(_world_id: str, world_dir: str, query: Query,
                               _params: Mapping[str, str]) -> JsonResponse:
     from world.manuscript.handoff import review_scene_start
     try:
-        return JsonResponse(review_scene_start(world_dir, query_value(query, 'place', '')))
+        options = {'year':query_value(query, 'year'), 'history_branch':query_value(query, 'history_branch', 'canon')} if query_value(query, 'year', '') else {}
+        return JsonResponse(review_scene_start(world_dir, query_value(query, 'place', ''), **options))
     except (OSError, ValueError, KeyError) as exc:
         return _manuscript_error(exc)
 

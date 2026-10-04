@@ -235,6 +235,9 @@ PRODUCT_SURFACES = {
     "precip_unresolved_source_mm": (
         "cell inspector", "climate lab", "map:moisture_provenance"),
     "moisture_unresolved_fraction": ("cell inspector", "climate lab"),
+    "evaporation_annual_mm": ("map:annual_evaporation",),
+    "ocean_evaporation_mm": ("map:annual_evaporation",),
+    "land_evapotranspiration_mm": ("map:annual_evaporation",),
     "season_midwinter_temperature": (
         "climate lab seasonal scrubber", "map:agricultural_calendar",
         "map:koppen", "map:maritime_accessibility", "map:monsoon",

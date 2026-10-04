@@ -40,7 +40,7 @@ CRITICAL_CONTROLS = (
         "active world", "shows or hides generated map choices",
         "per-panel layout"),
     ControlContract(
-        "#btn-focus-map", "map", "Focus map", "view_state",
+        "#btn-focus-map", "map", "View fullscreen", "view_state",
         "active world",
         "takes the map fullscreen with panels put away; restores both",
         "session only"),

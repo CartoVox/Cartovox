@@ -31,6 +31,21 @@ THEME_KEY = "cartovox.appPreferences.v1"
 SIZES = {"desktop": (1440, 900), "laptop": (1280, 720), "compact": (390, 844)}
 
 
+def _wait_for_saved_world(atlas_page) -> None:
+    # Library cards can appear while the last world's startup requests are
+    # still running. This sweep deliberately reloads between surfaces; wait
+    # for restoration and the trailing atlas work before cutting that page
+    # off. Keep genuine loading errors visible to the strict collectors.
+    if atlas_page.page.evaluate("localStorage.getItem('fantasymap.activeWorldId')"):
+        atlas_page.page.wait_for_function("""() =>
+          document.querySelector('#active-world-title')?.textContent
+            ?.includes('Meridian Test World')
+          && ['world-dashboard', 'atlas-plate-list', 'atlas-style-list',
+              'atlas-pack-list'].every(id =>
+            document.getElementById(id)?.getAttribute('aria-busy') !== 'true')
+        """, timeout=30_000)
+
+
 class Sweep:
     """Visit surfaces, scan each, and keep every row (and every surface that
     could not be reached, which is a hole in the guarantee, not a pass)."""
@@ -61,6 +76,7 @@ class Sweep:
     def home(self) -> None:
         self.page.keyboard.press("Escape")
         self.page.keyboard.press("Escape")
+        _wait_for_saved_world(self.atlas)
         self.atlas.reload()
 
     # -- helpers ---------------------------------------------------------
@@ -233,6 +249,7 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
         sweep.scan("layout-drawer")
 
     def tour():
+        _wait_for_saved_world(atlas_page)
         page.evaluate("() => localStorage.removeItem('cartovox.tourSeenVersion.v1')")
         atlas_page.reload()
         page.locator("#tour-modal:not(.hidden)").wait_for(state="visible")
@@ -268,6 +285,7 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
 
 
 def _set_theme(atlas_page, theme: str) -> None:
+    _wait_for_saved_world(atlas_page)
     atlas_page.page.evaluate(
         """([key, theme]) => {
           const prefs = JSON.parse(localStorage.getItem(key) || '{}');
@@ -297,11 +315,7 @@ def test_no_button_option_or_label_is_cut_off(atlas_page):
     if unreached:
         problems.append("Surfaces this journey could not reach (so could not "
                         "check):\n  " + "\n  ".join(unreached))
-    # Let the last surface's requests finish: the walk moves on faster than
-    # an author does, and a fetch cut off by the page closing is not an app
-    # error (the gate once saw "Failed to load plates: Failed to fetch").
-    # (Not "networkidle": the app keeps a heartbeat going, so it never is.)
-    atlas_page.page.wait_for_timeout(1500)
+    _wait_for_saved_world(atlas_page)
     assert not problems, "\n\n".join(problems)
     # Deliberate shortening is only for the author's own words, and only
     # where the whole of them is a hover away.

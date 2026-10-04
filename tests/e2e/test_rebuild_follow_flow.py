@@ -8,6 +8,7 @@ Released in a rebuild.
 """
 import json
 
+from compendium_helpers import open_compendium_section
 import pytest
 from playwright.sync_api import expect
 
@@ -59,7 +60,7 @@ def test_a_link_to_a_place_the_rebuild_did_not_find_is_listed(atlas_page):
                               "released_by": "rebuild"}]}))
     atlas_page.open_fixture_world()
     atlas_page.open_workspace("write", "dossier")
-    page.get_by_role("link", name="Naming studio", exact=True).click()
+    open_compendium_section(page, "names")
     card = page.locator("article.name-record:visible").filter(
         has=page.locator("h3", has_text="Kurahara")).first
     expect(card).to_contain_text("link · settlement")

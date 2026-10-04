@@ -244,6 +244,8 @@ function chronicleElements() {
     eventYear: document.getElementById('chronicle-event-year'),
     eventEnds: document.getElementById('chronicle-event-ends'),
     eventRenames: document.getElementById('chronicle-event-renames'),
+    stateChanges: document.getElementById('chronicle-state-changes'),
+    addStateChange: document.getElementById('chronicle-add-state-change'),
     growthToggle: document.getElementById('chronicle-realm-growth'),
     growthStart: document.getElementById('chronicle-growth-start'),
     growthEnd: document.getElementById('chronicle-growth-end'),
@@ -1032,6 +1034,41 @@ function toggleChroniclePlayback() {
   }, 1500);
 }
 
+function readStateChanges() {
+  return [...(chronicleElements().stateChanges?.querySelectorAll('[data-state-change]') || [])].map((row,index) =>
+    ({...(state.chronicleMapChanges?.[index] || {}), ...Object.fromEntries(['action','target_id','name','realm_id','route_kind'].map(key =>
+      [key, row.querySelector(`[data-state-field="${key}"]`)?.value || '']))}));
+}
+
+function renderStateChanges(rows) {
+  const el = chronicleElements();
+  if (!el.stateChanges) return;
+  const choices = state.historicalMapData?.state_targets || {};
+  const actions = state.historicalMapData?.state_actions || [];
+  state.chronicleMapChanges = rows;
+  const options = (values, selected, empty) => {
+    const all = [...values];
+    if (selected && !all.some(row => row.id === selected)) all.push({id:selected,title:`Saved target (${selected})`});
+    return `<option value="">${escapeHtml(empty)}</option>` + all.map(row =>
+      `<option value="${escapeHtml(row.id)}"${row.id === selected ? ' selected' : ''}>${escapeHtml(row.title || row.label)}</option>`).join('');
+  };
+  const targetError = state.historicalMapData?.state_target_error;
+  el.stateChanges.innerHTML = (targetError
+    ? `<p role="status">${escapeHtml(targetError)}</p>` : '') + rows.map((row, index) => {
+    const settlement = ['found','end','rename'].includes(row.action);
+    const route = ['open','close'].includes(row.action);
+    return `<fieldset data-state-change><legend>Map change ${index + 1}</legend>
+      <label class="travel-field"><span>Change</span><select data-state-field="action">${actions.map(action => `<option value="${escapeHtml(action.id)}"${row.action === action.id ? ' selected' : ''}>${escapeHtml(action.label)}</option>`).join('')}</select></label>
+      <label class="travel-field"${settlement || route ? '' : ' hidden'}><span>${settlement ? 'Settlement' : 'Route'}</span><select data-state-field="target_id">${options(settlement ? choices.settlements || [] : choices.routes || [], row.target_id, ['found','open'].includes(row.action) ? 'New feature at the drawn geometry' : 'Choose the saved feature')}</select></label>
+      <label class="travel-field"${['found','rename','open'].includes(row.action) ? '' : ' hidden'}><span>Name</span><input data-state-field="name" maxlength="180" value="${escapeHtml(row.name || '')}"></label>
+      <label class="travel-field"${row.action === 'owner' ? '' : ' hidden'}><span>Territory owner</span><select data-state-field="realm_id">${options([{id:'unclaimed',title:'Unclaimed territory'}, ...(choices.realms || [])], row.realm_id, 'Choose the owner of the drawn area')}</select></label>
+      <label class="travel-field"${row.action === 'open' ? '' : ' hidden'}><span>New route kind</span><select data-state-field="route_kind">${options([{id:'track',title:'Track'},{id:'road',title:'Road'},{id:'highway',title:'Highway'},{id:'steam',title:'Steam railway'},{id:'electric',title:'Electric railway'},{id:'maglev',title:'Maglev railway'}], row.route_kind || 'track', 'Choose a kind')}</select></label>
+      <button type="button" class="btn btn-ghost btn-sm" data-remove-state-change="${index}">Remove map change ${index + 1}</button>
+    </fieldset>`;
+  }).join('');
+  if (el.addStateChange) el.addStateChange.disabled = rows.length >= 20;
+}
+
 function clearChronicleEventForm() {
   const el = chronicleElements();
   state.historicalDrawPoints = [];
@@ -1046,6 +1083,7 @@ function clearChronicleEventForm() {
   if (el.eventEnd) el.eventEnd.value = '';
   if (el.eventEnds) el.eventEnds.value = '';
   if (el.eventRenames) el.eventRenames.value = '';
+  renderStateChanges([]);
   if (el.saveEvent) el.saveEvent.disabled = true;
   if (el.drawStatus) el.drawStatus.textContent = 'Needs a title and a place on the map.';
   state.chronicleEventDirty = false;
@@ -1119,6 +1157,7 @@ function editChronicleEvent(event, era = null) {
   if (el.eventEnd) el.eventEnd.value = Number.isFinite(event.end_year) ? String(event.end_year) : '';
   if (el.eventEnds) el.eventEnds.value = (event.ends || []).join(', ');
   if (el.eventRenames) el.eventRenames.value = (event.renames || []).map(row => `${row.from} → ${row.to}`).join(', ');
+  renderStateChanges(event.state_changes || []);
   state.historicalDrawPoints = event.geometry?.type === 'point'
     ? (event.geometry.coordinates?.length ? [event.geometry.coordinates] : [])
     : [...(event.geometry?.coordinates || [])];
@@ -1260,6 +1299,26 @@ function setupChronicle() {
   listen(el.focusEra, 'click', () => setEditFocus('era'));
   // Unsaved work is noticed as it is typed, so Read can say it is there.
   listen(el.eventBlock, 'input', markEventDraft);
+  listen(el.addStateChange, 'click', () => {
+    const rows = readStateChanges();
+    if (rows.length >= 20) return;
+    renderStateChanges([...rows, {action:'found'}]);
+    markEventDraft();
+  });
+  listen(el.stateChanges, 'change', event => {
+    if (['action','target_id','route_kind'].includes(event.target?.dataset.stateField)) {
+      const index = [...el.stateChanges.querySelectorAll('[data-state-change]')].indexOf(event.target.closest('[data-state-change]'));
+      if (state.chronicleMapChanges?.[index]) delete state.chronicleMapChanges[index].route;
+    }
+    if (event.target?.dataset.stateField === 'action') renderStateChanges(readStateChanges());
+    markEventDraft();
+  });
+  listen(el.stateChanges, 'click', event => {
+    const button = event.target.closest('[data-remove-state-change]');
+    if (!button) return;
+    renderStateChanges(readStateChanges().filter((_row,index) => index !== Number(button.dataset.removeStateChange)));
+    markEventDraft();
+  });
   listen(el.eraBlock, 'input', event => {
     if (event.target === el.eraSelect) return;
     state.chronicleEraDraftId = editingEra()?.id || null;
@@ -1332,6 +1391,7 @@ function setupChronicle() {
     const type = el.eventType.value;
     const typeRow = state.historicalMapData.event_types.find(row => row.id === type);
     const saved = state.historicalEditingEventId || `event_${Date.now().toString(36)}`;
+    const original = editingEvent()?.event;
     try {
       await historicalMapCommand({ action: 'save_event', era_id: era.id, event: {
         id: saved,
@@ -1343,6 +1403,11 @@ function setupChronicle() {
         year: yearInput(el.eventYear), end_year: yearInput(el.eventEnd),
         ends: String(el.eventEnds?.value || '').split(',').map(value => value.trim()).filter(Boolean),
         renames: String(el.eventRenames?.value || '').split(',').map(value => value.trim()).filter(Boolean),
+        state_changes: readStateChanges(),
+        canon_status: original?.canon_status === 'generated_proposal' || original?.canon_status === 'generated_suggestion'
+          ? original.canon_status : 'author_canon',
+        source_event_id: original?.source_event_id, author_question:original?.author_question,
+        measured_evidence:original?.measured_evidence || [],
       }}, { control: el.saveEvent, working: 'Saving…' });
       clearChronicleEventForm();
       // Back to reading, on the event just saved when this year shows it.

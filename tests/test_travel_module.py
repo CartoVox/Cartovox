@@ -211,6 +211,7 @@ def test_a_journey_downloads_as_csv_with_its_header_and_one_row_per_entry():
         process.stdout.write(travel.journeyCsv({{
           start: {{ name: 'Highport' }}, end: {{ name: 'Vale, End' }}, mode_label: 'On foot',
           season_label: 'Typical year', profile_label: 'Balanced', distance_km: 120, travel_days: 5,
+          party_size: 13, year: 50, history_branch: 'other-line', history: {{basis: 'alternate'}},
           journal: [
             {{ day: 1, until: 2, title: 'Days 1–2', ground: 'Temperate forest', lat: 37.5, lon: -77.5,
                distance_km: 54.2, text: 'Through "old" woods; a river to ford.' }},
@@ -221,8 +222,8 @@ def test_a_journey_downloads_as_csv_with_its_header_and_one_row_per_entry():
     """)
     output = subprocess.run([NODE, "-e", source], capture_output=True, check=True).stdout.decode("utf-8")
     lines = output.split("\r\n")  # RFC 4180 line endings
-    assert lines[0] == "From,To,Mode,Season,Route,Distance (km),Days"
-    assert lines[1] == 'Highport,"Vale, End",On foot,Typical year,Balanced,120,5'
+    assert lines[0] == "From,To,Mode,Season,Route,Party size,Year,History branch,History basis,Distance (km),Days"
+    assert lines[1] == 'Highport,"Vale, End",On foot,Typical year,Balanced,13,50,other-line,alternate,120,5'
     assert lines[3].startswith("First day,Last day,Entry,Ground,Latitude,Longitude")
     assert lines[4] == '1,2,Days 1–2,Temperate forest,37.5,-77.5,54.2,"Through ""old"" woods; a river to ford."'
     assert len([line for line in lines[4:] if line]) == 2
@@ -235,6 +236,10 @@ def test_a_route_downloads_as_gpx_with_its_track_heights_and_journal():
         "start": {"name": "Highport"}, "end": {"name": "Vale & End"}, "mode": "foot",
         "mode_label": "On foot", "season_label": "Typical year", "profile_label": "Balanced",
         "distance_km": 120, "travel_days": 5,
+        "party_size": 13, "year": 50, "history_branch": "other-line",
+        "history": {"basis":"alternate", "branch_title":"Earlier railway", "status":"partial",
+                    "note":"Only explicit Chronicle changes are known.",
+                    "physical_basis":"Terrain uses the saved physical world."},
         "route": {"coordinates": [[-77.5, 37.5], [-77.0, 37.5], [-76.5, 37.4], [-76.1, 37.4]]},
         "elevation_profile": {"samples": [{"distance_km": 0, "elevation_m": 100},
                                           {"distance_km": 60, "elevation_m": 700},
@@ -254,6 +259,10 @@ def test_a_route_downloads_as_gpx_with_its_track_heights_and_journal():
     assert root.tag == "{http://www.topografix.com/GPX/1/1}gpx" and root.get("version") == "1.1"
     assert root.find("g:metadata/g:name", ns).text == "Highport → Vale & End"
     assert "radius is 6,100 km" in root.find("g:metadata/g:desc", ns).text
+    assert "Year 50" in root.find("g:metadata/g:desc", ns).text
+    assert "Earlier railway (other-line)" in root.find("g:metadata/g:desc", ns).text
+    assert "13 travellers" in root.find("g:metadata/g:desc", ns).text
+    assert "Terrain uses the saved physical world." in root.find("g:metadata/g:desc", ns).text
     points = root.findall("g:trk/g:trkseg/g:trkpt", ns)
     assert [(float(p.get("lat")), float(p.get("lon"))) for p in points] == [
         (37.5, -77.5), (37.5, -77.0), (37.4, -76.5), (37.4, -76.1)]

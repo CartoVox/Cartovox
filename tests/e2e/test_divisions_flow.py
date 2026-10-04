@@ -53,6 +53,7 @@ def test_counties_nest_in_their_duchies_and_open_as_child_maps(province_page, tm
     expect(page.locator("#le-provinces-path")).to_contain_text("Westreach")
     names = page.locator("#le-provinces .le-province [data-province-name]")
     expect(names.first).to_have_value("County of Westhaven")
+    expect(group).to_be_visible()  # Redrawing the clicked row keeps its editor open.
     group.screenshot(path=str(tmp_path / "divisions-editor.png"))
 
     # The counties over the relief, on the Stretched sheet, from the View menu.

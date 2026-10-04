@@ -839,8 +839,8 @@
           misses = 0;
           updates.progress = Number(data.progress) || updates.progress;
           const step = String(data.current_step || '');
-          // Once the copy is kept, the shelf shows it and the world's card
-          // says it is updating.
+          // Refresh the world's updating card once generation begins. Its
+          // private recovery copy joins the shelf at the write boundary.
           if (!shelved && step && !step.startsWith('Keeping a copy')) {
             shelved = true;
             updates.step = step;

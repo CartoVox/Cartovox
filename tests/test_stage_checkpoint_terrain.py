@@ -400,6 +400,7 @@ def roadless(library):
 
 
 def test_roads_switched_on_start_at_the_peoples_and_match_a_full_rebuild(library, roadless):
+    from world.moisture import SOURCE_FIELD_NAMES
     resumed, _log = _roads_pair(library, roadless, "roads-on",
                                 settings={"build_roads": True, "build_sea_lanes": True})
     source = json.loads((resumed / "atlas_source.json").read_text())
@@ -409,6 +410,13 @@ def test_roads_switched_on_start_at_the_peoples_and_match_a_full_rebuild(library
     with np.load(roadless / "world_data.npz") as before, \
             np.load(resumed / "world_data.npz") as after:
         assert before["elevation"].tobytes() == after["elevation"].tobytes()
+        # Publishing the saved ground keeps its diagnostic moisture fields,
+        # including evaporation, rather than forcing a second full simulation.
+        for name in SOURCE_FIELD_NAMES:
+            assert name in before.files and name in after.files, name
+            assert before[name].dtype == after[name].dtype == np.float32, name
+            assert before[name].shape == after[name].shape, name
+            assert before[name].tobytes() == after[name].tobytes(), name
 
 
 def _drawn_road(library, ends=("C1", "C2")):

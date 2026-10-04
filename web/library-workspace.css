@@ -15,7 +15,7 @@
    rearranged by library.js once the list arrives. Until then the sheet stays
    empty, so neither layout is shown before it is known which one is true. A
    quick read never shows the line at all; a slow one gets a quiet word. */
-#app #tab-archive[data-library-state="loading"] .page > :not(.library-loading) { visibility: hidden; }
+/* The loading visibility guard is inline in index.html, before first paint. */
 #app #tab-archive:not([data-library-state="loading"]) .library-loading { display: none; }
 #app .library-loading {
   margin: 0;

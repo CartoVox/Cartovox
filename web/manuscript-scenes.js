@@ -20,7 +20,8 @@
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   const { chapterScenes, nextSceneId, sceneLabel, formatWords, STATUS_LABELS } = Text;
-  const SCENE_FIELDS = Object.freeze(['title', 'pov', 'location', 'when', 'summary', 'day', 'hour', 'year', 'travel_mode', 'chronology', 'journey_from_id']);
+  const SCENE_FIELDS = Object.freeze(['title', 'pov', 'location', 'when', 'summary', 'day', 'hour', 'year', 'history_branch', 'travel_mode', 'travel_profile', 'travel_party_size', 'travel_season', 'chronology', 'journey_from_id']);
+  const JOURNEY_DEFAULTS = Object.freeze({ travel_profile: 'balanced', travel_party_size: 4, travel_season: '', history_branch:'canon' });
   const searchWorld = World && World.searchWorld ? World.searchWorld : () => [];
   const CONTEXT_DEBOUNCE_MS = 400;
   const PLACE_LIMIT = 8;
@@ -203,6 +204,11 @@
 
     async function loadJourneyPlaces() {
       await loadGazetteer();
+      const worldId = view.worldId;
+      const result = await api(`/api/worlds/${encodeURIComponent(worldId)}/travel/places`);
+      if (worldId !== view.worldId) return;
+      if (result.ok) view.historyBranches = result.body.history_branches;
+      historyChoices();
       const control = sceneControl('journey_from_id');
       if (!control) return;
       const chosenId = dirtyDetails?.journey_from_id ?? selectedScene()?.journey_from_id ?? '';
@@ -212,6 +218,16 @@
         + rows.map(row => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.name)}</option>`).join('')
         + (chosenId && !rows.some(row => row.id === chosenId) ? `<option value="${escapeHtml(chosenId)}">Previous place unavailable</option>` : '');
       control.value = chosenId;
+    }
+
+    function historyChoices() {
+      const control = sceneControl('history_branch');
+      if (!control) return;
+      const selected = dirtyDetails?.history_branch ?? selectedScene()?.history_branch ?? 'canon';
+      const rows = [...(view.historyBranches || [{id:'canon',title:'Canon'}])];
+      if (!rows.some(row => row.id === selected)) rows.push({id:selected,title:`Unavailable history (${selected})`});
+      control.innerHTML = rows.map(row => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.title)}</option>`).join('');
+      control.value = selected;
     }
 
     // ------------------------------------------------------------------
@@ -271,6 +287,9 @@
       return { location: details.location_id, book: view.bookId, chapter: view.chapter.chapter, scene: scene.id,
         day: details.day ?? '', hour: details.hour ?? '', year: details.year ?? '',
         pov: details.pov || '', mode: details.travel_mode || '', chronology: details.chronology || '',
+        profile: details.travel_profile ?? 'balanced', party_size: details.travel_party_size ?? 4,
+        season: details.travel_season ?? '',
+        history_branch: details.history_branch || 'canon',
         journey_from: details.journey_from_id || '' };
     }
 
@@ -318,6 +337,14 @@
       const data = context.data;
       if (!data) { setHtml(box, ''); return; }
       const parts = [];
+      const historyControl = sceneControl('history_branch');
+      if (historyControl) {
+        const selected = dirtyDetails?.history_branch ?? scene.history_branch ?? 'canon';
+        const choices = [...(data.history_branches || [{id:'canon',title:'Canon'}])];
+        if (!choices.some(row => row.id === selected)) choices.push({id:selected,title:`Unavailable history (${selected})`});
+        historyControl.innerHTML = choices.map(row => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.title)}</option>`).join('');
+        historyControl.value = selected;
+      }
       parts.push(`<div class="ms-world-head"><strong>${escapeHtml(data.entry.name)}</strong><span>${escapeHtml(data.entry.kind_label || '')}</span>
         <span class="ms-world-tools">
           <button type="button" class="btn btn-ghost btn-sm" data-world-open="${escapeHtml(data.entry.id)}">Dossier</button>
@@ -326,6 +353,10 @@
         </span></div>`);
       if (data.date) {
         parts.push(`<div class="ms-world-group"><h5>Date</h5>${fact('Day', data.date.label)}${fact('Season here', data.date.local_season)}${fact('Moon', data.date.moon)}</div>`);
+      }
+      if (data.history?.year !== null && data.history?.year !== undefined) {
+        const h = data.history;
+        parts.push(`<div class="ms-world-group" data-scene-history><h5>History · ${escapeHtml(h.branch_title)}</h5>${fact('Year', h.year)}${fact('State', h.status)}${fact('Settlement', h.place?.presence)}${fact('Borders', h.politics)}${fact('Routes', h.transport)}<p class="ms-world-note">${escapeHtml(h.note)}</p><p class="ms-world-note">${escapeHtml(h.physical_basis)}</p></div>`);
       }
       if (data.daylight) {
         parts.push(`<div class="ms-world-group"><h5>Daylight</h5>${fact('Sunrise', data.daylight.sunrise)}${fact('Sunset', data.daylight.sunset)}${fact('Hours of light', data.daylight.hours)}${fact('At this hour', data.daylight.hour_word)}${fact('Note', data.daylight.note)}</div>`);
@@ -531,9 +562,10 @@
       const heading = el(ids.sceneHeading);
       if (heading) heading.textContent = selected ? `${sceneLabel(selected, selected.index)} · ${formatWords(selected.words)}` : 'Scene';
       if (selected && dirtyScene !== selected.id) {
+        historyChoices();
         for (const field of SCENE_FIELDS) {
           const control = sceneControl(field);
-          const value = selected[field] === null || selected[field] === undefined ? '' : selected[field];
+          const value = selected[field] ?? JOURNEY_DEFAULTS[field] ?? '';
           if (control && String(control.value ?? '') !== String(value)) control.value = value;
         }
         if (chosen.sceneId !== selected.id) {
@@ -662,7 +694,7 @@
       for (const field of SCENE_FIELDS) {
         listen(sceneControl(field), 'input', () => {
           scheduleDetailsSave();
-          if (['day', 'hour', 'year', 'pov', 'travel_mode', 'chronology', 'journey_from_id'].includes(field)) scheduleContext();
+          if (['day', 'hour', 'year', 'history_branch', 'pov', 'travel_mode', 'travel_profile', 'travel_party_size', 'travel_season', 'chronology', 'journey_from_id'].includes(field)) scheduleContext();
         });
       }
       listen(el(ids.sceneLocation), 'input', event => { searchPlaces(event?.target?.value); });

@@ -178,7 +178,7 @@ def test_the_older_sites_are_the_same_with_or_without_the_new_ones(monkeypatch):
     with_new = [row for row in _placed() if row["family"] in ("volcano", "cave", "coast")]
     monkeypatch.setattr(geosites, "hot_springs", lambda *a, **k: [])
     monkeypatch.setattr(geosites, "sea_vents", lambda *a, **k: [])
-    without = _placed()
+    without = [row for row in _placed() if row["family"] in ("volcano", "cave", "coast")]
     assert with_new == without
 
 

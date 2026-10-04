@@ -26,6 +26,7 @@ LABELS = {
     "distance": "Distances in prose", "realms": "Realm claims",
     "kinds": "Place kinds", "renames": "Renamed places",
     "canon": "Author canon", "accepted": "Accepted findings",
+    "historical_state": "Dated map state",
 }
 
 INPUT_FILES = (
@@ -33,6 +34,8 @@ INPUT_FILES = (
     "world_overrides.json", "lore_overrides.json", "name_registry.json",
     "name_choices.json", "name_transfers.json", "historical_map.json",
     "tongues.json", "physiography.json", "world_features.geojson",
+    "history_run.json", "history_eras.json", "history_parcels.npz", "history_pins.json",
+    "history_chronicle_ids.json",
 )
 
 
@@ -46,6 +49,11 @@ def input_fingerprint(world_dir: str, book: Any, *, ignore_accepted: bool = Fals
     root = Path(world_dir)
     book_dir = Path(_book_dir(world_dir, book))
     paths = {root / name for name in INPUT_FILES}
+    state_dir = root / "history_states"
+    try:
+        paths.update(state_dir.glob("*.json"))
+    except OSError:
+        paths.add(state_dir)
     paths.add(book_dir / "manuscript.json")
     if not ignore_accepted:
         paths.add(book_dir / "continuity_accepted.json")

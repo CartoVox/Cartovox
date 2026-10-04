@@ -5,6 +5,7 @@ import pytest
 from playwright.sync_api import expect
 
 from test_provinces_flow import WORLD_ID, open_and_divide, province_page  # noqa: F401 (the fixture)
+from test_write_flow import _open_lore_editor
 
 pytestmark = pytest.mark.e2e
 
@@ -44,6 +45,7 @@ def test_a_market_is_made_famous(province_page, tmp_path):
     page.locator('.lore-marker[aria-label="Market of Westhaven"]').wait_for(state="attached")
 
     province_page.open_workspace("write", "dossier")
+    _open_lore_editor(page)
     page.locator("#le-realm-select").select_option("realm_0")
     page.locator("#le-markets-world").click()
     page.locator("#le-markets-status").filter(has_text="has the world's markets again").wait_for()

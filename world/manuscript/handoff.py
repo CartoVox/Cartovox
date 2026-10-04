@@ -20,31 +20,60 @@ from .scenes import (SCENE_FIELDS, clean_scene_id, next_scene_id,
 PLACE_KINDS = {'cities', 'realms', 'continents', 'oceans', 'waters', 'lakes', 'rivers', 'ranges', 'powers'}
 
 
-def _place(world_dir, place_id):
+def _place(world_dir, place_id, *, year=None, history_branch='canon'):
     entry = next((row for row in gz.build_gazetteer_index(world_dir)['entries']
                   if row['id'] == str(place_id)), None)
+    from ..historical_state import HistoricalState, scene_year
+    try:
+        dated = scene_year(year)
+    except ValueError as error:
+        raise ManuscriptError(str(error)) from error
+    historical = HistoricalState(world_dir, dated, history_branch) if dated is not None else None
+    if historical:
+        if historical.metadata['status'] == 'unavailable':
+            raise ManuscriptNotFound(historical.metadata['note'])
+        row = historical.place(str(place_id))
+        if row:
+            if row.get('presence') == 'absent':
+                raise ManuscriptNotFound('This settlement did not stand in the reviewed historical year.')
+            entry = {'id':f"cities:{row['id']}", 'kind':'cities', 'name':row['name'], 'lat':row['lat'], 'lon':row['lon']}
     if not entry or entry.get('kind') not in PLACE_KINDS:
         raise ManuscriptNotFound('This place is unavailable. Keep its reference for review; no other place was substituted.')
     fields = {key: entry.get(key) for key in ('id', 'name', 'kind', 'lat', 'lon')}
     fields['revision'] = (load_manifest(world_dir) or {}).get('active_revision')
+    if historical:
+        fields['history'] = historical.metadata
+        stamps = []
+        for name in ('historical_map.json', 'history_run.json', 'history_eras.json', 'history_parcels.npz', 'world_features.geojson'):
+            try:
+                stat = os.stat(os.path.join(world_dir, name))
+                stamps.append((name, stat.st_size, stat.st_mtime_ns, stat.st_ino))
+            except FileNotFoundError:
+                stamps.append((name, 'missing'))
+        fields['history_inputs'] = stamps
     token = hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()
     return fields, token
 
 
-def review_scene_start(world_dir, place_id):
-    place, token = _place(world_dir, place_id)
+def review_scene_start(world_dir, place_id, *, year=None, history_branch='canon'):
+    place, token = _place(world_dir, place_id, year=year, history_branch=history_branch)
     books = list_manuscript(world_dir)['books']
     for book in books:
         directory = _book_dir(world_dir, book['id'])
         book['manifest_version'] = _version(_read_text(os.path.join(directory, MANIFEST_NAME)))
         for row in book['chapters']:
             row['version'] = _version(_read_text(os.path.join(directory, row['file'] + '.md')))
-    return {'place': place, 'place_fingerprint': token, 'books': books}
+    from ..historical_state import choices
+    return {'place': place, 'place_fingerprint': token, 'books': books, 'history_branches': choices(world_dir)}
 
 
 def start_scene(world_dir, command):
     """Commit only after every reference, destination and version is checked."""
-    place, token = _place(world_dir, command.get('place_id'))
+    supplied = command.get('details') or {}
+    if not isinstance(supplied, dict):
+        raise ManuscriptError('Scene details must be an object')
+    historical_options = {'year':supplied.get('year'), 'history_branch':supplied.get('history_branch') or 'canon'}
+    place, token = _place(world_dir, command.get('place_id'), **historical_options)
     if token != command.get('place_fingerprint'):
         raise ManuscriptConflict('The place changed after review. Review its current identity and try again.', {})
     new_book, new_chapter = bool(command.get('new_book')), bool(command.get('new_chapter'))
@@ -108,7 +137,7 @@ def start_scene(world_dir, command):
     if details.get('year') not in (None, '') and card.get('year') is None:
         raise ManuscriptError('Choose a valid year')
     if details.get('journey_from_id'):
-        _place(world_dir, details['journey_from_id'])
+        _place(world_dir, details['journey_from_id'], **historical_options)
     row['updated_at'] = now
     root = _novels_root(world_dir)
     os.makedirs(root, exist_ok=True)
@@ -118,7 +147,7 @@ def start_scene(world_dir, command):
         _atomic_write_text(os.path.join(staged_book, chapter + '.md'), text)
         _save_manifest(staged_book, manifest)
         # Protect the last interval between review and publication too.
-        if _place(world_dir, place['id'])[1] != token:
+        if _place(world_dir, place['id'], **historical_options)[1] != token:
             raise ManuscriptConflict('The place changed while preparing the scene. Review it again.', {})
         if new_book:
             os.mkdir(directory)  # claim the destination without replacing an existing book

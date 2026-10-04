@@ -1,6 +1,7 @@
 """The tallest peak and the deepest trench take you there (a Delta V1
 tester: "Is there an easy way to locate the highest peak and deepest
 depth?")."""
+from compendium_helpers import open_compendium_section
 import pytest
 from playwright.sync_api import expect
 
@@ -33,7 +34,7 @@ def test_the_gazetteer_finds_the_deepest_point_and_marks_it(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     atlas_page.open_workspace("write", "dossier")
-    page.get_by_role("link", name="Gazetteer", exact=True).click()
+    open_compendium_section(page, "gazetteer")
     search = page.locator("#gazetteer-search")
     search.fill("deepest trench")
     page.get_by_text("Deepest point", exact=True).first.click()

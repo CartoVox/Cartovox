@@ -16,6 +16,7 @@ import json
 import re
 from urllib.parse import quote
 
+from compendium_helpers import open_compendium_section
 import pytest
 from playwright.sync_api import expect
 
@@ -58,7 +59,7 @@ def _open_gazetteer(atlas_page, *, many=False):
         _many_places(page)
     atlas_page.open_fixture_world()
     atlas_page.open_workspace("write", "dossier")
-    page.get_by_role("link", name="Gazetteer", exact=True).click()
+    open_compendium_section(page, "gazetteer")
     page.locator("#gazetteer-results [data-gazetteer-id]").first.wait_for()
     return page
 

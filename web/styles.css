@@ -225,6 +225,7 @@
   --map-scrim-soft:   rgba(10, 11, 13, .8);
   --map-scrim-thin:   rgba(10, 11, 13, .7);
   --map-scrim-veil:   rgba(10, 11, 13, .62);
+  --map-rail-symbol: #ece4d2;
   --map-canvas:     #0a0d13;
   --surface-veil:   rgba(255, 255, 255, .02);
 
@@ -6431,7 +6432,7 @@ body.campaign-player-presenting .campaign-player-note { display: none; }
 .regional-world-road-casing { stroke: rgba(40,28,16,.55); stroke-width: 4.4; }
 .regional-world-road { stroke: #d9a877; stroke-width: 2.2; stroke-dasharray: 7 4; }
 .regional-world-road.is-refined { stroke-dasharray: none; }
-.regional-railway, .regional-railway-ties { fill: none; stroke: #ece4d2; pointer-events: none; }
+.regional-railway, .regional-railway-ties { fill: none; stroke: var(--map-rail-symbol); pointer-events: none; }
 .regional-railway { stroke-width: 1.4; }
 .regional-railway-ties { stroke-width: 7; stroke-dasharray: 1 9; stroke-linecap: butt; }
 .regional-railway-ties.is-branch { stroke-width: 5; stroke-dasharray: 1 13; }

@@ -26,7 +26,39 @@ MAX_SCENE_DETAIL = 160
 MAX_SCENE_SUMMARY = 4_000
 MAX_SCENES = 400
 SCENE_FIELDS = ("title", "pov", "location", "when", "summary", "location_id", "day", "hour", "year",
-                "travel_mode", "journey_from_id", "chronology")
+                "travel_mode", "travel_profile", "travel_party_size", "travel_season",
+                "journey_from_id", "chronology", "history_branch")
+
+
+def journey_settings(row: Mapping[str, Any], *, strict: bool = False) -> dict[str, Any]:
+    """Travel inputs retained by a scene; legacy scenes keep their defaults.
+
+    An empty season means use the scene's departure date. ``annual`` is an
+    explicit choice and must not be replaced by that date's season.
+    """
+    from ..travel import PROFILES, SEASONS
+    profile = row.get("travel_profile")
+    season = row.get("travel_season")
+    profile = "balanced" if profile is None or profile == "" else profile
+    season = "" if season is None else season
+    if not isinstance(profile, str) or profile not in PROFILES:
+        if strict:
+            raise ManuscriptError("Choose a supported journey preference")
+        profile = "balanced"
+    if not isinstance(season, str) or (season and season not in SEASONS):
+        if strict:
+            raise ManuscriptError("Choose a supported journey season or use the departure date")
+        season = ""
+    supplied = row.get("travel_party_size")
+    try:
+        party = 4.0 if supplied is None or supplied == "" else float(supplied)
+    except (TypeError, ValueError):
+        party = 0.0
+    if isinstance(supplied, bool) or not 1 <= party <= 50 or int(party) != party:
+        if strict:
+            raise ManuscriptError("Journey party size must be a whole number between 1 and 50")
+        party = 4
+    return {"profile": profile, "party_size": int(party), "season": season}
 
 
 def scene_marker(scene_id: str) -> str:
@@ -58,6 +90,12 @@ def normalise_scene(row: Mapping[str, Any]) -> dict[str, Any] | None:
         scene_id = clean_scene_id(row.get("id"))
     except ManuscriptError:
         return None
+    settings = journey_settings(row)
+    from ..historical_state import branch_id
+    try:
+        history_branch = branch_id(row.get("history_branch"))
+    except ValueError:
+        history_branch = "canon"
     return {
         "id": scene_id,
         "title": _clean_detail(row.get("title"), limit=MAX_SCENE_TITLE),
@@ -71,8 +109,12 @@ def normalise_scene(row: Mapping[str, Any]) -> dict[str, Any] | None:
         "day": _number_field(row.get("day"), 1, 100_000),
         "hour": _number_field(row.get("hour"), 0, 100),
         "year": _number_field(row.get("year"), -1_000_000, 1_000_000),
+        "history_branch": history_branch,
         "travel_mode": str(row.get("travel_mode") or "") if row.get("travel_mode") in
                        ("foot", "horse", "caravan", "wagon", "courier", "march", "ship", "rail") else "",
+        "travel_profile": settings["profile"],
+        "travel_party_size": settings["party_size"],
+        "travel_season": settings["season"],
         "journey_from_id": _clean_detail(row.get("journey_from_id"), limit=MAX_SCENE_DETAIL),
         "chronology": str(row.get("chronology") or "") if row.get("chronology") in
                       ("continuous", "flashback", "parallel") else "",
@@ -130,8 +172,7 @@ def scene_rows_from(splits: list[dict[str, Any]],
     by_id = {row["id"]: row for row in (metadata or [])}
     rows = []
     for split in splits:
-        meta = by_id.get(split["id"]) or {"id": split["id"], "title": "", "pov": "", "location": "", "when": "", "summary": "",
-                                          "location_id": "", "day": None, "hour": None, "year": None}
+        meta = by_id.get(split["id"]) or normalise_scene({"id": split["id"]})
         rows.append({**meta, **split})
     return rows
 
@@ -162,6 +203,13 @@ def with_scene_details(metadata: list[dict[str, Any]] | None, scene_id: Any,
         raise ManuscriptError('Choose a supported travel mode')
     if 'chronology' in details and details['chronology'] not in ('', None, 'continuous', 'flashback', 'parallel'):
         raise ManuscriptError('Choose continuous chronology, a flashback or a parallel scene')
+    journey_settings(details, strict=True)
+    if 'history_branch' in details:
+        from ..historical_state import branch_id
+        try:
+            branch_id(details['history_branch'])
+        except ValueError as error:
+            raise ManuscriptError(str(error)) from error
     rows = [dict(row) for row in (metadata or []) if row["id"] != scene_id]
     current = next((row for row in (metadata or []) if row["id"] == scene_id), None) or {"id": scene_id}
     merged = {**current, **{key: details[key] for key in SCENE_FIELDS if key in details}, "id": scene_id}

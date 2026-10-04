@@ -9,6 +9,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import _build_saved_fixture
+from compendium_helpers import open_compendium_transfers
 
 pytestmark = pytest.mark.e2e
 
@@ -53,6 +54,7 @@ def _open_codex(atlas_page):
       ?.includes('{NAME}')""")
     page.locator("#active-world-badge").wait_for(state="hidden")
     atlas_page.open_workspace("write", "dossier")
+    open_compendium_transfers(page)
     return page
 
 

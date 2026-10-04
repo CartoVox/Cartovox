@@ -74,3 +74,24 @@ def test_resimulation_puts_files_back_only_when_it_stops_before_committing(tmp_p
         override.resimulate_with_overrides("w", 1, None, {}, output_dir=str(world))
     name = json.loads((world / "world_names.generated.json").read_text())["world"]
     assert name == ("New" if commit_first else "Old")
+
+
+def test_a_failed_commit_callback_still_restores_the_prewrite_inputs(tmp_path, monkeypatch):
+    world = _world(tmp_path)
+
+    def fake(*_args, commit_callback, **_kwargs):
+        (world / "world_names.generated.json").write_text('{"world": "New"}')
+        (world / "atlas_source.json").write_text("{}")
+        commit_callback()
+        pytest.fail("A failed recovery-copy publication must stop before writing")
+
+    def cannot_publish():
+        raise OSError("Recovery copy could not be published")
+
+    monkeypatch.setattr(override, "_resimulate_with_overrides", fake)
+    with pytest.raises(OSError, match="Recovery copy"):
+        override.resimulate_with_overrides("w", 1, None, {},
+            output_dir=str(world), commit_callback=cannot_publish)
+    assert json.loads((world / "world_names.generated.json").read_text()) == {"world": "Old"}
+    assert not (world / "atlas_source.json").exists()
+    assert (world / "world_data.npz").read_bytes() == b"archive"

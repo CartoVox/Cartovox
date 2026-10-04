@@ -9,6 +9,7 @@ renaming its names after showing each one.
 """
 import json
 
+from compendium_helpers import open_compendium_section
 import pytest
 from playwright.sync_api import expect
 
@@ -80,7 +81,7 @@ def test_the_lexicon_shows_a_roots_names_changes_its_meaning_and_respells_it(atl
     _seed_vahlen_names(world)
     atlas_page.open_fixture_world()
     atlas_page.open_workspace("write", "dossier")
-    page.get_by_role("link", name="Lexicon", exact=True).click()
+    open_compendium_section(page, "lexicon")
 
     lexicon = page.locator("[data-lexicon]")
     expect(lexicon.get_by_role("heading", name="Lexicon")).to_be_visible()
@@ -129,7 +130,7 @@ def test_the_lexicon_shows_a_roots_names_changes_its_meaning_and_respells_it(atl
     expect(page.locator("#dossier-content")).to_contain_text("Steinhaf")
 
     # The export is a file the panel links to.
-    page.get_by_role("link", name="Lexicon", exact=True).click()
+    open_compendium_section(page, "lexicon")
     with page.expect_download() as download:
         page.locator('[data-lexicon-export="csv"]').click()
     assert download.value.suggested_filename.endswith("_lexicon.csv")

@@ -33,6 +33,9 @@ def arguments():
     parser.add_argument('--cases', nargs='+', choices=CASES, default=list(CASES))
     parser.add_argument('--seed', type=int, default=822666382)
     parser.add_argument('--resume', action='store_true', help='continue this packet with identical world source hashes')
+    parser.add_argument('--profile', action='store_true', help='profile edit calls in their worker thread; adds timing overhead')
+    parser.add_argument('--reference', choices=('publication', 'ridge'), default='publication',
+                        help='compare publication reuse or the exact original ridge-symbol search')
     parser.add_argument('--worker', choices=('generate', *CASES), help=argparse.SUPPRESS)
     parser.add_argument('--tier', choices=('sketch','quick','full'), help=argparse.SUPPRESS)
     parser.add_argument('--implementation', choices=('reference','reuse'), default='reuse', help=argparse.SUPPRESS)
@@ -113,7 +116,11 @@ def worker(args):
     tier_dir = args.output.resolve() / args.tier
     live = tier_dir / 'live'
     if args.implementation == 'reference':
-        PublicationReuse.can_keep = lambda *_args, **_kwargs: False
+        if args.reference == 'publication':
+            PublicationReuse.can_keep = lambda *_args, **_kwargs: False
+        else:
+            from scripts.ridge_selection_reference import install
+            install()
     result = {'status':'failed','case':args.worker,'tier':args.tier,'implementation':args.implementation,'calls':[]}
     try:
         if args.worker == 'generate':
@@ -152,7 +159,14 @@ def worker(args):
                         output_dir=str(live),register=False,merge_existing=False,
                         name_continuity=True,log_callback=logs.append)
                 started = time.perf_counter()
-                with ThreadPoolExecutor(max_workers=1) as pool: stats = pool.submit(run).result()
+                if args.profile:
+                    import cProfile
+                    profiler = cProfile.Profile()
+                    with ThreadPoolExecutor(max_workers=1) as pool:
+                        stats = pool.submit(profiler.runcall, run).result()
+                    profiler.dump_stats(str(tier_dir / f'{args.worker}-{args.implementation}-{repeat}.prof'))
+                else:
+                    with ThreadPoolExecutor(max_workers=1) as pool: stats = pool.submit(run).result()
                 seconds = time.perf_counter() - started
                 after = files(live)
                 rewritten = sorted(name for name,row in after.items() if before.get(name) != row)
@@ -183,13 +197,22 @@ def main():
         'seed':args.seed,'tiers':args.tiers,'cases':args.cases,
         'measurement':'serial fresh process per edit and implementation; repeated call within it; OS caches retained',
         'peak_scope':'process lifetime high-water including imports and prior calls; not a per-call delta',
-        'reference':'same simulation/plate checkpoints with only publication-product reuse disabled',
+        'reference':('same simulation/plate checkpoints with only publication-product reuse disabled'
+                     if args.reference == 'publication' else 'exact original last-300 ridge-symbol search; publication reuse enabled in both paths'),
+        'comparison':args.reference,
+        'profiled':args.profile,
+        'profile_note':'Profiled wall times include cProfile overhead and are not latency measurements.' if args.profile else None,
         'results':[]}
+    report['source']['small_edit_script_sha256'] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    report['source']['ridge_reference_sha256'] = hashlib.sha256((ROOT / 'scripts/ridge_selection_reference.py').read_bytes()).hexdigest()
+    snapshot = ROOT / 'benchmark-source-snapshot.json'
+    if snapshot.is_file():
+        report['source']['snapshot'] = json.loads(snapshot.read_text(encoding='utf-8'))
     if args.resume:
         previous = json.loads((root / 'benchmark.json').read_text(encoding='utf-8'))
         if previous['source']['source_hashes'] != report['source']['source_hashes']:
             raise ValueError('World source changed; start a new packet for comparable checkpoints')
-        if any(previous[key] != report[key] for key in ('seed','tiers','cases')):
+        if any(previous.get(key, False) != report[key] for key in ('seed','tiers','cases','profiled')) or previous.get('comparison', 'publication') != args.reference:
             raise ValueError('Packet settings changed; start a new packet')
         report['results'] = [row for row in previous['results'] if not any(row['output_differences'].values())]
     write_json(root / 'benchmark.json', report)
@@ -197,7 +220,10 @@ def main():
         tier_dir = root / tier
         env = dict(os.environ, CARTOVOX_DATA_DIR=str(root / 'data'), MPLCONFIGDIR=str(root / 'matplotlib'), PYTHONUNBUFFERED='1', PYTHONUTF8='1')
         command = [sys.executable,'-m','scripts.benchmark_small_edits','--output',str(root),
-                   '--tier',tier,'--worker',case,'--implementation',implementation,'--seed',str(args.seed)]
+                   '--tier',tier,'--worker',case,'--implementation',implementation,'--seed',str(args.seed),
+                   '--reference', args.reference]
+        if args.profile:
+            command.append('--profile')
         started = time.perf_counter()
         with (tier_dir / f'{case}-{implementation}.log').open('w',encoding='utf-8') as log:
             code = subprocess.run(command, cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT).returncode

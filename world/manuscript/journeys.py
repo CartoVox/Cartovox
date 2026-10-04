@@ -9,6 +9,7 @@ from .. import gazetteer as gz
 from ..travel import MODES, solve_travel_route
 from .check_coverage import error_message
 from .continuity_checks import finding, route_between
+from .scenes import journey_settings
 
 
 def predecessors(chapters):
@@ -25,12 +26,13 @@ def predecessors(chapters):
         rows = {}
         for scene in scenes:
             pov = str(scene.get('pov') or '').strip().casefold()
+            timeline = pov, scene.get('history_branch', 'canon')
             if scene.get('chronology') in ('flashback', 'parallel'):
                 rows[scene['id']] = None
                 continue
-            rows[scene['id']] = previous.get(pov) if pov else None
+            rows[scene['id']] = previous.get(timeline) if pov else None
             if pov and (scene.get('location_id') or scene.get('day') is not None):
-                previous[pov] = {**scene, 'chapter': chapter}
+                previous[timeline] = {**scene, 'chapter': chapter}
         result[chapter] = rows
     return result
 
@@ -60,18 +62,32 @@ class RouteReader:
         season = date_for_day(self.world.calendar, float(day) - 1).get('season')
         return {'summer': 'midsummer', 'winter': 'midwinter'}.get(season, season) or 'annual'
 
-    def read(self, a, b, mode, day=None):
+    def read(self, a, b, mode, day=None, *, profile='balanced', party_size=4, season='', year=None, history_branch='canon'):
         if not mode:
             return {'status': 'needs_mode', 'reason': 'Choose a travel mode to measure this journey.'}
         params = route_between(a, b, mode)
         if params is None:
             return {'status': 'unavailable', 'reason': 'Travel currently routes between settlements; these places are not both route endpoints.'}
-        params.update(season=self.season(day), profile='balanced', party_size=4)
-        key = tuple(params.get(key) for key in ('from', 'to', 'mode', 'season', 'profile', 'party_size'))
+        settings = journey_settings({'travel_profile': profile, 'travel_party_size': party_size,
+                                     'travel_season': season}, strict=True)
+        params.update(**settings)
+        params['season'] = settings['season'] or self.season(day)
+        from ..historical_state import scene_year, branch_id
+        try:
+            historical_year, branch = scene_year(year), branch_id(history_branch)
+        except ValueError as error:
+            return {'status':'unavailable', 'reason':str(error)}
+        if historical_year is not None:
+            params.update(year=historical_year, history_branch=branch)
+        elif branch != 'canon':
+            params['history_branch'] = branch
+        key = tuple(params.get(key) for key in ('from', 'to', 'mode', 'season', 'profile', 'party_size', 'year', 'history_branch'))
         if key not in self.cache:
             try:
                 result = solve_travel_route(self.world_dir, params['from'], params['to'], mode=mode,
-                    season=params['season'], profile=params['profile'], party_size=params['party_size'])
+                    season=params['season'], profile=params['profile'], party_size=params['party_size'],
+                    **({'year': historical_year, 'history_branch': branch} if historical_year is not None else
+                       {'history_branch': branch} if branch != 'canon' else {}))
                 self.cache[key] = {'status': 'available', 'params': params, 'result': result}
             except (OSError, ValueError, KeyError) as error:
                 self.cache[key] = {'status': 'unavailable', 'params': params, 'reason': error_message(error)}
@@ -115,11 +131,19 @@ def evaluate(scenes, previous, entries, reader, *, year_days, day_hours):
             measured = {'status': 'unavailable', 'reason': 'A linked journey place no longer exists in the world.'}
         else:
             departure_day = (before or {}).get('day') if origin == (before or {}).get('location_id') else None
-            measured = reader.read(a, b, scene.get('travel_mode'), departure_day if departure_day is not None else scene.get('day'))
+            measured = reader.read(a, b, scene.get('travel_mode'),
+                                   departure_day if departure_day is not None else scene.get('day'),
+                                   year=(before or {}).get('year') if origin == (before or {}).get('location_id')
+                                        and (before or {}).get('year') is not None else scene.get('year'),
+                                   history_branch=scene.get('history_branch', 'canon'),
+                                   **journey_settings(scene))
         result = {**measured, 'scene': scene['id'], 'from_id': origin, 'to_id': target,
                   'elapsed_days': elapsed, 'previous_chapter': (before or {}).get('chapter')}
         if measured['status'] == 'available':
             route = measured['result']
+            result['history'] = route.get('history')
+            if before and before.get('year') != scene.get('year'):
+                result['history_note'] = 'Historical roads and borders are fixed at the departure year for this journey.'
             needed = route['travel_days']
             # An explicit origin may differ from the previous scene: its departure
             # time is unknown, so the previous scene's timestamp cannot date it.

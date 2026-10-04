@@ -15,6 +15,77 @@ def _open_town_card(atlas_page, name):
 pytestmark = pytest.mark.e2e
 
 
+def test_solved_travel_inputs_survive_scene_handoff_checks_reload_and_route_reopen(atlas_page):
+    from test_write_flow import open_panel
+    page = atlas_page.page
+    book = f"Travel handoff {atlas_page.viewport['name']}"
+    directory = atlas_page.server.world_dir / 'codex' / 'novels' / book
+    shutil.rmtree(directory, ignore_errors=True)
+    try:
+        atlas_page.open_fixture_world()
+        atlas_page.open_tab('travel')
+        page.wait_for_function("!document.querySelector('#travel-start').disabled")
+        page.locator('#travel-start').select_option('C1')
+        page.locator('#travel-end').select_option('s1')
+        page.locator('#travel-mode').select_option('horse')
+        page.locator('#travel-assumptions summary').click()
+        page.locator('#travel-profile').select_option('fastest')
+        page.locator('#travel-party-size').fill('13')
+        page.locator('#travel-season').select_option('midwinter')
+        with page.expect_response(lambda response:'/travel/route' in response.url) as response:
+            page.locator('#travel-solve').click()
+        solved = response.value.json()
+        button = page.locator('[data-travel-write-scene]')
+        expect(button).to_be_visible()
+        # An alternative is recalculated as the active journey; keep that result.
+        alternatives = page.locator('[data-travel-choice]')
+        if alternatives.count() > 1:
+            with page.expect_response(lambda response:'/travel/route' in response.url) as response:
+                alternatives.nth(1).click()
+            solved = response.value.json()
+            expect(button).to_be_visible()
+        button.click()
+        expect(page.locator('#scene-start-confirm')).to_be_enabled()
+        for field, expected in [('travel-mode','horse'), ('travel-profile',solved['profile']),
+                                ('travel-party-size','13'), ('travel-season','midwinter')]:
+            expect(page.locator(f'#scene-start-{field}')).to_have_value(expected)
+        page.locator('#scene-start-book').select_option('')
+        page.locator('#scene-start-book-new').fill(book)
+        page.locator('#scene-start-chapter-new').fill('Arrival')
+        page.locator('#scene-start-pov').fill('Mara')
+        page.locator('#scene-start-day').fill('150')
+        page.locator('#scene-start-confirm').click()
+        expect(page.locator('#scene-start-modal')).to_be_hidden()
+        manifest = json.loads((directory / 'manuscript.json').read_text())
+        card, = manifest['chapters'][0]['scenes']
+        assert (card['location_id'], card['journey_from_id']) == ('cities:s1', 'cities:C1')
+        assert (card['travel_profile'], card['travel_party_size'], card['travel_season']) == (solved['profile'],13,'midwinter')
+        atlas_page.reload()
+        atlas_page.open_fixture_world()
+        atlas_page.open_workspace('write','manuscript')
+        page.locator('#manuscript-book-select').select_option(book)
+        open_panel(page,'plan')
+        for field, expected in [('travel-mode','horse'), ('travel-profile',solved['profile']),
+                                ('travel-party-size','13'), ('travel-season','midwinter')]:
+            expect(page.locator(f'#manuscript-scene-{field}')).to_have_value(expected)
+        route_button = page.locator('#manuscript-scene-world [data-world-route]')
+        expect(route_button).to_be_visible(timeout=20_000)
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        with page.expect_response(lambda response:'/travel/route' in response.url) as response:
+            route_button.click()
+        reopened = response.value.json()
+        assert {key:reopened[key] for key in ('mode','profile','party_size','season','distance_km','travel_days')} == {
+            key:solved[key] for key in ('mode','profile','party_size','season','distance_km','travel_days')}
+        base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization/manuscript/continuity?book=' + book.replace(' ','%20')
+        response = page.request.get(base)
+        assert response.ok
+        report = response.json()
+        measured, = report['chapters'][0]['journeys']
+        assert measured['travel_days'] == solved['travel_days'] and measured['distance_km'] == solved['distance_km']
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
+
+
 def test_place_review_cancel_create_reload_and_return(atlas_page):
     page = atlas_page.page
     book = f"Place handoff {atlas_page.viewport['name']}"
@@ -45,6 +116,9 @@ def test_place_review_cancel_create_reload_and_return(atlas_page):
         page.locator('#scene-start-day').fill('150')
         page.locator('#scene-start-hour').fill('4')
         page.locator('#scene-start-travel-mode').select_option('courier')
+        page.locator('#scene-start-travel-profile').select_option('trade')
+        page.locator('#scene-start-travel-party-size').fill('19')
+        page.locator('#scene-start-travel-season').select_option('annual')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         page.locator('#scene-start-confirm').click()
         expect(modal).to_be_hidden()
@@ -58,6 +132,7 @@ def test_place_review_cancel_create_reload_and_return(atlas_page):
         assert scene['location_id'] == 'cities:C1'
         assert scene['title'] == 'At the west gate' and scene['pov'] == 'Mara'
         assert scene['travel_mode'] == 'courier' and scene['day'] == 150
+        assert (scene['travel_profile'], scene['travel_party_size'], scene['travel_season']) == ('trade', 19, 'annual')
         assert (directory / (chapter['file'] + '.md')).read_text().strip() == '<!-- atlas:scene id=s1 -->'
 
         atlas_page.reload()

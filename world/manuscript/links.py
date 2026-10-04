@@ -323,6 +323,7 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
         renamings = readings["renamings"] if "renamings" in readings else _renamings(world_dir)
     except Exception:  # noqa: BLE001 - nor renames anything
         renamings = []
+    histories = {'canon': (endings, renamings), 'generated-history': ({}, [])}
     if family in {None, "chronology", "travel"}:
         from .journeys import RouteReader, evaluate, predecessors
         previous = readings.get("journey_previous")
@@ -336,6 +337,20 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
         label = f"Scene {scene.get('index', 0) + 1}" + (f" · {scene['title']}" if scene.get("title") else "")
         day = scene.get("day")
         entry = by_id.get(str(scene.get("location_id") or ""))
+        historical_place = None
+        if family in {None, "history"} and scene.get('year') is not None:
+            branch = scene.get('history_branch', 'canon')
+            if branch not in histories:
+                histories[branch] = _endings(world_dir, branch=branch), _renamings(world_dir, branch=branch)
+            endings, renamings = histories[branch]
+            temporal = readings.get('history_states', {}).get((scene['year'], branch))
+            if temporal and temporal.metadata['status'] != 'unavailable':
+                place = temporal.place(scene.get('location_id', ''))
+                historical_place = place
+                if place and place.get('presence') == 'absent' and not endings.get(place['name'].casefold()):
+                    issues.append(finding(scene['id'], label, 'gone',
+                        f"is set at {place['name']} in year {int(scene['year'])}, when that settlement did not stand in {temporal.metadata['branch_title']}.",
+                        world=temporal.metadata['note'], subjects=[place['name']]))
         if family in {None, "climate"} and day is not None and entry is not None and entry.get("lat") is not None:
             text = segments.get(scene["id"], "")
             season = (date_for_day(calendar, day - 1) if calendar else {}).get("season")
@@ -418,12 +433,12 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
         if family in {None, "history"} and scene.get("year") is not None and endings:
             # A place the Chronicle says was destroyed, as the scene's own
             # place or a place it links, after the year it was destroyed.
-            places = ([entry["name"]] if entry else []) + [
+            places = ([entry["name"]] if entry else []) + ([historical_place['name']] if historical_place else []) + [
                 match.group(2).split("#")[0].split("/")[-1].removesuffix(".md")
                 for match in _WIKILINK_RE.finditer(segments.get(scene["id"], "")) if not match.group(1)]
             for place in dict.fromkeys(name.strip() for name in places if name.strip()):
                 ended = endings.get(place.casefold())
-                if ended and scene["year"] > ended["year"]:
+                if ended and scene["year"] >= ended["year"]:
                     issues.append(finding(
                         scene["id"], label, "gone",
                         f"is set in year {int(scene['year'])} at or about {place}, which "
@@ -447,18 +462,24 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
     return issues
 
 
-def _renamings(world_dir: str) -> list[dict[str, Any]]:
+def _renamings(world_dir: str, *, branch='canon') -> list[dict[str, Any]]:
     """Names the canon Chronicle changes (an event's ``renames``), each with its year.
 
     A name given more than once counts from the first year it was given."""
     from ..historical_maps import load_historical_map
     first: dict[str, dict[str, Any]] = {}
-    for era in load_historical_map(world_dir, branch="canon").get("eras") or []:
+    data = load_historical_map(world_dir, branch=branch)
+    if data['branch_id'] != branch:
+        raise ValueError('This scene history branch no longer exists')
+    for era in data.get("eras") or []:
         for event in era.get("events") or []:
             year = event.get("year") if isinstance(event.get("year"), int) else era.get("start_year")
-            if not isinstance(year, int) or event.get("canon_status") == "generated_proposal":
+            if not isinstance(year, int) or event.get("canon_status") in ("generated_proposal", "generated_suggestion"):
                 continue
-            for row in event.get("renames") or []:
+            changed_names = list(event.get('renames') or []) + [
+                {'from':change['previous_name'], 'to':change['name']} for change in event.get('state_changes') or []
+                if change.get('action') == 'rename' and change.get('previous_name') and change.get('name')]
+            for row in changed_names:
                 key = str(row.get("to") or "").strip().casefold()
                 if key and (key not in first or year < first[key]["year"]):
                     first[key] = {"from": row["from"], "to": row["to"], "year": year,
@@ -466,14 +487,17 @@ def _renamings(world_dir: str) -> list[dict[str, Any]]:
     return list(first.values())
 
 
-def _endings(world_dir: str) -> dict[str, dict[str, Any]]:
+def _endings(world_dir: str, *, branch='canon') -> dict[str, dict[str, Any]]:
     """Places the canon Chronicle ends (an event's ``ends``), by folded name, with the year."""
     from ..historical_maps import load_historical_map
     out: dict[str, dict[str, Any]] = {}
-    for era in load_historical_map(world_dir, branch="canon").get("eras") or []:
+    data = load_historical_map(world_dir, branch=branch)
+    if data['branch_id'] != branch:
+        raise ValueError('This scene history branch no longer exists')
+    for era in data.get("eras") or []:
         for event in era.get("events") or []:
             year = event.get("year") if isinstance(event.get("year"), int) else era.get("start_year")
-            if not isinstance(year, int) or event.get("canon_status") == "generated_proposal":
+            if not isinstance(year, int) or event.get("canon_status") in ("generated_proposal", "generated_suggestion"):
                 continue
             for name in event.get("ends") or []:
                 key = str(name).strip().casefold()

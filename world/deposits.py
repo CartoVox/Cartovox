@@ -146,7 +146,9 @@ import numpy as np
 SCHEMA_VERSION = 1
 #: Bump when any rule, count or name changes, so cached files are rebuilt.
 #: 2: oil and gas fields, on land and on the shelf.
-RULES_VERSION = 3
+#: 3: phosphate, potash, limestone and mica prospects.
+#: 4: new prospects require saved host evidence; discard older inferred caches.
+RULES_VERSION = 4
 CACHE_DIR = ".deposits-cache"
 CACHE_FILE = "deposits.json"
 
@@ -843,12 +845,20 @@ def _settings(g: Ground) -> Dict[str, Dict[str, np.ndarray]]:
             "cave": 0.3 * carbonate * smoothstep(0.3, 1.0, g.aridity) * smoothstep(4.0, 14.0, g.temp),
         },
     }
+    # The older minerals retain their legacy fallback above. These new
+    # prospects require saved host evidence: elevation alone does not establish
+    # sedimentary/felsic rock, and an absent crust age is not an old pegmatite.
+    bedrock_saved = "bedrock_id" in g.has
+    pegmatite_saved = bedrock_saved and "surface_crust_age_myr" in g.has
+    absent = np.zeros(g.shape)
     settings.update({
-        "phosphate": {"sedimentary": 0.65 * np.maximum(sedimentary, carbonate) * g.lowland},
-        "potash": {"evaporite": np.clip(g.evaporites / 0.7, 0.0, 1.0)},
-        "limestone": {"carbonate": carbonate},
-        "mica": {"pegmatite": 0.6 * felsic * g.old,
-                 "metamorphic": 0.65 * orogen * folded},
+        "phosphate": {"sedimentary": 0.65 * np.maximum(sedimentary, carbonate) * g.lowland
+                      if bedrock_saved else absent},
+        "potash": {"evaporite": np.clip(g.evaporites / 0.7, 0.0, 1.0)
+                   if "resource_evaporites" in g.has else absent},
+        "limestone": {"carbonate": carbonate if bedrock_saved else absent},
+        "mica": {"pegmatite": 0.6 * felsic * g.old if pegmatite_saved else absent,
+                 "metamorphic": 0.65 * orogen * folded if bedrock_saved else absent},
     })
     settings.update(_fuel_settings(g))
     domain = g.fuel_domain.astype(np.float64)

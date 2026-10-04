@@ -130,13 +130,20 @@ def _reconcile_interrupted_generations(world_id=None):
     which stage it reached, what outputs exist, and whether a saved-world
     action can resume the remaining work.
     """
+    root = os.path.realpath(worlds_dir())
     with JOBS_LOCK:
         live_world_ids = {
             key for key, job in JOBS.items()
             if job.get("status") in ("running", "queued")
         }
+        from world.version_update import recover_staged_copies
+        recovered_copies = recover_staged_copies(
+            root, live_world_ids=live_world_ids, world_id=world_id)
 
-    root = os.path.realpath(worlds_dir())
+    if recovered_copies:
+        from world.manager import invalidate_search_index
+        invalidate_search_index(root)
+    previous_versions = {copy["world_id"]: copy for copy in recovered_copies}
     try:
         names = ([str(world_id)] if world_id is not None
                  else sorted(os.listdir(root)))
@@ -145,6 +152,10 @@ def _reconcile_interrupted_generations(world_id=None):
 
     reconciled = []
     for candidate_id in names:
+        # Private copy/build folders are owned by their recovery protocol.
+        # A partial manifest must not be promoted by ordinary job recovery.
+        if candidate_id.startswith("."):
+            continue
         candidate_dir = os.path.realpath(os.path.join(root, candidate_id))
         if (os.path.dirname(candidate_dir) != root
                 or not os.path.isdir(candidate_dir)
@@ -166,6 +177,15 @@ def _reconcile_interrupted_generations(world_id=None):
                            else "interrupted")
         updates = {"project_status": next_status}
         explanation = explain_interrupted_job(candidate_dir)
+        previous = previous_versions.get(candidate_id)
+        if previous is not None:
+            explanation = explanation or {"kind": "version_update"}
+            explanation["previous_version"] = {
+                "world_id": previous["kept_world_id"], "name": previous["name"]}
+            explanation["explanation"] = (
+                str(explanation.get("explanation") or "The version update was interrupted.")
+                + f" The previous version is in the Library as {previous['name']}. "
+                "Open it to compare or use that version to put it back.")
         if explanation is not None:
             updates["interrupted_job"] = explanation
         update_manifest(candidate_dir, updates)
@@ -605,7 +625,25 @@ class StudioHandler(BaseHTTPRequestHandler):
                 500)
 
     def do_GET(self):
-        return self._guarded(self._dispatch_get)
+        return self._guarded(self._read_get)
+
+    def _read_get(self):
+        path = urllib.parse.urlparse(self.path).path
+        if path.startswith("/api/worlds/"):
+            # Authorization and path validation still precede folder access.
+            if not self._trusted_host() or self._cross_site_read():
+                return self._dispatch_get()
+            world_id = path.split("/", 4)[3]
+            if world_id:
+                world_dir = self._resolve_world_dir(world_id, must_exist=False)
+                if world_dir is None:
+                    return
+                from world.folder_access import reading
+                # Keep the lease through rendering AND sending a file;
+                # Use this version can move both folders immediately.
+                with reading(world_dir):
+                    return self._dispatch_get()
+        return self._dispatch_get()
 
     def do_POST(self):
         return self._guarded(self._dispatch_post)

@@ -321,10 +321,13 @@ class FeedbackImprovementTests(unittest.TestCase):
             def fake_render(_grid, _cfg, _elevation, _land, _hydrology,
                             _biome, _canopy, output_path, **_kwargs):
                 Image.new("RGB", (16, 8)).save(output_path)
+                if _kwargs.get("companion_path"):
+                    Image.new("RGB", (16, 8)).save(_kwargs["companion_path"])
 
             with patch("world.deferred_atlas.atlas.render_atlas", fake_render):
                 result = render_deferred_atlas(world_dir)
-            self.assertEqual(len(result["completed"]), 1)
+            self.assertEqual([row["file"] for row in result["completed"]],
+                             ["00-world", "00-world-unlabelled"])
             self.assertFalse(result["deferred"])
             self.assertTrue(os.path.isfile(os.path.join(
                 world_dir, "plates", "00-world.png")))

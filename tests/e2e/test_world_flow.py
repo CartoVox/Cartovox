@@ -286,7 +286,7 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
 
     atlas_page.open_world_tool("#btn-focus-map")
     assert focus.get_attribute("aria-pressed") == "false"
-    assert focus.text_content().strip() == "Focus"
+    assert focus.text_content().strip() == "Fullscreen"
     assert not page.locator("#world-context-panel").is_visible()
     # The planet is its own card again once the workspace is restored.
     assert page.locator("#world-planet").is_visible()
@@ -329,7 +329,7 @@ def test_focus_is_not_remembered_and_tools_do_not_reopen(atlas_page):
     atlas_page.open_workspace("world", "studio")
     focus = page.locator("#btn-focus-map")
     assert focus.get_attribute("aria-pressed") == "false"
-    assert focus.text_content().strip() == "Focus"
+    assert focus.text_content().strip() == "Fullscreen"
     assert page.locator("#world-planet").is_visible()
     assert page.evaluate(
         "localStorage.getItem('cartovox.worldMapFocused')") is None

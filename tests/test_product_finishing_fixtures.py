@@ -300,7 +300,7 @@ def test_compact_atlas_fixture_exercises_named_world_continent_and_deferred_path
     def fake_render(_grid, _cfg, _elevation, _land, _hydrology, _biome,
                     _canopy, output_path, **kwargs):
         calls.append({
-            "path": Path(output_path).relative_to(tmp_path).as_posix(),
+            "filename": Path(output_path).name,
             "mode": kwargs["mode"],
             "title": kwargs["title"],
             "world_name": kwargs["names"]["world"],
@@ -343,8 +343,8 @@ def test_compact_atlas_fixture_exercises_named_world_continent_and_deferred_path
         result = render_deferred_atlas(str(tmp_path))
 
     assert [call["mode"] for call in calls] == ["world", "continent"]
-    assert [call["path"] for call in calls] == [
-        "plates/00-world.png", "plates/01-gundland.png"]
+    assert [call["filename"] for call in calls] == [
+        "00-world.png", "01-gundland.png"]
     assert all(call["world_name"] == "Fixture Atlas" for call in calls)
     assert len(result["completed"]) == 3
     assert result["completed_plate_count"] == 2
@@ -363,6 +363,10 @@ def test_compact_atlas_fixture_exercises_named_world_continent_and_deferred_path
     ]
     assert saved["atlas_render"]["completed_count"] == 2
     assert saved["atlas_render"]["output_count"] == 3
+    for row in saved["atlas_plates"]:
+        with Image.open(tmp_path / row["path"]) as image:
+            assert image.getpixel((0, 0)) == (30, 60, 90)
+    assert not list(tmp_path.glob(".atlas-draw-*"))
 
 
 def test_later_atlas_lettering_choice_overrides_the_saved_deferred_plan(tmp_path):
@@ -373,7 +377,7 @@ def test_later_atlas_lettering_choice_overrides_the_saved_deferred_plan(tmp_path
     def fake_render(_grid, _cfg, _elevation, _land, _hydrology, _biome,
                     _canopy, output_path, **kwargs):
         calls.append({
-            "path": Path(output_path).relative_to(tmp_path).as_posix(),
+            "filename": Path(output_path).name,
             "label_mode": kwargs["label_mode"],
             "companion_path": kwargs["companion_path"],
         })
@@ -391,9 +395,9 @@ def test_later_atlas_lettering_choice_overrides_the_saved_deferred_plan(tmp_path
             str(tmp_path), label_output="unlabelled")
 
     assert calls == [
-        {"path": "plates/00-world-unlabelled.png", "label_mode": "none",
+        {"filename": "00-world-unlabelled.png", "label_mode": "none",
          "companion_path": None},
-        {"path": "plates/01-gundland-unlabelled.png", "label_mode": "none",
+        {"filename": "01-gundland-unlabelled.png", "label_mode": "none",
          "companion_path": None},
     ]
     assert {row["variant"] for row in result["completed"]} == {"unlabelled"}
@@ -402,6 +406,9 @@ def test_later_atlas_lettering_choice_overrides_the_saved_deferred_plan(tmp_path
     assert saved["atlas_render"]["selection"]["label_output"] == "unlabelled"
     assert all(row["label_output"] == "unlabelled"
                for row in saved["atlas_plates"])
+    assert all((tmp_path / row["path"]).is_file()
+               for row in saved["atlas_plates"])
+    assert not list(tmp_path.glob(".atlas-draw-*"))
 
 
 def test_compact_atlas_fixture_pins_named_and_unlabelled_world_contract():
@@ -425,7 +432,7 @@ def test_saved_world_can_create_only_the_unlabelled_variant(tmp_path):
     def fake_render(*args, **kwargs):
         output_path = Path(args[7])
         calls.append({
-            "path": output_path.relative_to(tmp_path).as_posix(),
+            "filename": output_path.name,
             "label_mode": kwargs.get("label_mode"),
             "companion_path": kwargs.get("companion_path"),
         })
@@ -441,7 +448,7 @@ def test_saved_world_can_create_only_the_unlabelled_variant(tmp_path):
         result = render_unlabelled_world_plate(str(tmp_path))
 
     assert calls == [{
-        "path": "plates/00-world-unlabelled.png",
+        "filename": "00-world-unlabelled.png",
         "label_mode": "none",
         "companion_path": None,
     }]
@@ -453,3 +460,5 @@ def test_saved_world_can_create_only_the_unlabelled_variant(tmp_path):
     assert saved["atlas_render"]["output_count"] == 2
     assert [row["variant"] for row in saved["atlas_plates"]] == [
         "named", "unlabelled"]
+    assert (tmp_path / "plates" / "00-world-unlabelled.png").is_file()
+    assert not list(tmp_path.glob(".atlas-draw-*"))

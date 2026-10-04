@@ -1152,6 +1152,9 @@ def test_scene_journey_matches_checks_travel_and_keeps_its_mode(atlas_page):
         expect(card).to_contain_text('From Westhaven',timeout=20_000)
         expect(card).to_contain_text('Not enough days pass')
         page.locator('#manuscript-scene-travel-mode').select_option('courier')
+        page.locator('#manuscript-scene-travel-profile').select_option('safer')
+        page.locator('#manuscript-scene-travel-party-size').fill('17')
+        page.locator('#manuscript-scene-travel-season').select_option('midwinter')
         expect(page.locator('#manuscript-scene-save')).to_contain_text('Scene saved',timeout=20_000)
         expect(card).to_contain_text('Relay courier',timeout=20_000)
         open_panel(page,'insights')
@@ -1162,7 +1165,8 @@ def test_scene_journey_matches_checks_travel_and_keeps_its_mode(atlas_page):
         with page.expect_response(lambda response:'/travel/route' in response.url) as response:
             issue.locator('[data-check-route]').click()
         solved = response.value.json()
-        assert solved['mode']=='courier' and solved['season']=='midsummer' and solved['profile']=='balanced'
+        assert solved['mode']=='courier' and solved['season']=='midwinter' and solved['profile']=='safer'
+        assert solved['party_size'] == 17
         atlas_page.open_workspace('write','manuscript')
         open_panel(page,'insights')
         issue.locator('[data-check-days]').click()
@@ -1182,6 +1186,9 @@ def test_scene_journey_matches_checks_travel_and_keeps_its_mode(atlas_page):
         page.locator('#manuscript-chapter-list [data-chapter="Arrival"]').click()
         open_panel(page,'plan')
         expect(page.locator('#manuscript-scene-travel-mode')).to_have_value('courier')
+        expect(page.locator('#manuscript-scene-travel-profile')).to_have_value('safer')
+        expect(page.locator('#manuscript-scene-travel-party-size')).to_have_value('17')
+        expect(page.locator('#manuscript-scene-travel-season')).to_have_value('midwinter')
         expect(page.locator('#manuscript-scene-pov')).to_have_value('Tam')
     finally:
         _remove_manuscript_fixture(atlas_page,book)

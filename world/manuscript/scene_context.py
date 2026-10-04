@@ -176,12 +176,13 @@ def _weather(world_dir: str, lat: float, lon: float, day: float, radius_km: floa
     return today
 
 
-def _travel(world: gz._World, here: dict, there: dict, mode: str = '', day=None) -> Optional[dict]:
+def _travel(world: gz._World, here: dict, there: dict, mode: str = '', day=None,
+            **settings) -> Optional[dict]:
     if here.get("lat") is None or there.get("lat") is None:
         return None
     distance = gz._haversine_km(there["lat"], there["lon"], here["lat"], here["lon"], world.radius_km)
     from .journeys import RouteReader
-    measured = RouteReader(world.dir, world).read(there, here, mode, day)
+    measured = RouteReader(world.dir, world).read(there, here, mode, day, **settings)
     solved = measured.get('result') or {}
     estimates = ([{'mode': solved['mode'], 'label': solved['mode_label'], 'days': solved['travel_days']}]
                  if solved else [])
@@ -191,14 +192,15 @@ def _travel(world: gz._World, here: dict, there: dict, mode: str = '', day=None)
         "bearing": gz._bearing(there["lat"], there["lon"], here["lat"], here["lon"]),
         "estimates": estimates,
         "status": measured['status'], "reason": measured.get('reason', ''),
-        "route": measured.get('params'), "grid_note": solved.get('grid_note'),
+        "route": measured.get('params'), "grid_note": solved.get('grid_note'), "history": solved.get('history'),
     }
 
 
 def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = None,
                   from_location: Any = None, from_day: Any = None, *, mode=None, year=None,
                   from_year=None, from_hour=None, book=None, chapter=None, scene=None,
-                  pov=None, chronology=None, journey_from_id=None) -> Dict[str, Any]:
+                  pov=None, chronology=None, journey_from_id=None, profile=None,
+                  party_size=None, season=None, history_branch=None) -> Dict[str, Any]:
     """Everything the world knows about one place on one day."""
     entry_id = str(location or "").strip()
     if not entry_id:
@@ -206,20 +208,25 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
     index = gz.build_gazetteer_index(world_dir)
     by_id = {row["id"]: row for row in index["entries"]}
     entry = by_id.get(entry_id)
-    if entry is None:
-        raise KeyError(f"No place {entry_id!r} in this world")
     world = gz._World(world_dir)
+    from .scenes import journey_settings
+    settings = journey_settings({'travel_profile': profile, 'travel_party_size': party_size,
+                                 'travel_season': season}, strict=True)
     journey_note = ''
     if book and chapter and scene:
         from .journeys import book_predecessor
         from .scenes import normalise_scene
         fields = {'location_id': entry_id, 'day': day, 'hour': hour, 'year': year,
-                  'travel_mode': mode, 'pov': pov, 'chronology': chronology, 'journey_from_id': journey_from_id}
+                  'travel_mode': mode, 'pov': pov, 'chronology': chronology, 'journey_from_id': journey_from_id,
+                  'travel_profile': profile, 'travel_party_size': party_size, 'travel_season': season,
+                  'history_branch': history_branch}
         details = {key: value for key, value in fields.items() if value is not None}
         clean = normalise_scene({'id': scene, **details}) or {}
         current, before = book_predecessor(world_dir, book, chapter, scene,
                                           {key: clean[key] for key in details})
         mode, year = current.get('travel_mode'), current.get('year')
+        history_branch = current.get('history_branch', 'canon')
+        settings = journey_settings(current)
         day, hour = current.get('day'), current.get('hour')
         from_location = current.get('journey_from_id') or (before or {}).get('location_id')
         from_day, from_year, from_hour = ((before or {}).get(key) for key in ('day', 'year', 'hour'))
@@ -230,6 +237,17 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
             journey_note = 'Choose a viewpoint or an explicit journey origin; no movement between viewpoints is inferred.'
         elif current.get('journey_from_id') and current['journey_from_id'] != (before or {}).get('location_id'):
             from_day = None
+            from_year = None
+    from ..historical_state import HistoricalState, choices
+    historical = HistoricalState(world_dir, year, history_branch or 'canon')
+    historical_place = historical.place(entry_id) if historical.year is not None else None
+    if entry is None and historical_place is not None:
+        entry = {'id': f"cities:{historical_place['id']}", 'kind': 'cities', 'kind_label': 'Historical settlement',
+                 'name': historical_place['name'], 'lat': historical_place['lat'], 'lon': historical_place['lon']}
+    if entry is None:
+        raise KeyError(f"No place {entry_id!r} in this world or selected history")
+    if historical_place and historical_place.get('name_basis') == 'known':
+        entry = {**entry, 'name': historical_place['name']}
     lat, lon = entry.get("lat"), entry.get("lon")
     calendar = world.calendar or {}
     year_days = gz._num(((calendar.get("year") or {}).get("days"))) or gz._num(world.config.get("year_length_days")) or 365.0
@@ -255,6 +273,7 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
         "year_days": year_days,
         "date": None, "daylight": None, "weather": None,
         "place": {}, "people": None, "travel": None, "prose": [],
+        "history": historical.metadata, "history_branches": choices(world_dir),
     }
     prose: List[str] = out["prose"]
     planet = world.summary.get("planet") or {}
@@ -335,7 +354,17 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
             prose.append(f"In {season_row['local_label']} here: {', '.join(season_row['notes'])}.")
 
     # People: realm, culture, tongue, and a few roots of the local tongue.
-    if entry["kind"] == "cities":
+    if historical.year is not None:
+        known = historical.place_facts(entry_id) if historical.metadata['status'] != 'unavailable' else {}
+        out['history']['place'] = known
+        out['people'] = {'facts': {'Realm': known.get('realm') or ('Unclaimed territory' if known.get('realm_known') else 'Unknown in this year')},
+                         'language': None, 'lexicon': [], 'tongue_id': None, 'realm_id': None}
+        prose.append(historical.metadata['note'])
+        if known.get('presence') == 'absent':
+            prose.append('This settlement did not stand in the selected year.')
+        if known.get('realm'):
+            prose.append(f"{entry['name']} lies in {known['realm']} in year {historical.year}.")
+    elif entry["kind"] == "cities":
         fid = entry["id"].split(":", 1)[1]
         realm_fid = world.settlement_realms.get(fid)
         section, _related, language = gz._people_section(world, realm_fid)
@@ -358,8 +387,13 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
     # From the previous scene's place.
     if from_location:
         there = by_id.get(str(from_location).strip())
+        if there is None:
+            there = next((row for row in historical.entries() if row['id'] == from_location), None)
         if there and there["id"] != entry["id"]:
-            travel = _travel(world, entry, there, mode or '', from_day if from_day not in (None, '') else day_number)
+            travel = _travel(world, entry, there, mode or '', from_day if from_day not in (None, '') else day_number,
+                             year=from_year if from_year not in (None, '') else year,
+                             history_branch=history_branch or 'canon',
+                             **settings)
             if travel:
                 if day_number is not None and from_day not in (None, ""):
                     try:

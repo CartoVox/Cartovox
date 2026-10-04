@@ -208,13 +208,14 @@
       const unsplit = mode === 'book' && count === 1
         ? '\n\nNo chapter breaks found. Headings or “Chapter 3” lines would split it.'
         : '';
+      const warnings = Array.isArray(plan.warnings) ? '\n\n' + plan.warnings.join('\n') : '';
       return requestConfirmation({
         eyebrow: mode === 'book' ? 'Import book' : 'Import writing',
         title: count === 1
           ? `One chapter from ${file.name}`
           : `${count} chapters from ${file.name}`,
         description: `${shown.join('\n')}\n\n${words.toLocaleString()} words in all. `
-          + `${destination} The original is kept.${unsplit}`,
+          + `${destination} The original is kept.${unsplit}${warnings}`,
         confirmLabel: count === 1 ? 'Add chapter' : `Import ${count} chapters`,
       });
     }

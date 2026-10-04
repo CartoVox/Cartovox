@@ -5,6 +5,7 @@
   if (root) root.AtlasManuscriptHandoff = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function() {
   'use strict';
+  const DETAIL_FIELDS = ['title','pov','day','hour','year','history-branch','travel-mode','travel-profile','travel-party-size','travel-season'];
   function create(ctx) {
     const doc = ctx.document, manuscript = ctx.manuscript;
     const node = id => doc.getElementById(id);
@@ -30,21 +31,39 @@
     }
     function changedScene() {
       const scene = chapter()?.scenes.find(row => row.id === value('scene'));
-      for (const field of ['title','pov','day','hour','year','travel-mode']) {
-        node(`scene-start-${field}`).value = scene?.[field.replace('-', '_')] ?? (field === 'travel-mode' ? pending?.journey?.mode || '' : '');
+      const journey = pending?.journey;
+      const defaults = {'travel-mode':journey?.mode || '', 'travel-profile':journey?.profile || 'balanced',
+                        'travel-party-size':journey?.party_size ?? 4, 'travel-season':journey?.season || '',
+                        'year':journey?.year ?? '', 'history-branch':journey?.history_branch || 'canon'};
+      for (const field of DETAIL_FIELDS) {
+        const selected = journey && (field.startsWith('travel-') || field === 'year' || field === 'history-branch')
+          ? defaults[field] : scene?.[field.replaceAll('-', '_')] ?? defaults[field] ?? '';
+        if (field === 'history-branch' && selected && ![...node('scene-start-history-branch').options].some(row => row.value === selected))
+          node('scene-start-history-branch').innerHTML += `<option value="${escape(selected)}">Unavailable history (${escape(selected)})</option>`;
+        node(`scene-start-${field}`).value = selected;
       }
     }
-    async function readReview() {
+    async function readReview(keepSelection = false) {
       const mine = ++version;
       status('Reading this place and your manuscript destinations…');
       node('scene-start-confirm').disabled = true;
       try {
-        const response = await ctx.fetch(`/api/worlds/${encodeURIComponent(pending.worldId)}/manuscript/scene-start?place=${encodeURIComponent(pending.place.gazetteerId)}`);
+        const response = await ctx.fetch(`/api/worlds/${encodeURIComponent(pending.worldId)}/manuscript/scene-start?place=${encodeURIComponent(pending.place.gazetteerId)}&year=${encodeURIComponent(value('year'))}&history_branch=${encodeURIComponent(value('history-branch') || 'canon')}`);
         const result = await response.json();
         if (mine !== version || !pending) return;
         if (!response.ok) throw new Error(result.error || 'The destination could not be read.');
         review = result;
+        const branch = value('history-branch') || 'canon';
+        const histories = [...(result.history_branches || [{id:'canon',title:'Canon'}])];
+        if (!histories.some(row => row.id === branch)) histories.push({id:branch,title:'Unavailable history'});
+        node('scene-start-history-branch').innerHTML = histories.map(row => `<option value="${escape(row.id)}">${escape(row.title)}</option>`).join('');
+        node('scene-start-history-branch').value = branch;
         node('scene-start-place').textContent = `${result.place.name} · ${result.place.id}`;
+        if (keepSelection) {
+          node('scene-start-confirm').disabled = false;
+          status('Place and history reviewed. Your destination and scene details are kept.');
+          return;
+        }
         options('book', result.books, 'New book…');
         node('scene-start-book').value = manuscript.view.worldId === pending.worldId ? manuscript.view.bookId || '' : result.books[0]?.id || '';
         changedBook();
@@ -62,6 +81,9 @@
       node('scene-start-confirm').textContent = 'Start scene';
       node('scene-start-place').textContent = `${place.name || 'Selected place'} · ${place.gazetteerId}`;
       for (const field of ['book-new','chapter-new','title','pov','day','hour','year']) node(`scene-start-${field}`).value = '';
+      const branch = journey?.history_branch || 'canon';
+      node('scene-start-year').value = journey?.year ?? '';
+      node('scene-start-history-branch').innerHTML = `<option value="${escape(branch)}">${escape(branch)}</option>`;
       node('scene-start-modal').classList.remove('hidden');
       await readReview();
       return true;
@@ -79,7 +101,7 @@
       for (const control of node('scene-start-modal').querySelectorAll('input,select')) control.disabled = true;
       for (const id of ['confirm','cancel','close','retry']) node(`scene-start-${id}`).disabled = true;
       try {
-        const details = Object.fromEntries(['title','pov','day','hour','year','travel-mode'].map(field => [field.replace('-', '_'), value(field)]));
+        const details = Object.fromEntries(DETAIL_FIELDS.map(field => [field.replaceAll('-', '_'), value(field)]));
         if (pending.journey?.from && details.travel_mode) details.journey_from_id = `cities:${String(pending.journey.from).replace(/^cities:/,'')}`;
         status('Saving both manuscript panes before the handoff…');
         if (!created) created = await manuscript.startLinkedScene({place_id:review.place.id,
@@ -113,12 +135,14 @@
       return ctx.returnToSource(source);
     }
     function init() {
-      node('scene-start-book').addEventListener('change', changedBook);
-      node('scene-start-chapter').addEventListener('change', changedChapter);
-      node('scene-start-scene').addEventListener('change', changedScene);
+      node('scene-start-book').addEventListener('change', () => {changedBook(); readReview(true);});
+      node('scene-start-chapter').addEventListener('change', () => {changedChapter(); readReview(true);});
+      node('scene-start-scene').addEventListener('change', () => {changedScene(); readReview(true);});
       node('scene-start-confirm').addEventListener('click', confirm);
       for (const id of ['cancel','close']) node(`scene-start-${id}`).addEventListener('click', close);
-      node('scene-start-retry').addEventListener('click', readReview);
+      node('scene-start-retry').addEventListener('click', () => readReview(true));
+      node('scene-start-year').addEventListener('change', () => readReview(true));
+      node('scene-start-history-branch').addEventListener('change', () => readReview(true));
       node('manuscript-source-return').addEventListener('click', returnToSource);
       node('scene-start-modal').addEventListener('keydown', event => {
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }

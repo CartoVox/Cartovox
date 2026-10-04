@@ -10,6 +10,7 @@ and opens a volcano's dossier from the gazetteer.
 import json
 
 import numpy as np
+from compendium_helpers import open_compendium_section
 import pytest
 from playwright.sync_api import expect
 
@@ -111,7 +112,7 @@ def test_volcano_karst_and_coast_views_and_a_volcano_dossier(atlas_page, tmp_pat
     assert root["kind"] in ("shield", "caldera") and root["status"] == "active" and root["name"]
 
     atlas_page.open_workspace("write", "dossier")
-    page.get_by_role("link", name="Gazetteer", exact=True).click()
+    open_compendium_section(page, "gazetteer")
     page.locator("#gazetteer-search").fill(root["name"])
     page.locator("#gazetteer-results [data-gazetteer-id]", has_text=root["name"]).first.click()
     expect(page.locator(".gazetteer-article header h3")).to_have_text(root["name"])

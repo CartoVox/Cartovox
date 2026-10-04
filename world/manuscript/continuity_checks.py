@@ -397,7 +397,12 @@ def journey_issues(scenes: list[dict[str, Any]], segments: list[dict[str, Any]],
                     continue
                 pace = _pace(match) or scene.get('travel_mode') or ''
                 departure_day = ((before or {}).get('day') if pair[0]['id'] == (before or {}).get('location_id') else None)
-                measured = reader.read(*pair, pace, departure_day if departure_day is not None else scene.get('day')) if reader else {
+                from .scenes import journey_settings
+                measured = reader.read(*pair, pace, departure_day if departure_day is not None else scene.get('day'),
+                                       year=(before or {}).get('year') if pair[0]['id'] == (before or {}).get('location_id')
+                                            and (before or {}).get('year') is not None else scene.get('year'),
+                                       history_branch=scene.get('history_branch', 'canon'),
+                                       **journey_settings(scene)) if reader else {
                     'status': 'unavailable', 'reason': 'The saved world is needed to solve this journey.'}
                 if measured['status'] != 'available':
                     # Unselected modes and missing routes are uncertainty, never

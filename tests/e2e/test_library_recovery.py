@@ -63,4 +63,7 @@ def test_trash_restore_and_permanent_delete_are_honest(recovery_page):
         "Permanently delete")
     _confirm(page, "Delete permanently")
     trash_row.wait_for(state="detached")
-    assert page.locator("#btn-trash-empty").is_disabled()
+    # Other journeys may have left their own disposable projects in Trash.
+    # Empty Trash reflects the whole list, not just this fixture's removal.
+    remaining = page.locator("#trash-list .trash-row").count()
+    assert page.locator("#btn-trash-empty").is_disabled() == (remaining == 0)

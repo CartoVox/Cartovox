@@ -376,6 +376,13 @@ def apply_to_chronicle(world_dir: str) -> Dict[str, Any]:
     merged["branch_id"] = "canon"
     merged["eras"] = other_eras + new_eras
     merged["active_era_id"] = new_eras[0]["id"] if new_eras else data.get("active_era_id")
+    from .historical_state import capture_run
+    # Older imported runs may contain only their event log. Keep that log
+    # usable, but never substitute the newest preview for missing past state.
+    try:
+        merged["state_key"] = capture_run(world_dir)
+    except FileNotFoundError:
+        merged["state_key"] = None
     save_historical_map(world_dir, merged)
     if active_branch and active_branch != "canon":
         try:
@@ -386,7 +393,9 @@ def apply_to_chronicle(world_dir: str) -> Dict[str, Any]:
         save_pins(world_dir, pins_doc["pins"], dismissed=sorted(dismissed))
     atomic_write_json(os.path.join(world_dir, "history_chronicle_ids.json"), {"ids": sorted(written)})
     return {"eras": len(new_eras), "events": len(written), "kept_author_edits": len(placed_author),
-            "dismissed": len(dismissed)}
+            "dismissed": len(dismissed), "state_key": merged.get("state_key"),
+            "state_note": "Accepted dated map state saved." if merged.get("state_key") else
+                          "Events saved; this older run has no complete dated map state."}
 
 
 # ---------------------------------------------------------------------------

@@ -179,17 +179,21 @@ def _decorate(world_dir: str, data: Dict[str, Any]) -> Dict[str, Any]:
         return result
     overlay = build_lore_overlay(world_dir)
     by_id = {row["id"]: row for row in overlay.get("features") or []}
-    from .regional_refinement import factor_options, is_fresh, roads_near
+    from .regional_refinement import is_fresh, roads_near
+    from .regional_inheritance import factor_options, status, parent_for
     from .regions import COUNTY_RADII_KM, radius_options, world_grid
     grid = world_grid(world_dir)
     # The county lens: the smallest lens this world shows honestly, when it
     # has one below the regional sizes (None on a coarse world).
     county = [radius for radius in radius_options(world_dir) if radius in COUNTY_RADII_KM]
     result["county_radius_km"] = county[0] if county else None
+    projects = {row["id"]: row for row in data["projects"]}
     for project in result["projects"]:
         # The factors this child map can be refined at, with their cell size.
-        project["refine_options"] = (factor_options(project["bounds"], grid[0], grid[1], grid[2])
-                                     if grid else [])
+        project["refine_options"] = factor_options(world_dir, project, grid, projects)
+        inheritance = status(world_dir, project, projects)
+        if inheritance:
+            project["inheritance"] = inheritance
         # The world's roads across this map, drawn over any view; a fresh
         # refinement draws its own, routed on its ground, instead.
         project["world_roads"] = roads_near(overlay, project["bounds"])
@@ -197,9 +201,22 @@ def _decorate(world_dir: str, data: Dict[str, Any]) -> Dict[str, Any]:
             by_id[feature_id] for feature_id in project["inherited_feature_ids"]
             if feature_id in by_id
         ]
+        if inheritance and inheritance["ready"]:
+            parent = parent_for(project, projects)
+            sites = parent["refinement"].get("settlements") or {}
+            project["inherited_features"] = [
+                {**row, "lat": sites[row["id"]]["lat"], "lon": sites[row["id"]]["lon"],
+                 "source_project_id": parent["id"]} if row["id"] in sites else row
+                for row in project["inherited_features"]]
+            project["world_roads"] = [{**road, "lines": [road["coordinates"]]}
+                                      for road in parent["refinement"].get("roads") or []]
+        # Parent annotations stay in their owning map. Descendants display
+        # them read-only, with the nearest ancestor taking precedence by ID.
+        from .regional_inheritance import inherited_annotations
+        project.update(inherited_annotations(project, projects))
         refinement = project.get("refinement")
         if refinement:
-            refinement["stale"] = not is_fresh(world_dir, project)
+            refinement["stale"] = not is_fresh(world_dir, project, _projects=projects)
             sites = refinement.get("settlements") or {}
             if not refinement["stale"] and sites:
                 # On a refined map a town stands where the refined ground
@@ -327,6 +344,9 @@ def _update(world_dir: str, command: Mapping[str, Any], action: str) -> tuple[Di
             "region_id": command.get("region_id"),
             "parent_project_id": command.get("parent_project_id"),
         })
+        if project.get("parent_project_id"):
+            from .regional_inheritance import parent_for
+            parent_for(project, {row["id"]: row for row in data["projects"]})
         data["projects"].append(project)
         data["active_id"] = project["id"]
     elif not data["projects"]:
@@ -349,7 +369,11 @@ def _update(world_dir: str, command: Mapping[str, Any], action: str) -> tuple[Di
         project = _find(data, _text(command.get("project_id") or data.get("active_id"), 80))
         if action == "update":
             merged = {**project, **copy.deepcopy(dict(command.get("updates") or {}))}
-            project.update(_normalise_project(merged))
+            updated = _normalise_project(merged)
+            if updated.get("parent_project_id"):
+                from .regional_inheritance import parent_for
+                parent_for(updated, {row["id"]: row for row in data["projects"]})
+            project.update(updated)
         elif action == "save_pin":
             pin = _normalise_pin(command.get("pin") or {})
             project["pins"] = [row for row in project["pins"] if row["id"] != pin["id"]]
@@ -409,12 +433,19 @@ def _refine(world_dir: str, command: Mapping[str, Any], action: str) -> Dict[str
             # at the factor asked for, or ("auto") the finest it fits.
             asked = command.get("factor") or DEFAULT_FACTOR
             if asked == "auto":
-                from .regional_refinement import auto_factor
+                from .regional_inheritance import factor_options
                 from .regions import world_grid
                 grid = world_grid(world_dir)
                 if grid is None:
                     raise ValueError("This world has no saved grid to refine")
-                asked = auto_factor(project["bounds"], grid[0], grid[1])
+                options = factor_options(world_dir, project, grid,
+                                         {row["id"]: row for row in data["projects"]})
+                if not options:
+                    from .regional_inheritance import status
+                    inheritance = status(world_dir, project)
+                    raise ValueError(inheritance["message"] if inheritance and not inheritance["ready"]
+                                     else "This child map is too large to refine. Choose a smaller radius.")
+                asked = options[-1]["factor"]
             try:
                 factor = int(asked)
             except (TypeError, ValueError) as exc:
@@ -447,9 +478,20 @@ def _refine(world_dir: str, command: Mapping[str, Any], action: str) -> Dict[str
                 discard(world_dir, project_id)
                 raise KeyError("Regional project not found")
             if (list(current["bounds"]) != base_bounds
-                    or list(current.get("refined_edits") or []) != base_edits):
+                    or list(current.get("refined_edits") or []) != base_edits
+                    or current.get("parent_project_id") != project.get("parent_project_id")):
                 raise ValueError("This child map was changed while it was being "
                                  "refined; refine it again")
+            from .regional_refinement import parent_stamp, overlay_stamp
+            from .regional_inheritance import parent_fingerprint
+            parent = next((row for row in data["projects"]
+                           if row["id"] == refinement.get("source_project_id")), None)
+            if (refinement["parent_stamp"] != parent_stamp(world_dir)
+                    or refinement["overlay_stamp"] != overlay_stamp(world_dir)
+                    or (refinement.get("source_project_id") and
+                        (parent is None or not is_fresh(world_dir, parent)
+                         or parent_fingerprint(parent) != refinement["source_fingerprint"]))):
+                raise ValueError("The parent changed while this child map was being refined. Refine again.")
             current["refinement"] = refinement
             if action != "refine":
                 current["refined_edits"] = project["refined_edits"]

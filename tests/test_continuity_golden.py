@@ -66,8 +66,8 @@ CHAPTERS = (
         ("open", {"location_id": "cities:t1", "day": 30, "year": 412},
          "Grass grew in the square."),                                              # gone
         ("s1", {"day": 31, "year": 412}, "Riders from Saltmere came."),            # later-name
-        ("s2", {"day": 32, "year": 412}, "Old maps still said Valesend."),         # renamed
-        ("s3", {"day": 33, "year": 412}, "The village of Highport was far away."),  # kind, settled by the log
+        ("s2", {"day": 32}, "Old maps still said Valesend."),                     # current registry name
+        ("s3", {"day": 33}, "The village of Highport was far away."),             # current kind, settled by the log
     ]),
 )
 
@@ -95,6 +95,12 @@ def _golden_world(tmp_path: Path) -> str:
     create_character(world, "Brandt Stjarnkvist", {"tongue": "Shen"})
     update_historical_map(world, {"action": "add_era", "era": {"title": "Founding", "start_year": 1}})
     era = load_historical_map(world)["eras"][0]["id"]
+    # Ownership at a dated scene must be established, rather than borrowed
+    # from the current world's political map.
+    update_historical_map(world, {'action':'save_event','era_id':era,'event':{
+        'id':'event_owner','type':'border','title':'The Compact held the eastern coast','year':1,
+        'geometry':{'type':'area','coordinates':[[20,55],[80,55],[80,20],[20,20]]},
+        'state_changes':[{'action':'owner','realm_id':'realm_2'}]}})
     update_historical_map(world, {"action": "save_event", "era_id": era, "event": {
         "id": "event_fire", "type": "war", "title": "The Burning", "year": 405, "ends": ["Vale's End"],
         "geometry": {"type": "point", "coordinates": [1, 1]}}})
@@ -173,7 +179,8 @@ def test_journeys_offer_the_route_and_the_days_they_need(golden):
     by_kind = {issue["kind"]: issue for issue in _open(report)}
     travel = {action["kind"]: action for action in by_kind["travel"]["actions"]}
     assert travel["route"] == {"kind": "route", "from": "C1", "to": "s1", "from_name": "Highport",
-                               "to_name": "Eastwatch", "mode": "horse", "season": "midsummer", "profile": "balanced", "party_size": 4}
+                               "to_name": "Eastwatch", "mode": "horse", "season": "midsummer", "profile": "balanced", "party_size": 4,
+                               "year":400, "history_branch":"canon"}
     days = travel["add_days"]
     assert days["chapter"] == "Summer" and days["scene"] == "s4" and days["days"] > 200
     claim = {action["kind"] for action in by_kind["distance-claim"]["actions"]}

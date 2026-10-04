@@ -747,10 +747,18 @@ def export_book(world_dir: str, book: Any, fmt: Any) -> dict[str, Any]:
     else:
         path = os.path.join(out_dir, stem + "_scrivener.zip")
         buffer = io.BytesIO()
+        from .transfer import TRANSFER_FORMAT, TRANSFER_VERSION, world_reference
+        scene_metadata = []
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
             for index, page in enumerate(pages, 1):
                 safe = re.sub(r"[^A-Za-z0-9._-]+", "-", page["source"]).strip(".-")
                 archive.writestr(f"chapters/{index:03d}-{safe}", _portable(page["markdown"]))
+            for index, page in enumerate(pages, 1):
+                chapter = manifest['chapters'][index - 1]
+                raw_path = f"cartovox/chapters/{index:03d}.md"
+                archive.writestr(raw_path, _NOTE_RE.sub('', page['markdown']))
+                scene_metadata.append({'path':raw_path, 'title':chapter['title'],
+                                       'scenes':chapter.get('scenes') or []})
             archive.writestr(f"{stem}.rtf", _combined_rtf(
                 [{**page, "markdown": _portable(page["markdown"])} for page in pages]))
             archive.writestr(f"{stem} Binder.opml", _opml(
@@ -759,6 +767,8 @@ def export_book(world_dir: str, book: Any, fmt: Any) -> dict[str, Any]:
                 "schema_version": SCHEMA_VERSION, "book": manifest["title"],
                 "style": manifest["style"], "created_at": int(time.time()),
                 "chapters": [page["source"] for page in pages],
+                "transfer_format": TRANSFER_FORMAT, "transfer_schema_version": TRANSFER_VERSION,
+                "world_reference": world_reference(world_dir), "scene_metadata": scene_metadata,
             }, indent=2, ensure_ascii=False) + "\n")
         data = buffer.getvalue()
         content_type = "application/zip"

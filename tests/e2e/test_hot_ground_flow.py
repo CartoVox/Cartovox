@@ -10,6 +10,7 @@ volcanoes and hot springs already ticked in Landmarks, and opens a hot
 spring's dossier from the gazetteer.
 """
 import numpy as np
+from compendium_helpers import open_compendium_section
 import pytest
 from playwright.sync_api import expect
 
@@ -100,7 +101,7 @@ def test_hot_ground_is_found_from_the_palette_landmarks_and_gazetteer(atlas_page
 
     # 5. The gazetteer opens a hot spring by what it is.
     atlas_page.open_workspace("write", "dossier")
-    page.get_by_role("link", name="Gazetteer", exact=True).click()
+    open_compendium_section(page, "gazetteer")
     page.locator("#gazetteer-search").fill("hot spring")
     page.locator("#gazetteer-results [data-gazetteer-id]", has_text=springs[0]["name"]).first.click()
     expect(page.locator(".gazetteer-article header h3")).to_have_text(springs[0]["name"])

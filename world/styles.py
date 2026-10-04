@@ -35,6 +35,7 @@ import hashlib
 import json
 import math
 import os
+from collections import deque
 from types import SimpleNamespace
 
 import numpy as np
@@ -275,17 +276,33 @@ class _Sheet:
         order = np.argsort(-ridgeness[ys, xs])
         ys, xs = ys[order], xs[order]
         step = max(1, len(ys) // 60000)
-        taken_y, taken_x, out = [], [], []
+        # Preserve the original last-300 rule exactly. Nearby candidates
+        # need only inspect adjacent spacing-sized buckets, while accepted
+        # marks leave the index at the same point they left that scan.
+        recent, buckets, out = deque(), {}, []
         s2 = spacing_px * spacing_px
+        cell_size = max(1.0, abs(spacing_px))
         for y, x in zip(ys[::step], xs[::step]):
+            y, x = int(y), int(x)
+            cell = (math.floor(y / cell_size), math.floor(x / cell_size))
             ok = True
-            for ty, tx in zip(taken_y[-300:], taken_x[-300:]):
-                if (y - ty) ** 2 + (x - tx) ** 2 < s2:
-                    ok = False
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    if any((y - ty) ** 2 + (x - tx) ** 2 < s2
+                           for ty, tx in buckets.get((cell[0] + dy, cell[1] + dx), ())):
+                        ok = False
+                        break
+                if not ok:
                     break
             if ok:
-                taken_y.append(y)
-                taken_x.append(x)
+                point = (y, x)
+                buckets.setdefault(cell, set()).add(point)
+                recent.append((cell, point))
+                if len(recent) > 300:
+                    old_cell, old_point = recent.popleft()
+                    buckets[old_cell].remove(old_point)
+                    if not buckets[old_cell]:
+                        del buckets[old_cell]
                 out.append((y, x, float(np.clip((self.elev[y, x] - threshold_m)
                                                 / 2600.0, 0.15, 1.0))))
                 if len(out) >= cap:
