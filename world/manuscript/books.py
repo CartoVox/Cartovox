@@ -270,6 +270,7 @@ def create_chapter(world_dir: str, book: Any, title: Any, *,
 
 
 def rename_chapter(world_dir: str, book: Any, chapter: Any, title: Any) -> dict[str, Any]:
+    from .drafting import rename_darlings
     book_dir = _book_dir(world_dir, book)
     manifest = _load_manifest(book_dir)
     row = _find_chapter(manifest, chapter)
@@ -288,6 +289,7 @@ def rename_chapter(world_dir: str, book: Any, chapter: Any, title: Any) -> dict[
             history_target = os.path.join(book_dir, HISTORY_DIR, stem)
             if not os.path.exists(history_target):
                 os.rename(history_source, history_target)
+    rename_darlings(book_dir, row["file"], stem)
     row["file"] = stem
     row["title"] = stem
     row["updated_at"] = int(time.time())
@@ -1000,6 +1002,17 @@ def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, A
             world_dir, command.get("name"), command.get("fields") or {}, command.get("summary") or "")}
     elif action == "save_report":
         result["report"] = save_report(world_dir, command.get("book"), command.get("report"))
+    elif action == "keep_darling":
+        from .drafting import keep_darling
+        result = keep_darling(world_dir, book, chapter, command.get("markdown"),
+                              command.get("excerpt"), command.get("base_version"))
+    elif action == "read_darling":
+        from .drafting import read_darling
+        result = {"darling": read_darling(world_dir, book, command.get("darling"))}
+    elif action == "restore_darling":
+        from .drafting import restore_darling
+        result = restore_darling(world_dir, book, command.get("darling"), chapter,
+                                 command.get("base_version"), command.get("markdown"), command.get("anchor_map"))
     elif action == "save_chapter":
         result = {"saved": save_chapter(
             world_dir, book, chapter, command.get("markdown"),

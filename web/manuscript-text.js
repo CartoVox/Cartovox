@@ -21,7 +21,7 @@
   const ZOOM_LEVELS = Object.freeze([75, 85, 100, 110, 125, 150, 175, 200]);
   const AUTOSAVE_DELAY_MS = 1500;
   const LINK_MENU_LIMIT = 8;
-  const SIDE_TABS = Object.freeze(['plan', 'world', 'search', 'style', 'insights', 'trash']);
+  const SIDE_TABS = Object.freeze(['plan', 'draft', 'world', 'search', 'style', 'insights', 'trash']);
   // U+FFFC stands in for a leaf node (an existing link) when reading the
   // text before the cursor, so a query never crosses one.
   const LEAF = '￼';

@@ -92,9 +92,42 @@
           return true;
         },
         refreshScenes() {},
-        selectionText() { return ''; },
-        replaceSelection() {},
-        findNext() { return null; },
+        selectionText() { return String(textarea?.value || '').slice(textarea?.selectionStart || 0, textarea?.selectionEnd || 0); },
+        replaceSelection(value) { this.insertText(value); },
+        prepareCut() {
+          const before = this.getText();
+          const from = textarea?.selectionStart || 0, to = textarea?.selectionEnd || 0;
+          if (from === to) return null;
+          return { before, markdown: before.slice(0, from) + before.slice(to), excerpt: before.slice(from, to) };
+        },
+        prepareInsertMarkdown(value) {
+          const before = this.getText();
+          const at = textarea?.selectionEnd ?? before.length;
+          return { before, markdown: before.slice(0, at) + value + before.slice(at) };
+        },
+        insertPlaceholder() {
+          if (!textarea) return;
+          const at = textarea.selectionEnd ?? textarea.value.length;
+          textarea.selectionStart = textarea.selectionEnd = at;
+          this.insertText('[TODO: detail]');
+          textarea.selectionStart = at;
+        },
+        findNext(pattern, { fromStart = false, proseOnly = false } = {}) {
+          if (!textarea) return null;
+          const after = fromStart ? 0 : textarea.selectionEnd || 0;
+          pattern.lastIndex = 0;
+          let first = null, found = null, hit;
+          while ((hit = pattern.exec(textarea.value))) {
+            if (!hit[0]) { pattern.lastIndex += 1; continue; }
+            if (proseOnly && !(hub.placeholderRows?.(textarea.value) || []).some(row => row.offset === hit.index)) continue;
+            const row = { from: hit.index, to: hit.index + hit[0].length, text: hit[0] };
+            first ||= row;
+            if (row.from >= after) { found = row; break; }
+          }
+          const row = found || first;
+          if (row) { textarea.selectionStart = row.from; textarea.selectionEnd = row.to; textarea.focus?.(); }
+          return row;
+        },
         addNote() { return false; },
         noteRanges() { return []; },
         removeNote() { return false; },
@@ -830,25 +863,55 @@
           const { from, to } = editorView.state.selection;
           return editorView.state.doc.textBetween(from, to, ' ', LEAF);
         },
+        prepareCut() {
+          const state = editorView.state;
+          const { from, to, empty } = state.selection;
+          if (empty) return null;
+          const tr = state.tr.deleteSelection();
+          return { before: text, markdown: kit.serializeMarkdown(tr.doc),
+            excerpt: kit.serializeMarkdown(state.doc.cut(from, to)).trimEnd(),
+            apply: () => { if (editorView.state === state) editorView.dispatch(tr.scrollIntoView()); } };
+        },
+        prepareInsertMarkdown(value) {
+          const state = editorView.state;
+          const doc = kit.parseMarkdown(value);
+          const tr = state.tr.setSelection(kit.TextSelection.create(state.doc, state.selection.to))
+            .replaceSelection(kit.Slice.maxOpen(doc.content));
+          return { before: text, markdown: kit.serializeMarkdown(tr.doc),
+            apply: () => { if (editorView.state === state) editorView.dispatch(tr.scrollIntoView()); } };
+        },
+        insertPlaceholder() {
+          const state = editorView.state;
+          const at = state.selection.to, value = '[TODO: detail]';
+          const tr = state.tr.insertText(value, at, at);
+          editorView.dispatch(tr.setSelection(kit.TextSelection.create(tr.doc, at, at + value.length)).scrollIntoView());
+          editorView.focus();
+        },
         replaceSelection(value) {
           const { from, to } = editorView.state.selection;
           const tr = editorView.state.tr.insertText(value, from, to);
           editorView.dispatch(tr.setSelection(kit.TextSelection.create(tr.doc, from, from + value.length)).scrollIntoView());
         },
         /* Select the next match of a pattern after the selection, wrapping. */
-        findNext(pattern) {
+        findNext(pattern, { fromStart = false, proseOnly = false } = {}) {
           const doc = editorView.state.doc;
-          const after = editorView.state.selection.to;
+          const after = fromStart ? 0 : editorView.state.selection.to;
           let first = null;
           let found = null;
           doc.descendants((node, pos) => {
             if (!node.isTextblock) return true;
+            if (proseOnly && node.type.name === 'code_block') return false;
             const text = node.textBetween(0, node.content.size, '', LEAF);
             pattern.lastIndex = 0;
             let hit;
             while ((hit = pattern.exec(text))) {
               if (!hit[0]) { pattern.lastIndex += 1; continue; }
               const at = { from: pos + 1 + hit.index, to: pos + 1 + hit.index + hit[0].length, text: hit[0] };
+              if (proseOnly) {
+                let code = false;
+                doc.nodesBetween(at.from, at.to, node => { if (node.marks.some(mark => mark.type.name === 'code')) code = true; });
+                if (code) continue;
+              }
               if (!first) first = at;
               if (!found && at.from >= after) found = at;
             }

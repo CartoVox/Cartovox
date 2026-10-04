@@ -451,6 +451,8 @@ def _measured(path: str) -> dict[str, Any]:
         "version": _version(text),
         "scenes": scene_splits(text),
     }
+    from .drafting import placeholders
+    measured["placeholders"] = placeholders(text)
     with _MEASURED_LOCK:
         _MEASURED[key] = measured
         while len(_MEASURED) > _MEASURED_MAX:
@@ -465,10 +467,12 @@ def _chapter_summary(book_dir: str, row: dict[str, Any]) -> dict[str, Any]:
         "words": measured["words"],
         "version": measured["version"],
         "scenes": scene_rows_from(measured["scenes"], row.get("scenes")),
+        "placeholders": measured.get("placeholders", []),
     }
 
 
 def _book_summary(book_dir: str) -> dict[str, Any]:
+    from .drafting import list_darlings
     manifest = _load_manifest(book_dir)
     chapters = [_chapter_summary(book_dir, row) for row in manifest["chapters"]]
     return {
@@ -478,6 +482,7 @@ def _book_summary(book_dir: str) -> dict[str, Any]:
         "updated_at": manifest["updated_at"],
         "style": manifest["style"],
         "goals": manifest.get("goals") or {"daily_words": 0, "log": {}},
+        "darlings": list_darlings(book_dir),
         "chapters": chapters,
         "words": sum(row["words"] for row in chapters),
         "target_words": sum(row["target_words"] for row in chapters),

@@ -656,6 +656,7 @@
           <span class="manuscript-chapter-index">${index + 1}</span>
           <span class="manuscript-chapter-title">${escapeHtml(row.title)}</span>
           <span class="manuscript-chapter-meta">${escapeHtml(STATUS_LABELS[row.status] || row.status)} · ${formatWords(words)}${inOther ? ' · beside' : ''}</span>
+          ${(hub.chapterPlaceholders?.(row) || []).length ? `<span class="ms-placeholder-badge" title="Unfinished details in this chapter">${hub.chapterPlaceholders(row).length} to revisit</span>` : ''}
           ${labels.length ? `<span class="manuscript-labels">${labels.map(label => `<span class="manuscript-label">${escapeHtml(label)}</span>`).join('')}</span>` : ''}
           ${target ? `<span class="manuscript-progress" aria-label="${progress}% of target"><span style="width:${progress}%"></span></span>` : ''}
         </button>${hub.chapterScenesHtml ? hub.chapterScenesHtml(row, Boolean(active)) : ''}${

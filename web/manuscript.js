@@ -36,6 +36,7 @@
     Scenes: require('./manuscript-scenes.js'),
     Tools: require('./manuscript-tools.js'),
     Split: require('./manuscript-split.js'),
+    Drafting: require('./manuscript-drafting.js'),
   } : {
     Text: root.AtlasManuscriptText,
     Store: root.AtlasManuscriptStore,
@@ -48,6 +49,7 @@
     Scenes: root.AtlasManuscriptScenes,
     Tools: root.AtlasManuscriptTools,
     Split: root.AtlasManuscriptSplit,
+    Drafting: root.AtlasManuscriptDrafting,
   };
   const api = factory(parts);
   if (isNode) module.exports = api;
@@ -55,7 +57,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptModule(parts) {
   'use strict';
 
-  const { Text, Store, Surface, Binder, World, Panels, Read, Insights, Scenes, Tools, Split } = parts;
+  const { Text, Store, Surface, Binder, World, Panels, Read, Insights, Scenes, Tools, Split, Drafting } = parts;
 
   const { wordCount, formatWords, formatStamp, saveStatusLabel, AUTOSAVE_DELAY_MS } = Text;
 
@@ -239,6 +241,15 @@
       sideClose: 'manuscript-side-close',
       sideHeading: 'manuscript-side-heading',
       sidePlan: 'manuscript-side-plan',
+      sideDraft: 'manuscript-side-draft',
+      draftToggle: 'manuscript-draft-toggle',
+      darlingKeep: 'manuscript-darling-keep',
+      darlingKeepToolbar: 'manuscript-darling-keep-toolbar',
+      darlingsList: 'manuscript-darlings-list',
+      placeholderAdd: 'manuscript-placeholder-add',
+      placeholderToolbar: 'manuscript-placeholder-toolbar',
+      placeholderCount: 'manuscript-placeholder-count',
+      placeholdersList: 'manuscript-placeholders-list',
       sideSearchPanel: 'manuscript-side-find',
       sideTrash: 'manuscript-side-trash',
       planPov: 'manuscript-plan-pov',
@@ -410,6 +421,7 @@
     const scenes = Scenes.create(ctx);
     const tools = Tools.create(ctx);
     const split = Split.create(ctx);
+    const drafting = Drafting.create(ctx);
 
     async function startLinkedScene(command, {worldId, source, isCurrent = () => true} = {}) {
       if (deps.state.activeWorldId !== worldId || !await store.flush()) return null;
@@ -579,7 +591,7 @@
         if (!pane.slot.chapter && pane !== panes.main) continue;
         surface.mountSurface(pane);
         surface.pushTextToSurface(pane);
-        pane.surface.setReadOnly(Boolean(pane.slot.conflict));
+        pane.surface.setReadOnly(Boolean(pane.slot.conflict || pane.slot.draftBusy));
       }
       const title = el(ids.title);
       if (title) title.textContent = view.chapter.title;
@@ -619,6 +631,7 @@
       scenes.renderPosition();
       tools.renderDiffState();
       tools.renderTools();
+      drafting.renderDrafting();
     }
 
     function render() {
@@ -662,6 +675,8 @@
         insights.scheduleChapterInsights();
         tools.trackWords();
       }
+      if (view.sideOpen && view.sideTab === 'draft') drafting.renderDrafting();
+      binder.renderChapters();
       if (store.isDirty(slot)) store.scheduleAutosave(slot);
     }
 
@@ -709,6 +724,7 @@
       insights.bindInsights();
       scenes.bindScenes();
       tools.bindTools();
+      drafting.bindDrafting();
       split.bindSplit();
       listen(document, 'visibilitychange', () => {
         if (document.visibilityState === 'hidden') store.flush({ keepalive: true });

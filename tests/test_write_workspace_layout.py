@@ -376,12 +376,12 @@ def test_the_chapter_can_be_acted_on_from_its_own_title(page):
 
 
 def test_the_panel_is_switched_in_one_place(page):
-    # The four head buttons that duplicated the panel's own tabs are gone.
+    # Head buttons that duplicate the panel's own tabs are gone.
     for control in ("manuscript-plan-toggle", "manuscript-side-toggle",
-                    "manuscript-search-toggle", "manuscript-style-toggle"):
+                    "manuscript-search-toggle", "manuscript-style-toggle", "manuscript-draft-toggle"):
         assert not page.locator(f"#{control}").is_visible(), control
     tabs = page.locator("#manuscript-side-tabs [data-side-tab]")
-    assert tabs.count() == 6
+    assert tabs.count() == 7
     toggle = page.locator("#write-panel-toggle")
     assert toggle.text_content() == "Chapter panel"
     assert toggle.inner_text() == ''

@@ -65,6 +65,7 @@
        bound by id, never through the format row's delegated listener. */
     const CHAPTER_WRITING_TOOLS = Object.freeze([
       'manuscript-note-add-toolbar', 'manuscript-sprint-toggle',
+      'manuscript-darling-keep-toolbar', 'manuscript-placeholder-toolbar',
       'manuscript-lens-menu',
     ]);
     /* The column's Book group: what makes and manages books. With a book
@@ -86,12 +87,13 @@
     /* The head buttons the side panel's own tabs already carry. */
     const DUPLICATE_TOGGLES = Object.freeze({
       'manuscript-plan-toggle': 'plan',
+      'manuscript-draft-toggle': 'draft',
       'manuscript-side-toggle': 'world',
       'manuscript-search-toggle': 'search',
       'manuscript-style-toggle': 'style',
     });
     const PANEL_NAMES = Object.freeze({
-      plan: 'Chapter', world: 'World', search: 'Find',
+      plan: 'Chapter', draft: 'Draft', world: 'World', search: 'Find',
       style: 'Style', insights: 'Insights', trash: 'Trash',
     });
 

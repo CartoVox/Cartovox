@@ -655,6 +655,7 @@
 
     /* The plan and scene edits belong to the active chapter; they go first. */
     async function flushDetails() {
+      await hub.waitDraftWork?.();
       await mutationQueue;
       for (const slot of slots()) {
         const loop = loopFor(slot);
@@ -720,7 +721,7 @@
       }
       if (view.worldId !== worldId) return null;
       applyManuscript(result.body.manuscript);
-      if (!['accept_finding', 'restore_finding'].includes(body.action)) hub.invalidateChecks?.();
+      if (!['accept_finding', 'restore_finding', 'read_darling'].includes(body.action)) hub.invalidateChecks?.();
       return result.body;
     }
 

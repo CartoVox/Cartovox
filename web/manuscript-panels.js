@@ -83,7 +83,7 @@
       if (main) main.classList?.toggle?.('side-open', view.sideOpen);
       if (side) side.classList?.toggle?.('hidden', !view.sideOpen);
       for (const [tab, id] of [
-        ['world', ids.sideToggle], ['plan', ids.planToggle],
+        ['world', ids.sideToggle], ['plan', ids.planToggle], ['draft', ids.draftToggle],
         ['search', ids.searchToggle], ['style', ids.styleToggle],
       ]) {
         const toggle = el(id);
@@ -96,7 +96,7 @@
       const sideHeading = el(ids.sideHeading);
       if (sideHeading) sideHeading.textContent = ({
         plan: 'Chapter plan', world: 'World reference', search: 'Find in book',
-        style: 'Book style', insights: 'Insights', trash: 'Manuscript trash',
+        style: 'Book style', insights: 'Insights', trash: 'Manuscript trash', draft: 'Drafting desk',
       })[view.sideTab] || 'Manuscript';
       const tabs = el(ids.sideTabs);
       if (tabs && typeof tabs.querySelectorAll === 'function') {
@@ -108,7 +108,7 @@
       }
       for (const [tab, id] of [
         ['plan', ids.sidePlan], ['world', ids.sideWorld], ['search', ids.sideSearchPanel],
-        ['style', ids.sideStyle], ['insights', ids.sideInsights], ['trash', ids.sideTrash],
+        ['style', ids.sideStyle], ['insights', ids.sideInsights], ['trash', ids.sideTrash], ['draft', ids.sideDraft],
       ]) {
         const section = el(id);
         if (section) section.classList?.toggle?.('hidden', view.sideTab !== tab);
@@ -120,6 +120,7 @@
       renderChecks();
       if (view.sideTab === 'insights') renderInsights();
       renderWorld();
+      if (view.sideTab === 'draft') hub.renderDrafting?.();
     }
 
     // ------------------------------------------------------------------

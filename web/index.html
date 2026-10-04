@@ -5800,6 +5800,7 @@
                 <div class="manuscript-tools">
                   <button type="button" id="manuscript-source-return" class="btn btn-ghost btn-sm hidden">Return to source view</button>
                   <button type="button" id="manuscript-plan-toggle" class="btn btn-ghost btn-sm" aria-pressed="false">Chapter</button>
+                  <button type="button" id="manuscript-draft-toggle" class="btn btn-ghost btn-sm" aria-pressed="false">Draft</button>
                   <button type="button" id="manuscript-side-toggle" class="btn btn-ghost btn-sm" aria-pressed="false">World</button>
                   <button type="button" id="manuscript-search-toggle" class="btn btn-ghost btn-sm" aria-pressed="false">Find</button>
                   <button type="button" id="manuscript-style-toggle" class="btn btn-ghost btn-sm" aria-pressed="false">Style</button>
@@ -5835,6 +5836,8 @@
                   <button type="button" data-format="style-epigraph">Style: epigraph</button>
                 </div></details>
                 <button type="button" id="manuscript-note-add-toolbar" class="btn btn-ghost btn-sm" data-tool="note" title="Ctrl/Cmd+Alt+N">Note</button>
+                <button type="button" id="manuscript-darling-keep-toolbar" class="btn btn-ghost btn-sm" title="Keep selected prose for later (Ctrl/Cmd+Shift+D)">Keep passage</button>
+                <button type="button" id="manuscript-placeholder-toolbar" class="btn btn-ghost btn-sm" title="Mark a detail to revisit (Ctrl/Cmd+Shift+X)">Placeholder</button>
                 <button type="button" id="manuscript-focus-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Ctrl/Cmd+Shift+F">Focus</button>
                 <button type="button" id="manuscript-sprint-toggle" class="btn btn-ghost btn-sm" title="Timed writing with a word goal">Sprint</button>
                 <button type="button" id="manuscript-shortcuts-open" class="btn btn-ghost btn-sm" title="Keyboard shortcuts (Ctrl/Cmd+/)">?</button>
@@ -5902,11 +5905,25 @@
                   </div>
                   <div class="manuscript-side-tabs" id="manuscript-side-tabs" role="tablist" aria-label="Manuscript panel">
                     <button type="button" role="tab" data-side-tab="plan" class="active" aria-selected="true">Plan</button>
+                    <button type="button" role="tab" data-side-tab="draft" aria-selected="false">Draft</button>
                     <button type="button" role="tab" data-side-tab="world" aria-selected="false">World</button>
                     <button type="button" role="tab" data-side-tab="search" aria-selected="false">Find</button>
                     <button type="button" role="tab" data-side-tab="style" aria-selected="false">Style</button>
                     <button type="button" role="tab" data-side-tab="insights" aria-selected="false">Insights</button>
                     <button type="button" role="tab" data-side-tab="trash" aria-selected="false">Trash</button>
+                  </div>
+                  <div id="manuscript-side-draft" class="hidden ms-drafting">
+                    <section aria-labelledby="manuscript-darlings-title">
+                      <div class="manuscript-scenes-head"><h3 id="manuscript-darlings-title">Darlings</h3><button type="button" id="manuscript-darling-keep" class="btn btn-ghost btn-sm">Keep passage</button></div>
+                      <p class="manuscript-side-lead">Keep selected prose out of the draft without losing it. Restore to its original place, or insert at the cursor. Saved passages stay with the book and its backups.</p>
+                      <ol id="manuscript-darlings-list" class="ms-draft-list"></ol>
+                    </section>
+                    <section aria-labelledby="manuscript-placeholders-title">
+                      <div class="manuscript-scenes-head"><h3 id="manuscript-placeholders-title">Revisit</h3><button type="button" id="manuscript-placeholder-add" class="btn btn-ghost btn-sm">＋ Placeholder</button></div>
+                      <p class="manuscript-side-lead">Mark a missing name, fact or date as <code>[TODO: detail]</code>. Click a detail below to replace it with prose. These visible markers remain in exports until you resolve them.</p>
+                      <p id="manuscript-placeholder-count" class="manuscript-side-lead"></p>
+                      <ol id="manuscript-placeholders-list" class="ms-draft-list"></ol>
+                    </section>
                   </div>
                   <form id="manuscript-side-plan" class="manuscript-side-plan" aria-label="Chapter plan" onsubmit="return false">
                     <p class="manuscript-side-lead">Plan notes never appear in exports.</p>
@@ -7958,6 +7975,7 @@
   <script src="manuscript-insights.js" defer></script>
   <script src="manuscript-scenes.js" defer></script>
   <script src="manuscript-tools.js" defer></script>
+  <script src="manuscript-drafting.js" defer></script>
   <script src="manuscript-split.js" defer></script>
   <script src="manuscript.js" defer></script>
   <script src="regional-projects.js" defer></script>

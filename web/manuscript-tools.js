@@ -27,6 +27,8 @@
     ['Ctrl/Cmd + G', 'Find next in this chapter'],
     ['Ctrl/Cmd + Shift + F', 'Focus mode'],
     ['Ctrl/Cmd + Alt + N', 'Note on the selected words'],
+    ['Ctrl/Cmd + Shift + D', 'Keep the selected passage in Darlings'],
+    ['Ctrl/Cmd + Shift + X', 'Mark a detail to revisit'],
     ['Ctrl/Cmd + /', 'This sheet'],
     ['[[', 'Link a vault page'],
     ['Tab / Shift + Tab', 'Indent or outdent a list item'],
