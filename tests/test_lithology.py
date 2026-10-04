@@ -161,6 +161,7 @@ def test_validation_corrupt_files_and_busy_routes(tmp_path):
 
 def test_gis_exports_effective_rocks_without_private_region_names(tmp_path):
     saved(tmp_path)
+    native = (tmp_path/'world_data.npz').read_bytes()
     edit(tmp_path,'add',region=region())
     from world.scientific_export import export_scientific_bundle
     with zipfile.ZipFile(export_scientific_bundle(str(tmp_path))) as bundle:
@@ -172,7 +173,13 @@ def test_gis_exports_effective_rocks_without_private_region_names(tmp_path):
         assert dictionary['fields']['lithology_id']['categories']=='metadata/geology.json::rocks'
         actual=np.asarray(Image.open(BytesIO(bundle.read('rasters/lithology_id.tif'))))
         np.testing.assert_array_equal(actual,lithology.effective(tmp_path)[0]['lithology_id'])
-        assert 'native/world_data.npz' in bundle.namelist()
+        assert dictionary['fields']['lithology_authored']['categories']=='metadata/geology.json::authored'
+        authored=np.asarray(Image.open(BytesIO(bundle.read('rasters/lithology_authored.tif'))))
+        expected=lithology.region_mask(Grid(192,96,6371.),region())
+        np.testing.assert_array_equal(authored,expected)
+        assert set(np.unique(authored))=={0,1}
+        assert bundle.read('native/world_data.npz')==native
+    assert (tmp_path/'world_data.npz').read_bytes()==native
 
 
 def test_author_regions_part_of_revision_recovery(tmp_path):

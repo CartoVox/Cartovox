@@ -48,8 +48,9 @@ def test_registries_are_unique_governed_and_match_examples():
     # 25 before the oblique camera, 26 before the sculpt quick look, 27
     # before a settlement could be kept in place through rebuilds, 28 before
     # a realm's arms could be previewed, 29 before an edited Obsidian vault
-    # could come back.
-    assert len(world_patterns) == len(set(world_patterns)) == 30
+    # could come back; 31 adds durable geology authoring.
+    assert len(world_patterns) == len(set(world_patterns)) == 31
+    assert "/api/worlds/{world_id}/geology" in world_patterns
     history = [(route.method, route.pattern) for route in HISTORY_ROUTES]
     # 6 before the editor could show the plates a run would seed.
     assert len(history) == len(set(history)) == 7

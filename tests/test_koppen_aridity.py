@@ -13,6 +13,7 @@ world it put 97.4% of land on the warm-season constant, systematically
 over-classifying dryness.
 """
 
+import ast
 import dataclasses
 import types
 import unittest
@@ -185,6 +186,45 @@ class HalfYearSplitTests(unittest.TestCase):
         self.assertTrue(np.all((share >= 0.0) & (share <= 1.0)))
 
 
+def _biome_classification_calls(source):
+    """Resolve the biome classifier rather than unrelated `classify` names."""
+    tree = ast.parse(source)
+    imports = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                imports.setdefault(alias.asname or alias.name.split('.')[0], set()).add(
+                    alias.name if alias.asname else alias.name.split('.')[0])
+        elif isinstance(node, ast.ImportFrom):
+            module = node.module or ''
+            if node.level:
+                module = 'world' + ('.' + module if module else '')
+            for alias in node.names:
+                if alias.name == '*':
+                    if module == 'world.biomes':
+                        imports.setdefault('classify', set()).add('world.biomes.classify')
+                else:
+                    imports.setdefault(alias.asname or alias.name, set()).add(
+                        module + '.' + alias.name)
+
+    calls = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        target = node.func
+        parts = []
+        while isinstance(target, ast.Attribute):
+            parts.insert(0, target.attr)
+            target = target.value
+        if isinstance(target, ast.Name):
+            # Keep every possible import target: a function-local rock import
+            # must not hide a biome call elsewhere in the same source file.
+            if any('.'.join((name, *parts)) == 'world.biomes.classify'
+                   for name in imports.get(target.id, {target.id})):
+                calls.append(node.lineno)
+    return calls
+
+
 class SavedWorldIsolationTests(unittest.TestCase):
     """A world already on disk keeps the biomes it was generated with."""
 
@@ -205,16 +245,36 @@ class SavedWorldIsolationTests(unittest.TestCase):
         for path in list(repo.glob("*.py")) + list((repo / "world").glob("*.py")):
             relative = path.relative_to(repo).as_posix()
             text = path.read_text(encoding="utf-8")
-            for line in text.splitlines():
-                stripped = line.strip()
-                if stripped.startswith("#"):
-                    continue
-                if "classify(" in stripped and "def classify" not in stripped:
-                    callers.add(relative)
+            if _biome_classification_calls(text):
+                callers.add(relative)
         self.assertEqual(
             callers - allowed, set(),
             "biome classification must not run on a read path",
         )
+
+    def test_the_guard_finds_biome_aliases_without_confusing_rock_classification(self):
+        for source in (
+            'from world.biomes import classify\nclassify(grid)',
+            'from .biomes import classify as choose\nchoose(grid)',
+            'import world.biomes\nworld.biomes.classify(grid)',
+            'import world.biomes as bio\nbio.classify(grid)',
+            'from world import biomes as bio\nbio.classify(grid)',
+            'from . import biomes\nbiomes.classify(grid)',
+            'from .biomes import *\nclassify(grid)',
+            'def read():\n    from .biomes import classify\n    return classify(grid)',
+            ('from .biomes import classify\ndef read():\n    return classify(grid)\n'
+             'def rocks():\n    from .lithology import classify\n    return classify(fields)'),
+        ):
+            with self.subTest(source=source):
+                self.assertTrue(_biome_classification_calls(source))
+        for source in (
+            'from .lithology import classify\nclassify(fields)',
+            'from world import lithology\nlithology.classify(fields)',
+            'from .biomes import BIOME_INDEX\ndef classify(fields):\n    return fields',
+            'text = "classify(grid)"\n# world.biomes.classify(grid)',
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(_biome_classification_calls(source), [])
 
     def test_read_paths_use_the_stored_biome_map(self):
         from pathlib import Path

@@ -12,6 +12,12 @@ This note grows as the work lands.
 
 ## Maps
 
+- **Geology contract and text checks.** Saved rock-region text now reads as
+  UTF-8. Coverage names the scalar rock-model version and the export-only
+  authored mask explicitly, includes geology routes and categorical scaling,
+  and distinguishes rock classification from biome reclassification. GIS
+  regression checks verify the actual authored mask and unchanged native data.
+
 - **Saved-map loading with glacial deposits.** Rock-map source metadata now
   declares glacial-deposit depth in metres. Worlds carrying that optional
   field can load the entire map catalogue without a retry error. Regression

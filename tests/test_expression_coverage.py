@@ -319,6 +319,10 @@ PRODUCT_SURFACES = {
 COMMON_FIELD_TOKENS = frozenset({"orbital", "annual", "geologic", "field"})
 
 INTERNAL = {
+    "lithology_model_version": (
+        "One-value lithology model version, not a cell raster; identifies how "
+        "the saved named-rock, rock-family, cover and present-ice fields are "
+        "interpreted, while GIS exports carry their category lookup metadata."),
     "orbital_obliquity_deg": (
         "One-value build provenance, not a cell raster; the named obliquity "
         "is preserved in orbital_forcing.json and the saved world settings."),
@@ -380,6 +384,15 @@ EXPRESSION_MATRIX = {
     for field in sorted(GENERATED_FIELDS)
 }
 
+# Export-only fields need a deliberate derivation; they are not solver output.
+# The actual GIS bundle test verifies this mask against the authored region and
+# verifies that the native archive stays unchanged.
+EXPORT_ONLY_FIELDS = {
+    "lithology_authored": (
+        "Boolean mask of the saved author-selected rock regions, derived by "
+        "lithology.effective for GIS export; not a generated simulation field."),
+}
+
 
 def _unexpressed(fields) -> list[str]:
     return sorted(
@@ -420,7 +433,9 @@ def test_the_manual_tables_are_complete_current_and_disjoint():
     classified = set(PRODUCT_SURFACES) | set(INTERNAL)
     assert classified == outside_export
     assert set(PRODUCT_SURFACES).isdisjoint(INTERNAL)
-    assert set(FIELD_METADATA) <= set(GENERATED_FIELDS)
+    assert set(FIELD_METADATA) <= set(GENERATED_FIELDS) | set(EXPORT_ONLY_FIELDS)
+    assert set(EXPORT_ONLY_FIELDS) <= set(FIELD_METADATA)
+    assert set(EXPORT_ONLY_FIELDS).isdisjoint(GENERATED_FIELDS)
 
 
 def test_every_declared_product_surface_has_a_reader():
@@ -455,7 +470,7 @@ def test_internal_reasons_are_field_specific():
 
 
 def test_gis_suitable_findings_are_documented_numeric_rasters():
-    assert SCHEMA_VERSION == 7
+    assert SCHEMA_VERSION == 8
     for field, units in GIS_PROMOTIONS.items():
         assert FIELD_METADATA[field]["units"] == units
         assert FIELD_METADATA[field]["title"], field
@@ -511,7 +526,7 @@ def test_orbital_scalars_resolve_to_exported_non_raster_provenance(tmp_path):
     assert set(ORBITAL_SCALAR_PROVENANCE) == (
         set(INTERNAL) - {
             "geologic_foundation_age_myr", "moisture_provenance_schema",
-            "ridge_skeleton_schema"})
+            "ridge_skeleton_schema", "lithology_model_version"})
     for field, path in ORBITAL_SCALAR_PROVENANCE.items():
         found = manifest
         for key in path:

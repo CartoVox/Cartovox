@@ -203,7 +203,7 @@ def read_overrides(world_dir):
     if not path.exists():
         return {'schema_version': 1, 'revision': 0, 'regions': []}
     try:
-        value = json.loads(path.read_text())
+        value = json.loads(path.read_text(encoding='utf-8'))
         if not isinstance(value, dict) or value.get('schema_version') != 1 or not isinstance(value.get('regions'), list):
             raise ValueError('Invalid rock region file')
         if type(value.get('revision')) is not int or value['revision'] < 0:
