@@ -438,6 +438,10 @@ This note grows as the work lands.
   action across desktop, laptop, compact and parchment layouts. Pixel tolerances
   and browser error checks remain unchanged.
 
+- **The tester task sheet names its supplied results form.** Author-workflow
+  instructions now refer to Results.csv, matching the starter packet filename.
+  The form remains blank for actual observed sessions.
+
 - **Layout checks finish opening a world before reloading it.** Desktop
   layout sweeps now wait for saved-world restoration and atlas startup work
   before their deliberate page reloads, including theme and tour checks.
