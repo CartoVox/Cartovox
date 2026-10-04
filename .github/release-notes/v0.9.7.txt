@@ -435,7 +435,7 @@ This note grows as the work lands.
   keeping the same random sequence, spacing and picture. Serial comparisons
   across three seeds at Sketch, Quick and Full matched every checked numeric,
   map and reference output. On the measured Mac, first road applies improved
-  by median paired amounts of about 17%, 10% and 5%; repeats and no-edit
+  by median paired amounts of about 18%, 10% and 5%; repeats and no-edit
   controls were essentially unchanged. The performance guide keeps the exact
   measurements and their source, runtime and machine limits.
 
@@ -518,6 +518,7 @@ This note grows as the work lands.
 
 - **Timing comparisons cover the saved rock dataset.** Paired comparisons
   include all 148 saved arrays, including named rocks, rock families, surface
-  deposits, present ice and their model version. The completed first seed
-  matched numeric, pixel and reference outputs across all three map tiers;
-  the combined measurements and final candidate gates remain separate evidence.
+  deposits, present ice and their model version. The complete native Mac
+  three-seed matrix matched numeric, pixel and reference outputs across all
+  three map tiers. Source identity and offline Linux handoff checks are recorded;
+  final candidate gates and native Linux measurements remain separate evidence.
