@@ -3721,6 +3721,12 @@ input[type=range]::-moz-range-thumb {
   --bg-panel:    var(--dock-bg-panel);
   --bg-hover:    var(--dock-bg-hover);
   --bg-active:   var(--dock-bg-active);
+  /* Tone buttons use the semantic sheet ramp. It must travel with these
+     fixed-dark inks just as the older background aliases do. */
+  --sheet:       var(--dock-bg);
+  --sheet-2:     var(--dock-bg-raised);
+  --sheet-3:     var(--dock-bg-hover);
+  --sheet-4:     var(--dock-bg-active);
   --line-strong: var(--dock-line-strong);
   --control-bg:          var(--dock-bg-sunken);
   --control-bg-disabled: var(--dock-bg-panel);

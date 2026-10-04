@@ -38,6 +38,10 @@ This note grows as the work lands.
   cards and deposits share an inset body gutter and consistent control and
   reading sizes. Headings stay distinct; narrow screens retain the mobile
   text-entry size, including the enlarged Weather view.
+  Buttons in dark map instruments also keep their matching dark fills in
+  Parchment Light, so Play, Enlarge, Randomize and Save sheet retain readable
+  text. Browser checks measure enabled secondary-button contrast through
+  idle, hover and keyboard focus, alongside both themes and all three widths.
 
 - **Map category counts stay visible.** Every Map layers category shows its
   available/total map count, including categories where every map is ready.
