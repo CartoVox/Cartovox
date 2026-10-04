@@ -515,3 +515,9 @@ This note grows as the work lands.
   the existing required browser journeys and adds rock authoring/reopen at
   all three widths. Fresh measurements and full execution results remain
   separate from this verified preparation.
+
+- **Timing comparisons cover the saved rock dataset.** Paired comparisons
+  include all 148 saved arrays, including named rocks, rock families, surface
+  deposits, present ice and their model version. The completed first seed
+  matched numeric, pixel and reference outputs across all three map tiers;
+  the combined measurements and final candidate gates remain separate evidence.
