@@ -542,7 +542,8 @@ This note grows as the work lands.
   three-seed matrix matched numeric, pixel and reference outputs across all
   three map tiers. Source identity and offline Linux handoff checks are recorded;
   final candidate gates remain separate evidence. Native Linux CPU measurements
-  were subsequently excluded by the user. On the corrected source, the first
-  completed Mac seed also matched all saved outputs across 6 pairs/24 calls;
-  its 341 source hashes and 57 archived files were independently checked while
-  the remaining matrix and candidate gates continue.
+  were subsequently excluded by the user. The corrected source also completed
+  all three seeds: 18 pairs/72 calls with matching outputs, 341 source hashes,
+  171 independently checked archived files and all 148 saved arrays. Median
+  paired first-road-apply reductions were 19.325% Sketch, 13.328% Quick and
+  4.562% Full on the native Mac host. Remaining candidate gates continue.
