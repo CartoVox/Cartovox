@@ -16,7 +16,10 @@ This note grows as the work lands.
   without module skips. All previous source failures passed in that full run;
   its visual shard also passed all 69 recorded screen comparisons across the
   three widths and the light-theme inventory check. The complete functional
-  browser and later candidate checks continue.
+  browser and later candidate checks continue. Subsequent category-count and
+  tool-drawer changes passed 2,064 source tests across 144 affected modules
+  in a separate clean copy; its browser integration and final payload checks
+  continue. The 341 measurement source files still match the completed Mac run.
 
 ## Maps
 
