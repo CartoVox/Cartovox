@@ -433,6 +433,11 @@ This note grows as the work lands.
   Windows PowerShell 5.1. Native test, timing and installer results remain
   separate evidence from preparing the commands.
 
+- **Visual checks follow the compact panel controls.** The reviewed macOS
+  screenshots now include the heading arrows and the Library's single Resume
+  action across desktop, laptop, compact and parchment layouts. Pixel tolerances
+  and browser error checks remain unchanged.
+
 - **Layout checks finish opening a world before reloading it.** Desktop
   layout sweeps now wait for saved-world restoration and atlas startup work
   before their deliberate page reloads, including theme and tour checks.
