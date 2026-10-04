@@ -4105,12 +4105,8 @@ html[data-motion="reduced"] #app .tab-view.active { animation: none; }
 }
 
 /* ============================================================== stability */
-/* A control whose label swaps must not move its neighbours: the two panel
-   toggles reserve the width of their longer label. The settings dialog is a
-   fixed box; its sections scroll inside it instead of resizing it. */
-#app #tab-studio .map-head .map-library-toggle { min-width: 154px; justify-content: center; }
-#app #tab-studio .map-head .world-panel-toggle { min-width: 120px; justify-content: center; }
-#app .side-panel .panel-collapse-toggle[aria-expanded="true"], #app .history-controls .panel-collapse-toggle[aria-expanded="true"] { min-width: 176px; justify-content: flex-end; }
+/* The settings dialog is a fixed box; its sections scroll inside it
+   instead of resizing it. */
 .app-settings { height: min(680px, calc(100dvh - 48px)); max-height: none; }
 .app-settings-panel, .app-settings-body > :last-child { min-height: 0; overflow: auto; }
 /* the map head keeps its full width whatever docks beneath it, and never wraps */

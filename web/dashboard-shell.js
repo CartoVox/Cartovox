@@ -389,7 +389,7 @@
     const text = button.querySelector('.panel-collapse-label');
     if (text) text.textContent = `${collapsed ? 'Show' : 'Hide'} ${label}`;
     const use = button.querySelector('use');
-    if (use) use.setAttribute('href', collapsed ? '#i-panel' : '#i-chevron');
+    if (use) use.setAttribute('href', '#i-chevron');
     if (panel.classList.contains('collapsible-side')) {
       panel.parentElement?.classList.toggle('has-collapsed-sidebar', collapsed);
     }
@@ -422,10 +422,15 @@
     const authoredButton = existingControl?.matches('[data-collapse-toggle]')
       ? existingControl
       : null;
-    if (existingControl && !authoredButton) return;
+    if (existingControl && !authoredButton) {
+      existingControl.classList.add('panel-collapse-toggle');
+      existingControl.querySelector('use')?.setAttribute('href', '#i-chevron');
+      return;
+    }
 
     const side = panel.matches('aside, .brief-panel, .history-controls, .globe-panel');
     panel.classList.toggle('collapsible-side', side);
+    panel.dataset.collapseIconOnly = 'true';
     let button = authoredButton;
     if (!button) {
       const bar = document.createElement('div');
@@ -433,12 +438,11 @@
       button = document.createElement('button');
       button.type = 'button';
       button.className = 'panel-collapse-toggle';
-      button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg>'
-        + (panel.dataset.collapseIconOnly === 'true'
-          ? '' : '<span class="panel-collapse-label"></span>');
+      button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg>';
       bar.appendChild(button);
       panel.prepend(bar);
     }
+    button.classList.add('panel-collapse-toggle');
 
     const stored = readPanelState();
     const hasStoredChoice = Object.prototype.hasOwnProperty.call(

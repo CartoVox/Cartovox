@@ -384,6 +384,10 @@ def test_the_panel_is_switched_in_one_place(page):
     assert tabs.count() == 6
     toggle = page.locator("#write-panel-toggle")
     assert toggle.text_content() == "Chapter panel"
+    assert toggle.inner_text() == ''
+    assert toggle.get_attribute('aria-label') == 'Chapter panel'
+    assert toggle.locator('use').get_attribute('href') == '#i-chevron'
+    assert toggle.bounding_box()['width'] == 32
     assert toggle.get_attribute("aria-pressed") == "false"
     toggle.click()
     assert page.locator("#manuscript-side").is_visible()

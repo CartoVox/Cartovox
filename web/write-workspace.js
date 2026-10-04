@@ -271,11 +271,12 @@
         adopt(bookBody, BOOK_CONTROLS);
         strip.appendChild(book);
 
-        panelToggle = element('button', 'btn btn-ghost btn-sm write-panel-toggle');
+        panelToggle = element('button', 'btn btn-ghost btn-sm write-panel-toggle panel-collapse-toggle');
         panelToggle.type = 'button';
         panelToggle.id = 'write-panel-toggle';
-        // Two spans so a narrow window can drop the word "panel" and keep
-        // the name of the thing it opens.
+        panelToggle.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg>';
+        // Keep the selected tab's name available to the existing controller;
+        // the shared disclosure style presents only the arrow.
         panelToggle.append(
           element('span', 'write-toggle-name'), element('span', 'write-toggle-word', ' panel'));
         listen(panelToggle, 'click', togglePanel);

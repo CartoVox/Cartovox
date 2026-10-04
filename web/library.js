@@ -278,7 +278,6 @@
         <div class="library-continue-body">
           <div class="library-continue-lead">
             <img class="library-continue-logo" src="brand-logo.png" alt="" width="64" height="64" decoding="async">
-            <span class="eyebrow">Continue</span>
             <h2 id="library-continue-name">${name}</h2>
             ${thesis ? `<p class="library-continue-thesis">${escapeHtml(thesis)}</p>` : ''}
             <p class="library-continue-when">${openNow ? 'Open now · ' : ''}${saved ? `Last saved ${escapeHtml(saved)}` : escapeHtml(statusLabelFor(world))}</p>

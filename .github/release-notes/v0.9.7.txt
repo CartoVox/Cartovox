@@ -142,6 +142,15 @@ This note grows as the work lands.
 
 ## Fixes
 
+- **Library resume is clearer.** Removed the redundant Continue label above
+  the recent world's name; the Resume button remains its action.
+
+- **Panel toggles stay small.** Hide and reopen panels with a compact arrow
+  instead of an oversized empty button. Collapsed panels no longer leave
+  empty bordered boxes, and Deep Time's arrow sits beside its heading
+  without taking a separate row. Keyboard access, tooltips and saved panel
+  choices remain available across desktop and compact layouts.
+
 - **Development validation output was trimmed.** About 19.4 GiB of obsolete
   local browser traces, generated test worlds and superseded handoff binaries
   were removed. Compact reports, current handoffs, required validation evidence,
