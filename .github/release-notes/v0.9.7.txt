@@ -42,6 +42,11 @@ This note grows as the work lands.
   Parchment Light, so Play, Enlarge, Randomize and Save sheet retain readable
   text. Browser checks measure enabled secondary-button contrast through
   idle, hover and keyboard focus, alongside both themes and all three widths.
+  The defect was reproduced at 1.456:1; the corrected readings cleared 8.219:1.
+  Fifteen focused browser checks and all 43 theme source checks passed. Full
+  qualification was moved to a clean candidate containing this correction;
+  the preceding candidate's completed source result remains preserved at its
+  own identity: 8,781 tests and 78 subtests passed, with 1,796 explicit skips.
 
 - **Map category counts stay visible.** Every Map layers category shows its
   available/total map count, including categories where every map is ready.
