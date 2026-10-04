@@ -597,3 +597,6 @@ This note grows as the work lands.
   11 map plates, stable summary and worldbook matched their deterministic replay.
   The source archive was independently checked, and explicit skips retain their
   reasons. Browser, package and installed-workflow checks continue separately.
+  Its fresh visual shard also passed all 69 recorded screen comparisons and the
+  light-screen inventory check. The 79-file archive preserves the exact inputs
+  and current test results; the complete functional browser gate remains separate.
