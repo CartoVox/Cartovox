@@ -4166,7 +4166,7 @@
                 <strong>Building candidate preview</strong>
                 <small>Measuring the low-resolution world structure. This preview is disposable.</small>
               </div>
-              <aside id="cell-inspector" data-panel="floating" class="cell-inspector hidden" aria-live="polite">
+              <aside id="cell-inspector" data-panel="floating" class="cell-inspector hidden world-tool-drawer" aria-live="polite">
                 <div class="cell-inspector-head">
                   <div>
                     <span class="eyebrow">Map cell</span>
@@ -4181,7 +4181,7 @@
                             aria-label="Close cell inspector">×</button>
                   </div>
                 </div>
-                <div id="cell-inspector-body" class="cell-inspector-body">
+                <div id="cell-inspector-body" class="cell-inspector-body world-drawer-body">
                   <p>Reading the saved simulation fields…</p>
                 </div>
               </aside>
@@ -4189,49 +4189,53 @@
                    questions about the model that produced them. -->
               <!-- The Erosion Lab. Non-destructive: it re-runs the same
                    kernel on a coarser copy and writes nothing until accepted. -->
-              <section id="erosion-lab-panel" data-panel="floating" class="erosion-lab-panel hidden"
+              <section id="erosion-lab-panel" data-panel="floating" class="erosion-lab-panel hidden world-tool-drawer"
                        aria-label="Erosion Lab">
                 <div class="explorer-panel-head">
                   <strong>Erosion Lab</strong>
                   <button type="button" id="btn-close-erosion-lab" class="icon-btn" data-panel-close
                           aria-label="Close Erosion Lab">×</button>
                 </div>
-                <p id="erosion-note" class="side-note"></p>
-                <div id="erosion-controls" class="erosion-controls"></div>
-                <div class="erosion-row">
-                  <label>Preview detail
-                    <select id="erosion-divisor"></select>
-                  </label>
-                  <button type="button" id="btn-erosion-run" class="btn btn-ghost btn-sm">Run the bench</button>
+                <div class="world-drawer-body">
+                  <p id="erosion-note" class="side-note"></p>
+                  <div id="erosion-controls" class="erosion-controls"></div>
+                  <div class="erosion-row">
+                    <label>Preview detail
+                      <select id="erosion-divisor"></select>
+                    </label>
+                    <button type="button" id="btn-erosion-run" class="btn btn-ghost btn-sm">Run the bench</button>
+                  </div>
+                  <p id="erosion-resolution" class="erosion-caveat" aria-live="polite"></p>
+                  <div id="erosion-compare" class="erosion-compare"></div>
+                  <h5>What moved</h5>
+                  <div id="erosion-moved" class="erosion-moved"></div>
+                  <h5>Overlays</h5>
+                  <div id="erosion-overlays" class="erosion-overlays"></div>
+                  <p id="erosion-overlay-scale" class="side-note"></p>
+                  <h5>What this is not</h5>
+                  <p id="erosion-balance" class="erosion-balance" aria-live="polite"></p>
+                  <div id="erosion-approximation" class="erosion-approximation"></div>
+                  <div class="brief-actions">
+                    <button type="button" id="btn-erosion-accept" class="btn btn-primary btn-sm">Accept and re-simulate</button>
+                  </div>
+                  <p id="erosion-status" class="side-note" role="status" aria-live="polite" data-panel-status></p>
                 </div>
-                <p id="erosion-resolution" class="erosion-caveat" aria-live="polite"></p>
-                <div id="erosion-compare" class="erosion-compare"></div>
-                <h5>What moved</h5>
-                <div id="erosion-moved" class="erosion-moved"></div>
-                <h5>Overlays</h5>
-                <div id="erosion-overlays" class="erosion-overlays"></div>
-                <p id="erosion-overlay-scale" class="side-note"></p>
-                <h5>What this is not</h5>
-                <p id="erosion-balance" class="erosion-balance" aria-live="polite"></p>
-                <div id="erosion-approximation" class="erosion-approximation"></div>
-                <div class="brief-actions">
-                  <button type="button" id="btn-erosion-accept" class="btn btn-primary btn-sm">Accept and re-simulate</button>
-                </div>
-                <p id="erosion-status" class="side-note" role="status" aria-live="polite" data-panel-status></p>
               </section>
               <!-- Stage six: what the finished world made of the intent. -->
-              <section id="director-audit-panel" data-panel="floating" class="director-audit-panel hidden"
+              <section id="director-audit-panel" data-panel="floating" class="director-audit-panel hidden world-tool-drawer"
                        aria-label="World tectonics">
                 <div class="explorer-panel-head">
                   <strong>World tectonics</strong>
                   <button type="button" id="btn-close-director-audit" class="icon-btn" data-panel-close
                           aria-label="Close world tectonics">×</button>
                 </div>
-                <p id="director-audit-summary" class="side-note" aria-live="polite"></p>
-                <div id="director-world-tectonics" class="director-world-tectonics" data-no-hints></div>
-                <div id="director-audit-findings" class="director-findings"></div>
+                <div class="world-drawer-body">
+                  <p id="director-audit-summary" class="side-note" aria-live="polite"></p>
+                  <div id="director-world-tectonics" class="director-world-tectonics" data-no-hints></div>
+                  <div id="director-audit-findings" class="director-findings"></div>
+                </div>
               </section>
-              <section id="climate-lab-panel" data-panel="floating" class="climate-lab-panel hidden"
+              <section id="climate-lab-panel" data-panel="floating" class="climate-lab-panel hidden world-tool-drawer"
                        aria-label="Climate Lab">
                 <div class="explorer-panel-head">
                   <div><span class="eyebrow">Climate Lab</span>
@@ -4239,7 +4243,7 @@
                   <button id="btn-close-climate-lab" class="icon-btn" type="button" data-panel-close
                           aria-label="Close Climate Lab">×</button>
                 </div>
-                <div class="climate-lab-body">
+                <div class="climate-lab-body world-drawer-body">
                   <h5>The year</h5>
                   <div class="climate-lab-row">
                     <select id="climate-lab-layer"></select>
@@ -4267,7 +4271,7 @@
                 </div>
               </section>
 
-              <section id="weather-year-panel" data-panel="floating" class="weather-year-panel hidden"
+              <section id="weather-year-panel" data-panel="floating" class="weather-year-panel hidden world-tool-drawer"
                        aria-label="Weather year">
                 <div class="explorer-panel-head">
                   <div><span class="eyebrow">Weather</span>
@@ -4278,7 +4282,7 @@
                   <button id="btn-close-weather-year" class="icon-btn" type="button" data-panel-close
                           aria-label="Close weather year">×</button>
                 </div>
-                <div class="weather-year-body" data-no-hints>
+                <div class="weather-year-body world-drawer-body" data-no-hints>
                   <div class="weather-year-row">
                     <label class="weather-year-field"><span>Layer</span>
                       <select id="weather-year-layer" aria-label="Weather layer"></select></label>
@@ -4361,37 +4365,39 @@
                 </div>
               </section>
 
-              <section id="lore-overlay-panel" data-panel="floating" class="lore-overlay-panel hidden"
+              <section id="lore-overlay-panel" data-panel="floating" class="lore-overlay-panel hidden world-tool-drawer"
                        aria-label="Landmarks and routes overlay filters">
                 <div class="explorer-panel-head">
                   <div><span class="eyebrow">Map overlay</span><strong>Landmarks & routes</strong></div>
                   <button id="btn-close-lore-overlay" class="icon-btn" type="button" data-panel-close
                           aria-label="Close landmarks and routes">×</button>
                 </div>
-                <div id="lore-overlay-categories" class="lore-overlay-categories"></div>
-                <label class="lore-overlay-relations">Relations of
-                  <select id="lore-overlay-relations" aria-label="Tint the realms by their relations with one realm">
-                    <option value="">no realm</option></select></label>
-                <div id="lore-overlay-relations-key" class="lore-overlay-relations-key"></div>
-                <p id="lore-overlay-note"></p>
+                <div class="world-drawer-body">
+                  <div id="lore-overlay-categories" class="lore-overlay-categories"></div>
+                  <label class="lore-overlay-relations">Relations of
+                    <select id="lore-overlay-relations" aria-label="Tint the realms by their relations with one realm">
+                      <option value="">no realm</option></select></label>
+                  <div id="lore-overlay-relations-key" class="lore-overlay-relations-key"></div>
+                  <p id="lore-overlay-note"></p>
+                </div>
               </section>
-              <aside id="lore-feature-card" data-panel="floating" class="lore-feature-card hidden" aria-live="polite">
+              <aside id="lore-feature-card" data-panel="floating" class="lore-feature-card hidden world-tool-drawer" aria-live="polite">
                 <div class="explorer-panel-head">
                   <div><span id="lore-feature-kind" class="eyebrow">Mapped lore</span>
                     <strong id="lore-feature-name">Feature</strong></div>
                   <button id="btn-close-lore-feature" class="icon-btn" type="button" data-panel-close
                           aria-label="Close lore card">×</button>
                 </div>
-                <div id="lore-feature-body" class="lore-feature-body"></div>
+                <div id="lore-feature-body" class="lore-feature-body world-drawer-body"></div>
               </aside>
-              <section id="deposits-panel" data-panel="floating" class="deposits-panel lore-feature-card hidden"
+              <section id="deposits-panel" data-panel="floating" class="deposits-panel lore-feature-card hidden world-tool-drawer"
                        aria-label="Mineral and gem deposits">
                 <div class="explorer-panel-head">
                   <div><span class="eyebrow">Map layer</span><strong>Deposits</strong></div>
                   <button id="btn-close-deposits" class="icon-btn" type="button" data-panel-close
                           aria-label="Close deposits">×</button>
                 </div>
-                <div class="deposits-body">
+                <div class="deposits-body world-drawer-body">
                 <aside id="deposit-card" class="deposit-card hidden" aria-live="polite"></aside>
                 <div class="deposits-controls">
                   <input id="deposits-search" type="search" autocomplete="off"
@@ -4421,34 +4427,36 @@
                 </div>
               </section>
               <aside id="place-canon-drawer" data-panel="floating" class="place-canon-drawer hidden" aria-label="Write about this place" aria-live="polite"></aside>
-              <aside id="region-explorer" data-panel="floating" class="region-explorer hidden" aria-live="polite">
+              <aside id="region-explorer" data-panel="floating" class="region-explorer hidden world-tool-drawer" aria-live="polite">
                 <div class="explorer-panel-head">
                   <div><span class="eyebrow">Regional lens</span><strong id="region-title">Region</strong></div>
                   <button id="btn-close-region" class="icon-btn" type="button" data-panel-close
                           aria-label="Close regional lens">×</button>
                 </div>
-                <div class="region-controls">
-                  <label><span>Named region</span><select id="region-preset"><option value="">Choose on map</option></select></label>
-                  <label><span>Radius</span><select id="region-radius"></select></label>
-                  <label><span>Map</span><select id="region-view"></select></label>
-                </div>
-                <div class="region-map-frame"><img id="region-map-image" alt="Regional map crop"></div>
-                <div id="region-summary" class="region-summary"></div>
-                <div id="region-nearby" class="region-nearby"></div>
-                <div class="region-project-actions">
-                  <button type="button" id="btn-promote-region-project"
-                          class="btn btn-primary btn-sm">Open as child map</button>
-                  <button type="button" id="btn-save-region-campaign"
-                          class="btn btn-ghost btn-sm">Link to campaign</button>
+                <div class="world-drawer-body">
+                  <div class="region-controls">
+                    <label><span>Named region</span><select id="region-preset"><option value="">Choose on map</option></select></label>
+                    <label><span>Radius</span><select id="region-radius"></select></label>
+                    <label><span>Map</span><select id="region-view"></select></label>
+                  </div>
+                  <div class="region-map-frame"><img id="region-map-image" alt="Regional map crop"></div>
+                  <div id="region-summary" class="region-summary"></div>
+                  <div id="region-nearby" class="region-nearby"></div>
+                  <div class="region-project-actions">
+                    <button type="button" id="btn-promote-region-project"
+                            class="btn btn-primary btn-sm">Open as child map</button>
+                    <button type="button" id="btn-save-region-campaign"
+                            class="btn btn-ghost btn-sm">Link to campaign</button>
+                  </div>
                 </div>
               </aside>
-              <aside id="planet-advisor-panel" data-panel="floating" class="planet-advisor-panel hidden" aria-live="polite">
+              <aside id="planet-advisor-panel" data-panel="floating" class="planet-advisor-panel hidden world-tool-drawer" aria-live="polite">
                 <div class="explorer-panel-head">
                   <div><span class="eyebrow">Planet Advisor</span><strong id="planet-advisor-verdict">Could this world exist?</strong></div>
                   <button id="btn-close-planet-advisor" class="icon-btn" type="button" data-panel-close
                           aria-label="Close Planet Advisor">×</button>
                 </div>
-                <div id="planet-advisor-body" class="planet-advisor-body"></div>
+                <div id="planet-advisor-body" class="planet-advisor-body world-drawer-body"></div>
               </aside>
               <section id="map-measure-panel" class="map-measure-panel hidden"
                        aria-label="Map measurement" aria-live="polite">

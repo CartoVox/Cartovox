@@ -1563,6 +1563,53 @@ body.world-workspace-ready #app #tab-studio #map-viewport > #weather-year-panel.
 #app #weather-year-panel .explorer-panel-head { display: flex; align-items: center; gap: var(--space-2); }
 #app #weather-year-panel .explorer-panel-head > div { flex: 1 1 auto; min-width: 0; }
 
+/* Floating instruments share one body gutter and type scale. Body wrappers
+   keep their sticky headers at the drawer edge without squeezing readings. */
+#app #map-viewport > .world-tool-drawer {
+  --world-drawer-text: var(--text-base);
+  --world-drawer-heading: var(--text-md);
+}
+#app #map-viewport > .world-tool-drawer > :is(.explorer-panel-head, .cell-inspector-head) {
+  padding: var(--space-3) var(--space-4);
+}
+#app #map-viewport > .world-tool-drawer > .world-drawer-body {
+  min-width: 0;
+  padding: var(--space-4);
+  font-size: var(--world-drawer-text);
+  line-height: 1.5;
+}
+#app #map-viewport .world-drawer-body :is(
+  p, li, dt, dd, th, td, label, input, select, textarea, .btn, .side-note, summary,
+  .weather-year-date, .weather-year-legend, .weather-year-summary, .weather-year-log
+) { font-size: var(--world-drawer-text); }
+#app #map-viewport .world-drawer-body > :is(div, p, ol) { min-width: 0; }
+#app #map-viewport .world-drawer-body :is(p, li, dt, dd, .side-note, .weather-year-date) {
+  overflow-wrap: anywhere;
+}
+#app #map-viewport .world-drawer-body :is(h3, h4, h5, h6),
+#app #map-viewport > .world-tool-drawer > :is(.explorer-panel-head, .cell-inspector-head) strong {
+  font-size: var(--world-drawer-heading);
+}
+#app #map-viewport > .world-tool-drawer > :is(.explorer-panel-head, .cell-inspector-head) .btn,
+body.world-workspace-ready #app #tab-studio #map-viewport > .world-tool-drawer .world-tool-pin {
+  font-size: var(--world-drawer-text);
+}
+#app #region-explorer > .world-drawer-body,
+#app #lore-overlay-panel > .world-drawer-body { display: grid; gap: var(--space-3); }
+#app #map-viewport .world-drawer-body > :is(.region-controls, .region-nearby, .lore-overlay-categories) { padding: 0; }
+#app #map-viewport .world-drawer-body > :is(.region-map-frame, .region-summary) { margin: 0; }
+#app #weather-year-panel .weather-year-body { gap: var(--space-3); }
+#app #weather-year-panel .weather-year-field { min-width: 0; flex-wrap: wrap; }
+#app #weather-year-panel .weather-year-body :is(h5, p) { margin: 0; }
+/* Match the existing mobile text-entry floor instead of shrinking controls
+   enough to make touch browsers zoom when a field receives focus. */
+@media (max-width: 620px) {
+  #app #map-viewport > .world-tool-drawer {
+    --world-drawer-text: max(var(--text-lg), 16px);
+    --world-drawer-heading: var(--text-xl);
+  }
+}
+
 /* ===================================================== Atlas: plates first */
 /* The sidebar opens on the sheets: a scale selector (All / World /
    Continents / Regions / Cities, with counts), a name search once there are

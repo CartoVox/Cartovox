@@ -20,6 +20,12 @@ This note grows as the work lands.
 
 ## Maps
 
+- **Shared tool-drawer readability.** Weather, Climate Lab, Erosion Lab,
+  tectonics, Cell Inspector, regional lens, Planet Advisor, landmarks, lore
+  cards and deposits share an inset body gutter and consistent control and
+  reading sizes. Headings stay distinct; narrow screens retain the mobile
+  text-entry size, including the enlarged Weather view.
+
 - **Map category counts stay visible.** Every Map layers category shows its
   available/total map count, including categories where every map is ready.
 
