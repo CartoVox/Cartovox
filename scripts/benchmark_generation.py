@@ -37,8 +37,8 @@ def arguments():
     parser.add_argument('--heightmap', type=Path)
     parser.add_argument('--world-plate', choices=('none', 'draft', 'publication'), default='none')
     parser.add_argument('--profile', action='store_true', help='profile Python calls; adds timing overhead')
-    parser.add_argument('--experiment', choices=('none', 'omit-styles'), default='none',
-                        help='diagnostic only; omitted styles are not a product feature')
+    parser.add_argument('--experiment', choices=('none', 'omit-styles', 'eager-styles'), default='none',
+                        help='eager-styles measures all optional styles; omit-styles is the legacy default-policy alias')
     parser.add_argument('--implementation', choices=('reference', 'buffers', 'cache'), default='buffers')
     parser.add_argument('--portable-reference', action='store_true',
                         help='benchmark the previous portable implementation with identical settings')
@@ -138,10 +138,6 @@ def worker(args):
     if args.profile:
         import cProfile
         profiler = cProfile.Profile()
-    if args.experiment == 'omit-styles':
-        from world.styles import STYLE_RENDERERS
-        # Isolated experiment: no shipping renderer or user preference changes.
-        STYLE_RENDERERS.clear()
     from world.styles import STYLE_RENDERERS
     expected_styles = sorted(f'style_{key}.png' for key in STYLE_RENDERERS)
     started = time.perf_counter()
@@ -171,14 +167,28 @@ def worker(args):
             stats = pool.submit(generate_in_worker).result()
         if args.implementation == 'cache' and not worker_allocator.get('active'):
             raise RuntimeError('The cache was not active in the generation worker')
+        world_ready_seconds = round(time.perf_counter() - started, 3)
+        first_use_style_seconds = {}
+        if args.experiment == 'eager-styles':
+            from world.styles import render_saved_derived_style
+            for key in STYLE_RENDERERS:
+                style_start = time.perf_counter()
+                render_saved_derived_style(str(world_dir), key)
+                first_use_style_seconds[key] = round(time.perf_counter() - style_start, 3)
         style_files = sorted(p.name for p in (world_dir / 'styles').glob('*.png'))
-        missing_styles = sorted(set(expected_styles) - set(style_files))
+        style_state = stats.get('style_render') or {}
+        deferred_keys = {row['key'] for row in style_state.get('styles', []) if row.get('state') == 'deferred'} if style_state.get('policy') == 'draw_on_first_use' else set()
+        deferred_styles = sorted('style_' + key + '.png' for key in deferred_keys)
+        accepted_deferred = set(deferred_styles) if args.experiment != 'eager-styles' else set()
+        missing_styles = sorted(set(expected_styles) - set(style_files) - accepted_deferred)
         atlas_complete = (args.world_plate == 'none'
                           or bool((stats.get('atlas_render') or {}).get('complete')))
         result.update(status='partial' if missing_styles or not atlas_complete else 'complete',
                       build_timings=stats.get('build_timings'),
                       atlas_render=stats.get('atlas_render'),
-                      style_files=style_files, missing_styles=missing_styles)
+                      style_files=style_files, missing_styles=missing_styles,
+                      style_render=style_state, deferred_styles=deferred_styles,
+                      world_ready_seconds=world_ready_seconds, first_use_style_seconds=first_use_style_seconds)
     except BaseException as exc:
         result['error'] = f'{type(exc).__name__}: {exc}'
         traceback.print_exc()

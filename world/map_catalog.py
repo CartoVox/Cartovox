@@ -63,7 +63,8 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # (world.sheet_density), and a plain reason on every sheet that has none.
 # Schema 33 adds environmental readings and named landmark candidates.
 # Schema 34 adds evaporation diagnostics, scenario controls and migration views.
-MAP_CATALOG_SCHEMA_VERSION = 34
+# Schema 35 exposes first-use style rendering and cached/deferred state.
+MAP_CATALOG_SCHEMA_VERSION = 35
 MAP_CONTRACT_SCHEMA_VERSION = 2
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
@@ -1730,7 +1731,7 @@ def _availability_routes(view: dict) -> list[dict]:
                 f"styles/style_{style}.png"],
             "all_files": [], "all_fields": [],
         })
-        if style in {"political", "realms", "ink", "grimdark", "imhof"}:
+        if style in STYLE_TITLES:
             routes.append({
                 "id": "saved_field_render", "any_files": [],
                 "all_files": ["world_data.npz"],
@@ -1902,13 +1903,12 @@ def _cache_contract(view: dict, stages: tuple[str, ...]) -> dict:
                 "render_config",
             ],
         }
-    elif view_id.removeprefix("style_") in {
-            "political", "realms", "ink", "grimdark", "imhof"}:
+    elif view_id.removeprefix("style_") in STYLE_TITLES:
         mode = "versioned-derived-product"
         key = {
-            "algorithm": "integer-version-marker",
+            "algorithm": "saved-source+renderer-version",
             "function": "world.styles.saved_derived_style_needs_refresh",
-            "inputs": ["style_id", "DERIVED_STYLE_VERSIONS"],
+            "inputs": ["style_id", "DERIVED_STYLE_VERSIONS", "world_data.npz", "world_config.json", "hydrology_graph.json", "names"],
         }
     else:
         mode = "durable-product"
@@ -2146,16 +2146,21 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
     views = [_view_row(world_id, world_dir, item) for item in STATIC_MAP_VIEWS]
     has_numeric_world = os.path.isfile(os.path.join(world_dir, "world_data.npz"))
 
+    from .styles import saved_derived_style_needs_refresh
     for key, title in STYLE_TITLES.items():
         filename = os.path.join("styles", f"style_{key}.png")
         available = os.path.isfile(os.path.join(world_dir, filename))
-        if key in {"political", "realms", "ink", "grimdark", "imhof"} and has_numeric_world:
-            available = True
+        required = {"elevation", "land", "is_river", "lake"}
+        can_derive = has_numeric_world and required.issubset(resolution_context["fields"])
+        available = available or can_derive
+        deferred = can_derive and saved_derived_style_needs_refresh(world_dir, key)
         views.append({
             "id": f"style_{key}",
             "group": "cartography",
             "title": title,
             "description": STYLE_DESCRIPTIONS[key],
+            "render_state": "deferred" if deferred else ("ready" if available else "unavailable"),
+            "deferred_message": "Drawn from saved world fields when you open or export this style." if deferred else None,
             "available": available,
             "inspectable": True,
             "layout": "world-map",

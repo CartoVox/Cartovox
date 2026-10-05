@@ -60,6 +60,8 @@ class MapCatalogTests(unittest.TestCase):
                 elevation=np.zeros((4, 8), dtype=np.float32),
                 land=np.ones((4, 8), dtype=bool),
                 precip_annual=np.full((4, 8), 725.0, dtype=np.float32),
+                is_river=np.zeros((4, 8), dtype=bool),
+                lake=np.zeros((4, 8), dtype=bool),
             )
             _png(os.path.join(world_dir, "styles", "style_modern.png"))
             _png(os.path.join(world_dir, "plates", "00-world.png"))
@@ -198,7 +200,7 @@ class MapCatalogTests(unittest.TestCase):
                     handler.do_GET()
 
             self.assertEqual(captured["status"], 200)
-            self.assertEqual(captured["data"]["schema_version"], 34)
+            self.assertEqual(captured["data"]["schema_version"], 35)
             self.assertEqual(
                 captured["data"]["resolution_contract"]["supported_scales"],
                 [1, 2, 3, 4])
@@ -602,7 +604,7 @@ class MapCatalogTests(unittest.TestCase):
             relief = views["relief"]["resolution"]
             biomes = views["biomes"]["resolution"]
 
-            self.assertEqual(catalog["schema_version"], 34)
+            self.assertEqual(catalog["schema_version"], 35)
             self.assertEqual(relief["mode"], "saved_field_rerender")
             self.assertTrue(relief["selector"])
             self.assertEqual(relief["supported_scales"], [1, 2, 3, 4])

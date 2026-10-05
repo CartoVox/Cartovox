@@ -416,7 +416,8 @@ def test_a_sheet_opens_as_saved_even_when_best_quality_is_on():
     assert result["target"] == {
         "url": "/api/worlds/a/file/04_tectonics.png?world_revision=r",
         "scale": 1, "original": True}
-    assert result["globe"] == "/api/worlds/a/file/04_tectonics.png?world_revision=r"
+    # The globe endpoint strips sheet furniture before texturing the sphere.
+    assert result["globe"] == "/api/worlds/a/file/04_tectonics.png?world_revision=r&globe=1"
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -526,13 +527,13 @@ def test_a_redrawn_style_draws_the_main_rivers_as_lines(world):
         assert lines.called and seen == [[cells]]
 
 
-def test_generation_marks_the_styles_it_draws_as_current():
+def test_generation_defers_styles_and_completed_styles_record_source_provenance():
     from world.styles import (mark_derived_style_current,
                               saved_derived_style_needs_refresh)
 
     source = (ROOT / "world" / "override.py").read_text(encoding="utf-8")
-    saved = source.index('sheet.save(os.path.join(styles_dir, f"style_{skey}.png"))')
-    assert "mark_derived_style_current(styles_dir, skey)" in source[saved:saved + 300]
+    assert 'stats["style_render"] = deferred_style_state(o)' in source
+    assert "for skey, (sname, renderer) in STYLE_RENDERERS.items()" not in source
     with tempfile.TemporaryDirectory() as root:
         styles_dir = Path(root) / "styles"
         styles_dir.mkdir()

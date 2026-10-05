@@ -683,7 +683,7 @@
       function renderMapLibraryEntry(entry) {
         if (!entry.variantGroup) {
           const view = entry.views[0];
-          const kind = mapViewKindLabel(view);
+          const kind = view.render_state === 'deferred' ? 'Deferred · draws on open' : mapViewKindLabel(view);
           const canCreate = Boolean(
             !view.available && view.create_action?.endpoint);
           const unavailable = (view.available || canCreate) ? '' : 'disabled';
@@ -1084,7 +1084,8 @@
           state.mapDetailActiveUrl = held.url;
           context.updateMapDrawingActions?.(view, held);
         }
-        setMapFiltering(image, Boolean(view.dynamic) && !pictures.has(shownUrl));
+        setMapFiltering(image, (Boolean(view.dynamic) || view.render_state === 'deferred') && !pictures.has(shownUrl));
+        if(view.render_state === 'deferred' && elements.activeMapViewDescription)elements.activeMapViewDescription.textContent=`Drawing ${view.title} from saved world fields. The finished style is kept for later visits.`;
         image.addEventListener('error', async () => {
           if (state.activeWorldId !== worldId
               || state.activeLayer !== view.id
@@ -1093,7 +1094,7 @@
           if (elements.activeMapViewDescription) {
             elements.activeMapViewDescription.textContent =
               'The map file could not be reached. Restart CartoVox if needed, then select this layer again.';
-            if (view.dynamic && request) {
+            if ((view.dynamic || view.render_state === 'deferred') && request) {
               try {
                 const response = await request(shownUrl);
                 if (!response.ok) {
@@ -1114,6 +1115,7 @@
               || state.activeLayer !== view.id
               || image.getAttribute('src') !== shownUrl) return;
           setMapFiltering(image, false);
+          if(view.render_state === 'deferred'){view.render_state='ready';renderMapCatalog();if(elements.activeMapViewDescription)elements.activeMapViewDescription.textContent=view.description;}
           if (held) context.updateMapResolutionBadge?.(view);
           const selectedDetail = context.mapDetailSelection?.(view);
           if (selectedDetail === 'auto') context.scheduleAutoMapDetail?.();

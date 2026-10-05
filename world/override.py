@@ -45,8 +45,6 @@ from .lore import LoreForge
 from .codex import build_codex_vault
 from .export import export_vector_bundle
 from .hydrology_export import write_hydrology_graph
-from .styles import (STYLE_RENDERERS, PreparedStyleFields,
-                     mark_derived_style_current)
 from .manager import register_world, worlds_dir
 import world.render as render
 import world.atlas as atlas
@@ -2028,35 +2026,11 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         grid, hyd, names=named,
         profile=getattr(cfg, "lake_display_profile", "balanced")).provenance
 
-    # Render every cartographic style from the same measured world. A style
-    # or the vector bundle failing is said and stepped over: the world is
-    # finished and saved, and a missing sheet can be drawn again.
-    step("rendering visual styles and vector exports", phase="styles")
-    styles_dir = os.path.join(o, "styles")
-    os.makedirs(styles_dir, exist_ok=True)
-    prepared_styles = PreparedStyleFields()
-    for skey, (sname, renderer) in STYLE_RENDERERS.items():
-        step(f"rendering visual style: {sname}")
-        try:
-            style_files = [f'styles/style_{skey}.png']
-            from .styles import DERIVED_STYLE_VERSIONS
-            if skey in DERIVED_STYLE_VERSIONS: style_files.append(f'styles/.style_{skey}.version')
-            style_key = reuse.key({'landmarks':landmarks_key, 'style':skey, 'width':1440})
-            if can_reuse_ground and reuse.can_keep(f'style {skey}', style_key, style_files):
-                continue
-            sheet = renderer(grid, elev, land, hyd, names=named, width_px=1440,
-                             biome_id=biome_id, canopy=canopy, fantasy=fant,
-                             settle=settle, _prepared=prepared_styles)
-            sheet.save(os.path.join(styles_dir, f"style_{skey}.png"))
-            # Drawn by today's renderer: the dashboard keeps it as it is.
-            mark_derived_style_current(styles_dir, skey)
-            reuse.record(f'style {skey}', style_key, style_files)
-        except GenerationCancelled:
-            raise
-        except Exception as exc:  # noqa: BLE001 - one sheet, not the world
-            step(f"  the {sname} style was not drawn: {type(exc).__name__}: {exc}")
-
-    del prepared_styles
+    # Styles share the saved numeric archive. Drawing all eight here delays the
+    # first usable world; the map picker/export route draws only a chosen style.
+    step("preparing visual styles for first use", phase="styles")
+    from .styles import deferred_style_state
+    stats["style_render"] = deferred_style_state(o)
     reuse.save()
     step("writing vector exports")
     try:

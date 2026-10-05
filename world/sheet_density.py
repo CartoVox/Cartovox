@@ -119,7 +119,7 @@ _ORIGINAL_ONLY_PREFIXES = (
 )
 
 # The styles the style route adds lazily to a world that lacks them.
-DERIVED_STYLES = frozenset({"ink", "political", "realms", "grimdark", "imhof"})
+DERIVED_STYLES = frozenset({"tolkien", "nautical", "modern", "ink", "political", "realms", "grimdark", "imhof"})
 
 # The derived styles are drawn at 1440 px wide whatever the grid, so a style
 # not yet drawn is still known to be this wide.

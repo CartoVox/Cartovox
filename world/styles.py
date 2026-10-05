@@ -35,6 +35,8 @@ import hashlib
 import json
 import math
 import os
+import threading
+import tempfile
 from collections import deque
 from types import SimpleNamespace
 
@@ -705,7 +707,9 @@ REALM_PALETTE = (
     (192, 129, 94), (101, 151, 158), (170, 151, 83), (152, 96, 108),
 )
 
-DERIVED_STYLE_VERSIONS = {"political": 2, "grimdark": 2, "imhof": 1}
+DERIVED_STYLE_VERSIONS = {"political": 2, "grimdark": 2, "imhof": 1,
+                          "tolkien": 1, "nautical": 1, "modern": 1, "ink": 1, "realms": 1}
+_STYLE_DRAW_LOCK = threading.Lock()
 
 
 def _smooth_realm_ownership(realm, width, height):
@@ -1069,47 +1073,83 @@ def draw_saved_derived_style(world_dir, style_key, width_px=1440):
     return image
 
 
+def can_draw_saved_style(world_dir):
+    try:
+        with np.load(os.path.join(world_dir, 'world_data.npz'), allow_pickle=False) as data:
+            return {'elevation', 'land', 'is_river', 'lake'}.issubset(data.files)
+    except (OSError, ValueError, EOFError):
+        return False
+
+
+def _style_source(world_dir):
+    from .freshness import file_hash
+    from .manifest import read_json
+    return {'fields': file_hash(os.path.join(world_dir, 'world_data.npz')),
+            'config': file_hash(os.path.join(world_dir, 'world_config.json')),
+            'rivers': file_hash(os.path.join(world_dir, 'hydrology_graph.json')),
+            'names': (read_json(os.path.join(world_dir, 'world_summary.json'), {}) or {}).get('names', {})}
+
+
 def render_saved_derived_style(world_dir, style_key, width_px=1440):
-    """Lazily add a new derived style to a world generated before it existed."""
-    if style_key not in {"ink", "political", "realms", "grimdark", "imhof"}:
+    """Draw a style on first use; serialize, verify inputs and publish atomically."""
+    if style_key not in STYLE_RENDERERS:
         raise ValueError(f"unsupported derived style: {style_key}")
-    image = draw_saved_derived_style(world_dir, style_key, width_px)
-    styles_dir = os.path.join(world_dir, "styles")
-    os.makedirs(styles_dir, exist_ok=True)
-    output = os.path.join(styles_dir, f"style_{style_key}.png")
-    image.save(output)
-    mark_derived_style_current(styles_dir, style_key)
-    return output
+    with _STYLE_DRAW_LOCK:
+        output = os.path.join(world_dir, 'styles', f'style_{style_key}.png')
+        if (os.path.isfile(output) and not can_draw_saved_style(world_dir)) or not saved_derived_style_needs_refresh(world_dir, style_key):
+            return output
+        before = _style_source(world_dir)
+        image = draw_saved_derived_style(world_dir, style_key, width_px)
+        styles_dir = os.path.dirname(output)
+        os.makedirs(styles_dir, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix='.style-draw-', dir=styles_dir) as temporary:
+            ready = os.path.join(temporary, 'style.png')
+            image.save(ready)
+            if _style_source(world_dir) != before:
+                raise ValueError('The saved world changed while drawing this style. Select it again to retry; previous artwork was kept.')
+            os.replace(ready, output)
+            mark_derived_style_current(styles_dir, style_key, source=before)
+        return output
 
 
-def mark_derived_style_current(styles_dir, style_key):
-    """Record that a derived style sheet was drawn by the current renderer.
-
-    Without the mark, the dashboard redraws the sheet the first time it is
-    opened; generation marks what it draws, so a new world's sheet is kept.
-    """
+def mark_derived_style_current(styles_dir, style_key, *, source=None):
+    """Keep renderer and saved-source provenance beside a completed style."""
+    from .manifest import atomic_write_json
+    from .freshness import file_hash
     version = DERIVED_STYLE_VERSIONS.get(style_key)
     if version is not None:
-        with open(os.path.join(styles_dir, f".style_{style_key}.version"),
-                  "w", encoding="utf-8") as handle:
+        with open(os.path.join(styles_dir, f'.style_{style_key}.version'),
+                  'w', encoding='utf-8') as handle:
             handle.write(str(version))
+        atomic_write_json(os.path.join(styles_dir, f'.style_{style_key}.source.json'),
+                          {'version': version, 'png_hash': file_hash(os.path.join(styles_dir, f'style_{style_key}.png')), 'source': source if source is not None
+                           else _style_source(os.path.dirname(styles_dir))})
 
 
 def saved_derived_style_needs_refresh(world_dir, style_key):
-    """Return whether a cached derived style predates its current contract."""
-    output = os.path.join(world_dir, "styles", f"style_{style_key}.png")
+    from .manifest import read_json
+    output = os.path.join(world_dir, 'styles', f'style_{style_key}.png')
     if not os.path.isfile(output):
         return True
     expected = DERIVED_STYLE_VERSIONS.get(style_key)
     if expected is None:
         return False
-    marker = os.path.join(
-        world_dir, "styles", f".style_{style_key}.version")
     try:
-        with open(marker, encoding="utf-8") as handle:
-            return int(handle.read().strip()) != expected
-    except (FileNotFoundError, OSError, TypeError, ValueError):
+        marker = read_json(os.path.join(world_dir, 'styles', f'.style_{style_key}.source.json'), {}) or {}
+    except (OSError, ValueError):
         return True
+    if not isinstance(marker, dict):
+        return True
+    from .freshness import file_hash
+    return (marker.get('version') != expected or marker.get('source') != _style_source(world_dir)
+            or marker.get('png_hash') != file_hash(output))
+
+
+def deferred_style_state(world_dir):
+    """Generation saves fields once; style pictures are made when opened/exported."""
+    return {'policy': 'draw_on_first_use', 'styles': [
+        {'key': key, 'state': 'deferred' if saved_derived_style_needs_refresh(world_dir, key) else 'ready'}
+        for key in STYLE_RENDERERS]}
 
 
 def render_saved_ink_style(world_dir, width_px=1440):

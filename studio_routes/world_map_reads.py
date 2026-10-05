@@ -808,16 +808,16 @@ def get_style(_world_id: str, world_dir: str, query: Query,
     if not STYLE_KEY_RE.fullmatch(style_key):
         return JsonResponse({"error": "Invalid style"}, 400)
     style_path = os.path.join(world_dir, "styles", f"style_{style_key}.png")
-    if style_key in {"ink", "political", "realms", "grimdark", "imhof"}:
+    if style_key in {"tolkien", "nautical", "modern", "ink", "political", "realms", "grimdark", "imhof"}:
         try:
             from world.styles import (
                 render_saved_derived_style,
-                saved_derived_style_needs_refresh,
+                saved_derived_style_needs_refresh, can_draw_saved_style,
             )
-            if saved_derived_style_needs_refresh(world_dir, style_key):
+            if can_draw_saved_style(world_dir) and saved_derived_style_needs_refresh(world_dir, style_key):
                 style_path = render_saved_derived_style(world_dir, style_key)
-        except (OSError, KeyError, ValueError):
-            pass
+        except (OSError, KeyError, ValueError) as exc:
+            return JsonResponse({"error": str(exc)}, 409)
     if os.path.exists(style_path):
         return _projected(FileResponse(style_path), world_dir, query)
     return JsonResponse({"error": "Style map not found"}, 404)

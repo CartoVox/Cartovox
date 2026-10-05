@@ -136,14 +136,14 @@ def get_projection(world_id: str, world_dir: str, query: Query,
             source_path = ""
     elif source_key in {
             "style_ink", "style_political", "style_realms",
-            "style_grimdark", "style_imhof"}:
+            "style_grimdark", "style_imhof", "style_tolkien", "style_nautical", "style_modern"}:
         try:
             from world.styles import (
                 render_saved_derived_style,
-                saved_derived_style_needs_refresh,
+                saved_derived_style_needs_refresh, can_draw_saved_style,
             )
             style_key = source_key.removeprefix("style_")
-            if saved_derived_style_needs_refresh(world_dir, style_key):
+            if can_draw_saved_style(world_dir) and saved_derived_style_needs_refresh(world_dir, style_key):
                 source_path = render_saved_derived_style(world_dir, style_key)
         except (OSError, KeyError, ValueError):
             source_path = ""
