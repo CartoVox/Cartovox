@@ -495,7 +495,7 @@ def update_manifest(world_dir: str, updates: Dict[str, Any]) -> Dict[str, Any]:
     # has to be added here on purpose.
     allowed = {"name", "is_favorite", "tags", "notes", "brief",
                "resolved_config", "active_revision", "health", "project_status",
-               "interrupted_job", "example_world"}
+               "interrupted_job", "example_world", "starter_world"}
     for key, value in updates.items():
         if key in allowed:
             manifest[key] = value

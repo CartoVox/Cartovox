@@ -18,6 +18,8 @@
     'use strict';
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+    const Starters = typeof module !== 'undefined' && module.exports
+      ? require('./starter-worlds.js') : globalThis.CartoVoxStarterWorlds;
 
     /* Slow enough not to matter, fast enough that the button stops lying
        within a couple of seconds of the build finishing. */
@@ -33,6 +35,7 @@
     const SETTLE_MS = 30000;
 
     function create(context = {}) {
+      const starters = Starters?.create(context);
       const doc = context.document || {};
       const request = context.fetch;
       const openWorld = context.openWorld || (() => {});
@@ -216,6 +219,7 @@
          module answers from the state it already has, so a re-rendered card is
          never briefly blank or briefly wrong. */
       function init() {
+        starters?.init();
         doc.addEventListener?.('click', event => {
           const action = event.target?.closest?.('[data-example-world-action]');
           if (!action) return;
@@ -229,6 +233,7 @@
       }
 
       function dispose() {
+        starters?.dispose();
         clearTimer(timer);
         timer = 0;
       }

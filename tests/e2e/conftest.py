@@ -111,6 +111,13 @@ class AtlasBrowserPage:
     server: AtlasServer
     failures: BrowserFailures
 
+    def set_theme(self, theme: str) -> None:
+        """Use canonical preference values and verify the applied theme."""
+        chosen = {'dark': 'cartovox-dark', 'light': 'parchment-light'}[theme]
+        self.page.evaluate('theme=>atlasAppSettings.set({appearance:{theme}})', chosen)
+        actual = self.page.locator('html').get_attribute('data-app-theme')
+        assert actual == chosen, f'Requested {chosen}; browser applied {actual}'
+
     def open_fixture_world(self) -> None:
         card = self.page.get_by_role(
             "button", name="Open Meridian Test World", exact=True)

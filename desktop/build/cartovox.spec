@@ -78,6 +78,7 @@ analysis = Analysis(
         # only the third-party libraries and fonts stay loose.
         (str(WEB_PACK), "."),
         (str(ROOT / "web" / "vendor"), "web/vendor"),
+        (str(ROOT / "assets" / "starter-worlds"), "assets/starter-worlds"),
         (str(ROOT / ".github" / "release-notes" / "*.txt"), ".github/release-notes"),
         # The licence terms a tester accepts, and the third-party inventory
         # incorporated into them by reference.  `GET /api/legal` serves both,

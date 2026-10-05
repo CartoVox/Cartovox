@@ -185,6 +185,7 @@ def extract_server_routes(
 
 
 SERVICE_OWNER_RULES = (
+    ("/api/starter-worlds", "world.starter_worlds"),
     ("/api/animations", "world.animation_exports"),
     ("/meaning", "world.world_meaning"),
     ("/settlement-catalog", "world.settlement_context"),

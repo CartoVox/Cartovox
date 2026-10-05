@@ -1,10 +1,12 @@
-# CartoVox 0.9.7 — Delta V6
+# CartoVox 0.9.7 — Delta V6 (in development)
 
 Changes for testers. Final qualification is still pending.
 Heavy workspace tools load on first use, reducing the Library startup payload.
-Changing display units in Library keeps unopened World tools unloaded.
-Installer targets are Apple Silicon macOS and Linux x64; this candidate
-excludes Windows pending native qualification.
+Changing display units in Library keeps unopened World tools unloaded. Installer
+targets are Apple Silicon macOS and Linux x64; native Windows qualification is pending.
+- **Explore offline starters.** Library offers seven saved genre worlds with
+  editable copies and no build. Each uses Sketch detail (360 × 180); reopening
+  keeps your edits, and another copy is independent. Copy sizes are shown.
 - Create's pending actions leave keyboard focus while you choose a route.
   Route descriptions stay readable in dark mode.
 - Help beside disclosure headings uses the heading's own hover/focus tip;
@@ -70,8 +72,7 @@ excludes Windows pending native qualification.
 - **Fixed:** wide dated ownership bands, either pole and date-line crossings
   cover their intended cells.
 - **Fixed:** small worlds keep a hot spring in every eligible setting.
-- **Fixed:** shallow seafloor is classified by depth on either crust type;
-  dune and oasis candidates exclude steppe.
+- **Fixed:** shallow seafloor is classified by depth on either crust type; dune and oasis candidates exclude steppe.
 - **Fixed:** annual sunlight, climate and the convergence belt share exact
   axial-tilt geometry, including high-tilt planets. New builds may change
   climate and downstream glacial terrain, water, ecology and settlements.
@@ -99,7 +100,6 @@ excludes Windows pending native qualification.
   warning. Progress moves forward across both drawing passes.
 - **Fixed:** a realm near the date line gets a plate framed on its own coast.
 - **Fixed:** concurrent atlas renders keep every successfully stamped sheet.
-
 ## Write
 
 - **Plan plotlines across chapters.** Outline offers a Plotlines grid with

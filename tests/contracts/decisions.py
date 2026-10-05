@@ -37,6 +37,10 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# E-03: Library's collapsed starter gallery loads seven bundled Sketch projects
+# on demand. Its own disclosure contains copy/refresh controls; imports preserve
+# numerical fields and an origin marker avoids replacing an edited local copy.
+
 # E-02: each source owns an Export animation disclosure in its existing
 # Deep Time playback, Weather Year or Chronicle surface. Options/Stop/downloads
 # inherit those homes. The global POST creates a derived artifact job; GET

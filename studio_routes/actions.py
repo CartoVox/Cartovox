@@ -15,6 +15,7 @@ from typing import Any
 import zipfile
 
 from studio_routes.parsers import JsonResponse, error_text
+from studio_routes.starter_worlds import post_starter
 
 
 Body = Mapping[str, Any]
@@ -608,6 +609,7 @@ def _exact(path: str, adapter: Callable[..., JsonResponse]) -> ActionRoute:
 
 
 ACTION_ROUTES = (
+    _exact("/api/starter-worlds/open", post_starter),
     _exact("/api/scan", post_scan),
     _exact("/api/search", post_search),
     _exact("/api/variations", post_variations),

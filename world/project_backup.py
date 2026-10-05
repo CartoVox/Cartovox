@@ -164,7 +164,8 @@ def _safe_member(info: zipfile.ZipInfo) -> str | None:
 
 
 @document_snapshot
-def import_project_backup(archive_path: str, worlds_dir: str) -> Dict[str, Any]:
+def import_project_backup(archive_path: str, worlds_dir: str, *,
+                          manifest_updates: Dict[str, Any] | None = None) -> Dict[str, Any]:
     """Validate and import a backup under a fresh non-colliding world ID."""
     from .world_scene_import import recover
     recover(Path(worlds_dir).resolve().parent/'scenes')
@@ -222,6 +223,9 @@ def import_project_backup(archive_path: str, worlds_dir: str) -> Dict[str, Any]:
             manifest["updated_at"] = int(time.time())
             manifest["project_status"] = "completed"
             atomic_write_json(manifest_path, manifest)
+            if manifest_updates:
+                from .manifest import update_manifest
+                update_manifest(temporary, manifest_updates)
 
             regional_path = os.path.join(temporary, "regional_projects.json")
             if os.path.isfile(regional_path):
