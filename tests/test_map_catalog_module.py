@@ -691,3 +691,27 @@ def test_byte_pressure_evicts_large_holders_before_small_views():
       process.stdout.write(JSON.stringify({small:cache.has('/small1?rev=one'),large:cache.has('/large?rev=one'),bytes:cache.bytes()}));
     """)
     assert result == {'small': True, 'large': False, 'bytes': 40}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_complete_categories_keep_accessible_counts_without_a_visible_fraction():
+    workspace = json.dumps(str(WEB / 'map-workspace.js'))
+    result = _run(f"""
+      const state={{...baseState,mapCatalogGroups:[
+        {{id:'terrain',title:'Terrain'}},{{id:'climate',title:'Climate'}}
+      ],mapCatalog:[
+        {{id:'one',group:'terrain',title:'One',available:true}},
+        {{id:'two',group:'terrain',title:'Two',available:true}},
+        {{id:'three',group:'climate',title:'Three',available:true}},
+        {{id:'four',group:'climate',title:'Four',available:false}},
+      ]}};
+      const controller=mapCatalog.create({{document,window:windowTarget,state,elements,
+        mapWorkspace:require({workspace}),requestAnimationFrame:()=>{{}}}});
+      controller.renderMapCatalog();
+      process.stdout.write(JSON.stringify(categoryBar.innerHTML));
+    """)
+    assert 'aria-label="Terrain, 2 available of 2 maps"' in result
+    assert 'aria-label="Climate, 1 available of 2 maps"' in result
+    assert result.count('class="map-category-count"') == 1
+    assert 'aria-hidden="true">1/2</span>' in result
+    assert '>2/2</span>' not in result

@@ -6,6 +6,9 @@ excludes Windows pending native qualification.
 
 ## Maps
 
+- Category counts draw attention to missing maps; screen readers still hear
+  completeness for every category.
+
 - **Read named rocks.** Rock types and rock families sit alongside separate
   surface deposits and present ice. Inspect a cell, author rock regions, or
   carry the geological readings into geological, GeoJSON and SVG exports.

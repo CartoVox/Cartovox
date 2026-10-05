@@ -860,10 +860,13 @@
             const entries = mapLibraryEntriesForGroup(group.id);
             const available = entries.filter(entry => entry.available).length;
             const selected = group.id === state.activeMapGroup;
-            // Use the same available/total count for every category.
-            const count = `<span class="map-category-count" aria-label="${available} available of ${entries.length} maps">${available}/${entries.length}</span>`;
+            // A visible fraction calls attention to missing maps. Every tab
+            // still names its completeness for assistive technology.
+            const label = `${group.title}, ${available} available of ${entries.length} maps`;
+            const count = available < entries.length
+              ? `<span class="map-category-count" aria-hidden="true">${available}/${entries.length}</span>` : '';
             return `<button type="button" class="map-category-btn ${selected ? 'active' : ''}"
-                            data-map-group="${escapeHtml(group.id)}" role="tab"
+                            data-map-group="${escapeHtml(group.id)}" role="tab" aria-label="${escapeHtml(label)}"
                             aria-selected="${selected}" tabindex="${selected ? '0' : '-1'}"
                             aria-controls="layer-bar"
                             title="${escapeHtml(group.description || group.title)}">
