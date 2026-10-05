@@ -22,6 +22,13 @@
   const AUTOSAVE_DELAY_MS = 1500;
   const LINK_MENU_LIMIT = 8;
   const SIDE_TABS = Object.freeze(['plan', 'draft', 'world', 'search', 'style', 'insights', 'trash']);
+  // One vocabulary for the scene panel and reviewed scene-start dialog.
+  // Values are the saved journey keys; labels remain author-facing.
+  const SCENE_TRAVEL_OPTIONS = [
+    ['foot', 'On foot'], ['horse', 'Horseback'], ['caravan', 'Caravan'],
+    ['wagon', 'Ox wagon'], ['courier', 'Relay courier'], ['march', 'Marching column'],
+    ['ship', 'Sailing ship'], ['rail', 'By rail'],
+  ].map(([value, label]) => `<option value="${value}">${label}</option>`).join('');
   // U+FFFC stands in for a leaf node (an existing link) when reading the
   // text before the cursor, so a query never crosses one.
   const LEAF = '￼';
@@ -445,6 +452,7 @@
     SELECTION_PREFIX,
     BESIDE_PREFIX,
     SIDE_TABS,
+    SCENE_TRAVEL_OPTIONS,
     ZOOM_LEVELS,
     LEAF,
     LINK_CLOSE_RE,

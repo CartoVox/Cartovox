@@ -944,3 +944,20 @@ body.write-workspace-ready #app #tab-manuscript .write-desk.is-split {
     flex-wrap: wrap;
   }
 }
+
+/* Scene destination is a manuscript form, independently of PDF setup. */
+.scene-start-content { width: min(680px, calc(100vw - 28px)); }
+.scene-start-body { display: grid; gap: var(--space-4); }
+.scene-start-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.scene-start-fields label, .scene-start-destination {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+.scene-start-fields input, .scene-start-fields select { width: 100%; min-width: 0; }
+.scene-start-fields [hidden] { display: none; }
+@media (max-width: 700px) {
+  .scene-start-fields { grid-template-columns: minmax(0, 1fr); }
+}

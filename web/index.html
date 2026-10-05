@@ -5975,7 +5975,7 @@
                         <p class="side-note">A year selects this history's dated settlements, routes and borders. Blank years use the current world. Physical weather and ground remain estimates from the saved world.</p>
                         <label><span>When, in words</span><input id="manuscript-scene-when" type="text" maxlength="160" placeholder="The morning after the festival"></label>
                         <label><span>Chronology</span><select id="manuscript-scene-chronology"><option value="">Presentation order; dates are advisory</option><option value="continuous">Continuous for this viewpoint</option><option value="flashback">Flashback</option><option value="parallel">Parallel scene</option></select></label>
-                        <label><span>Incoming journey</span><select id="manuscript-scene-travel-mode"><option value="">Choose a mode to measure it</option><option value="foot">On foot</option><option value="horse">Horseback</option><option value="caravan">Caravan</option><option value="wagon">Ox wagon</option><option value="courier">Relay courier</option><option value="march">Marching column</option><option value="ship">Sailing ship</option><option value="rail">By rail</option></select></label>
+                        <label><span>Incoming journey</span><select id="manuscript-scene-travel-mode"><option value="">Choose a mode to measure it</option></select></label>
                         <label><span>Journey preference</span><select id="manuscript-scene-travel-profile"><option value="balanced">Balanced</option><option value="fastest">Fastest</option><option value="safer">Safer</option><option value="trade">Trade road</option></select></label>
                         <div class="manuscript-plan-row">
                           <label><span>Travellers</span><input id="manuscript-scene-travel-party-size" type="number" min="1" max="50" step="1" value="4" inputmode="numeric"></label>
@@ -6455,28 +6455,28 @@
     </div>
 
     <div id="scene-start-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="scene-start-heading">
-      <div class="modal-content atlas-pdf-content">
+      <div class="modal-content scene-start-content">
         <div class="modal-head"><div><span class="eyebrow">Manuscript scene</span><h2 id="scene-start-heading">Write a scene here</h2></div>
           <button type="button" id="scene-start-close" class="close-modal" data-panel-close aria-label="Close scene destination">&times;</button></div>
-        <div class="modal-body atlas-pdf-body">
+        <div class="modal-body scene-start-body">
           <p id="scene-start-place"></p>
-          <div class="atlas-pdf-fields">
-            <label>Book<select id="scene-start-book"></select><input id="scene-start-book-new" maxlength="120" placeholder="New book title"></label>
-            <label>Chapter<select id="scene-start-chapter"></select><input id="scene-start-chapter-new" maxlength="120" placeholder="New chapter title"></label>
+          <div class="scene-start-fields">
+            <div class="scene-start-destination"><label>Book<select id="scene-start-book"></select></label><label id="scene-start-book-new-label">New book title<input id="scene-start-book-new" maxlength="120" placeholder="New book title"></label></div>
+            <div class="scene-start-destination"><label>Chapter<select id="scene-start-chapter"></select></label><label id="scene-start-chapter-new-label">New chapter title<input id="scene-start-chapter-new" maxlength="120" placeholder="New chapter title"></label></div>
             <label>Scene<select id="scene-start-scene"><option value="">New scene</option></select></label>
           </div>
-          <div class="atlas-pdf-fields">
+          <div class="scene-start-fields">
             <label>Scene title (optional)<input id="scene-start-title" maxlength="120"></label>
             <label>Viewpoint (optional)<input id="scene-start-pov" maxlength="160"></label>
-            <label>Incoming journey mode<select id="scene-start-travel-mode"><option value="">Not chosen</option><option value="foot">On foot</option><option value="horse">Horseback</option><option value="caravan">Pack caravan</option><option value="wagon">Wagon</option><option value="courier">Relay courier</option><option value="march">Marching column</option><option value="ship">Ship</option><option value="rail">Train</option></select></label>
+            <label>Incoming journey mode<select id="scene-start-travel-mode"><option value="">Not chosen</option></select></label>
           </div>
-          <div class="atlas-pdf-fields">
+          <div class="scene-start-fields">
             <label>Journey preference<select id="scene-start-travel-profile"><option value="balanced">Balanced</option><option value="fastest">Fastest</option><option value="safer">Safer</option><option value="trade">Trade road</option></select></label>
             <label>Travellers<input id="scene-start-travel-party-size" type="number" min="1" max="50" step="1" value="4"></label>
             <label>Journey season<select id="scene-start-travel-season"><option value="">From departure date</option><option value="annual">Typical year</option><option value="midwinter">Midwinter</option><option value="spring">Spring</option><option value="midsummer">Midsummer</option><option value="autumn">Autumn</option></select></label>
           </div>
           <p class="side-note">Travel's solved choices are kept here. Choose From departure date to let the saved journey follow its date.</p>
-          <div class="atlas-pdf-fields">
+          <div class="scene-start-fields">
             <label>Year (optional)<input id="scene-start-year" type="number"></label>
             <label>Day (optional)<input id="scene-start-day" type="number" min="1" step="any"></label>
             <label>Hour (optional)<input id="scene-start-hour" type="number" min="0" step="any"></label>

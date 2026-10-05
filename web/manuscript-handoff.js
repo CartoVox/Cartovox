@@ -1,9 +1,11 @@
 /* The reviewed handoff from an inspected place to the manuscript desk. */
 (function(root, factory) {
-  const api = factory();
+  const text = typeof module === 'object' && module.exports
+    ? require('./manuscript-text.js') : root.AtlasManuscriptText;
+  const api = factory(text);
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.AtlasManuscriptHandoff = api;
-}(typeof globalThis !== 'undefined' ? globalThis : this, function() {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function(Text) {
   'use strict';
   const DETAIL_FIELDS = ['title','pov','day','hour','year','history-branch','travel-mode','travel-profile','travel-party-size','travel-season'];
   function create(ctx) {
@@ -20,12 +22,12 @@
     function book() { return review?.books.find(row => row.id === value('book')); }
     function chapter() { return book()?.chapters.find(row => row.file === value('chapter')); }
     function changedBook() {
-      node('scene-start-book-new').hidden = Boolean(value('book'));
+      node('scene-start-book-new-label').hidden = Boolean(value('book'));
       options('chapter', book()?.chapters || [], 'New chapter…');
       changedChapter();
     }
     function changedChapter() {
-      node('scene-start-chapter-new').hidden = Boolean(value('chapter'));
+      node('scene-start-chapter-new-label').hidden = Boolean(value('chapter'));
       options('scene', (chapter()?.scenes || []).map((row, index) => ({id:row.id,title:row.title || `Scene ${index + 1}`})), 'New scene');
       changedScene();
     }
@@ -135,6 +137,7 @@
       return ctx.returnToSource(source);
     }
     function init() {
+      node('scene-start-travel-mode').innerHTML = '<option value="">Not chosen</option>' + Text.SCENE_TRAVEL_OPTIONS;
       node('scene-start-book').addEventListener('change', () => {changedBook(); readReview(true);});
       node('scene-start-chapter').addEventListener('change', () => {changedChapter(); readReview(true);});
       node('scene-start-scene').addEventListener('change', () => {changedScene(); readReview(true);});

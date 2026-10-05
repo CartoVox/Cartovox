@@ -87,6 +87,8 @@ excludes Windows pending native qualification.
 
 ## Write
 
+- Scene destinations label new book and chapter titles separately; journey
+  mode names match the scene panel.
 - The panel button keeps a visible label in narrow windows and follows your
   Comfortable or Compact control sizing.
 

@@ -37,6 +37,9 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# C-04: Scene-start destination controls each have one explicit label.
+# The two scene mode selectors use manuscript-text SCENE_TRAVEL_OPTIONS
+# at controller binding; saved keys and control homes remain unchanged.
 # C-03: Write owns its labelled panel disclosure in write-workspace.css;
 # comfortable/compact sizing and narrow Panel text are now effective.
 # Control identity, accessible name and home stay unchanged.

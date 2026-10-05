@@ -681,6 +681,9 @@
     // ------------------------------------------------------------------
 
     function bind() {
+      const travelMode = sceneControl('travel_mode');
+      if (travelMode) travelMode.innerHTML = '<option value="">Choose a mode to measure it</option>'
+        + Text.SCENE_TRAVEL_OPTIONS;
       listen(el(ids.newScene), 'click', () => { newScene(); });
       listen(el(ids.journeyFigure), 'click', () => { insertChapterFigure('journey'); });
       listen(el(ids.calendarFigure), 'click', () => { insertChapterFigure('calendar'); });
