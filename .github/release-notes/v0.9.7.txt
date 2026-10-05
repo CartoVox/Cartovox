@@ -4,26 +4,20 @@ Delta V6 is the sixth Delta release. Everything below is new or fixed
 since Delta V5, which was shared with invited testers on 2 October 2026.
 This note grows as the work lands.
 
-- **Current validation roadmap.** The five implemented follow-ups now have a
-  single ordered verification plan with exact candidate identity, completed
-  Mac timing and source evidence, and explicit remaining browser, installer,
-  Docker Linux package/runtime and installed author-workflow checks. Earlier
-  reports retain their original source identities; Windows checks are deferred.
-  V5 upgrades and native Linux CPU timings were removed from the active scope
-  at the user's request; current V6 data-retention checks remain included. Fresh
-  validation is pinned to the corrected source. Its complete source gate passed
-  8,778 tests and 78 subtests, all 256 source commands and all 16 required modules
-  without module skips. All previous source failures passed in that full run;
-  its visual shard also passed all 69 recorded screen comparisons across the
-  three widths and the light-theme inventory check. The complete browser run
-  then reported 24 fixture-teardown errors after temporary-world cleanup raced
-  an unfinished image read; downstream checks stopped. The corrected complete
-  switcher/read/write group passed 97 tests with one existing viewport skip.
-  A fresh full candidate run and later checks remain required. Category-count and
-  tool-drawer changes passed 2,064 source tests across 144 affected modules
-  in a separate clean copy. Its browser integration passed 69 cases, including
-  all 22 required workflows, with seven existing viewport skips. Final payload
-  checks remain pending. The 341 measurement source files still match the Mac run.
+- **Completed V6 integration checks.** The corrected clean snapshot passed
+  the complete source gate: 8,781 tests and 78 subtests, all 256 commands and
+  all 17 required modules. Its complete browser gate passed 1,693 cases with
+  92 explicit skips and no failures or errors. All 22 required workflows and
+  all 26 previously failed or errored cases passed, including saved journeys,
+  nested maps, dated travel, named rocks, PDF refresh and recovery. All 69
+  screen comparisons and the light-theme inventory check passed. The later
+  manuscript integration passed 640 affected source cases, 77 browser cases
+  with four existing viewport skips, and 12 related screen comparisons. Exact
+  source identities and checked archives are retained in the validation notes.
+  Final manual and installer checks now run on the qualified latest runtime.
+  The 341 measured generation files still match the completed native Mac run.
+  Windows, V5 upgrades and native Linux CPU timings are excluded at the user's
+  request; Docker package checks and current V6 data retention remain included.
 
 ## Maps
 
