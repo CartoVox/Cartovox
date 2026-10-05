@@ -129,6 +129,9 @@ Thumbs.db
 # Active review and its rolling implementation record.
 !/docs/DELTA-V6-REVIEW-2026-10-04.md
 !/docs/DELTA-V6-IMPLEMENTATION-2026-10-04.md
+!/FUTURE-WORKS.md
+!/docs/DELTA-V6-NEXT-WORK.md
+!/docs/stale/NEXT-THREE-FEATURES.md
 
 # Optional frontend dependency installs
 node_modules/
