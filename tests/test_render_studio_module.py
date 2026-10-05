@@ -286,35 +286,23 @@ def test_finished_scene_uses_local_view_and_long_edge_title():
     assert result['title'].endswith('1K')
 
 
-def test_render_studio_module_loads_before_app_and_keeps_private_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "render-studio.js").read_text(encoding="utf-8")
-    assert index.index('src="render-studio.js"') < index.index('src="app.js"')
-    assert "const renderStudioDomain = window.AtlasRenderStudio.create({" in app
-    for name, owner in (
-        ("setupRenderStudio", "init"),
-        ("renderStudioPayload", "payload"),
-        ("loadRenderStudioCatalog", "load"),
-        ("renderStudioBaseDefaults", "baseDefaults"),
-        ("renderStudioControls", "renderControls"),
-        ("renderStudioTextures", "renderTextures"),
-        ("refreshRenderPlan", "refreshPlan"),
-        ("runRenderPreview", "preview"),
-        ("startRenderBundle", "start"),
-        ("pollRenderJob", "poll"),
-        ("loadRenderList", "loadList"),
-        ("renderStudioViewTitle", "viewTitle"),
-        ("viewRenderStudioOutput", "viewOutput"),
-        ("openRenderStudio", "open"),
-    ):
-        assert f"function {name}" in app
-        assert f"renderStudioDomain.{owner}" in app
-    assert "renderStudio." not in app
-    assert source.count("target.addEventListener(") == 1
-    assert "listener.target.removeEventListener?.(" in source
-    assert "stopInterval(studio.polling)" in source
-    assert ".innerHTML = `<strong>${entry.name}" not in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('labs', 'renderStudioDomain', [
+        ('renderStudioPayload', 'payload', []),
+        ('loadRenderStudioCatalog', 'load', []),
+        ('renderStudioBaseDefaults', 'baseDefaults', ['sample-baseId']),
+        ('renderStudioControls', 'renderControls', []),
+        ('renderStudioTextures', 'renderTextures', []),
+        ('refreshRenderPlan', 'refreshPlan', []),
+        ('runRenderPreview', 'preview', []),
+        ('startRenderBundle', 'start', []),
+        ('pollRenderJob', 'poll', []),
+        ('loadRenderList', 'loadList', []),
+        ('renderStudioViewTitle', 'viewTitle', ['sample-entry']),
+        ('viewRenderStudioOutput', 'viewOutput', ['sample-entry']),
+        ('openRenderStudio', 'open', []),
+    ])
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

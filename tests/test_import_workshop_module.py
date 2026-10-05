@@ -436,21 +436,19 @@ def test_file_limits_clear_and_listener_disposal_are_one_lifecycle():
     assert result["listeners"] == 0
 
 
-def test_module_loads_before_app_and_private_compatibility_shims_remain():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "import-workshop.js").read_text(encoding="utf-8")
-    assert index.index('src="import-workshop.js"') < index.index('src="app.js"')
-    assert "const importWorkshopDomain = window.AtlasImportWorkshop.create({" in app
-    for name in (
-        "clearTerrainImport", "resetImportCleanup",
-        "syncImportGenerateAvailability", "importOperations",
-        "inspectImportSource", "renderImportWorkshop", "setupImportWorkshop",
-    ):
-        assert f"function {name}" in app or f"async function {name}" in app
-        method = "init" if name == "setupImportWorkshop" else name
-        assert f"importWorkshopDomain.{method}" in app
-    assert "function dispose()" in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('create-drawing', 'importWorkshopDomain', [
+        ('resetImportCleanup', 'resetImportCleanup', []),
+        ('syncImportGenerateAvailability', 'syncImportGenerateAvailability', []),
+        ('importOperations', 'importOperations', []),
+        ('inspectImportSource', 'inspectImportSource', []),
+        ('renderImportWorkshop', 'renderImportWorkshop', ['sample-panel', {'id': 'world-a', 'name': 'World A', 'seed': 17}]),
+        ('setupImportWorkshop', 'init', []),
+    ])
+    assert_app_commands('create-routing', 'importWorkshopDomain', [
+        ('clearTerrainImport', 'clearTerrainImport', []),
+    ])
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

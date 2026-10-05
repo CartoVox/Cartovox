@@ -211,23 +211,14 @@ def test_a_late_confirmation_cannot_apply_after_disposal():
     assert result["listeners"] == 0
 
 
-def test_module_loads_before_app_and_keeps_compatibility_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "create-presets.js").read_text(encoding="utf-8")
-    assert index.index('src="create-presets.js"') < index.index('src="app.js"')
-    assert "window.AtlasCreatePresets.create({" in app
-    for name, owner in (
-        ("setupCreatePresets", "init"),
-        ("syncPresetUI", "sync"),
-        ("loadPresets", "load"),
-        ("renderPresetOptions", "renderOptions"),
-        ("restorePresetSelection", "restoreSelection"),
-    ):
-        assert f"function {name}" in app
-        assert f"createPresetsDomain.{owner}" in app
-    assert "fetch('/api/presets'" not in app
-    assert "request('/api/presets'" in source
-    assert "removeEventListener" in source
-    assert "version !== loadVersion" in source
-    assert "version !== interactionVersion" in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('create-brief', 'createPresetsDomain', [
+        ('setupCreatePresets', 'init', []),
+        ('syncPresetUI', 'sync', ['sample-preset']),
+        ('loadPresets', 'load', []),
+    ])
+    assert_app_commands('create-settings', 'createPresetsDomain', [
+        ('renderPresetOptions', 'renderOptions', []),
+        ('restorePresetSelection', 'restoreSelection', ['sample-select', 'sample-selected']),
+    ])

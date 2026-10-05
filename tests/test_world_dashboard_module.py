@@ -158,36 +158,23 @@ def test_checkpoint_is_encoded_and_updates_only_the_current_world():
     assert "After" in result["html"]
 
 
-def test_module_loads_before_app_and_keeps_private_compatibility_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "world-dashboard.js").read_text(encoding="utf-8")
-    assert index.index('src="world-dashboard.js"') < index.index('src="app.js"')
-    assert "const worldDashboardDomain = window.AtlasWorldDashboard.create({" in app
-    for name, owner in (
-        ("setupWorldDashboard", "init"),
-        ("renderStatsStrip", "renderStats"),
-        ("renderWorldDashboard", "render"),
-        ("upgradeSimulationResolution", "upgradeResolution"),
-        ("loadWorldBuildRecord", "loadBuildRecord"),
-        ("renderWorldBuildRecord", "renderBuildRecord"),
-        ("reuseWorldRecipe", "reuseRecipe"),
-        ("renderProjectFinding", "renderFinding"),
-        ("renderProjectFindings", "renderFindings"),
-        ("renderSimulationHealth", "renderHealth"),
-        ("loadSimulationHealth", "loadHealth"),
-        ("createCheckpoint", "createCheckpoint"),
-        ("restoreRevision", "restoreRevision"),
-    ):
-        assert f"function {name}" in app
-        assert f"worldDashboardDomain.{owner}" in app
-    assert "/api/worlds/${encodeURIComponent" in source
-    shims = app[app.index("function setupWorldDashboard"):]
-    shims = shims[:shims.index("// Pan & Zoom Map Controls")]
-    assert "/api/worlds/" not in shims
-    assert "doc.addEventListener?.('click', handleBuildRecordDisclosure)" in source
-    assert "doc.removeEventListener?.('click', handleBuildRecordDisclosure)" in source
-    assert "state.activeWorldId !== worldId" in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('world', 'worldDashboardDomain', [
+        ('setupWorldDashboard', 'init', []),
+        ('renderStatsStrip', 'renderStats', ['sample-stats']),
+        ('renderWorldDashboard', 'render', [{'id': 'world-a', 'name': 'World A', 'seed': 17}]),
+        ('upgradeSimulationResolution', 'upgradeResolution', []),
+        ('loadWorldBuildRecord', 'loadBuildRecord', ['sample-worldId']),
+        ('renderWorldBuildRecord', 'renderBuildRecord', [{'id': 'world-a', 'name': 'World A', 'seed': 17}]),
+        ('reuseWorldRecipe', 'reuseRecipe', []),
+        ('renderProjectFinding', 'renderFinding', ['sample-finding']),
+        ('renderProjectFindings', 'renderFindings', ['sample-findings']),
+        ('renderSimulationHealth', 'renderHealth', [{'id': 'world-a', 'name': 'World A', 'seed': 17}, 'sample-canLoad', 'sample-reviewFindings']),
+        ('loadSimulationHealth', 'loadHealth', [{'id': 'world-a', 'name': 'World A', 'seed': 17}]),
+        ('createCheckpoint', 'createCheckpoint', []),
+        ('restoreRevision', 'restoreRevision', ['sample-revisionId']),
+    ])
 
 
 def test_map_header_badge_only_reports_exceptional_world_state():

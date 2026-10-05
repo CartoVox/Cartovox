@@ -201,48 +201,35 @@ def test_cancellation_invalidates_a_preloaded_drawing_before_it_can_swap():
     }
 
 
-def test_module_loads_before_app_and_keeps_private_compatibility_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "map-detail.js").read_text(encoding="utf-8")
-    assert index.index('src="map-detail.js"') < index.index('src="app.js"')
-    assert "const mapDetailDomain = window.AtlasMapDetail.create({" in app
-    for name, owner in (
-        ("setupMapDetail", "init"),
-        ("mapDetailKey", "detailKey"),
-        ("bestMapDrawingPreferenceKey", "bestPreferenceKey"),
-        ("bestMapDrawingsPreferred", "bestPreferred"),
-        ("saveBestMapDrawingPreference", "saveBestPreference"),
-        ("mapDetailCapability", "capability"),
-        ("mapDetailSelection", "selection"),
-        ("mapDetailOriginalScale", "originalScale"),
-        ("activeMapDrawingDimensions", "activeDrawingDimensions"),
-        ("updateMapResolutionBadge", "updateResolutionBadge"),
-        ("setupMapResolutionBadge", "init"),
-        ("mapDetailUnavailableCopy", "unavailableCopy"),
-        ("setMapDetailStatus", "setStatus"),
-        ("hideMapDetailStatusSoon", "hideStatusSoon"),
-        ("cancelMapDetailRequest", "cancel"),
-        ("updateMapDetailControl", "updateControl"),
-        ("mapDetailTarget", "target"),
-        ("finishMapDetailSwap", "finishSwap"),
-        ("swapToPreloadedMapSource", "swapToPreloadedSource"),
-        ("fallbackToOriginalMapSource", "fallbackToOriginal"),
-        ("requestMapDetail", "request"),
-        ("scheduleAutoMapDetail", "scheduleAuto"),
-        ("mapGlobeTextureUrl", "globeTextureUrl"),
-        ("drawingDownloadName", "downloadName"),
-        ("updateMapDrawingActions", "updateDrawingActions"),
-    ):
-        assert f"function {name}" in app
-        assert f"mapDetailDomain.{owner}" in app
-    shims = app[app.index("function setupMapDetail"):]
-    shims = shims[:shims.index("function updateMapViewDetails")]
-    assert "new Image" not in shims
-    assert "localStorage" not in shims
-    assert "mapDetailSelect?.addEventListener('change'" not in app
-    assert "mapDetailSelect?.addEventListener?." in source
-    assert "removeEventListener?." in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('world-maps', 'mapDetailDomain', [
+        ('setupMapDetail', 'init', []),
+        ('mapDetailKey', 'detailKey', ['sample-view']),
+        ('bestMapDrawingPreferenceKey', 'bestPreferenceKey', ['sample-worldId']),
+        ('bestMapDrawingsPreferred', 'bestPreferred', ['sample-worldId']),
+        ('saveBestMapDrawingPreference', 'saveBestPreference', [True, 'sample-worldId']),
+        ('mapDetailCapability', 'capability', ['sample-view']),
+        ('mapDetailSelection', 'selection', ['sample-view']),
+        ('mapDetailOriginalScale', 'originalScale', ['sample-view']),
+        ('activeMapDrawingDimensions', 'activeDrawingDimensions', ['sample-view']),
+        ('updateMapResolutionBadge', 'updateResolutionBadge', ['sample-view']),
+        ('setupMapResolutionBadge', 'init', []),
+        ('mapDetailUnavailableCopy', 'unavailableCopy', ['sample-view']),
+        ('setMapDetailStatus', 'setStatus', ['sample-message', 'sample-kind']),
+        ('hideMapDetailStatusSoon', 'hideStatusSoon', []),
+        ('cancelMapDetailRequest', 'cancel', ['sample-clearStatus']),
+        ('updateMapDetailControl', 'updateControl', ['sample-view']),
+        ('mapDetailTarget', 'target', ['sample-view']),
+        ('finishMapDetailSwap', 'finishSwap', ['sample-view', 'sample-target', 'sample-token']),
+        ('swapToPreloadedMapSource', 'swapToPreloadedSource', ['sample-view', 'sample-target', 'sample-token']),
+        ('fallbackToOriginalMapSource', 'fallbackToOriginal', ['sample-view', 'sample-token']),
+        ('requestMapDetail', 'request', ['sample-view', {'force': True, 'persist': False}]),
+        ('scheduleAutoMapDetail', 'scheduleAuto', []),
+        ('mapGlobeTextureUrl', 'globeTextureUrl', ['sample-view']),
+        ('drawingDownloadName', 'downloadName', ['sample-view', 2]),
+        ('updateMapDrawingActions', 'updateDrawingActions', ['sample-view', 'sample-target']),
+    ])
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

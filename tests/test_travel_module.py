@@ -173,23 +173,18 @@ def test_named_place_options_escape_identity_name_and_classification():
     )
 
 
-def test_travel_loads_before_app_and_keeps_private_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert index.index('src="travel.js"') < index.index('src="app.js"')
-    assert "const travelDomain = window.AtlasTravel.create({" in app
-    for name, owner in (
-        ("travelElements", "elements"),
-        ("resetTravelLab", "reset"),
-        ("refreshTravelModes", "refreshModes"),
-        ("loadTravelLab", "load"),
-        ("travelSvgGeometry", "svgGeometry"),
-        ("renderTravelRoute", "render"),
-        ("solveTravelRoute", "solve"),
-        ("setupTravelLab", "init"),
-    ):
-        assert f"function {name}" in app
-        assert f"travelDomain.{owner}" in app
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('campaign', 'travelDomain', [
+        ('travelElements', 'elements', []),
+        ('resetTravelLab', 'reset', []),
+        ('refreshTravelModes', 'refreshModes', []),
+        ('loadTravelLab', 'load', [{'force': True, 'persist': False}]),
+        ('travelSvgGeometry', 'svgGeometry', [[[179, 12], [-179, 14]]]),
+        ('renderTravelRoute', 'render', [{'id': 'world-a', 'name': 'World A', 'seed': 17}]),
+        ('solveTravelRoute', 'solve', []),
+        ('setupTravelLab', 'init', []),
+    ])
 
 
 def test_travel_module_owns_routes_payload_and_recalculation_contract():

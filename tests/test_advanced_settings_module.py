@@ -195,21 +195,16 @@ def test_help_rendering_escapes_content_and_keeps_measured_provenance():
     assert "You changed this to <strong>wild</strong>" in result["provenance"]
 
 
-def test_module_loads_before_recipes_and_app_keeps_compatibility_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "advanced-settings.js").read_text(encoding="utf-8")
-    assert index.index('src="advanced-settings.js"') < index.index(
-        'src="generation-recipes.js"')
-    assert "const advancedSettingsDomain = window.AtlasAdvancedSettings.create({" in app
-    for name in (
-        "loadSettingsSchema", "loadSettingsHelp", "renderSettings",
-        "renderSettingField", "renderSettingChoiceOptions", "clampSetting",
-        "updateOverrideCount", "renderResolvedSettings",
-    ):
-        assert f"function {name}" in app or f"async function {name}" in app
-        assert f"advancedSettingsDomain.{name}" in app
-    assert "function dispose()" in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('create-settings', 'advancedSettingsDomain', [
+        ('loadSettingsHelp', 'loadSettingsHelp', [{'force': True, 'persist': False}]),
+        ('renderSettingField', 'renderSettingField', ['sample-field']),
+        ('renderSettingChoiceOptions', 'renderSettingChoiceOptions', ['sample-choices', 'sample-selectedValue']),
+        ('clampSetting', 'clampSetting', ['sample-input']),
+        ('updateOverrideCount', 'updateOverrideCount', []),
+        ('renderResolvedSettings', 'renderResolvedSettings', []),
+    ])
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

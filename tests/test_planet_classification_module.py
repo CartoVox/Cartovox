@@ -135,21 +135,12 @@ def test_resolution_uses_profile_and_geography_and_returns_new_overrides_copy():
     assert result["cardChildren"] >= 2
 
 
-def test_planet_module_loads_before_app_and_keeps_private_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "planet-classification.js").read_text(encoding="utf-8")
-    assert index.index('src="planet-classification.js"') < index.index(
-        'src="app.js"')
-    assert "const planetClassificationDomain = window.AtlasPlanetClassification.create({" in app
-    for name, owner in (
-        ("setupPlanetClassification", "init"),
-        ("loadPlanetTaxonomy", "load"),
-        ("renderPlanetPills", "render"),
-        ("resolvePlanetComposition", "resolve"),
-        ("planetOverrides", "overrides"),
-    ):
-        assert f"function {name}" in app
-        assert f"planetClassificationDomain.{owner}" in app
-    assert source.count("target.addEventListener(") == 1
-    assert "listener.target.removeEventListener?.(" in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('create-brief', 'planetClassificationDomain', [
+        ('setupPlanetClassification', 'init', []),
+        ('loadPlanetTaxonomy', 'load', []),
+        ('renderPlanetPills', 'render', []),
+        ('resolvePlanetComposition', 'resolve', []),
+        ('planetOverrides', 'overrides', []),
+    ])

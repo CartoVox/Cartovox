@@ -85,17 +85,14 @@ def test_regional_route_validation_and_projection_remain_deterministic():
     assert 0 <= result["seam"]["x"] <= 1000
 
 
-def test_regional_module_loads_before_app_and_keeps_entrypoint_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert index.index('src="regional-projects.js"') < index.index('src="app.js"')
-    assert "const regionalProjectsDomain = window.AtlasRegionalProjects.create({" in app
-    for name, owner in (("activeRegionalProject", "active"),
-                        ("loadRegionalProjects", "load"),
-                        ("createRegionalProjectFromLens", "createFromLens"),
-                        ("setupRegionalProjects", "init")):
-        assert f"function {name}" in app
-        assert f"regionalProjectsDomain.{owner}" in app
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('campaign', 'regionalProjectsDomain', [
+        ('activeRegionalProject', 'active', []),
+        ('loadRegionalProjects', 'load', [{'force': True, 'persist': False}]),
+        ('createRegionalProjectFromLens', 'createFromLens', []),
+        ('setupRegionalProjects', 'init', []),
+    ])
 
 
 def test_regional_module_owns_routes_drafts_and_authoring_actions():

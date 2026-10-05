@@ -103,20 +103,14 @@ def test_deferred_and_missing_variant_cards_keep_honest_copy_and_escape_failures
     assert "Render at draft quality" in result["deferred"]
 
 
-def test_atlas_browser_loads_before_app_and_keeps_private_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert index.index('src="atlas-browser.js"') < index.index('src="app.js"')
-    assert "const atlasPlateBrowserDomain = window.AtlasPlateBrowser.create({" in app
-    assert "refreshAtlasLabels: () => atlasPlateBrowserDomain.refreshLabels({ background: true })" in app
-    for name, owner in (
-        ("loadAtlasPlates", "load"),
-        ("refreshAtlasLabels", "refreshLabels"),
-        ("fitAtlasPlate", "fit"),
-        ("setupAtlasViewer", "init"),
-    ):
-        assert f"function {name}" in app
-        assert f"atlasPlateBrowserDomain.{owner}" in app
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('world-exploration', 'atlasPlateBrowserDomain', [
+        ('loadAtlasPlates', 'load', []),
+        ('refreshAtlasLabels', 'refreshLabels', []),
+        ('fitAtlasPlate', 'fit', []),
+        ('setupAtlasViewer', 'init', []),
+    ])
 
 
 def test_atlas_browser_owns_saved_source_routes_and_generation_handoffs():

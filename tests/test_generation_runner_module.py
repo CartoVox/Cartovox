@@ -405,29 +405,17 @@ def test_slow_polls_never_stack_and_late_results_cannot_cross_disposal():
     assert result["timerCount"] == 0
 
 
-def test_module_loads_before_app_and_app_keeps_private_compatibility_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "generation-runner.js").read_text(encoding="utf-8")
-    assert index.index('src="generation-runner.js"') < index.index('src="app.js"')
-    assert "window.AtlasGenerationRunner.create({" in app
-    assert "seedValue: value => window.AtlasCreateWorkflow.seedValue(value)" in app
-    for name, owner in (
-        ("setupGenerationRunner", "init"),
-        ("formatDuration", "formatDuration"),
-        ("appendLogLines", "appendLogLines"),
-        ("setGenerationClock", "setClock"),
-        ("setGenerationCancellationAvailable", "setCancellationAvailable"),
-        ("triggerFullGeneration", "start"),
-        ("pollGenerationLogs", "poll"),
-    ):
-        assert f"function {name}" in app
-        assert f"generationRunnerDomain.{owner}" in app
-    assert "fetch('/api/generate'" not in app
-    assert "request('/api/generate'" in source
-    assert "/api/generate/status?world_id=" in source
-    assert "version !== operationVersion" in source
-    assert "token === pollVersion" in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('create-generation', 'generationRunnerDomain', [
+        ('setupGenerationRunner', 'init', []),
+        ('formatDuration', 'formatDuration', [2]),
+        ('appendLogLines', 'appendLogLines', ['sample-lines']),
+        ('setGenerationClock', 'setClock', ['sample-pct', 'sample-elapsed', 'sample-eta']),
+        ('setGenerationCancellationAvailable', 'setCancellationAvailable', ['sample-available', 'sample-atlasPhase']),
+        ('triggerFullGeneration', 'start', [17, 'sample-preset', {'force': True, 'persist': False}]),
+        ('pollGenerationLogs', 'poll', ['sample-worldId', 'sample-opts']),
+    ])
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

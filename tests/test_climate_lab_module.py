@@ -167,22 +167,12 @@ def test_compare_and_review_keep_payloads_local_and_present_results():
     )
 
 
-def test_climate_lab_module_loads_before_app_and_keeps_private_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "climate-lab.js").read_text(encoding="utf-8")
-    assert index.index('src="climate-lab.js"') < index.index('src="app.js"')
-    assert "const climateLabDomain = window.AtlasClimateLab.create({" in app
-    assert "if (climateLabDomain.hasFrames()) renderClimateLabSeason();" in app
-    assert "climateLab.frames" not in app
-    for name, owner in (
-        ("setupClimateLab", "init"),
-        ("loadClimateLabSeasons", "load"),
-        ("renderClimateLabSeason", "render"),
-        ("runClimateComparison", "compare"),
-        ("writeClimateReview", "writeReview"),
-    ):
-        assert f"function {name}" in app
-        assert f"climateLabDomain.{owner}" in app
-    assert source.count("target.addEventListener(") == 1
-    assert "listener.target.removeEventListener?.(" in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('labs', 'climateLabDomain', [
+        ('setupClimateLab', 'init', []),
+        ('loadClimateLabSeasons', 'load', []),
+        ('renderClimateLabSeason', 'render', []),
+        ('runClimateComparison', 'compare', []),
+        ('writeClimateReview', 'writeReview', []),
+    ])

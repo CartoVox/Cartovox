@@ -685,30 +685,18 @@ def test_cancel_request_is_exact_and_a_late_result_cannot_cross_disposal():
     assert result["listeners"] == 0
 
 
-def test_module_loads_after_policy_before_app_and_keeps_compatibility_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "create-generation-controls.js").read_text(encoding="utf-8")
-    assert index.index('src="create-workflow.js"') < index.index(
-        'src="create-generation-controls.js"') < index.index('src="app.js"')
-    assert "window.AtlasCreateGenerationControls.create({" in app
-    for name, owner in (
-        ("currentGenerationActionModel", "actionModel"),
-        ("syncGenerationAction", "syncAction"),
-        ("generationSeedValue", "seedValue"),
-        ("renderCreateContractInputs", "renderContract"),
-        ("focusInvalidGenerationSeed", "focusInvalidSeed"),
-        ("saveGenerationPreferences", "savePreferences"),
-        ("restoreGenerationPreferences", "restorePreferences"),
-        ("collectAtlasOptions", "atlasOptions"),
-        ("setupActions", "init"),
-    ):
-        assert f"function {name}" in app
-        assert f"createGenerationControlsDomain.{owner}" in app
-    assert "fetch('/api/generate/cancel'" not in app
-    assert "request('/api/generate/cancel'" in source
-    assert "removeEventListener" in source
-    assert "version !== cancelVersion" in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('create-generation', 'createGenerationControlsDomain', [
+        ('currentGenerationActionModel', 'actionModel', []),
+        ('syncGenerationAction', 'syncAction', []),
+        ('generationSeedValue', 'seedValue', []),
+        ('focusInvalidGenerationSeed', 'focusInvalidSeed', []),
+        ('saveGenerationPreferences', 'savePreferences', []),
+        ('restoreGenerationPreferences', 'restorePreferences', []),
+        ('collectAtlasOptions', 'atlasOptions', []),
+        ('setupActions', 'init', []),
+    ])
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

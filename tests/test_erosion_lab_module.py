@@ -185,28 +185,17 @@ def test_overlay_url_uses_current_settings_and_clear_restores_the_map():
     assert result["cleared"] == {"hidden": True, "scale": ""}
 
 
-def test_erosion_lab_module_loads_before_app_and_keeps_private_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "erosion-lab.js").read_text(encoding="utf-8")
-    assert index.index('src="erosion-lab.js"') < index.index('src="app.js"')
-    assert "const erosionLabDomain = window.AtlasErosionLab.create({" in app
-    for name, owner in (
-        ("setupErosionLab", "init"),
-        ("loadErosionCatalog", "load"),
-        ("renderErosionControls", "renderControls"),
-        ("runErosionBench", "run"),
-        ("renderErosionPreview", "renderPreview"),
-        ("renderErosionOverlayButtons", "renderOverlayButtons"),
-        ("clearErosionOverlay", "clearOverlay"),
-        ("showErosionOverlay", "showOverlay"),
-        ("acceptErosion", "accept"),
-        ("pollErosionJob", "poll"),
-    ):
-        assert f"function {name}" in app
-        assert f"erosionLabDomain.{owner}" in app
-    assert "erosionLab." not in app
-    assert source.count("target.addEventListener(") == 1
-    assert "listener.target.removeEventListener?.(" in source
-    assert "stopInterval(erosion.polling)" in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('labs', 'erosionLabDomain', [
+        ('setupErosionLab', 'init', []),
+        ('loadErosionCatalog', 'load', []),
+        ('renderErosionControls', 'renderControls', []),
+        ('runErosionBench', 'run', []),
+        ('renderErosionOverlayButtons', 'renderOverlayButtons', []),
+        ('clearErosionOverlay', 'clearOverlay', []),
+        ('showErosionOverlay', 'showOverlay', ['sample-overlay']),
+        ('acceptErosion', 'accept', []),
+        ('pollErosionJob', 'poll', []),
+    ])
 

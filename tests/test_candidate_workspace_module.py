@@ -156,28 +156,17 @@ def test_disposal_cancels_a_pending_clear_confirmation():
     }
 
 
-def test_module_loads_before_app_and_keeps_private_compatibility_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "candidate-workspace.js").read_text(encoding="utf-8")
-    assert index.index('src="candidate-workspace.js"') < index.index(
-        'src="app.js"')
-    assert "const candidateWorkspaceDomain = window.AtlasCandidateWorkspace.create({" in app
-    for name, owner in (
-        ("setupCandidateWorkspace", "init"),
-        ("saveCandidateWorkspace", "save"),
-        ("restoreCandidateWorkspace", "restore"),
-        ("candidateSearchSummary", "searchSummary"),
-        ("candidateTasteExample", "tasteExample"),
-        ("buildTasteProfile", "tasteProfile"),
-        ("updateTasteSummary", "renderTaste"),
-    ):
-        assert f"function {name}" in app
-        assert f"candidateWorkspaceDomain.{owner}" in app
-    assert "fantasymap.candidateWorkspace" not in app
-    assert source.count("target.addEventListener(") == 1
-    assert source.count("listener.target.removeEventListener?.(") == 1
-    assert "version !== actionVersion" in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('create-brief', 'candidateWorkspaceDomain', [
+        ('setupCandidateWorkspace', 'init', []),
+        ('saveCandidateWorkspace', 'save', []),
+        ('restoreCandidateWorkspace', 'restore', []),
+        ('candidateSearchSummary', 'searchSummary', [{'id': 'world-a', 'name': 'World A', 'seed': 17}]),
+        ('candidateTasteExample', 'tasteExample', ['sample-candidate']),
+        ('buildTasteProfile', 'tasteProfile', []),
+        ('updateTasteSummary', 'renderTaste', []),
+    ])
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

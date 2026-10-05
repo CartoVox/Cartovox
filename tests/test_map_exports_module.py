@@ -323,25 +323,18 @@ def test_scenario_provenance_includes_selected_delta_metrics_and_nonmutation():
     }
 
 
-def test_module_loads_before_app_and_keeps_the_setup_shim_and_literal_routes():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "map-exports.js").read_text(encoding="utf-8")
-    assert index.index('src="map-exports.js"') < index.index('src="app.js"')
-    assert "const mapExportsDomain = window.AtlasMapExports.create({" in app
-    assert "return mapExportsDomain.init();" in app[
-        app.index("function setupLayerSwitcher"):][:120]
-    for route in (
-        "/export/mercator", "/file/tectonic_provenance.json",
-        "/file/orbital_forcing.json", "/health", "/export/vector-map/svg",
-        "/export/vector-map/pdf", "/export/geojson", "/export/vector_zip", "/export/scientific_zip",
-        "/export/project_backup", "/api/project-backup/import",
-    ):
-        assert route in source
-    assert "atlas-map-provenance" in source
-    assert "btn-download-map-provenance" in index
-    assert "removeEventListener?.(" in source
-    assert 'aria-controls="export-dropdown-menu"' in index
+def test_export_composition_keeps_save_barrier_and_catalog_setup():
+    from app_composition_probe import run_app_section
+    result=run_app_section('world-maps', """
+      const calls=[];let context;
+      window.AtlasMapExports={create:config=>{context=config;return {init:()=>calls.push('init')};}};
+      services.renderStudioDomain={flush:async()=>{calls.push('saved');return true;}};
+      services.mapCatalogDomain={init:()=>calls.push('catalog')};
+      services.mapExportsDomain=section.composeMapExportsDomain();
+      const saved=await context.flushDocuments();context.setupMapCatalog();section.setupLayerSwitcher();
+      return {calls,saved};
+    """)
+    assert result == {'calls':['saved','catalog','init'],'saved':True}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

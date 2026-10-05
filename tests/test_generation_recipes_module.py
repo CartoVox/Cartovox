@@ -157,22 +157,21 @@ def test_recipe_applies_preset_before_schema_and_reports_partial_application():
     assert "1 of 2 settings applied" in result["status"]
 
 
-def test_module_loads_before_create_presets_and_app_keeps_compatibility_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "generation-recipes.js").read_text(encoding="utf-8")
-    assert index.index('src="generation-recipes.js"') < index.index(
-        'src="create-presets.js"')
-    assert "const generationRecipesDomain = window.AtlasGenerationRecipes.create({" in app
-    for name in (
-        "readRecipes", "writeRecipes", "validateRecipe", "saveCurrentRecipe",
-        "rememberGenerationRecipe", "queueSettingsDraft",
-        "restoreSettingsDraft", "setGenerationRecipeNote",
-        "adjustGeneratedRecipe", "confirmPresetChange", "applyRecipe",
-    ):
-        assert f"function {name}" in app
-        assert f"generationRecipesDomain.{name}" in app
-    assert "function dispose()" in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('create-settings', 'generationRecipesDomain', [
+        ('readRecipes', 'readRecipes', []),
+        ('writeRecipes', 'writeRecipes', ['sample-recipes']),
+        ('validateRecipe', 'validateRecipe', ['sample-raw', 'sample-existing']),
+        ('saveCurrentRecipe', 'saveCurrentRecipe', []),
+        ('rememberGenerationRecipe', 'rememberGenerationRecipe', ['sample-preset']),
+        ('queueSettingsDraft', 'queueSettingsDraft', []),
+        ('restoreSettingsDraft', 'restoreSettingsDraft', []),
+        ('setGenerationRecipeNote', 'setGenerationRecipeNote', ['sample-record']),
+        ('adjustGeneratedRecipe', 'adjustGeneratedRecipe', []),
+        ('confirmPresetChange', 'confirmPresetChange', ['sample-label']),
+        ('applyRecipe', 'applyRecipe', ['sample-recipeId']),
+    ])
 
 
 WORLD = {

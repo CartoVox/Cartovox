@@ -297,28 +297,21 @@ def test_hard_matches_sort_first_and_misses_show_actual_counts_from_the_search_s
     assert 'from your description not applied' not in result['html']
 
 
-def test_module_loads_before_app_and_keeps_private_compatibility_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "candidate-results.js").read_text(encoding="utf-8")
-    assert index.index('src="candidate-results.js"') < index.index('src="app.js"')
-    assert "const candidateResultsDomain = window.AtlasCandidateResults.create({" in app
-    for name, owner in (
-        ("setupCandidateResults", "init"),
-        ("revealCandidateResults", "reveal"),
-        ("rollBatch", "search"),
-        ("contractBadgeText", "contractBadge"),
-        ("candidateCardMarkup", "cardMarkup"),
-        ("renderSeedGrid", "render"),
-        ("toggleCompare", "toggleCompare"),
-        ("curateCandidate", "curate"),
-        ("renderCompareGrid", "renderCompare"),
-        ("clearCandidateComparison", "clearComparison"),
-        ("resetCandidateFilter", "resetFilter"),
-    ):
-        assert f"function {name}" in app
-        assert f"candidateResultsDomain.{owner}" in app
-    assert "fetch('/api/search'" not in app
-    assert "request(endpoint" in source
-    assert "version !== searchVersion" in source
-    assert "version !== curationVersion" in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('create-brief', 'candidateResultsDomain', [
+        ('setupCandidateResults', 'init', []),
+        ('revealCandidateResults', 'reveal', []),
+    ])
+    assert_app_commands('create-candidates', 'candidateResultsDomain', [
+        ('candidateCardMarkup', 'cardMarkup', [{'id': 'world-a', 'name': 'World A', 'seed': 17}]),
+        ('renderSeedGrid', 'render', ['sample-worlds']),
+        ('toggleCompare', 'toggleCompare', [17]),
+        ('curateCandidate', 'curate', [17, 'sample-action']),
+        ('renderCompareGrid', 'renderCompare', []),
+        ('clearCandidateComparison', 'clearComparison', []),
+        ('resetCandidateFilter', 'resetFilter', []),
+    ])
+    assert_app_commands('formatting', 'candidateResultsDomain', [
+        ('contractBadgeText', 'contractBadge', ['sample-contract']),
+    ])

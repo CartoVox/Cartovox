@@ -166,26 +166,16 @@ def test_global_create_reset_can_clear_the_saved_nation_draft():
     }
 
 
-def test_module_loads_before_app_and_keeps_private_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "nation-brief.js").read_text(encoding="utf-8")
-    assert index.index('src="nation-brief.js"') < index.index('src="app.js"')
-    assert "const nationBriefDomain = window.AtlasNationBrief.create({" in app
-    for name, owner in (
-        ("setupNationBrief", "init"),
-        ("nationBriefPayload", "payload"),
-        ("renderNationBriefRealms", "render"),
-        ("renderNationVerdicts", "renderVerdicts"),
-        ("checkNationBrief", "check"),
-        ("refreshNationBriefVocabulary", "refresh"),
-    ):
-        assert f"function {name}" in app
-        assert f"nationBriefDomain.{owner}" in app
-    assert "const nationBrief =" not in app
-    assert source.count("target.addEventListener(") == 1
-    assert source.count("listener.target.removeEventListener?.(") == 1
-    assert "state.activeWorldId !== worldId" in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('create-brief', 'nationBriefDomain', [
+        ('setupNationBrief', 'init', []),
+        ('nationBriefPayload', 'payload', []),
+        ('renderNationBriefRealms', 'render', []),
+        ('renderNationVerdicts', 'renderVerdicts', [{'id': 'world-a', 'name': 'World A', 'seed': 17}]),
+        ('checkNationBrief', 'check', []),
+        ('refreshNationBriefVocabulary', 'refresh', ['sample-worldId']),
+    ])
 
 
 @pytest.mark.skipif(not NODE, reason='node is required')

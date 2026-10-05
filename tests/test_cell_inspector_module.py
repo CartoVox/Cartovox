@@ -410,29 +410,19 @@ def test_explain_action_owns_one_listener_and_renders_cause_residual_and_context
     assert "lapse rate measured here" in result["extra"]
 
 
-def test_module_loads_before_app_and_keeps_private_compatibility_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "cell-inspector.js").read_text(encoding="utf-8")
-    assert index.index('src="cell-inspector.js"') < index.index('src="app.js"')
-    assert "const cellInspectorDomain = window.AtlasCellInspector.create({" in app
-    for name, owner in (
-        ("setupCellInspector", "init"),
-        ("cellValue", "cellValue"),
-        ("cellMeasurement", "cellMeasurement"),
-        ("cellMeasurementRange", "cellMeasurementRange"),
-        ("cellRows", "cellRows"),
-        ("inspectMapCell", "inspect"),
-        ("renderClimateWhy", "renderClimateWhy"),
-        ("renderClimateContext", "renderClimateContext"),
-        ("explainCellClimate", "explainClimate"),
-    ):
-        assert f"function {name}" in app
-        assert f"cellInspectorDomain.{owner}" in app
-    assert "removeEventListener?.(" in source
-    assert "version !== inspectVersion" in source
-    assert "version !== explanationVersion" in source
-    assert "document.getElementById('cell-why-run')?.addEventListener" not in app
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('world-inspection', 'cellInspectorDomain', [
+        ('setupCellInspector', 'init', []),
+        ('cellValue', 'cellValue', ['sample-value', 'sample-suffix', 2]),
+        ('cellMeasurement', 'cellMeasurement', ['sample-kind', 'sample-value', 2]),
+        ('cellMeasurementRange', 'cellMeasurementRange', ['sample-kind', 'sample-values', 2]),
+        ('cellRows', 'cellRows', ['sample-rows']),
+        ('inspectMapCell', 'inspect', [12, -179, {'force': True, 'persist': False}]),
+        ('renderClimateWhy', 'renderClimateWhy', ['sample-target', {'id': 'world-a', 'name': 'World A', 'seed': 17}]),
+        ('renderClimateContext', 'renderClimateContext', ['sample-target', [[179, 12], [-179, 14]], 'sample-profile']),
+        ('explainCellClimate', 'explainClimate', [12, -179]),
+    ])
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

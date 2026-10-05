@@ -212,34 +212,25 @@ def test_map_tools_restore_the_default_pointer_hint_when_disarmed():
     }
 
 
-def test_world_exploration_loads_before_consumers_and_keeps_private_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert index.index('src="world-exploration.js"') < index.index(
-        'src="atlas-browser.js"')
-    assert index.index('src="world-exploration.js"') < index.index(
-        'src="app.js"')
-    assert "const worldExplorationDomain = window.AtlasWorldExploration.create({" in app
-    for name, owner in (
-        ("saveLoreOverlayChoices", "saveChoices"),
-        ("refreshLoreOverlayVisibility", "refreshVisibility"),
-        ("renderLoreOverlay", "render"),
-        ("syncLoreOverlay", "syncLore"),
-        ("syncMapOverlays", "syncAll"),
-        ("closeLoreFeature", "closeFeature"),
-        ("openLoreFeature", "openFeature"),
-        ("setLoreOverlayEnabled", "setLoreEnabled"),
-        ("setRegionLensArmed", "setRegionArmed"),
-        ("setClimateExplainArmed", "setClimateArmed"),
-        ("regionImageUrl", "regionImageUrl"),
-        ("renderRegionalBrief", "renderRegion"),
-        ("loadRegionAt", "loadRegion"),
-        ("renderRegionCatalog", "renderRegionCatalog"),
-        ("loadWorldExploration", "load"),
-        ("setupWorldExploration", "init"),
-    ):
-        assert f"function {name}" in app
-        assert f"worldExplorationDomain.{owner}" in app
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('world-exploration', 'worldExplorationDomain', [
+        ('saveLoreOverlayChoices', 'saveChoices', []),
+        ('refreshLoreOverlayVisibility', 'refreshVisibility', []),
+        ('renderLoreOverlay', 'render', []),
+        ('syncLoreOverlay', 'syncLore', []),
+        ('closeLoreFeature', 'closeFeature', []),
+        ('openLoreFeature', 'openFeature', ['sample-featureId']),
+        ('setLoreOverlayEnabled', 'setLoreEnabled', [True]),
+        ('setRegionLensArmed', 'setRegionArmed', ['sample-armed']),
+        ('setClimateExplainArmed', 'setClimateArmed', ['sample-armed']),
+        ('regionImageUrl', 'regionImageUrl', ['sample-region', 'sample-view']),
+        ('renderRegionalBrief', 'renderRegion', ['sample-region']),
+        ('loadRegionAt', 'loadRegion', [12, -179, 'sample-radius', 'sample-title']),
+        ('renderRegionCatalog', 'renderRegionCatalog', []),
+        ('loadWorldExploration', 'load', [{'force': True, 'persist': False}]),
+        ('setupWorldExploration', 'init', []),
+    ])
 
 
 def test_world_exploration_owns_routes_escaping_and_stale_load_guard():

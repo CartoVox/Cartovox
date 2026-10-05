@@ -346,38 +346,34 @@ def test_stale_image_events_cannot_rewrite_the_new_world_ui():
     assert result == {"description": "new world copy", "filtering": True}
 
 
-def test_module_loads_before_app_and_keeps_private_compatibility_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "map-catalog.js").read_text(encoding="utf-8")
-    assert index.index('src="map-detail.js"') < index.index('src="map-catalog.js"')
-    assert index.index('src="map-catalog.js"') < index.index('src="app.js"')
-    assert "const mapCatalogDomain = window.AtlasMapCatalog.create({" in app
-    for name in (
-        "setMapActionLink", "clearMapCatalog", "catalogViewsForGroup",
-        "mapLibraryEntriesForGroup", "mapViewKindLabel",
-        "updateLayerScrollControls", "scrollLayerViews", "handleTablistKey",
-        "revealActiveLayerButton", "renderMapLibraryEntry", "renderMapCatalog",
-        "selectMapGroup", "dynamicMapFilterKey", "dynamicMapFilter",
-        "mapClassesAreCollapsed", "setMapClassesCollapsed", "mapViewUrl",
-        "updateMapViewDetails", "displayMapView", "refreshActiveDynamicMap",
-        "selectMapView", "createMapView", "loadMapCatalog",
-        "toggleBestQualityMaps",
-    ):
-        assert f"function {name}" in app
-        assert f"mapCatalogDomain.{name}" in app
-    assert "function setupMapCatalog()" in app
-    assert "return mapCatalogDomain.init();" in app
-    exports = (WEB / "map-exports.js").read_text(encoding="utf-8")
-    assert "context.setupMapCatalog?.();" in exports
-    assert "setupMapCatalog," in app
-    shims = app[app.index("function setupMapCatalog"):]
-    shims = shims[:shims.index("function setupMapDetail")]
-    assert "addEventListener" not in shims
-    assert "storage.getItem(MAP_CLASSES_COLLAPSE_KEY)" in source
-    assert "storage.setItem(" in source
-    assert "version !== catalogVersion" in source
-    assert "[data-retry-map-catalog]" in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('world-maps', 'mapCatalogDomain', [
+        ('setMapActionLink', 'setMapActionLink', ['world-a', {'force': True}, 2]),
+        ('clearMapCatalog', 'clearMapCatalog', ['world-a', {'force': True}, 2]),
+        ('catalogViewsForGroup', 'catalogViewsForGroup', ['world-a', {'force': True}, 2]),
+        ('mapLibraryEntriesForGroup', 'mapLibraryEntriesForGroup', ['world-a', {'force': True}, 2]),
+        ('mapViewKindLabel', 'mapViewKindLabel', ['world-a', {'force': True}, 2]),
+        ('updateLayerScrollControls', 'updateLayerScrollControls', ['world-a', {'force': True}, 2]),
+        ('scrollLayerViews', 'scrollLayerViews', ['world-a', {'force': True}, 2]),
+        ('handleTablistKey', 'handleTablistKey', ['world-a', {'force': True}, 2]),
+        ('revealActiveLayerButton', 'revealActiveLayerButton', ['world-a', {'force': True}, 2]),
+        ('renderMapLibraryEntry', 'renderMapLibraryEntry', ['world-a', {'force': True}, 2]),
+        ('renderMapCatalog', 'renderMapCatalog', ['world-a', {'force': True}, 2]),
+        ('selectMapGroup', 'selectMapGroup', ['world-a', {'force': True}, 2]),
+        ('dynamicMapFilterKey', 'dynamicMapFilterKey', ['world-a', {'force': True}, 2]),
+        ('dynamicMapFilter', 'dynamicMapFilter', ['world-a', {'force': True}, 2]),
+        ('mapClassesAreCollapsed', 'mapClassesAreCollapsed', ['world-a', {'force': True}, 2]),
+        ('setMapClassesCollapsed', 'setMapClassesCollapsed', ['world-a', {'force': True}, 2]),
+        ('mapViewUrl', 'mapViewUrl', ['world-a', {'force': True}, 2]),
+        ('updateMapViewDetails', 'updateMapViewDetails', ['world-a', {'force': True}, 2]),
+        ('displayMapView', 'displayMapView', ['world-a', {'force': True}, 2]),
+        ('refreshActiveDynamicMap', 'refreshActiveDynamicMap', ['world-a', {'force': True}, 2]),
+        ('selectMapView', 'selectMapView', ['world-a', {'force': True}, 2]),
+        ('createMapView', 'createMapView', ['world-a', {'force': True}, 2]),
+        ('loadMapCatalog', 'loadMapCatalog', ['world-a', {'force': True}, 2]),
+        ('toggleBestQualityMaps', 'toggleBestQualityMaps', ['world-a', {'force': True}, 2]),
+    ])
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

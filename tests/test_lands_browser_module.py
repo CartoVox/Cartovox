@@ -86,22 +86,17 @@ def test_retry_discards_only_the_failed_collection_cache():
     }
 
 
-def test_lands_module_loads_before_app_and_keeps_private_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert index.index('src="lands-browser.js"') < index.index('src="app.js"')
-    assert "const landsBrowserDomain = window.AtlasLandsBrowser.create({" in app
-    for name, owner in (
-        ("setupLandsBrowser", "init"),
-        ("retryLandGazetteer", "retry"),
-        ("loadLandGazetteer", "load"),
-        ("loadLandRegionDetail", "loadRegion"),
-        ("openLandRegion", "openRegion"),
-        ("showLandRegionPage", "showRegionPage"),
-        ("renderLandsView", "render"),
-    ):
-        assert f"function {name}" in app
-        assert f"landsBrowserDomain.{owner}" in app
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('compendium-content', 'landsBrowserDomain', [
+        ('setupLandsBrowser', 'init', []),
+        ('retryLandGazetteer', 'retry', []),
+        ('loadLandGazetteer', 'load', ['sample-force']),
+        ('loadLandRegionDetail', 'loadRegion', ['sample-regionId']),
+        ('openLandRegion', 'openRegion', ['sample-regionId']),
+        ('showLandRegionPage', 'showRegionPage', ['sample-regionId']),
+        ('renderLandsView', 'render', []),
+    ])
 
 
 def test_lands_module_owns_routes_safe_text_rendering_and_world_guards():

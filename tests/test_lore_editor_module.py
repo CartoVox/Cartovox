@@ -88,16 +88,13 @@ def test_lore_rename_catalog_covers_social_and_geographic_identities():
     assert result["desert"][0]["label"] == "Ash (D1)"
 
 
-def test_lore_editor_loads_before_app_and_keeps_entrypoint_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert index.index('src="lore-editor.js"') < index.index('src="app.js"')
-    assert "const loreEditorDomain = window.AtlasLoreEditor.create({" in app
-    for name, owner in (("loadLoreOverrides", "load"),
-                        ("refreshWorldData", "refreshWorldData"),
-                        ("setupLoreEditor", "init")):
-        assert f"function {name}" in app
-        assert f"loreEditorDomain.{owner}" in app
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('compendium-editing', 'loreEditorDomain', [
+        ('loadLoreOverrides', 'load', []),
+        ('refreshWorldData', 'refreshWorldData', []),
+        ('setupLoreEditor', 'init', []),
+    ])
 
 
 def test_lore_editor_owns_durable_override_routes_and_all_save_paths():

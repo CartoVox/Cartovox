@@ -93,22 +93,11 @@ def test_classic_script_order_and_commonjs_contract_are_documented():
         assert promise in architecture
 
 
-def test_existing_controller_names_are_compatibility_shims():
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    interaction = (WEB / "interaction-state.js").read_text(encoding="utf-8")
-    library = (WEB / "library.js").read_text(encoding="utf-8")
-    campaign = (WEB / "campaign.js").read_text(encoding="utf-8")
-    for call in (
-        "Formatting.escapeHtml(value)",
-        "Formatting.value(v, suffix)",
-        "Formatting.rounded(v, digits, suffix)",
-        "Formatting.duration(seconds)",
-    ):
-        assert call in app
-    assert "fixed: Formatting.fixed" in app
-    assert "geologicHistoryDomain.formatOrbitMetric(" in app
-    assert "dateStamp: value => Formatting.dateStamp(value)" in app
-    assert "return dateStamp(seconds)" in campaign
-    for call in ("formatting.bytes(bytes)", "formatting.expiry(entry)"):
-        assert call in library
-    assert "formatting?.escapeHtml(value)" in interaction
+def test_app_formatting_preserves_the_shared_numeric_values():
+    from app_composition_probe import run_app_section
+    result=run_app_section('formatting', f"""
+      Object.assign(environment.Formatting,require({json.dumps(str(WEB / 'formatting.js'))}));
+      return {{missing:section.num(null,' km'),zero:section.num(0,'%'),
+        rounded:section.rounded(12.04,1,' km')}};
+    """)
+    assert result == {'missing':'—','zero':'0%','rounded':'12 km'}

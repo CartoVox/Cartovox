@@ -178,22 +178,15 @@ def test_naming_page_escapes_choices_and_builds_only_unlocked_high_batch():
     }]
 
 
-def test_codex_content_loads_before_browser_and_keeps_action_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert index.index('src="codex-content.js"') < index.index(
-        'src="codex-browser.js"')
-    assert index.index('src="codex-content.js"') < index.index('src="app.js"')
-    assert "const codexContentDomain = window.AtlasCodexContent.create({" in app
-    for name, owner in (
-        ("setupCodexContent", "init"),
-        ("showAuthorQuestionOnMap", "showQuestionOnMap"),
-        ("openAuthorQuestionEditor", "openQuestionEditor"),
-        ("applySuggestedNameBatch", "applySuggestedNameBatch"),
-        ("lockName", "lockName"),
-    ):
-        assert f"function {name}" in app
-        assert f"codexContentDomain.{owner}" in app
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('compendium-content', 'codexContentDomain', [
+        ('setupCodexContent', 'init', []),
+        ('showAuthorQuestionOnMap', 'showQuestionOnMap', ['sample-questionId']),
+        ('openAuthorQuestionEditor', 'openQuestionEditor', ['sample-questionId']),
+        ('applySuggestedNameBatch', 'applySuggestedNameBatch', []),
+        ('lockName', 'lockName', ['sample-entityId', 'sample-suggested']),
+    ])
 
 
 def test_codex_content_owns_name_routes_and_no_browser_listener():

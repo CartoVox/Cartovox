@@ -194,34 +194,21 @@ def test_capture_preview_and_write_preserve_opt_in_screenshot_and_local_copy():
     assert any(row[0] == "line" for row in result["draw"])
 
 
-def test_tester_reports_module_loads_before_app_and_keeps_private_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "tester-reports.js").read_text(encoding="utf-8")
-    assert index.index('src="tester-reports.js"') < index.index('src="app.js"')
-    assert "const testerReportsDomain = window.AtlasTesterReports.create({" in app
-    for name, owner in (
-        ("setupTesterReports", "init"),
-        ("loadReportCatalog", "load"),
-        ("renderReportSections", "renderSections"),
-        ("renderReportPrivacy", "renderPrivacy"),
-        ("renderReportChecklist", "renderChecklist"),
-        ("renderReportAnswers", "renderAnswers"),
-        ("reportPayload", "payload"),
-        ("captureReportShot", "captureShot"),
-        ("setupReportCanvas", "setupCanvas"),
-        ("reportScreenshot", "screenshot"),
-        ("openReportModal", "open"),
-        ("closeReportModal", "close"),
-        ("previewTesterReport", "preview"),
-        ("writeTesterReport", "write"),
-    ):
-        assert f"function {name}" in app
-        assert f"testerReportsDomain.{owner}" in app
-    assert "testerReport." not in app
-    assert source.count("target.addEventListener(") == 1
-    assert "listener.target.removeEventListener?.(" in source
-    assert "Nothing has been '" in source
-    assert "+ 'written or sent yet.'" in source
-    assert "It stays on this " in source
-    assert "+ 'machine." in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('labs', 'testerReportsDomain', [
+        ('setupTesterReports', 'init', []),
+        ('loadReportCatalog', 'load', []),
+        ('renderReportSections', 'renderSections', []),
+        ('renderReportPrivacy', 'renderPrivacy', []),
+        ('renderReportChecklist', 'renderChecklist', []),
+        ('renderReportAnswers', 'renderAnswers', ['sample-chosen']),
+        ('reportPayload', 'payload', []),
+        ('captureReportShot', 'captureShot', []),
+        ('setupReportCanvas', 'setupCanvas', []),
+        ('reportScreenshot', 'screenshot', []),
+        ('openReportModal', 'open', ['sample-place']),
+        ('closeReportModal', 'close', []),
+        ('previewTesterReport', 'preview', []),
+        ('writeTesterReport', 'write', []),
+    ])

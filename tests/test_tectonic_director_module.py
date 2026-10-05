@@ -178,25 +178,14 @@ def test_global_create_reset_clears_draft_and_applied_tectonic_intent():
     assert result["draft"]["plates"] == []
 
 
-def test_module_loads_before_app_and_keeps_private_compatibility_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "tectonic-director.js").read_text(encoding="utf-8")
-    assert index.index('src="tectonic-director.js"') < index.index('src="app.js"')
-    assert "const tectonicDirectorDomain = window.AtlasTectonicDirector.create({" in app
-    for name, owner in (
-        ("setupTectonicDirector", "init"),
-        ("directorPayload", "payload"),
-        ("loadDirectorCatalog", "load"),
-        ("directorDocument", "document"),
-        ("checkDirector", "check"),
-        ("applyDirector", "apply"),
-        ("loadDirectorAudit", "audit"),
-    ):
-        assert f"function {name}" in app
-        assert f"tectonicDirectorDomain.{owner}" in app
-    assert "const director =" not in app
-    assert source.count("target.addEventListener(") == 2
-    assert source.count("listener.target.removeEventListener?.(") == 2
-    assert "version !== checkVersion" in source
-    assert "state.activeWorldId !== worldId" in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('labs', 'tectonicDirectorDomain', [
+        ('setupTectonicDirector', 'init', []),
+        ('directorPayload', 'payload', []),
+        ('loadDirectorCatalog', 'load', []),
+        ('directorDocument', 'document', ['sample-source']),
+        ('checkDirector', 'check', ['sample-source']),
+        ('applyDirector', 'apply', []),
+        ('loadDirectorAudit', 'audit', []),
+    ])

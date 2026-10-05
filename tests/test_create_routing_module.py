@@ -198,21 +198,18 @@ def test_route_listeners_and_domestication_cleanup_share_disposable_owner():
     assert result["after"] == 0
 
 
-def test_module_loads_after_workflow_and_app_keeps_route_state_and_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "create-routing.js").read_text(encoding="utf-8")
-    assert index.index('src="create-workflow.js"') < index.index(
-        'src="create-routing.js"') < index.index('src="app.js"')
-    assert "const createRoutingDomain = window.AtlasCreateRouting.create({" in app
-    assert "const createRoute = createRoutingDomain.route" in app
-    for name in (
-        "createRouteElements", "clearDomesticationIntent",
-        "setCreateRouteSurface", "readSavedRoute", "saveRoute",
-        "loadCreateRoute", "renderCreateRoute", "applyCreateRoute",
-        "renderSkippedRoute", "openCreateRouteChooser", "skipCreateRoute",
-        "setupCreateRoute",
-    ):
-        assert f"function {name}" in app or f"async function {name}" in app
-        assert f"createRoutingDomain.{name}" in app
-    assert "function dispose()" in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('create-routing', 'createRoutingDomain', [
+        ('createRouteElements', 'createRouteElements', []),
+        ('clearDomesticationIntent', 'clearDomesticationIntent', []),
+        ('setCreateRouteSurface', 'setCreateRouteSurface', ['sample-mode', 'sample-resolved']),
+        ('readSavedRoute', 'readSavedRoute', []),
+        ('saveRoute', 'saveRoute', ['sample-value']),
+        ('loadCreateRoute', 'loadCreateRoute', []),
+        ('renderCreateRoute', 'renderCreateRoute', []),
+        ('applyCreateRoute', 'applyCreateRoute', [{'force': True, 'persist': False}]),
+        ('renderSkippedRoute', 'renderSkippedRoute', []),
+        ('openCreateRouteChooser', 'openCreateRouteChooser', []),
+        ('skipCreateRoute', 'skipCreateRoute', []),
+    ])

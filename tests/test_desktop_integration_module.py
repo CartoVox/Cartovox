@@ -148,20 +148,11 @@ def test_startup_reads_app_info_and_makes_no_further_bridge_call():
     }
 
 
-def test_desktop_module_loads_before_app_and_keeps_private_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "desktop-integration.js").read_text(encoding="utf-8")
-    assert index.index('src="desktop-integration.js"') < index.index(
-        'src="app.js"')
-    assert "const desktopIntegrationDomain = window.AtlasDesktopIntegration.create({" in app
-    for name, owner in (
-        ("setupDesktopIntegration", "init"),
-        ("desktopBridge", "bridge"),
-        ("renderDesktopInfo", "render"),
-        ("setDesktopUpdateSummary", "setUpdateSummary"),
-    ):
-        assert f"function {name}" in app
-        assert f"desktopIntegrationDomain.{owner}" in app
-    assert source.count("target.addEventListener(") == 1
-    assert "listener.target.removeEventListener?.(" in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('shell', 'desktopIntegrationDomain', [
+        ('setupDesktopIntegration', 'init', []),
+        ('desktopBridge', 'bridge', []),
+        ('renderDesktopInfo', 'render', ['sample-info']),
+        ('setDesktopUpdateSummary', 'setUpdateSummary', ['sample-message', 'sample-isError']),
+    ])

@@ -307,33 +307,19 @@ def test_new_focus_request_cancels_the_old_image_callback():
     assert result["loadListeners"] == 1
 
 
-def test_module_loads_before_app_and_keeps_private_compatibility_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "map-interactions.js").read_text(encoding="utf-8")
-    assert index.index('src="map-interactions.js"') < index.index('src="app.js"')
-    assert "const mapInteractionsDomain = window.AtlasMapInteractions.create({" in app
-    for name, owner in (
-        ("currentMapView", "currentMapView"),
-        ("currentMapIsInspectable", "currentMapIsInspectable"),
-        ("currentGeoFrame", "currentGeoFrame"),
-        ("currentGeoRect", "currentGeoRect"),
-        ("mapEventTargetsInterface", "mapEventTargetsInterface"),
-        ("setupPanZoom", "init"),
-        ("clampPan", "clampPan"),
-        ("updateMapTransform", "updateTransform"),
-        ("focusWorldMapCoordinate", "focusCoordinate"),
-        ("renderMapInteractionPoints", "renderMapInteractionPoints"),
-    ):
-        assert f"function {name}" in app
-        assert f"mapInteractionsDomain.{owner}" in app
-    assert "workspace.zoomAround?." in source
-    assert "workspace.zoomBy?." in source
-    assert "workspace.clampPan?." in source
-    assert "workspace.focusPoint?." in source
-    assert "removeEventListener?." in source
-    assert "resizeObserver?.disconnect?.()" in source
-    assert "version !== focusVersion" in source
-    styles = (WEB / "styles.css").read_text(encoding="utf-8")
-    assert re.search(
-        r"\.map-point-hit\s*\{[^}]*pointer-events:\s*all", styles, re.S)
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('world-inspection', 'mapInteractionsDomain', [
+        ('setupPanZoom', 'init', []),
+        ('clampPan', 'clampPan', ['world-a', {'force': True}, 2]),
+        ('updateMapTransform', 'updateTransform', ['world-a', {'force': True}, 2]),
+        ('focusWorldMapCoordinate', 'focusCoordinate', ['world-a', {'force': True}, 2]),
+        ('renderMapInteractionPoints', 'renderMapInteractionPoints', ['sample-view']),
+    ])
+    assert_app_commands('world-maps', 'mapInteractionsDomain', [
+        ('currentMapView', 'currentMapView', ['world-a', {'force': True}, 2]),
+        ('currentMapIsInspectable', 'currentMapIsInspectable', ['world-a', {'force': True}, 2]),
+        ('currentGeoFrame', 'currentGeoFrame', ['world-a', {'force': True}, 2]),
+        ('currentGeoRect', 'currentGeoRect', ['world-a', {'force': True}, 2]),
+        ('mapEventTargetsInterface', 'mapEventTargetsInterface', ['world-a', {'force': True}, 2]),
+    ])

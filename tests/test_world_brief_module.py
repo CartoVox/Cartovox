@@ -175,28 +175,16 @@ def test_disposed_controller_ignores_a_late_starter_catalog():
     assert result == {"value": None, "starters": [], "active": None}
 
 
-def test_module_loads_before_app_and_keeps_private_compatibility_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "world-brief.js").read_text(encoding="utf-8")
-    assert index.index('src="world-brief.js"') < index.index('src="app.js"')
-    assert "const worldBriefDomain = window.AtlasWorldBrief.create({" in app
-    for name, owner in (
-        ("loadBriefStarters", "load"),
-        ("applyStarterBrief", "applyStarter"),
-        ("fillBriefForm", "fill"),
-        ("syncBriefFamilyRange", "syncFamilyRange"),
-        ("collectBrief", "collect"),
-        ("saveBrief", "save"),
-        ("setupBriefComposer", "init"),
-    ):
-        assert f"function {name}" in app
-        assert f"worldBriefDomain.{owner}" in app
-    assert "function setupCandidateWorkspace()" in app
-    assert "fantasymap.worldBrief" not in app
-    assert source.count("target.addEventListener(") == 1
-    assert source.count("listener.target.removeEventListener?.(") == 1
-    assert "version !== loadVersion" in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('create-brief', 'worldBriefDomain', [
+        ('loadBriefStarters', 'load', []),
+        ('applyStarterBrief', 'applyStarter', ['sample-archetype', 'sample-overwriteCreativeFields']),
+        ('fillBriefForm', 'fill', [{'id': 'world-a', 'name': 'World A', 'seed': 17}]),
+        ('syncBriefFamilyRange', 'syncFamilyRange', []),
+        ('collectBrief', 'collect', []),
+        ('saveBrief', 'save', []),
+    ])
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

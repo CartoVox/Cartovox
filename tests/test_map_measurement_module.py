@@ -170,36 +170,24 @@ def test_points_are_transient_rounded_and_clearable():
     assert result["hint"] == "Click the map to set the measurement start"
 
 
-def test_module_loads_before_app_and_keeps_private_compatibility_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "map-measurement.js").read_text(encoding="utf-8")
-    assert index.index('src="map-measurement.js"') < index.index('src="app.js"')
-    assert "const mapMeasurementDomain = window.AtlasMapMeasurement.create({" in app
-    for name, owner in (
-        ("currentMapCanMeasure", "currentMapCanMeasure"),
-        ("activePlanetRadiusKm", "activePlanetRadiusKm"),
-        ("formatMapDistance", "formatMapDistance"),
-        ("defaultMapMouseHint", "defaultMapMouseHint"),
-        ("measurementPointMarkup", "measurementPointMarkup"),
-        ("measurementSegmentsMarkup", "measurementSegmentsMarkup"),
-        ("renderMapMeasurementOverlay", "renderOverlay"),
-        ("syncMapMeasurementOverlay", "syncOverlay"),
-        ("updateMapMeasurementUI", "updateUI"),
-        ("refreshMapMeasurementVisibility", "refreshVisibility"),
-        ("setMapMeasureEnabled", "setEnabled"),
-        ("setMapMeasureHover", "setHover"),
-        ("addMapMeasurePoint", "addPoint"),
-        ("setupMapMeasurement", "init"),
-    ):
-        assert f"function {name}" in app
-        assert f"mapMeasurementDomain.{owner}" in app
-    shims = app[app.index("function currentMapCanMeasure"):]
-    shims = shims[:shims.index("// Floating map controls")]
-    assert "addEventListener" not in shims
-    assert "localStorage" not in source
-    assert "fetch(" not in source
-    assert "removeEventListener?." in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('world-maps', 'mapMeasurementDomain', [
+        ('currentMapCanMeasure', 'currentMapCanMeasure', ['world-a', {'force': True}, 2]),
+        ('activePlanetRadiusKm', 'activePlanetRadiusKm', ['world-a', {'force': True}, 2]),
+        ('formatMapDistance', 'formatMapDistance', ['world-a', {'force': True}, 2]),
+        ('defaultMapMouseHint', 'defaultMapMouseHint', ['world-a', {'force': True}, 2]),
+        ('measurementPointMarkup', 'measurementPointMarkup', ['world-a', {'force': True}, 2]),
+        ('measurementSegmentsMarkup', 'measurementSegmentsMarkup', ['world-a', {'force': True}, 2]),
+        ('renderMapMeasurementOverlay', 'renderOverlay', ['world-a', {'force': True}, 2]),
+        ('syncMapMeasurementOverlay', 'syncOverlay', ['world-a', {'force': True}, 2]),
+        ('updateMapMeasurementUI', 'updateUI', ['world-a', {'force': True}, 2]),
+        ('refreshMapMeasurementVisibility', 'refreshVisibility', ['world-a', {'force': True}, 2]),
+        ('setMapMeasureEnabled', 'setEnabled', ['world-a', {'force': True}, 2]),
+        ('setMapMeasureHover', 'setHover', ['world-a', {'force': True}, 2]),
+        ('addMapMeasurePoint', 'addPoint', ['world-a', {'force': True}, 2]),
+        ('setupMapMeasurement', 'init', []),
+    ])
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

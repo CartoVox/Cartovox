@@ -116,19 +116,13 @@ def test_chronicle_event_geometry_keeps_points_and_dateline_paths_distinct():
     assert result["line"].count("<polyline") == 1
 
 
-def test_chronicle_loads_after_campaign_and_before_app_with_private_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert index.index('src="campaign.js"') < index.index('src="chronicle.js"')
-    assert index.index('src="chronicle.js"') < index.index('src="app.js"')
-    assert "const chronicleDomain = window.AtlasChronicle.create({" in app
-    for name, owner in (
-        ("loadHistoricalMap", "load"),
-        ("stopChroniclePlayback", "stopPlayback"),
-        ("setupChronicle", "init"),
-    ):
-        assert f"function {name}" in app
-        assert f"chronicleDomain.{owner}" in app
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('history', 'chronicleDomain', [
+        ('loadHistoricalMap', 'load', [{'force': True, 'persist': False}]),
+        ('stopChroniclePlayback', 'stopPlayback', []),
+        ('setupChronicle', 'init', []),
+    ])
 
 
 def test_chronicle_module_owns_historical_routes_and_authoring_actions():

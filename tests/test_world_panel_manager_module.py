@@ -209,28 +209,36 @@ def test_planet_preference_stops_and_reveals_the_renderer_deliberately():
     }
 
 
-def test_module_loads_before_app_and_keeps_private_compatibility_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "world-panel-manager.js").read_text(encoding="utf-8")
-    assert index.index('src="world-panel-manager.js"') < index.index(
-        'src="app.js"')
-    assert "const worldPanelDomain = window.AtlasWorldPanelManager.create({" in app
-    for name in (
-        "planetIsVisible", "applyPlanetVisibility", "setupPlanetToggle",
-        "worldPanelZone", "worldPanelIsOpen", "rememberWorldRightPanel",
-        "setMapLibraryOpen", "closeMapLibrary", "openMapLibrary",
-        "hideWorldPanel", "showWorldPanel", "claimWorldPanel",
-        "clearRightEdge", "setWorkbenchOpen", "setupRightEdgeExclusion",
-        "captureWorldWorkspacePanels", "updateMapFocusAction",
-        "restoreFocusedWorldWorkspace", "discardWorldMapFocus",
-        "focusWorldMap", "restoreWorldPanelArrangement",
-        "setupWorldPanelManager", "closeCompactWorldPanelsAfterNavigation",
-        "setupWorkbenchToggles",
-    ):
-        assert f"function {name}" in app
-        assert "worldPanelDomain." in app[app.index(f"function {name}"):][:180]
-    assert "removeEventListener?.(" in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('world-inspection', 'worldPanelDomain', [
+        ('setupPlanetToggle', 'setupPlanetToggle', []),
+        ('closeCompactWorldPanelsAfterNavigation', 'closeCompactWorldPanelsAfterNavigation', ['sample-nextTabId']),
+        ('setupWorkbenchToggles', 'setupWorkbenchToggles', []),
+    ])
+    assert_app_commands('world-maps', 'worldPanelDomain', [
+        ('planetIsVisible', 'planetIsVisible', []),
+        ('applyPlanetVisibility', 'applyPlanetVisibility', ['sample-visible']),
+        ('worldPanelZone', 'worldPanelZone', ['sample-panelId']),
+        ('worldPanelIsOpen', 'worldPanelIsOpen', ['sample-panelId']),
+        ('rememberWorldRightPanel', 'rememberWorldRightPanel', ['sample-panelId']),
+        ('setMapLibraryOpen', 'setMapLibraryOpen', [True, {'force': True, 'persist': False}]),
+        ('closeMapLibrary', 'closeMapLibrary', [{'force': True, 'persist': False}]),
+        ('openMapLibrary', 'openMapLibrary', [{'force': True, 'persist': False}]),
+        ('hideWorldPanel', 'hideWorldPanel', ['sample-panelId', {'force': True, 'persist': False}]),
+        ('showWorldPanel', 'showWorldPanel', ['sample-panelId', {'force': True, 'persist': False}]),
+        ('claimWorldPanel', 'claimWorldPanel', ['sample-panelId', {'force': True, 'persist': False}]),
+        ('clearRightEdge', 'clearRightEdge', [{'force': True, 'persist': False}]),
+        ('setWorkbenchOpen', 'setWorkbenchOpen', ['sample-panelId', True, {'force': True, 'persist': False}]),
+        ('setupRightEdgeExclusion', 'setupRightEdgeExclusion', []),
+        ('captureWorldWorkspacePanels', 'captureWorldWorkspacePanels', []),
+        ('updateMapFocusAction', 'updateMapFocusAction', []),
+        ('restoreFocusedWorldWorkspace', 'restoreFocusedWorldWorkspace', []),
+        ('discardWorldMapFocus', 'discardWorldMapFocus', []),
+        ('focusWorldMap', 'focusWorldMap', []),
+        ('restoreWorldPanelArrangement', 'restoreWorldPanelArrangement', []),
+        ('setupWorldPanelManager', 'setupWorldPanelManager', []),
+    ])
 
 
 def test_focus_map_hides_the_visible_classes_legend_without_losing_its_state():

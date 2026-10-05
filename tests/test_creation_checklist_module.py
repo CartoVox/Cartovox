@@ -255,22 +255,22 @@ def test_field_and_review_rendering_escape_content_and_preserve_real_controls():
     assert "Go to Generate" in result["review"]
 
 
-def test_module_loads_before_app_and_app_keeps_checklist_compatibility_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "creation-checklist.js").read_text(encoding="utf-8")
-    assert index.index('src="creation-checklist.js"') < index.index(
-        'src="app.js"')
-    assert "const creationChecklistDomain = window.AtlasCreationChecklist.create({" in app
-    for name in (
-        "readChecklistState", "saveChecklistState", "loadCreationChecklist",
-        "renderCreationChecklist", "renderGenerationPreflight",
-        "renderChecklistStep", "renderChecklistBody",
-        "renderChecklistSettings", "renderChecklistField",
-        "renderChecklistReview", "wireChecklistStep",
-        "scheduleChecklistRefresh", "setChecklistOpen", "syncChecklistChip",
-        "setupCreationChecklist",
-    ):
-        assert f"function {name}" in app or f"async function {name}" in app
-        assert f"creationChecklistDomain.{name}" in app
-    assert "function dispose()" in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('create-generation', 'creationChecklistDomain', [
+        ('readChecklistState', 'readChecklistState', []),
+        ('saveChecklistState', 'saveChecklistState', []),
+        ('loadCreationChecklist', 'loadCreationChecklist', []),
+        ('renderCreationChecklist', 'renderCreationChecklist', []),
+        ('renderGenerationPreflight', 'renderGenerationPreflight', ['sample-preflight']),
+        ('renderChecklistStep', 'renderChecklistStep', ['sample-step']),
+        ('renderChecklistBody', 'renderChecklistBody', ['sample-step']),
+        ('renderChecklistSettings', 'renderChecklistSettings', ['sample-step']),
+        ('renderChecklistField', 'renderChecklistField', ['sample-field']),
+        ('renderChecklistReview', 'renderChecklistReview', []),
+        ('wireChecklistStep', 'wireChecklistStep', ['sample-list']),
+        ('scheduleChecklistRefresh', 'scheduleChecklistRefresh', []),
+        ('setChecklistOpen', 'setChecklistOpen', [True]),
+        ('syncChecklistChip', 'syncChecklistChip', []),
+        ('setupCreationChecklist', 'setupCreationChecklist', []),
+    ])

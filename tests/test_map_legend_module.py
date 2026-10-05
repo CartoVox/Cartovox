@@ -99,23 +99,13 @@ def test_variant_category_static_and_missing_legends_keep_distinct_contracts():
     assert result["missingHidden"] is True
 
 
-def test_module_loads_before_catalog_and_app_keeps_private_render_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "map-legend.js").read_text(encoding="utf-8")
-    assert index.index('src="map-legend.js"') < index.index(
-        'src="map-catalog.js"')
-    assert "const mapLegendDomain = window.AtlasMapLegend.create({" in app
-    for name, method in (
-        ("mapScaleDisplay", "scaleDisplay"),
-        ("precipitationLegendEntries", "precipitationEntries"),
-        ("renderMapLayerLegend", "render"),
-    ):
-        assert f"function {name}" in app
-        assert f"mapLegendDomain.{method}" in app
-    assert "addEventListener" not in source
-    assert "MAP_LAYER_LEGENDS" in source
-    assert "PRECIPITATION_LEGEND" in source
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('world-maps', 'mapLegendDomain', [
+        ('mapScaleDisplay', 'scaleDisplay', [2]),
+        ('precipitationLegendEntries', 'precipitationEntries', []),
+        ('renderMapLayerLegend', 'render', ['sample-view']),
+    ])
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

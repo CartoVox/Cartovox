@@ -118,24 +118,18 @@ def test_campaign_identity_visibility_and_pointer_helpers_remain_deterministic()
     }
 
 
-def test_campaign_loads_after_travel_and_before_app_with_compatibility_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert index.index('src="travel.js"') < index.index('src="campaign.js"')
-    assert index.index('src="campaign.js"') < index.index('src="app.js"')
-    assert "const campaignDomain = window.AtlasCampaign.create({" in app
-    for name, owner in (
-        ("activeCampaign", "active"),
-        ("loadCampaigns", "load"),
-        ("renderCampaignLinks", "renderLinks"),
-        ("setCampaignPlayerMode", "setPlayerMode"),
-        ("restorePlayerMode", "restorePlayerMode"),
-        ("saveTravelRouteToCampaign", "saveTravelRoute"),
-        ("saveActiveRegionToCampaign", "saveActiveRegion"),
-        ("setupCampaignStudio", "init"),
-    ):
-        assert f"function {name}" in app
-        assert f"campaignDomain.{owner}" in app
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('campaign', 'campaignDomain', [
+        ('activeCampaign', 'active', []),
+        ('loadCampaigns', 'load', [{'force': True, 'persist': False}]),
+        ('renderCampaignLinks', 'renderLinks', ['sample-campaign']),
+        ('setCampaignPlayerMode', 'setPlayerMode', [True, {'force': True, 'persist': False}]),
+        ('restorePlayerMode', 'restorePlayerMode', []),
+        ('saveTravelRouteToCampaign', 'saveTravelRoute', []),
+        ('saveActiveRegionToCampaign', 'saveActiveRegion', []),
+        ('setupCampaignStudio', 'init', []),
+    ])
 
 
 def test_campaign_module_owns_persistence_routes_and_fail_safe_player_mode():

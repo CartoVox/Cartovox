@@ -182,19 +182,14 @@ def test_markdown_link_allowlist_rejects_active_and_control_obfuscated_urls():
     }
 
 
-def test_codex_module_loads_before_app_and_keeps_private_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert index.index('src="codex-browser.js"') < index.index('src="app.js"')
-    assert "const codexBrowserDomain = window.AtlasCodexBrowser.create({" in app
-    for name, owner in (
-        ("setupCodexBrowser", "init"),
-        ("renderActiveCodexView", "render"),
-        ("openCodexArticle", "openArticle"),
-        ("openCodexView", "openView"),
-    ):
-        assert f"function {name}" in app
-        assert f"codexBrowserDomain.{owner}" in app
+def test_app_commands_use_injected_controllers():
+    from app_composition_probe import assert_app_commands
+    assert_app_commands('compendium-content', 'codexBrowserDomain', [
+        ('setupCodexBrowser', 'init', []),
+        ('renderActiveCodexView', 'render', []),
+        ('openCodexArticle', 'openArticle', ['sample-title']),
+        ('openCodexView', 'openView', ['sample-view']),
+    ])
 
 
 def test_codex_module_owns_the_inert_sanitizer_export_and_view_routing():
