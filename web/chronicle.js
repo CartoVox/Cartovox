@@ -431,6 +431,32 @@ function chronicleYearNow() {
   return state.chronicleYear;
 }
 
+async function openYear(year, branch = 'canon') {
+  if (!Number.isFinite(year)) throw new Error('This scene has no valid Chronicle year.');
+  const worldId = state.activeWorldId;
+  await loadHistoricalMap();
+  if (!worldId || state.activeWorldId !== worldId) return false;
+  const line = state.historicalMapData?.branches?.find(row => row.id === branch);
+  if (!line) throw new Error('The scene’s history branch is unavailable. Its date is kept.');
+  const range = yearRange(line.eras);
+  if (!range || year < range.min || year > range.max) {
+    throw new Error(`Year ${year} is outside this history’s dated eras. Add the date in Chronicle before linking it.`);
+  }
+  if (state.historicalMapData.branch_id !== branch) {
+    if (!await mayDiscardEvent() || !await mayDiscardEra()) return false;
+    if (state.activeWorldId !== worldId) return false;
+    await historicalMapCommand({action: 'activate_branch', branch_id: branch});
+  }
+  if (state.activeWorldId !== worldId) return false;
+  stopChroniclePlayback();
+  state.chronicleScale = 'year';
+  state.chronicleScaleChosen = true;
+  state.chronicleYear = year;
+  setChronicleContext('read');
+  renderChronicle();
+  return true;
+}
+
 /* What the chronicle is compared with, when anything is: another year of
    this history, or a year (this one, unless another is given) of another. */
 function comparison() {
@@ -464,8 +490,9 @@ function setChronicleStatus(message, isError = false) {
    since the map it redraws is what dims. */
 async function historicalMapCommand(command, options = {}) {
   if (!state.activeWorldId) throw new Error('Open a generated world first');
+  const worldId = state.activeWorldId;
   const { response, result } = await trackWork(async () => {
-    const answer = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/historical-map`, {
+    const answer = await request(`/api/worlds/${encodeURIComponent(worldId)}/historical-map`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(command),
     });
@@ -476,7 +503,8 @@ async function historicalMapCommand(command, options = {}) {
               detail: 'The historical map is being redrawn; it comes back when it finishes.' },
   });
   if (!response.ok) throw new Error(result.error || 'Could not update the historical map');
-  result.worldId = state.activeWorldId;
+  result.worldId = worldId;
+  if (state.activeWorldId !== worldId) return result;
   state.historicalMapData = result;
   const activeIndex = result.eras.findIndex(row => row.id === result.active_era_id);
   if (activeIndex >= 0) state.historicalEraIndex = activeIndex;
@@ -496,6 +524,7 @@ async function loadHistoricalMap(options = {}) {
     return;
   }
   setChronicleStatus('Reading authored historical eras…');
+  const worldId = state.activeWorldId;
   forgetGrowth();
   // Another world: its Chronicle opens on Read with nothing half-written.
   if (state.historicalMapData?.worldId !== state.activeWorldId) {
@@ -506,16 +535,18 @@ async function loadHistoricalMap(options = {}) {
     setChronicleContext('read');
   }
   try {
-    const response = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/historical-map`);
+    const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/historical-map`);
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Could not load historical map');
-    result.worldId = state.activeWorldId;
+    if (state.activeWorldId !== worldId) return false;
+    result.worldId = worldId;
     state.historicalMapData = result;
     const activeIndex = result.eras.findIndex(row => row.id === result.active_era_id);
     state.historicalEraIndex = activeIndex >= 0 ? activeIndex : Math.max(0, result.eras.length - 1);
     renderChronicle();
     history?.load({force: Boolean(options.force)});
   } catch (error) {
+    if (state.activeWorldId !== worldId) return false;
     state.historicalMapData = null;
     renderChronicle();
     setChronicleStatus(error.message, true);
@@ -1575,6 +1606,7 @@ function setupChronicle() {
       dispose,
       elements: chronicleElements,
       load: loadHistoricalMap,
+      openYear,
       stopPlayback: stopChroniclePlayback,
       eventGeometry: chronicleEventGeometry,
       visibleEvents: visibleChronicleEvents,

@@ -1106,7 +1106,7 @@ def test_scene_details_save_by_id_and_moves_adopt_the_rewritten_text():
     assert result["before"] == [["open", 2, ""], ["s1", 3, "The landing"]]
     assert result["heading"] == "Scene 2 · The landing · 3 words"
     assert result["setCall"] == {"action": "set_scene", "book": "Book", "chapter": "One", "scene": "s1",
-                                 "details": {"title": "The vow", "pov": "Mara", "location": "", "when": "Day 3", "summary": "",
+                                 "details": {"title": "The vow", "pov": "Mara", "plotlines": "", "characters": "", "location": "", "when": "Day 3", "summary": "",
                                              "day": "", "hour": "", "year": "", "history_branch": "canon", "location_id": "",
                                              "travel_mode": "", "travel_profile": "balanced", "travel_party_size": "4",
                                              "travel_season": "", "chronology": "", "journey_from_id": ""}}

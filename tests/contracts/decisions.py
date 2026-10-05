@@ -37,6 +37,10 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# E-01: Plotlines is an Outline view, reached from the existing Book tools.
+# Its filters remain nested inside Outline; scene tags live in the Chapter
+# panel. New controls inherit those homes. Existing scene navigation and
+# place dossiers are reused; Chronicle dates validate the actual branch/range.
 # D-07: WCAG audits use the real surfaces without rule waivers. The Create
 # chooser makes pending actions inert; disclosure help belongs on the summary
 # itself, and missing Compendium targets become readable missing values.

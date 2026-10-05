@@ -53,6 +53,14 @@
             actions.switchTab('travel');
             return services.travelDomain.showJourney(route);
           },
+          openChronicleYear: async (year, branch) => {
+            const worldId = state.activeWorldId;
+            await services.workspaceAssets.ensure('chronicle');
+            if (state.activeWorldId !== worldId) return false;
+            const opened = await services.chronicleDomain.openYear(year, branch);
+            if (opened && state.activeWorldId === worldId) await actions.switchTab('chronicle');
+            return opened;
+          },
           copyText: text => navigator.clipboard.writeText(text),
           FileReader,
           setTimeout: (callback, delay) => window.setTimeout(callback, delay),

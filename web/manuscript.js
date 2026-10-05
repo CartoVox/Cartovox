@@ -37,6 +37,7 @@
     Tools: require('./manuscript-tools.js'),
     Split: require('./manuscript-split.js'),
     Drafting: require('./manuscript-drafting.js'),
+    Plotlines: require('./manuscript-plotlines.js'),
   } : {
     Text: root.AtlasManuscriptText,
     Store: root.AtlasManuscriptStore,
@@ -50,6 +51,7 @@
     Tools: root.AtlasManuscriptTools,
     Split: root.AtlasManuscriptSplit,
     Drafting: root.AtlasManuscriptDrafting,
+    Plotlines: root.AtlasManuscriptPlotlines,
   };
   const api = factory(parts);
   if (isNode) module.exports = api;
@@ -57,7 +59,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptModule(parts) {
   'use strict';
 
-  const { Text, Store, Surface, Binder, World, Panels, Read, Insights, Scenes, Tools, Split, Drafting } = parts;
+  const { Text, Store, Surface, Binder, World, Panels, Read, Insights, Scenes, Tools, Split, Drafting, Plotlines } = parts;
 
   const { wordCount, formatWords, formatStamp, saveStatusLabel, AUTOSAVE_DELAY_MS } = Text;
 
@@ -79,6 +81,7 @@
       switchTab: context.switchTab || (() => {}),
       focusMap: context.focusMap || null,
       showRoute: context.showRoute || null,
+      openChronicleYear: context.openChronicleYear || null,
       copyText: context.copyText || null,
       FileReaderClass: context.FileReader
         || (typeof globalThis !== 'undefined' ? globalThis.FileReader : null),
@@ -332,6 +335,18 @@
       outlineClose: 'manuscript-outline-close',
       outlineInfo: 'manuscript-outline-info',
       outlineBody: 'manuscript-outline-body',
+      outlineChapters: 'manuscript-outline-chapters',
+      outlinePlotlines: 'manuscript-outline-plotlines',
+      plotlineFilters: 'manuscript-plotline-filters',
+      plotlineCharacter: 'manuscript-plotline-character',
+      plotlinePlace: 'manuscript-plotline-place',
+      plotlineYearFrom: 'manuscript-plotline-year-from',
+      plotlineYearTo: 'manuscript-plotline-year-to',
+      plotlineDayFrom: 'manuscript-plotline-day-from',
+      plotlineDayTo: 'manuscript-plotline-day-to',
+      plotlineClear: 'manuscript-plotline-clear',
+      scenePlotlines: 'manuscript-scene-plotlines',
+      sceneCharacters: 'manuscript-scene-characters',
       findCase: 'manuscript-find-case',
       findWhole: 'manuscript-find-whole',
       findRegex: 'manuscript-find-regex',
@@ -417,6 +432,7 @@
     const tools = Tools.create(ctx);
     const split = Split.create(ctx);
     const drafting = Drafting.create(ctx);
+    const plotlines = Plotlines.create(ctx);
 
     async function startLinkedScene(command, {worldId, source, isCurrent = () => true} = {}) {
       if (deps.state.activeWorldId !== worldId || !await store.flush()) return null;
@@ -718,6 +734,7 @@
       world.bindWorld();
       insights.bindInsights();
       scenes.bindScenes();
+      plotlines.bind();
       tools.bindTools();
       drafting.bindDrafting();
       split.bindSplit();

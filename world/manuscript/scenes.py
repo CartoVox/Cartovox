@@ -25,9 +25,40 @@ MAX_SCENE_TITLE = 120
 MAX_SCENE_DETAIL = 160
 MAX_SCENE_SUMMARY = 4_000
 MAX_SCENES = 400
+MAX_SCENE_TAGS = 16
+MAX_SCENE_TAG_CHARS = 80
 SCENE_FIELDS = ("title", "pov", "location", "when", "summary", "location_id", "day", "hour", "year",
                 "travel_mode", "travel_profile", "travel_party_size", "travel_season",
-                "journey_from_id", "chronology", "history_branch")
+                "journey_from_id", "chronology", "history_branch", "plotlines", "characters")
+
+
+def normalise_scene_tags(value: Any, *, strict: bool = False) -> list[str]:
+    """Bounded author labels, shared by plotlines and participating characters."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        value = value.split(',')
+    if not isinstance(value, (list, tuple)) or any(not isinstance(row, str) for row in value):
+        if strict:
+            raise ManuscriptError('Scene tags must be names separated by commas or a list of names')
+        return []
+    rows, seen = [], set()
+    for row in value:
+        text = _clean_detail(row, limit=MAX_SCENE_DETAIL)
+        if strict and ',' in text:
+            raise ManuscriptError('Put each scene tag name in its own list entry; names cannot contain commas')
+        if strict and len(text) > MAX_SCENE_TAG_CHARS:
+            raise ManuscriptError(f'Scene tag names can have at most {MAX_SCENE_TAG_CHARS} characters')
+        text = text[:MAX_SCENE_TAG_CHARS]
+        if not text or text.casefold() in seen:
+            continue
+        if len(rows) == MAX_SCENE_TAGS:
+            if strict:
+                raise ManuscriptError(f'A scene can have at most {MAX_SCENE_TAGS} names in each tag field')
+            break
+        rows.append(text)
+        seen.add(text.casefold())
+    return rows
 
 
 def journey_settings(row: Mapping[str, Any], *, strict: bool = False) -> dict[str, Any]:
@@ -100,6 +131,8 @@ def normalise_scene(row: Mapping[str, Any]) -> dict[str, Any] | None:
         "id": scene_id,
         "title": _clean_detail(row.get("title"), limit=MAX_SCENE_TITLE),
         "pov": _clean_detail(row.get("pov"), limit=MAX_SCENE_DETAIL),
+        "plotlines": normalise_scene_tags(row.get("plotlines")),
+        "characters": normalise_scene_tags(row.get("characters")),
         "location": _clean_detail(row.get("location"), limit=MAX_SCENE_DETAIL),
         "when": _clean_detail(row.get("when"), limit=MAX_SCENE_DETAIL),
         "summary": _clean_detail(row.get("summary"), limit=MAX_SCENE_SUMMARY, multiline=True),
@@ -199,6 +232,9 @@ def with_scene_details(metadata: list[dict[str, Any]] | None, scene_id: Any,
     scene_id = clean_scene_id(scene_id)
     if not isinstance(details, Mapping):
         raise ManuscriptError("Scene details must be an object")
+    for field in ('plotlines', 'characters'):
+        if field in details:
+            normalise_scene_tags(details[field], strict=True)
     if 'travel_mode' in details and details['travel_mode'] not in ('', None, 'foot', 'horse', 'caravan', 'wagon', 'courier', 'march', 'ship', 'rail'):
         raise ManuscriptError('Choose a supported travel mode')
     if 'chronology' in details and details['chronology'] not in ('', None, 'continuous', 'flashback', 'parallel'):

@@ -213,3 +213,25 @@ def test_the_chronicle_panel_reads_first_and_editing_controls_live_in_edit():
     # Each id exists once: moved, never copied.
     for control in re.findall(r'id="(chronicle-[\w-]+)"', panel):
         assert index.count(f'id="{control}"') == 1, control
+
+
+@pytest.mark.skipif(not NODE, reason='node is required to exercise browser modules')
+@pytest.mark.parametrize('failed', [False, True])
+def test_late_history_reads_cannot_replace_another_worlds_state(failed):
+    result = _run_chronicle("""
+      return (async()=>{
+        let release;
+        const old={worldId:'source',eras:[],kept:'source'};
+        const next={worldId:'next',eras:[],kept:'next'};
+        const state={activeWorldId:'source',historicalMapData:old};
+        const control={classList:{toggle(){},add(){},remove(){}},setAttribute(){}};
+        const controller=chronicle.create({state,document:{getElementById:()=>control},
+          fetch:()=>new Promise(resolve=>{release=resolve;})});
+        const waiting=controller.load({force:true});
+        state.activeWorldId='next';state.historicalMapData=next;
+        release({ok:FAILED===false,json:async()=>({eras:[],error:'late failure'})});
+        const outcome=await waiting.catch(()=>false);
+        return {untouched:state.historicalMapData===next,outcome};
+      })();
+    """.replace('FAILED', 'true' if failed else 'false'))
+    assert result == {'untouched': True, 'outcome': False}

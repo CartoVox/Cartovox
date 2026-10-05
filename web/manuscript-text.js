@@ -166,6 +166,8 @@
         id: segment.id, index, start: segment.start, end: segment.end,
         words: wordCount(text.slice(segment.start, segment.end)),
         title: meta.title || '', pov: meta.pov || '', location: meta.location || '', when: meta.when || '', summary: meta.summary || '',
+        plotlines: Array.isArray(meta.plotlines) ? meta.plotlines : [],
+        characters: Array.isArray(meta.characters) ? meta.characters : [],
         location_id: meta.location_id || '',
         day: meta.day ?? null, hour: meta.hour ?? null, year: meta.year ?? null,
         travel_mode: meta.travel_mode || '', chronology: meta.chronology || '', journey_from_id: meta.journey_from_id || '',

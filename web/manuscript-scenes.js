@@ -20,7 +20,7 @@
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   const { chapterScenes, nextSceneId, sceneLabel, formatWords, STATUS_LABELS } = Text;
-  const SCENE_FIELDS = Object.freeze(['title', 'pov', 'location', 'when', 'summary', 'day', 'hour', 'year', 'history_branch', 'travel_mode', 'travel_profile', 'travel_party_size', 'travel_season', 'chronology', 'journey_from_id']);
+  const SCENE_FIELDS = Object.freeze(['title', 'pov', 'plotlines', 'characters', 'location', 'when', 'summary', 'day', 'hour', 'year', 'history_branch', 'travel_mode', 'travel_profile', 'travel_party_size', 'travel_season', 'chronology', 'journey_from_id']);
   const JOURNEY_DEFAULTS = Object.freeze({ travel_profile: 'balanced', travel_party_size: 4, travel_season: '', history_branch:'canon' });
   const searchWorld = World && World.searchWorld ? World.searchWorld : () => [];
   const CONTEXT_DEBOUNCE_MS = 400;
@@ -48,6 +48,7 @@
 
     view.sceneId = null;
     view.outlineOpen = false;
+    view.outlineMode = 'chapters';
     view.sceneStatus = '';
 
     let selectionTimer = null;
@@ -565,7 +566,8 @@
         historyChoices();
         for (const field of SCENE_FIELDS) {
           const control = sceneControl(field);
-          const value = selected[field] ?? JOURNEY_DEFAULTS[field] ?? '';
+          const supplied = selected[field] ?? JOURNEY_DEFAULTS[field] ?? '';
+          const value = Array.isArray(supplied) ? supplied.join(', ') : supplied;
           if (control && String(control.value ?? '') !== String(value)) control.value = value;
         }
         if (chosen.sceneId !== selected.id) {
@@ -609,6 +611,12 @@
       const box = el(ids.outline);
       const toggle = el(ids.outlineToggle);
       if (box) box.classList?.toggle?.('hidden', !view.outlineOpen);
+      if (box?.dataset) box.dataset.outlineMode = view.outlineMode;
+      for (const mode of ['chapters', 'plotlines']) {
+        el(ids[`outline${mode === 'chapters' ? 'Chapters' : 'Plotlines'}`])?.setAttribute?.('aria-pressed', String(view.outlineMode === mode));
+      }
+      const filters = el(ids.plotlineFilters);
+      if (filters) filters.hidden = view.outlineMode !== 'plotlines';
       el(ids.main)?.classList?.toggle?.('ms-outline-open', view.outlineOpen);
       if (toggle) {
         toggle.setAttribute?.('aria-pressed', view.outlineOpen ? 'true' : 'false');
@@ -619,6 +627,7 @@
     }
 
     function renderOutline() {
+      if (view.outlineMode === 'plotlines') { hub.renderPlotlines?.(); return; }
       const body = el(ids.outlineBody);
       const info = el(ids.outlineInfo);
       const book = currentBook();
@@ -663,6 +672,12 @@
       renderOutlineState();
       if (view.outlineOpen) renderOutline();
       return true;
+    }
+
+    async function setOutlineMode(mode) {
+      if (!['chapters', 'plotlines'].includes(mode) || !await flush()) return false;
+      view.outlineMode = mode;
+      return setOutlineOpen(true);
     }
 
     async function openOutlineTarget(file, sceneIndex) {
@@ -730,6 +745,8 @@
       });
       listen(el(ids.outlineToggle), 'click', () => { setOutlineOpen(!view.outlineOpen); });
       listen(el(ids.outlineClose), 'click', () => { setOutlineOpen(false); });
+      listen(el(ids.outlineChapters), 'click', () => { setOutlineMode('chapters'); });
+      listen(el(ids.outlinePlotlines), 'click', () => { setOutlineMode('plotlines'); });
       listen(el(ids.outlineBody), 'click', event => {
         const scene = event?.target?.closest?.('[data-outline-scene]');
         if (scene) { openOutlineTarget(scene.dataset.outlineChapter, scene.dataset.outlineScene); return; }
@@ -749,7 +766,7 @@
       onSelectionChange, selectScene, jumpToScene, newScene, moveScene,
       saveSceneDetails, flushSceneDetails, cancelSceneDetails,
       renderScenes, renderPosition, chapterScenesHtml,
-      renderOutline, renderOutlineState, setOutlineOpen, openOutlineTarget,
+      renderOutline, renderOutlineState, setOutlineOpen, setOutlineMode, openOutlineTarget,
       loadSceneContext: loadContext, sceneContext: () => context.data, pickPlace, insertSceneMap, insertChapterFigure,
       bindScenes: bind, disposeScenes: dispose,
     };

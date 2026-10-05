@@ -5962,6 +5962,8 @@
                         <h4 id="manuscript-scene-heading">Scene</h4>
                         <label><span>Title</span><input id="manuscript-scene-title" type="text" maxlength="120" placeholder="What this scene is called"></label>
                         <label><span>Point of view</span><input id="manuscript-scene-pov" type="text" maxlength="160" placeholder="Whose eyes"></label>
+                        <label><span>Plotlines</span><input id="manuscript-scene-plotlines" type="text" maxlength="1310" title="Up to 16 names, 80 characters each" placeholder="Names separated by commas"></label>
+                        <label><span>Characters in this scene</span><input id="manuscript-scene-characters" type="text" maxlength="1310" title="Up to 16 names, 80 characters each" placeholder="Names separated by commas"></label>
                         <label class="manuscript-scene-place"><span>Place</span>
                           <input id="manuscript-scene-location" type="text" maxlength="160" placeholder="Search the world, or type a place" autocomplete="off">
                           <ul id="manuscript-scene-place-results" class="manuscript-scene-place-results hidden" role="listbox" aria-label="Places in the world"></ul>
@@ -6226,8 +6228,24 @@
               <div class="manuscript-outline hidden" id="manuscript-outline" aria-label="Book outline">
                 <div class="manuscript-outline-bar">
                   <button type="button" id="manuscript-outline-close" class="btn btn-ghost btn-sm manuscript-view-back"><span class="manuscript-view-back-mark" aria-hidden="true">←</span>Back to writing</button>
+                  <div role="group" aria-label="Outline view">
+                    <button type="button" id="manuscript-outline-chapters" class="btn btn-ghost btn-sm" aria-pressed="true">Chapters</button>
+                    <button type="button" id="manuscript-outline-plotlines" class="btn btn-ghost btn-sm" aria-pressed="false">Plotlines</button>
+                  </div>
                   <span class="manuscript-outline-info" id="manuscript-outline-info" role="status" aria-live="polite"></span>
                 </div>
+                <details id="manuscript-plotline-filters" class="manuscript-plotline-filters" hidden>
+                  <summary>Filter scenes</summary>
+                  <div class="ms-plotline-filter-fields">
+                    <label>Character or point of view<input id="manuscript-plotline-character" type="search" maxlength="160"></label>
+                    <label>Place<input id="manuscript-plotline-place" type="search" maxlength="160"></label>
+                    <label>Year from<input id="manuscript-plotline-year-from" type="number" step="any"></label>
+                    <label>Year through<input id="manuscript-plotline-year-to" type="number" step="any"></label>
+                    <label>Day from<input id="manuscript-plotline-day-from" type="number" min="1" step="any"></label>
+                    <label>Day through<input id="manuscript-plotline-day-to" type="number" min="1" step="any"></label>
+                    <button type="button" id="manuscript-plotline-clear" class="btn btn-ghost btn-sm">Clear filters</button>
+                  </div>
+                </details>
                 <div class="manuscript-outline-view" id="manuscript-outline-body"></div>
               </div>
             </div>
@@ -7976,6 +7994,7 @@
   <script src="manuscript-charts.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-insights.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-scenes.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
+  <script src="manuscript-plotlines.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-tools.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-drafting.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-split.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
