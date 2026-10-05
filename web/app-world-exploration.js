@@ -119,12 +119,12 @@
           },
           navigate: url => services.embeddedPagesDomain.navigate(url),
           // A Compendium page opens where pages are read: the Write workspace's world panel.
-          openArticle: target => {
-            actions.switchTab('manuscript');
+          openArticle: async target => {
+            await actions.switchTab('manuscript');
             return services.manuscriptDomain.openLinkTarget(target.path || target.title, { reveal: true });
           },
-          openChapter: (book, chapter) => {
-            actions.switchTab('manuscript');
+          openChapter: async (book, chapter) => {
+            await actions.switchTab('manuscript');
             return services.manuscriptDomain.openChapter(book, chapter);
           },
         });

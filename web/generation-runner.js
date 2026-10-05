@@ -383,6 +383,10 @@
         setCancellationAvailable(true);
 
         try {
+          // Generation itself is the first use of the live World workbench.
+          // Load it before status events so staging is offered from the start.
+          await context.prepareWorld?.();
+          if (!initialized || version !== operationVersion) return false;
           const response = await request('/api/generate', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -532,6 +536,11 @@
           if (!current() || inFlight) return;
           inFlight = true;
           try {
+            // Reload recovery can attach before World has ever been opened.
+            if (context.prepareWorld) {
+              await context.prepareWorld();
+              if (!current()) return;
+            }
             const response = await request(
               `/api/generate/status?world_id=${encodeURIComponent(worldId)}`
                 + `&since=${seen}`);

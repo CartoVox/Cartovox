@@ -503,3 +503,28 @@ def test_both_progress_bars_are_named_progressbars_and_the_stage_is_announced():
     assert "aria-live" not in clock[:clock.index('>')]
     dock = index[index.index('<div class="dock-progress"'):]
     assert 'role="progressbar" aria-label="Build progress"' in dock[:dock.index('>')]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_generation_first_use_and_reload_poll_wait_for_workbench_assets():
+    result = _run("""
+      const calls=[];let release;
+      const state={isGenerating:false};
+      const controller=generationRunner.create({document,state,elements,setInterval,clearInterval,
+        prepareWorld:()=>{calls.push('prepare');return new Promise(resolve=>release=resolve);},
+        fetch:async url=>{calls.push(url);return {ok:true,json:async()=>({world_id:'new-world',status:'running'})};}});
+      controller.init();
+      (async()=>{
+        const start=controller.start(991,'balanced');await Promise.resolve();
+        const beforeStart=calls.slice();release();await start;
+        const afterStart=calls.slice();
+        const poll=timerCallbacks.get(2)();await Promise.resolve();
+        const beforePoll=calls.slice();release();await poll;
+        controller.dispose();
+        process.stdout.write(JSON.stringify({beforeStart,afterStart,beforePoll,afterPoll:calls}));
+      })();
+    """)
+    assert result['beforeStart'] == ['prepare']
+    assert result['afterStart'] == ['prepare', '/api/generate']
+    assert result['beforePoll'] == ['prepare', '/api/generate', 'prepare']
+    assert result['afterPoll'][-1] == '/api/generate/status?world_id=new-world&since=0'

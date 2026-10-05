@@ -185,7 +185,10 @@
         const page = params.get('scene_page');
         if (feature) actions.openLoreFeature(feature);
         else if (article) actions.openGazetteerEntry(article);
-        else if (page) { actions.switchTab('manuscript'); services.manuscriptDomain.openLinkTarget(page, { reveal: true }); }
+        else if (page) {
+          await actions.switchTab('manuscript');
+          await services.manuscriptDomain.openLinkTarget(page, { reveal: true });
+        }
         const region = params.get('scene_region');
         if (!feature && !article && !page && state.regionalProjectData?.projects?.some(row => row.id === region)) {
           state.regionalProjectData.active_id = region;

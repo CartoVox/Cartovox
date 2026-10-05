@@ -45,6 +45,7 @@
       let initialized = false;
       let manualReturnFocus = null;
       let navigationIntent = 0;
+      const primaryTransitions = new WeakMap();
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
@@ -142,7 +143,9 @@
 
       function setupTabs() {
         elements.tabs.forEach(btn => {
-          listen(btn, 'click', () => activatePrimaryTab(btn));
+          listen(btn, 'click', () => {
+            primaryTransitions.set(btn, activatePrimaryTab(btn));
+          });
         });
       }
 
@@ -152,7 +155,7 @@
         if (btn) {
           btn.click();
           schedule(renderCapabilityTour, 0);
-          return;
+          return primaryTransitions.get(btn);
         }
         if (!options.prepared) {
           const intent = ++navigationIntent;

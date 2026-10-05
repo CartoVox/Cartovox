@@ -248,3 +248,26 @@ def test_workspace_navigation_composition_prepares_assets_and_forwards_commands(
     """)
     assert result == [['prepare','studio'],['init'],['tab','gallery',{'restoreTab':False}],
                       ['manual',True],['panel',False,{'persist':False}]]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_programmatic_primary_navigation_returns_its_asset_handoff():
+    result = _run("""
+      const calls=[],handlers={};let release;
+      const tab={dataset:{tab:'manuscript'},classList:{add(){},remove(){}},
+        addEventListener:(name,fn)=>handlers[name]=fn,removeEventListener(){},
+        click(){calls.push('click');handlers.click();}};
+      const controller=navigation.create({state:{},elements:{tabs:[tab],tabViews:[]},
+        document:{querySelector:()=>tab,querySelectorAll:()=>[],getElementById:()=>null},
+        storage:{getItem:()=>null},requestAnimationFrame:()=>{},setTimeout:()=>{},
+        prepareTab:()=>new Promise(resolve=>release=resolve),
+        loadManuscript:()=>calls.push('load'),onTabShown:()=>calls.push('shown')});
+      controller.init();
+      return (async()=>{
+        const pending=controller.switchTab('manuscript');
+        const awaitable=Boolean(pending?.then),before=calls.slice();
+        release();await pending;controller.dispose();return {awaitable,before,after:calls};
+      })();
+    """)
+    assert result == {'awaitable': True, 'before': ['click'],
+                      'after': ['click', 'shown', 'load']}

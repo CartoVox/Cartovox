@@ -265,3 +265,23 @@ def test_region_loading_disables_creation_and_ignores_out_of_order_responses():
       })();
     """)
     assert result == dict(blocked=True,newest=True,failed=True,pending=None)
+
+
+@pytest.mark.parametrize('command,arguments', [('openArticle', [{'path': 'vault/Salt.md'}]),
+                                              ('openChapter', ['book-1', 'chapter-2'])])
+def test_hotspot_navigation_awaits_the_first_manuscript_load(command, arguments):
+    from app_composition_probe import run_app_section
+    result = run_app_section('world-exploration', """
+      let options, release;const calls=[];
+      window.AtlasWorldHotspots={create:value=>{options=value;return {};}};
+      section.composeWorldHotspotsDomain();
+      actions.switchTab=tab=>{calls.push(['tab',tab]);return new Promise(resolve=>release=resolve);};
+      services.manuscriptDomain={openLinkTarget:(...args)=>calls.push(['article',...args]),
+        openChapter:(...args)=>calls.push(['chapter',...args])};
+      const pending=options[COMMAND](...ARGS);await Promise.resolve();
+      const before=calls.slice();release();await pending;return {before,after:calls};
+    """.replace('COMMAND', json.dumps(command)).replace('ARGS', json.dumps(arguments)))
+    assert result['before'] == [['tab', 'manuscript']]
+    expected = (['article', 'vault/Salt.md', {'reveal': True}] if command == 'openArticle'
+                else ['chapter', 'book-1', 'chapter-2'])
+    assert result['after'] == [['tab', 'manuscript'], expected]

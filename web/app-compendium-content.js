@@ -183,8 +183,8 @@
           copyText: text => navigator.clipboard.writeText(text),
           announce: actions.announceInteraction,
           renderMarkdown: (target, markdown) => services.codexBrowserDomain.renderMarkdown(target, markdown),
-          openInManuscript: id => {
-            actions.switchTab('manuscript');
+          openInManuscript: async id => {
+            await actions.switchTab('manuscript');
             return services.manuscriptDomain.openGazetteerEntry(id, { reveal: true });
           },
           openChildMap: (id, name, control) => services.regionalProjectsDomain.openRegion(id, name, control),

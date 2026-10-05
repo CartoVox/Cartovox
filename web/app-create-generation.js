@@ -141,6 +141,7 @@
           reviewImportMap: () => services.importWorkshopDomain.reviewMap(),
           loadArchive: actions.loadArchive,
           loadWorldIntoStudio: actions.loadWorldIntoStudio,
+          prepareWorld: () => services.workspaceAssets.ensure('world'),
           setInterval: (...args) => window.setInterval(...args),
           clearInterval: timer => window.clearInterval(timer),
           logError: (...args) => console.error(...args),
