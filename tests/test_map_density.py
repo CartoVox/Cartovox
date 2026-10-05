@@ -1,5 +1,8 @@
 """Dashboard Auto/Original/2x/3x/4x density policy and UI contract."""
 
+from app_composition_probe import run_app_section
+
+
 import json
 import shutil
 import subprocess
@@ -253,9 +256,15 @@ class MapDensityDashboardContractTests(unittest.TestCase):
         self.assertIn("aria-expanded", setup)
         self.assertIn("explanation.hidden = !expanded", setup)
         self.assertIn("setExplanationExpanded(false)", MAP_DETAIL)
-        self.assertIn("setupMapResolutionBadge();", APP)
-        # The badge now lives inside the disclosure's summary. Reading it or
-        # using its explanation control must not also toggle Render Studio.
+        calls = run_app_section('startup', """
+          let ready;const calls=[];
+          document.addEventListener=(event,callback)=>{if(event==='DOMContentLoaded')ready=callback;};
+          Object.setPrototypeOf(actions,new Proxy({}, {get:(_target,key)=>(...args)=>calls.push([key,...args])}));
+          section.installCreateBoot();ready();return calls;
+        """)
+        self.assertEqual(calls, [[name] for name in ('setupCreateRoute', 'setupCapabilityTour', 'loadCreateRoute',
+                                                  'setupCreationChecklist', 'setupGenerationDock', 'setupMapResolutionBadge')])
+        # Reading the badge must not toggle the disclosure underneath its control.
         self.assertIn("mapResolutionBadge?.addEventListener?.", MAP_DETAIL)
         self.assertIn("event.preventDefault()", setup)
         self.assertIn("event.stopPropagation()", setup)

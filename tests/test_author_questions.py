@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from app_composition_probe import run_app_section
+
+
 from collections import Counter, defaultdict
 from pathlib import Path
 from types import SimpleNamespace
@@ -177,13 +180,16 @@ def test_codex_writes_and_prominently_links_author_questions(tmp_path: Path):
 
 
 def test_dashboard_exposes_question_navigation_map_and_editor_actions():
-    app = Path("web/app.js").read_text(encoding="utf-8")
     browser = Path("web/codex-browser.js").read_text(encoding="utf-8")
     markup = Path("web/index.html").read_text(encoding="utf-8")
     assert 'data-view="questions"' in markup
-    assert "function generateAuthorQuestionsMarkdown" in app
-    assert "#atlas-question-map-" in browser
-    assert "#atlas-question-edit-" in browser
-    assert "async function showAuthorQuestionOnMap" in app
-    assert "function openAuthorQuestionEditor" in app
-    assert "Author decision queue" not in app
+    assert '#atlas-question-map-' in browser and '#atlas-question-edit-' in browser
+    result = run_app_section('compendium-content', """
+      const calls=[];let config;window.AtlasCodexBrowser={create:options=>{config=options;return {};}};
+      services.codexContentDomain={questions:world=>'Questions for '+world.id,
+        showQuestionOnMap:id=>calls.push(['map',id]),openQuestionEditor:id=>calls.push(['edit',id])};
+      section.composeCodexBrowserDomain();
+      config.showAuthorQuestionOnMap('q1');config.openAuthorQuestionEditor('q2');
+      return {calls,questions:config.renderers.questions({id:'world1'})};
+    """)
+    assert result == {'calls': [['map', 'q1'], ['edit', 'q2']], 'questions': 'Questions for world1'}

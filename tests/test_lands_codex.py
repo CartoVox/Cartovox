@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from app_composition_probe import run_world_open_probe
+
+
 import json
 from pathlib import Path
 import shutil
@@ -123,17 +126,18 @@ def test_missing_land_measurements_are_not_rendered_as_zero():
 
 
 def test_lands_is_available_without_lore_and_resets_on_world_switch():
-    renderer = _between(
-        CODEX, "function renderActiveCodexView", "function openCodexArticle")
-    assert renderer.index("view === 'lands'") < renderer.index("!lore && !dossier")
-    loader = _between(APP, "async function loadWorldIntoStudio", "async function toggleFavorite")
-    for reset in (
-        "state.landGazetteer = null",
-        "state.activeLandRegionId = null",
-        "state.landRegionDetails = new Map()",
-        "state.landRegionLoading = new Set()",
-    ):
-        assert reset in loader
+    renderer = _between(CODEX, 'function renderActiveCodexView', 'function openCodexArticle')
+    assert renderer.index("view === 'lands'") < renderer.index('!lore && !dossier')
+    result = run_world_open_probe("""
+      state.landGazetteer={report:{regions:[{id:'old'}]}};state.activeLandRegionId='old';
+      state.landGazetteerLoadingWorldId='previous';
+      state.landRegionDetails=new Map([['old',{id:'old'}]]);state.landRegionLoading=new Set(['old']);
+      await openWorld();
+      return {id:state.activeWorldId,gazetteer:state.landGazetteer,region:state.activeLandRegionId,
+        loadingWorld:state.landGazetteerLoadingWorldId,details:[...state.landRegionDetails],loading:[...state.landRegionLoading]};
+    """)
+    assert result == {'id': 'saved', 'gazetteer': None, 'region': None, 'loadingWorld': None,
+                      'details': [], 'loading': []}
 
 
 def test_lands_layout_has_desktop_and_phone_reading_shapes():

@@ -13,6 +13,9 @@ goes looking for Save. It is gone, and the surviving destructive action asks
 first and says how much there is to lose.
 """
 
+from app_composition_probe import run_app_section
+
+
 import re
 import unittest
 from pathlib import Path
@@ -432,16 +435,31 @@ class SettingsDraftTests(unittest.TestCase):
     """
 
     def test_the_draft_is_restored_after_the_prior_world_not_before(self):
-        # Opening a prior world resets the sheet to that world's own
-        # configuration, so anything restored earlier is silently undone.
-        # Sliced on the call itself: an inline `{ restoreTab: false });`
-        # ends any slice that stops at the first "});".
-        opened = APP.index("loadWorldIntoStudio(priorWorldId")
-        restored = APP.index("await restoreSettingsDraft()")
-        self.assertLess(opened, restored)
-        # Both in the same boot block, not merely somewhere in the file.
-        self.assertLess(restored - opened, 500)
-        self.assertEqual(APP.count("await restoreSettingsDraft()"), 1)
+        calls = run_app_section('startup', """
+          const listeners={},calls=[];let finishOpen;
+          document.addEventListener=(event,callback)=>listeners[event]=callback;
+          document.getElementById=()=>null;window.dispatchEvent=event=>calls.push(['event',event.type]);
+          global.location={search:'',pathname:'/',hash:''};
+          global.localStorage={getItem:()=> 'saved'};
+          state.savedWorlds=[{id:'saved',ready:true}];state.candidateWorlds=[];
+          Object.setPrototypeOf(actions,new Proxy({}, {get:(_target,name)=>(...args)=>{
+            calls.push([name,...args]);return Promise.resolve();
+          }}));
+          Object.setPrototypeOf(services,new Proxy({}, {get:()=>({init(){}})}));
+          actions.loadWorldIntoStudio=(id,options)=>{
+            calls.push(['open',id,options]);return new Promise(resolve=>finishOpen=()=>{calls.push(['opened']);resolve();});
+          };
+          section.installWorkspaceBoot();const boot=listeners.DOMContentLoaded();
+          while(!finishOpen)await new Promise(resolve=>setImmediate(resolve));
+          const before=calls.some(call=>call[0]==='restoreSettingsDraft');finishOpen();await boot;
+          return {calls,before};
+        """)
+        self.assertFalse(calls['before'])
+        names = [call[0] for call in calls['calls']]
+        self.assertLess(names.index('opened'), names.index('restoreSettingsDraft'))
+        self.assertLess(names.index('restoreSettingsDraft'), names.index('event'))
+        self.assertEqual(names.count('restoreSettingsDraft'), 1)
+        self.assertIn(['open', 'saved', {'restoreTab': False, 'fresh': True}], calls['calls'])
 
     def test_nothing_is_written_before_boot_has_had_its_say(self):
         # The empty sheet on screen during boot is not the author's answer

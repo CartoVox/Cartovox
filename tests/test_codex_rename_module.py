@@ -1,6 +1,9 @@
 """Rename where you read: one durable rename path from every Codex heading."""
 from __future__ import annotations
 
+from app_composition_probe import run_app_sections
+
+
 import json
 import shutil
 import subprocess
@@ -105,16 +108,19 @@ def test_rename_lifecycle_owns_one_delegated_listener():
 def test_the_codex_wires_renames_and_capital_plans_into_its_pages():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     assert index.index('src="codex-rename.js"') < index.index('src="codex-browser.js"')
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert "const codexRenameDomain = window.AtlasCodexRename.create({" in app
-    assert "decorateRenames: host => codexRenameDomain.decorate(host)" in app
-    assert "loreEditorDomain.rename(bucket, target, name, currentName)" in app
-    browser = (WEB / "codex-browser.js").read_text(encoding="utf-8")
-    assert "decorateRenames(elements.dossierContent);" in browser
-    # Images never pass through the sanitizer; figures are restored out of band.
-    assert "'IMG'" not in browser
-    assert "restoreTrustedFigures(fragment, trustedFigures);" in browser
-    assert "isSafeImageSrc(figure.src)" in browser
+    result = run_app_sections({'editing': 'compendium-editing', 'content': 'compendium-content'}, """
+      const calls=[];let rename,browser;const host={id:'dossier'};
+      window.AtlasCodexRename={create:options=>{rename=options;return {decorate:node=>calls.push(['decorate',node.id])};}};
+      services.loreEditorDomain={rename:(...args)=>{calls.push(['rename',...args]);return 'saved';}};
+      services.codexRenameDomain=editing.composeCodexRenameDomain();
+      services.codexContentDomain={};window.AtlasCodexBrowser={create:options=>{browser=options;return {};}};
+      content.composeCodexBrowserDomain();browser.decorateRenames(host);
+      const saved=await rename.renameEntity('regions','r1','New Coast','Old Coast');
+      return {calls,saved,shared:rename.state===state && browser.state===state};
+    """)
+    assert result == {'calls': [['decorate', 'dossier'], ['rename', 'regions', 'r1', 'New Coast', 'Old Coast']],
+                      'saved': 'saved', 'shared': True}
+    # The adjacent trusted-figure behavior tests cover sanitizer restoration.
     content = (WEB / "codex-content.js").read_text(encoding="utf-8")
     assert "function cityPlanFigure(world, capital, figures)" in content
     assert "${cityPlanFigure(world, r.capital, figures)}" in content

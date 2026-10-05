@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from app_composition_probe import run_app_section
+
+
 import json
 import os
 import shutil
@@ -273,7 +276,6 @@ def test_storage_routes_are_governed_and_preview_gates_cleanup(tmp_path):
 
 def test_settings_panel_and_module_are_wired():
     index = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
-    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
     architecture = (ROOT / "web" / "ARCHITECTURE.md").read_text(encoding="utf-8")
     panel = index[index.index('data-settings-panel="data"'):]
     panel = panel[:panel.index("</section>")]
@@ -282,11 +284,19 @@ def test_settings_panel_and_module_are_wired():
                    'id="storage-backups-include-cache"',
                    "Only the rebuildable display cache can be removed"):
         assert marker in panel, marker
-    assert index.index('src="formatting.js"') < index.index(
-        'src="storage-manager.js"') < index.index('src="app.js"')
-    assert "window.AtlasStorageManager.create({" in app
-    assert "storageManagerDomain.init()" in app
-    assert "storage-manager.js" in architecture
+    assert index.index('src="formatting.js"') < index.index('src="storage-manager.js"') < index.index('src="app.js"')
+    assert 'storage-manager.js' in architecture
+    result = run_app_section('library', """
+      const calls=[];let config;window.AtlasStorageManager={create:options=>{config=options;return {};}};
+      actions.requestConfirmation=options=>{calls.push(['confirm',options]);return false;};
+      global.fetch=(...args)=>{calls.push(['request',...args]);return 'response';};
+      section.composeStorageManagerDomain();const response=config.request('/api/storage',{method:'GET'});
+      const confirmed=await config.requestConfirmation({title:'Remove display cache?'});
+      return {calls,response,confirmed,formatting:config.formatting===environment.Formatting,document:config.document===document};
+    """)
+    assert result == {'calls': [['request', '/api/storage', {'method': 'GET'}],
+                              ['confirm', {'title': 'Remove display cache?'}]],
+                      'response': 'response', 'confirmed': False, 'formatting': True, 'document': True}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

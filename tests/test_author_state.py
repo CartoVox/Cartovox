@@ -12,6 +12,9 @@ exception that makes it honest.
 
 from __future__ import annotations
 
+from app_composition_probe import run_world_open_probe
+
+
 import re
 import unittest
 from pathlib import Path
@@ -279,27 +282,32 @@ class AuthorStateMatrixTests(unittest.TestCase):
 
 class SideEffectProtectionTests(unittest.TestCase):
     def test_opening_or_importing_a_world_does_not_replace_the_create_brief(self):
-        opened = function_block(APP, "loadWorldIntoStudio")
-        self.assertIn("flushSettingsDraft();", opened)
-        self.assertNotIn("state.activeBrief =", opened)
-        self.assertNotIn("fillBriefForm(", opened)
-        self.assertNotIn("saveBrief();", opened)
-
-        actions = (ROOT / "web" / "map-exports.js").read_text(
-            encoding="utf-8")
-        self.assertIn("/api/project-backup/import", actions)
-        self.assertIn("context.loadWorld?.(result.world_id)", actions)
-        self.assertIn(
-            "loadWorld: worldId => loadWorldIntoStudio(worldId)", APP)
+        result = run_world_open_probe("""
+          const brief={theme:'next world',question:'Keep this draft'};state.activeBrief=brief;
+          stored.set('fantasymap.activeBrief',JSON.stringify(brief));
+          let config;window.AtlasMapExports={create:options=>{config=options;return {};}};
+          maps.composeMapExportsDomain();
+          await config.loadWorld('saved');
+          return {same:state.activeBrief===brief,stored:JSON.parse(stored.get('fantasymap.activeBrief')),
+            worldBrief:state.activeWorldData.brief,callNames:calls.map(call=>call[0])};
+        """, {'maps': 'world-maps'})
+        self.assertTrue(result['same'])
+        self.assertEqual(result['stored'], {'theme': 'next world', 'question': 'Keep this draft'})
+        self.assertEqual(result['worldBrief'], {'theme': 'saved world'})
+        self.assertIn('flushSettingsDraft', result['callNames'])
+        self.assertNotIn('fillBriefForm', result['callNames'])
+        self.assertNotIn('saveBrief', result['callNames'])
 
     def test_returning_to_create_restores_the_sheet_world_open_reset(self):
-        tabs = NAVIGATION[NAVIGATION.index("function activatePrimaryTab"):
-                          NAVIGATION.index("function setupTabs")]
-        self.assertIn("tabId === 'explorer'", tabs)
-        self.assertIn("restoreSettingsDraft();", tabs)
-        opened = function_block(APP, "loadWorldIntoStudio")
-        self.assertLess(opened.index("flushSettingsDraft();"),
-                        opened.index("syncPresetUI(world.preset)"))
+        # Navigation has its own real-controller coverage; this probe verifies the
+        # world-open boundary flushes the pending sheet before changing its controls.
+        result = run_world_open_probe("""
+          await openWorld();return calls;
+        """)
+        names = [call[0] for call in result]
+        self.assertLess(names.index('flushSettingsDraft'), names.index('syncPresetUI'))
+        self.assertEqual([call for call in result if call[0]=='loadSettingsSchema'],
+                         [['loadSettingsSchema', {'reset': True}]])
 
     def test_generation_reserves_the_settings_before_the_request(self):
         generate = strip_comments(GENERATION_RUNNER[

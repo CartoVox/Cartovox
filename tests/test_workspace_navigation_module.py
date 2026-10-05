@@ -151,6 +151,23 @@ def test_primary_and_child_workspace_navigation_preserves_handoffs():
     assert ["close", "region-project"] in result
 
 
+def test_returning_to_create_restores_the_draft_after_the_workspace_is_shown():
+    result = _run("""
+      const calls=[];
+      const tab=id=>({dataset:{tab:id},classList:{add(){},remove(){}},
+        addEventListener(type,handler){if(type==='click')this.click=handler;}});
+      const create=tab('explorer'),world=tab('studio');
+      const document={addEventListener(){},querySelectorAll:()=>[],getElementById:()=>null,
+        querySelector:selector=>selector.includes('"explorer"')?create:world};
+      const controller=navigation.create({document,state:{},elements:{tabs:[create,world],tabViews:[]},
+        storage:{getItem:()=>null},onTabShown:id=>calls.push(['shown',id]),
+        restoreSettingsDraft:()=>calls.push(['restore'])});
+      controller.init();controller.switchTab('studio');controller.switchTab('explorer');
+      return calls;
+    """)
+    assert result == [['shown', 'studio'], ['shown', 'explorer'], ['restore']]
+
+
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_closing_first_run_help_records_version_and_restores_focus():
     result = _run("""

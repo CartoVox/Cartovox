@@ -1,5 +1,8 @@
 """Display-unit preference and conversion contract."""
 
+from app_composition_probe import run_app_section
+
+
 import json
 import shutil
 import subprocess
@@ -144,14 +147,30 @@ class UnitIntegrationTests(unittest.TestCase):
             self.assertIn(f"editorDisplayUnit('{kind}'", self.editor)
 
     def test_open_measurement_surfaces_refresh_when_units_change(self):
-        block = self.app[self.app.index("function refreshDisplayUnits"):
-                         self.app.index("window.addEventListener(",
-                                        self.app.index("function refreshDisplayUnits"))]
-        for call in ("updateMapMeasurementUI()", "renderMapLayerLegend(",
-                     "renderRegionalBrief(", "renderTravelRoute(",
-                     "renderGeologicSnapshot(", "renderErosionPreview("):
-            self.assertIn(call, block)
-        self.assertIn("atlas:preferences-changed", self.editor)
+        result = run_app_section('formatting', """
+          const calls=[];Object.setPrototypeOf(actions,new Proxy({}, {get:(_target,name)=>(...args)=>calls.push([name,...args])}));
+          state.candidateWorlds=[{seed:1}];state.savedWorlds=[{id:'saved'}];
+          state.activeWorldData={stats:{land:3}};state.reportPlace={latitude:12,longitude:179};
+          elements.cellInspector={classList:{contains:()=>false}};
+          state.activeRegion={id:'region'};state.activeCodexView='lands';
+          state.activeGeologicHistory={};state.activeGeologicSnapshot={id:'past'};
+          state.travelResult={id:'trip'};state.campaignData={id:'campaign'};
+          actions.currentMapView=()=>({id:'relief'});actions.activeCampaign=()=>({id:'campaign'});
+          services.climateLabDomain={hasFrames:()=>true};services.erosionLabDomain={hasPreview:()=>true};
+          section.refreshDisplayUnits();const populated=[...calls];calls.length=0;
+          services.climateLabDomain.hasFrames=()=>false;services.erosionLabDomain.hasPreview=()=>false;
+          section.refreshDisplayUnits();return {populated,emptyLabs:calls.map(call=>call[0])};
+        """)
+        self.assertEqual(result['populated'], [
+            ['renderSeedGrid', [{'seed': 1}]], ['renderCompareGrid'], ['renderArchiveGrid', [{'id': 'saved'}]],
+            ['renderStatsStrip', {'land': 3}], ['updateMapMeasurementUI'], ['syncMapMeasurementOverlay'],
+            ['updateMapResolutionBadge'], ['renderMapLayerLegend', {'id': 'relief'}], ['inspectMapCell', 12, 179],
+            ['renderRegionCatalog'], ['renderRegionalBrief', {'id': 'region'}], ['renderLandsView'],
+            ['renderGeologicSnapshot', {'id': 'past'}], ['renderTravelRoute', {'id': 'trip'}],
+            ['renderCampaignLinks', {'id': 'campaign'}], ['renderClimateLabSeason'], ['renderErosionPreview']])
+        self.assertNotIn('renderClimateLabSeason', result['emptyLabs'])
+        self.assertNotIn('renderErosionPreview', result['emptyLabs'])
+        self.assertIn('atlas:preferences-changed', self.editor)
 
 
 if __name__ == "__main__":

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from app_composition_probe import run_app_section
+
+
 import json
 from pathlib import Path
 import tempfile
@@ -34,29 +37,35 @@ def test_natural_region_map_click_requests_the_lands_page():
 
 
 def test_cell_inspector_region_name_is_an_in_app_link():
-    inspector = _between(INSPECTOR, "function renderCell", "function renderClimateWhy")
+    inspector = _between(INSPECTOR, 'function renderCell', 'function renderClimateWhy')
     assert 'data-ui-action="open-land-region"' in inspector
     assert 'data-land-region="${escapeHtml(nr.id)}"' in inspector
-    assert "escapeHtml(nr.name || nr.label)" in inspector
-
-    actions = _between(APP, "function setupDelegatedActions", "let textInputResolver")
-    assert "case 'open-land-region':" in actions
-    assert "showLandRegionPage(control.dataset.landRegion)" in actions
+    assert 'escapeHtml(nr.name || nr.label)' in inspector
+    calls = run_app_section('shell', """
+      let click;const calls=[];document.addEventListener=(name,handler)=>{if(name==='click')click=handler;};
+      actions.showLandRegionPage=id=>calls.push(id);section.setupDelegatedActions();
+      const control={tagName:'BUTTON',dataset:{uiAction:'open-land-region',landRegion:'r&1'},hasAttribute:()=>false};
+      click({target:{closest:()=>control},preventDefault(){}});return calls;
+    """)
+    assert calls == ['r&1']
 
 
 def test_region_page_links_to_map_and_regional_lens_as_distinct_actions():
-    detail = _between(
-        LANDS, "function renderLandRegionDetail", "async function loadLandGazetteer")
-    assert "land-show-map" in detail
-    assert "land-open-lens" in detail
-    assert "detail.centroid?.latitude_deg" in detail
-    assert "detail.centroid?.longitude_deg" in detail
-
-    actions = _between(APP, "function setupDelegatedActions", "let textInputResolver")
-    assert "case 'land-show-map':" in actions
-    assert "focusWorldMapCoordinate" in actions
-    assert "case 'land-open-lens':" in actions
-    assert "loadRegionAt" in actions
+    detail = _between(LANDS, 'function renderLandRegionDetail', 'async function loadLandGazetteer')
+    assert 'land-show-map' in detail and 'land-open-lens' in detail
+    assert 'detail.centroid?.latitude_deg' in detail and 'detail.centroid?.longitude_deg' in detail
+    calls = run_app_section('shell', """
+      let click;const calls=[];document.addEventListener=(name,handler)=>{if(name==='click')click=handler;};
+      actions.focusWorldMapCoordinate=(...args)=>calls.push(['map',...args]);
+      actions.loadRegionAt=(...args)=>calls.push(['lens',...args]);section.setupDelegatedActions();
+      for(const uiAction of ['land-show-map','land-open-lens'])for(const latitude of ['-12.5','bad']){
+        const control={tagName:'BUTTON',dataset:{uiAction,latitude,longitude:'179'},hasAttribute:()=>false};
+        click({target:{closest:()=>control},preventDefault(){}});
+      }
+      return calls;
+    """)
+    assert calls == [['map', -12.5, 179, 'natural_regions', False],
+                      ['map', -12.5, 179, 'natural_regions', False], ['lens', -12.5, 179]]
 
 
 def test_external_land_navigation_opens_the_codex_before_the_region():

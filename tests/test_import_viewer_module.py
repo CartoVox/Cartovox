@@ -1,5 +1,8 @@
 """Executable contracts for the import viewer: zoom geometry and hand tracing."""
 
+from app_composition_probe import run_app_section
+
+
 import json
 import shutil
 import subprocess
@@ -417,14 +420,20 @@ def test_clear_and_delete_outline_buttons_ask_first():
 
 def test_viewer_loads_before_the_workshop_and_the_modal_exists():
     index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
     assert index.index('src="import-viewer.js"') < index.index('src="import-workshop.js"')
     for identifier in ("import-viewer", "import-viewer-stage", "import-viewer-canvas",
                        "import-viewer-tool-land", "import-viewer-tool-water",
                        "import-viewer-apply", "import-viewer-opacity"):
         assert f'id="{identifier}"' in index
-    assert "window.AtlasImportViewer.create({" in app
-    assert "viewer: importViewerDomain," in app
+    result = run_app_section('create-drawing', """
+      let viewer,workshop;const calls=[];
+      window.AtlasImportViewer={create:options=>{viewer=options;return {draft:images=>{calls.push(images);return 'draft';}};}};
+      window.AtlasImportWorkshop={create:options=>{workshop=options;return {};}};
+      services.importViewerDomain=section.composeImportViewerDomain();section.composeImportWorkshopDomain();
+      const value=workshop.viewer.draft(['height.png','water.png']);
+      return {same:workshop.viewer===services.importViewerDomain,calls,value,shared:workshop.state===state && viewer.document===document};
+    """)
+    assert result == {'same': True, 'calls': [['height.png', 'water.png']], 'value': 'draft', 'shared': True}
 
 
 def test_magnetic_tracing_follows_a_bent_edge_and_falls_back_on_blank_paper():

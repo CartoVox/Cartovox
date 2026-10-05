@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from app_composition_probe import run_app_section
+
+
 import re
 from pathlib import Path
 
@@ -79,12 +82,20 @@ def test_the_tour_heading_cannot_keep_a_stale_task_count():
 
 
 def test_the_client_prepares_the_first_available_late_map():
-    start = APP.index("function prepareCapabilityTask")
-    block = APP[start:APP.index("function goToCapabilityPrerequisite", start)]
-    assert "task.prepare === 'map_views'" in block
-    assert "task.map_views || []" in block
-    assert "view.id === id && view.available" in block
-    assert "selectMapView(viewId)" in block
+    result = run_app_section('help', """
+      const calls=[];state.mapCatalog=[{id:'rainfall',available:false},{id:'groundwater',available:true},
+        {id:'koppen',available:true}];
+      actions.setMapLibraryOpen=(...args)=>calls.push(['library',...args]);
+      actions.selectMapView=id=>calls.push(['view',id]);
+      for(const map_views of [['missing','rainfall','groundwater','koppen'],['rainfall'],[]]){
+        section.prepareCapabilityTask({prepare:'map_views',map_views});
+      }
+      section.prepareCapabilityTask({prepare:'map_views'});
+      return calls;
+    """)
+    assert result == [['library', True, {'persist': False}], ['view', 'groundwater'],
+                      ['library', True, {'persist': False}], ['library', True, {'persist': False}],
+                      ['library', True, {'persist': False}]]
 
 
 def test_the_three_regional_concepts_are_distinguished_where_chosen():

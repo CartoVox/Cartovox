@@ -8,6 +8,9 @@ decisions (web/lore-catalog.js).
 """
 from __future__ import annotations
 
+from app_composition_probe import run_app_sections
+
+
 import json
 import shutil
 import subprocess
@@ -187,14 +190,26 @@ def test_a_written_entry_is_filed_without_erasing_the_canon_beside_it():
 
 
 def test_the_pages_are_wired_where_the_codex_renders_them():
-    browser = (WEB / "codex-browser.js").read_text(encoding="utf-8")
-    assert "if (view === 'lore') { context.renderLoreCatalog?.(); return; }" in browser
-    assert "decorateEdits(elements.dossierContent, view)" in browser
-    assert "href.startsWith('#atlas-lore-')" in browser
     markup = (WEB / "index.html").read_text(encoding="utf-8")
-    assert 'data-view="lore"' in markup
-    assert markup.index("lore-catalog.js") < markup.index("lore-import.js") < markup.index('src="app.js"')
-    assert "codex-edit.js" in markup
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert "AtlasLoreCatalog.create" in app and "AtlasCodexEdit.create" in app
-    assert "editEntry:" in app
+    assert 'data-view="lore"' in markup and 'codex-edit.js' in markup
+    assert markup.index('lore-catalog.js') < markup.index('lore-import.js') < markup.index('src="app.js"')
+    result = run_app_sections({'editing': 'compendium-editing', 'content': 'compendium-content'}, """
+      const calls=[];let edit,browser;const editor={open:false},field={
+        scrollIntoView:options=>calls.push(['scroll',options]),focus:()=>calls.push(['focus'])};
+      document.getElementById=id=>id==='lore-editor'?editor:id==='realm-name'?field:null;
+      window.AtlasCodexEdit={create:options=>{edit=options;return {decorate:(host,view)=>calls.push(['decorate',host.id,view])};}};
+      window.AtlasCodexBulkDescribe={};services.codexEditDomain=editing.composeCodexEditDomain();
+      services.codexBulkDescribeDomain={init:()=>calls.push(['describe-init']),focus:target=>calls.push(['describe',target])};
+      services.codexBrowserDomain={openView:view=>calls.push(['view',view])};
+      services.loreCatalogDomain={init:()=>calls.push(['lore-init']),render:()=>calls.push(['lore-render']),show:options=>calls.push(['lore',options])};
+      services.codexContentDomain={};window.AtlasCodexBrowser={create:options=>{browser=options;return {};}};
+      content.composeCodexBrowserDomain();
+      browser.decorateEdits({id:'dossier'},'realms');browser.renderLoreCatalog();
+      edit.openDescribe({bucket:'realms',id:'r1'});edit.openLore({scope:'realm'});edit.openLoreEditor('realm-name');
+      return {calls,editorOpen:editor.open,shared:edit.state===state};
+    """)
+    assert result == {'calls': [['decorate', 'dossier', 'realms'], ['lore-init'], ['lore-render'],
+                              ['view', 'descriptions'], ['describe-init'],
+                              ['describe', {'bucket': 'realms', 'id': 'r1', 'from': None}],
+                              ['lore', {'scope': 'realm'}], ['scroll', {'block': 'center'}], ['focus']],
+                      'editorOpen': True, 'shared': True}

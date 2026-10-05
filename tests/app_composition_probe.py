@@ -10,22 +10,55 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def run_app_section(section: str, script: str):
+    return run_app_sections({'section': section}, script)
+
+
+def run_app_sections(sections: dict[str, str], script: str):
+    """Compose owners against the same per-app state and injected services."""
     node = shutil.which("node")
     if not node:
         pytest.skip("node is required to exercise app composition")
-    module = ROOT / "web" / f"app-{section}.js"
+    declarations = []
+    for name, section in sections.items():
+        assert name.isidentifier(), 'The owner alias must be a JavaScript identifier'
+        module = ROOT / "web" / f"app-{section}.js"
+        declarations.append(f'const {name}=require({json.dumps(str(module))}).create(environment);'
+                            f'Object.assign(actions,{name});')
     source = f"""
       global.window={{}};global.document={{}};
       const state={{}},elements={{}},services={{}},actions={{}};
       const environment={{state,elements,services,actions,Formatting:{{}},InteractionState:null}};
-      const section=require({json.dumps(str(module))}).create(environment);
-      Object.assign(actions,section);
+      {''.join(declarations)}
       (async()=>{{ {script} }})().then(value=>process.stdout.write(JSON.stringify(value)))
         .catch(error=>{{console.error(error);process.exitCode=1;}});
     """
     result = subprocess.run([node, "-e", source], capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
+
+
+def run_world_open_probe(script: str, additional_owners: dict[str, str] | None = None):
+    """Read a declared saved-world response with unrelated panels spied out."""
+    return run_app_sections({'section': 'library', **(additional_owners or {})}, """
+      const calls=[],stored=new Map(),world={id:'saved',name:'Saved',seed:8,
+        preset:'balanced',ready:true,brief:{theme:'saved world'}};
+      state.savedWorlds=[world];state.activeWorldId='previous';
+      document.getElementById=()=>null;
+      elements.headerSeedInput={};elements.activeWorldTitle={};
+      services.workspaceAssets={ensure:async group=>calls.push(['assets',group])};
+      Object.setPrototypeOf(services,new Proxy({}, {get:()=>new Proxy({}, {get:()=>()=>{}})}));
+      Object.setPrototypeOf(actions,new Proxy({}, {get:(_target,name)=>(...args)=>{
+        calls.push([name,...args]);return Promise.resolve();
+      }}));
+      actions.trackWork=work=>work();
+      global.localStorage={setItem:(key,value)=>stored.set(key,value),getItem:key=>stored.get(key)};
+      global.fetch=async url=>{calls.push(['fetch',url]);return {ok:true,json:async()=>world};};
+      window.mapEditor={activateWorld:id=>calls.push(['editor',id])};
+      const openWorld=async options=>{
+        await section.loadWorldIntoStudio('saved',options);
+        if(calls.some(call=>call[0]==='announceInteraction'))throw Error('World opening failed');
+      };
+    """ + script)
 
 
 def assert_app_commands(section: str, service: str, cases: list):
