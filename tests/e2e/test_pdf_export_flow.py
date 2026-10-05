@@ -94,6 +94,9 @@ def test_rename_requires_review_for_quick_export_and_refresh_binds_current_names
     page.on('request', collect)
     try:
         atlas_page.open_fixture_world()
+        # This deliberately bypasses the rename UI. Finish the initial tile
+        # reads before changing their canonical revision through the API.
+        page.wait_for_function('() => !state.mapDetailPending && state.mapViewportDrawing')
         response = page.evaluate("""async name => {
           const response = await fetch('/api/worlds/world_professionalization/names', {
             method:'PATCH', headers:{'Content-Type':'application/json'},
