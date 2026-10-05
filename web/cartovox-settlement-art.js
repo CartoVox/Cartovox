@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: MIT. Original Atlas vector artwork, September 2026.
  * Reusable local SVG symbols keep detailed maps compact. All geometry is code-native.
  */
-export const ART_VERSION='1.2.0';
+export const ART_VERSION='1.3.0';
+export const ART_STYLES=['medieval','technological','crystal','adobe','pavilion'];
 export const ASSETS=[
  ['oak','Broadleaf oak','Trees'],['birch','Light birch canopy','Trees'],['pine','Layered pine','Trees'],['palm','Fan palm','Trees'],['acacia','Dryland acacia','Trees'],['shrub','Flowering shrub','Trees'],['willow','Weeping willow','Trees'],['poplar','Slender poplar','Trees'],['cypress','Dark cypress','Trees'],['deadtree','Bare dead tree','Trees'],['stump','Cut stump','Trees'],
  ['cottage','Gabled cottage','Buildings'],['hipped','Hipped roof house','Buildings'],['workshop','Workshop and chimney','Buildings'],['longhouse','Timber longhouse','Buildings'],['courtyard','Courtyard house','Buildings'],['townhouse','Dormered townhouse','Buildings'],
@@ -108,6 +109,8 @@ function tree(id,p,variant){
 function roof(id,p,style,variant){
  const timber=mix(p.roof,p.ink,.48),roof=mix(p.roof,variant%2?p.paper:p.ink,.05+variant*.035),sun=mix(roof,p.paper,.24),shade=mix(roof,p.ink,.2),stone=mix(p.road,p.paper,.35);
  let art=rect(-29,-28,58,56,stone,p.ink,1.1);
+ if(style==='adobe')return art+rect(-26,-25,52,50,mix(p.road,p.roof,.25),p.ink)+rect(-21,-20,42,40,sun,p.ink,.6)+rect(-7,-6,14,12,p.land,p.ink,.8)+[-17,0,17].map(x=>line([[x,-27],[x,-21]],timber,2)).join('');
+ if(style==='pavilion')return art+polygon([[-31,-28],[0,-22],[31,-28],[25,0],[31,28],[0,22],[-31,28],[-25,0]],roof,p.ink)+polygon([[-31,-28],[0,-22],[31,-28],[25,0],[-25,0]],sun)+line([[-31,-28],[0,-22],[31,-28]],timber,1.8)+line([[-31,28],[0,22],[31,28]],timber,1.8)+line([[-25,0],[25,0]],timber,2)+[-16,-8,8,16].map(x=>line([[x,-23],[x,23]],shade,.6)).join('');
  if(style==='crystal')return art+polygon([[-28,-26],[0,-31],[27,-25],[29,24],[0,30],[-28,24]],p.water,p.ink)+polygon([[-28,-26],[0,-31],[0,0],[-28,24]],sun)+polygon([[0,-31],[27,-25],[0,0],[0,30]],p.paper)+line([[0,-31],[0,30]],p.ink,.6);
  if(style==='technological'){
   art+=rect(-26,-25,52,50,shade,p.ink)+rect(-21,-20,42,40,roof,p.ink,.8);

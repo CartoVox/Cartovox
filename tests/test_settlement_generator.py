@@ -81,7 +81,7 @@ for(const theme of ['temperate','desert','tundra','tropical','coastal']){recipe.
 """)
 
 
-@pytest.mark.parametrize('skin',['technological','crystal'])
+@pytest.mark.parametrize('skin',['technological','crystal','adobe','pavilion'])
 def test_portable_skins_both_planners(skin):
     worker(f"""
 recipe.skin={{format:'cartovox-settlement-skin',version:1,style:'{skin}'}};
@@ -620,4 +620,26 @@ const shared=agricultureReport(plan,[field(square(0,0,1000)),field(square(500,50
 assert.ok(Math.abs(shared.drawn_hectares-175)<1e-6&&Math.abs(shared.overlapping_hectares-25)<1e-6);
 assert.equal(shared.gross_field_hectares,200);
 assert.ok(shared.estimated_supported_people<apart.estimated_supported_people);
+""")
+
+
+def test_architectural_styles_change_planned_and_imported_roofs_without_moving_buildings():
+    worker("""
+import {renderScene} from './web/cartovox-settlement.js';
+import {artworkDefinitions,ASSETS} from './web/cartovox-settlement-art.js';
+const a=await generate(),scene=a.semantic;
+const p={paper:'#eee5ce',land:'#baca9d',water:'#89b5bd',road:'#d1b88c',roof:'#83654c',ink:'#544b3b'};
+const shapes=JSON.stringify(scene.features.map(f=>f.geometry));
+const renders=[];
+for(const style of ['medieval','adobe','pavilion','technological','crystal']){
+ scene.recipe.skin={format:'cartovox-settlement-skin',version:1,style};
+ const svg=renderScene(scene);renders.push(svg);
+ assert.equal(JSON.stringify(scene.features.map(f=>f.geometry)),shapes);
+ assert.equal(renderScene(JSON.parse(JSON.stringify(scene))),svg);
+ const defs=artworkDefinitions(p,style,1,ASSETS.filter(a=>a.id==='cottage'));
+ assert.ok(defs.includes('cartovox-art-cottage-0'));
+}
+assert.equal(new Set(renders).size,5);
+const house=scene.features.find(f=>f.properties.kind==='house'&&f.properties.roof);assert.ok(house);
+const prior=renderScene(scene);house.properties.artworkStyle='adobe';assert.notEqual(renderScene(scene),prior);
 """)

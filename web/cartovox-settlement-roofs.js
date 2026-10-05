@@ -41,6 +41,30 @@ function range(r,u,v,paint,form,detail){
  const at=(a,b)=>[r.cx+u[0]*a+v[0]*b,r.cy+u[1]*a+v[1]*b];
  const along=r.w>=r.d;
  const out=[];
+ if(form==='technological'){
+  const corners=[at(-hw,-hd),at(hw,-hd),at(hw,hd),at(-hw,hd)];
+  return poly(corners,paint.shade,paint.ink,.7)
+   +poly([at(-hw*.8,-hd*.8),at(hw*.8,-hd*.8),at(hw*.8,hd*.8),at(-hw*.8,hd*.8)],paint.sun,paint.ink,.5)
+   +(detail?line([at(-hw*.6,-hd*.6),at(hw*.6,-hd*.6),at(hw*.6,hd*.6)],paint.ridge,.9):'');
+ }
+ if(form==='crystal'){
+  const corners=[at(-hw,-hd),at(hw,-hd),at(hw,hd),at(-hw,hd)];
+  return corners.map((q,i)=>poly([q,corners[(i+1)%4],[r.cx,r.cy]],i%2?paint.sun:paint.shade,paint.ink,.6)).join('');
+ }
+ if(form==='adobe'){
+  const corners=[at(-hw,-hd),at(hw,-hd),at(hw,hd),at(-hw,hd)];
+  const inset=[at(-hw*.8,-hd*.8),at(hw*.8,-hd*.8),at(hw*.8,hd*.8),at(-hw*.8,hd*.8)];
+  return poly(corners,paint.wall,paint.ink,.8)+poly(inset,paint.sun,paint.shade,.6)
+   +(detail?line([at(-hw*.55,-hd),at(-hw*.55,-hd*.75)],paint.ridge,1.2):'');
+ }
+ if(form==='pavilion'){
+  const corners=[at(-hw,-hd),at(hw,-hd),at(hw,hd),at(-hw,hd)];
+  const middle=r.w>=r.d?[at(-hw*.75,0),at(hw*.75,0)]:[at(0,-hd*.75),at(0,hd*.75)];
+  return poly(corners,paint.shade,paint.ink,.7)
+   +poly([corners[0],corners[1],at(hw*.72,-hd*.6),at(-hw*.72,-hd*.6)],paint.sun)
+   +line(middle,paint.ridge,1.1)
+   +(detail?corners.map(([x,y])=>line([[x,y],[r.cx+(x-r.cx)*.72,r.cy+(y-r.cy)*.72]],paint.eave,.5)).join(''):'');
+ }
  if(along){
   // ridge runs along u; hips pull it in from both ends
   const inset=form==='hip'?Math.min(hd,hw*.55):0;
@@ -104,13 +128,14 @@ export function buildingArtwork(footprint,roof,angle,p,options={}){
   const main=ranges.reduce((a,b)=>a.w*a.d>=b.w*b.d?a:b);
   const along=main.w>=main.d,h=along?main.w/2:main.d/2;
   const at=(a,b)=>[main.cx+u[0]*a+v[0]*b,main.cy+u[1]*a+v[1]*b];
-  out.push(line(along?[at(-h,0),at(h,0)]:[at(0,-h),at(0,h)],paint.shade,.5));
+  if(options.style==='adobe')out.push(poly(footprint.map(([x,y])=>[main.cx+(x-main.cx)*.8,main.cy+(y-main.cy)*.8]),paint.wall,paint.shade,.5));
+  else out.push(line(along?[at(-h,0),at(h,0)]:[at(0,-h),at(0,h)],paint.shade,.5));
   return out.join('');
  }
  // A single ground shape under everything keeps the silhouette clean where ranges meet.
  out.push(poly(footprint,paint.wall,paint.ink,.8));
  const ordered=[...ranges].sort((x,y)=>y.w*y.d-x.w*x.d);
- for(const r of ordered)out.push(range(r,u,v,paint,roof.form||'gable',detail));
+ for(const r of ordered)out.push(range(r,u,v,paint,['adobe','pavilion','technological','crystal'].includes(options.style)?options.style:roof.form||'gable',detail));
  if(detail&&options.chimney){
   const main=ordered[0],hw=main.w/2,hd=main.d/2;
   const along=main.w>=main.d;

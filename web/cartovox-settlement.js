@@ -3,7 +3,7 @@
  * Strategy: connected street lattice, reserved civic sites, road-frontage parcels,
  * occupancy rejection, and procedural vector roofs. No external engine or assets.
  */
-import {ASSETS, artworkDefinitions, artworkUse, fieldArtwork, mix} from './cartovox-settlement-art.js';
+import {ASSETS, ART_STYLES, artworkDefinitions, artworkUse, fieldArtwork, mix} from './cartovox-settlement-art.js';
 import {landPlan, agricultureReport, polygonArea, woodlandDefinitions} from './cartovox-settlement-land.js';
 import {validateWaterSystem,waterGeometry,waterReport} from './cartovox-settlement-water.js';
 import {chooseSettlementShape,settlementBoundary} from './cartovox-settlement-shape.js';
@@ -44,7 +44,7 @@ const BIOMES={temperate:['#baca9d','#866343'],desert:['#dbbf82','#be8254'],tundr
 // Quarters an author may assign to a drawn district. Open ground is included so a
 // square or a green can be carved out of built-up blocks.
 export const QUARTERS=['market','green','craft','townhouse','gentry','manor','temple','docks','slum','toft','residential'];
-export const CATALOG={version:1,format:'cartovox-settlement-skin',palettes:Object.keys(PALETTES),assets:ASSETS,slots:['railway','aquifer','woodland','meadow','road','water','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','haystack','rock','garden','shrub','woodpile','fence','pen','beehives','midden','signpost','shrine','stocks','grindstone','boat','jetty','house','temple','citadel','hall','market','shanty','windmill','watermill','granary','forge','chapel','gatehouse','tree','field','wall','tower','gate','bridge','dock','quay','plaza','yard','channel','conduit','terrace-wall','bar','breakwater'],tokens:['paper','land','water','road','roof','ink'],artwork:['medieval','technological','crystal']};
+export const CATALOG={version:1,format:'cartovox-settlement-skin',palettes:Object.keys(PALETTES),assets:ASSETS,slots:['railway','aquifer','woodland','meadow','road','water','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','haystack','rock','garden','shrub','woodpile','fence','pen','beehives','midden','signpost','shrine','stocks','grindstone','boat','jetty','house','temple','citadel','hall','market','shanty','windmill','watermill','granary','forge','chapel','gatehouse','tree','field','wall','tower','gate','bridge','dock','quay','plaza','yard','channel','conduit','terrace-wall','bar','breakwater'],tokens:['paper','land','water','road','roof','ink'],artwork:ART_STYLES};
 const number=(value,min,max,label)=>{if(!Number.isFinite(value)||value<min||value>max)throw Error(`${label} must be between ${min} and ${max}.`);return value;};
 const dict=(value,label)=>{if(!value||typeof value!=='object'||Array.isArray(value))throw Error(`${label} must be an object.`);return value;};
 const bounded=(value,limit,label)=>{if(new TextEncoder().encode(JSON.stringify(value)).length>limit)throw Error(`${label} is too large.`);};
@@ -160,7 +160,7 @@ export function validateRecipe(input){
 export function validateSkin(input){
  const skin=dict(input,'Skin');bounded(skin,8*1024*1024,'Skin');
  if(skin.format!=='cartovox-settlement-skin'||skin.version!==1)throw Error('Use a CartoVox settlement skin v1 file.');
- if(skin.style&&!['medieval','technological','crystal'].includes(skin.style))throw Error('Choose a supported procedural artwork style.');
+ if(skin.style&&!ART_STYLES.includes(skin.style))throw Error('Choose a supported procedural artwork style.');
  for(const [key,value] of Object.entries(skin.colors||{})){if(!CATALOG.tokens.includes(key))throw Error('Unknown colour token: '+key);colour(value);}
  for(const [name,glyph] of Object.entries(skin.glyphs||{})){
   if(!CATALOG.slots.includes(name))throw Error('Unknown artwork slot: '+name);
@@ -1245,7 +1245,7 @@ pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${kind==='roa
     // A per-feature colour override recolours the roof directly; there is no symbol
     // to redefine, because the artwork is constructed rather than stamped.
     const roofPalette=Object.keys(props.colors||{}).length?{...p,...props.colors}:p;
-    const drawn=buildingArtwork(poly,props.roof,props.angle,roofPalette,{detail:roofDetail,simple:roofSimple,chimney:roofChimneys&&(Math.trunc(props.variant||0)%3)===0});
+    const drawn=buildingArtwork(poly,props.roof,props.angle,roofPalette,{style:props.artworkStyle||style,detail:roofDetail,simple:roofSimple,chimney:roofChimneys&&(Math.trunc(props.variant||0)%3)===0});
     if(drawn){pieces.push(drawn,'</g>');continue;}
    }
    let prefix='cartovox-art';
