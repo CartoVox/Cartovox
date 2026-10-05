@@ -54,8 +54,9 @@ for your own artwork.
 
 **A writing workspace.** Names come from a language-aware naming system, history
 becomes a Chronicle you can play forward, and the manuscript word processor lives
-inside the same vault as the lore — so a distance, a date, or a name cannot drift
-between your map and your book.
+inside the same vault as the lore. Scene places, dates and travel connect to
+the saved world, and Continuity Check flags supported inconsistencies for you
+to review.
 
 ![The Write workspace: measured author questions the world raises](docs/screenshots/dashboard-write.jpg)
 
