@@ -1,3 +1,4 @@
+@layer components {
 .world-data-views { min-width: 0; padding: 16px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
 .data-view-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 16px; }
 .data-view-controls label { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex: 1 1 160px; }
@@ -33,3 +34,5 @@
 .chart-values table { width: 100%; }
 .chart-values th, .chart-values td { padding: 8px; text-align: left; }
 @media (max-width: 600px) { .date-gantt li { grid-template-columns: 1fr; gap: 4px; } .world-data-views { padding: 10px; } }
+
+}

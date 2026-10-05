@@ -260,3 +260,27 @@ def test_a_dynamic_download_is_named_for_its_choices_and_can_carry_a_key():
     assert result["shown"] is True
     assert result["keyed"][1].endswith("&key=1") and result["keyed"][2] == "species_ranges_coffee_key.png"
     assert result["durable"][1] == "/relief.png" and result["hiddenForDurable"] is True
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize('cancel', [False, True])
+def test_preloaded_detail_waits_for_an_inflight_base_raster(cancel):
+    result = _run("""
+      const state={activeWorldId:'saved',activeLayer:'relief',mapDetailRequestToken:7};
+      const controller=mapDetail.create({document,state,elements,Image,storage:{},mapDensity:{},mapWorkspace:{}});
+      controller.init();
+      const view={id:'relief',_mapDetailWorldId:'saved'};
+      activeMapImg.complete=false;
+      controller.swapToPreloadedSource(view,{url:'/ready-detail.png',scale:2},7);
+      const before=activeMapImg.src;
+      if(CANCEL)controller.cancel();
+      activeMapImg.complete=true;
+      for(const listener of [...(activeMapImg.listeners.get('load')||[])])listener();
+      const after=activeMapImg.src;
+      controller.dispose();
+      process.stdout.write(JSON.stringify({before,after,
+        error:activeMapImg.listeners.get('error')?.size||0}));
+    """.replace('CANCEL', json.dumps(cancel)))
+    assert result['before'] == '/original.png'
+    assert result['after'] == ('/original.png' if cancel else '/ready-detail.png')
+    assert result['error'] == 0

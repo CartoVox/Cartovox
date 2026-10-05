@@ -11535,6 +11535,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 }
 
 /* Canon trees and realm flags share the lore editor's compact disclosure. */
+@layer components {
 .authoring-tool > summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
 .authoring-tool-body { display: grid; gap: 10px; padding: 10px 0; min-width: 0; }
 .authoring-tool-body label { display: grid; gap: 4px; min-width: 0; }
@@ -11549,3 +11550,5 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .flag-controls input[type=color] { width: 100%; min-height: 36px; padding: 2px; }
 @media (max-width: 480px) { .flag-controls { grid-template-columns: minmax(0,1fr); } }
 .codex-nav .codex-authoring-link { width: 100%; text-align: left; justify-content: flex-start; }
+
+}

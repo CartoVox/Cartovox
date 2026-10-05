@@ -885,3 +885,9 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # D-01 passive refresh: unopened lab-status queries remain synchronous false,
 # and empty region refresh does not request World tools. Initialized controllers
 # retain their real status/render methods; public DOM/API/bridge contracts stay unchanged.
+
+# B-01 integration: compact World instruments use the shared bounded absolute
+# sheet, above the planet panel and below open HUD menus. Canon authoring and
+# data-view rules belong to the components cascade layer. Map detail waits for
+# the current raster to settle before swapping a ready preload; cancellation
+# releases both waiting listeners. DOM identities and API payloads are unchanged.

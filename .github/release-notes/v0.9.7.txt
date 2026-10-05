@@ -13,6 +13,8 @@ Changes for testers; final qualification pending. Heavy tools load on first use.
 - **Share an offline reader.** Packets/backups include a free read-only HTML reader for saved PNG maps and text, with no account or connection.
 - **Review sync copies.** Compendium retains cloud conflict editions and blocks contested world writes; finish syncing before switching devices.
 ## Maps
+- Compact geology and tectonics sheets keep their controls inside the map;
+  sharper drawings wait for the base map to finish loading before replacing it.
 - **Build beneath the rock.** Preview seeded karst or lava-tube plans from a saved rock cell, then edit floors, walls and ruined chambers in Scene Studio. Layouts are fictional.
 - Atlas collections and search previews use fewer columns in narrow windows; category counts highlight missing maps and announce completeness.
 - **Bring a world to Foundry.** Export saved maps, gazetteer journals and pins as an offline module. GM import preserves existing edits; native Foundry checks remain pending.

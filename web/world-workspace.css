@@ -1921,3 +1921,22 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
     }
   }
 }
+
+/* Keep every compact instrument in the bounded map sheet. Older compact
+   inspector rules used relative positioning; combining those with a bottom
+   clearance offset moved its scrollable contents above the application. */
+@media (max-width: 899px) {
+  @layer workspaces {
+    #app #tab-studio #map-viewport > .world-tool-drawer {
+      position: absolute;
+      z-index: 17;
+      top: auto;
+      right: 8px;
+      bottom: var(--world-readout-clearance, var(--world-bar-clearance, 112px));
+      left: 8px;
+      width: auto;
+      max-width: none;
+      overflow: auto;
+    }
+  }
+}

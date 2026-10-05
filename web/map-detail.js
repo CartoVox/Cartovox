@@ -24,6 +24,7 @@
       const bestDrawingKeyPrefix = context.bestDrawingKeyPrefix
         || 'cartovox.bestMapDrawing.';
       let initialized = false;
+      let baseImageWaitCleanup = null;
       const tiles = context.mapTiles?.create?.({
         ...context, selection, originalScale, setStatus, hideStatusSoon,
         updateResolutionBadge, updateDrawingActions,
@@ -277,6 +278,7 @@
       }
 
       function cancel(clearStatus = true) {
+        baseImageWaitCleanup?.();
         state.mapDetailRequestToken += 1;
         state.mapDetailPending = false;
         state.mapDetailPendingUrl = null;
@@ -364,6 +366,27 @@
             || state.activeWorldId !== view._mapDetailWorldId) return;
         if (image.getAttribute('src') === drawingTarget.url) {
           finishSwap(view, drawingTarget, token);
+          return;
+        }
+        // Let the current raster settle before replacing its source. A ready
+        // detail preload can otherwise abort the original map's download.
+        if ('complete' in image && !image.complete) {
+          const baseSource = image.getAttribute('src');
+          baseImageWaitCleanup?.();
+          const cleanup = () => {
+            image.removeEventListener('load', resume);
+            image.removeEventListener('error', resume);
+            if (baseImageWaitCleanup === cleanup) baseImageWaitCleanup = null;
+          };
+          const resume = () => {
+            cleanup();
+            if (image.getAttribute('src') === baseSource) {
+              swapToPreloadedSource(view, drawingTarget, token);
+            }
+          };
+          baseImageWaitCleanup = cleanup;
+          image.addEventListener('load', resume, { once: true });
+          image.addEventListener('error', resume, { once: true });
           return;
         }
         image.addEventListener('load', () => {

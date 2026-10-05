@@ -35,9 +35,13 @@ def test_named_rocks_authoring_cover_and_reopen(atlas_page,tmp_path):
         page.locator('#btn-download-current-map').click()
     download.value.save_as(tmp_path/'rock-types.png')
     assert (tmp_path/'rock-types.png').read_bytes().startswith(b'\x89PNG')
+    # Collapse the Maps drawer before opening the cell inspector on a phone.
+    library = page.locator('#generated-map-library')
+    if 'is-panel-collapsed' not in (library.get_attribute('class') or ''):
+        page.locator('.world-task-button[data-world-task="maps"]').click()
     page.evaluate('() => inspectMapCell(0,-45)')
     editor=page.locator('.rock-editor')
-    editor.locator('summary').click()
+    editor.get_by_text('Author a rock region', exact=True).click()
     form=editor.locator('[data-rock-region-form]')
     form.wait_for(state='visible')
     form.get_by_label('Rock type',exact=True).select_option('marble')
@@ -84,16 +88,21 @@ def test_named_rocks_authoring_cover_and_reopen(atlas_page,tmp_path):
     assert archive.read_bytes()==before
     atlas_page.reload()
     atlas_page.open_fixture_world()
+    # Collapse the Maps drawer before opening the cell inspector on a phone.
+    library = page.locator('#generated-map-library')
+    if 'is-panel-collapsed' not in (library.get_attribute('class') or ''):
+        page.locator('.world-task-button[data-world-task="maps"]').click()
     page.evaluate('() => inspectMapCell(0,-45)')
     page.wait_for_function("document.querySelector('[data-rock-reading]')?.textContent.includes('Author region')")
     editor=page.locator('.rock-editor')
-    editor.locator('summary').click()
+    editor.get_by_text('Author a rock region', exact=True).click()
     editor.get_by_role('button',name='Remove White mountains',exact=True).click()
     page.wait_for_function("document.querySelector('[data-rock-status]').textContent.startsWith('Region removed')")
     page.wait_for_function("!document.querySelector('[data-rock-reading]').textContent.includes('Author region')")
     editor.get_by_role('button',name='Undo removal',exact=True).click()
     page.wait_for_function("document.querySelector('[data-rock-status]').textContent==='Rock region restored.'")
     assert json.loads((atlas_page.server.world_dir/'rock_overrides.json').read_text())['regions']==saved['regions']
+    page.locator('#cell-inspector').evaluate('el => el.scrollTop = 0')
     page.locator('#btn-close-cell-inspector').click()
     atlas_page.open_map_library()
     page.locator('[data-map-group="terrain"]').click()
