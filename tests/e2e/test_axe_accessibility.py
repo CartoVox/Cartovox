@@ -40,7 +40,7 @@ def _open(atlas_page, surface):
 @pytest.mark.parametrize('surface', SURFACES)
 @pytest.mark.parametrize('theme', ['dark', 'light'])
 def test_workspaces_have_no_wcag_aa_axe_violations(atlas_page, surface, theme, request):
-    atlas_page.page.evaluate('theme=>atlasAppSettings.set({appearance:{theme}})', theme)
+    atlas_page.set_theme(theme)
     _open(atlas_page, surface)
     directory = Path(os.environ.get('ATLAS_E2E_ARTIFACTS', 'out/test-artifacts/e2e'))
     name = re.sub(r'[^a-zA-Z0-9_.-]+', '-', request.node.nodeid)

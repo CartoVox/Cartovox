@@ -61,7 +61,7 @@ def saved_scene(page, book):
 @pytest.mark.parametrize('theme', ['dark', 'light'])
 def test_scene_tags_grid_filters_and_reload_are_integrated(atlas_page, theme):
     page = atlas_page.page
-    page.evaluate('theme=>atlasAppSettings.set({appearance:{theme}})', theme)
+    atlas_page.set_theme(theme)
     book = setup(atlas_page)
     before = saved_scene(page, book)[1]
     open_panel(page, 'plan')

@@ -18,7 +18,7 @@ def test_saved_sources_export_gif_and_mp4_with_recovery(atlas_page, tmp_path, th
     from world.geologic_history import CycleConfig, GeologicCycle, GeologicHistory, save_history
     _environment_fields(atlas_page.server.world_dir)
     page = atlas_page.page
-    page.evaluate('theme=>atlasAppSettings.set({appearance:{theme}})', theme)
+    atlas_page.set_theme(theme)
     history_id = 'history_animation_' + atlas_page.viewport['name']
     directory = atlas_page.server.data_root / 'worlds/.geologic-history' / history_id
     cfg = CycleConfig(seed=7, width=96, height=48, duration_myr=300)
