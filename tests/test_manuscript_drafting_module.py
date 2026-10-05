@@ -93,3 +93,12 @@ def test_placeholder_scan_handles_rich_editor_escapes_and_ignores_examples():
     text = r"\[TODO: first name\]. [TODO: day]." + "\n`[TODO: code]`\n```md\n[TODO: example]\n```\n<!-- [TODO: private] -->"
     result = run(f"process.stdout.write(JSON.stringify(drafting.placeholders({json.dumps(text)})));")
     assert [row["text"] for row in result] == ["first name", "day"]
+
+
+def test_marker_pattern_and_list_both_skip_empty_details():
+    text = r'[TODO: ] \[TODO:   \] [TODO: first] [TODO: second]'
+    result = run(f'''const text={json.dumps(text)};
+      process.stdout.write(JSON.stringify({{
+        rows:drafting.placeholders(text).map(row=>row.marker),
+        matches:[...text.matchAll(drafting.placeholderPattern())].map(hit=>hit[0])}}));''')
+    assert result['rows'] == result['matches'] == ['[TODO: first]', '[TODO: second]']

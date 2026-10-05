@@ -416,6 +416,9 @@ This note grows as the work lands.
 
 ## Writing and checks
 
+- **Fixed:** unfinished-detail navigation selects the correct marker even
+  when an empty placeholder appears earlier in the chapter.
+
 - **Fixed:** checking dated scenes no longer adds historical-only towns to
   present-day place search or scene context.
 

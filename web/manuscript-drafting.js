@@ -7,10 +7,14 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function draftingModule() {
   'use strict';
 
+  function placeholderPattern() {
+    return /\\?\[TODO:[ \t]*(?![ \t]*\\?\])([^\]\r\n]{1,240}?)(?:\\)?\]/gi;
+  }
+
   function placeholders(text) {
     const masked = String(text || '').replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[^\n]*(?:\n|$)|<!--[\s\S]*?-->|`[^`\n]*`/gm,
       hit => ' '.repeat(hit.length));
-    return [...masked.matchAll(/\\?\[TODO:[ \t]*([^\]\r\n]{1,240}?)(?:\\)?\]/gi)]
+    return [...masked.matchAll(placeholderPattern())]
       .filter(hit => hit[1].trim()).map(hit => ({ text: hit[1].trim(), marker: hit[0], offset: hit.index }));
   }
 
@@ -176,7 +180,7 @@
       if (view.chapter?.chapter !== chapter && !await hub.openChapter(bookId, chapter)) return null;
       const row = placeholders(view.text)[index];
       if (!row) return null;
-      const pattern = /\\?\[TODO:[ \t]*([^\]\r\n]{1,240}?)(?:\\)?\]/gi;
+      const pattern = placeholderPattern();
       let hit;
       for (let i = 0; i <= index; i += 1) hit = editor.surface?.findNext(pattern, { fromStart: i === 0, proseOnly: true });
       revealProse();
@@ -211,5 +215,5 @@
     Object.assign(hub, drafting);
     return drafting;
   }
-  return Object.freeze({ create, placeholders });
+  return Object.freeze({ create, placeholders, placeholderPattern });
 }));

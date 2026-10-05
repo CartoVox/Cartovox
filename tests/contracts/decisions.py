@@ -52,6 +52,9 @@ PERSISTENT = "PERSISTENT"
 # A-04: scenario origins snap within two coarse cells without changing
 # passability. An unreachable origin uses the existing 400/error response
 # instead of publishing an empty map; no new endpoint or control identity.
+# A-08: the drafting list and prose navigation share the nonempty marker
+# rule, including escaped brackets; the backend follows the same rule.
+# Existing placeholder controls and response shapes remain unchanged.
 
 
 # ---------------------------------------------------------------------------

@@ -19,7 +19,7 @@ from .storage import _book_dir, _inside, _version
 DARLINGS_DIR = "_darlings"
 MAX_DARLINGS = 200
 MAX_DARLING_BYTES = 256 * 1024
-PLACEHOLDER_RE = re.compile(r"\\?\[TODO:[ \t]*([^\]\r\n]{1,240}?)(?:\\)?\]", re.IGNORECASE)
+PLACEHOLDER_RE = re.compile(r"\\?\[TODO:[ \t]*(?![ \t]*\\?\])([^\]\r\n]{1,240}?)(?:\\)?\]", re.IGNORECASE)
 NOTE_RE = re.compile(r"<!-- atlas:note id=([A-Za-z0-9_-]{1,40}) -->")
 
 

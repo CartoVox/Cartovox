@@ -160,6 +160,11 @@ def test_placeholders_accept_the_rich_editors_escaped_brackets():
     ]
 
 
+def test_empty_plain_and_escaped_placeholders_do_not_enter_the_binder():
+    text = r'[TODO: ] \[TODO:   \] [TODO: first] [TODO: second]'
+    assert [row['text'] for row in drafting.placeholders(text)] == ['first', 'second']
+
+
 def test_cursor_restore_carries_note_bodies_and_scene_details_without_id_collisions(novel):
     text = "Before.\n\n<!-- atlas:scene id=s1 -->\n\n<!-- atlas:note id=n1 -->Dear café<!-- /atlas:note -->.\n"
     save_chapter(novel, "Novel", "One", text)

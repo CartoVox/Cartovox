@@ -9,7 +9,7 @@ pytestmark = pytest.mark.e2e
 BASE = "/api/worlds/world_professionalization"
 
 
-def setup_book(atlas_page, with_notes=False):
+def setup_book(atlas_page, with_notes=False, with_empty_placeholders=False):
     page = atlas_page.page
     book = "Draft recovery " + atlas_page.viewport["name"]
     _remove_manuscript_fixture(atlas_page, book)
@@ -22,6 +22,8 @@ def setup_book(atlas_page, with_notes=False):
     passage = "A **beautiful** café passage."
     if with_notes:
         passage = "<!-- atlas:note id=n1 -->" + passage + "<!-- /atlas:note -->"
+    if with_empty_placeholders:
+        passage = '[TODO: ] ' + passage + ' [TODO: arrival tide]'
     command({"action": "create_chapter", "book": book, "title": "First",
              "markdown": "Before the vow.\n\n" + passage + "\n\nAfter the vow. [TODO: captain name]\n"})
     command({"action": "create_chapter", "book": book, "title": "Second",
@@ -104,6 +106,14 @@ def test_revisit_navigates_across_chapters_and_resolving_updates_binder(atlas_pa
     page.locator("#manuscript-placeholders-list").get_by_role("button", name="weather", exact=True).wait_for()
     assert page.locator("#manuscript-placeholder-count").inner_text() == "2 unfinished details"
     assert second.locator(".ms-placeholder-badge").inner_text() == "1 to revisit"
+
+
+def test_empty_placeholder_does_not_shift_later_navigation(atlas_page):
+    page = atlas_page.page
+    setup_book(atlas_page, with_empty_placeholders=True)
+    # The empty marker precedes arrival tide and captain name in the prose.
+    page.locator('#manuscript-placeholders-list').get_by_role('button', name='captain name', exact=True).click()
+    assert page.evaluate('window.getSelection().toString()') == '[TODO: captain name]'
 
 
 def test_right_pane_cut_and_cursor_insertion_follow_the_active_chapter(atlas_page):
