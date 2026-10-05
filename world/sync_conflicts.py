@@ -135,7 +135,7 @@ def resolve(directory, identifier, token, choice):
         try:
             shutil.copyfile(incoming,staged/('incoming'+incoming.suffix))
             if current:shutil.copyfile(current,staged/('current'+current.suffix))
-            (staged/'resolution.json').write_text(json.dumps(dict(id=identifier,canonical=review['canonical'],choice=choice,hashes={k:v['sha256'] for k,v in review['editions'].items()}),indent=2)+'\n')
+            (staged/'resolution.json').write_text(json.dumps(dict(id=identifier,canonical=review['canonical'],choice=choice,hashes={k:v['sha256'] for k,v in review['editions'].items()}),indent=2)+'\n', encoding='utf-8')
             # Recheck after copying: a sync client does not participate in our OS mutex.
             latest=preview(root,identifier)
             if latest['token']!=token:raise SyncConflict('A sync client changed an edition during preservation. Review again.')

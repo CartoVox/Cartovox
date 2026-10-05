@@ -80,7 +80,7 @@ def notarize_macos(path: Path, *, run=None):
     result=invoke(['xcrun','notarytool','submit',str(path),'--keychain-profile',profile,'--wait','--output-format','json'],check=True,capture_output=True,text=True)
     receipt=json.loads(result.stdout)
     # Keep the submission ID even on rejection, for the native notary log.
-    Path(str(path)+'.notarization.json').write_text(json.dumps(receipt,indent=2)+'\n')
+    Path(str(path)+'.notarization.json').write_text(json.dumps(receipt,indent=2)+'\n', encoding='utf-8')
     if receipt.get('status')!='Accepted' or not receipt.get('id'):
         raise RuntimeError('Apple notarization was not Accepted; retain the submission ID and review its notary log.')
     invoke(['xcrun','stapler','staple',str(path)],check=True)

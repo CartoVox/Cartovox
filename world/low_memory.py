@@ -52,7 +52,7 @@ def measured_reference() -> dict[str, Any] | None:
         path = resource_path('assets', 'low-memory', 'measurement.json')
         if path.stat().st_size > 512 * 1024:
             return None
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding='utf-8'))
         if (not isinstance(data, dict) or data.get('schema_version') != 1
                 or data.get('bounds') != BOUNDS or data.get('made_with') != current_stamp()):
             return None

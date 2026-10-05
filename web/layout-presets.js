@@ -91,6 +91,8 @@
   const ZONE_LABELS = Object.freeze({
     // Library: Trash folds away beneath the shelf.
     'region:trash-section': 'Library: Trash',
+    'region:starter-world-gallery': 'Library: offline starter worlds',
+    'region:sync-safety-panel': 'Library: sync safety',
     // World: the map, its toolbar and its workbenches.
     'region:map-tools-menu': 'Map toolbar: Tools menu',
     'region:map-view-menu': 'Map toolbar: Map appearance menu',
@@ -124,6 +126,9 @@
     'region:artwork-library-panel': 'Render Studio: shared artwork',
     'region:campaign-templates-panel': 'Campaign templates',
     'region:campaign-heading': 'Campaign heading',
+    'region:weather-animation-export': 'Weather: animated export',
+    'region:realm-animation-export': 'Realm map: animated export',
+    'region:history-animation-export': 'History: animated export',
     'region:travel-heading': 'Journey heading',
     'region:travel-assumptions': 'Journey: route assumptions',
     'region:region-project-heading': 'Regional project heading',
@@ -145,6 +150,8 @@
     'region:write-chapter-menu': 'Manuscript: Chapter menu',
     'region:write-more': 'Manuscript: More menu',
     'region:manuscript-lens-menu': 'Manuscript: lenses menu',
+    'region:manuscript-plotline-filters': 'Manuscript: plotline filters',
+    'region:notes-inbox-panel': 'Compendium: phone notes inbox',
     'region:lore-editor': 'Lore editor',
     'region:chronicle-heading': 'Chronicle heading',
     // Library.
