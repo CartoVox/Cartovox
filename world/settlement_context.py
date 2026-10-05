@@ -1,16 +1,17 @@
 """Read-only settlement catalog and auditable design inputs from saved world cells."""
 from __future__ import annotations
+from datetime import datetime, timezone
 import hashlib
 import math
 import os
-import re
 from pathlib import Path
-from datetime import datetime, timezone
-from .manifest import read_json
-from .cell_data import open_cell_data
-from .biomes import BIOME_NAMES
-from .hydrology import CHANNEL_MORPHOLOGY_IDS, CHANNEL_REGIME_NAMES, LAKE_REGIME_NAMES
+import re
+
 from . import settlement_surroundings as surroundings
+from .biomes import BIOME_NAMES
+from .cell_data import open_cell_data
+from .hydrology import CHANNEL_MORPHOLOGY_IDS, CHANNEL_REGIME_NAMES, LAKE_REGIME_NAMES
+from .manifest import read_json
 
 CHANNEL_FORMS = {value: key for key, value in CHANNEL_MORPHOLOGY_IDS.items()}
 
@@ -398,7 +399,7 @@ def _refined_ground(folder, region_id, settlement_id):
     is on it: the town is then planned from the world's cell, as before.
     """
     from .regional_projects import load_regional_projects
-    from .regional_refinement import refined_site_ground
+    from world.regional_refinement import refined_site_ground
     projects = load_regional_projects(folder, decorate=False)['projects']
     project = next((row for row in projects if row['id'] == str(region_id)), None)
     if project is None:

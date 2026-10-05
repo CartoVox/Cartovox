@@ -18,10 +18,19 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from world import (
+    regional_refinement_geometry,
+    regional_refinement_hydrology,
+    regional_refinement_settings,
+)
 from world import regional_refinement as rr
 from world import regions
 from world.biomes import BIOME_INDEX
-from world.regional_projects import _bounds, _normalise_project, update_regional_projects
+from world.regional_projects import (
+    _bounds,
+    _normalise_project,
+    update_regional_projects,
+)
 
 SEED = 4242
 #: A 720 x 360 grid on a 6,100 km planet: 53 km cells, so the smallest lens
@@ -45,16 +54,16 @@ def _fields():
     elevation = 1600.0 * (1.0 - r2) - 200.0 + ridge * (r2 < 1) + rough
     elevation = np.where(r2 < 1.3, elevation, -3000.0)
     land = elevation > 0.0
-    seeds = land & ~rr._neighbourhood(land, np.min)
-    filled, parent, order = rr.priority_flood(elevation, land, seeds)
+    seeds = land & ~regional_refinement_geometry._neighbourhood(land, np.min)
+    filled, parent, order = regional_refinement_hydrology.priority_flood(elevation, land, seeds)
     step = np.pi * 6100.0 / HEIGHT
     dx = step * np.cos(np.deg2rad(lat))
-    steps = rr._steps_km(elevation.shape, step, dx)
-    routing = rr.breach(elevation, land, filled, parent, seeds)
-    receiver = rr.receivers(routing, land, parent, np.zeros_like(land), steps, 0.0)
+    steps = regional_refinement_hydrology._steps_km(elevation.shape, step, dx)
+    routing = regional_refinement_hydrology.breach(elevation, land, filled, parent, seeds)
+    receiver = regional_refinement_hydrology.receivers(routing, land, parent, np.zeros_like(land), steps, 0.0)
     area = np.broadcast_to((step * dx)[:, None], elevation.shape)
-    drainage = rr.accumulate(np.where(land, area, 0.0), receiver,
-                             rr._downstream_order(routing, order), land)
+    drainage = regional_refinement_hydrology.accumulate(np.where(land, area, 0.0), receiver,
+                             regional_refinement_hydrology._downstream_order(routing, order), land)
     is_river = land & (drainage >= 9000.0)
     temperature = 27.0 - 0.5 * np.abs(lat2) - 6.2 * np.maximum(elevation, 0.0) / 1000.0
     precip = np.clip(1200.0 - 8.0 * np.abs(lat2) + 250.0 * np.sin(lon2 / 5.0), 150.0, None)
@@ -145,25 +154,25 @@ def test_the_factor_grows_as_the_child_map_shrinks():
     expected = {100: 16, 250: 16, 500: 16, 900: 8, 1400: 4, 2200: 4, 3500: 2}
     for radius, factor in expected.items():
         bounds = _bounds(20.0, 10.0, radius)
-        assert rr.auto_factor(bounds, 720, 1440) == factor, radius
-        options = rr.factor_options(bounds, 720, 1440, 6100.0)
+        assert regional_refinement_geometry.auto_factor(bounds, 720, 1440) == factor, radius
+        options = regional_refinement_geometry.factor_options(bounds, 720, 1440, 6100.0)
         assert options[-1]["factor"] == factor
         # Every factor offered fits the budget as asked: none is served coarser.
         for option in options:
-            assert rr.fit_factor(bounds, option["factor"], 720, 1440) == option["factor"]
-    sizes = [row["fine_cell_km"] for row in rr.factor_options(_bounds(20.0, 10.0, 100), 720, 1440, 6100.0)]
+            assert regional_refinement_geometry.fit_factor(bounds, option["factor"], 720, 1440) == option["factor"]
+    sizes = [row["fine_cell_km"] for row in regional_refinement_geometry.factor_options(_bounds(20.0, 10.0, 100), 720, 1440, 6100.0)]
     assert sizes == [13.31, 6.65, 3.33, 1.66]
 
 
 def test_sixteen_is_the_finest_refinement():
-    assert rr.FACTORS[-1] == 16
+    assert regional_refinement_settings.FACTORS[-1] == 16
     with pytest.raises(ValueError, match="Refinement must be one of"):
-        rr.fit_factor(_bounds(20.0, 10.0, 100), 32, 720, 1440)
+        regional_refinement_geometry.fit_factor(_bounds(20.0, 10.0, 100), 32, 720, 1440)
     # Asked for 16 on a map too big for it, the budget picks the next one.
-    assert rr.fit_factor(_bounds(20.0, 10.0, 900), 16, 720, 1440) == 8
+    assert regional_refinement_geometry.fit_factor(_bounds(20.0, 10.0, 900), 16, 720, 1440) == 8
     # Too big even for 2x is refused, not simulated.
     with pytest.raises(ValueError, match="too large to refine"):
-        rr.auto_factor([-60.0, 60.0, -80.0, 80.0], 720, 1440)
+        regional_refinement_geometry.auto_factor([-60.0, 60.0, -80.0, 80.0], 720, 1440)
 
 
 def test_a_county_child_map_is_refined_sixteen_times_within_budget(world):
@@ -180,7 +189,7 @@ def test_a_county_child_map_is_refined_sixteen_times_within_budget(world):
     refined = next(row for row in data["projects"] if row["id"] == project["id"])
     record = refined["refinement"]
     assert record["factor"] == record["requested_factor"] == 16
-    assert math.prod(record["shape"]) <= rr.MAX_FINE_CELLS
+    assert math.prod(record["shape"]) <= regional_refinement_settings.MAX_FINE_CELLS
     assert record["fine_cell_km"] == pytest.approx(math.pi * 6100.0 / HEIGHT / 16, abs=1e-3)
     # The world still decides: its rivers run in the refinement, its coast
     # and every cell's mean height, heat and rain are kept.

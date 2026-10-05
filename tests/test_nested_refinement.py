@@ -7,16 +7,22 @@ from __future__ import annotations
 
 import copy
 import json
-import shutil
 from pathlib import Path
+import shutil
 
 import numpy as np
 import pytest
 
-from world import regional_refinement as rr
-from world import regional_inheritance as inheritance
-from world.regional_projects import load_regional_projects, update_regional_projects
 from tests.test_regional_refinement_followups import parent as source_world
+from world import (
+    regional_refinement_geometry,
+    regional_refinement_hydrology,
+    regional_refinement_settings,
+    regional_refinement_simulation,
+)
+from world import regional_inheritance as inheritance
+from world import regional_refinement as rr
+from world.regional_projects import load_regional_projects, update_regional_projects
 
 
 def command(world, project, action, **kwargs):
@@ -89,7 +95,7 @@ def test_same_resolution_reuses_exact_cells_and_keeps_the_world_cap(nested_world
     window = inheritance.source_window(child["bounds"], grid, 1)
     child_arrays = arrays(world, child)
     for name in ("elevation", "land", "drainage_km2", "is_river", "biome_id", "realm"):
-        assert np.array_equal(child_arrays[name], rr._take(fields, name, window, fields[name].dtype)), name
+        assert np.array_equal(child_arrays[name], regional_refinement_geometry._take(fields, name, window, fields[name].dtype)), name
     assert child["refinement"]["settlements"]["C1"] == parent["refinement"]["settlements"]["C1"]
     grandchild = create(world, "Town reach", child["center"]["lat"], child["center"]["lon"], 100, child["id"])
     grandchild = command(world, grandchild, "refine", factor="auto")
@@ -108,7 +114,7 @@ def test_child_sculpting_changes_only_the_child_and_survives_cache_loss(nested_w
         "delta_m": 500, "path": [[child["center"]["lon"], child["center"]["lat"]]]})
     original = {name: array.copy() for name, array in arrays(world, child).items() if isinstance(array, np.ndarray)}
     sheet = rr.refined_sheet(str(world), child, "relief")
-    shutil.rmtree(world / rr.CACHE_DIR)
+    shutil.rmtree(world / regional_refinement_settings.CACHE_DIR)
     restored = arrays(world, child)
     for name, array in original.items():
         assert np.array_equal(restored[name], array), name
@@ -190,7 +196,7 @@ def test_dateline_window_uses_local_parent_cells_without_wraparound():
     assert window["col0"] > 1400 and window["col1"] < 1500
     assert window["cols"].min() >= 0 and window["cols"].max() < 100
     index = 30 * 100 + 40
-    row, col, inside = rr._local(index, window, 100)
+    row, col, inside = regional_refinement_hydrology._local(index, window, 100)
     assert row == 360 - window["row0"] and col == 1440 - window["col0"] and inside
 
 
@@ -199,8 +205,8 @@ def test_incoming_rivers_carry_the_immediate_parents_catchment(nested_world):
     result = inheritance.run(str(world), child, 8, [])
     fields, grid, _sites, _roads = inheritance.parent_inputs(str(world), parent)
     window = inheritance.source_window(child["bounds"], grid, 2)
-    land = rr._take(fields, "land", window, bool)
-    expected = rr.parent_boundary(fields, window, land, result["dy_km"] * 2 * result["dx_km"][::2] * 2)
+    land = regional_refinement_geometry._take(fields, "land", window, bool)
+    expected = regional_refinement_hydrology.parent_boundary(fields, window, land, result["dy_km"] * 2 * result["dx_km"][::2] * 2)
     assert expected["inflow_area"].sum() > 0
     assert np.array_equal(result["boundary"]["inflow_area"], expected["inflow_area"])
     assert np.array_equal(result["boundary"]["inflow_discharge"], expected["inflow_discharge"])
@@ -238,7 +244,7 @@ def test_parent_changed_during_simulation_cannot_replace_child_record_or_cache(n
     saved = inheritance.projects_by_id(str(world))[child["id"]]
     cache_path = Path(rr.refinement_dir(str(world), child["id"], child["refinement"]["input_digest"])) / "refinement.npz"
     cache = cache_path.read_bytes()
-    original = rr.simulate
+    original = regional_refinement_simulation.simulate
     changed = False
 
     def simulate(*args, **kwargs):
@@ -249,7 +255,7 @@ def test_parent_changed_during_simulation_cannot_replace_child_record_or_cache(n
             command(world, parent, "clear_sculpt")
         return result
 
-    monkeypatch.setattr(rr, "simulate", simulate)
+    monkeypatch.setattr(regional_refinement_simulation, "simulate", simulate)
     with pytest.raises(ValueError, match="parent changed"):
         command(world, child, "refine", factor=8)
     assert inheritance.projects_by_id(str(world))[child["id"]] == saved

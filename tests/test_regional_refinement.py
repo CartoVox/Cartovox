@@ -18,6 +18,11 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from world import (
+    regional_refinement_geometry,
+    regional_refinement_hydrology,
+    regional_refinement_settings,
+)
 from world import regional_refinement as rr
 from world.biomes import BIOME_INDEX
 from world.regional_projects import _bounds
@@ -38,16 +43,16 @@ def _parent_fields():
     land = elevation > 0.0
     # Rivers routed on the coarse grid with the refinement's own tools, so
     # the parent has a real channel network with receivers into the sea.
-    seeds = land & ~rr._neighbourhood(land, np.min)
-    filled, parent, order = rr.priority_flood(elevation, land, seeds)
+    seeds = land & ~regional_refinement_geometry._neighbourhood(land, np.min)
+    filled, parent, order = regional_refinement_hydrology.priority_flood(elevation, land, seeds)
     step = np.pi * 6100.0 / HEIGHT
     dx = step * np.cos(np.deg2rad(lat))
-    steps = rr._steps_km(elevation.shape, step, dx)
-    routing = rr.breach(elevation, land, filled, parent, seeds)
-    receiver = rr.receivers(routing, land, parent, np.zeros_like(land), steps, 0.0)
+    steps = regional_refinement_hydrology._steps_km(elevation.shape, step, dx)
+    routing = regional_refinement_hydrology.breach(elevation, land, filled, parent, seeds)
+    receiver = regional_refinement_hydrology.receivers(routing, land, parent, np.zeros_like(land), steps, 0.0)
     area = np.broadcast_to((step * dx)[:, None], elevation.shape)
-    drainage = rr.accumulate(np.where(land, area, 0.0), receiver,
-                             rr._downstream_order(routing, order), land)
+    drainage = regional_refinement_hydrology.accumulate(np.where(land, area, 0.0), receiver,
+                             regional_refinement_hydrology._downstream_order(routing, order), land)
     # Three cells of catchment before a channel is drawn, as a real Sketch
     # world's discharge rules come to.
     is_river = land & (drainage >= 34000.0)
@@ -112,7 +117,7 @@ def _digest(world: Path) -> dict:
     for path in sorted(world.rglob("*")):
         relative = path.relative_to(world).as_posix()
         if (path.is_dir() or relative == "regional_projects.json"
-                or relative.startswith(rr.CACHE_DIR)):
+                or relative.startswith(regional_refinement_settings.CACHE_DIR)):
             continue
         out[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
     return out
@@ -188,7 +193,7 @@ def test_a_child_map_refined_leaves_the_parent_byte_identical(parent):
     refined = next(row for row in data["projects"] if row["id"] == project["id"])
     record = refined["refinement"]
     assert record["factor"] == 4 and record["seed"] == SEED and not record["stale"]
-    assert record["algorithm"] == rr.ALGORITHM
+    assert record["algorithm"] == regional_refinement_settings.ALGORITHM
     # The town inherited from the parent stands on the refined ground,
     # inside its own parent cell.
     site = record["settlements"]["C1"]
@@ -223,7 +228,7 @@ def test_a_child_map_refined_leaves_the_parent_byte_identical(parent):
 
     # Refining writes nothing but the child map and its cache.
     from world.storage import classify_path
-    assert classify_path(f"{rr.CACHE_DIR}/{project['id']}/refinement.npz") == "derived_cache"
+    assert classify_path(f"{regional_refinement_settings.CACHE_DIR}/{project['id']}/refinement.npz") == "derived_cache"
 
     # Deleting the child map takes its refinement with it.
     update_regional_projects(str(world), {"action": "delete", "project_id": project["id"]})
@@ -237,7 +242,7 @@ def test_a_refinement_the_world_has_moved_past_is_stale(parent, tmp_path):
 
     world, _fields, town = parent
     copy = tmp_path / "world_copy"
-    shutil.copytree(world, copy, ignore=shutil.ignore_patterns("regional_projects.json", rr.CACHE_DIR))
+    shutil.copytree(world, copy, ignore=shutil.ignore_patterns("regional_projects.json", regional_refinement_settings.CACHE_DIR))
     project = _project(copy, town["lat"], town["lon"], 600)
     update_regional_projects(str(copy), {"action": "refine", "project_id": project["id"], "factor": 2})
     data = load_regional_projects(str(copy))
@@ -265,7 +270,7 @@ def test_a_refinement_refuses_what_it_cannot_do(parent):
         update_regional_projects(str(world), {"action": "refine", "project_id": project["id"],
                                               "factor": 3})
     # A child map too large for its factor is refined coarser, and says so.
-    assert rr.fit_factor([-60.0, 60.0, -80.0, 80.0], 8, HEIGHT, WIDTH) < 8
+    assert regional_refinement_geometry.fit_factor([-60.0, 60.0, -80.0, 80.0], 8, HEIGHT, WIDTH) < 8
     update_regional_projects(str(world), {"action": "delete", "project_id": project["id"]})
 
 
@@ -291,38 +296,38 @@ def test_a_child_map_too_large_even_at_twice_is_refused():
     times over it at 2x was once simulated anyway (1.8 GB, synchronously)."""
     bounds = [-60.0, 60.0, -80.0, 80.0]
     with pytest.raises(ValueError, match="too large to refine"):
-        rr.fit_factor(bounds, 2, 720, 1440)
+        regional_refinement_geometry.fit_factor(bounds, 2, 720, 1440)
     with pytest.raises(ValueError, match="too large to refine"):
-        rr.fit_factor(bounds, 8, 720, 1440)
+        regional_refinement_geometry.fit_factor(bounds, 8, 720, 1440)
     # Whatever factor is chosen stays within the budget.
     for height, width in ((180, 360), (360, 720)):
-        for asked in rr.FACTORS:
+        for asked in regional_refinement_settings.FACTORS:
             try:
-                factor = rr.fit_factor(bounds, asked, height, width)
+                factor = regional_refinement_geometry.fit_factor(bounds, asked, height, width)
             except ValueError:
                 continue
-            rows = 120.0 / (180.0 / height) + 2 * rr.MARGIN_CELLS + 1
-            cols = 160.0 / (360.0 / width) + 2 * rr.MARGIN_CELLS + 1
-            assert rows * cols * factor * factor <= rr.MAX_FINE_CELLS
+            rows = 120.0 / (180.0 / height) + 2 * regional_refinement_settings.MARGIN_CELLS + 1
+            cols = 160.0 / (360.0 / width) + 2 * regional_refinement_settings.MARGIN_CELLS + 1
+            assert rows * cols * factor * factor <= regional_refinement_settings.MAX_FINE_CELLS
     # A child map the budget fits keeps the factor asked for.
-    assert rr.fit_factor([0.0, 10.0, 0.0, 10.0], 8, HEIGHT, WIDTH) == 8
+    assert regional_refinement_geometry.fit_factor([0.0, 10.0, 0.0, 10.0], 8, HEIGHT, WIDTH) == 8
 
 
 def test_a_parent_cell_is_placed_on_the_near_side_of_a_wide_window():
     """A cell just west of a window about half a world wide is at column -1
     of the window, not width - 1 on its far side."""
     window = {"row0": 0, "row1": 20, "col0": 100, "col1": 280}
-    west = rr._local(5 * WIDTH + 99, window, WIDTH)
+    west = regional_refinement_hydrology._local(5 * WIDTH + 99, window, WIDTH)
     assert west == (5, -1, False)
-    east = rr._local(5 * WIDTH + 285, window, WIDTH)
+    east = regional_refinement_hydrology._local(5 * WIDTH + 285, window, WIDTH)
     assert east == (5, 185, False)
-    assert rr._local(5 * WIDTH + 100, window, WIDTH) == (5, 0, True)
-    assert rr._local(5 * WIDTH + 279, window, WIDTH) == (5, 179, True)
+    assert regional_refinement_hydrology._local(5 * WIDTH + 100, window, WIDTH) == (5, 0, True)
+    assert regional_refinement_hydrology._local(5 * WIDTH + 279, window, WIDTH) == (5, 179, True)
     # A narrow window across the date line, as before.
     narrow = {"row0": 0, "row1": 20, "col0": 350, "col1": 370}
-    assert rr._local(5 * WIDTH + 2, narrow, WIDTH) == (5, 12, True)
-    assert rr._local(5 * WIDTH + 349, narrow, WIDTH) == (5, -1, False)
-    assert rr._local(5 * WIDTH + 12, narrow, WIDTH) == (5, 22, False)
+    assert regional_refinement_hydrology._local(5 * WIDTH + 2, narrow, WIDTH) == (5, 12, True)
+    assert regional_refinement_hydrology._local(5 * WIDTH + 349, narrow, WIDTH) == (5, -1, False)
+    assert regional_refinement_hydrology._local(5 * WIDTH + 12, narrow, WIDTH) == (5, 22, False)
 
 
 def test_a_failed_sheet_render_leaves_nothing_and_an_empty_sheet_is_redrawn(parent, tmp_path,
@@ -333,7 +338,7 @@ def test_a_failed_sheet_render_leaves_nothing_and_an_empty_sheet_is_redrawn(pare
 
     world, _fields, town = parent
     copy = tmp_path / "world_sheet"
-    shutil.copytree(world, copy, ignore=shutil.ignore_patterns("regional_projects.json", rr.CACHE_DIR))
+    shutil.copytree(world, copy, ignore=shutil.ignore_patterns("regional_projects.json", regional_refinement_settings.CACHE_DIR))
     project = _project(copy, town["lat"], town["lon"], 600)
     update_regional_projects(str(copy), {"action": "refine", "project_id": project["id"], "factor": 2})
     project = load_regional_projects(str(copy))["projects"][0]
@@ -371,12 +376,12 @@ def test_a_pin_saved_while_the_child_map_refines_is_kept(parent, tmp_path, monke
 
     world, _fields, town = parent
     copy = tmp_path / "world_pins"
-    shutil.copytree(world, copy, ignore=shutil.ignore_patterns("regional_projects.json", rr.CACHE_DIR))
+    shutil.copytree(world, copy, ignore=shutil.ignore_patterns("regional_projects.json", regional_refinement_settings.CACHE_DIR))
     project = _project(copy, town["lat"], town["lon"], 600)
     started, release = threading.Event(), threading.Event()
     real = rr.refine_project
 
-    def slow(world_dir, row, factor=rr.DEFAULT_FACTOR):
+    def slow(world_dir, row, factor=regional_refinement_settings.DEFAULT_FACTOR):
         started.set()
         assert release.wait(30)
         return real(world_dir, row, factor)

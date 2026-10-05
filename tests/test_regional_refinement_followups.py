@@ -13,18 +13,22 @@ from __future__ import annotations
 
 import hashlib
 import json
-import shutil
 from pathlib import Path
+import shutil
 
 import numpy as np
 import pytest
 
+from tests.test_regional_refinement import HEIGHT, SEED, WIDTH, _parent_fields
 from world import regional_refinement as rr
+from world import regional_refinement_geometry, regional_refinement_settings
 from world import regional_refinement_places as places
 from world import regional_sculpt as rs
-from world.regional_projects import _bounds, load_regional_projects, update_regional_projects
-
-from tests.test_regional_refinement import HEIGHT, SEED, WIDTH, _parent_fields
+from world.regional_projects import (
+    _bounds,
+    load_regional_projects,
+    update_regional_projects,
+)
 
 
 def _cell(lat, lon):
@@ -96,7 +100,7 @@ def _digest(world: Path) -> dict:
     for path in sorted(world.rglob("*")):
         relative = path.relative_to(world).as_posix()
         if (path.is_dir() or relative == "regional_projects.json"
-                or relative.startswith(rr.CACHE_DIR)):
+                or relative.startswith(regional_refinement_settings.CACHE_DIR)):
             continue
         out[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
     return out
@@ -124,7 +128,7 @@ def test_realm_borders_follow_the_refined_ground_and_meet_the_world(parent):
     # At the window's rim the realms are the world's, so borders leave the
     # window where the world's do.
     window, factor = result["window"], result["factor"]
-    home = np.repeat(np.repeat(rr._take(fields, "realm", window, np.int64), factor, 0), factor, 1)
+    home = np.repeat(np.repeat(regional_refinement_geometry._take(fields, "realm", window, np.int64), factor, 0), factor, 1)
     rim = np.zeros(home.shape, bool)
     rim[:factor, :] = rim[-factor:, :] = rim[:, :factor] = rim[:, -factor:] = True
     land = result["land"]
@@ -166,7 +170,7 @@ def test_a_refined_child_map_draws_realms_roads_and_city_plans(parent, tmp_path)
 
     world, _fields, capital, _seat = parent
     copy = tmp_path / "world_copy"
-    shutil.copytree(world, copy, ignore=shutil.ignore_patterns("regional_projects.json", rr.CACHE_DIR))
+    shutil.copytree(world, copy, ignore=shutil.ignore_patterns("regional_projects.json", regional_refinement_settings.CACHE_DIR))
     before = _digest(copy)
     project = _project(copy, capital["lat"], capital["lon"] + 3.0)
     # Unrefined, the child map already carries the world's roads to draw.
@@ -204,7 +208,7 @@ def test_a_refined_child_map_draws_realms_roads_and_city_plans(parent, tmp_path)
 def test_a_child_map_opened_on_a_realm_draws_its_refined_border(parent, tmp_path):
     world, _fields, capital, _seat = parent
     copy = tmp_path / "world_realm"
-    shutil.copytree(world, copy, ignore=shutil.ignore_patterns("regional_projects.json", rr.CACHE_DIR))
+    shutil.copytree(world, copy, ignore=shutil.ignore_patterns("regional_projects.json", regional_refinement_settings.CACHE_DIR))
     (copy / "world_lore.json").write_text(json.dumps({"realms": [
         {"id": "realm_1", "name": "Westmarch", "provenance": {"realm_owner_id": 0}}]}))
     data = update_regional_projects(str(copy), {"action": "open_region", "region_id": "realm:realm_1"})
@@ -219,7 +223,7 @@ def test_a_child_map_opened_on_a_realm_draws_its_refined_border(parent, tmp_path
 def test_sculpting_shapes_the_refined_ground_only(parent, tmp_path):
     world, _fields, capital, _seat = parent
     copy = tmp_path / "world_sculpt"
-    shutil.copytree(world, copy, ignore=shutil.ignore_patterns("regional_projects.json", rr.CACHE_DIR))
+    shutil.copytree(world, copy, ignore=shutil.ignore_patterns("regional_projects.json", regional_refinement_settings.CACHE_DIR))
     before = _digest(copy)
     project = _project(copy, capital["lat"], capital["lon"] + 3.0, 600)
     stroke = {"tool": "raise", "radius_km": 60, "delta_m": 900, "strength": 1.0,

@@ -142,7 +142,7 @@ def _normalise_project(value: Mapping[str, Any]) -> Dict[str, Any]:
         project["rebuild_changes"] = changes
     # A refinement (world/regional_refinement.py) belongs to the child map;
     # its arrays are a cache beside the world, simulated again on request.
-    from .regional_refinement import normalise_record
+    from world.regional_refinement import normalise_record
     refinement = normalise_record(value.get("refinement"))
     if refinement:
         project["refinement"] = refinement
@@ -179,7 +179,7 @@ def _decorate(world_dir: str, data: Dict[str, Any]) -> Dict[str, Any]:
         return result
     overlay = build_lore_overlay(world_dir)
     by_id = {row["id"]: row for row in overlay.get("features") or []}
-    from .regional_refinement import is_fresh, roads_near
+    from world.regional_refinement import is_fresh, roads_near
     from .regional_inheritance import factor_options, status, parent_for
     from .regions import COUNTY_RADII_KM, radius_options, world_grid
     grid = world_grid(world_dir)
@@ -361,7 +361,7 @@ def _update(world_dir: str, command: Mapping[str, Any], action: str) -> tuple[Di
         # Its hotspots were drawn on this map and nowhere else.
         from .world_hotspots import drop_map
         drop_map(world_dir, project_id)
-        from .regional_refinement import discard
+        from world.regional_refinement import discard
         discard(world_dir, project_id)
         if data["active_id"] == project_id:
             data["active_id"] = data["projects"][0]["id"] if data["projects"] else None
@@ -391,7 +391,7 @@ def _update(world_dir: str, command: Mapping[str, Any], action: str) -> tuple[Di
         elif action == "dismiss_rebuild_changes":
             project.pop("rebuild_changes", None)
         elif action == "clear_refinement":
-            from .regional_refinement import discard
+            from world.regional_refinement import discard
             project.pop("refinement", None)
             discard(world_dir, project["id"])
         elif action == "refresh_inherited_features":
@@ -415,7 +415,8 @@ def _refine(world_dir: str, command: Mapping[str, Any], action: str) -> Dict[str
     of one child map queue behind each other, so a sculpting stroke is laid
     on the strokes before it.
     """
-    from .regional_refinement import DEFAULT_FACTOR, FACTORS, discard, is_fresh, refine_project
+    from world.regional_refinement_settings import DEFAULT_FACTOR, FACTORS
+    from world.regional_refinement import discard, is_fresh, refine_project
 
     with _file_lock(world_dir):
         data = load_regional_projects(world_dir, decorate=False)
@@ -482,7 +483,7 @@ def _refine(world_dir: str, command: Mapping[str, Any], action: str) -> Dict[str
                     or current.get("parent_project_id") != project.get("parent_project_id")):
                 raise ValueError("This child map was changed while it was being "
                                  "refined; refine it again")
-            from .regional_refinement import parent_stamp, overlay_stamp
+            from world.regional_refinement import parent_stamp, overlay_stamp
             from .regional_inheritance import parent_fingerprint
             parent = next((row for row in data["projects"]
                            if row["id"] == refinement.get("source_project_id")), None)
@@ -497,6 +498,6 @@ def _refine(world_dir: str, command: Mapping[str, Any], action: str) -> Dict[str
                 current["refined_edits"] = project["refined_edits"]
             current["updated_at"] = int(time.time())
             payload, skipped = _write_projects(world_dir, data)
-            from .regional_refinement import prune
+            from world.regional_refinement import prune
             prune(world_dir, current)
     return _decorated(world_dir, payload, skipped)

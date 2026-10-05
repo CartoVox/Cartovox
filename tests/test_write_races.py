@@ -1,17 +1,29 @@
 """Concurrent publication retains prior data and reports manuscript conflicts."""
-import json
+
 from concurrent.futures import ThreadPoolExecutor
+import json
 from pathlib import Path
 import threading
 
 import numpy as np
 import pytest
-
 from test_gazetteer import build_world
-from test_regional_refinement import parent, _project
 from test_scene_handoff import command
-from world import regional_refinement as rr, regional_projects as rp, atlas_freshness as af
-from world.manuscript import create_book, create_chapter, read_chapter, save_chapter, update_manuscript
+
+from test_regional_refinement import parent, _project
+from world import (
+    regional_refinement as rr,
+    regional_projects as rp,
+    atlas_freshness as af,
+)
+from world import regional_refinement_settings
+from world.manuscript import (
+    create_book,
+    create_chapter,
+    read_chapter,
+    save_chapter,
+    update_manuscript,
+)
 from world.manuscript.base import ManuscriptConflict
 
 
@@ -38,13 +50,13 @@ def test_failed_refinement_record_keeps_previous_arrays_and_sheets(parent, tmp_p
     import shutil
     source, fields, town = parent
     root = tmp_path / 'world'
-    shutil.copytree(source, root, ignore=shutil.ignore_patterns('regional_projects.json', rr.CACHE_DIR))
+    shutil.copytree(source, root, ignore=shutil.ignore_patterns('regional_projects.json', regional_refinement_settings.CACHE_DIR))
     project = _project(root, town['lat'], town['lon'], 600)
     request = dict(action='refine', project_id=project['id'], factor=2)
     rp.update_regional_projects(str(root), request)
     previous = rp.load_regional_projects(str(root))['projects'][0]
     sheet = rr.refined_sheet(str(root), previous, 'relief')
-    before = {str(p.relative_to(root)): p.read_bytes() for p in (root / rr.CACHE_DIR).rglob('*') if p.is_file()}
+    before = {str(p.relative_to(root)): p.read_bytes() for p in (root / regional_refinement_settings.CACHE_DIR).rglob('*') if p.is_file()}
     metadata = (root / rp.PROJECT_FILE).read_bytes()
     def fail(*args):
         raise OSError('record publication failed')

@@ -11,9 +11,16 @@ import copy
 import math
 import time
 
-from .freshness import digest
-
 import numpy as np
+
+from .freshness import digest
+from world import (
+    regional_refinement_diagnostics,
+    regional_refinement_geometry,
+    regional_refinement_hydrology,
+    regional_refinement_settings,
+    regional_refinement_simulation,
+)
 
 ALGORITHM = "cartovox-nested-refinement-v1"
 
@@ -68,7 +75,7 @@ def parent_for(project, projects):
 
 def status(world_dir, project, projects=None):
     """A bounded, reviewable reason why inheritance can or cannot be used."""
-    from .regional_refinement import is_fresh
+    from world.regional_refinement import is_fresh
     if not project.get("parent_project_id"):
         return None
     projects = projects_by_id(world_dir) if projects is None else projects
@@ -111,17 +118,17 @@ def factor_options(world_dir, project, grid, projects=None):
     if not grid:
         return []
     if not project.get("parent_project_id"):
-        return rr.factor_options(project["bounds"], *grid)
+        return regional_refinement_geometry.factor_options(project["bounds"], *grid)
     projects = projects_by_id(world_dir) if projects is None else projects
     state = status(world_dir, project, projects)
     if not state["ready"]:
         return []
     source_factor = int(state["source_factor"])
-    rows, cols = rr._extent(project["bounds"], grid[0] * source_factor, grid[1] * source_factor)
+    rows, cols = regional_refinement_geometry._extent(project["bounds"], grid[0] * source_factor, grid[1] * source_factor)
     cell = math.pi * grid[2] / grid[0]
     return [{"factor": target, "fine_cell_km": round(cell / target, 2)}
-            for target in rr.FACTORS if target >= source_factor
-            and rows * cols * (target // source_factor) ** 2 <= rr.MAX_FINE_CELLS]
+            for target in regional_refinement_settings.FACTORS if target >= source_factor
+            and rows * cols * (target // source_factor) ** 2 <= regional_refinement_settings.MAX_FINE_CELLS]
 
 
 def source_window(bounds, grid, factor):
@@ -131,7 +138,7 @@ def source_window(bounds, grid, factor):
     west, east = float(bounds[2]), float(bounds[3])
     middle = -180 + (grid["col0"] + grid["cols"] / 2) * 360 / grid["width"]
     shift = 360 * round((middle - (west + east) / 2) / 360)
-    window = rr._window([bounds[0], bounds[1], west + shift, east + shift],
+    window = regional_refinement_geometry._window([bounds[0], bounds[1], west + shift, east + shift],
                         grid["height"], grid["width"], factor)
     # The parent's saved margin contains these cells, even at the edge of
     # its visible sheet. Clip only the computational margin if necessary.
@@ -149,7 +156,7 @@ def source_window(bounds, grid, factor):
                   cols=np.arange(c0, c1) - grid["col0"],
                   shape=((r1 - r0) * factor, (c1 - c0) * factor),
                   source_origin=(grid["row0"], grid["col0"]), source_width=grid["width"])
-    if math.prod(window["shape"]) > rr.MAX_FINE_CELLS:
+    if math.prod(window["shape"]) > regional_refinement_settings.MAX_FINE_CELLS:
         raise ValueError("This child map is too large for its inherited resolution. Choose a smaller radius.")
     return window
 
@@ -168,7 +175,7 @@ def parent_inputs(world_dir, parent):
             "width": round(360 / window["dlon"] * relative),
             "row0": window["row0"] * relative, "col0": window["col0"] * relative,
             "rows": data["elevation"].shape[0], "cols": data["elevation"].shape[1]}
-    fields = {name: np.asarray(data[name]) for name in rr.PARENT_FIELDS if name in data}
+    fields = {name: np.asarray(data[name]) for name in regional_refinement_settings.PARENT_FIELDS if name in data}
     for saved, name in _FIELDS.items():
         if data.get(saved) is not None:
             fields[name] = np.asarray(data[saved])
@@ -196,11 +203,11 @@ def retain_cells(fields, cfg, window, settlements, roads):
     for name, array in fields.items():
         if name.startswith("flow_"):
             continue
-        out[reverse.get(name, name)] = rr._take(fields, name, window, np.asarray(array).dtype)
-    receivers = rr._take(fields, "flow_receiver_a", window, np.int64)
+        out[reverse.get(name, name)] = regional_refinement_geometry._take(fields, name, window, np.asarray(array).dtype)
+    receivers = regional_refinement_geometry._take(fields, "flow_receiver_a", window, np.int64)
     local = np.full(receivers.shape, -1, dtype=np.int64)
     for row, col in zip(*np.nonzero(receivers >= 0)):
-        y, x, inside = rr._local(receivers[row, col], window, fields["elevation"].shape[1])
+        y, x, inside = regional_refinement_hydrology._local(receivers[row, col], window, fields["elevation"].shape[1])
         if inside:
             local[row, col] = int(y) * local.shape[1] + int(x)
     out["receiver"] = local
@@ -208,7 +215,7 @@ def retain_cells(fields, cfg, window, settlements, roads):
     out["discharge_m3s"] = out.pop("raw_discharge_m3s")
     out["window"], out["factor"] = window, 1
     out["sea_level"] = float(cfg.sea_level_m)
-    out["dy_km"], out["dx_km"], out["fine_lat"] = rr._grid_geometry(window, cfg.radius_km, round(180 / window["dlat"]))
+    out["dy_km"], out["dx_km"], out["fine_lat"] = regional_refinement_geometry._grid_geometry(window, cfg.radius_km, round(180 / window["dlat"]))
     out["settlements"] = {row["id"]: {key: value for key, value in row.items() if key != "id"}
                           for row in settlements if 0 <= _to_fine(window, row["lon"], row["lat"])[0] < window["shape"][0]
                           and 0 <= _to_fine(window, row["lon"], row["lat"])[1] < window["shape"][1]}
@@ -222,7 +229,7 @@ def retain_cells(fields, cfg, window, settlements, roads):
                                      "to": "rim" if end else road.get("to", "line"),
                                      "world_line_kept": True})
     area = out["dy_km"] * out["dx_km"]
-    out["boundary"] = rr.parent_boundary(fields, window, out["land"], area)
+    out["boundary"] = regional_refinement_hydrology.parent_boundary(fields, window, out["land"], area)
     out["thresholds"] = {"area_km2": cfg.river_threshold_km2,
                          "discharge_m3s": cfg.river_min_mean_discharge_m3s}
     out["parent_thresholds"] = {"area_km2": cfg.river_threshold_km2,
@@ -237,7 +244,7 @@ def run(world_dir, project, factor, edits):
     from .manifest import read_json
     import os
     started = time.perf_counter()
-    if int(factor) not in rr.FACTORS:
+    if int(factor) not in regional_refinement_settings.FACTORS:
         raise ValueError("Refinement must use 2x, 4x, 8x or 16x the world resolution; the limit is 16x.")
     projects = projects_by_id(world_dir)
     parent = parent_for(project, projects)
@@ -256,11 +263,11 @@ def run(world_dir, project, factor, edits):
     # The physical minimum flows remain the world's; the parent's density
     # threshold has already been reduced once, so only the relative factor applies.
     timings = {"read": round(time.perf_counter() - started, 3)}
-    result = rr.simulate(fields, cfg, project["bounds"], target // source_factor,
+    result = regional_refinement_simulation.simulate(fields, cfg, project["bounds"], target // source_factor,
                          cfg.seed, settlements=sites, roads=roads, edits=edits,
                          source_grid=grid, timings=timings)
     measure_start = time.perf_counter()
-    result["measurements"] = rr.measure(result, fields)
+    result["measurements"] = regional_refinement_diagnostics.measure(result, fields)
     timings["measure"] = round(time.perf_counter() - measure_start, 3)
     timings["total"] = round(time.perf_counter() - started, 3)
     result.update(timings=timings, seed=cfg.seed, effective_factor=target,

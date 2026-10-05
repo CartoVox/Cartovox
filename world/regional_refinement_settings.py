@@ -1,0 +1,128 @@
+"""Declared regional-refinement limits, scientific thresholds and data contracts."""
+
+from __future__ import annotations
+
+
+
+SCHEMA_VERSION = 1
+
+
+#: v2 (28 September 2026, the wider cohort): water crosses the depressions
+#: the world's own routing crosses, a channel needs the world's specific
+#: discharge, the world's rivers are drawn where their water runs, and salt
+#: pans are kept; realms, roads, city plans and sculpted ground follow.
+ALGORITHM = "cartovox-regional-refinement-v3"
+
+
+#: Refinement factors an author may choose. Sixteen is the county lens's:
+#: on the Full grid its fine cells are 1.7 km, the scale of a county map,
+#: and below that a town's own plan (Settlement Studio) takes over. Past
+#: sixteen the method still runs, but what it adds is generated rather than
+#: the world's: at 32x a 100 km child map draws four times the streams of
+#: 16x (one every 6 km, from 8 km2 catchments) out of the same few dozen
+#: parent cells, and the sheet reads as noise (docs/scientific-evidence/
+#: county-lens-2026-10-02).
+FACTORS = (2, 4, 8, 16)
+
+
+DEFAULT_FACTOR = 4
+
+
+#: Parent cells carried around the child map on every side. The erosion,
+#: the river corridors and the biome analogues look one or two cells out;
+#: nothing in the margin is reported, only drawn where the sheet reaches it.
+MARGIN_CELLS = 3
+
+
+#: Fine cells one refinement may hold, margin included. A child map too big
+#: for its factor is refined at the next coarser one, and says so.
+MAX_FINE_CELLS = 600_000
+
+
+#: Stream-power erosion passes over the generated relief, and the share of
+#: the window's relief the most active channels may remove in total. The
+#: same detachment-limited law as the HD region (`downscale.erode`).
+EROSION_PASSES = 5
+
+
+EROSION_STRENGTH = 0.22
+
+
+#: River corridors: half-width in parent cells, and depth as a multiple of
+#: the local generated detail (plus a floor in metres). Deep enough that the
+#: fine noise cannot turn a trunk river out of its parent's course; shallow
+#: and wide enough that the fine ground, not a ruler, draws its line.
+CORRIDOR_HALF_WIDTH_CELLS = 0.5
+
+
+CORRIDOR_WARP_CELLS = 0.3
+
+
+#: The parent's flow paths that are not drawn rivers but already gather this
+#: many cells of catchment are laid in as corridors too, at this share of a
+#: river corridor's depth (see parent_boundary).
+FLOW_PATH_MIN_CELLS = 3.0
+
+
+FLOW_PATH_WEIGHT = 0.5
+
+
+#: Fewest fine cells of catchment a drawn channel needs. The parent's own
+#: threshold (9,000 km2) is about this many cells at the Full tier.
+MIN_CHANNEL_CELLS = 12
+
+
+#: A headwater stream shorter than this many fine cells is not drawn: at the
+#: size a child map is read it is a hair on the side of its river, and
+#: dropping it is the usual cartographic pruning of a drainage network. The
+#: water it carries is still in the river below.
+MIN_HEAD_CELLS = 3
+
+
+#: Share of the fine relief kept on the floor of a hollow the world fills
+#: for routing (see _route). Enough texture for water to gather into
+#: branching channels; too little for it to decide where the hollow spills.
+FLOOR_TEXTURE = 0.3
+
+
+CORRIDOR_DEPTH_DETAIL = 1.1
+
+
+CORRIDOR_DEPTH_FLOOR_M = 8.0
+
+
+#: Biome analogues: how far apart two climates are, in degrees and in the
+#: log of rainfall, before the nearer parent cell stops winning.
+ANALOGUE_TEMPERATURE_C = 1.5
+
+
+ANALOGUE_LOG_RAIN = 0.18
+
+
+ANALOGUE_DISTANCE_WEIGHT = 1.0
+
+
+#: Where a child map's refinement is kept, beside the world it refines. It is
+#: a cache: the record in `regional_projects.json` is the child map's, and
+#: the arrays can be simulated again from it bit for bit.
+CACHE_DIR = ".regional-refinements"
+
+
+#: The child map views drawn from refined data: every view a child map has.
+REFINED_VIEWS = ("relief", "biomes", "precipitation", "realms")
+
+
+SHEET_WIDTH = 1800
+
+
+PARENT_FIELDS = (
+    "elevation", "land", "is_river", "lake", "drainage_km2",
+    "flow_receiver_a", "flow_receiver_b", "flow_fraction_a", "flow_fraction_b",
+    "discharge_mean_m3s", "discharge_peak_m3s", "hydrology_routing_elevation_m",
+    "salt_pan", "temp_annual", "temp_warmest", "temp_coldest",
+    "precip_annual", "runoff_annual_mm", "wind_u", "wind_v", "biome_id",
+    "realm", "canopy", "soil_rockiness", "soil_drainage",
+)
+
+
+_OFFSETS = ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1))

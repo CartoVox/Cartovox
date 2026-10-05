@@ -1,0 +1,179 @@
+"""Refinement windows, deterministic seeds and coarse-cell conservation."""
+
+from __future__ import annotations
+
+import math
+from typing import Any, Dict, Mapping
+
+import numpy as np
+
+from . import downscale as ds
+from world.regional_refinement_settings import FACTORS, MARGIN_CELLS, MAX_FINE_CELLS
+
+
+# ---------------------------------------------------------------------------
+# The window
+# ---------------------------------------------------------------------------
+
+def _rng(seed: int, bounds, factor: int):
+    """One stream per world, child-map bounds and factor, and nothing else."""
+    south, north, west, east = (int(round(float(value) * 1000)) for value in bounds)
+    key = (int(seed) * 0x9E3779B97F4A7C15 + south * 0xBF58476D1CE4E5B9
+           + north * 0x94D049BB133111EB + west * 0x2545F4914F6CDD1D
+           + east * 0xD6E8FEB86659FD93 + int(factor) * 0xA0761D6478BD642F
+           + 0x5EED_A24)
+    return np.random.default_rng(key % (2 ** 63))
+
+
+def _extent(bounds, height: int, width: int, margin: int = MARGIN_CELLS):
+    """Parent rows and columns a child map's window spans, margin included."""
+    south, north, west, east = bounds
+    rows = (north - south) / (180.0 / height) + 2 * margin + 1
+    cols = (east - west) / (360.0 / width) + 2 * margin + 1
+    return rows, cols
+
+
+def factor_options(bounds, height: int, width: int, planet_radius_km: float,
+                   margin: int = MARGIN_CELLS) -> list:
+    """The factors this child map can be refined at, finest last.
+
+    A factor is offered when its fine cells fit the budget as asked, so the
+    choice an author makes is the refinement they get. Each comes with the
+    size of its fine cells on the ground.
+    """
+    rows, cols = _extent(bounds, height, width, margin)
+    cell_km = math.pi * float(planet_radius_km) / height
+    return [{"factor": factor, "fine_cell_km": round(cell_km / factor, 2)}
+            for factor in FACTORS if rows * cols * factor * factor <= MAX_FINE_CELLS]
+
+
+def auto_factor(bounds, height: int, width: int, margin: int = MARGIN_CELLS) -> int:
+    """The finest factor a child map fits: the smaller the map, the finer.
+
+    On the Full grid a 900 km child map is refined 8x, one of 500 km or
+    less 16x. One too large even for 2x is refused, as `fit_factor` does.
+    """
+    return fit_factor(bounds, FACTORS[-1], height, width, margin)
+
+
+def fit_factor(bounds, factor: int, height: int, width: int,
+               margin: int = MARGIN_CELLS) -> int:
+    """The factor asked for, or the coarser one the cell budget allows.
+
+    The budget holds at every factor: a child map too large even for the
+    coarsest one is refused, rather than simulated at several times the
+    memory the budget stands for.
+    """
+    factor = int(factor)
+    if factor not in FACTORS:
+        raise ValueError(f"Refinement must be one of {FACTORS}, not {factor!r}")
+    rows, cols = _extent(bounds, height, width, margin)
+    while factor > FACTORS[0] and rows * cols * factor * factor > MAX_FINE_CELLS:
+        factor //= 2
+    if rows * cols * factor * factor > MAX_FINE_CELLS:
+        over = rows * cols * factor * factor / MAX_FINE_CELLS
+        raise ValueError(
+            f"This child map is too large to refine: even at {factor}x it would "
+            f"hold {over:.1f} times the {MAX_FINE_CELLS:,} fine cells a refinement "
+            f"may. Make it smaller (a smaller radius) and refine it again.")
+    return factor
+
+
+def _window(bounds, height: int, width: int, factor: int,
+            margin: int = MARGIN_CELLS) -> Dict[str, Any]:
+    """Coarse rows and columns under a child map, with its margin.
+
+    Columns are kept unwrapped (a window over the date line runs past 180)
+    and taken modulo the grid when read, as the child map's bounds are.
+    """
+    south, north, west, east = (float(value) for value in bounds)
+    dlat = 180.0 / height
+    dlon = 360.0 / width
+    row0 = max(0, int(math.floor((90.0 - north) / dlat)) - margin)
+    row1 = min(height, int(math.ceil((90.0 - south) / dlat)) + margin)
+    col0 = int(math.floor((west + 180.0) / dlon)) - margin
+    col1 = int(math.ceil((east + 180.0) / dlon)) + margin
+    if row1 - row0 < 3 or col1 - col0 < 3:
+        raise ValueError("This child map is too small to refine")
+    if col1 - col0 > width:
+        raise ValueError("This child map is wider than the world")
+    # The parent cells whose centres lie inside the child map: what is
+    # measured. A lens smaller than a cell measures the cell under its centre.
+    centres_lat = 90.0 - (np.arange(row0, row1) + 0.5) * dlat
+    centres_lon = -180.0 + (np.arange(col0, col1) + 0.5) * dlon
+    inner_rows = np.flatnonzero((centres_lat <= north) & (centres_lat >= south))
+    inner_cols = np.flatnonzero((centres_lon >= west) & (centres_lon <= east))
+    if not inner_rows.size:
+        inner_rows = np.array([int(np.argmin(np.abs(centres_lat - (north + south) / 2)))])
+    if not inner_cols.size:
+        inner_cols = np.array([int(np.argmin(np.abs(centres_lon - (west + east) / 2)))])
+    return {
+        "row0": row0, "row1": row1, "col0": col0, "col1": col1,
+        "rows": np.arange(row0, row1), "cols": np.arange(col0, col1) % width,
+        "dlat": dlat, "dlon": dlon, "factor": int(factor),
+        "inner": (int(inner_rows[0]), int(inner_rows[-1]) + 1,
+                  int(inner_cols[0]), int(inner_cols[-1]) + 1),
+        "shape": ((row1 - row0) * factor, (col1 - col0) * factor),
+    }
+
+
+def _take(fields: Mapping[str, np.ndarray], name: str, window, dtype=float):
+    field = fields.get(name)
+    if field is None:
+        return None
+    return np.asarray(field)[np.ix_(window["rows"], window["cols"])].astype(dtype)
+
+
+# ---------------------------------------------------------------------------
+# Conservative resampling
+# ---------------------------------------------------------------------------
+
+def conserve(fine: np.ndarray, coarse: np.ndarray, factor: int, *,
+             multiplicative: bool = False, iterations: int = 6) -> np.ndarray:
+    """Make every block of `fine` average to its `coarse` cell, smoothly.
+
+    A per-block correction is exact but steps at every block edge, which a
+    hillshade shows as a grid. Spreading the correction bilinearly is smooth
+    but only nearly exact, so it is iterated (each pass removes most of what
+    is left) and the last hair of residual is taken out per block.
+    """
+    out = np.asarray(fine, dtype=float).copy()
+    coarse = np.asarray(coarse, dtype=float)
+    for _ in range(int(iterations)):
+        mean = ds._block_mean(out, factor)
+        if multiplicative:
+            ratio = np.where(mean > 1e-9, coarse / np.maximum(mean, 1e-9), 1.0)
+            out *= np.clip(ds._bilinear(ratio, factor), 0.0, None)
+        else:
+            out += ds._bilinear(coarse - mean, factor)
+    mean = ds._block_mean(out, factor)
+    if multiplicative:
+        out *= ds._expand(np.where(mean > 1e-9, coarse / np.maximum(mean, 1e-9), 1.0), factor)
+    else:
+        out += ds._expand(coarse - mean, factor)
+    return out
+
+
+def _neighbourhood(field: np.ndarray, reducer) -> np.ndarray:
+    """3 x 3 reduction with the window's edges repeated outward."""
+    padded = np.pad(field, 1, mode="edge")
+    height, width = field.shape
+    stack = [padded[1 + dy:1 + dy + height, 1 + dx:1 + dx + width]
+             for dy in (-1, 0, 1) for dx in (-1, 0, 1)]
+    return reducer(np.stack(stack), axis=0)
+
+
+# ---------------------------------------------------------------------------
+# The simulation
+# ---------------------------------------------------------------------------
+
+def _grid_geometry(window, planet_radius_km: float, height: int):
+    factor = window["factor"]
+    fine_rows = window["shape"][0]
+    dy_km = math.pi * float(planet_radius_km) / height / factor
+    lat = 90.0 - (window["row0"] + (np.arange(fine_rows) + 0.5) / factor) * window["dlat"]
+    # The grid is equirectangular with square cells at the equator (width
+    # twice height), so an east-west step shrinks with the cosine of latitude.
+    ratio = (window["dlon"] / window["dlat"])
+    dx_km = dy_km * ratio * np.cos(np.deg2rad(np.clip(lat, -89.9, 89.9)))
+    return dy_km, np.maximum(dx_km, dy_km * 0.02), lat
