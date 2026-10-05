@@ -115,3 +115,11 @@ def test_the_sheet_reach_is_the_planners_sheet_at_its_median_calibration():
     # is the calibrated radius * 2.25 + 20 m, the radius 1.2 times the first in the median.
     assert abs(s.sheet_reach_m(250) - (max(70, math.sqrt(63) * 10) * 1.2 * 2.25 + 20)) < 1e-9
     assert abs(s.sheet_reach_m(12000) - (math.sqrt(1500) * 9 * 1.2 * 2.25 + 20)) < 1e-9
+
+
+def test_railway_payload_is_clipped_to_the_towns_window():
+    features = [road([(-100000, 0), (100000, 0)], kind='Railway')]
+    approaches, report = s.world_roads(features, project_for(), settlement_id='C1', reach_m=1500, near_m=25000)
+    assert report[0]['arrives'] == 'passes through'
+    assert len(approaches) == 1
+    assert all(abs(x) <= 1500 and abs(y) <= 1500 for x, y in approaches[0]['path'])

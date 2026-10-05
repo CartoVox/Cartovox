@@ -325,9 +325,11 @@ def world_roads(features, project, *, settlement_id, reach_m, near_m):
                     'alignment': 'authored world line; no station inferred'})
                 # Keep the geometry for the planner's actual sheet size. A
                 # neighbouring line clips to nothing instead of being moved.
-                approaches.append({**identity, 'bearing_deg': bearing(*q),
-                    'path': _round(line), 'basis': 'world railway',
-                    'distance_km': round(d / 1000, 2)})
+                for piece, _start_rim, _end_rim in clipped:
+                    local = [(x - reach_m, y - reach_m) for y, x in piece]
+                    approaches.append({**identity, 'bearing_deg': bearing(*q),
+                        'path': _round(local), 'basis': 'world railway',
+                        'distance_km': round(d / 1000, 2)})
                 continue
             gap = None
             # The join. An end that names this town is the town: a generated road's end is

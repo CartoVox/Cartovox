@@ -132,6 +132,21 @@ def test_freshness_tracks_chapter_canon_and_world_but_not_display_cache(book):
     assert input_fingerprint(str(book), 'Coverage') != canon
 
 
+def test_freshness_works_through_symlinked_worlds(book, tmp_path):
+    link = tmp_path / 'world-link'
+    link.symlink_to(book, target_is_directory=True)
+    assert input_fingerprint(str(link), 'Coverage') == input_fingerprint(str(book), 'Coverage')
+
+
+def test_another_books_prose_does_not_stale_this_report(book):
+    create_book(str(book), 'Other')
+    create_chapter(str(book), 'Other', 'Other opening', markdown='Another book.\n')
+    before = input_fingerprint(str(book), 'Coverage')
+    page = book / 'codex/novels/Other/Other opening.md'
+    page.write_text('Only the other book changed.\n')
+    assert input_fingerprint(str(book), 'Coverage') == before
+
+
 def test_freshness_route_checks_saved_inputs_without_rerunning_checks(book, monkeypatch):
     fingerprint = input_fingerprint(str(book), 'Coverage')
     def must_not_run(*args):

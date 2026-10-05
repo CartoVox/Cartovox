@@ -246,6 +246,9 @@
         // disclosure visible when the list is taller than the available
         // space, so short windows can scroll through it or collapse it.
         const lenses = chapterBody.querySelector('#manuscript-lens-menu');
+        listen(chapter, 'toggle', () => {
+          if (!chapter.open && lenses) lenses.open = false;
+        });
         listen(lenses, 'toggle', () => {
           if (!lenses.open || !chapter.open) return;
           const bounds = chapterBody.getBoundingClientRect();

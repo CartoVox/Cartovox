@@ -135,6 +135,19 @@ def _insertion_metadata(book_dir: str, chapter: str, row: dict[str, Any],
     manifest = _load_manifest(book_dir)
     destination = _find_chapter(manifest, chapter)
     start, removed, inserted = _delta(before, after)
+    # A shared prefix/suffix can cut through an anchor when the inserted
+    # note sits beside another note. Expand the changed span to complete
+    # comments before collecting or remapping IDs.
+    suffix = len(before) - start - len(removed)
+    for text in (before, after):
+        for match in re.finditer(r'<!--.*?-->', text, re.S):
+            if match.start() < start < match.end():
+                start = match.start()
+            end = len(text) - suffix
+            if match.start() < end < match.end():
+                suffix = len(text) - match.end()
+    removed = before[start:len(before) - suffix if suffix else len(before)]
+    inserted = after[start:len(after) - suffix if suffix else len(after)]
     changed = False
     if anchor_map is not None and not isinstance(anchor_map, dict):
         raise ManuscriptError("Passage anchor map must be an object")

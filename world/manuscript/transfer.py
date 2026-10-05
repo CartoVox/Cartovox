@@ -115,5 +115,7 @@ def bind_transfer_places(world_dir, prepared):
                     if scene.get(key) and not scene[key].startswith('unresolved:'):
                         scene[key] = 'unresolved:' + scene[key]
             if not same_history and scene.get('year') is not None:
-                scene['history_branch'] = 'unresolved:' + scene.get('history_branch', 'canon')[:89]
+                branch = scene.get('history_branch', 'canon')
+                if not branch.startswith('unresolved:'):
+                    scene['history_branch'] = 'unresolved:' + branch[:89]
     prepared['warnings'] = ['This transfer came from a different world or history. Scene dates and journey choices are kept; review its linked places and history branch before measuring dated journeys. Historical state itself travels in a project backup.']

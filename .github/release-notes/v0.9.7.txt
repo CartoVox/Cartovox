@@ -416,6 +416,13 @@ This note grows as the work lands.
 
 ## Writing and checks
 
+- **Fixed:** restoring cut prose beside another private note keeps both notes.
+  Rebinding a book keeps unresolved history IDs readable, and coverage checks
+  work through symlinked folders without becoming stale when another book changes.
+- **Fixed:** closing Chapter tools also closes its lens list.
+- **Fixed:** rail mode recognises lowercase railway records, walking legs carry
+  enough water, and town surroundings include only the local railway segment.
+
 - **Fixed:** unfinished-detail navigation selects the correct marker even
   when an empty placeholder appears earlier in the chapter.
 

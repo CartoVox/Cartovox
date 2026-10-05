@@ -275,7 +275,7 @@ def _road_mask(world_dir: str, height: int, width: int) -> np.ndarray:
 def _has_railways(world_dir: str) -> bool:
     """Whether the world has a railway a train can take."""
     features = _load_json(os.path.join(world_dir, "world_features.geojson"), {})
-    return any(str((feature.get("properties") or {}).get("type") or "") == "Railway"
+    return any(str((feature.get("properties") or {}).get("type") or "").casefold() == "railway"
                for feature in features.get("features") or [] if isinstance(feature, Mapping))
 
 
@@ -706,7 +706,7 @@ def _nautical_plan(path: List[Tuple[int, int]], grid: Grid,
 
 def _supply_plan(path: List[Tuple[int, int]], grid: Grid, mode: str,
                  party_size: int, travel_days: float, biome: np.ndarray,
-                 runoff: np.ndarray, vocabulary: str = "terran"
+                 runoff: np.ndarray, vocabulary: str = "terran", *, railways=None
                  ) -> Dict[str, Any]:
     # "Which biomes are deserts" is a question about the ground, not about
     # this planet's particular vocabulary.
@@ -714,14 +714,20 @@ def _supply_plan(path: List[Tuple[int, int]], grid: Grid, mode: str,
     parched = get_vocabulary(vocabulary or "terran").mask(biome, "parched")
     land_runoff = runoff[np.isfinite(runoff)]
     dry_threshold = float(np.nanpercentile(land_runoff, 28)) if land_runoff.size else 0.0
-    longest_km = current_km = 0.0
+    longest_km = current_km = longest_days = current_days = 0.0
+    speed = float(MODES[mode]["speed_km_day"])
+    def pace(cell):
+        return (float(MODES[RAIL_WALK]['speed_km_day'])
+                if mode == 'rail' and (railways is None or not railways[cell]) else speed)
     for a, b in zip(path, path[1:]):
         segment = float(grid.great_circle_km(grid.xyz[a], grid.xyz[b]))
         dry = bool(parched[b]) or float(runoff[b]) <= dry_threshold
         current_km = current_km + segment if dry else 0.0
+        segment_days = segment * .5 * (1 / pace(a) + 1 / pace(b))
+        current_days = current_days + segment_days if dry else 0.0
         longest_km = max(longest_km, current_km)
-    speed = float(MODES[mode]["speed_km_day"])
-    dry_days = longest_km / max(speed, 1.0)
+        longest_days = max(longest_days, current_days)
+    dry_days = longest_days
     water_l_day = 4.5 if mode != "ship" else 3.5
     reserve_days = min(7.0, max(2.0, dry_days * 1.2))
     food_kg_day = _land(mode)["food"] if mode in LAND_COSTS else .72
@@ -1064,7 +1070,8 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     current_effect = _current_advantage(path, current_u, current_v, mode, w)
     wind_effect = _wind_advantage(path, wind_u, wind_v, mode, w)
     supplies = (_supply_plan(path, grid, mode, party_size, days, biome, runoff,
-                             config.get("biome_vocabulary") or "terran")
+                             config.get("biome_vocabulary") or "terran",
+                             railways=rails if mode == 'rail' else None)
                 if mode != "ship" else None)
     nautical_catalog = {**catalog, "_start": start_place, "_end": end_place}
     nautical = (_nautical_plan(

@@ -422,6 +422,10 @@ def test_a_menu_closes_when_it_is_used(page):
     page.evaluate("""() => document.dispatchEvent(
       new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))""")
     assert not page.locator("#write-chapter-menu").evaluate("el => el.open")
+    _settle(page)
+    assert not page.locator("#manuscript-lens-menu").evaluate("el => el.open")
+    page.locator("#write-chapter-menu > summary").click()
+    assert not page.locator("#manuscript-lens-menu").evaluate("el => el.open")
     # The column's Manage menu is one of them: opening it closes the strip's.
     _write_state(page, "writing")
     page.locator("#write-more > summary").click()

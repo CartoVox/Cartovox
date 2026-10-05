@@ -165,6 +165,25 @@ def test_empty_plain_and_escaped_placeholders_do_not_enter_the_binder():
     assert [row['text'] for row in drafting.placeholders(text)] == ['first', 'second']
 
 
+def test_cursor_restore_keeps_full_note_anchor_next_to_another_note(novel):
+    source = '<!-- atlas:note id=n1 -->Source words<!-- /atlas:note -->'
+    existing = '<!-- atlas:note id=n2 -->Existing words<!-- /atlas:note -->'
+    save_chapter(novel, 'Novel', 'One', source)
+    command(novel, 'set_note', note='n1', text='Source reminder')
+    current = read_chapter(novel, 'Novel', 'One')
+    kept = command(novel, 'keep_darling', markdown='', excerpt=source, base_version=current['version'])
+    create_chapter(novel, 'Novel', 'Two', markdown=existing)
+    update_manuscript(novel, {'action': 'set_note', 'book': 'Novel', 'chapter': 'Two',
+                              'note': 'n2', 'text': 'Existing reminder'})
+    destination = read_chapter(novel, 'Novel', 'Two')
+    result = update_manuscript(novel, {'action': 'restore_darling', 'book': 'Novel', 'chapter': 'Two',
+        'darling': kept['darling']['id'], 'markdown': source + existing, 'base_version': destination['version']})
+    notes = {row['text']: row['id'] for row in result['saved']['annotations']}
+    assert notes['Existing reminder'] == 'n2'
+    assert 'Source reminder' in notes
+    assert f"id={notes['Source reminder']}" in result['saved']['markdown']
+
+
 def test_cursor_restore_carries_note_bodies_and_scene_details_without_id_collisions(novel):
     text = "Before.\n\n<!-- atlas:scene id=s1 -->\n\n<!-- atlas:note id=n1 -->Dear café<!-- /atlas:note -->.\n"
     save_chapter(novel, "Novel", "One", text)

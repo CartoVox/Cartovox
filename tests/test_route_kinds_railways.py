@@ -331,6 +331,35 @@ def test_rail_is_offered_only_on_a_world_with_a_railway(tmp_path):
     assert all("rail" in place["modes"] for place in railed["places"])
 
 
+@pytest.mark.parametrize('kind', ['railway', 'RAILWAY'])
+def test_case_insensitive_railways_offer_the_same_travel_mode(tmp_path, kind):
+    from world.travel import travel_places
+    world = _travel_world(tmp_path, rail=True)
+    path = world / 'world_features.geojson'
+    features = json.loads(path.read_text())
+    features['features'][-1]['properties']['type'] = kind
+    path.write_text(json.dumps(features))
+    assert 'rail' in {mode['id'] for mode in travel_places(str(world))['modes']}
+
+
+def test_rail_water_reserve_uses_walking_speed_off_the_line():
+    from world.travel import _supply_plan
+    from world.sphere import Grid
+    from world.biomes import BIOME_INDEX
+    grid = Grid(24, 12, 1000)
+    path = [(6, col) for col in range(5)]
+    biome = np.full((12, 24), BIOME_INDEX['temperate_forest'], dtype=np.int16)
+    runoff = np.zeros((12, 24))
+    rails = np.zeros((12, 24), bool)
+    walking = _supply_plan(path, grid, 'foot', 1, 10, biome, runoff)
+    mixed = _supply_plan(path, grid, 'rail', 1, 10, biome, runoff, railways=rails)
+    assert mixed['water_required_for_dry_stretch_l'] == walking['water_required_for_dry_stretch_l']
+    rails[:, 2:] = True
+    mixed = _supply_plan(path, grid, 'rail', 1, 10, biome, runoff, railways=rails)
+    all_rail = _supply_plan(path, grid, 'rail', 1, 10, biome, runoff, railways=np.ones_like(rails))
+    assert walking['water_required_for_dry_stretch_l'] > mixed['water_required_for_dry_stretch_l'] > all_rail['water_required_for_dry_stretch_l']
+
+
 def test_a_train_is_far_faster_than_walking_and_rides_the_line(tmp_path):
     from world.travel import solve_travel_route
     world = str(_travel_world(tmp_path, rail=True))

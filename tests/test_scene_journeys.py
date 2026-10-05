@@ -186,9 +186,12 @@ def test_transfer_from_another_world_keeps_metadata_without_substituting_equal_p
     summary_path = other / 'world_summary.json'
     summary = json.loads(summary_path.read_text()); summary['names']['cities']['C1'] = 'Another capital'
     summary_path.write_text(json.dumps(summary))
+    (other / 'historical_map.json').write_text('{"eras":[]}')
     bind_transfer_places(str(other), prepared)
     card, = prepared['sections'][1]['scenes']
     assert card['location_id'] == 'unresolved:cities:s1' and card['journey_from_id'] == 'unresolved:cities:C1'
+    bind_transfer_places(str(other), prepared)
+    assert card['history_branch'] == 'unresolved:canon'
     assert (card['travel_profile'], card['travel_party_size'], card['travel_season']) == ('safer', 7, 'spring')
     assert prepared['warnings'] and 'different world' in prepared['warnings'][0]
 

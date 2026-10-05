@@ -55,6 +55,9 @@ PERSISTENT = "PERSISTENT"
 # A-08: the drafting list and prose navigation share the nonempty marker
 # rule, including escaped brackets; the backend follows the same rule.
 # Existing placeholder controls and response shapes remain unchanged.
+# A-09: Chapter tools closes its nested lens disclosure on dismissal.
+# Existing controls remain reachable; manuscript and travel payload shapes
+# stay unchanged while coverage, note anchors and local railway data are fixed.
 
 
 # ---------------------------------------------------------------------------

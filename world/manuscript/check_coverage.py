@@ -46,7 +46,7 @@ def input_fingerprint(world_dir: str, book: Any, *, ignore_accepted: bool = Fals
     cannot be stat'ed is represented as unreadable, not silently omitted.
     No display-cache write changes this fingerprint.
     """
-    root = Path(world_dir)
+    root = Path(os.path.realpath(world_dir))
     book_dir = Path(_book_dir(world_dir, book))
     paths = {root / name for name in INPUT_FILES}
     state_dir = root / "history_states"
@@ -61,6 +61,8 @@ def input_fingerprint(world_dir: str, book: Any, *, ignore_accepted: bool = Fals
     walk_errors: list[str] = []
     for folder, dirs, files in os.walk(codex, onerror=lambda exc: walk_errors.append(str(exc.filename))):
         dirs[:] = sorted(name for name in dirs if not name.startswith(".") and name != "_template")
+        if Path(folder) == codex / 'novels':
+            dirs[:] = [name for name in dirs if name == book_dir.name]
         paths.update(Path(folder) / name for name in files
                      if name.endswith(".md") and not name.startswith("."))
     records = []
