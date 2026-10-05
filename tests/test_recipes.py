@@ -93,15 +93,29 @@ class DestructiveSettingsActionTests(unittest.TestCase):
         self.assertIn("Load from preset", INDEX)
 
     def test_clearing_overrides_asks_first_and_names_the_cost(self):
-        # "Are you sure" without a number is a dialog people learn to dismiss.
-        block = APP[APP.index("if (btnReset) {"):]
-        block = block[:block.index("if (btnSaveRecipe)")]
-        self.assertIn("requestConfirmation", block)
-        self.assertIn("collectSettingsOverrides()", block)
-        self.assertIn("Discard ${count} changed setting", block)
-        self.assertIn("Save these as a recipe first", block)
-        # Nothing to discard means nothing to ask about.
-        self.assertIn("if (count && !await requestConfirmation", block)
+        result = run_app_section('startup', """
+          let ready,click,confirmed=false;const calls=[],prompts=[];let overrides={a:2,b:3};
+          const button={addEventListener:(_event,callback)=>click=callback};
+          document.addEventListener=(_event,callback)=>ready=callback;
+          document.getElementById=id=>id==='btn-settings-reset'?button:null;
+          state.settingsBaseline={a:1,b:1};state.settingsValues={...overrides};
+          actions.collectSettingsOverrides=()=>overrides;
+          actions.requestConfirmation=options=>{prompts.push(options);return confirmed;};
+          actions.clearTerrainImport=()=>calls.push('clear');actions.renderSettings=()=>calls.push('render');
+          actions.setRecipeStatus=status=>calls.push(status);
+          services.advancedSettingsDomain={noteChange:label=>calls.push(label)};
+          section.installAdvancedSettingsActions();ready();await click();const canceled=[...calls];
+          confirmed=true;await click();const accepted=[...calls];calls.length=0;overrides={};await click();
+          return {prompts,canceled,accepted,empty:calls,values:state.settingsValues};
+        """)
+        self.assertEqual(result['canceled'], [])
+        self.assertEqual(result['accepted'], ['returning to the preset', 'clear', 'render', 'Back to the preset defaults.'])
+        self.assertEqual(result['empty'], ['returning to the preset', 'clear', 'render', ''])
+        self.assertEqual(result['values'], {'a': 1, 'b': 1})
+        self.assertEqual(len(result['prompts']), 2)
+        for prompt in result['prompts']:
+            self.assertEqual(prompt['title'], 'Discard 2 changed settings?')
+            self.assertIn('Save these as a recipe first', prompt['description'])
 
     def test_the_side_actions_offer_save_where_load_used_to_be(self):
         # Advanced settings in Describe: Save leads the Recipes group's
@@ -210,13 +224,26 @@ class RecipeApplicationTests(unittest.TestCase):
             self.assertNotIn(forbidden, branch)
 
     def test_deleting_a_recipe_keeps_the_settings_on_the_sheet(self):
-        block = APP[APP.index("if (btnDeleteRecipe) {"):]
-        block = block[:block.index("\n  }")]
-        self.assertIn("requestConfirmation", block)
-        self.assertIn("The settings stay on the sheet", block)
-        self.assertIn("writeRecipes(readRecipes().filter", block)
-        # Deleting a recipe must not touch settingsValues.
-        self.assertNotIn("settingsValues", block)
+        result = run_app_section('startup', """
+          let ready,click,confirmed=false;const prompts=[],recipe={id:'r1',name:'Coast',preset:'balanced'};
+          let recipes=[recipe,{id:'r2'}],writes=0;const values={rain:3};state.settingsValues=values;
+          const button={addEventListener:(_event,callback)=>click=callback};
+          document.addEventListener=(_event,callback)=>ready=callback;
+          document.getElementById=id=>id==='btn-settings-delete-recipe'?button:null;
+          Object.setPrototypeOf(actions,new Proxy({}, {get:()=>()=>{}}));
+          actions.currentRecipe=()=>recipe;actions.readRecipes=()=>recipes;
+          actions.writeRecipes=next=>{recipes=next;writes++;};
+          actions.requestConfirmation=options=>{prompts.push(options);return confirmed;};
+          section.installAdvancedSettingsActions();ready();await click();const canceled={writes,count:recipes.length};
+          confirmed=true;await click();return {prompts,canceled,writes,recipes,same:state.settingsValues===values,values};
+        """)
+        self.assertEqual(result['canceled'], {'writes': 0, 'count': 2})
+        self.assertEqual(result['writes'], 1)
+        self.assertEqual(result['recipes'], [{'id': 'r2'}])
+        self.assertTrue(result['same'])
+        self.assertEqual(result['values'], {'rain': 3})
+        for prompt in result['prompts']:
+            self.assertIn('The settings stay on the sheet', prompt['description'])
 
 
 class RecipeTransferTests(unittest.TestCase):
@@ -247,11 +274,19 @@ class RecipeTransferTests(unittest.TestCase):
         self.assertIn("is not one this CartoVox has", block)
 
     def test_choosing_a_file_never_changes_the_sheet_on_its_own(self):
-        # The picker hands the text to the recipe domain, which parses it as
-        # data and routes it by what it is.
-        block = APP[APP.index("if (recipeFile) {"):]
-        block = block[:block.index("const btnDeleteRecipe")]
-        self.assertIn("generationRecipesDomain.importRecipeText(", block)
+        result = run_app_section('startup', """
+          let ready,change,reader;const calls=[];
+          const picker={addEventListener:(_event,callback)=>change=callback};
+          document.addEventListener=(_event,callback)=>ready=callback;
+          document.getElementById=id=>id==='settings-recipe-file'?picker:null;
+          global.FileReader=class{constructor(){reader=this;}readAsText(file){calls.push(['read',file.name]);}};
+          services.generationRecipesDomain={maxRecipeBytes:1000,importRecipeText:(...args)=>calls.push(['import',...args])};
+          section.installAdvancedSettingsActions();ready();const target={files:[{name:'coast.json',size:30}],value:'chosen'};
+          change({target});const before=[...calls];reader.result='{"name":"Coast"}';await reader.onload();
+          return {before,calls,reset:target.value};
+        """)
+        self.assertEqual(result, {'before': [['read', 'coast.json']], 'reset': '',
+            'calls': [['read', 'coast.json'], ['import', '{"name":"Coast"}', 'coast.json']]})
         router = _fn("importRecipeText", "\n}")
         self.assertIn("JSON.parse(String(text))", router)
         self.assertIn("raw.kind === WORLD_RECIPE_KIND", router)
@@ -298,9 +333,14 @@ class RecipeTransferTests(unittest.TestCase):
 
 class ReuseWorldRecipeTests(unittest.TestCase):
     def test_the_world_panel_offers_it(self):
-        self.assertIn(
-            'data-ui-action="reuse-world-recipe"', WORLD_DASHBOARD)
-        self.assertIn("case 'reuse-world-recipe':", APP)
+        self.assertIn('data-ui-action="reuse-world-recipe"', WORLD_DASHBOARD)
+        calls = run_app_section('shell', """
+          let click;const calls=[];document.addEventListener=(event,handler)=>{if(event==='click')click=handler;};
+          actions.reuseWorldRecipe=()=>calls.push('reuse');section.setupDelegatedActions();
+          const control={tagName:'BUTTON',dataset:{uiAction:'reuse-world-recipe'},hasAttribute:()=>false};
+          click({target:{closest:()=>control},preventDefault(){}});return calls;
+        """)
+        self.assertEqual(calls, ['reuse'])
 
     def test_the_seed_is_not_carried_over(self):
         # "Another world like this one" means the same recipe, not the same

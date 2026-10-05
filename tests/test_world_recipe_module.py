@@ -1,6 +1,9 @@
 """Executable contracts for world recipes on the client: export, import,
 replicate, and the domain hooks a recipe is applied through."""
 
+from app_composition_probe import run_app_sections
+
+
 import json
 import shutil
 import subprocess
@@ -518,23 +521,38 @@ def test_a_fold_the_author_opened_outlives_the_apply_that_rebuilds_the_reading()
 
 
 def test_the_recipe_module_is_wired_into_the_app_and_the_markup():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    dashboard = (WEB / "world-dashboard.js").read_text(encoding="utf-8")
-    assert index.index('src="generation-recipes.js"') < index.index('src="world-recipe.js"')
-    assert index.index('src="world-recipe.js"') < index.index('src="app.js"')
-    for identifier in ("btn-settings-import-recipe", "settings-recipe-file",
-                       "brief-thesis-reading", "btn-brief-example"):
-        assert f'id="{identifier}"' in index, identifier
-    # One Import button: the separate world-recipe picker is gone.
-    assert 'id="btn-settings-import-world-recipe"' not in index
-    assert 'id="settings-world-recipe-file"' not in index
-    assert "window.AtlasWorldRecipe.create({" in app
-    assert "importWorldRecipe: (raw, options) => worldRecipeDomain.importRaw(raw, options)," in app
-    assert "applyWorldRecipe: (recipe, options) => worldRecipeDomain.apply(recipe, options)," in app
-    assert "collectWorldRecipe," in app
-    for action in ("replicate-world", "export-world-recipe", "reuse-world-recipe"):
-        assert f'data-ui-action="{action}"' in dashboard, action
-        assert f"case '{action}':" in app, action
-    assert "applyNationBrief: document => nationBriefDomain.replace(document)" in app
-    assert "restoreTerrainUpload: upload => importWorkshopDomain.restoreUpload(upload)" in app
+    index = (WEB / 'index.html').read_text(encoding='utf-8')
+    dashboard = (WEB / 'world-dashboard.js').read_text(encoding='utf-8')
+    assert index.index('src="generation-recipes.js"') < index.index('src="world-recipe.js"') < index.index('src="app.js"')
+    for identifier in ('btn-settings-import-recipe', 'settings-recipe-file', 'brief-thesis-reading', 'btn-brief-example'):
+        assert f'id="{identifier}"' in index
+    assert 'id="btn-settings-import-world-recipe"' not in index and 'id="settings-world-recipe-file"' not in index
+    for action in ('replicate-world', 'export-world-recipe', 'reuse-world-recipe'):
+        assert f'data-ui-action="{action}"' in dashboard
+    result = run_app_sections({'settings': 'create-settings', 'shell': 'shell'}, """
+      const calls=[];let recipe,generation;global.localStorage={};state.activeWorldId='saved';
+      window.AtlasWorldRecipe={create:options=>{recipe=options;return {apply:(...args)=>{calls.push(['apply',...args]);return 'applied';},
+        importRaw:(...args)=>{calls.push(['import',...args]);return 'imported';},
+        replicateWorld:(world,options)=>calls.push(['replicate',world,options.control.dataset.uiAction]),
+        exportWorld:(world,options)=>calls.push(['export',world,options.control.dataset.uiAction])};}};
+      window.AtlasGenerationRecipes={create:options=>{generation=options;return {};}};
+      services.worldRecipeDomain=settings.composeWorldRecipeDomain();settings.composeGenerationRecipesDomain();
+      services.nationBriefDomain={replace:value=>calls.push(['nation',value])};
+      services.importWorkshopDomain={restoreUpload:value=>calls.push(['terrain',value])};
+      const collected={kind:'cartovox-world-recipe'};actions.collectWorldRecipe=()=>collected;
+      // The generation recipe captures the callback at composition time.
+      settings.composeGenerationRecipesDomain();
+      generation.applyWorldRecipe({id:'recipe'},{includeSeed:false});generation.importWorldRecipe({kind:'world'},{label:'Imported'});
+      recipe.hooks.applyNationBrief({realms:[{id:'r1'}]});recipe.hooks.restoreTerrainUpload({id:'drawing'});
+      let click;document.addEventListener=(event,callback)=>{if(event==='click')click=callback;};
+      actions.reuseWorldRecipe=()=>calls.push(['reuse']);shell.setupDelegatedActions();
+      for(const uiAction of ['replicate-world','export-world-recipe','reuse-world-recipe']){
+        const control={tagName:'BUTTON',dataset:{uiAction},hasAttribute:()=>false};
+        click({target:{closest:()=>control},preventDefault(){}});
+      }
+      return {calls,collected:generation.collectWorldRecipe()};
+    """)
+    assert result == {'calls': [['apply', {'id': 'recipe'}, {'includeSeed': False}],
+        ['import', {'kind': 'world'}, {'label': 'Imported'}], ['nation', {'realms': [{'id': 'r1'}]}],
+        ['terrain', {'id': 'drawing'}], ['replicate', 'saved', 'replicate-world'],
+        ['export', 'saved', 'export-world-recipe'], ['reuse']], 'collected': {'kind': 'cartovox-world-recipe'}}

@@ -1,5 +1,8 @@
 """The tail of the post-v0.2 audit: small defects and the player-mode fix."""
 
+from app_composition_probe import run_world_open_probe
+
+
 import dataclasses
 import re
 import tempfile
@@ -202,17 +205,22 @@ class PlayerModePersistenceTests(unittest.TestCase):
         self.assertIn("PLAYER_MODE_KEY", block)
 
     def test_only_an_explicit_exit_clears_the_saved_state(self):
-        # Switching worlds and opening a region both leave the presentation,
-        # but neither is the author saying "stop presenting".
-        client = self.app + self.campaign
-        for marker in ("setCampaignPlayerMode(false, { persist: false })",):
-            self.assertIn(marker, client)
-        exits = re.findall(
-            r"setCampaignPlayerMode\(false\)(?!\s*,)", client)
-        # Exit button, the unavailable-screen button, Escape, and the author
-        # opening a saved region — which is only reachable outside player mode,
-        # so it is a no-op there.
-        self.assertEqual(len(exits), 4, exits)
+        result = run_world_open_probe("""
+          await openWorld();const exits=calls.filter(call=>call[0]==='setCampaignPlayerMode');
+          const nodes=new Map(),node=()=>({innerHTML:'',textContent:'',dataset:{},value:'',options:[],
+            classList:{toggle(){},add(){},remove(){}},setAttribute(){},removeAttribute(){},querySelectorAll:()=>[]});
+          const doc={body:node(),dispatchEvent(){},querySelectorAll:()=>[],getElementById:id=>{
+            if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);}};
+          global.CustomEvent=class{constructor(type){this.type=type;}};
+          const memory=new Map([['cartovox.playerMode',JSON.stringify({worldId:'saved',campaignId:'c1',view:'relief'})]]);
+          const storage={getItem:key=>memory.get(key),setItem:(key,value)=>memory.set(key,value),removeItem:key=>memory.delete(key)};
+          const campaign=webModule('campaign.js').create({document:doc,storage,state});
+          state.campaignData=null;campaign.setPlayerMode(false,{persist:false});
+          const kept=JSON.parse(memory.get('cartovox.playerMode'));
+          campaign.setPlayerMode(false);return {exits,kept,removed:!memory.has('cartovox.playerMode')};
+        """)
+        self.assertEqual(result, {'exits': [['setCampaignPlayerMode', False, {'persist': False}]],
+            'kept': {'worldId': 'saved', 'campaignId': 'c1', 'view': 'relief'}, 'removed': True})
 
     def test_leaving_one_world_does_not_erase_another_worlds_presentation(self):
         block = self.campaign.split("function savePlayerMode")[1].split(

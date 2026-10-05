@@ -1,5 +1,8 @@
 """Behaviour contracts for the map gallery frontend module."""
 
+from app_composition_probe import run_app_sections
+
+
 import json
 from pathlib import Path
 import shutil
@@ -212,10 +215,26 @@ def test_the_pure_filter_and_sort_helpers():
 
 
 def test_the_atlas_tab_honours_a_requested_sheet_once():
-    source = (WEB / "atlas-browser.js").read_text(encoding="utf-8")
-    assert "function takePendingPlate(worldId)" in source
-    assert "const wanted = takePendingPlate(worldId);" in source
-    assert "state.pendingAtlasPlate = null;" in source
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert "window.AtlasGallery.create({" in app
-    assert "loadGallery: () => galleryDomain.load()," in app
+    result = run_app_sections({'library': 'library', 'shell': 'shell'}, """
+      const calls=[];let gallery,navigation;global.localStorage={};
+      window.AtlasGallery={create:options=>{gallery=options;return {load:()=>calls.push('gallery')};}};
+      services.galleryDomain=library.composeGalleryDomain();
+      window.AtlasWorkspaceNavigation={create:options=>{navigation=options;return {};}};
+      shell.composeWorkspaceNavigationDomain();navigation.loadGallery();
+      const list={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>null,addEventListener(){},removeEventListener(){}};
+      const image={src:''};document.getElementById=id=>id==='atlas-plate-list'?list:id==='atlas-plate-img'?image:null;
+      document.querySelectorAll=()=>[];
+      const browser=webModule('atlas-browser.js').create({document,state,logError:(...args)=>{throw Error(args.join(' '));},
+        fetch:async()=>({ok:true,json:async()=>({plates:[
+          {file:'first.png',title:'First',kind:'world',url:'/first',variant:'named'},
+          {file:'second.png',title:'Second',kind:'world',url:'/second',variant:'named'}]})})});
+      state.activeWorldId='saved';state.pendingAtlasPlate={worldId:'saved',url:'/second'};
+      await browser.load();const first={src:image.src,pending:state.pendingAtlasPlate};
+      await browser.load();const again=image.src;
+      state.pendingAtlasPlate={worldId:'other',url:'/second'};await browser.load();
+      const wrong={src:image.src,pending:state.pendingAtlasPlate};state.activeWorldId='other';await browser.load();
+      return {calls,first,again,wrong,last:{src:image.src,pending:state.pendingAtlasPlate},state:gallery.state===state};
+    """)
+    assert result == {'calls': ['gallery'], 'first': {'src': '/second', 'pending': None}, 'again': '/first',
+                      'wrong': {'src': '/first', 'pending': {'worldId': 'other', 'url': '/second'}},
+                      'last': {'src': '/second', 'pending': None}, 'state': True}
