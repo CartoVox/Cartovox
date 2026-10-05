@@ -78,7 +78,7 @@ MAX_CANVAS_HEIGHT_SHARE = 0.86
 
 SUPPORTED_SOURCE_EXTENSIONS = (
     ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".bmp", ".gif",
-    ".npy", ".npz", ".csv", ".tsv", ".txt", ".asc", ".geojson", ".json", ".stl", ".obj",
+    ".npy", ".npz", ".csv", ".tsv", ".txt", ".asc", ".geojson", ".json", ".warmap", ".stl", ".obj",
     # A shapefile is a set of files, so it arrives either as the geometry on
     # its own or as the zip it is normally shared in.
     ".shp", ".zip",
@@ -192,7 +192,7 @@ def read_source(data: bytes, filename: str = "", *,
                           f"{meta['outlines']:,} outline"
                           f"{'' if meta['outlines'] == 1 else 's'}"
                           + (f" in {projection}" if projection else ""))}
-    if extension in (".geojson", ".json", ".stl", ".obj"):
+    if extension in (".geojson", ".json", ".warmap", ".stl", ".obj"):
         from world.terrain_interchange import (azgaar_field, geojson_field,
                                                looks_like_azgaar, mesh_field)
         if extension in (".stl", ".obj"):
@@ -206,11 +206,19 @@ def read_source(data: bytes, filename: str = "", *,
         # ("Unsupported GeoJSON geometry") said nothing about the file the
         # author actually chose -- so the shape is checked before the read.
         document = None
-        if extension == ".json":
+        if extension in (".json", ".warmap"):
             try:
                 document = json.loads(data)
+            except RecursionError as exc:
+                raise ValueError('That JSON document is nested too deeply.') from exc
             except (ValueError, UnicodeDecodeError):
                 document = None
+        from .merak_import import looks_like_merak, field as merak_field
+        if extension == '.warmap' or looks_like_merak(document):
+            field, meta = merak_field(data)
+            return {"kind": "elevation-metres", "field": field, "rgb": None,
+                    "shape": list(field.shape), "working_shape": list(field.shape),
+                    "merak": meta, "units": "metres, from a Merak terrain document"}
         if document is not None and looks_like_azgaar(document):
             field, meta = azgaar_field(data)
             extent = meta.get("extent") or {}
@@ -228,7 +236,7 @@ def read_source(data: bytes, filename: str = "", *,
         except ValueError as exc:
             if extension == ".json":
                 raise ValueError(
-                    "That .json is neither a GeoJSON coastline nor an Azgaar "
+                    "That .json is neither a GeoJSON coastline, Merak map nor an Azgaar "
                     "Fantasy Map Generator export. From Azgaar, use Save to "
                     f"machine or Export to JSON; the reader said: {exc}") from exc
             raise
@@ -1608,6 +1616,8 @@ def inspect(data: bytes, filename: str = "",
                                                     source["shape"]),
                         "units": source["units"]}
     result["source"]["frame"] = source.get("frame")
+    if source.get("merak"):
+        result["merak"] = source["merak"]
     if (source.get("frame") or {}).get("applied"):
         image = Image.fromarray(np.clip(source["rgb"] * 255, 0, 255).astype(np.uint8))
         stream = io.BytesIO()
@@ -1705,7 +1715,7 @@ def inspect(data: bytes, filename: str = "",
 
 def _geojson_summary(data: bytes, filename: str) -> Optional[Dict[str, Any]]:
     """What a GeoJSON upload carries beyond its coastline, or None."""
-    if not str(filename or "").lower().endswith((".geojson", ".json")):
+    if not str(filename or "").lower().endswith((".geojson", ".json", ".warmap")):
         return None
     from .geojson_geometry import carried, read_bytes
     try:
@@ -1715,6 +1725,10 @@ def _geojson_summary(data: bytes, filename: str) -> Optional[Dict[str, Any]]:
             from .azgaar_geometry import read_bytes as read_azgaar
             geometry = read_azgaar(data)
             source = "azgaar"
+        if geometry is None:
+            from .merak_import import read_bytes as read_merak
+            geometry = read_merak(data)
+            source = "merak"
     except ValueError:
         return None
     if geometry is None:
@@ -1899,6 +1913,30 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
               "(your roads, to edit in the Sculptor like any you draw there), and names "
               "are lettered."))
     skipped = geo.get("skipped") or {}
+    merak = result.get('merak') or {}
+    if merak:
+        preserved.append(row('Merak terrain',
+            'Decoded terrain heights and land/water datum, reprojected from '
+            f"{merak.get('projection')} to a longitude/latitude sheet. "
+            'The original document is retained with the imported world.'))
+        transformed.append(row('Merak height grid',
+            'Resampled to at most 1024 × 512 cells for review; coast datum uses '
+            'signed millimetres to keep Merak land and water distinct. Climate '
+            'and drainage are simulated by CartoVox.'))
+        if merak.get('polar_caps_missing'):
+            uncertain.append(row('Missing polar terrain',
+                'Mercator omits terrain above 85.05113° latitude. Those caps '
+                'are ocean in this import; review them before generating.'))
+        omitted = merak.get('not_carried') or {}
+        if omitted:
+            dropped.append(row('Left out of the Merak map',
+                ', '.join(f'{key.replace("_", " ")}: {value}' for key, value in omitted.items())
+                + '. Imported features do not include military simulation, lore, '
+                'history, painted biomes, fonts, artwork or display styles.'))
+        if skipped:
+            dropped.append(row('Merak features not retained',
+                ', '.join(f'{key.replace("_", " ")}: {value}' for key, value in skipped.items())
+                + '. Invalid, unnamed or excess records are not invented or silently promoted.'))
     if geo.get("source") == "azgaar" or result.get("azgaar"):
         preserved.append(row("Land and water boundaries",
             "Azgaar's final feature polygons are used when available; otherwise its height-grid waterline is used. "
@@ -2655,7 +2693,7 @@ def prepare_generation(data: bytes, filename: str = "",
         prepared_sea_level = 0.5
     elif output_kind == "elevation-metres":
         field = np.asarray(output_cleaned["field"], dtype=np.float32)
-        authored_land = land.copy() if source.get("azgaar") else None
+        authored_land = land.copy() if source.get("azgaar") or source.get("merak") else None
         coverage = None
         if complete_world:
             if authored_land is not None:
@@ -2748,6 +2786,7 @@ def prepare_generation(data: bytes, filename: str = "",
             "source_filename": str(filename or ""),
             "source_shape": source["shape"],
             **({"azgaar": source["azgaar"]} if source.get("azgaar") else {}),
+            **({"merak": source["merak"]} if source.get("merak") else {}),
             "source_frame": source.get("frame"),
             "working_shape": [int(v) for v in land.shape],
             "detected": detected,
@@ -2799,6 +2838,7 @@ def prepare_generation(data: bytes, filename: str = "",
                            "frame": source.get("frame")},
                 "geojson_geometry": geojson_geometry,
                 "azgaar": source.get("azgaar"),
+                "merak": source.get("merak"),
                 "outcome": outcome_record,
                 "guides": {"layers": guided["reports"], "errors": {},
                            "follow_biomes": bool(follow_biomes) and "biome" in guided["reports"]},

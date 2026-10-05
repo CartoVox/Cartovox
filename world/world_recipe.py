@@ -208,7 +208,7 @@ def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
             # GeoJSON or Azgaar map it was imported from, so a replicated
             # world's roads still say where they came from.
             **({"source": str(drawn["source"])}
-               if drawn.get("source") in ("geojson", "azgaar") else {}),
+               if drawn.get("source") in ("geojson", "azgaar", "merak") else {}),
         }
     traced = report.get("traced_outline")
     if isinstance(traced, Mapping):

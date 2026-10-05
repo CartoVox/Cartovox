@@ -42,10 +42,11 @@ ORIGINS = {
     "blank_canvas": ("canvas", "your drawing"),
     "geojson": ("geojson", "your imported GeoJSON"),
     "azgaar": ("azgaar", "your imported Azgaar map"),
+    "merak": ("merak", "your imported Merak map"),
 }
 #: Origins that are a map file the author imported, not their own drawing:
 #: the dashboard counts these as "from your map".
-IMPORTED = ("geojson", "azgaar")
+IMPORTED = ("geojson", "azgaar", "merak")
 
 #: How the recipe holds each kind of route, its feature type, and the word in
 #: its edit id.
@@ -65,7 +66,7 @@ JOIN_KM = 30.0
 
 
 def origin_of(drawn: Mapping[str, Any]) -> str:
-    """``geojson``, ``azgaar`` or ``blank_canvas``: who drew a recipe's roads."""
+    """``geojson``, ``azgaar``, ``merak`` or ``blank_canvas``: who drew roads."""
     source = str(drawn.get("source") or "")
     return source if source in ORIGINS else "blank_canvas"
 

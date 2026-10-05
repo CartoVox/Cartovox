@@ -382,7 +382,7 @@ MIME_EXTENSIONS = {
     "data:text/plain;base64": ".txt",
 }
 TEXT_OR_ARRAY_EXTENSIONS = frozenset({
-    ".npy", ".npz", ".csv", ".tsv", ".txt", ".asc", ".geojson", ".json", ".stl", ".obj"})
+    ".npy", ".npz", ".csv", ".tsv", ".txt", ".asc", ".geojson", ".json", ".warmap", ".stl", ".obj"})
 
 
 def _atlas_options(body: Body) -> tuple[dict[str, Any] | None, JsonResponse | None]:
@@ -475,7 +475,7 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
     if extension not in SUPPORTED_SOURCE_EXTENSIONS:
         raise ValueError(
             "map must be PNG, JPEG, TIFF, WebP, BMP, GIF, NPY, "
-            "NPZ, CSV, TSV, TXT, ESRI ASCII Grid, GeoJSON, STL, or OBJ")
+            "NPZ, CSV, TSV, TXT, ESRI ASCII Grid, GeoJSON, Merak .warmap, STL, or OBJ")
     source_bytes = base64.b64decode(encoded, validate=True)
     source_limit_report = import_limit(worlds_root)
     source_limit = int(source_limit_report["source_bytes"])
@@ -582,9 +582,9 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
     # A replicated world brings its import's geometry back as `drawn`, saying
     # which file it came from (world/world_recipe.py); the file itself is the
     # truer record, so it is read again, whole, as the import read it.
-    reread = isinstance(drawn, dict) and drawn.get("source") in ("geojson", "azgaar")
+    reread = isinstance(drawn, dict) and drawn.get("source") in ("geojson", "azgaar", "merak")
     if ((not isinstance(drawn, dict) or reread)
-            and supplied_name.lower().endswith((".geojson", ".json"))):
+            and supplied_name.lower().endswith((".geojson", ".json", ".warmap"))):
         # A GeoJSON file's rivers, roads, towns, labels and realm borders take
         # the path a drawing's do, marked as coming from the file.
         from world.geojson_geometry import carried, read_bytes
@@ -596,6 +596,10 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
             from world import azgaar_geometry
             geometry = azgaar_geometry.read_bytes(source_bytes)
             origin = "azgaar"
+        if geometry is None:
+            from world.merak_import import read_bytes as read_merak
+            geometry = read_merak(source_bytes)
+            origin = "merak"
         if geometry and any(carried(geometry).values()):
             source_geometry = {key: geometry.get(key) or [] for key in
                                ("rivers", "labels", "realms", "cities", "roads", "sea_lanes")}
@@ -675,7 +679,7 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
             # world's) the GeoJSON or Azgaar map it was imported from, so its
             # roads still say so (world/recipe_roads.py).
             **({"source": str(drawn["source"])}
-               if drawn.get("source") in ("geojson", "azgaar") else {}),
+               if drawn.get("source") in ("geojson", "azgaar", "merak") else {}),
             "cover": cover,
             "river_count": len(rivers),
             "label_count": len(labels),

@@ -30,6 +30,7 @@ outputs/
 !/docs/RELEASE-READINESS.md
 !/docs/voxel-viewer.md
 !/docs/terrain-interchange.md
+!/docs/merak-interchange.md
 # How to set up, run and read the Delta service (installing.md links here).
 !/services/delta-service/README.md
 !/docs/tracing-drafts.md

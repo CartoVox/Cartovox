@@ -32,7 +32,7 @@ class TerrainImport:
     #: Which cells came from the author's sheet, when their map covered part
     #: of the world rather than all of it. None means the whole planet.
     coverage: np.ndarray | None = None
-    #: Confirmed Azgaar land; lake solving must not drown these cells.
+    #: Confirmed imported land; lake solving must not drown these cells.
     authored_land: np.ndarray | None = None
 
 
@@ -843,7 +843,7 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         if coverage is not None:
             authored_land &= coverage
         report["water_boundaries"] = {
-            "method": "confirmed Azgaar land/water mask",
+            "method": "confirmed imported land/water mask",
             "note": "Supplied water boundaries survive resizing; simulated lakes cannot flood confirmed land.",
         }
     if as_supplied:
