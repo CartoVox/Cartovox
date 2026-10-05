@@ -183,3 +183,16 @@ def test_accept_refreshes_only_its_own_input_and_rejects_old_report(book):
     with pytest.raises(ManuscriptConflict, match='out of date'):
         update_manuscript(str(book), {'action': 'restore_finding', 'book': 'Coverage',
             'id': finding['id'], 'checks_fingerprint': result['checks_fingerprint']})
+
+
+def test_atlas_summary_bookkeeping_preserves_saved_check_freshness(book):
+    path = book / 'world_summary.json'
+    summary = json.loads(path.read_text())
+    before = input_fingerprint(str(book), 'Coverage')
+    summary['atlas_render'] = {'completed': 1}
+    summary['atlas_edition'] = {'paper': 'a4'}
+    path.write_text(json.dumps(summary, indent=2))
+    assert input_fingerprint(str(book), 'Coverage') == before
+    summary['names']['world'] = 'Changed name'
+    path.write_text(json.dumps(summary))
+    assert input_fingerprint(str(book), 'Coverage') != before

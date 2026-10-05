@@ -65,16 +65,8 @@ AUTHORITATIVE_FILES = (
 
 def saved_world_stamp(world_dir: str) -> tuple:
     """Invalidate derived climate views when saved arrays or config change."""
-    rows = []
-    for filename in ("world_data.npz", "world_config.json"):
-        path = os.path.join(world_dir, filename)
-        try:
-            stat = os.stat(path)
-        except FileNotFoundError:
-            rows.append((filename, "missing"))
-        else:
-            rows.append((filename, int(stat.st_size), int(stat.st_mtime_ns)))
-    return tuple(rows)
+    from .freshness import input_stamp
+    return input_stamp(world_dir, ("world_data.npz", "world_config.json"))
 
 
 def utc_timestamp() -> int:

@@ -17,6 +17,7 @@ from typing import Any, Dict, Optional
 
 import numpy as np
 
+from .freshness import input_stamp
 from .biomes import BIOMES
 from .koppen import KOPPEN_CLASSES, classify_saved_world
 
@@ -71,21 +72,9 @@ _FIELDS: Dict[str, Any] = {}
 _FIELDS_LIMIT = 3
 
 
-def _stamp(world_dir: str) -> tuple:
-    rows = []
-    for name in ("world_data.npz", "world_config.json"):
-        path = os.path.join(world_dir, name)
-        try:
-            stat = os.stat(path)
-            rows.append((name, stat.st_mtime_ns, stat.st_size))
-        except FileNotFoundError:
-            rows.append((name, "missing"))
-    return tuple(rows)
-
-
 def _load_fields(world_dir: str) -> Dict[str, Any]:
     real = os.path.realpath(world_dir)
-    key = (real, _stamp(real))
+    key = (real, input_stamp(real, ("world_data.npz", "world_config.json")))
     cached = _FIELDS.get(key)
     if cached is not None:
         return cached

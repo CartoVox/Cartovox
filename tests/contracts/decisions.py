@@ -37,6 +37,9 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# D-03: canonical/stat helpers replace local consumer stamps. Coverage
+# fingerprint generation advances internally; existing reports become stale
+# once, while routes and response fields retain their existing identities.
 # D-01 first pass: ordered first-use assets for Manuscript, Chronicle and
 # Render Studio preserve existing controls/routes. Deferred controller
 # creation and retry do not introduce another public control identity.

@@ -17,6 +17,7 @@ writing prompt that merely follows from the measurements.
 
 from __future__ import annotations
 
+
 import copy
 import math
 import os
@@ -25,6 +26,7 @@ from contextlib import contextmanager
 from functools import cached_property
 from typing import Any, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Tuple
 
+from .freshness import input_stamp
 from .manifest import read_json
 from .political_presentation import NO_REALMS_YET
 
@@ -707,18 +709,6 @@ class _World:
 _INDEX_CACHE: Dict[str, Tuple[tuple, dict]] = {}
 
 
-def _stamp(world_dir: str) -> tuple:
-    parts = []
-    for name in ("world_summary.json", "world_lore.json", "physiography.json",
-                 os.path.join("codex", "_generated"), os.path.join("city_plans", "city_plans.json"),
-                 os.path.join("codex", "characters"), "divisions.json", "lore_overrides.json"):
-        try:
-            parts.append(os.stat(os.path.join(world_dir, name)).st_mtime_ns)
-        except OSError:
-            parts.append(None)
-    return tuple(parts)
-
-
 def _entry(kind: str, fid: str, name: str, subtitle: str = "",
            lat: Any = None, lon: Any = None, page: Optional[dict] = None,
            aliases: Iterable[str] = ()) -> Dict[str, Any]:
@@ -738,7 +728,9 @@ def _entry(kind: str, fid: str, name: str, subtitle: str = "",
 def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
     """Every named thing a writer can open, with enough to search and sort."""
     root = os.path.realpath(world_dir)
-    stamp = _stamp(root)
+    stamp = input_stamp(root, ("world_summary.json", "world_lore.json", "physiography.json",
+                               "codex/_generated", "city_plans/city_plans.json",
+                               "codex/characters", "divisions.json", "lore_overrides.json"))
     cached = _INDEX_CACHE.get(root)
     if cached and cached[0] == stamp:
         return cached[1]

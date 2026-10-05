@@ -26,8 +26,6 @@ it without asking again.
 
 from __future__ import annotations
 
-import hashlib
-import json
 import os
 from pathlib import Path
 import sys
@@ -146,9 +144,8 @@ def app_revision() -> str:
 
 def key(*parts) -> str:
     """A stable digest of every part that names one picture."""
-    encoded = json.dumps([app_revision(), *parts], sort_keys=True,
-                         separators=(",", ":"), default=str)
-    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+    from .freshness import digest
+    return digest([app_revision(), *parts], ensure_ascii=True, default=str)
 
 
 def etag(cache_key: str) -> str:
@@ -315,14 +312,6 @@ def clear(world_dir: str) -> dict:
 # ---------------------------------------------------------------------------
 # Revisions: what a picture is drawn from, without the look.
 
-def _stamp(path: str) -> list:
-    try:
-        stat = os.stat(path)
-    except OSError:
-        return ["missing"]
-    return [int(stat.st_size), int(stat.st_mtime_ns)]
-
-
 def view_files(view_id: str) -> tuple[str, ...]:
     """The saved files a registered saved-field view is drawn from."""
     from .upsample import (SCALED_SOURCE_DEPENDENCIES, SCALED_VIEW_REGISTRY,
@@ -356,7 +345,8 @@ def view_revision(world_dir: str, view_id: str) -> str:
 
 def file_revision(path: str) -> str:
     """A short token that changes whenever a saved file does."""
-    return key("file", _stamp(path))[:16]
+    from .freshness import stat_stamp
+    return key("file", stat_stamp(path))[:16]
 
 
 def is_volatile(view_id: str) -> bool:

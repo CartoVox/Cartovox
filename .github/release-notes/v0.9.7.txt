@@ -132,7 +132,7 @@ excludes Windows pending native qualification.
 - **Fixed:** restoring beside another private note preserves both note bodies.
   Reimported books keep unresolved history IDs readable.
 - **Fixed:** coverage works through symlinked folders; another book's edits
-  do not stale the selected book's report.
+  do not stale the selected book's report. Atlas bookkeeping also preserves it.
 - **Fixed:** unfinished-detail navigation selects the requested marker even
   when an empty marker comes earlier. Escape closes open writing menus and lenses.
 - **Fixed:** simultaneous scene creation and chapter saving preserve writing

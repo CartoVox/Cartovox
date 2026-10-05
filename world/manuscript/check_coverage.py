@@ -7,13 +7,13 @@ opens the numerical archive or runs a check.
 from __future__ import annotations
 
 from functools import cached_property
-import hashlib
 import json
 import os
 from pathlib import Path
 from typing import Any, Callable
 
 from .. import gazetteer as gz
+from ..freshness import digest, source_record
 from .storage import _book_dir
 
 LABELS = {
@@ -68,13 +68,7 @@ def input_fingerprint(world_dir: str, book: Any, *, ignore_accepted: bool = Fals
     records = []
     for path in sorted(paths):
         relative = path.relative_to(root).as_posix()
-        try:
-            stat = path.stat()
-            records.append((relative, stat.st_size, stat.st_mtime_ns, stat.st_ino))
-        except FileNotFoundError:
-            records.append((relative, "missing"))
-        except OSError:
-            records.append((relative, "unreadable"))
+        records.append(source_record(str(root), relative))
     # Viewing a map may update other manifest metadata; only committed world
     # identity matters to these checks.
     try:
@@ -82,8 +76,8 @@ def input_fingerprint(world_dir: str, book: Any, *, ignore_accepted: bool = Fals
         identity = {key: manifest.get(key) for key in ("id", "created_at", "active_revision")}
     except (OSError, ValueError):
         identity = {"unreadable": True}
-    payload = [1, records, sorted(walk_errors), identity]
-    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+    payload = [2, records, sorted(walk_errors), identity]
+    return digest(payload)
 
 
 def read_json_input(root: str | Path, name: str, *, optional: bool = False) -> dict:

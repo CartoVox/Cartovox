@@ -8,10 +8,10 @@ world grid, including a 16x parent whose child simply retains its cells.
 from __future__ import annotations
 
 import copy
-import hashlib
-import json
 import math
 import time
+
+from .freshness import digest
 
 import numpy as np
 
@@ -19,8 +19,7 @@ ALGORITHM = "cartovox-nested-refinement-v1"
 
 
 def fingerprint(value) -> str:
-    raw = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
-    return hashlib.sha256(raw.encode()).hexdigest()
+    return digest(value, ensure_ascii=True, allow_nan=False)
 
 
 def projects_by_id(world_dir):

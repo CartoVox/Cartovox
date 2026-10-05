@@ -32,6 +32,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 
+from .freshness import input_stamp
 from .manifest import saved_world_stamp
 
 #: A colour for each of the six built-in families; a tongue gets one from
@@ -104,7 +105,7 @@ def language_regions(world_dir: str) -> Optional[Dict[str, Any]]:
     """``{"categories": [...], "weights": float32 (F, H, W), "blended": bool}``
     or None when the world has no realms with a family."""
     real = os.path.realpath(world_dir)
-    return _languages_cached(real, saved_world_stamp(real) + _file_stamps(
+    return _languages_cached(real, saved_world_stamp(real) + input_stamp(
         real, ("world_summary.json", "world_brief.json")))
 
 
@@ -200,19 +201,8 @@ def faith_regions(world_dir: str) -> Optional[Dict[str, Any]]:
     """``{"categories": [...], "grid": int16 (H, W), "written": int}`` or None
     when the world has no realms or no faiths in its lore."""
     real = os.path.realpath(world_dir)
-    return _faiths_cached(real, saved_world_stamp(real) + _file_stamps(
+    return _faiths_cached(real, saved_world_stamp(real) + input_stamp(
         real, ("world_lore.json", "world_summary.json")))
-
-
-def _file_stamps(world_dir: str, names) -> tuple:
-    stamps = []
-    for name in names:
-        try:
-            stat = os.stat(os.path.join(world_dir, name))
-            stamps.append((name, stat.st_size, stat.st_mtime_ns))
-        except OSError:
-            stamps.append((name, "missing"))
-    return tuple(stamps)
 
 
 @lru_cache(maxsize=4)

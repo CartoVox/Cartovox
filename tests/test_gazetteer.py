@@ -614,3 +614,15 @@ def test_a_tongue_offers_names_for_a_character_and_passes_over_taken_ones(world:
     # A tongue the naming engine does not know offers none.
     tongue = build_gazetteer_entry(str(world), "tongues:seatongue")
     assert tongue["person_names"] == [] and tongue["tongue_label"] == ""
+
+
+def test_atlas_summary_bookkeeping_reuses_the_canonical_gazetteer_index(world):
+    path = world / 'world_summary.json'
+    summary = json.loads(path.read_text())
+    before = build_gazetteer_index(str(world))
+    summary['atlas_render'] = {'completed': 2}
+    path.write_text(json.dumps(summary, indent=2))
+    assert build_gazetteer_index(str(world)) is before
+    summary['names']['world'] = 'Changed name'
+    path.write_text(json.dumps(summary))
+    assert build_gazetteer_index(str(world)) is not before

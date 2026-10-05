@@ -39,6 +39,7 @@ provinces; the four-level files are 5.7 MB of JSON and 0.16 MB of rasters.
 """
 from __future__ import annotations
 
+
 import functools
 import heapq
 import json
@@ -50,6 +51,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 
 from . import provinces
+from .freshness import input_stamp
 
 SCHEMA_VERSION = 1
 FILE = "divisions.json"
@@ -667,17 +669,6 @@ def geometry_for(world_dir: str, overrides: Any, province_geometry: Optional[Map
     return geometry
 
 
-def _stamp(world_dir: str, *names: str) -> Tuple[Tuple[int, int], ...]:
-    out = []
-    for name in names:
-        try:
-            stat = os.stat(os.path.join(world_dir, name))
-            out.append((int(stat.st_mtime_ns), int(stat.st_size)))
-        except OSError:
-            out.append((0, 0))
-    return tuple(out)
-
-
 _CURRENT: Dict[str, Tuple[Any, Any]] = {}
 
 
@@ -692,7 +683,7 @@ def current(world_dir: str) -> Optional[Dict[str, Any]]:
     root = os.path.realpath(world_dir)
     watched = ("lore_overrides.json", provinces.RASTER, provinces.FILE, "world_data.npz",
                FILE, "world_summary.json", "world_lore.json")
-    stamp = _stamp(root, *watched)
+    stamp = input_stamp(root, watched)
     cached = _CURRENT.get(root)
     if cached and cached[0] == stamp:
         return cached[1]
@@ -711,7 +702,7 @@ def current(world_dir: str) -> Optional[Dict[str, Any]]:
         result = {"depth": geometry.get("depth"), "size": geometry.get("size"),
                   "shape": geometry.get("shape"), "levels": levels,
                   "by_id": {row_id: row for row_id, row in named.items()}}
-    _CURRENT[root] = (_stamp(root, *watched), result)
+    _CURRENT[root] = (input_stamp(root, watched), result)
     return result
 
 

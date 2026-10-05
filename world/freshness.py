@@ -22,9 +22,10 @@ SUMMARY_BOOKKEEPING_KEYS = frozenset({
 })
 
 
-def digest(value) -> str:
+def digest(value, *, ensure_ascii=False, allow_nan=True, default=None) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':'),
-                                     ensure_ascii=False).encode()).hexdigest()
+                                     ensure_ascii=ensure_ascii, allow_nan=allow_nan,
+                                     default=default).encode()).hexdigest()
 
 
 def canonical_json(name: str, value):
@@ -69,7 +70,19 @@ def source_record(world_dir: str, name: str) -> dict:
         except (OSError, ValueError):
             # Damage changes the identity too; never keep a healthy drawing.
             return {'file': name, 'unreadable': True, 'stamp': list(stamp)}
-    return {'file': name, 'size': stamp[0], 'mtime_ns': stamp[1]}
+    return {'file': name, 'size': stamp[0], 'mtime_ns': stamp[1],
+            'ctime_ns': stamp[2], 'inode': stamp[3]}
+
+
+def input_stamp(world_dir, names=CANONICAL_INPUTS) -> tuple:
+    """Hashable interactive identities with the shared bookkeeping policy.
+
+    Only summary JSON needs a canonical content read; other inputs use stat
+    identities, including ctime/inode for timestamp-preserving replacements.
+    Portable proofs continue to use content hashes rather than these stamps.
+    """
+    return tuple((name, digest(source_record(world_dir, name))) for name in names
+                 if name not in BOOKKEEPING_FILES)
 
 
 @lru_cache(maxsize=128)

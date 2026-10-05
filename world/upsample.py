@@ -27,7 +27,6 @@ it is displayed.
 
 from __future__ import annotations
 
-import hashlib
 from io import BytesIO
 import json
 import os
@@ -1422,9 +1421,8 @@ def scaled_source_cache_key(world_dir: str, source_key: str,
         "scale": scale,
         "dependencies": _scaled_dependency_records(world_dir, source_key),
     }
-    encoded = json.dumps(
-        payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
+    from .freshness import digest
+    return digest(payload, ensure_ascii=True)
 
 
 def _scaled_metadata_path(output_path: str) -> str:

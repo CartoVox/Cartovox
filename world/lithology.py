@@ -6,6 +6,7 @@ reserves. Existing province IDs, soils and resource calculations stay stable.
 """
 from __future__ import annotations
 
+
 import json
 import math
 import os
@@ -16,6 +17,7 @@ from collections import OrderedDict
 
 import numpy as np
 
+from .freshness import stat_stamp
 from .manifest import atomic_write_json
 from .sphere import Grid, Noise3D
 from .surface import BEDROCK_INDEX
@@ -246,16 +248,11 @@ def region_mask(grid, region):
     return grid.xyz @ point >= np.cos(min(np.pi, region['radius_km'] / grid.radius_km))
 
 
-def _stamp(path):
-    from .freshness import stat_stamp
-    return stat_stamp(path)
-
-
 def _base(world_dir, fields):
     seed, radius = _config(world_dir)
     archive_signature = tuple((item.filename, item.CRC, item.file_size) for item in fields.zip.infolist()) if isinstance(fields, np.lib.npyio.NpzFile) else None
-    key = (str(Path(world_dir).resolve()), _stamp(Path(world_dir)/'world_data.npz'), archive_signature,
-           _stamp(Path(world_dir)/'world_config.json'), MODEL_VERSION)
+    key = (str(Path(world_dir).resolve()), stat_stamp(Path(world_dir)/'world_data.npz'), archive_signature,
+           stat_stamp(Path(world_dir)/'world_config.json'), MODEL_VERSION)
     # Only cache disk-backed datasets. Callers with synthetic dicts are never
     # confused with a saved archive, and the cache is bounded by bytes.
     cacheable = isinstance(fields, np.lib.npyio.NpzFile)

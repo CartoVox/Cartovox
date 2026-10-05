@@ -1,18 +1,13 @@
 """Draft-owned decisions and evidence-bound identities for accepted rebuild copies."""
 import copy
 from collections import Counter
-import hashlib
-import json
 from pathlib import Path
 import re
 import uuid
 from .manifest import read_json, atomic_write_json
+from .freshness import digest
 
 FILE = "entity_identities.json"
-
-
-def digest(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
 
 
 def subject_key(category, subject):
