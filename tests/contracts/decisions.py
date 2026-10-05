@@ -61,6 +61,9 @@ PERSISTENT = "PERSISTENT"
 # A-10: derived seafloor/landmark descriptions name computed depth, local
 # relief, desert aridity and routed gradient. Exact orbital geometry changes
 # future simulations intentionally; existing saved fields stay read-only.
+# A-11: concurrent manuscript publication uses the existing conflict response;
+# atlas stamps merge under the revision lock. Refinement generations remain
+# derived caches and are pruned only after their metadata is published.
 
 
 # ---------------------------------------------------------------------------

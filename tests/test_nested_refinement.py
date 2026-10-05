@@ -236,7 +236,7 @@ def test_parent_changed_during_simulation_cannot_replace_child_record_or_cache(n
     world, parent, child = nested_world
     child = command(world, child, "refine", factor=8)
     saved = inheritance.projects_by_id(str(world))[child["id"]]
-    cache_path = Path(rr.refinement_dir(str(world), child["id"])) / "refinement.npz"
+    cache_path = Path(rr.refinement_dir(str(world), child["id"], child["refinement"]["input_digest"])) / "refinement.npz"
     cache = cache_path.read_bytes()
     original = rr.simulate
     changed = False

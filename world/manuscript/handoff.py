@@ -11,7 +11,7 @@ from .. import gazetteer as gz
 from ..manifest import load_manifest
 from .base import MANIFEST_NAME, STYLE_DEFAULTS, MAX_CHAPTER_BYTES, ManuscriptConflict, ManuscriptError, ManuscriptNotFound
 from .books import list_manuscript, read_chapter
-from .storage import (_book_dir, _novels_root, _load_manifest, _save_manifest, _read_text,
+from .storage import (locked_write, _book_dir, _novels_root, _load_manifest, _save_manifest, _read_text,
                       _atomic_write_text, _normalise_chapter, _find_chapter, _version,
                       _record_history, clean_title)
 from .scenes import (SCENE_FIELDS, clean_scene_id, next_scene_id,
@@ -67,6 +67,7 @@ def review_scene_start(world_dir, place_id, *, year=None, history_branch='canon'
     return {'place': place, 'place_fingerprint': token, 'books': books, 'history_branches': choices(world_dir)}
 
 
+@locked_write
 def start_scene(world_dir, command):
     """Commit only after every reference, destination and version is checked."""
     supplied = command.get('details') or {}

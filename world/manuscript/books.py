@@ -31,6 +31,7 @@ from .base import (
 )
 from .metrics import count_words
 from .storage import (
+    locked_write,
     _atomic_write_text,
     _book_dir,
     _book_summary,
@@ -161,6 +162,7 @@ def read_history(world_dir: str, book: Any, chapter: Any, stamp: Any) -> dict[st
     return {"book": os.path.basename(book_dir), "chapter": row["file"],
             "stamp": name, "markdown": text, "words": count_words(text),
             "version": _version(text)}
+@locked_write
 def create_book(world_dir: str, title: Any) -> dict[str, Any]:
     stem = clean_title(title, what="Book")
     book_dir = _book_dir(world_dir, stem, must_exist=False)
@@ -173,6 +175,7 @@ def create_book(world_dir: str, title: Any) -> dict[str, Any]:
     return _book_summary(book_dir)
 
 
+@locked_write
 def rename_book(world_dir: str, book: Any, title: Any) -> dict[str, Any]:
     book_dir = _book_dir(world_dir, book)
     stem = clean_title(title, what="Book")
@@ -193,6 +196,7 @@ def rename_book(world_dir: str, book: Any, title: Any) -> dict[str, Any]:
     return _book_summary(book_dir)
 
 
+@locked_write
 def delete_book(world_dir: str, book: Any) -> dict[str, Any]:
     book_dir = _book_dir(world_dir, book)
     manifest = _load_manifest(book_dir)
@@ -205,6 +209,7 @@ def delete_book(world_dir: str, book: Any) -> dict[str, Any]:
             "trash": os.path.relpath(moved, world_dir).replace(os.sep, "/")}
 
 
+@locked_write
 def create_chapters(world_dir: str, book: Any,
                     chapters: Iterable[Mapping[str, Any]], *,
                     after: Any = None) -> dict[str, Any]:
@@ -263,12 +268,14 @@ def create_chapters(world_dir: str, book: Any,
     return _book_summary(book_dir)
 
 
+@locked_write
 def create_chapter(world_dir: str, book: Any, title: Any, *,
                    after: Any = None, markdown: str = "") -> dict[str, Any]:
     return create_chapters(
         world_dir, book, [{"title": title, "markdown": markdown}], after=after)
 
 
+@locked_write
 def rename_chapter(world_dir: str, book: Any, chapter: Any, title: Any) -> dict[str, Any]:
     from .drafting import rename_darlings
     book_dir = _book_dir(world_dir, book)
@@ -297,6 +304,7 @@ def rename_chapter(world_dir: str, book: Any, chapter: Any, title: Any) -> dict[
     return _book_summary(book_dir)
 
 
+@locked_write
 def set_chapter_status(world_dir: str, book: Any, chapter: Any, status: Any) -> dict[str, Any]:
     book_dir = _book_dir(world_dir, book)
     manifest = _load_manifest(book_dir)
@@ -309,6 +317,7 @@ def set_chapter_status(world_dir: str, book: Any, chapter: Any, status: Any) -> 
     return _book_summary(book_dir)
 
 
+@locked_write
 def set_chapter_target(world_dir: str, book: Any, chapter: Any, target: Any) -> dict[str, Any]:
     book_dir = _book_dir(world_dir, book)
     manifest = _load_manifest(book_dir)
@@ -324,6 +333,7 @@ def set_chapter_target(world_dir: str, book: Any, chapter: Any, target: Any) -> 
     return _book_summary(book_dir)
 
 
+@locked_write
 def set_chapter_details(world_dir: str, book: Any, chapter: Any,
                         details: Any) -> dict[str, Any]:
     """Save the chapter card: story intent beside prose, not inside it."""
@@ -348,6 +358,7 @@ def set_chapter_details(world_dir: str, book: Any, chapter: Any,
     return _book_summary(book_dir)
 
 
+@locked_write
 def duplicate_chapter(world_dir: str, book: Any, chapter: Any,
                       title: Any) -> dict[str, Any]:
     """Copy prose and planning metadata into a new chapter after the source."""
@@ -387,6 +398,7 @@ def book_showcase(world_dir: str) -> dict[str, Any] | None:
             "title": manifest["title"], "style": style}
 
 
+@locked_write
 def set_book_showcase(world_dir: str, book: Any, kind: Any) -> None:
     if kind not in {"none", "map", "book"}:
         raise ManuscriptError("World card must use the default map, cover map, or book")
@@ -398,6 +410,7 @@ def set_book_showcase(world_dir: str, book: Any, kind: Any) -> None:
                       {"book": str(book), "kind": kind})
 
 
+@locked_write
 def set_book_style(world_dir: str, book: Any, updates: Any) -> dict[str, Any]:
     book_dir = _book_dir(world_dir, book)
     manifest = _load_manifest(book_dir)
@@ -406,6 +419,7 @@ def set_book_style(world_dir: str, book: Any, updates: Any) -> dict[str, Any]:
     return _book_summary(book_dir)
 
 
+@locked_write
 def reorder_chapters(world_dir: str, book: Any, order: Any) -> dict[str, Any]:
     book_dir = _book_dir(world_dir, book)
     manifest = _load_manifest(book_dir)
@@ -425,6 +439,7 @@ def reorder_chapters(world_dir: str, book: Any, order: Any) -> dict[str, Any]:
     return _book_summary(book_dir)
 
 
+@locked_write
 def delete_chapter(world_dir: str, book: Any, chapter: Any) -> dict[str, Any]:
     book_dir = _book_dir(world_dir, book)
     manifest = _load_manifest(book_dir)
@@ -449,6 +464,7 @@ def delete_chapter(world_dir: str, book: Any, chapter: Any) -> dict[str, Any]:
     return summary
 
 
+@locked_write
 def restore_trash(world_dir: str, item: Any) -> dict[str, Any]:
     """Restore one trashed book or chapter without overwriting live writing."""
     folder = _trash_folder(world_dir, item)
@@ -508,6 +524,7 @@ def restore_trash(world_dir: str, item: Any) -> dict[str, Any]:
                            "chapter": row["file"]}}
 
 
+@locked_write
 def purge_trash(world_dir: str, item: Any = None) -> dict[str, Any]:
     """Delete trashed writing for good: one item, or everything in the bin.
 
@@ -536,6 +553,7 @@ def purge_trash(world_dir: str, item: Any = None) -> dict[str, Any]:
     return {"emptied": emptied}
 
 
+@locked_write
 def save_chapter(world_dir: str, book: Any, chapter: Any, markdown: Any, *,
                  base_version: Any = None) -> dict[str, Any]:
     """Replace a chapter's text, refusing to overwrite an unseen change.
@@ -636,6 +654,7 @@ def search_book(world_dir: str, book: Any, query: Any, *,
     }
 
 
+@locked_write
 def replace_in_book(world_dir: str, book: Any, find: Any, replacement: Any, *,
                     case: Any = False, whole: Any = False, regex: Any = False,
                     chapters: Any = None) -> dict[str, Any]:
@@ -681,6 +700,7 @@ def replace_in_book(world_dir: str, book: Any, find: Any, replacement: Any, *,
     return {"book": os.path.basename(book_dir), "replaced": total, "chapters": changed}
 
 
+@locked_write
 def name_snapshot(world_dir: str, book: Any, chapter: Any, stamp: Any, name: Any) -> dict[str, Any]:
     """Name a history copy so it can be found again; an empty name forgets it."""
     book_dir = _book_dir(world_dir, book)
@@ -701,6 +721,7 @@ def name_snapshot(world_dir: str, book: Any, chapter: Any, stamp: Any, name: Any
     return {"chapter": row["file"], "stamp": stamp, "name": snapshots.get(stamp, ""), "snapshots": row["snapshots"]}
 
 
+@locked_write
 def set_annotation(world_dir: str, book: Any, chapter: Any, note_id: Any, text: Any) -> dict[str, Any]:
     """The body of one inline note; an empty body removes it."""
     from .storage import _normalise_annotations
@@ -721,6 +742,7 @@ def set_annotation(world_dir: str, book: Any, chapter: Any, note_id: Any, text: 
     return {"chapter": row["file"], "annotations": row["annotations"]}
 
 
+@locked_write
 def set_goal(world_dir: str, book: Any, daily_words: Any) -> dict[str, Any]:
     """The book's daily word target."""
     from .storage import normalise_goals
@@ -736,6 +758,7 @@ def set_goal(world_dir: str, book: Any, daily_words: Any) -> dict[str, Any]:
     return _book_summary(book_dir)
 
 
+@locked_write
 def log_words(world_dir: str, book: Any, date: Any, words: Any) -> dict[str, Any]:
     """Record the words written on one calendar day (the client's local date)."""
     from .storage import normalise_goals
@@ -784,6 +807,7 @@ MAX_REPORT_BYTES = 8 * 1024 * 1024
 _REPORT_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,60}$")
 
 
+@locked_write
 def save_report(world_dir: str, book: Any, report: Any) -> dict[str, Any]:
     """Write an Insights report bundle under renders/manuscript/<book>/.
 
@@ -841,6 +865,7 @@ def save_report(world_dir: str, book: Any, report: Any) -> dict[str, Any]:
             "scope": scope, "stamp": stamp}
 
 
+@locked_write
 def set_scene_details(world_dir: str, book: Any, chapter: Any, scene: Any,
                       details: Mapping[str, Any]) -> dict[str, Any]:
     """Title, point of view, place, time and summary for one scene."""
@@ -853,6 +878,7 @@ def set_scene_details(world_dir: str, book: Any, chapter: Any, scene: Any,
     return _book_summary(book_dir)
 
 
+@locked_write
 def add_travel_days(world_dir: str, book: Any, chapter: Any, scene: Any, days: Any) -> dict[str, Any]:
     """Move one scene later by ``days`` so the journey into it fits.
 
@@ -890,6 +916,7 @@ def add_travel_days(world_dir: str, book: Any, chapter: Any, scene: Any, days: A
             "after": {"day": day, "year": year}}
 
 
+@locked_write
 def move_scene(world_dir: str, book: Any, chapter: Any, scene: Any, direction: Any, *,
                base_version: Any = None) -> dict[str, Any]:
     """Swap a scene with its neighbour by rewriting the chapter text.
@@ -925,6 +952,7 @@ def move_scene(world_dir: str, book: Any, chapter: Any, scene: Any, direction: A
     }
 
 
+@locked_write
 def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, Any]:
     """Apply one authored command and return the whole manuscript listing."""
     action = str(command.get("action") or "").strip()

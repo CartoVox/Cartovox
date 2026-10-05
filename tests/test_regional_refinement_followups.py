@@ -192,7 +192,7 @@ def test_a_refined_child_map_draws_realms_roads_and_city_plans(parent, tmp_path)
                                         worlds_root=str(copy.parent))
     assert missing.status == 404
     # Cleared, the plan is drawn again to the same bytes.
-    folder = Path(rr.refinement_dir(str(copy), project["id"]))
+    folder = Path(rr.refinement_dir(str(copy), project["id"], record["input_digest"]))
     shutil.rmtree(folder)
     again = dispatch_world_read_route(route, query={**query, "city_plan": ["C1"]},
                                       worlds_root=str(copy.parent))
@@ -228,8 +228,9 @@ def test_sculpting_shapes_the_refined_ground_only(parent, tmp_path):
     with pytest.raises(ValueError):
         update_regional_projects(str(copy), {"action": "sculpt", "project_id": project["id"],
                                              "edit": stroke})
-    update_regional_projects(str(copy), {"action": "refine", "project_id": project["id"], "factor": 4})
-    folder = rr.refinement_dir(str(copy), project["id"])
+    data = update_regional_projects(str(copy), {"action": "refine", "project_id": project["id"], "factor": 4})
+    project = data["projects"][0]
+    folder = rr.refinement_dir(str(copy), project["id"], project["refinement"]["input_digest"])
     plain = rr._load_arrays(folder)
     data = update_regional_projects(str(copy), {"action": "sculpt", "project_id": project["id"],
                                                 "edit": stroke})
@@ -237,7 +238,7 @@ def test_sculpting_shapes_the_refined_ground_only(parent, tmp_path):
     assert len(sculpted_project["refined_edits"]) == 1
     assert not sculpted_project["refinement"]["stale"]
     assert sculpted_project["refinement"]["measurements"]["sculpted"]["strokes"] == 1
-    sculpted = rr._load_arrays(folder)
+    sculpted = rr._cached_arrays(str(copy), sculpted_project)
     # The stroke's core rises by what was asked, and cools by the lapse rate.
     edit = rs.normalise_edit(stroke)
     box, weight = rs._weights(sculpted["window"], sculpted["elevation"].shape,
@@ -249,8 +250,8 @@ def test_sculpting_shapes_the_refined_ground_only(parent, tmp_path):
     cooled = (sculpted["temperature_c"] - plain["temperature_c"])[core].mean()
     assert cooled == pytest.approx(-6.2 * rise / 1000.0, abs=0.6)
     # Undone, the refined ground is the refinement's own again, bit for bit.
-    update_regional_projects(str(copy), {"action": "undo_sculpt", "project_id": project["id"]})
-    undone = rr._load_arrays(folder)
+    data = update_regional_projects(str(copy), {"action": "undo_sculpt", "project_id": project["id"]})
+    undone = rr._cached_arrays(str(copy), data["projects"][0])
     for name in ("elevation", "is_river", "biome_id", "realm"):
         assert np.array_equal(undone[name], plain[name]), name
     # The world never changed.
@@ -272,7 +273,7 @@ def test_sculpting_shapes_the_refined_ground_only(parent, tmp_path):
     again = data["projects"][0]
     assert again["refinement"]["stale"] is False
     assert again["refinement"]["edit_count"] == 1
-    assert np.array_equal(rr._load_arrays(folder)["elevation"], sculpted["elevation"])
+    assert np.array_equal(rr._cached_arrays(str(copy), data["projects"][0])["elevation"], sculpted["elevation"])
     # A stroke that is not one is refused, and clearing takes them all.
     with pytest.raises(ValueError):
         update_regional_projects(str(copy), {"action": "sculpt", "project_id": project["id"],

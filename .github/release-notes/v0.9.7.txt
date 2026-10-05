@@ -169,6 +169,8 @@ This note grows as the work lands.
 - **Fixed:** shallow seafloor uses depth to recognise shelves on either crust
   type, and dune and oasis candidates exclude steppe. Summit relief describes
   nearby grid cells rather than topographic prominence.
+- **Fixed:** failed child-map refinement preserves the previous saved cells
+  and sheets. Concurrent atlas renders keep each successful plate's record.
 - **Fixed:** annual sunlight, seasonal climate and Weather year's convergence
   belt share exact axial-tilt geometry, including high-tilt planets. New builds
   may change climate and its downstream terrain, water, ecology and settlements;
@@ -422,6 +424,9 @@ This note grows as the work lands.
   changed.
 
 ## Writing and checks
+
+- **Fixed:** simultaneous scene creation and chapter saving preserve writing
+  and ask the stale draft to resolve its conflict.
 
 - **Fixed:** restoring cut prose beside another private note keeps both notes.
   Rebinding a book keeps unresolved history IDs readable, and coverage checks

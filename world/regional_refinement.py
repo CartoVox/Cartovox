@@ -55,6 +55,7 @@ import re
 import shutil
 import threading
 import time
+import tempfile
 from typing import Any, Dict, Mapping, Optional, Tuple
 
 import numpy as np
@@ -2003,9 +2004,12 @@ SAVED_ARRAYS = ("elevation", "land", "lake", "lake_shown", "salt_pan", "receiver
                 "soil_rockiness", "soil_drainage", "discharge_peak_m3s", "mean_flow_m3s")
 
 
-def refinement_dir(world_dir: str, project_id: str) -> str:
+def refinement_dir(world_dir: str, project_id: str, input_digest: str = "") -> str:
     safe = _SAFE.sub("_", str(project_id))[:80] or "project"
-    return os.path.join(world_dir, CACHE_DIR, safe)
+    root = os.path.join(world_dir, CACHE_DIR, safe)
+    if input_digest:
+        return os.path.join(root, "generation-" + _SAFE.sub("_", str(input_digest))[:80])
+    return root
 
 
 def parent_stamp(world_dir: str) -> list:
@@ -2194,9 +2198,14 @@ def _save_arrays(folder: str, result: Mapping[str, Any], input_digest: str = "")
                                    result["sea_level"],
                                    float((result.get("parent_thresholds") or {}).get("area_km2", 0.0))],
                                   dtype=np.float64)
-    temporary = os.path.join(folder, ".refinement.tmp.npz")
-    np.savez_compressed(temporary, **arrays)
-    os.replace(temporary, os.path.join(folder, "refinement.npz"))
+    fd, temporary = tempfile.mkstemp(prefix=".refinement-", suffix=".npz", dir=folder)
+    os.close(fd)
+    try:
+        np.savez_compressed(temporary, **arrays)
+        os.replace(temporary, os.path.join(folder, "refinement.npz"))
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
 
 
 def _load_arrays(folder: str) -> Optional[Dict[str, Any]]:
@@ -2309,9 +2318,7 @@ def refine_project(world_dir: str, project: Mapping[str, Any],
         parent = projects_by_id(world_dir).get(result["source_project_id"])
         if parent is None or not is_fresh(world_dir, parent) or parent_fingerprint(parent) != result["source_fingerprint"]:
             raise ValueError("The parent changed while this child map was being refined. Refine it again.")
-    folder = refinement_dir(world_dir, project["id"])
-    if os.path.isdir(folder):
-        shutil.rmtree(folder, ignore_errors=True)
+    folder = refinement_dir(world_dir, project["id"], inputs)
     # Sheets and city plans are drawn the first time each is asked for
     # (refined_sheet, refined_city_plan): most child maps are only ever
     # looked at in one or two views.
@@ -2421,7 +2428,7 @@ def refined_sheet(world_dir: str, project: Mapping[str, Any], view: str) -> Opti
     """
     if view not in REFINED_VIEWS or not is_fresh(world_dir, project):
         return None
-    folder = refinement_dir(world_dir, project["id"])
+    folder = refinement_dir(world_dir, project["id"], project["refinement"].get("input_digest", ""))
     path = os.path.join(folder, f"{view}.png")
     # An empty sheet is a render that died half way (before sheets were
     # written whole); it is drawn again rather than served forever.
@@ -2456,7 +2463,7 @@ def _cached_arrays(world_dir: str, project: Mapping[str, Any], *, _require_paren
     """A fresh refinement's arrays, simulated again (identically) if missing."""
     from .regional_sculpt import normalise_edits
 
-    folder = refinement_dir(world_dir, project["id"])
+    folder = refinement_dir(world_dir, project["id"], project["refinement"].get("input_digest", ""))
     if not is_fresh(world_dir, project):
         raise ValueError("This child map's inherited ground is stale. Refine its ancestry first.")
     try:
@@ -2568,7 +2575,7 @@ def refined_city_plan(world_dir: str, project: Mapping[str, Any], key: str) -> O
     site = _plan_sites(world_dir).get(key)
     if placed is None or site is None:
         return None
-    folder = refinement_dir(world_dir, project["id"])
+    folder = refinement_dir(world_dir, project["id"], project["refinement"].get("input_digest", ""))
     path = os.path.join(folder, "plans", f"{_SAFE.sub('_', key)}.png")
     if not os.path.isfile(path):
         data = _cached_arrays(world_dir, project)
@@ -2576,9 +2583,14 @@ def refined_city_plan(world_dir: str, project: Mapping[str, Any], key: str) -> O
         site = places.refined_site(site, placed, data, fields)
         plan = plan_city(site, terrain_context(site, fields), int(record.get("seed") or 0))
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        temporary = path + ".tmp.png"
-        render_city_plan(plan, temporary, seed=int(record.get("seed") or 0))
-        os.replace(temporary, path)
+        fd, temporary = tempfile.mkstemp(prefix=".plan-", suffix=".png", dir=os.path.dirname(path))
+        os.close(fd)
+        try:
+            render_city_plan(plan, temporary, seed=int(record.get("seed") or 0))
+            os.replace(temporary, path)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
     with open(path, "rb") as handle:
         return handle.read()
 
@@ -2586,3 +2598,22 @@ def refined_city_plan(world_dir: str, project: Mapping[str, Any], key: str) -> O
 def discard(world_dir: str, project_id: str) -> None:
     """Remove a child map's refinement cache."""
     shutil.rmtree(refinement_dir(world_dir, project_id), ignore_errors=True)
+
+
+def prune(world_dir: str, project: Mapping[str, Any]) -> None:
+    """Remove old derived generations only after the new record is saved."""
+    root = refinement_dir(world_dir, project["id"])
+    keep = refinement_dir(world_dir, project["id"], project["refinement"].get("input_digest", ""))
+    if keep == root or not os.path.isdir(keep):
+        return
+    for name in os.listdir(root):
+        path = os.path.join(root, name)
+        if path == keep:
+            continue
+        if os.path.isdir(path) and not os.path.islink(path):
+            shutil.rmtree(path, ignore_errors=True)
+        else:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass

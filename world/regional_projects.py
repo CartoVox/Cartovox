@@ -497,4 +497,6 @@ def _refine(world_dir: str, command: Mapping[str, Any], action: str) -> Dict[str
                 current["refined_edits"] = project["refined_edits"]
             current["updated_at"] = int(time.time())
             payload, skipped = _write_projects(world_dir, data)
+            from .regional_refinement import prune
+            prune(world_dir, current)
     return _decorated(world_dir, payload, skipped)

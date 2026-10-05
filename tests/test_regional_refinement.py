@@ -207,7 +207,7 @@ def test_a_child_map_refined_leaves_the_parent_byte_identical(parent):
                                       worlds_root=worlds_root)
     assert sheet.status == 200 and sheet.body[:8] == b"\x89PNG\r\n\x1a\n"
     assert sheet.body != lens.body
-    folder = Path(rr.refinement_dir(str(world), project["id"]))
+    folder = Path(rr.refinement_dir(str(world), refined["id"], record["input_digest"]))
     assert (folder / "relief.png").read_bytes() == sheet.body
 
     # Cleared to save space, it is simulated again to the same sheet.
@@ -337,7 +337,7 @@ def test_a_failed_sheet_render_leaves_nothing_and_an_empty_sheet_is_redrawn(pare
     project = _project(copy, town["lat"], town["lon"], 600)
     update_regional_projects(str(copy), {"action": "refine", "project_id": project["id"], "factor": 2})
     project = load_regional_projects(str(copy))["projects"][0]
-    folder = Path(rr.refinement_dir(str(copy), project["id"]))
+    folder = Path(rr.refinement_dir(str(copy), project["id"], project["refinement"]["input_digest"]))
     sheet = folder / "relief.png"
 
     # A sheet left empty by a render that died half way is drawn again.

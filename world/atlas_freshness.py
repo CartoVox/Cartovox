@@ -77,12 +77,19 @@ def binding_fingerprint(world_dir, plates):
 
 def stamp_plates(world_dir, records, *, expected=None):
     """Record only successfully published sheets from the captured inputs."""
+    from .manifest import _REVISION_LOCK
+    with _REVISION_LOCK:
+        return _stamp_plates(world_dir, records, expected=expected)
+
+
+def _stamp_plates(world_dir, records, *, expected=None):
     current = sources(world_dir)
     if expected is not None and expected != current:
         return False
     from .pdf_atlas import _world_facts
     saved = _json(world_dir, PROVENANCE_FILE)
     rows = saved.get('plates') or {}
+    facts = _world_facts(world_dir)
     for record in records:
         relative = record.get('path')
         if not relative:
@@ -92,7 +99,7 @@ def stamp_plates(world_dir, records, *, expected=None):
         if digest in ('missing', 'unreadable'):
             continue
         rows[os.path.basename(relative)] = {
-            **current, 'image': digest, 'facts': _world_facts(world_dir),
+            **current, 'image': digest, 'facts': facts,
             'title': record.get('title'), 'region': record.get('region'),
             'saved_at': datetime.now(timezone.utc).isoformat(),
         }

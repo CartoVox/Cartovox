@@ -8,6 +8,7 @@ deletes move into a trash folder rather than removing anything.
 from __future__ import annotations
 
 import hashlib
+from functools import wraps
 import os
 import re
 import shutil
@@ -16,6 +17,22 @@ import threading
 import time
 from collections import OrderedDict
 from typing import Any, Mapping
+
+_WRITE_LOCKS = {}
+_WRITE_LOCKS_GUARD = threading.Lock()
+
+
+def locked_write(function):
+    """Serialize validation and publication for all writing in one world."""
+    @wraps(function)
+    def write(world_dir, *args, **kwargs):
+        key = os.path.realpath(world_dir)
+        with _WRITE_LOCKS_GUARD:
+            lock = _WRITE_LOCKS.setdefault(key, threading.RLock())
+        with lock:
+            return function(world_dir, *args, **kwargs)
+    return write
+
 from ..manifest import atomic_write_json, read_json
 from .base import (
     DEFAULT_STATUS,
