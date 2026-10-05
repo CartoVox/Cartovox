@@ -353,6 +353,7 @@ def _manual_gate(root: Path, relative: Path, kind: str, source: dict,
             if isinstance(row, dict)
         } if isinstance(decisions, list) else set()
         policy = payload.get("artifact_policy") or {}
+        required = artifact_policy(root, version)
         valid = (
             identifiers == set(DISTRIBUTION_DECISIONS)
             and len(decisions) == len(DISTRIBUTION_DECISIONS)
@@ -364,8 +365,10 @@ def _manual_gate(root: Path, relative: Path, kind: str, source: dict,
                 for row in decisions
             )
             and sorted(policy.get("required_artifacts") or [])
-            == expected_artifact_names(version)
-            and policy.get("windows_verification") == "required_on_native_host"
+            == required["required_artifacts"]
+            and policy.get("windows_verification") == required["windows_verification"]
+            and policy.get("platform_waivers", []) == required["platform_waivers"]
+            and policy.get("waiver_sha256") == required.get("waiver_sha256")
             and policy.get("installer_channel") == "local_controlled_beta"
             and policy.get("source_host") == "git"
         )
@@ -388,6 +391,38 @@ def expected_artifact_names(version: str) -> list[str]:
     names = desktop_matrix_names(version)
     names.add(portable_linux_name(version))
     return sorted(names)
+
+
+def artifact_policy(root: Path, version: str) -> dict:
+    """Apply only a reasoned, version-specific Windows distribution exclusion.
+
+    The record is part of the candidate Git tree. Other gates and shipped
+    artifacts keep all of their verification requirements.
+    """
+    path = Path(root) / '.github' / 'release-policy' / f'v{version}.json'
+    waivers = []
+    if path.exists():
+        try:
+            value = json.loads(path.read_text(encoding='utf-8'))
+            waivers = value['platform_waivers']
+            valid = (value.get('schema_version') == 1 and value.get('version') == version
+                     and value.get('scope') == 'local_controlled_beta'
+                     and isinstance(waivers, list) and len(waivers) == 1
+                     and isinstance(waivers[0], dict) and waivers[0].get('platform') == 'windows'
+                     and isinstance(waivers[0].get('reason'), str) and bool(waivers[0]['reason'].strip()))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+            raise EvidenceError(f'Invalid platform waiver: {path}') from error
+        if not valid:
+            raise EvidenceError(f'Invalid platform waiver: {path}')
+    names = expected_artifact_names(version)
+    if waivers:
+        names = [name for name in names if not name.endswith('-Windows-Setup.exe')]
+    policy = {'required_artifacts': names, 'platform_waivers': waivers,
+              'windows_verification': 'excluded_from_release' if waivers else 'required_on_native_host',
+              'installer_channel': 'local_controlled_beta', 'source_host': 'git'}
+    if waivers:
+        policy.update(waiver_path=str(path.relative_to(root)), waiver_sha256=file_sha256(path))
+    return policy
 
 
 def candidate_manifest_path(root: Path, version: str) -> Path:
@@ -485,7 +520,8 @@ def build_candidate_manifest(version: str, *, root: Path = ROOT,
 
     release_dir = root / "desktop" / "dist" / "releases" / tag
     artifacts = []
-    for name in expected_artifact_names(version):
+    policy = artifact_policy(root, version)
+    for name in policy['required_artifacts']:
         path = release_dir / "assets" / name
         record = {"name": name, "status": "missing"}
         if path.is_file() and not path.is_symlink():
@@ -530,6 +566,7 @@ def build_candidate_manifest(version: str, *, root: Path = ROOT,
         "version": version,
         "tag": tag,
         "source": source,
+        "artifact_policy": policy,
         "review_runtime": {
             "platform": platform.platform(),
             "python": platform.python_version(),

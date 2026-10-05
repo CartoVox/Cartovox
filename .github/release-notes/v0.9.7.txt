@@ -1,6 +1,8 @@
 # CartoVox 0.9.7 — Delta V6
 
 Changes for testers. Final qualification is still pending.
+Installer targets are Apple Silicon macOS and Linux x64; this candidate
+excludes Windows pending native qualification.
 
 ## Maps
 

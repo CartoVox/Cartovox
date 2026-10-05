@@ -3,7 +3,7 @@
 
 The orchestrator is deliberately resumable. Each native build machine builds
 and stages its own artifact from the same tagged source commit; any machine
-holding all four staged installers can then certify the candidate and write
+holding every included installer can then certify the candidate and write
 the checksum manifest that is shared with them. Distribution is by hand on
 the CartoVox Discord: there is no release portal to publish to, and nothing
 here reaches the network.
@@ -34,11 +34,11 @@ from desktop.build.release_checksums import (
     MANIFEST_NAME,
     desktop_matrix_names,
     portable_linux_name,
-    require_matrix,
     verify_manifest,
     write_manifest,
 )
 from desktop.build.release_evidence import (
+    artifact_policy,
     build_candidate_manifest,
     candidate_manifest_path,
     write_candidate_manifest,
@@ -484,7 +484,7 @@ def build_current_platform(
 def staged_installer_assets(context: ReleaseContext) -> list[Path]:
     if not context.asset_dir.is_dir():
         return []
-    allowed = expected_asset_names(context.version)
+    allowed = set(artifact_policy(ROOT, context.version)['required_artifacts'])
     return sorted(
         path
         for path in context.asset_dir.iterdir()
@@ -509,10 +509,10 @@ def write_release_checksums(
     context: ReleaseContext,
     runner: Runner,
 ) -> Path:
-    """Write and verify SHA256SUMS.txt over the four staged installers.
+    """Write and verify SHA256SUMS.txt over the included staged installers.
 
     The manifest is what testers check a download against, so it is written
-    only for a certified candidate whose four installers are all staged, and
+    only for a certified candidate whose required installers are all staged, and
     read back against the files before anything is announced.
     """
     source_commit = validate_source_checkout(
@@ -528,7 +528,10 @@ def write_release_checksums(
     )
     installers = staged_installer_assets(context)
     try:
-        require_matrix(installers, version=context.version, portable=True)
+        expected = set(artifact_policy(ROOT, context.version)['required_artifacts'])
+        present = {path.name for path in installers}
+        if present != expected:
+            raise RuntimeError('Missing required installers: ' + ', '.join(sorted(expected - present)))
     except RuntimeError as exc:
         raise ReleaseError(str(exc)) from exc
     manifest = context.asset_dir / MANIFEST_NAME
@@ -551,7 +554,10 @@ def print_status(context: ReleaseContext, runner: Runner) -> None:
     print(f"CartoVox {context.version} ({context.tag})")
     print(f"Local state: {state.status if state else 'not started'}")
     local_names = {path.name for path in staged_installer_assets(context)}
-    for name in sorted(expected_asset_names(context.version)):
+    policy = artifact_policy(ROOT, context.version)
+    for row in policy['platform_waivers']:
+        print(f"  excluded {row['platform']}: {row['reason']}")
+    for name in policy['required_artifacts']:
         print(f"  {'ready' if name in local_names else 'missing':7} {name}")
     manifest = context.asset_dir / MANIFEST_NAME
     print(f"  {'ready' if manifest.is_file() else 'missing':7} {MANIFEST_NAME}")
@@ -591,7 +597,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     subparsers.add_parser(
         "checksums",
-        help="write and verify SHA256SUMS.txt for a certified four-installer candidate",
+        help="write and verify SHA256SUMS.txt for a certified candidate's included installers",
     )
     return parser
 
