@@ -42,6 +42,9 @@ recorded reason, is listed under `needs_decision` and fails here by name.
 
 from __future__ import annotations
 
+from app_composition_probe import run_workspace_boot_probe
+
+
 import re
 from pathlib import Path
 
@@ -494,68 +497,38 @@ def test_the_planet_card_explains_on_one_line_and_keeps_its_limits():
 
 
 def test_the_answer_is_restored_rather_than_regenerated():
-    """Every visit after the first opens on real candidates, for free.
-
-    Measured against the sandbox on a fast Apple Silicon Mac: a Quick search
-    is 19.1s and a Thorough one 44-46s. Running one on load would spend that
-    before the author has asked for anything, which is what the comment at
-    this call site already refused. The workspace is persisted with its
-    thumbnails, so restoring it costs nothing and gives back the author's own
-    last answer rather than a sample.
-    """
-    boot = APP[APP.index("if (elements.seedGrid && state.candidateWorlds.length)"):]
-    boot = boot[:boot.index("const priorWorldId")]
-    assert "renderSeedGrid(state.candidateWorlds)" in boot
-    assert "rollBatch(" not in boot, (
-        "a search on page load would cost 19-46s unasked")
-    # And the persistence it depends on has to survive a tight storage quota.
-    candidate_source = (ROOT / "web" / "candidate-workspace.js").read_text(
-        encoding="utf-8")
-    save = candidate_source[candidate_source.index("function save()"):]
-    save = save[:save.index("function restore")]
-    assert "thumbnail: null" in save, (
-        "when storage is full the decisions must outlive the pictures")
+    result = run_workspace_boot_probe("""
+      state.candidateWorlds=[{seed:7,name:'Kept candidate'}];await boot();return calls;
+    """)
+    assert ['renderSeedGrid', [{'seed': 7, 'name': 'Kept candidate'}]] in result
+    names = [call[0] for call in result]
+    assert 'renderCompareGrid' in names and 'restoreCandidateWorkspace' in names
+    assert 'rollBatch' not in names and 'empty' not in names
+    candidate_source = (ROOT / 'web' / 'candidate-workspace.js').read_text(encoding='utf-8')
+    save = candidate_source.split('function save()', 1)[1].split('function restore', 1)[0]
+    assert 'thumbnail: null' in save
 
 
 def test_the_first_run_answer_carries_facts_not_instructions():
-    """The only genuinely empty state, and it cannot honestly be filled.
-
-    Sample pictures are not candidates: they carry no seed to build and no
-    score against this author's brief. The cost is shown in the search
-    depth choices, so the empty
-    state says only that the result is kept.
-    """
-    start = APP.index("if (elements.seedGrid && state.candidateWorlds.length)")
-    boot = APP[start:APP.index("const priorWorldId", start)]
-    assert "No worlds yet" in boot
-    assert "Results stay here between visits" in boot, "and that it is paid once"
-    assert 'data-time="25 s"' in INDEX, "the cost remains in the depth choices"
+    result = run_workspace_boot_probe('await boot();return calls;')
+    empty = [call for call in result if call[0]=='empty']
+    assert empty == [['empty', 'candidates', {'kind': 'empty', 'title': 'No worlds yet',
+                                           'detail': 'Results stay here between visits.'}]]
+    assert 'data-time="25 s"' in INDEX
 
 
 def test_the_empty_state_points_at_the_search_instead_of_repeating_it():
-    """One action, one button -- now with no signpost either.
-
-    The empty state used to carry a "Find strong matches" signpost under the
-    real search. With "Show 24 variations" and "Shortlist filters" beside
-    them, an empty results area offered four next steps (design audit,
-    2026-10-02: "Create presents several competing next steps"). Before there
-    are results the search above is the one action there; the empty state
-    says why the space is empty and what filling it costs, and variations and
-    filters wait for the results they act on.
-    """
-    start = APP.index("if (elements.seedGrid && state.candidateWorlds.length)")
-    boot = APP[start:APP.index("const priorWorldId", start)]
-    assert "action:" not in boot
-    assert "btn-primary" not in boot
-    assert "routeElement: 'btn-roll-batch'" not in boot
-    css = (ROOT / "web" / "create-workspace.css").read_text(encoding="utf-8")
-    # The rail -- variations, the filters, taste -- arrives with results.
-    rail = css[css.index(':not([data-create-results="true"]) .candidate-rail {'):]
-    rail = rail[:rail.index("}")]
-    assert "display: none" in rail, "the rail must wait for results"
-    controls = (ROOT / "web" / "create-generation-controls.js").read_text(
-        encoding="utf-8")
-    assert "tab.dataset.createResults" in controls
+    result = run_workspace_boot_probe('await boot();return calls;')
+    empty = next(call[2] for call in result if call[0]=='empty')
+    assert 'action' not in empty and 'routeElement' not in empty
+    html = next(call[2] for call in result if call[0]=='placeholder')
+    assert 'btn-primary' not in html and '<button' not in html
+    assert html.count('class="candidate-ghost"') == 12 and 'aria-hidden="true"' in html
+    css = (ROOT / 'web' / 'create-workspace.css').read_text(encoding='utf-8')
+    rail = css.split(':not([data-create-results="true"]) .candidate-rail {', 1)[1].split('}', 1)[0]
+    assert 'display: none' in rail
+    controls = (ROOT / 'web' / 'create-generation-controls.js').read_text(encoding='utf-8')
+    assert 'tab.dataset.createResults' in controls
 
 
 def test_a_finished_search_shows_what_it_found():

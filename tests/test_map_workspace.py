@@ -1,5 +1,8 @@
 """Pure map-workspace state transitions and dashboard integration contract."""
 
+from app_composition_probe import run_app_section, run_app_sections
+
+
 import json
 import re
 from pathlib import Path
@@ -211,20 +214,22 @@ def test_density_target_preserves_dynamic_property_for_map_and_globe():
 
 
 def test_dashboard_loads_the_module_and_delegates_controller_decisions():
-    assert INDEX.index('src="map-density.js"') < INDEX.index('src="map-workspace.js"')
-    assert INDEX.index('src="map-workspace.js"') < INDEX.index('src="app.js"')
-    for call in (
-        "workspace.zoomAround?.", "workspace.zoomBy?.",
-        "workspace.clampPan?.", "workspace.focusPoint?.",
-    ):
+    assert INDEX.index('src="map-density.js"') < INDEX.index('src="map-workspace.js"') < INDEX.index('src="app.js"')
+    for call in ('workspace.zoomAround?.', 'workspace.zoomBy?.', 'workspace.clampPan?.', 'workspace.focusPoint?.'):
         assert call in MAP_INTERACTIONS
-    assert "mapWorkspace: window.AtlasMapWorkspace" in APP
-    assert "workspace?.catalogueSelection?." in MAP_CATALOG
-    assert "workspace?.catalogueEntries?." in MAP_CATALOG
-    assert "workspace?.detailTarget?." in MAP_DETAIL
-    assert "workspace?.globeTextureUrl?." in MAP_DETAIL
-    assert "Math.max(0, (width - viewportWidth) / 2)" in WORKSPACE
-    assert "const requested = views.find" in WORKSPACE
+    result = run_app_sections({'maps': 'world-maps', 'inspection': 'world-inspection'}, """
+      const configs=[];window.AtlasMapWorkspace={catalogueSelection(){},detailTarget(){},zoomAround(){}};
+      global.localStorage={};global.sessionStorage={};window.location={origin:'http://localhost'};
+      for(const name of ['AtlasMapDetail','AtlasMapCatalog','AtlasMapInteractions']){
+        window[name]={create:options=>{configs.push(options);return {};}};
+      }
+      maps.composeMapDetailDomain();maps.composeMapCatalogDomain();inspection.composeMapInteractionsDomain();
+      return configs.map(options=>options.mapWorkspace===window.AtlasMapWorkspace && options.state===state);
+    """)
+    assert result == [True, True, True]
+    for call in ('workspace?.catalogueSelection?.', 'workspace?.catalogueEntries?.'):
+        assert call in MAP_CATALOG
+    assert 'workspace?.detailTarget?.' in MAP_DETAIL and 'workspace?.globeTextureUrl?.' in MAP_DETAIL
 
 
 def test_map_library_renders_one_atlas_name_with_lettering_controls():
@@ -266,32 +271,33 @@ def test_the_globe_reuses_the_map_image_instead_of_fetching_it_again():
 
 
 def test_the_shared_element_is_matched_on_a_resolved_url():
-    """`currentSrc` is absolute; these callers pass a root-relative path.
-
-    Compared raw, the check is false every single time and silently falls back
-    to the second fetch it exists to prevent -- which is exactly what happened
-    on the first attempt, and only the request count revealed it.
-    """
+    result = run_app_section('world-maps', """
+      const calls=[],listeners=[];window.location={href:'http://localhost/dashboard/'};
+      window.planetGlobe={updateTexture:(url,img,frame)=>calls.push([url,img.id,frame])};
+      const img={id:'decoded',complete:true,naturalWidth:100,currentSrc:'http://localhost/maps/world.png',
+        addEventListener:(...args)=>listeners.push(args[0])};
+      section.updateGlobeTextureFrom(img,'/maps/world.png',{id:'frame'});return {calls,listeners};
+    """)
+    assert result == {'calls': [['/maps/world.png', 'decoded', {'id': 'frame'}]], 'listeners': []}
+    # The globe's own shared-image behavior has its adjacent executed browser probe.
     globe = _uncommented(GLOBE)
-    app = _uncommented(APP)
-    assert "new URL(imageUrl, window.location.href).href" in globe
-    assert "new URL(url, window.location.href).href" in app
-    assert "img.currentSrc === url" not in app, "raw comparison is back"
-    assert "source.currentSrc === imageUrl" not in globe, "raw comparison is back"
+    assert 'new URL(imageUrl, window.location.href).href' in globe
+    assert 'source.currentSrc === imageUrl' not in globe
 
 
 def test_an_already_decoded_image_is_handed_over_immediately():
-    """Re-assigning the same `src` fires no load event.
-
-    Waiting for one would leave the globe showing the previous world.
-    """
-    app = _uncommented(APP)
-    helper = app[app.index("function updateGlobeTextureFrom"):]
-    helper = helper[:helper.index("\n}")]
-    assert "img.complete" in helper
-    assert "addEventListener(" in helper
-    # And a caller with no element of its own still gets a normal load.
-    assert "if (!img) {" in helper
+    result = run_app_section('world-maps', """
+      const calls=[],listeners=[];window.location={href:'http://localhost/'};
+      window.planetGlobe={updateTexture:(url,img,frame)=>calls.push([url,img?.id??null,frame])};
+      const img={id:'pending',complete:false,naturalWidth:0,currentSrc:'',
+        addEventListener:(type,callback,options)=>listeners.push({type,callback,options})};
+      section.updateGlobeTextureFrom(img,'/maps/next.png');const before=[...calls];
+      listeners[0].callback();section.updateGlobeTextureFrom(null,'/maps/fallback.png');
+      window.planetGlobe=null;section.updateGlobeTextureFrom(img,'/maps/ignored.png');
+      return {calls,before,listeners:listeners.map(({type,options})=>({type,options}))};
+    """)
+    assert result == {'calls': [['/maps/next.png', 'pending', None], ['/maps/fallback.png', None, None]],
+                      'before': [], 'listeners': [{'type': 'load', 'options': {'once': True}}]}
 
 
 def test_the_dashboard_draws_a_scale_for_a_continuous_plate():

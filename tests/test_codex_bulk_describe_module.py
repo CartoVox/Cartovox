@@ -13,6 +13,9 @@ erases the renames sitting beside it.
 """
 from __future__ import annotations
 
+from app_composition_probe import run_app_sections
+
+
 import json
 import shutil
 import subprocess
@@ -419,18 +422,18 @@ def test_the_sheet_offers_exactly_the_fields_the_engine_will_keep():
 
 
 def test_the_panel_is_wired_where_the_markdown_pipeline_cannot_reach():
-    """Same reason as the rename sheet: the codex sanitises inputs and
-    textareas out of rendered lore, which is right for untrusted text and
-    fatal for a form."""
-    browser = (WEB / "codex-browser.js").read_text(encoding="utf-8")
-    assert "if (view === 'descriptions')" in browser
-    assert "context.renderBulkDescribe?.()" in browser
-    allowed = browser[browser.index("MARKDOWN_ALLOWED_TAGS"):]
-    allowed = allowed[:allowed.index("]")]
+    browser = (WEB / 'codex-browser.js').read_text(encoding='utf-8')
+    allowed = browser[browser.index('MARKDOWN_ALLOWED_TAGS'):].split(']', 1)[0]
     assert "'TEXTAREA'" not in allowed and "'INPUT'" not in allowed
-    markup = (WEB / "index.html").read_text(encoding="utf-8")
-    assert 'data-view="descriptions"' in markup
-    assert "codex-bulk-describe.js" in markup
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert "AtlasCodexBulkDescribe.create" in app
-    assert "renderBulkDescribe:" in app
+    markup = (WEB / 'index.html').read_text(encoding='utf-8')
+    assert 'data-view="descriptions"' in markup and 'codex-bulk-describe.js' in markup
+    calls = run_app_sections({'editing': 'compendium-editing', 'content': 'compendium-content'}, """
+      let config;const calls=[];services.codexContentDomain={};
+      window.AtlasCodexBulkDescribe={create:options=>({
+        init:()=>calls.push('mount'),render:()=>calls.push('render'),reset:()=>calls.push('reset')})};
+      services.codexBulkDescribeDomain=editing.composeCodexBulkDescribeDomain();
+      window.AtlasCodexBrowser={create:options=>{config=options;return {};}};
+      content.composeCodexBrowserDomain();config.renderBulkDescribe();
+      config.navigated('descriptions');config.navigated('realms');return calls;
+    """)
+    assert calls == ['mount', 'render', 'reset']

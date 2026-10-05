@@ -1,6 +1,9 @@
 """One renderer for every author's mark on a map."""
 from __future__ import annotations
 
+from app_composition_probe import run_app_sections
+
+
 import json
 import shutil
 import subprocess
@@ -105,12 +108,20 @@ def test_measurements_agree_with_the_sphere():
 
 
 def test_every_overlay_draws_through_the_shared_renderer():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
+    index = (WEB / 'index.html').read_text(encoding='utf-8')
     assert index.index('src="map-annotations.js"') < index.index('src="travel.js"')
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert app.count("annotations: window.AtlasMapAnnotations,") == 4
-    for name in ("campaign.js", "campaign-table.js", "chronicle.js", "regional-projects.js"):
-        source = (WEB / name).read_text(encoding="utf-8")
-        assert "annotations.pathMarkup(" in source or "annotations.pointMarkup(" in source, name
-        # No surface keeps its own copy of the plate projection any more.
-        assert "(90 - Number(" not in source.replace("regionalProjectPoint", ""), name
+    result = run_app_sections({'campaign': 'campaign', 'history': 'history'}, """
+      const configs=[];global.localStorage={};window.AtlasMapAnnotations={pathMarkup(){},pointMarkup(){}};
+      for(const name of ['AtlasCampaign','AtlasCampaignTable','AtlasRegionalProjects','AtlasChronicle']){
+        window[name]={create:options=>{configs.push(options);return {};}};
+      }
+      services.workspaceAssets={defer:(_group,factory)=>factory()};
+      campaign.composeCampaignDomain();campaign.composeCampaignTableDomain();
+      campaign.composeRegionalProjectsDomain();history.composeChronicleDomain();
+      return configs.map(options=>options.annotations===window.AtlasMapAnnotations);
+    """)
+    assert result == [True, True, True, True]
+    for name in ('campaign.js', 'campaign-table.js', 'chronicle.js', 'regional-projects.js'):
+        source = (WEB / name).read_text(encoding='utf-8')
+        assert 'annotations.pathMarkup(' in source or 'annotations.pointMarkup(' in source, name
+        assert '(90 - Number(' not in source.replace('regionalProjectPoint', ''), name

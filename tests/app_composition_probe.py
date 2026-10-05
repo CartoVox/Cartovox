@@ -61,6 +61,28 @@ def run_world_open_probe(script: str, additional_owners: dict[str, str] | None =
     """ + script)
 
 
+def run_workspace_boot_probe(script: str):
+    """Exercise real boot callbacks with declared responses and DOM spies."""
+    return run_app_section('startup', """
+      const listeners={},calls=[];
+      document.addEventListener=(event,callback)=>listeners[event]=callback;
+      document.getElementById=()=>null;
+      window.dispatchEvent=event=>calls.push(['event',event.type]);
+      global.location={search:'',pathname:'/',hash:''};
+      global.localStorage={getItem:()=>null};
+      state.savedWorlds=[];state.candidateWorlds=[];elements.seedGrid={id:'candidates'};
+      Object.setPrototypeOf(actions,new Proxy({}, {get:(_target,name)=>(...args)=>{
+        calls.push([name,...args]);return Promise.resolve();
+      }}));
+      actions.renderProductState=(host,options)=>{
+        calls.push(['empty',host.id,options]);
+        return {insertAdjacentHTML:(position,html)=>calls.push(['placeholder',position,html])};
+      };
+      Object.setPrototypeOf(services,new Proxy({}, {get:(_target,name)=>({init:()=>calls.push(['init',name])})}));
+      const boot=async()=>{section.installWorkspaceBoot();await listeners.DOMContentLoaded();};
+    """ + script)
+
+
 def assert_app_commands(section: str, service: str, cases: list):
     """Execute declared dispatch, arguments and return values without source scans.
 

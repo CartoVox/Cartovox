@@ -12,6 +12,9 @@ mentions it or not. That decision is arithmetic, and this is the arithmetic.
 """
 from __future__ import annotations
 
+from app_composition_probe import run_app_section
+
+
 import json
 import shutil
 import subprocess
@@ -150,14 +153,23 @@ def test_a_card_wider_than_the_window_is_narrowed_rather_than_pushed_off():
 
 
 def test_the_panel_is_wired_to_the_tour():
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert "placeCapabilityTour" in app
-    assert "AtlasGuidePlacement" in app
-    # The dock is passed on every step, not only the ones that mention it.
-    assert "'.map-hud'" in app
-    css = (WEB / "dashboard-shell.css").read_text(encoding="utf-8")
-    for corner in ("bottom-right", "bottom-left", "top-right", "top-left"):
+    result = run_app_section('help', """
+      const calls=[],panel={dataset:{},getBoundingClientRect:()=>({width:300,height:180}),
+        classList:{contains:()=>false,toggle:(...args)=>calls.push(['class',...args]),remove:(...args)=>calls.push(['remove',...args])}};
+      const target={left:20,top:30,width:80,height:44},dock={left:900,top:700,width:300,height:100};
+      document.getElementById=id=>id==='capability-tour'?panel:id==='chosen'?{getBoundingClientRect:()=>target}:null;
+      document.querySelector=selector=>{calls.push(['selector',selector]);return {getBoundingClientRect:()=>dock};};
+      window.innerWidth=1440;window.innerHeight=900;
+      window.AtlasGuidePlacement={bestCorner:(...args)=>{calls.push(['place',...args]);return {corner:'top-left',clear:false};}};
+      section.placeCapabilityTour('chosen');const chosen=panel.dataset.corner;
+      section.placeCapabilityTour('missing');return {calls,chosen,fallback:panel.dataset.corner};
+    """)
+    assert result == {'calls': [['selector', '.map-hud'], ['place', {'width': 300, 'height': 180},
+                               [{'left': 20, 'top': 30, 'width': 80, 'height': 44},
+                                {'left': 900, 'top': 700, 'width': 300, 'height': 100}],
+                               {'width': 1440, 'height': 900}], ['class', 'is-stood-aside', True],
+                               ['remove', 'is-stood-aside']], 'chosen': 'top-left', 'fallback': 'bottom-right'}
+    css = (WEB / 'dashboard-shell.css').read_text(encoding='utf-8')
+    for corner in ('bottom-right', 'bottom-left', 'top-right', 'top-left'):
         assert f'.capability-tour[data-corner="{corner}"]' in css
-    assert "is-stood-aside" in css
-    markup = (WEB / "index.html").read_text(encoding="utf-8")
-    assert "guide-placement.js" in markup
+    assert 'guide-placement.js' in (WEB / 'index.html').read_text(encoding='utf-8')

@@ -5,6 +5,9 @@ that replaced a 1,587-word text modal, and the decision to leave every control's
 explanation standing until the app is familiar.
 """
 
+from app_composition_probe import run_app_section
+
+
 import json
 import re
 import shutil
@@ -331,9 +334,14 @@ def test_a_welcome_without_the_preferences_store_never_offers_it():
 
 
 def test_starting_your_own_world_lands_on_the_brief():
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert "onOwnWorld: () => switchTab('explorer')" in app
     assert 'id="tour-own"' in INDEX
+    calls = run_app_section('shell', """
+      let config;const calls=[];global.localStorage={};
+      window.CartoVoxFirstRunTour={create:options=>{config=options;return {};}};
+      services.workspaceNavigationDomain={switchTab:tab=>calls.push(tab)};
+      section.composeFirstRunTourDomain();config.onOwnWorld();return calls;
+    """)
+    assert calls == ['explorer']
 
 
 def test_the_welcome_is_a_card_not_a_sheet_that_covers_the_desk():

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from app_composition_probe import run_app_section
+
+
 import json
 from pathlib import Path
 import shutil
@@ -203,37 +206,45 @@ def test_resolved_controls_do_not_overwrite_a_saved_quick_choice_on_restore():
 def test_create_surface_and_candidate_commits_share_the_action_policy():
     assert 'id="create-primary-note"' in INDEX
     assert INDEX.index('src="create-workflow.js"') < INDEX.index('src="app.js"')
-    assert INDEX.index('src="create-workflow.js"') < INDEX.index(
-        'src="create-generation-controls.js"')
-    assert "function syncGenerationAction" in APP
-    # The preview's own build button reads the same label as Build's Generate.
-    assert "#candidate-preview-generate" in CREATE_CONTROLS
-    assert "generationAction().label" in CANDIDATE_PREVIEW
+    assert INDEX.index('src="create-workflow.js"') < INDEX.index('src="create-generation-controls.js"')
+    result = run_app_section('create-generation', """
+      const calls=[];services.createGenerationControlsDomain={syncAction:()=>{calls.push('sync');return {label:'Build chosen world'};}};
+      return {result:section.syncGenerationAction(),calls};
+    """)
+    assert result == {'calls': ['sync'], 'result': {'label': 'Build chosen world'}}
+    assert '#candidate-preview-generate' in CREATE_CONTROLS
+    assert 'generationAction().label' in CANDIDATE_PREVIEW
 
 
 def test_app_delegates_first_run_decisions_to_the_workflow_module():
-    for call in (
-        "workflow.initialRouteState",
-        "workflow.surfaceModel",
-        "workflow.restoreRoute",
-        "workflow.questionModel",
-        "workflow.resolvedControls",
-        "workflow.chooseRoute",
-        "workflow.backRoute",
-        "workflow.changeRoute",
-        "workflow.skipRoute",
-    ):
+    for call in ('workflow.initialRouteState', 'workflow.surfaceModel', 'workflow.restoreRoute',
+                 'workflow.questionModel', 'workflow.resolvedControls', 'workflow.chooseRoute',
+                 'workflow.backRoute', 'workflow.changeRoute', 'workflow.skipRoute'):
         assert call in CREATE_ROUTING
-    assert "AtlasCreateRouting.create" in APP
+    result = run_app_section('create-routing', """
+      let config;const calls=[];global.localStorage={};window.AtlasCreateWorkflow={initialRouteState(){}};
+      window.AtlasCreateRouting={create:options=>{config=options;return {};}};
+      window.AtlasCreateWorkspaceController={claimNextAction:(...args)=>{calls.push(args);return true;}};
+      section.composeCreateRoutingDomain();
+      return {workflow:config.workflow===window.AtlasCreateWorkflow,state:config.state===state,
+        claimed:config.claimCreateNextAction('build',{seed:7}),calls};
+    """)
+    assert result == {'workflow': True, 'state': True, 'claimed': True, 'calls': [['build', {'seed': 7}]]}
 
 
 def test_quick_world_surfaces_a_saved_world_atlas_action():
     assert 'data-ui-action="create-publication-atlas"' in WORLD_DASHBOARD
-    assert "does not re-run terrain, climate, rivers, settlements" in WORLD_DASHBOARD
-    assert "case 'create-publication-atlas'" in APP
-    assert "switchTab('atlas')" in APP
+    assert 'does not re-run terrain, climate, rivers, settlements' in WORLD_DASHBOARD
+    calls = run_app_section('shell', """
+      let click;const calls=[];document.addEventListener=(name,callback)=>{if(name==='click')click=callback;};
+      services.workspaceNavigationDomain={switchTab:tab=>calls.push(['tab',tab])};
+      actions.loadAtlasPlates=()=>calls.push(['plates']);section.setupDelegatedActions();
+      const control={tagName:'BUTTON',dataset:{uiAction:'create-publication-atlas'},hasAttribute:()=>false};
+      click({target:{closest:()=>control},preventDefault(){}});return calls;
+    """)
+    assert calls == [['tab', 'atlas'], ['plates']]
     assert 'id="deferred-atlas-label-output"' in ATLAS_BROWSER
-    assert "label_output: labelOutput" in ATLAS_BROWSER
+    assert 'label_output: labelOutput' in ATLAS_BROWSER
 
 
 def test_studio_prepares_later_atlas_source_without_a_second_simulation():

@@ -1,5 +1,8 @@
 """Executable ownership and stale-response contracts for the World dashboard."""
 
+from app_composition_probe import run_app_section
+
+
 import json
 import shutil
 import subprocess
@@ -178,15 +181,19 @@ def test_app_commands_use_injected_controllers():
 
 
 def test_map_header_badge_only_reports_exceptional_world_state():
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    block = app[app.index("function updateActiveWorldBadge(world)"):
-                app.index("async function toggleFavorite", app.index(
-                    "function updateActiveWorldBadge(world)"))]
-    assert "hidden = !world.legacy" in block
-    assert "'Legacy world'" in block
-    assert "'Saved world'" not in block
-    assert "active_revision" not in block
-    assert "revision_count" not in block
+    result = run_app_section('library', """
+      const calls=[];elements.activeWorldBadge={hidden:true,textContent:'',style:{}};
+      services.voxelViewer={syncWorld:world=>calls.push(world?.id??null)};
+      const snapshots=[];for(const legacy of [false,true,false]){
+        section.updateActiveWorldBadge({id:'saved',legacy,active_revision:'r5',revision_count:7});
+        snapshots.push({...elements.activeWorldBadge,style:{...elements.activeWorldBadge.style}});
+      }
+      section.updateActiveWorldBadge(null);return {calls,snapshots};
+    """)
+    assert result == {'calls': ['saved', 'saved', 'saved', None], 'snapshots': [
+        {'hidden': True, 'textContent': '', 'style': {'color': 'var(--accent)'}},
+        {'hidden': False, 'textContent': 'Legacy world', 'style': {'color': 'var(--accent)'}},
+        {'hidden': True, 'textContent': '', 'style': {'color': 'var(--accent)'}}]}
 
 
 def _findings_for(world_json):
