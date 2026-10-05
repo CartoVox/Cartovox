@@ -14,7 +14,10 @@ This note grows as the work lands.
   manuscript integration passed 640 affected source cases, 77 browser cases
   with four existing viewport skips, and 12 related screen comparisons. Exact
   source identities and checked archives are retained in the validation notes.
-  Final manual and installer checks now run on the qualified latest runtime.
+  The final runtime also passed production science and recovery: a full
+  1440×720 world passed all gate decisions, and interrupted-job, atomic-write,
+  scene-link and visible recovery checks passed. Existing science warnings are
+  retained. Export and installer checks continue on the qualified runtime.
   The 341 measured generation files still match the completed native Mac run.
   Windows, V5 upgrades and native Linux CPU timings are excluded at the user's
   request; Docker package checks and current V6 data retention remain included.
