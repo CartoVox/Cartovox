@@ -162,6 +162,14 @@ def _photograph_and_compare(atlas_page, screen, theme=None):
     workspace, tab = surface or (None, None)
     if needs in NEEDS_WORLD:
         atlas_page.open_fixture_world()
+        # Finish the initial drawing before leaving World for a writing screen.
+        # Cancelling a still-loading raster would pollute the strict request
+        # collector and leave the visual fixture dependent on machine load.
+        atlas_page.page.wait_for_function("""() => {
+          const image = document.getElementById('active-map-img');
+          return image?.complete && image.naturalWidth
+            && !state.mapDetailPending && state.mapViewportDrawing;
+        }""")
     if workspace:
         atlas_page.open_workspace(workspace, tab)
     page = atlas_page.page
@@ -252,7 +260,7 @@ def _photograph_and_compare(atlas_page, screen, theme=None):
         .forEach(node => { if (node.scrollTop) node.scrollTop = 0; });
     }""")
     page.wait_for_timeout(200)
-    if name in ('world-map', 'world-sculptor', 'world-render'):
+    if screen[0] in ('world-map', 'world-sculptor', 'world-render'):
         # These views now sharpen asynchronously. Compare the completed
         # viewport drawing rather than a scheduling-dependent base preview.
         page.wait_for_function('() => !state.mapDetailPending && state.mapViewportDrawing')
