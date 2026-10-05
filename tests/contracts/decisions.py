@@ -898,3 +898,6 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # motion; ARIA busy states, progress cursors, spinners and activity bar remain.
 # B-01 isometric: releasing the sticky canvas height budget is workspace layout,
 # so its two overrides share the workspaces layer with the base scene column.
+# B-01 replacement: automatic map drawing pauses while a kept world changes
+# Library identity, resumes only after the restored world opens, and releases
+# even after failure. Nested pauses and disposal cannot leave duplicate redraws.

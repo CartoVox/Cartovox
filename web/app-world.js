@@ -46,6 +46,7 @@
           pollGenerationLogs: actions.pollGenerationLogs,
           versionUpdateText: (...args) => window.AtlasLibrary.versionUpdateText(...args),
           openWorld: worldId => actions.loadWorldIntoStudio(worldId, { fresh: true }),
+          pauseMapDrawing: () => services.mapDetailDomain.pause(),
           loadClimatePlausibility: actions.loadClimatePlausibility,
           loadNationBriefReport: actions.loadNationBriefReport,
           healthSchemaVersion: () => SIMULATION_HEALTH_SCHEMA_VERSION,

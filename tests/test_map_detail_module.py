@@ -263,6 +263,27 @@ def test_a_dynamic_download_is_named_for_its_choices_and_can_carry_a_key():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_paused_drawing_cancels_and_resumes_only_after_all_mutations_finish():
+    result = _run("""
+      const state={activeWorldId:'saved',activeLayer:'relief',mapDetailRequestToken:0};
+      const view={id:'relief'};let draws=0,clears=0;
+      const controller=mapDetail.create({document,state,elements:{},
+        currentMapView:()=>view,mapTiles:{create:()=>({eligible:()=>true,
+          render:async()=>{draws++;return true;},clear:()=>clears++,dispose:()=>{}})}});
+      controller.init();controller.request();
+      const resumeA=controller.pause(),resumeB=controller.pause();
+      controller.request();controller.scheduleAuto();const paused=draws;
+      resumeA();resumeA();const first=draws;
+      resumeB();const resumed=draws;
+      const resumeDisposed=controller.pause();controller.dispose();resumeDisposed();
+      process.stdout.write(JSON.stringify({paused,first,resumed,disposed:draws,clears}));
+    """)
+    assert result['paused'] == result['first'] == 1
+    assert result['resumed'] == result['disposed'] == 2
+    assert result['clears'] >= 3
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 @pytest.mark.parametrize('cancel', [False, True])
 def test_preloaded_detail_waits_for_an_inflight_base_raster(cancel):
     result = _run("""

@@ -53,6 +53,28 @@ def _run(script):
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize('failure', [False, True])
+def test_previous_version_drawing_pause_covers_mutation_and_reopen(failure):
+    result = _run("""
+      (async()=>{
+        const events=[];
+        const controller=worldDashboard.create({document,
+          state:{activeWorldId:'kept',activeWorldData:{version_update:{kept_from:{world_id:'source'}}}},
+          requestConfirmation:async()=>true,
+          pauseMapDrawing:()=>{events.push('pause');return()=>events.push('resume');},
+          fetch:async()=>{events.push('post');return {ok:!FAILURE,
+            json:async()=>({world_id:'source',error:'failed'})};},
+          loadArchive:async()=>events.push('archive'),
+          openWorld:async()=>events.push('open'),announce:()=>events.push('notice')});
+        controller.init();await controller.putBackVersion();controller.dispose();
+        process.stdout.write(JSON.stringify(events));
+      })();
+    """.replace('FAILURE', json.dumps(failure)))
+    assert result == (['pause', 'post', 'notice', 'resume'] if failure else
+                      ['pause', 'post', 'archive', 'open', 'resume'])
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_saved_story_mismatch_is_visible_beside_the_thesis():
     result = _run("""
       const controller=worldDashboard.create({document,state:{activeWorldId:'world_1'},escapeHtml});

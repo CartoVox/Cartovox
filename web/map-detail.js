@@ -25,6 +25,7 @@
         || 'cartovox.bestMapDrawing.';
       let initialized = false;
       let baseImageWaitCleanup = null;
+      let drawingPauses = 0;
       const tiles = context.mapTiles?.create?.({
         ...context, selection, originalScale, setStatus, hideStatusSoon,
         updateResolutionBadge, updateDrawingActions,
@@ -291,6 +292,18 @@
         if (clearStatus) setStatus('');
       }
 
+      function pause() {
+        drawingPauses += 1;
+        cancel();
+        let released = false;
+        return () => {
+          if (released) return;
+          released = true;
+          drawingPauses -= 1;
+          if (!drawingPauses && initialized) request();
+        };
+      }
+
       function updateControl(view) {
         const select = elements.mapDetailSelect;
         if (!select) return;
@@ -411,6 +424,7 @@
       }
 
       function request(view = context.currentMapView?.(), options = {}) {
+        if (drawingPauses) return;
         if (!view || state.activeLayer !== view.id || !state.activeWorldId) return;
         updateControl(view);
         if (!options.skipTiles && tiles?.eligible(view)) {
@@ -467,6 +481,7 @@
       }
 
       function scheduleAuto() {
+        if (drawingPauses) return;
         const view = context.currentMapView?.();
         if (!view || selection(view) !== 'auto' || !capability(view)) return;
         if (state.mapDetailDebounceTimer) {
@@ -575,6 +590,7 @@
         setStatus,
         hideStatusSoon,
         cancel,
+        pause,
         updateControl,
         target,
         finishSwap,

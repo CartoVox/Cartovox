@@ -488,24 +488,29 @@
             + `The updated ${name} goes to Trash, where you can restore it.`,
           confirmLabel: 'Use this version',
         })) return;
-        let result;
+        const resumeDrawing = context.pauseMapDrawing?.();
         try {
-          result = await trackWork(async () => {
-            const response = await request(
-              `/api/worlds/${encodeURIComponent(keptId)}/version-update`, {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action: 'put-back' }),
-              });
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.error || 'The previous version was not put back');
-            return data;
-          }, { control: actionControl('put-back-world-version'), working: 'Putting back…', notice: false });
-        } catch (error) {
-          context.announce?.('failed', 'The previous version was not put back', error.message, 'Both versions are as they were.');
-          return;
+          let result;
+          try {
+            result = await trackWork(async () => {
+              const response = await request(
+                `/api/worlds/${encodeURIComponent(keptId)}/version-update`, {
+                  method: 'POST', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ action: 'put-back' }),
+                });
+              const data = await response.json();
+              if (!response.ok) throw new Error(data.error || 'The previous version was not put back');
+              return data;
+            }, { control: actionControl('put-back-world-version'), working: 'Putting back…', notice: false });
+          } catch (error) {
+            context.announce?.('failed', 'The previous version was not put back', error.message, 'Both versions are as they were.');
+            return;
+          }
+          await context.loadArchive?.();
+          await context.openWorld?.(result.world_id);
+        } finally {
+          resumeDrawing?.();
         }
-        await context.loadArchive?.();
-        await context.openWorld?.(result.world_id);
       }
 
       async function updateVersion() {
