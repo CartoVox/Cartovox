@@ -111,6 +111,7 @@ __pycache__/
 *.py[cod]
 *.pyo
 *.so
+native/atlas_metal/*.dylib
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
