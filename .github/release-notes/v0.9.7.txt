@@ -1,5 +1,6 @@
 # CartoVox 0.9.7 — Delta V6 (in development)
-Changes for testers; final qualification pending. Heavy tools load on first use. Installer targets: Apple Silicon macOS/Linux x64; Windows checks remain pending.
+Changes for testers; final qualification pending. Heavy tools load on first use. Installer targets: Apple Silicon macOS/Linux x64; Windows is excluded from this controlled beta.
+- **Choose while candidates arrive.** Passing worlds appear during seed search. Choose, compare or annotate an early match; it remains available when final ranking finishes. Reload keeps the partial shortlist and its status.
 - **Choose your interface language.** Common navigation, settings and authoring actions offer German, French, Spanish, Portuguese and Polish; authored text stays unchanged and specialist prose can remain English.
 - **Explore offline starters.** Library offers seven saved genre worlds with editable copies and no build. Each uses Sketch detail (360 × 180); reopening
   keeps your edits; independent copy sizes are shown.
@@ -15,6 +16,10 @@ Changes for testers; final qualification pending. Heavy tools load on first use.
 - **Share an offline reader.** Packets/backups include a free read-only HTML reader for saved PNG maps and text, with no account or connection.
 - **Review sync copies.** Compendium retains cloud conflict editions and blocks contested world writes; finish syncing before switching devices.
 ## Maps
+- **Import a Merak terrain map.** Open supported `.warmap`/`.warmap.json` documents, review their coastlines and keep supplied heights. Named cities, labels, territories, rivers and roads follow the import; unsupported content is listed. Regional/HD/city-board documents require a heightmap instead.
+- **Draw adobe terraces and pavilion roofs.** Settlement artwork adds two styles; individual building choices follow their planned footprints and survive saved scenes and recipes.
+- **Letter supported scripts in context.** Arabic, Hebrew, Devanagari, Thai and Khmer captions use contextual shaping and reading order, including curved captions and editable SVG text. Unsupported glyphs explain the limit.
+- **Open illustrated looks when needed.** New worlds defer eight additional looks until their first request. Saved numerical fields stay the same; later requests reuse the completed drawing and canon edits refresh it.
 - Compact geology and tectonics sheets keep their controls inside the map;
   sharper drawings wait for the base map to finish loading before replacing it.
 - Enlarged Weather stays centered in compact windows. Clearing kept undo

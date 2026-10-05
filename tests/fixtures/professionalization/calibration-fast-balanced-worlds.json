@@ -37,10 +37,10 @@
       "robust_low": 9.297619
     },
     "build_seconds": {
-      "material_tolerance": 2.278257,
-      "median": 16.742911,
-      "robust_high": 22.673281,
-      "robust_low": 16.163976
+      "material_tolerance": 0.94679,
+      "median": 13.887498,
+      "robust_high": 15.090076,
+      "robust_low": 12.384963
     },
     "canonical_bytes": {
       "material_tolerance": 865278.54,
@@ -312,6 +312,18 @@
       "robust_high": 0.029739,
       "robust_low": 0.005386
     },
+    "mountain_cell_share": {
+      "material_tolerance": 0.041926,
+      "median": 0.239829,
+      "robust_high": 0.261098,
+      "robust_low": 0.141309
+    },
+    "mountain_neighbour_relief_p90_m": {
+      "material_tolerance": 1164.916467,
+      "median": 7157.544434,
+      "robust_high": 8023.209473,
+      "robust_low": 4694.876709
+    },
     "naming_uniqueness": {
       "material_tolerance": 0.03,
       "median": 1.0,
@@ -331,16 +343,16 @@
       "robust_low": 15.83781
     },
     "output_bytes": {
-      "material_tolerance": 1618080.405,
-      "median": 53936013.5,
-      "robust_high": 56019101.0,
-      "robust_low": 52563257.0
+      "material_tolerance": 1509412.965,
+      "median": 50313765.5,
+      "robust_high": 52537808.5,
+      "robust_low": 48682656.5
     },
     "peak_rss_mb": {
-      "material_tolerance": 21.822656,
-      "median": 727.421875,
-      "robust_high": 727.421875,
-      "robust_low": 718.234375
+      "material_tolerance": 19.18875,
+      "median": 639.625,
+      "robust_high": 667.140625,
+      "robust_low": 617.320312
     },
     "plate_count": {
       "material_tolerance": 0.45,
@@ -440,6 +452,14 @@
     }
   },
   "preset": "balanced",
+  "review_notes": [
+    {
+      "date": "2026-10-05",
+      "measurement_commit": "8917b04ee95e00f4db670a958fe5d0888626fb81",
+      "previous_baseline_sha256": "e661df328d54342414f28c1fc366bdc8850cc207bb75c4da98fc2441d68c49e8",
+      "reason": "Same six seeds/grid/preset. Recenter fresh-process RSS, deferred-style output bytes and measured time; retain every previous scientific metric object. Add two explicitly grid-dependent mountain readings. All six builds have zero health errors; only RSS/output bytes materially drifted."
+    }
+  ],
   "schema_version": 1,
   "seeds": [
     60613,
@@ -448,5 +468,17 @@
     350377,
     576601,
     999983
-  ]
+  ],
+  "source": {
+    "branch": "main",
+    "changes": [],
+    "commit": "8917b04ee95e00f4db670a958fe5d0888626fb81",
+    "dirty": false,
+    "tag": null,
+    "tag_commit": null,
+    "tag_object_type": null,
+    "tree": "6b2564eb5648c11c272c888aac984c566f87eeb0",
+    "upstream": "origin/main",
+    "upstream_commit": "d9cae144fbc49d935c97bcd41e5854dfcbeab166"
+  }
 }

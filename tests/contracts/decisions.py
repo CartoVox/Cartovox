@@ -37,6 +37,15 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# Referenced Delta V6 roadmap sections preserve existing public homes:
+# D-2 Merak input uses Create's existing import-file/review/build controls.
+# P-4 progress is opt-in on the existing search/variation endpoints; early
+# cards keep candidate selection/comparison homes and partial status is explicit.
+# C-17 architecture styles use existing artwork and feature-style choices.
+# C-24 contextual scripts use existing caption controls, retaining logical text.
+# C-29 deferred looks retain existing map identities and drawing destinations.
+# Regeneration confirms no manifest changes are required for these additions.
+
 # E-04: Build owns the Memory profile selector. Preflight offers the same
 # bounded Quick/deferred profile on 8 GB machines. A profile change reuses
 # existing output controls; choosing another output returns to Standard.
