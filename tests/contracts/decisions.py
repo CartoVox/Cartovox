@@ -37,6 +37,8 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# C-07: Atlas collections and search placeholders adapt to narrow widths;
+# existing tabs, actions and homes remain unchanged.
 # C-06: category tabs name completeness for every group; visible fractions
 # appear only when maps are missing. Tab identities and behavior remain.
 # C-05: decoded-picture retention follows the web view memory hint, with

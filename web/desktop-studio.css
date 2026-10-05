@@ -386,6 +386,18 @@ body.create-workspace-ready #app #tab-explorer .create-search-options .search-de
   body.create-workspace-ready #app #tab-explorer #seed-scan-status { margin-bottom: var(--space-3); border: 0; background: transparent; padding: var(--space-3) var(--space-4); }
   body.create-workspace-ready #app #tab-explorer .create-doors .door-art { border-radius: 0; }
 }
+/* Keep the collections and waiting tiles readable below desktop width. */
+@media (max-width: 899px) {
+  #app .atlas-collections { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .candidate-search-previews { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  #app .atlas-collections { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .candidate-search-previews { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-motion="reduced"]) .candidate-search-orbit { animation: candidate-search-orbit 8s linear infinite; }
   html:not([data-motion="reduced"]) .candidate-search-placeholder svg { animation: candidate-search-breathe 3s ease-in-out infinite; animation-delay: calc(var(--preview-order) * -.2s); }

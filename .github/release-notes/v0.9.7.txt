@@ -6,6 +6,7 @@ excludes Windows pending native qualification.
 
 ## Maps
 
+- Atlas collections and search previews use fewer columns in narrow windows.
 - Category counts draw attention to missing maps; screen readers still hear
   completeness for every category.
 
