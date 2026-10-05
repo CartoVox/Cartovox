@@ -105,6 +105,7 @@
 
       function composeCandidatePreviewDomain() {
         return window.AtlasCandidatePreview.create({
+          prepareWorld: () => services.workspaceAssets.ensure('world'),
           document,
           window,
           Image: window.Image,

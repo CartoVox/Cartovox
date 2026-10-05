@@ -6422,7 +6422,5 @@ class MapEditor {
 }
 
 // Instantiate on load
+// The workspace loader creates the editor after its ordered assets are ready.
 window.mapEditor = null;
-document.addEventListener('DOMContentLoaded', () => {
-  window.mapEditor = new MapEditor();
-});

@@ -223,11 +223,10 @@
        desktop installer. The system faces in styles.css remain failure-safe
        fallbacks for an incomplete development checkout. -->
   <!-- JS libraries are vendored locally and are never fetched remotely.
-       Every external script is deferred: the document parses without
-       waiting on 1 MB of vendor code, and deferred scripts still run in
-       order, before DOMContentLoaded, so nothing below observes a
-       different sequence. -->
-  <script src="vendor/three.min.js" defer></script>
+       Shared scripts are deferred until parsing finishes. Inert workspace
+       scripts load in their declared order on first use, including Three.js
+       for the Create/World planet views. -->
+  <script src="vendor/three.min.js" defer type="application/x-cartovox-workspace" data-workspace-asset="planet"></script>
   <script src="vendor/marked.min.js" defer></script>
   <script src="vendor/atlas-editor.min.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script>
@@ -236,7 +235,7 @@
     // Deferred scripts have all executed by DOMContentLoaded, which is the
     // earliest moment this check can see them.
     document.addEventListener('DOMContentLoaded', function () {
-      if (typeof THREE === 'undefined' || typeof marked === 'undefined') {
+      if (typeof marked === 'undefined') {
         window.dispatchEvent(new Event('atlas:startup-failed'));
       }
     }, { once: true });
@@ -7891,10 +7890,10 @@
   <script src="workspace-navigation.js" defer></script>
   <script src="embedded-pages.js" defer></script>
   <script src="planet-classification.js" defer></script>
-  <script src="climate-lab.js" defer></script>
-  <script src="weather-year.js" defer></script>
+  <script src="climate-lab.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="weather-year.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="planet-advisor.js" defer></script>
-  <script src="erosion-lab.js" defer></script>
+  <script src="erosion-lab.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="persistent-undo.js" defer></script>
   <script src="render-command-history.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>
   <script src="render-scenes.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>
@@ -7929,7 +7928,7 @@
   <script src="render-recipes.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>
   <script src="map-documents.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>
   <script src="render-studio.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>
-  <script src="tester-reports.js" defer></script>
+  <script src="tester-reports.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="tectonic-director.js" defer></script>
   <script src="nation-brief.js" defer></script>
   <script src="family-rules.js" defer></script>
@@ -7958,13 +7957,13 @@
   <script src="generation-jobs.js" defer></script>
   <script src="map-projection.js" defer></script>
   <script src="map-annotations.js" defer></script>
-  <script src="travel.js" defer></script>
-  <script src="campaign.js" defer></script>
-  <script src="campaign-fog.js" defer></script>
-  <script src="campaign-table.js" defer></script>
+  <script src="travel.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="campaign.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="campaign-fog.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="campaign-table.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="chronicle-history.js" defer></script>
   <script src="chronicle.js" defer type="application/x-cartovox-workspace" data-workspace-asset="chronicle"></script>
-  <script src="gazetteer.js" defer></script>
+  <script src="gazetteer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="prose-analysis.js" defer></script>
   <script src="manuscript-text.js" defer></script>
   <script src="manuscript-store.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
@@ -7981,48 +7980,48 @@
   <script src="manuscript-drafting.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-split.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
-  <script src="regional-projects.js" defer></script>
-  <script src="lore-editor.js" defer></script>
-  <script src="arms-editor.js" defer></script>
-  <script src="diplomacy-editor.js" defer></script>
-  <script src="province-editor.js" defer></script>
-  <script src="regiment-editor.js" defer></script>
-  <script src="market-editor.js" defer></script>
-  <script src="relations-graph.js" defer></script>
-  <script src="reader-packet.js" defer></script>
-  <script src="narrative-impact.js" defer></script>
-  <script src="place-canon.js" defer></script>
+  <script src="regional-projects.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="lore-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="arms-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="diplomacy-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="province-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="regiment-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="market-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="relations-graph.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="reader-packet.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="narrative-impact.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="place-canon.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="place-actions.js" defer></script>
   <script src="manuscript-handoff.js" defer></script>
-  <script src="name-by-meaning.js" defer></script>
-  <script src="lands-browser.js" defer></script>
+  <script src="name-by-meaning.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="lands-browser.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="codex-content.js" defer></script>
-  <script src="codex-rename.js" defer></script>
-  <script src="codex-edit.js" defer></script>
+  <script src="codex-rename.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="codex-edit.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="lore-location.js" defer></script>
   <script src="lore-relationships.js" defer></script>
-  <script src="lore-catalog.js" defer></script>
-  <script src="lore-import.js" defer></script>
-  <script src="codex-bulk-rename.js" defer></script>
-  <script src="lexicon.js" defer></script>
-  <script src="codex-bulk-describe.js" defer></script>
-  <script src="vault-sync.js" defer></script>
+  <script src="lore-catalog.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="lore-import.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="codex-bulk-rename.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="lexicon.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="codex-bulk-describe.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="vault-sync.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="codex-browser.js" defer></script>
-  <script src="world-exploration.js" defer></script>
-  <script src="deposits-layer.js" defer></script>
-  <script src="map-political-layers.js" defer></script>
-  <script src="world-hotspots.js" defer></script>
-  <script src="atlas-browser.js" defer></script>
+  <script src="world-exploration.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="deposits-layer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="map-political-layers.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="world-hotspots.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="atlas-browser.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-geometry.js" defer></script>
   <script src="sculpt-preview.js" defer></script>
-  <script src="deep-time-editor.js" defer></script>
-  <script src="geologic-history.js" defer></script>
+  <script src="deep-time-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="history"></script>
+  <script src="geologic-history.js" defer type="application/x-cartovox-workspace" data-workspace-asset="history"></script>
   <script src="map-density.js" defer></script>
   <script src="map-workspace.js" defer></script>
   <script src="map-wrap.js" defer></script>
   <script src="map-measurement.js" defer></script>
-  <script src="rock-editor.js" defer></script>
-  <script src="cell-inspector.js" defer></script>
+  <script src="rock-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="cell-inspector.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-interactions.js" defer></script>
   <script src="map-detail.js" defer></script>
   <script src="map-legend.js" defer></script>
@@ -8031,35 +8030,35 @@
   <script src="advanced-settings.js" defer></script>
   <script src="advanced-preview.js" defer></script>
   <script src="celestial-settings.js" defer></script>
-  <script src="import-viewer.js" defer></script>
-  <script src="tracing-drafts.js" defer></script>
-  <script src="coastline-detection.js" defer></script>
-  <script src="geography-checks.js" defer></script>
-  <script src="world-canvas-settings.js" defer></script>
-  <script src="world-canvas-math.js" defer></script>
-  <script src="world-canvas-brushes.js" defer></script>
-  <script src="world-canvas-terrain.js" defer></script>
-  <script src="world-canvas-vectors.js" defer></script>
-  <script src="world-canvas-paint.js" defer></script>
-  <script src="world-canvas-draft-codec.js" defer></script>
-  <script src="world-canvas-surface.js" defer></script>
-  <script src="world-canvas-history.js" defer></script>
-  <script src="world-canvas-drawing.js" defer></script>
-  <script src="world-canvas-selection.js" defer></script>
-  <script src="world-canvas-editing.js" defer></script>
-  <script src="world-canvas-minimap.js" defer></script>
-  <script src="world-canvas-geography.js" defer></script>
-  <script src="world-canvas-controls.js" defer></script>
-  <script src="world-canvas-hd.js" defer></script>
-  <script src="world-canvas-files.js" defer></script>
-  <script src="world-canvas-labels.js" defer></script>
-  <script src="world-canvas-pointer.js" defer></script>
-  <script src="world-canvas-commands.js" defer></script>
-  <script src="world-canvas-lifecycle.js" defer></script>
-  <script src="world-canvas.js" defer></script>
+  <script src="import-viewer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="tracing-drafts.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="coastline-detection.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="geography-checks.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="world-canvas-settings.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="world-canvas-math.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="world-canvas-brushes.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="world-canvas-terrain.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="world-canvas-vectors.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="world-canvas-paint.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="world-canvas-draft-codec.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="world-canvas-surface.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="world-canvas-history.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="world-canvas-drawing.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="world-canvas-selection.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="world-canvas-editing.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="world-canvas-minimap.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="world-canvas-geography.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="world-canvas-controls.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="world-canvas-hd.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="world-canvas-files.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="world-canvas-labels.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="world-canvas-pointer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="world-canvas-commands.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="world-canvas-lifecycle.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="world-canvas.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="import-interview.js" defer></script>
   <script src="import-workshop.js" defer></script>
-  <script src="import-mosaic.js" defer></script>
+  <script src="import-mosaic.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="generation-recipes.js" defer></script>
   <script src="world-recipe.js" defer></script>
   <script src="create-workflow.js" defer></script>
@@ -8075,18 +8074,18 @@
   <script src="interaction-state.js" defer></script>
   <script src="guide-placement.js" defer></script>
   <script src="surface-depth.js" defer></script>
-  <script src="voxel-geometry.js" defer></script>
-  <script src="terrain-geometry.js" defer></script>
-  <script src="terrain-materials.js" defer></script>
-  <script src="voxels.js" defer></script>
+  <script src="voxel-geometry.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="terrain-geometry.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="terrain-materials.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="voxels.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="globe.js" defer></script>
-  <script src="sculpt-engine.js" defer></script>
-  <script src="sculpt-live.js" defer></script>
-  <script src="staged-edits.js" defer></script>
-  <script src="build-workbench.js" defer></script>
-  <script src="overlay-projection.js" defer></script>
-  <script src="sculpt-landmarks.js" defer></script>
-  <script src="editor.js" defer></script>
+  <script src="sculpt-engine.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="sculpt-live.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="staged-edits.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="build-workbench.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="overlay-projection.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="sculpt-landmarks.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="rebuild-location-maps.js" defer></script>
   <script src="rebuild-map-browser.js" defer></script>
   <script src="rebuild-continuity.js" defer></script>

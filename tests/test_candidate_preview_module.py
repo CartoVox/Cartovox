@@ -234,22 +234,38 @@ def test_disposal_discards_pending_preview_without_reporting_a_late_failure():
     assert result["busy"] == "false"
 
 
-def test_module_loads_before_app_and_keeps_private_compatibility_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "candidate-preview.js").read_text(encoding="utf-8")
-    assert index.index('src="candidate-preview.js"') < index.index(
-        'src="app.js"')
-    assert "const candidatePreviewDomain = window.AtlasCandidatePreview.create({" in app
-    for name, owner in (
-        ("setupCandidatePreview", "init"),
-        ("selectAndInspectWorld", "inspect"),
-        ("previewSeed", "preview"),
-        ("cancelCandidatePreview", "cancel"),
-    ):
-        assert f"function {name}" in app
-        assert f"candidatePreviewDomain.{owner}" in app
-    assert "fetch('/api/preview'" not in app
-    assert "request('/api/preview'" in source
-    assert "version === previewVersion" in source
-    assert "state.activeWorldData = null" in source
+def test_preview_composition_prepares_world_and_forwards_commands():
+    from app_composition_probe import run_app_section
+    result = run_app_section("create-candidates", """
+      const calls=[];let config;
+      services.workspaceAssets={ensure:async group=>{calls.push(['assets',group]);return 'ready';}};
+      window.AtlasCandidatePreview={create:context=>{config=context;return {
+        init:()=>calls.push(['init']),inspect:seed=>{calls.push(['inspect',seed]);return seed;},
+        preview:(seed,preset)=>{calls.push(['preview',seed,preset]);return preset;},
+        cancel:options=>{calls.push(['cancel',options]);return 12;}
+      };}};
+      services.candidatePreviewDomain=section.composeCandidatePreviewDomain();
+      actions.syncGenerationAction=()=>calls.push(['generation']);
+      await config.prepareWorld();section.setupCandidatePreview();
+      const inspect=section.selectAndInspectWorld(9),preview=section.previewSeed(3,'islands');
+      const cancel=section.cancelCandidatePreview({hide:true});
+      return {calls,inspect,preview,cancel};
+    """)
+    assert result == {'calls':[['assets','world'],['init'],['inspect',9],['generation'],
+                               ['preview',3,'islands'],['cancel',{'hide':True}]],
+                      'inspect':9,'preview':'islands','cancel':12}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_cancel_during_asset_loading_keeps_the_saved_world_and_skips_preview_request():
+    result = _run("""
+      const state={activeWorldId:'saved',activeWorldData:{name:'Saved'}};
+      let ready,requests=0;
+      const controller=candidatePreview.create({document,state,elements,
+        prepareWorld:()=>new Promise(resolve=>ready=resolve),
+        fetch:()=>{requests++;throw new Error('preview must not run');}}).init();
+      const pending=controller.preview(3,'balanced');controller.cancel();ready();
+      pending.then(result=>process.stdout.write(JSON.stringify({state,requests,result})));
+    """)
+    assert result == {'state':{'activeWorldId':'saved','activeWorldData':{'name':'Saved'}},
+                      'requests':0,'result':None}

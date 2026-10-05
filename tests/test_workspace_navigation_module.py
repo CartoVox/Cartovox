@@ -186,7 +186,6 @@ def test_advanced_settings_live_in_describe_not_a_workspace_of_their_own():
     Import/Draw path's Confirm coastline step, so neither needs a switch."""
     index = (WEB / "index.html").read_text(encoding="utf-8")
     navigation_source = (WEB / "workspace-navigation.js").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
     assert 'id="tab-settings"' not in index
     assert 'id="settings-view-switch"' not in index
     describe = index[index.index('id="create-stage-describe"'):
@@ -201,25 +200,34 @@ def test_advanced_settings_live_in_describe_not_a_workspace_of_their_own():
     assert doors.index('id="import-workshop"') < doors.index('</div>\n            <header')
     assert "setSettingsView" not in navigation_source
     assert "tabId === 'settings'" not in navigation_source
-    # Every way in goes through one function.
-    assert "async function openAdvancedSettings(options = {}) {" in app
-    assert "switchTab('settings'" not in app
+    from app_composition_probe import run_app_section
+    result=run_app_section('create-settings', """
+      const calls=[];state.settingsSchema=['loaded'];
+      actions.switchTab=tab=>calls.push(['tab',tab]);
+      window.AtlasCreateWorkspaceController={openAdvanced:options=>calls.push(['advanced',options])};
+      services.advancedSettingsDomain={revealSetting:(name,options)=>calls.push(['setting',name,options])};
+      const opened=await section.openAdvancedSettings({setting:'sea_level_offset'});
+      return {opened,calls};
+    """)
+    assert result == {'opened':True,'calls':[['tab','explorer'],['advanced',{'focus':False}],
+                                            ['setting','sea_level_offset',{'clearSearch':True}]]}
 
 
-def test_workspace_navigation_loads_before_app_and_keeps_private_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "workspace-navigation.js").read_text(encoding="utf-8")
-    assert index.index('src="workspace-navigation.js"') < index.index(
-        'src="app.js"')
-    assert "const workspaceNavigationDomain = window.AtlasWorkspaceNavigation.create({" in app
-    assert "setupWorkspaceNavigation();" in app
-    for name, owner in (
-        ("setWorldPanelCollapsed", "setWorldPanelCollapsed"),
-        ("switchTab", "switchTab"),
-        ("setManualOpen", "openManual"),
-    ):
-        assert f"function {name}" in app
-        assert f"workspaceNavigationDomain.{owner}" in app
-    assert source.count("target.addEventListener(") == 1
-    assert "listener.target.removeEventListener?.(" in source
+def test_workspace_navigation_composition_prepares_assets_and_forwards_commands():
+    from app_composition_probe import run_app_section
+    result=run_app_section('shell', """
+      const calls=[];let config;
+      services.workspaceAssets={prepareTab:tab=>{calls.push(['prepare',tab]);return Promise.resolve();}};
+      window.AtlasWorkspaceNavigation={create:context=>{config=context;return {
+        init:()=>calls.push(['init']),switchTab:(tab,options)=>calls.push(['tab',tab,options]),
+        openManual:open=>calls.push(['manual',open]),
+        setWorldPanelCollapsed:(closed,options)=>calls.push(['panel',closed,options])
+      };}};
+      services.workspaceNavigationDomain=section.composeWorkspaceNavigationDomain();
+      await config.prepareTab('studio');section.setupWorkspaceNavigation();
+      section.switchTab('gallery',{restoreTab:false});section.setManualOpen(true);
+      section.setWorldPanelCollapsed(false,{persist:false});
+      return calls;
+    """)
+    assert result == [['prepare','studio'],['init'],['tab','gallery',{'restoreTab':False}],
+                      ['manual',True],['panel',False,{'persist':False}]]

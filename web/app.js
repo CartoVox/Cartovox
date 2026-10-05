@@ -228,53 +228,59 @@ for (const [name, action] of Object.entries(appActions)) {
 }
 
 const workspaceAssets = appActions.composeWorkspaceAssets();
+workspaceAssets.register('world', async () => {
+  await workspaceAssets.ready();
+  if (!window.mapEditor) window.mapEditor = new MapEditor();
+  if (!window.planetGlobe) window.planetGlobe = new PlanetGlobe('globe-canvas', 'globe-container');
+});
 
 const dialogsDomain = appActions.composeDialogsDomain();
 
 // Library owns its rendering, recoverable deletion commands, and listeners.
 // Cross-domain transitions stay injected here so the extracted controller
 // cannot reach back into app.js through an expanding set of globals.
-const voxelViewer = appActions.composeVoxelViewer();
+const voxelViewer = workspaceAssets.defer('world', () => appActions.composeVoxelViewer(),
+  {close: () => false});
 
 const libraryDomain = appActions.composeLibraryDomain();
 
 const generationJobsDomain = appActions.composeGenerationJobsDomain();
 
-const travelDomain = appActions.composeTravelDomain();
+const travelDomain = workspaceAssets.defer('world', () => appActions.composeTravelDomain(), {reset: () => {}});
 
-const campaignDomain = appActions.composeCampaignDomain();
+const campaignDomain = workspaceAssets.defer('world', () => appActions.composeCampaignDomain());
 
 // The campaign table: clock, sessions, tokens, quests and operation arrows.
-const campaignTableDomain = appActions.composeCampaignTableDomain();
+const campaignTableDomain = workspaceAssets.defer('world', () => appActions.composeCampaignTableDomain());
 
 const chronicleDomain = appActions.composeChronicleDomain();
 
 const manuscriptDomain = appActions.composeManuscriptDomain();
 
-const regionalProjectsDomain = appActions.composeRegionalProjectsDomain();
+const regionalProjectsDomain = workspaceAssets.defer('world', () => appActions.composeRegionalProjectsDomain());
 
-const loreEditorDomain = appActions.composeLoreEditorDomain();
+const loreEditorDomain = workspaceAssets.defer('world', () => appActions.composeLoreEditorDomain());
 
 // The arms of the realm chosen in the lore editor, kept as a lore edit.
-const armsEditorDomain = appActions.composeArmsEditorDomain();
-armsEditorDomain.mount();
+const armsEditorDomain = workspaceAssets.defer('world', () => appActions.composeArmsEditorDomain());
+workspaceAssets.register('world', () => { armsEditorDomain.mount(); });
 
 // The chosen realm's stance toward the others, kept as a lore edit.
-const diplomacyEditorDomain = appActions.composeDiplomacyEditorDomain();
-diplomacyEditorDomain.mount();
+const diplomacyEditorDomain = workspaceAssets.defer('world', () => appActions.composeDiplomacyEditorDomain());
+workspaceAssets.register('world', () => { diplomacyEditorDomain.mount(); });
 
 // The chosen realm's provinces, named as lore edits; the size re-divides.
 // The map's province names and borders are read again after each change.
-const provinceEditorDomain = appActions.composeProvinceEditorDomain();
-provinceEditorDomain.mount();
+const provinceEditorDomain = workspaceAssets.defer('world', () => appActions.composeProvinceEditorDomain());
+workspaceAssets.register('world', () => { provinceEditorDomain.mount(); });
 
 // The chosen realm's regiments and fleets, changed as lore edits.
-const regimentEditorDomain = appActions.composeRegimentEditorDomain();
-regimentEditorDomain.mount();
+const regimentEditorDomain = workspaceAssets.defer('world', () => appActions.composeRegimentEditorDomain());
+workspaceAssets.register('world', () => { regimentEditorDomain.mount(); });
 
 // Writing about a place from the map (web/place-canon.js), with the same
 // boxes and the same lore edit as Describe everything.
-const placeCanonDomain = appActions.composePlaceCanonDomain();
+const placeCanonDomain = workspaceAssets.defer('world', () => appActions.composePlaceCanonDomain());
 
 /* The place-action row (web/place-actions.js), wherever a place is
    selected: each action is a door to what already exists. */
@@ -301,67 +307,68 @@ window.AtlasPlaceActions?.install(document, {
 
 // A name asked for by what it should mean (web/name-by-meaning.js); the one
 // chosen is locked like any written name, with its meaning.
-const nameByMeaningDomain = appActions.composeNameByMeaningDomain();
+const nameByMeaningDomain = workspaceAssets.defer('world', () => appActions.composeNameByMeaningDomain());
 
 // The web of relations, drawn in the Compendium (web/relations-graph.js).
-const relationsGraphDomain = appActions.composeRelationsGraphDomain();
+const relationsGraphDomain = workspaceAssets.defer('world', () => appActions.composeRelationsGraphDomain());
 
 // A reader's companion, chosen in the Compendium (web/reader-packet.js).
-const readerPacketDomain = appActions.composeReaderPacketDomain();
+const readerPacketDomain = workspaceAssets.defer('world', () => appActions.composeReaderPacketDomain());
 
 // Where the books still use a name the world has changed (web/narrative-impact.js).
-const narrativeImpactDomain = appActions.composeNarrativeImpactDomain();
+const narrativeImpactDomain = workspaceAssets.defer('world', () => appActions.composeNarrativeImpactDomain());
 
 // The chosen realm's markets and their goods, changed as lore edits.
-const marketEditorDomain = appActions.composeMarketEditorDomain();
-marketEditorDomain.mount();
+const marketEditorDomain = workspaceAssets.defer('world', () => appActions.composeMarketEditorDomain());
+workspaceAssets.register('world', () => { marketEditorDomain.mount(); });
 
-const landsBrowserDomain = appActions.composeLandsBrowserDomain();
+const landsBrowserDomain = workspaceAssets.defer('world', () => appActions.composeLandsBrowserDomain());
 
 const codexContentDomain = appActions.composeCodexContentDomain();
 
 // Rename where you read: every Compendium heading that names a realm, city,
 // culture, faith, feature or region gets the lore editor's rename path.
-const codexRenameDomain = appActions.composeCodexRenameDomain();
+const codexRenameDomain = workspaceAssets.defer('world', () => appActions.composeCodexRenameDomain());
 codexRenameDomain.init(elements.dossierContent);
 
 // An edited Obsidian vault brought back, reviewed before anything is written
 // (web/vault-sync.js). Its lore edits reach the editor and the Compendium at once.
-const vaultSyncDomain = appActions.composeVaultSyncDomain();
-vaultSyncDomain.mount();
+const vaultSyncDomain = workspaceAssets.defer('world', () => appActions.composeVaultSyncDomain());
+workspaceAssets.register('world', () => { vaultSyncDomain.mount(); });
 
-const loreImportDomain = appActions.composeLoreImportDomain();
+const loreImportDomain = workspaceAssets.defer('world', () => appActions.composeLoreImportDomain());
 
 /* Every name at once, beside the Naming studio's review queue. It renders
    itself rather than through the Compendium markdown, which sanitises away the
    inputs a form is made of. */
-const codexBulkRenameDomain = appActions.composeCodexBulkRenameDomain();
+const codexBulkRenameDomain = workspaceAssets.defer('world', () => appActions.composeCodexBulkRenameDomain());
 
 /* The Lexicon: each tongue's roots, their meanings and the names built on
    them; respelling a root renames those names the way Rename everything
    does, and a saved world chooses its language families here. */
-const lexiconDomain = appActions.composeLexiconDomain();
+const lexiconDomain = workspaceAssets.defer('world', () => appActions.composeLexiconDomain());
 
 /* The other half of "rename/redescribe": the prose of every realm, culture,
    faith and place of power, including the fields the generator left blank on
    purpose. Writes the per-entity override buckets the canon engine merges. */
-const codexBulkDescribeDomain = appActions.composeCodexBulkDescribeDomain();
+const codexBulkDescribeDomain = workspaceAssets.defer('world', () => appActions.composeCodexBulkDescribeDomain());
 
 /* Your lore: the author's imported and written lore by category and by what
    it applies to -- the whole world, some of its entries, or the map. */
-const loreCatalogDomain = appActions.composeLoreCatalogDomain();
+const loreCatalogDomain = workspaceAssets.defer('world', () => appActions.composeLoreCatalogDomain());
 
 /* Change generated lore where you read it: an Edit button beside every
    realm, culture, faith question, place of power and era the Compendium heads,
    and each page's own actions (web/codex-edit.js). */
-const codexEditDomain = appActions.composeCodexEditDomain();
+const codexEditDomain = workspaceAssets.defer('world', () => appActions.composeCodexEditDomain());
 codexEditDomain.init(elements.dossierContent);
 
 const codexBrowserDomain = appActions.composeCodexBrowserDomain();
 
-const gazetteerDomain = appActions.composeGazetteerDomain();
+const gazetteerDomain = workspaceAssets.defer('world', () => appActions.composeGazetteerDomain());
 
-const geologicHistoryDomain = appActions.composeGeologicHistoryDomain();
+const geologicHistoryDomain = workspaceAssets.defer('history', () => appActions.composeGeologicHistoryDomain());
+workspaceAssets.register('history', async () => { await geologicHistoryDomain.restore(); });
 
 const workspaceNavigationDomain = appActions.composeWorkspaceNavigationDomain();
 
@@ -420,17 +427,17 @@ celestialSettingsDomain = window.AtlasCelestialSettings.create({
   openAdvanced: () => openAdvancedSettings({ group: 'THE PLANET' }),
 });
 
-const importViewerDomain = appActions.composeImportViewerDomain();
+const importViewerDomain = workspaceAssets.defer('create', () => appActions.composeImportViewerDomain());
 
-const worldCanvasDomain = appActions.composeWorldCanvasDomain();
+const worldCanvasDomain = workspaceAssets.defer('create', () => appActions.composeWorldCanvasDomain());
 
 const importWorkshopDomain = appActions.composeImportWorkshopDomain();
 
-const importMosaicDomain = appActions.composeImportMosaicDomain();
+const importMosaicDomain = workspaceAssets.defer('create', () => appActions.composeImportMosaicDomain());
 importMosaicDomain.init();
 
-const tracingDraftsDomain = appActions.composeTracingDraftsDomain();
-importViewerDomain.setDraftStore(tracingDraftsDomain);
+const tracingDraftsDomain = workspaceAssets.defer('create', () => appActions.composeTracingDraftsDomain());
+workspaceAssets.register('create', () => { importViewerDomain.setDraftStore(tracingDraftsDomain); });
 tracingDraftsDomain.init();
 
 const createRoutingDomain = appActions.composeCreateRoutingDomain();
@@ -441,15 +448,15 @@ const generationRecipesDomain = appActions.composeGenerationRecipesDomain();
 
 const createPresetsDomain = appActions.composeCreatePresetsDomain();
 
-const climateLabDomain = appActions.composeClimateLabDomain();
+const climateLabDomain = workspaceAssets.defer('world', () => appActions.composeClimateLabDomain());
 
-const weatherYearDomain = appActions.composeWeatherYearDomain();
+const weatherYearDomain = workspaceAssets.defer('world', () => appActions.composeWeatherYearDomain(), {close: () => false});
 
-const erosionLabDomain = appActions.composeErosionLabDomain();
+const erosionLabDomain = workspaceAssets.defer('world', () => appActions.composeErosionLabDomain());
 
 const renderStudioDomain = appActions.composeRenderStudioDomain();
 
-const testerReportsDomain = appActions.composeTesterReportsDomain();
+const testerReportsDomain = workspaceAssets.defer('world', () => appActions.composeTesterReportsDomain());
 
 const tectonicDirectorDomain = appActions.composeTectonicDirectorDomain();
 
@@ -494,9 +501,9 @@ const mapExportsDomain = appActions.composeMapExportsDomain();
 
 const mapMeasurementDomain = appActions.composeMapMeasurementDomain();
 
-const rockEditorDomain = appActions.composeRockEditorDomain();
+const rockEditorDomain = workspaceAssets.defer('world', () => appActions.composeRockEditorDomain());
 
-const cellInspectorDomain = appActions.composeCellInspectorDomain();
+const cellInspectorDomain = workspaceAssets.defer('world', () => appActions.composeCellInspectorDomain());
 
 /* The world sheet is a cylinder: turning it brings any continent to the
    middle. Built before the interaction domain, which drives it. */
@@ -538,23 +545,23 @@ const desktopIntegrationDomain = appActions.composeDesktopIntegrationDomain();
 
 const worldPanelDomain = appActions.composeWorldPanelDomain();
 
-const worldExplorationDomain = appActions.composeWorldExplorationDomain();
+const worldExplorationDomain = workspaceAssets.defer('world', () => appActions.composeWorldExplorationDomain(), {syncLore: () => {}, syncAll: () => {}, refreshVisibility: () => {}, closeFeature: () => {}, render: () => {}});
 
 // Named, pinpointed mineral and gem deposits placed from the world's own
 // geology (world/deposits.py), as pins over the world map with a filter,
 // a key and a card for the one clicked.
-const depositsDomain = appActions.composeDepositsDomain();
+const depositsDomain = workspaceAssets.defer('world', () => appActions.composeDepositsDomain(), {reset: () => {}, sync: () => {}});
 
 // Realm borders, division levels and settlements, offered in the View menu
 // as layers over whichever sheet is showing; they are landmarks-overlay
 // categories, so the Landmarks panel's boxes follow.
-const politicalLayersDomain = appActions.composePoliticalLayersDomain();
+const politicalLayersDomain = workspaceAssets.defer('world', () => appActions.composePoliticalLayersDomain());
 
 // Places on the World map that open a scene, an article or a chapter.
-const worldHotspotsDomain = appActions.composeWorldHotspotsDomain();
+const worldHotspotsDomain = workspaceAssets.defer('world', () => appActions.composeWorldHotspotsDomain(), {isArmed: () => false, armedFor: () => null});
 worldHotspotsDomain.init();
 
-const atlasPlateBrowserDomain = appActions.composeAtlasPlateBrowserDomain();
+const atlasPlateBrowserDomain = workspaceAssets.defer('world', () => appActions.composeAtlasPlateBrowserDomain());
 
 // ==========================================================================
 // Initialization

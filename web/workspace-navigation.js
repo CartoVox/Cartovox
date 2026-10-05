@@ -154,8 +154,16 @@
           schedule(renderCapabilityTour, 0);
           return;
         }
-        ++navigationIntent;
-        state.primaryNavigationRevision = (state.primaryNavigationRevision || 0) + 1;
+        if (!options.prepared) {
+          const intent = ++navigationIntent;
+          state.primaryNavigationRevision = (state.primaryNavigationRevision || 0) + 1;
+          const pending = context.prepareTab?.(tabId);
+          if (pending?.then) {
+            return pending.then(() => {
+              if (intent === navigationIntent) switchTab(tabId, {...options, prepared: true});
+            }).catch(error => context.onLoadError?.(error));
+          }
+        }
         closeCompactWorldPanels(tabId);
         // Regional Projects, Settlement Studio and the gallery are child
         // workspaces, not primary lifecycle tabs, but preserve their parent

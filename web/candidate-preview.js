@@ -106,6 +106,10 @@
         }
 
         try {
+          if (context.prepareWorld) {
+            await context.prepareWorld();
+            if (!isCurrent(version)) return null;
+          }
           if (state.activeWorldId) {
             state.previewReturnWorldId = state.activeWorldId;
           }

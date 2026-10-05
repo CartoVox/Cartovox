@@ -426,3 +426,31 @@ def test_workspace_boot_starts_the_library_before_create_requests():
     assert calls.index("loadArchive") < calls.index("loadPresets")
     assert calls.index("loadPresets") < calls.index("loadBriefStarters")
     assert "loadSettingsSchema" in calls
+
+
+def test_world_open_waits_for_assets_and_respects_navigation_during_loading():
+    result=run_app_section('library', """
+      const calls=[];let ready;
+      state.savedWorlds=[{id:'saved',name:'Saved'}];state.primaryNavigationRevision=1;
+      state.activeWorldId=null;
+      document.getElementById=()=>null;
+      elements.headerSeedInput={};elements.activeWorldTitle={};
+      services.workspaceAssets={ensure:group=>{calls.push(['assets',group]);return new Promise(resolve=>ready=resolve);}};
+      Object.setPrototypeOf(services,new Proxy({}, {get:()=>new Proxy({}, {get:()=>()=>{}})}));
+      Object.setPrototypeOf(actions,new Proxy({}, {get:(_target,name)=>(...args)=>{calls.push([name]);return Promise.resolve();}}));
+      actions.trackWork=work=>work();actions.switchTab=tab=>calls.push(['tab',tab]);
+      actions.announceInteraction=(...args)=>calls.push(['announceInteraction',...args]);
+      global.localStorage={setItem(){}};
+      window.mapEditor={activateWorld:id=>calls.push(['editor',id])};
+      global.fetch=async url=>{calls.push(['fetch',url]);return {ok:true,json:async()=>({id:'saved',name:'Saved',seed:8,ready:true})};};
+      const pending=section.loadWorldIntoStudio('saved');
+      const before={calls:[...calls],id:state.activeWorldId};
+      state.primaryNavigationRevision++;ready();await pending;
+      return {before,calls,id:state.activeWorldId};
+    """)
+    assert result['before'] == {'calls':[['assets','world']],'id':None}
+    assert result['id'] == 'saved'
+    assert ['fetch','/api/worlds/saved'] in result['calls']
+    assert ['editor','saved'] in result['calls']
+    assert not any(call[0] == 'tab' for call in result['calls'])
+    assert [call for call in result['calls'] if call[0] == 'announceInteraction'] == []

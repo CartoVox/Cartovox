@@ -666,6 +666,3 @@ class PlanetGlobe {
 }
 
 window.planetGlobe = null;
-document.addEventListener('DOMContentLoaded', () => {
-  window.planetGlobe = new PlanetGlobe('globe-canvas', 'globe-container');
-});

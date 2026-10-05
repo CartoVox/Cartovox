@@ -82,7 +82,6 @@
         await actions.loadBriefStarters();
         await archiveLoaded;
         await actions.loadSettingsSchema();
-        await actions.restoreLatestGeologicHistory();
 
         /* Don't burn a dozen tectonics scans on every page load.
 

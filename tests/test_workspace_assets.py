@@ -85,3 +85,68 @@ def test_foreign_assets_are_rejected_without_a_request():
     """)
     assert 'belong to this application' in result['error']
     assert result['appended'] == [] and not result['loaded']
+
+
+@pytest.mark.skipif(not NODE, reason='node is required for workspace loader checks')
+def test_shared_dependency_loads_once_before_both_workspaces():
+    result = run("""
+      sources.unshift(source('three.js','planet'));
+      const shared=library.create({document:doc,
+        dependencies:{world:['planet'],write:['planet']}});
+      const first=shared.ensure('world'), second=shared.ensure('write');
+      const before=[...appended];live[0].onload();await tick();
+      const after=[...appended];
+      live[1].onload();live[2].onload();await tick();live[3].onload();
+      await Promise.all([first,second]);
+      return {before,after,appended,world:shared.isLoaded('world'),write:shared.isLoaded('write')};
+    """)
+    assert result == {'before':['/three.js'],
+                      'after':['/three.js','/world.js','/first.js'],
+                      'appended':['/three.js','/world.js','/first.js','/second.js'],
+                      'world':True,'write':True}
+
+
+@pytest.mark.skipif(not NODE, reason='node is required for workspace loader checks')
+def test_async_initialization_waits_for_dom_and_late_first_use_still_initializes():
+    result = run("""
+      const listeners={},readyDoc={...doc,readyState:'interactive',
+        addEventListener:(name,callback)=>{listeners[name]=callback;}};
+      const late=library.create({document:readyDoc});let made=0;
+      late.register('empty',async()=>{await late.ready();made++;});
+      const pending=late.ensure('empty');await tick();
+      const before={made,loaded:late.isLoaded('empty')};
+      listeners.DOMContentLoaded();await pending;
+      late.register('later',async()=>{await late.ready();made++;});
+      await late.ensure('later');
+      return {before,made,loaded:late.isLoaded('empty'),later:late.isLoaded('later')};
+    """)
+    assert result == {'before':{'made':0,'loaded':False},'made':2,'loaded':True,'later':True}
+
+
+@pytest.mark.skipif(not NODE, reason='node is required for workspace loader checks')
+def test_initializer_failure_can_retry_without_refetching_successful_assets():
+    result = run("""
+      let attempts=0,made=0;
+      assets.register('write',async()=>{if(++attempts===1)throw new Error('initializer failed');});
+      assets.defer('write',()=>{made++;return {};});
+      const pending=assets.ensure('write').catch(error=>error.message);
+      live[0].onload();await tick();live[1].onload();const error=await pending;
+      const before={made,loaded:assets.isLoaded('write')};
+      await assets.ensure('write');
+      return {error,before,made,attempts,appended,loaded:assets.isLoaded('write')};
+    """)
+    assert result == {'error':'initializer failed','before':{'made':0,'loaded':False},
+                      'made':1,'attempts':2,'appended':['/first.js','/second.js'],'loaded':True}
+
+
+@pytest.mark.skipif(not NODE, reason='node is required for workspace loader checks')
+def test_deferred_init_keeps_its_dom_mount_argument():
+    result=run("""
+      const mounted=[];
+      const controller=assets.defer('write',()=>({init:host=>mounted.push(host.id)}));
+      controller.init({id:'chapter'});
+      const pending=controller.ensure();live[0].onload();await tick();live[1].onload();await pending;
+      controller.init({id:'article'});
+      return mounted;
+    """)
+    assert result == ['chapter','article']

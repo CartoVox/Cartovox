@@ -132,6 +132,7 @@
         let opened = false;
         return actions.trackWork(async () => {
           try {
+            await services.workspaceAssets.ensure('world');
             // A range input can still be inside the short draft debounce when the
             // author opens or imports a world. Commit that pending sheet before the
             // saved-world preset is allowed to touch the shared controls.

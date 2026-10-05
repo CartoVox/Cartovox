@@ -48,9 +48,10 @@ from __future__ import annotations
 # D-03: canonical/stat helpers replace local consumer stamps. Coverage
 # fingerprint generation advances internally; existing reports become stale
 # once, while routes and response fields retain their existing identities.
-# D-01 first pass: ordered first-use assets for Manuscript, Chronicle and
-# Render Studio preserve existing controls/routes. Deferred controller
-# creation and retry do not introduce another public control identity.
+# D-01: ordered first-use Create/World/Deep Time/Write/Render assets and shared
+# Three.js retain existing control identities. Asynchronous initialization,
+# retry, mount arguments and primary/child navigation preserve their owners.
+# Map, Markdown, settings and draft/recipe orchestration stay shared core.
 # C-09: five hidden Write toolbar duplicates retire through the current
 # ledger. The single panel disclosure and its seven tabs preserve reachability;
 # removed listeners/IDs and hiding rules need no compatibility shim.

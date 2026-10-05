@@ -54,14 +54,18 @@ def requested_scripts(page):
 
 def test_library_does_not_fetch_unopened_workspace_groups(page):
     scripts = requested_scripts(page)
-    for name in ('manuscript.js','vendor/atlas-editor.min.js','chronicle.js','render-studio.js'):
+    for name in ('manuscript.js','vendor/atlas-editor.min.js','chronicle.js','render-studio.js',
+                 'world-canvas.js','editor.js','voxels.js','vendor/three.min.js',
+                 'travel.js','campaign.js','lore-import.js','geologic-history.js',
+                 'import-viewer.js','import-mosaic.js'):
         assert '/' + name not in scripts
     assert page.evaluate('typeof AtlasManuscript') == 'undefined'
     assert page.evaluate('typeof AtlasRenderStudio') == 'undefined'
     page.wait_for_function("performance.getEntriesByName('cartovox.library.paint').length === 1")
     # The source budget is measured on the entry point, not a timing assertion
-    # sensitive to the test host. It must stay below the eager 6.86 MB baseline.
-    assert page.evaluate("() => performance.getEntriesByType('resource').filter(r=>new URL(r.name).pathname.endsWith('.js')).reduce((n,r)=>n+r.decodedBodySize,0)") < 5_600_000
+    # sensitive to the test host. Leave room above the measured 2.7 MB startup
+    # while preventing a return toward the eager 6.86 MB baseline.
+    assert page.evaluate("() => performance.getEntriesByType('resource').filter(r=>new URL(r.name).pathname.endsWith('.js')).reduce((n,r)=>n+r.decodedBodySize,0)") < 3_000_000
 
 
 def test_first_use_loads_manuscript_and_chronicle_once(page):
@@ -115,8 +119,8 @@ def test_failed_workspace_asset_can_be_retried_from_its_tab(page):
 
 
 def test_canvas_modules_draw_and_restore_in_the_actual_browser(page):
-    result = page.evaluate("""() => {
-      const editor=worldCanvasDomain;
+    result = page.evaluate("""async () => {
+      const editor=await worldCanvasDomain.ensure();
       editor.open();editor.scatterContinents(7);
       const original=AtlasWorldCanvas.serializeDraft(editor.state.field,
         editor.state.width,editor.state.height);
@@ -128,3 +132,65 @@ def test_canvas_modules_draw_and_restore_in_the_actual_browser(page):
       return {ready,restored:original===restored,closed:!editor.state.open};
     }""")
     assert result == {"ready": True, "restored": True, "closed": True}
+
+
+def test_world_then_create_initializes_late_tools_and_shares_three_once(page):
+    assert page.evaluate('window.mapEditor == null && window.planetGlobe == null')
+    page.evaluate("switchTab('studio')")
+    page.wait_for_selector('#tab-studio.active')
+    assert page.evaluate("window.mapEditor instanceof MapEditor")
+    assert page.evaluate("window.planetGlobe instanceof PlanetGlobe && planetGlobe.ready")
+    assert page.evaluate("typeof THREE.WebGLRenderer") == 'function'
+    assert '/world-canvas.js' not in requested_scripts(page)
+    page.evaluate("switchTab('explorer')")
+    page.wait_for_selector('#tab-explorer.active')
+    assert page.evaluate('typeof AtlasWorldCanvas.create') == 'function'
+    page.evaluate("switchTab('archive');switchTab('studio')")
+    page.wait_for_selector('#tab-studio.active')
+    assert requested_scripts(page).count('/vendor/three.min.js') == 1
+    assert requested_scripts(page).count('/editor.js') == 1
+    assert requested_scripts(page).count('/world-canvas.js') == 1
+
+
+@pytest.mark.parametrize('workspace', ['explorer','studio','region-project'])
+def test_later_navigation_wins_while_heavy_workspace_is_loading(page, workspace):
+    group = 'create' if workspace == 'explorer' else 'world'
+    page.evaluate("tab=>{switchTab(tab);switchTab('gallery');}", workspace)
+    page.wait_for_function("group=>workspaceAssets.isLoaded(group)", arg=group)
+    assert page.locator('#tab-gallery').evaluate("el=>el.classList.contains('active')")
+    assert not page.locator(f'#tab-{workspace}').evaluate("el=>el.classList.contains('active')")
+
+
+def test_failed_world_dependency_can_be_retried_without_opening_create(page):
+    failures=[]
+    def fail_once(route):
+        if not failures:
+            failures.append(True);route.abort()
+        else:
+            route.continue_()
+    page.route('**/vendor/three.min.js',fail_once)
+    page.evaluate("switchTab('studio')")
+    page.wait_for_function("document.body.innerText.includes('Workspace could not open')")
+    assert not page.evaluate("workspaceAssets.isLoaded('world')")
+    assert page.evaluate('window.mapEditor == null && window.planetGlobe == null')
+    page.evaluate("switchTab('studio')")
+    page.wait_for_selector('#tab-studio.active')
+    assert page.evaluate('window.mapEditor instanceof MapEditor')
+    assert '/world-canvas.js' not in requested_scripts(page)
+
+
+def test_deep_time_restores_its_shelf_on_first_open_once(page):
+    reads=[]
+    def index(route):
+        reads.append(route.request.url);route.fulfill(json={'histories':[]})
+    page.route('**/api/geologic-histories',index)
+    assert page.evaluate('typeof AtlasGeologicHistory') == 'undefined'
+    page.evaluate("switchTab('history')")
+    page.wait_for_selector('#tab-history.active')
+    assert page.evaluate('geologicHistoryDomain.isInitialized()')
+    assert len(reads) == 1
+    page.evaluate("switchTab('archive');switchTab('history')")
+    page.wait_for_selector('#tab-history.active')
+    assert requested_scripts(page).count('/geologic-history.js') == 1
+    assert len(reads) == 1
+    assert '/vendor/three.min.js' not in requested_scripts(page)

@@ -11,7 +11,11 @@
 
       function composeWorkspaceAssets() {
         return window.AtlasWorkspaceAssets.create({
-          document, tabGroups: {manuscript: 'manuscript', chronicle: 'chronicle'},
+          document, tabGroups: {manuscript: 'manuscript', chronicle: 'chronicle',
+            explorer: 'create', settings: 'create', studio: 'world',
+            atlas: 'world', travel: 'world', campaign: 'world', dossier: 'world',
+            history: 'history', 'region-project': 'world'},
+          dependencies: {create: ['planet'], world: ['planet']},
         });
       }
 

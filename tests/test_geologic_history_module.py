@@ -175,20 +175,19 @@ def test_restore_queries_the_history_index_without_inventing_a_world():
     assert result == ["/api/geologic-histories"]
 
 
-def test_geologic_history_module_loads_after_mask_math_and_before_app():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    source = (WEB / "geologic-history.js").read_text(encoding="utf-8")
-    assert index.index('src="deep-time-editor.js"') < index.index(
-        'src="geologic-history.js"') < index.index('src="app.js"')
-    assert "const geologicHistoryDomain = window.AtlasGeologicHistory.create({" in app
-    for name, owner in (
-        ("setupGeologicHistory", "init"),
-        ("renderGeologicSnapshot", "render"),
-        ("restoreLatestGeologicHistory", "restore"),
-        ("showGeologicHistory", "show"),
-    ):
-        assert f"function {name}" in app
-        assert f"geologicHistoryDomain.{owner}" in app
-    assert source.count("target.addEventListener(") == 1
-    assert "listener.target.removeEventListener?.(" in source
+def test_history_composition_carries_editor_and_forwards_commands():
+    from app_composition_probe import run_app_section
+    result = run_app_section("history", """
+      const calls=[];let context;
+      window.AtlasDeepTimeEditor={name:'mask-math'};
+      window.AtlasGeologicHistory={create:config=>{context=config;return {
+        init:()=>calls.push(['init']),render:index=>calls.push(['render',index]),
+        restore:async()=>calls.push(['restore']),show:history=>calls.push(['show',history])
+      };}};
+      services.geologicHistoryDomain=section.composeGeologicHistoryDomain();
+      section.setupGeologicHistory();section.renderGeologicSnapshot(2);
+      await section.restoreLatestGeologicHistory();section.showGeologicHistory({id:'history'});
+      return {editor:context.editor,calls};
+    """)
+    assert result == {'editor':{'name':'mask-math'},
+                      'calls':[['init'],['render',2],['restore'],['show',{'id':'history'}]]}

@@ -6,12 +6,26 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  const documents = new WeakMap();
+  function whenDOMReady(doc) {
+    if (!documents.has(doc)) {
+      documents.set(doc, new Promise(resolve => {
+        if (doc.readyState === 'complete' || !doc.addEventListener) resolve();
+        else doc.addEventListener('DOMContentLoaded', resolve, {once: true});
+      }));
+    }
+    return documents.get(doc);
+  }
+
   function create(context = {}) {
     const doc = context.document;
     const scripts = new Map();
     const groups = new Map();
     const loaded = new Set();
     const registrations = new Map();
+    // Prime during the deferred entry point, before DOMContentLoaded. An
+    // interactive document can still be executing its startup scripts.
+    const ready = whenDOMReady(doc);
 
     // A useful local timing boundary: the Library's settled state has had
     // a frame to paint. This is neither an installer nor hardware benchmark.
@@ -61,9 +75,10 @@
     function ensure(group) {
       if (groups.has(group)) return groups.get(group);
       const pending = (async () => {
+        for (const dependency of context.dependencies?.[group] || []) await ensure(dependency);
         // Preserve the entry point's dependency order, even on warm caches.
         for (const source of sourceScripts(group)) await script(source);
-        for (const initialize of registrations.get(group) || []) initialize();
+        for (const initialize of registrations.get(group) || []) await initialize();
         loaded.add(group);
       })().catch(error => {
         groups.delete(group);
@@ -73,14 +88,20 @@
       return pending;
     }
 
+    function register(group, initialize) {
+      if (groups.has(group)) throw new Error('Register workspace controllers before opening it.');
+      if (!registrations.has(group)) registrations.set(group, []);
+      registrations.get(group).push(initialize);
+    }
+
     function defer(group, factory, passive = {}) {
       let controller = null;
-      let initializeRequested = false;
+      let initializeArgs = null;
       function initialize() {
         if (controller) return controller;
         const next = factory();
         try {
-          if (initializeRequested) next.init?.();
+          if (initializeArgs) next.init?.(...initializeArgs);
         } catch (error) {
           next.dispose?.();
           throw error;
@@ -88,16 +109,15 @@
         controller = next;
         return controller;
       }
-      if (!registrations.has(group)) registrations.set(group, []);
-      registrations.get(group).push(initialize);
+      register(group, initialize);
       const proxy = new Proxy({}, {
         get(_target, key) {
           // A controller is never a thenable, including during initialization.
           if (key === 'then') return undefined;
           if (key === 'ensure') return () => ensure(group).then(initialize);
-          if (key === 'init') return () => {
-            initializeRequested = true;
-            controller?.init?.();
+          if (key === 'init') return (...args) => {
+            initializeArgs = args;
+            controller?.init?.(...args);
             return proxy;
           };
           if (controller) {
@@ -116,7 +136,8 @@
       return group && !loaded.has(group) ? ensure(group) : null;
     }
 
-    return {ensure, defer, prepareTab, isLoaded: group => loaded.has(group)};
+    return {ensure, defer, register, ready: () => ready, prepareTab,
+      isLoaded: group => loaded.has(group)};
   }
 
   return {create};
