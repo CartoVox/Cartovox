@@ -594,18 +594,11 @@ def verify_windows(installer: Path, *, scratch: Path) -> Report:
 
     thumbprint = os.environ.get("ATLAS_WINDOWS_CERT_THUMBPRINT", "").strip()
     if thumbprint:
-        run(
-            report,
-            [
-                "powershell",
-                "-NoProfile",
-                "-NonInteractive",
-                "-Command",
-                f"if ((Get-AuthenticodeSignature '{installer}').Status "
-                "-ne 'Valid') { exit 1 }",
-            ],
-        )
-        report.passed("the installer carries a valid Authenticode signature")
+        from desktop.build.signing import verify_windows_signature
+        with _as_verification_failure():
+            verify_windows_signature(installer, thumbprint,
+                                     run=lambda command: run(report, command))
+        report.passed("the installer carries the expected valid timestamped Authenticode signature")
     else:
         report.note(
             "unsigned technical-alpha build: there is no Authenticode "

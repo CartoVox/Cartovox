@@ -680,14 +680,9 @@ def _macos_installer() -> Path:
             "-ov", "-format", "UDZO",
             str(destination),
         ])
-        signing_identity = os.environ.get(
-            "ATLAS_MACOS_CODESIGN_IDENTITY", ""
-        ).strip()
-        if signing_identity:
-            run([
-                "codesign", "--force", "--timestamp", "--sign",
-                signing_identity, str(destination),
-            ])
+        from desktop.build.signing import notarize_macos
+        notarize_macos(destination)
+
     finally:
         if staging.exists():
             shutil.rmtree(staging)
@@ -706,6 +701,8 @@ def _windows_installer() -> Path:
         makensis = str(candidate) if candidate.is_file() else None
     if not makensis:
         raise RuntimeError("NSIS makensis is required to build the Windows installer")
+    from desktop.build.signing import sign_windows
+    sign_windows(executable, run=run)
     INSTALLER_DIST.mkdir(parents=True, exist_ok=True)
     destination = INSTALLER_DIST / f"{installer_stem()}-Windows-Setup.exe"
     icon = BUILD_ROOT / "icons" / "CartoVox.ico"
@@ -721,6 +718,7 @@ def _windows_installer() -> Path:
         f"/DLICENSE_FILE={windows_license_text()}",
         str(NSIS_SCRIPT),
     ])
+    sign_windows(destination, run=run)
     return destination
 
 
@@ -943,6 +941,9 @@ def main(argv: list[str] | None = None) -> int:
         validate_release_tag(args.check_release_tag)
         print(f"Release tag matches CartoVox {APP_VERSION}")
         return 0
+
+    from desktop.build.signing import validate_native_configuration
+    validate_native_configuration()
 
     if not args.skip_freeze:
         frozen = freeze()

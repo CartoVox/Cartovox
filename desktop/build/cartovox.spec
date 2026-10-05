@@ -131,7 +131,7 @@ executable = EXE(
     argv_emulation=False,
     target_arch=None,
     codesign_identity=MACOS_CODESIGN_IDENTITY,
-    entitlements_file=None,
+    entitlements_file=str(DESKTOP / "build" / "macos-entitlements.plist") if MACOS_CODESIGN_IDENTITY else None,
     icon=EXECUTABLE_ICON,
     version=str(WINDOWS_VERSION) if IS_WINDOWS else None,
 )
