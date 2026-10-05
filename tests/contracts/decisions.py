@@ -896,3 +896,5 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # deleting one world's history cannot clear an unrelated blank-canvas draft.
 # B-01 contrast: busy regions retain normal text opacity, including reduced
 # motion; ARIA busy states, progress cursors, spinners and activity bar remain.
+# B-01 isometric: releasing the sticky canvas height budget is workspace layout,
+# so its two overrides share the workspaces layer with the base scene column.

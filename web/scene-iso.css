@@ -13,7 +13,12 @@
 .scene-iso-stage canvas { display: block; width: 100%; height: auto; }
 .scene-iso-stage canvas.is-dragging { cursor: grabbing; }
 #scene-iso-status, #scene-iso-export-status { margin: 0; min-height: 1.2em; color: var(--ink-3); font-size: var(--text-base); overflow-wrap: anywhere; }
+.scene-canvas-actions .scene-view-switch { margin: 0 0 0 auto; }
+}
+
+@layer workspaces {
+/* Isometric adds another drawing below the plan; release the workspace's
+   sticky height budget so its canvas cannot overlap the action row. */
 .scene-canvas-column.has-iso { position: static; max-height: none; }
 .scene-canvas-column.has-iso #render-object-viewport { flex: none; min-height: 260px; max-height: 55vh; }
-.scene-canvas-actions .scene-view-switch { margin: 0 0 0 auto; }
 }
