@@ -303,7 +303,10 @@ def _front_page(name, text):
     return dict(title=title, kind=kind, aliases=aliases, body=body, fields=fields,
                 extra=extra, coordinates=coordinates)
 
-def decode_files(files):
+def decode_files(files, source_app=None):
+    if source_app:
+        from .lore_adapters import decode
+        return decode(files, source_app)
     if not isinstance(files, list) or not 1 <= len(files) <= MAX_FILES:
         raise ValueError('Choose 1–50 CSV, Markdown or exported lore record files')
     result, total, attachments = [], 0, 0
@@ -875,8 +878,8 @@ def _csv_headers(decoded):
     return out
 
 
-def prepare(root, files, conversion=None, columns=None):
-    decoded = decode_files(files)
+def prepare(root, files, conversion=None, columns=None, source_app=None):
+    decoded = decode_files(files, source_app)
     existing, truncated = existing_names(root)
     pages = []
     csv_headers = _csv_headers(decoded)
@@ -888,6 +891,9 @@ def prepare(root, files, conversion=None, columns=None):
     for index, source in enumerate(decoded):
         name, text = source['name'], source['text']
         if source.get('attachment'):
+            continue
+        if source.get('external_pages') is not None:
+            pages.extend(source['external_pages'])
             continue
         if source['extension'] in ('.json', '.geojson'):
             pages.extend(geojson_pages(index, name, text) if _is_geojson(text)
@@ -1001,7 +1007,8 @@ def prepare(root, files, conversion=None, columns=None):
         for choice in conversion.values():
             if (choice.get('scope') or {}).get('entries'):
                 choice['scope'] = checked_scope(str(root), choice['scope'])
-    attachment_names = {s['name'] for s in decoded if s.get('attachment')}
+    attachment_sources = [s for s in decoded if s.get('attachment')] + [a for s in decoded for a in s.get('external_attachments', [])]
+    attachment_names = {s['name'] for s in attachment_sources}
     for page in pages:
         choice = conversion.get(page['id'], dict(type='note', coordinates=False))
         page['entity_type'] = choice['type']
@@ -1042,18 +1049,22 @@ def prepare(root, files, conversion=None, columns=None):
                             pages=[page['id'] for page in pages
                                    if s['name'] in (page['embeds'] if s.get('kind') != 'file'
                                                     else references(page['markdown']))])
-                       for s in decoded if s.get('attachment')]
+                       for s in attachment_sources]
     report = dict(format='atlas-lore-import', version=1,
                   files=[dict(name=s['name'],bytes=len(s['raw']),sha256=digest(s['raw'])) for s in decoded],
                   pages=pages, conversion=conversion, search_truncated=truncated,
                   attachments=attachment_rows, columns=column_rows,
                   note='Creates author-owned Markdown pages. Explicit conversion choices also create typed authored records with stable identities; source kind text alone does not convert a row. A CartoVox typed lore records export (JSON) suggests each record’s own type and pin; the review applies them and either can be changed. Title maps to name, aliases remain a list, and page text remains Markdown. Place coordinates are copied only when selected; other extra fields stay as text. No simulation entities or relationships are created. Markdown links remain as written; matched names are advisory, including code examples; the first 50 wiki-link names per page and up to 10 matches per name are shown. Markdown front matter supplies title, aliases, kind and coordinates, and the page keeps it as written. Aliases of earlier imports resolve wiki links too. A CSV’s columns are read by their names and can be given other roles in the review. Images that pages embed, and PDF, text, document and audio files, come in as attachments kept beside the pages (a page that embeds or links one carries it); native app semantics are not imported.')
+    if source_app:
+        from .lore_adapters import APPS, LOSS_NOTE
+        report.update(source_app=source_app, source_label=APPS[source_app], adapter_skipped=decoded[0].get('adapter_skipped', []), note=LOSS_NOTE + ' ' + report['note'])
     serialized = encoded(report)
     if len(serialized)>4*MAX_BYTES: raise ValueError('The review report is too large; split this import into smaller batches')
     report['token'] = digest(serialized)
     return report, decoded
 
-def batch_id(files, selected, conversion=None, columns=None):
+def batch_id(files, selected, conversion=None, columns=None, source_app=None):
+    if source_app: return 'lore-'+digest(encoded([source_app, files, sorted(selected), conversion or {}, columns or {}]))[:32]
     if columns: return 'lore-'+digest(encoded([files, sorted(selected), conversion or {}, columns]))[:32]
     if conversion: return 'lore-'+digest(encoded([files, sorted(selected), conversion]))[:32]
     return 'lore-'+digest(encoded([files, sorted(selected)]))[:32]
@@ -1076,8 +1087,8 @@ def list_batches(root):
     return dict(batches=result)
 
 @synchronized
-def commit(root, files, token, selected, conversion=None, columns=None):
-    report, decoded = prepare(root, files, conversion, columns)
+def commit(root, files, token, selected, conversion=None, columns=None, source_app=None):
+    report, decoded = prepare(root, files, conversion, columns, source_app)
     if not isinstance(selected,list) or not selected or len(selected)!=len(set(selected)) or any(not isinstance(x,str) for x in selected):
         raise ValueError('Select at least one valid page once')
     valid = {page['id'] for page in report['pages'] if not page['error']}
@@ -1085,7 +1096,7 @@ def commit(root, files, token, selected, conversion=None, columns=None):
     chosen_columns = {row.get('key', str(row['source'])): row['roles'] for row in report.get('columns') or []
                       if row['chosen']}
     identifier = batch_id(files,selected,{key: choice for key, choice in report['conversion'].items() if key in selected},
-                          chosen_columns)
+                          chosen_columns, source_app)
     target = batch_folder(root,identifier)
     if target.exists():
         # A repeated request after a lost response is idempotent.
@@ -1109,7 +1120,7 @@ def commit(root, files, token, selected, conversion=None, columns=None):
               if page.get('import_point') and page.get('import_extras')}
     location_data = encoded(dict(version=2, points=points, extras=extras,
                                  undo=[dict(points={}, extras={})] if points else [], redo=[]))
-    images = [s for s in decoded if s.get('attachment')]
+    images = [s for s in decoded if s.get('attachment')] + [a for s in decoded for a in s.get('external_attachments', [])]
     size = (len(location_data)+len(metadata)+len(originals)+sum(len(page['markdown'].encode('utf-8')) for page in written)
             + sum(len(image['raw']) for image in images))
     if total+size>MAX_STORE: raise ValueError('Lore batches and trash exceed the 256 MiB storage budget')
@@ -1426,10 +1437,10 @@ def originals(root, identifier, trash=False):
     folder=batch_folder(root,identifier,trash)
     revision(folder)
     path=folder/'.import/originals.json'
-    if path.stat().st_size>3*MAX_BYTES: raise ValueError('Source archive is too large')
+    if path.stat().st_size>36*1024*1024: raise ValueError('Source archive is too large')
     files=json.loads(path.read_text('utf-8'))
-    decoded=decode_files(files)
     report=report_at(folder)
+    decoded=decode_files(files, report.get('source_app'))
     expected=[(item['name'],item['sha256']) for item in report['files']]
     if [(item['name'],digest(item['raw'])) for item in decoded]!=expected: raise ValueError('Original source checksum does not match the preservation report')
     return dict(files=files)

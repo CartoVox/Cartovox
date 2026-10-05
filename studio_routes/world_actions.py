@@ -65,7 +65,7 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
         action = body.get('action')
         if action == 'preview':
             result = lore_import.prepare(world_dir, body.get('files'), body.get('conversion'),
-                                         body.get('columns'))[0]
+                                         body.get('columns'), body.get('source_app'))[0]
         elif action == 'list':
             result = lore_import.list_batches(world_dir)
         elif action == 'aliases':
@@ -77,7 +77,7 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
             result = catalog(world_dir)
         elif action == 'commit':
             result = lore_import.commit(world_dir, body.get('files'), body.get('token'), body.get('selected'),
-                                        body.get('conversion'), body.get('columns'))
+                                        body.get('conversion'), body.get('columns'), body.get('source_app'))
         elif action == 'relationship-preview':
             from world.lore_relationships import preview
             result = preview(world_dir, body.get('id'), body.get('revision'), body.get('source'), body.get('target'), body.get('type'), body.get('target_batch'), extra=body.get('details'))

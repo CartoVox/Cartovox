@@ -1,8 +1,7 @@
 # CartoVox 0.9.7 — Delta V6 (in development)
 
 Changes for testers. Final qualification is still pending.
-Heavy tools load on first use; Library unit changes keep them unloaded. Installer
-targets are Apple Silicon macOS and Linux x64; native Windows qualification is pending.
+Heavy tools load on first use. Installer targets: Apple Silicon macOS/Linux x64; Windows checks remain pending.
 - **Explore offline starters.** Library offers seven saved genre worlds with
   editable copies and no build. Each uses Sketch detail (360 × 180); reopening
   keeps your edits, and another copy is independent. Copy sizes are shown.
@@ -102,6 +101,7 @@ targets are Apple Silicon macOS and Linux x64; native Windows qualification is p
 - **Fixed:** concurrent atlas renders keep every successfully stamped sheet.
 ## Write
 
+- **Bring your lore with you.** Import portable World Anvil, Kanka, LegendKeeper or Campfire exports through the existing review and reversible merge; original files stay downloadable.
 - **Plan plotlines across chapters.** Outline offers a Plotlines grid with
   point-of-view cards and character, place and date filters. Assign plotlines
   and participating characters in the scene panel; transfers keep those tags.

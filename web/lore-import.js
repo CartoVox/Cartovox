@@ -27,12 +27,12 @@
     // What a CSV column can be; the first seven are one column each.
     const columnRoles=[['title','Title'],['kind','Kind'],['body','Page text'],['aliases','Aliases (separated by ;)'],['links','Links'],['latitude','Latitude'],['longitude','Longitude'],['field','Keep as a field'],['skip','Leave out']];
     const singleRoles=new Set(columnRoles.slice(0,7).map(([role])=>role));
-    let owner=null,sequence=0,files=[],review=null,selected=new Set(),batches=[],opened=null,message='',busy=false;
+    let sourceApp='',owner=null,sequence=0,files=[],review=null,selected=new Set(),batches=[],opened=null,message='',busy=false;
     const host=()=>doc.getElementById('dossier-content');
     const active=()=>state.activeCodexView==='lore_import';
     function element(tag,text,attrs={}){const el=doc.createElement(tag);if(text!==null)el.textContent=text;for(const [key,value]of Object.entries(attrs))el.setAttribute(key,value);return el;}
     function button(text,fn,disabled=false){const el=element('button',text,{type:'button',class:'btn btn-ghost btn-sm'});el.disabled=disabled||busy;el.addEventListener('click',fn);return el;}
-    async function api(body,world=owner){const response=await request(`/api/worlds/${encodeURIComponent(world)}/lore-import`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await response.json();if(!response.ok)throw Error(data.error||'Lore import request failed.');return data;}
+    async function api(body,world=owner){if(['preview','commit'].includes(body.action)&&sourceApp)body={...body,source_app:sourceApp};const response=await request(`/api/worlds/${encodeURIComponent(world)}/lore-import`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await response.json();if(!response.ok)throw Error(data.error||'Lore import request failed.');return data;}
     async function run(task){
       if(busy)return;
       const ticket=++sequence,world=owner;busy=true;message='Working…';render();
@@ -49,8 +49,9 @@
       await run(async world=>{
         // Images and other attachments have their own allowance: 8 MiB each, 16 MiB a batch.
         const image=f=>/\.(png|jpe?g|webp|gif|pdf|txt|rtf|docx|odt|epub|mp3|ogg|wav|m4a)$/i.test(f.name),texts=chosen.filter(f=>!image(f)),images=chosen.filter(image);
-        if(chosen.length>50||texts.some(f=>f.size>(/\.(geo)?json$/i.test(f.name)?2:0.5)*1024*1024)||texts.reduce((sum,f)=>sum+f.size,0)>2*1024*1024)throw Error('Choose up to 50 files, 512 KiB each (2 MiB for exported lore records) and 2 MiB of text in total.');
-        if(images.some(f=>f.size>8*1024*1024)||images.reduce((sum,f)=>sum+f.size,0)>16*1024*1024)throw Error('Images and other attachments are at most 8 MiB each and 16 MiB per batch.');
+        if(sourceApp){if(chosen.length>50||chosen.reduce((sum,f)=>sum+f.size,0)>18*1024*1024)throw Error('Portable exports allow 50 files and 18 MiB in total.');}
+        else if(chosen.length>50||texts.some(f=>f.size>(/\.(geo)?json$/i.test(f.name)?2:0.5)*1024*1024)||texts.reduce((sum,f)=>sum+f.size,0)>2*1024*1024)throw Error('Choose up to 50 files, 512 KiB each (2 MiB for exported lore records) and 2 MiB of text in total.');
+        if(!sourceApp&&(images.some(f=>f.size>8*1024*1024)||images.reduce((sum,f)=>sum+f.size,0)>16*1024*1024))throw Error('Images and other attachments are at most 8 MiB each and 16 MiB per batch.');
         const payload=[];
         for(const file of chosen){const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));payload.push({name:file.name,data:btoa(binary)});}
         let data=await api({action:'preview',files:payload},world);
@@ -279,6 +280,8 @@
     function summary(report,target){
       target.append(element('p','Selected pages are saved separately in your Compendium. The original files and this review report stay with the import.'));
       if(report.search_truncated)target.append(element('p','The vault name index reached its limit. Duplicate and link checks may be incomplete.'));
+      if(report.source_label)target.append(element('p',report.source_label+' portable import: '+report.pages.length+' pages reviewed.'));
+      if(report.adapter_skipped?.length){const omitted=element('details',null);omitted.append(element('summary',`${report.adapter_skipped.length} export members retained only in the original`));const list=element('ul',null);for(const name of report.adapter_skipped)list.append(element('li',name));omitted.append(list);target.append(omitted);}
       const sources=element('ul',null);for(const file of report.files)sources.append(element('li',`${file.name} · ${file.bytes.toLocaleString()} bytes`));target.append(sources);
       const details=element('details',null);details.append(element('summary','What is preserved and what is not'),element('p',report.note));target.append(details);
     }
@@ -421,7 +424,16 @@
       const main=element('div',null,{class:'lore-import-view'});root.append(main);main.append(element('h2','Import lore'));
       if(!owner){main.append(element('p','Open a saved world to import lore into its Compendium.'));return;}
       main.append(element('p','Originals are kept; generated lore is not changed.'));
-      const label=element('label','Files: CSV, spreadsheets, Markdown, GeoJSON or lore JSON, with attachments '),input=element('input',null,{type:'file',multiple:'',accept:'.csv,.tsv,.xlsx,.ods,.md,.markdown,.json,.geojson,.png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.rtf,.docx,.odt,.epub,.mp3,.ogg,.wav,.m4a','aria-label':'Choose lore files'});input.disabled=busy;input.addEventListener('change',choose);label.append(input);main.append(label);
+      const sourceLabel=element('label','Source tool '),source=element('select',null,{'aria-label':'Lore source tool',id:'lore-source-tool'});
+      for(const [value,text]of [['','General files'],['world-anvil','World Anvil'],['kanka','Kanka'],['legendkeeper','LegendKeeper'],['campfire','Campfire']])source.append(element('option',text,{value}));
+      source.value=sourceApp;source.disabled=busy;source.addEventListener('change',()=>{sourceApp=source.value;files=[];review=null;selected.clear();message='Source changed. Choose its portable export to review.';render();});sourceLabel.append(source);main.append(sourceLabel);
+      if(sourceApp)main.append(element('p',({
+        'world-anvil':'Choose a world HTML export, article JSON or ZIP. BBCode is retained as text.',
+        kanka:'Choose a campaign Markdown or JSON ZIP, or exported entries. Campaign settings stay in the original.',
+        legendkeeper:'Choose a Markdown or HTML export, including ZIP. Native LK/JSON maps and boards are not converted.',
+        campfire:'Choose exported HTML or DOCX lore elements, including ZIP. Native project backups are not converted.'
+      })[sourceApp]+' Portable text: 512 KiB per member, 2 MiB total; ZIP: 500 members, 32 MiB expanded. Maps, permissions and native relationships are not reconstructed. Originals stay with the import.',{'data-keep-note':''}));
+      const label=element('label','Files: CSV, spreadsheets, Markdown, GeoJSON or lore JSON, with attachments '),input=element('input',null,{type:'file',multiple:'',accept:sourceApp?'.zip,.html,.htm,.md,.markdown,.json,.docx,.png,.jpg,.jpeg,.webp,.gif':'.csv,.tsv,.xlsx,.ods,.md,.markdown,.json,.geojson,.png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.rtf,.docx,.odt,.epub,.mp3,.ogg,.wav,.m4a','aria-label':'Choose lore files'});input.disabled=busy;input.addEventListener('change',choose);label.append(input);main.append(label);
       main.append(element('p','Up to 50 files and 200 pages per import; attachments 8 MiB each.'));
       main.append(button('Download CSV template',()=>download('atlas-lore-template.csv','title,kind,body,aliases,links,latitude,longitude\nHarbor Watch,faction,Guards the east quay.,The Watch,[[East Quay]],,\nEast Quay,place,The old landing place.,Old Landing,[[Harbor Watch]],12.5,-45\n','text/csv')));
       main.append(element('p',message,{role:'status','aria-live':'polite',id:'lore-import-status'}));
