@@ -1910,3 +1910,14 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   --icn: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5'/></svg>");
 }
 }
+
+/* A shared tool tab row stays at the same height when a bottom sheet switches
+   to a tool with a shorter body. Findings scroll within that stable sheet. */
+@media (max-width: 899px) {
+  @layer workspaces {
+    #app #tab-studio #map-viewport > .world-tool-drawer.has-tool-tabs {
+      height: min(58dvh, 560px, calc(100% - var(--world-drawer-top)
+        - var(--world-readout-clearance, var(--world-bar-clearance, 112px))));
+    }
+  }
+}

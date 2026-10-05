@@ -272,3 +272,27 @@ def test_snow_storage_and_melt_create_seasonal_discharge():
     assert float(hydro.discharge_peak_m3s[land].max()) > float(
         hydro.discharge_min_m3s[land].max())
     assert np.isin(hydro.channel_regime_id, (0, 1, 2, 3)).all()
+
+
+def test_imported_land_cannot_be_flooded_by_a_new_lake():
+    grid, elevation, land = _island_grid(96, 48)
+    cy, cx = grid.h // 2, grid.w // 2
+    elevation[cy - 4:cy + 5, cx - 7:cx + 8] -= 1500.0
+    cfg = replace(CONFIG, width=grid.w, height=grid.h, erosion_passes=0,
+                  river_threshold_km2=1.0, lake_min_area_km2=1.0,
+                  lake_min_depth_m=1.0, hydro_breach_max_depth_m=5.0,
+                  lake_evaporation_scale=0.2, lake_seepage_mm_yr=0.0)
+    rain, temp = np.full(land.shape, 2200.0), np.full(land.shape, 12.0)
+    baseline = Hydrology(grid, cfg, elevation.copy(), land, rain, temp).run()
+    assert baseline.lake.any()
+    hydro = Hydrology(grid, cfg, elevation.copy(), land, rain, temp)
+    hydro.authored_land_mask = land.copy()
+    hydro.run()
+    assert not hydro.water.any()
+    assert not hydro.lake_nodes
+    assert not (hydro.is_river & hydro.water).any()
+    # Uncovered surroundings of a regional import still solve their own lakes.
+    outside = Hydrology(grid, cfg, elevation.copy(), land, rain, temp)
+    outside.authored_land_mask = np.zeros_like(land)
+    outside.run()
+    np.testing.assert_array_equal(outside.lake, baseline.lake)

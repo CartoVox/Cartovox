@@ -104,6 +104,7 @@ const r=terrain.build(d,{surface:'planet'}), buffers=new Set();
 for(const mesh of [r.terrain,r.water])for(const v of Object.values(mesh))buffers.add(v.buffer);
 const bytes=Array.from(buffers).reduce((sum,b)=>sum+b.byteLength,0);
 assert.ok(bytes<200*1024*1024);
+assert.ok(bytes+r.surfaceColour.pixels.byteLength<212*1024*1024,'bounded colour plate without an extra UV buffer');
 assert.equal(r.terrain.index,r.water.index,'share identical topology');
 assert.equal(r.faces,w*(h-1)*2);
 for(const z of [0,1,512,1023,1024]) {
@@ -112,4 +113,61 @@ for(const z of [0,1,512,1023,1024]) {
  assert.deepEqual(r.terrain.normal.slice(a,a+3),r.terrain.normal.slice(b,b+3));
 }
 assert.throws(()=>terrain.build({schema_version:1,width:2048,height:2048}),/Invalid voxel grid/);
+""")
+
+
+def test_surface_colours_preserve_cell_classes_water_cues_and_wrapped_edges():
+    run("""
+const d=globe(Array(48).fill(100),8,6);
+d.biomes=[{color:[120,160,80]},{color:[255,0,0]}];
+d.fields.biome_id[18]=1;d.fields.lake[19]=1;
+const before=JSON.stringify(d), r=terrain.build(d,{surface:'planet',mode:'biomes'}), t=r.surfaceColour;
+const pixel=(x,z)=>Array.from(t.pixels.slice((z*t.width+x)*4,(z*t.width+x)*4+4));
+assert.equal(t.categorical,true);
+assert.deepEqual(pixel(3,3),[255,0,0,255],'a one-cell biome is not averaged away');
+assert.deepEqual(pixel(4,3),[82,136,116,255],'a saved lake retains its cell-sized cue');
+assert.deepEqual(pixel(0,3),pixel(8,3));assert.deepEqual(pixel(9,3),pixel(1,3));
+for(const z of [0,1,6,7])for(let x=1;x<t.width;x++)assert.deepEqual(pixel(x,z),pixel(0,z));
+assert.equal(JSON.stringify(d),before);
+assert.equal(terrain.build(d,{surface:'planet',mode:'elevation'}).surfaceColour.categorical,false);
+""")
+
+
+def test_camera_range_contains_the_scene_with_precision_for_shallow_land():
+    run("""
+const mesh=terrain.build(globe(Array(32).fill(1),8,4),{surface:'planet'});
+for(const z of [52,150,800]){
+ const clip=terrain.clipRange(mesh,{x:0,y:0,z},{x:0,y:0,z:-1});
+ assert.ok(clip.near>0&&clip.far>z+51);
+ assert.ok(clip.near<z-51||clip.near===.05);
+ // At close zoom only the front cap is visible; evaluate the deepest visible
+ // surface (the tangent), rather than the occluded centre of the planet.
+ const visibleDepth=z-mesh.radius*mesh.radius/z;
+ const error=visibleDepth*visibleDepth*(clip.far-clip.near)/(clip.far*clip.near)/(2**24-1);
+ assert.ok(error<.002,'depth resolution distinguishes land above water');
+}
+const landscape=terrain.build(data([100,-1000,1000,200],2,2));
+const range=terrain.clipRange(landscape,{x:200,y:80,z:220},{x:0,y:0,z:-1});
+assert.ok(range.far>220&&range.near>0);
+""")
+
+
+def test_colour_material_filters_shader_variants_and_device_fallback():
+    run("""
+const T=require('./web/vendor/three.min.js');require('./web/terrain-materials.js');
+const d=globe(Array(48).fill(100),8,6), globeMesh=terrain.build(d,{surface:'planet',mode:'biomes'});
+const settings={derivatives:true,mipmaps:true,maxTextureSize:4096,anisotropy:8,texture:.5};
+const a=AtlasTerrainMaterials.terrain(T,globeMesh,settings);
+assert.equal(a.vertexColors,false);assert.equal(a.map.magFilter,T.NearestFilter);
+assert.equal(a.map.minFilter,T.LinearMipmapLinearFilter);assert.equal(a.map.anisotropy,8);
+assert.equal(a.map.image.data,globeMesh.surfaceColour.pixels);
+const b=AtlasTerrainMaterials.terrain(T,terrain.build(d),settings);
+assert.notEqual(a.customProgramCacheKey(),b.customProgramCacheKey(),'flat and spherical UV programs must not alias');
+const simple=AtlasTerrainMaterials.terrain(T,globeMesh,{...settings,derivatives:false,mipmaps:false});
+const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <map_fragment>\\n#include <color_fragment>\\n#include <dithering_fragment>'};
+simple.onBeforeCompile(shader);
+assert.ok(shader.fragmentShader.includes('mapTexelToLinear'));
+assert.ok(!shader.fragmentShader.includes('fwidth('),'old graphics devices need no derivative extension');
+const low=AtlasTerrainMaterials.terrain(T,globeMesh,{...settings,maxTextureSize:8});
+assert.equal(low.map,null);assert.equal(low.vertexColors,true);
 """)

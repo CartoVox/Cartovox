@@ -200,6 +200,7 @@
   <!-- The persistent background-generation dock, visible from every
        workspace. Additive: without it the dock is an unstyled strip. -->
   <link rel="stylesheet" href="generation-dock.css">
+  <link rel="stylesheet" href="world-data-views.css">
   <!-- Shared empty/loading/error/success surfaces and disabled prerequisites. -->
   <link rel="stylesheet" href="interaction-state.css">
   <!-- The dashboard shell is deliberately separate from feature styling.
@@ -5444,6 +5445,7 @@
                     <label class="travel-field"><span data-i18n="Year">Year</span><input id="chronicle-event-year" type="number" step="1" inputmode="numeric" placeholder="era start"></label>
                     <label class="travel-field"><span>Until</span><input id="chronicle-event-end" type="number" step="1" inputmode="numeric" placeholder="era end"></label>
                   </div>
+                  <label class="travel-field"><span>Day of year · optional, starts at 1</span><input id="chronicle-event-day" type="number" min="1" step="1" placeholder="year only"></label>
                   <label class="travel-field"><span data-i18n="Description">Description</span><textarea id="chronicle-event-description" rows="4" maxlength="3000"></textarea></label>
                   <label class="travel-field"><span>Participants · comma separated</span><input id="chronicle-event-participants" maxlength="800"></label>
                   <label class="travel-field"><span>Places it ends · comma separated</span><input id="chronicle-event-ends" maxlength="800"
@@ -5538,6 +5540,14 @@
                 </div>
               </div>
             </div>
+            <section id="chronicle-date-views" class="world-data-views" aria-label="Event views">
+              <div class="data-view-controls">
+                <label>Event view <select id="chronicle-date-view"><option value="timeline">Timeline</option><option value="gantt">Gantt</option><option value="calendar">Calendar</option></select></label>
+                <label>Find events <input id="chronicle-date-search" type="search" placeholder="Title, era, participant"></label>
+                <label id="chronicle-calendar-year-field" hidden>Calendar year <input id="chronicle-calendar-year" type="number" step="1" value="0"></label>
+              </div>
+              <div id="chronicle-date-content"></div>
+            </section>
             <div class="chronicle-timeline-panel">
               <div><span id="chronicle-position">Era 0 of 0</span><strong id="chronicle-year">Undated</strong></div>
               <input id="chronicle-timeline" type="range" min="0" max="0" value="0" step="1" aria-label="Chronicle era of people and realms">
@@ -5612,8 +5622,11 @@
                   <li><a href="#" class="codex-nav-link" data-view="gazetteer">Gazetteer</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="realms">Realms &amp; geopolitics</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="cultures" data-i18n="Cultures">Cultures</a></li>
+                  <li><a href="#" class="codex-nav-link" data-view="charts">World charts</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="timeline" data-i18n="History">History</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="religions">Faith questions</a></li>
+                  <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-lineages">Religion &amp; language trees</button></li>
+                  <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-flags">Flag maker</button></li>
                   <li><a href="#" class="codex-nav-link" data-view="trade">Trade &amp; economy</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="places_of_power">Places of power</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="relations">Web of relations</a></li>
@@ -5674,6 +5687,7 @@
                   <label data-i18n="World name">World name</label>
                   <div class="le-row">
                     <input id="le-world-name" type="text" placeholder="Rename the whole world">
+                    <button id="le-suggest-world-name" type="button" class="btn btn-ghost btn-sm">Suggest names</button>
                     <button id="le-apply-world-name" class="btn btn-ghost btn-sm" data-i18n="Save">Save</button>
                   </div>
                 </div>
@@ -5698,6 +5712,7 @@
                   </select>
                   <select id="le-rename-target"></select>
                   <input id="le-rename-new" type="text" placeholder="New name">
+                  <button id="le-suggest-name" type="button" class="btn btn-ghost btn-sm">Suggest names</button>
                   <button id="le-apply-rename" class="btn btn-primary btn-sm" data-i18n="Rename">Rename</button>
                 </div>
 
@@ -5744,6 +5759,7 @@
                   <label>Author note</label>
                   <input id="le-note-slug" type="text" placeholder="slug">
                   <textarea id="le-note-text" rows="4" placeholder="Private markdown note"></textarea>
+                  <button id="le-insert-name" type="button" class="btn btn-ghost btn-sm">Insert a name</button>
                   <button id="le-apply-note" class="btn btn-primary btn-sm">Save note</button>
                 </div>
 
@@ -7588,8 +7604,15 @@
         </div>
         <div class="modal-body">
           <p class="side-note" id="name-meaning-intro"></p>
+          <div class="name-meaning-generate">
+            <label class="travel-field" hidden><span>Language family</span><select id="name-meaning-language"><option value="">World language</option></select></label>
+            <label class="travel-field"><span>Starts with (optional)</span><input id="name-meaning-starts" maxlength="12" autocomplete="off" placeholder="e.g. Va"></label>
+            <label class="travel-field"><span>Name length</span>
+              <select id="name-meaning-style"><option value="balanced">Balanced</option><option value="short">Shorter names</option></select></label>
+            <button type="button" id="name-meaning-generate" class="btn btn-ghost btn-sm">Suggest names</button>
+          </div>
           <form id="name-meaning-form" class="name-meaning-ask">
-            <label class="travel-field"><span>What should it mean?</span>
+            <label class="travel-field"><span>Or name it by meaning</span>
               <input id="name-meaning-words" type="text" maxlength="120" autocomplete="off" placeholder="e.g. black harbour"></label>
             <button type="submit" id="name-meaning-find" class="btn btn-primary btn-sm">Find names</button>
           </form>
@@ -8104,6 +8127,7 @@
   <script src="roll-tables.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="campaign-table.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="chronicle-history.js" defer></script>
+  <script src="chronicle-views.js" defer></script>
   <script src="chronicle.js" defer type="application/x-cartovox-workspace" data-workspace-asset="chronicle"></script>
   <script src="gazetteer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="prose-analysis.js" defer></script>
@@ -8126,6 +8150,8 @@
   <script src="regional-projects.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="lore-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="arms-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="lineage-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="flag-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="diplomacy-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="province-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="regiment-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
@@ -8138,6 +8164,7 @@
   <script src="manuscript-handoff.js" defer></script>
   <script src="name-by-meaning.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="lands-browser.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="world-charts.js" defer></script>
   <script src="codex-content.js" defer></script>
   <script src="codex-rename.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="codex-edit.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

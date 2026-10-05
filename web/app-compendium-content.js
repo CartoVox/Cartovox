@@ -33,6 +33,10 @@
           renderProductState: actions.renderProductState,
           switchTab: actions.switchTab,
           renameRegion: (regionId, name) => services.loreEditorDomain.rename('regions', regionId, name),
+          suggestNames: (entity, onSelect) => {
+            const id = services.nameByMeaningDomain.resolve(entity);
+            return id && services.nameByMeaningDomain.show(id, {generated: true, onSelect});
+          },
         });
       }
 
@@ -54,6 +58,7 @@
           renderWorldDashboard: actions.renderWorldDashboard,
           announceInteraction: actions.announceInteraction,
           requestTextInput: actions.requestTextInput,
+          suggestNames: (id, onSelect) => services.nameByMeaningDomain.show(id, {generated: true, onSelect}),
           requestConfirmation: actions.requestConfirmation,
           requestAnimationFrame: callback => window.requestAnimationFrame(callback),
         });
@@ -80,6 +85,8 @@
           state,
           fetch: (...args) => window.fetch(...args),
           host: () => elements.dossierContent,
+          suggestNames: (draft, onSelect) => services.nameByMeaningDomain.showDraft(draft, onSelect),
+          insertName: (input, name) => services.nameByMeaningDomain.insertInto(input, name),
           announce: actions.announceInteraction,
           rerender: () => {
             if (['lore', 'overview', 'realms', 'cultures', 'timeline', 'religions', 'places_of_power']
@@ -95,6 +102,8 @@
       }
 
       function composeCodexBrowserDomain() {
+        const charts = window.AtlasWorldCharts.create({document, state,
+          fetch: (...args) => window.fetch(...args), host: () => elements.dossierContent});
         return window.AtlasCodexBrowser.create({
           document,
           state,
@@ -132,6 +141,7 @@
             story_hooks: services.codexContentDomain.hooks,
             names: (_lore, world) => services.codexContentDomain.namesDocument(world),
           },
+          renderCharts: () => charts.render(),
           renderLoreImport: () => services.loreImportDomain.render(),
           renderBulkRename: () => { services.codexBulkRenameDomain.init(); services.codexBulkRenameDomain.render(); },
           renderLexicon: () => { services.lexiconDomain.init(); services.lexiconDomain.render(); },

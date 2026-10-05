@@ -266,6 +266,10 @@ const loreEditorDomain = workspaceAssets.defer('world', () => appActions.compose
 // The arms of the realm chosen in the lore editor, kept as a lore edit.
 const armsEditorDomain = workspaceAssets.defer('world', () => appActions.composeArmsEditorDomain());
 workspaceAssets.register('world', () => { armsEditorDomain.mount(); });
+const lineageEditorDomain = workspaceAssets.defer('world', () => appActions.composeLineageEditorDomain());
+workspaceAssets.register('world', () => { lineageEditorDomain.mount(); });
+const flagEditorDomain = workspaceAssets.defer('world', () => appActions.composeFlagEditorDomain());
+workspaceAssets.register('world', () => { flagEditorDomain.mount(); });
 
 // The chosen realm's stance toward the others, kept as a lore edit.
 const diplomacyEditorDomain = workspaceAssets.defer('world', () => appActions.composeDiplomacyEditorDomain());

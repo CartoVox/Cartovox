@@ -12,6 +12,7 @@
     const state = context.state || {};
     const elements = context.elements || {};
     const request = context.fetch;
+    let renameSuggestion = null;
     const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
     const updateActiveWorldBadge = context.updateActiveWorldBadge || (() => {});
     const renderActiveCodexView = context.renderActiveCodexView || (() => {});
@@ -431,6 +432,15 @@ function setupLoreEditor() {
   listen(el('le-undo'), 'click', () => { stepHistory('undo'); });
   listen(el('le-redo'), 'click', () => { stepHistory('redo'); });
 
+  listen(el('le-suggest-world-name'), 'click', () => {
+    const world = state.activeWorldId;
+    context.suggestDraftName?.({name: el('le-world-name').value || 'this world', kind: 'continent'}, candidate => {
+      if (state.activeWorldId !== world) return;
+      el('le-world-name').value = candidate.name;
+      el('le-world-name').focus();
+    });
+  });
+
   listen(el('le-apply-world-name'), 'click', () => {
     const v = el('le-world-name').value.trim();
     if (!v) return;
@@ -444,12 +454,34 @@ function setupLoreEditor() {
     const target = el('le-rename-target').value;
     const nv = el('le-rename-new').value.trim();
     if (!target || !nv) return;
+    if (renameSuggestion?.world === state.activeWorldId && renameSuggestion.kind === kind
+        && renameSuggestion.target === target && renameSuggestion.name === nv && kind !== 'region'
+        && renameSuggestion.entityId && context.keepSuggestedName) {
+      context.keepSuggestedName(renameSuggestion);
+      return;
+    }
     state.loreOverrides.renames = state.loreOverrides.renames || {};
     const bucket = { city: 'cities', town: 'cities', realm: 'realms', culture: 'cultures',
       religion: 'religions', feature: 'features', region: 'regions' }[kind] || `${kind}s`;
     state.loreOverrides.renames[bucket] = state.loreOverrides.renames[bucket] || {};
     state.loreOverrides.renames[bucket][target] = nv;
     saveLoreOverrides(`renaming ${target} to ${nv}`, { control: el('le-apply-rename') });
+  });
+
+  listen(el('le-suggest-name'), 'click', () => {
+    const kind = el('le-rename-kind').value;
+    const target = el('le-rename-target').value;
+    const bucket = {city: 'cities', town: 'cities', realm: 'realms', culture: 'cultures',
+      religion: 'religions', feature: 'features', region: 'regions'}[kind] || `${kind}s`;
+    const name = String(el('le-rename-target').selectedOptions?.[0]?.textContent || '').replace(/ \([^)]*\)$/, '');
+    const world = state.activeWorldId;
+    const shown = context.suggestNames?.({bucket, target, name}, candidate => {
+      if (state.activeWorldId !== world || el('le-rename-kind').value !== kind || el('le-rename-target').value !== target) return;
+      el('le-rename-new').value = candidate.name;
+      renameSuggestion = {...candidate, world, kind, target};
+      el('le-rename-new').focus();
+    });
+    if (!shown) announceInteraction('unavailable', 'No tongue recorded for this name', 'You can still type your own name in the rename field.');
   });
 
   listen(el('le-apply-realm'), 'click', () => {
@@ -500,6 +532,8 @@ function setupLoreEditor() {
     });
     saveLoreOverrides(`the story hook “${title}”`, { control: el('le-apply-hook') });
   });
+
+  listen(el('le-insert-name'), 'click', () => context.insertName?.(el('le-note-text'), 'this author note'));
 
   listen(el('le-apply-note'), 'click', async () => {
     const slug = el('le-note-slug').value.trim();

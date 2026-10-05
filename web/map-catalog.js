@@ -1185,7 +1185,9 @@
         }, { once: true });
         image.src = activeUrl;
         if (view.layout === 'world-map') {
-          context.updateGlobeTextureFrom?.(image, activeUrl, view.geo_frame || null);
+          const globeUrl = context.mapGlobeTextureUrl?.(view);
+          context.updateGlobeTextureFrom?.(globeUrl === activeUrl ? image : null,
+            globeUrl, view.geo_frame || null);
         }
       }
 

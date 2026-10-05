@@ -65,6 +65,8 @@ from studio_routes.world_read_common import (
 from studio_routes.world_reference_reads import (
     get_aquifers,
     get_arms,
+    get_lineages,
+    get_flags,
     get_calendar,
     get_campaign_snapshot_diff,
     get_campaigns,
@@ -145,6 +147,8 @@ WORLD_READ_ROUTES = (
                  get_sculpt_field),
     _world_route("/api/worlds/{world_id}/calendar", "calendar", get_calendar),
     _world_route("/api/worlds/{world_id}/arms", "arms", get_arms),
+    _world_route("/api/worlds/{world_id}/lineages", "lineages", get_lineages),
+    _world_route("/api/worlds/{world_id}/flags", "flags", get_flags),
     _world_route("/api/worlds/{world_id}/realm-shapes", "realm-shapes", get_realm_shapes),
     _world_route("/api/worlds/{world_id}/divisions", "divisions", get_divisions),
     _world_route("/api/worlds/{world_id}/relations-graph", "relations-graph", get_relations_graph),

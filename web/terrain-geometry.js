@@ -10,6 +10,19 @@
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const wrap = (v, size) => ((v % size) + size) % size;
   const {fullWorld, sampling} = source;
+  /* Tight scene bounds preserve depth precision between shallow land and
+     water. Compute in the camera's viewing direction, including a panned or
+     horizon-offset view, rather than assuming the camera aims at the origin. */
+  function clipRange(mesh, position, direction) {
+    const planet = mesh.surface === 'planet';
+    const centreY = planet ? 0 : (mesh.base + mesh.max) / 2;
+    const extent = planet
+      ? Math.max(mesh.radius + mesh.max, (mesh.radius + Math.max(0, mesh.max * .4)) * 1.035) + 1
+      : Math.hypot(mesh.width / 2, mesh.depth / 2, (mesh.max - mesh.base) / 2 + mesh.quantum) + 1;
+    const depth = -position.x * direction.x + (centreY - position.y) * direction.y - position.z * direction.z;
+    const near = Math.max(.05, depth - extent);
+    return {near, far: Math.max(near + 1, depth + extent)};
+  }
   function normals(position, index, sphere, w, h) {
     const result = new Float32Array(position.length);
     for (let i=0;i<index.length;i+=3) {
@@ -54,6 +67,27 @@
     for(let i=0;i<columns;i++) levels[i]=shown(sample.heights[i]);
     const colors=[0,1,2].map(()=>new Float32Array(columns));
     for(let i=0;i<columns;i++) source.color(data,i,options.mode||'natural').forEach((v,k)=>{colors[k][i]=v;});
+    // Keep the original cell colours for fragment sampling. Averaging them
+    // onto mesh corners and interpolating those corners again blurred each
+    // biome boundary and erased small river/lake colour cues.
+    const textureWidth=w+2, textureHeight=h+2, pixels=new Uint8Array(textureWidth*textureHeight*4);
+    const categorical=['biomes','realms'].includes(options.mode||'natural');
+    for(let z=0;z<textureHeight;z++)for(let x=0;x<textureWidth;x++){
+      const row=clamp(z-1,0,h-1), col=fullWorld(data)?wrap(x-1,w):clamp(x-1,0,w-1), i=row*w+col;
+      let rgb=colors.map(c=>c[i]);
+      if(options.inland!==false&&f.elevation[i]>0&&(f.lake[i]||f.is_river[i])&&['natural','biomes'].includes(options.mode||'natural')){
+        const amount=f.lake[i]?.65:.3;
+        rgb=rgb.map((v,k)=>v*(1-amount)+[62,123,135][k]*amount);
+      }
+      pixels.set([...rgb.map(v=>Math.round(clamp(v,0,255))),255],(z*textureWidth+x)*4);
+    }
+    if(sphere){
+      for(const row of [0,1,h,h+1]){
+        const sums=[0,0,0];
+        for(let x=1;x<=w;x++)for(let k=0;k<3;k++)sums[k]+=pixels[(row*textureWidth+x)*4+k]/w;
+        for(let x=0;x<textureWidth;x++)pixels.set([...sums.map(Math.round),255],(row*textureWidth+x)*4);
+      }
+    }
     const buffers=()=>({position:new Float32Array(count*3),normal:null,color:new Float32Array(count*3)});
     const terrain=buffers(), water=buffers();
     water.normal = new Float32Array(count*3);
@@ -128,6 +162,7 @@
       }
     }
     return {surface:sphere?'planet':'smooth',terrain,water,skirt,levels,nodeHeights,cell,
+      surfaceColour:{pixels,width:textureWidth,height:textureHeight,sourceWidth:w,sourceHeight:h,categorical,wrapX:fullWorld(data)},
       quantum:.4,base,max,min,radius,scale,width:w*cell,depth:h*cell,faces:indices.length/3,
       columns,waterCount:columns};
   }
@@ -142,5 +177,5 @@
     return {x,z,index:z*data.width+x,lat:90-(data.source_rows[z]+.5)/data.source_height*180,
       lon:-180+(data.source_columns[x]+.5)/data.source_width*360};
   }
-  return {build,cellAt,sampling,fullWorld};
+  return {build,cellAt,sampling,fullWorld,clipRange};
 }));

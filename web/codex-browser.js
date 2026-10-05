@@ -360,6 +360,7 @@
       const dossier = world?.dossier_markdown || null;
 
       if (world) context.primeGazetteer?.();
+      if (view === 'charts') { context.renderCharts?.(); return; }
       if (view === 'lore_import') { context.renderLoreImport?.(); return; }
       // The author's lore by category and scope renders itself: it is a set
       // of forms as much as a page (web/lore-catalog.js).

@@ -31,6 +31,31 @@ let textInputMode = 'text';
 // A second answer the text dialog may ask for (a name's meaning); when it
 // does, it resolves { value, second } instead of the bare value.
 let textInputSecond = false;
+let assistButton = null;
+let assistedName = null;
+
+function showAssist(assist) {
+  assistButton?.remove?.();
+  assistButton = null;
+  if (!assist || !document.createElement) return;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn btn-ghost btn-sm';
+  button.textContent = 'Suggest names';
+  button.setAttribute('data-text-input-assist', 'true');
+  button.addEventListener('click', () => {
+    const resolver = textInputResolver;
+    assist(candidate => {
+      if (!resolver || resolver !== textInputResolver) return;
+      elements.textInputValue.value = candidate.name;
+      if (textInputSecond) secondControls().input.value = candidate.meaning || '';
+      assistedName = {name: candidate.name, meaning: candidate.meaning || ''};
+      elements.textInputValue.focus();
+    });
+  });
+  elements.textInputValue.after?.(button);
+  assistButton = button;
+}
 
 function secondControls() {
   return { label: document.getElementById?.('text-input-second-label') || null,
@@ -52,6 +77,8 @@ function closeTextInputModal(value = null) {
   if (!elements.textInputModal || !textInputResolver) return;
   const resolve = textInputResolver;
   textInputResolver = null;
+  assistedName = null;
+  showAssist(null);
   elements.textInputModal.classList.add('hidden');
   elements.textInputModal.setAttribute('aria-hidden', 'true');
   resolve(textInputMode === 'confirm' ? value === true : value);
@@ -74,6 +101,12 @@ function setupTextInputModal() {
   if (initialized) return controller;
   if (!elements.textInputModal || !elements.textInputForm) return controller;
   initialized = true;
+  listen(elements.textInputValue, 'input', () => {
+    if (!assistedName || elements.textInputValue.value === assistedName.name) return;
+    const second = secondControls().input;
+    if (textInputSecond && second?.value === assistedName.meaning) second.value = '';
+    assistedName = null;
+  });
   listen(elements.textInputForm, 'submit', event => {
     event.preventDefault();
     if (textInputMode === 'confirm') return closeTextInputModal(true);
@@ -92,7 +125,7 @@ function setupTextInputModal() {
     if (event.target === elements.textInputModal) closeTextInputModal(null);
   });
   listen(document, 'keydown', event => {
-    if (event.key === 'Escape' && !elements.textInputModal.classList.contains('hidden')) {
+    if (event.key === 'Escape' && !event.defaultPrevented && !elements.textInputModal.inert && !elements.textInputModal.classList.contains('hidden')) {
       event.preventDefault();
       // The dialog owns this Escape: the surface beneath it (the blank
       // canvas, the trace viewer) must not close on the same key.
@@ -130,6 +163,7 @@ function requestConfirmation({ title, description, confirmLabel = 'Continue',
   elements.textInputValue.classList.add('hidden');
   elements.textInputTextarea.classList.add('hidden');
   showSecond(null);
+  showAssist(null);
   elements.textInputModal.classList.remove('hidden');
   elements.textInputModal.setAttribute('aria-hidden', 'false');
   focusWhenShown(elements.textInputSubmit);
@@ -155,7 +189,7 @@ function focusWhenShown(control, select = false) {
   if (document.activeElement !== control) requestFrame(apply);
 }
 
-function requestTextInput({ title, description, initial = '', confirmLabel = 'Save', multiline = false, second = null }) {
+function requestTextInput({ title, description, initial = '', confirmLabel = 'Save', multiline = false, second = null, assist = null }) {
   if (!elements.textInputModal) return Promise.resolve(null);
   if (textInputResolver) closeTextInputModal(null);
   textInputMode = 'text';
@@ -171,6 +205,7 @@ function requestTextInput({ title, description, initial = '', confirmLabel = 'Sa
   const control = multiline ? elements.textInputTextarea : elements.textInputValue;
   control.value = initial || '';
   showSecond(second);
+  showAssist(assist);
   elements.textInputModal.classList.remove('hidden');
   elements.textInputModal.setAttribute('aria-hidden', 'false');
   focusWhenShown(control, true);
@@ -205,4 +240,3 @@ function requestTextInput({ title, description, initial = '', confirmLabel = 'Sa
 
   return { create };
 }));
-

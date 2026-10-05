@@ -105,6 +105,7 @@
       /* A name's meaning, typed beside it (a tester: "how do you change the
          meaning of names in Rename everything?" -- it could not be). */
       const meanings = new Map();
+      const suggestedMeanings = new Map();
       let filterType = 'all';
       let query = '';
       let busy = false;
@@ -173,6 +174,7 @@
                    data-rename-entity="${escapeHtml(record.id)}"
                    aria-label="Name for ${escapeHtml(current)}"
                    spellcheck="false">
+            ${context.suggestNames ? `<button type="button" class="btn btn-ghost btn-sm" data-rename-suggest="${escapeHtml(record.id)}" aria-label="Suggest names for ${escapeHtml(current)}">Suggest names</button>` : ''}
           </td>
           <td class="bulk-rename-was">${changed
             ? `was ${escapeHtml(current)}` : ''}</td>
@@ -269,6 +271,11 @@
           const record = records().find(row => row.id === id);
           if (!record) return;
           const value = String(input.value || '');
+          const suggested = suggestedMeanings.get(id);
+          if (suggested && value !== suggested.name) {
+            if (meanings.get(id) === suggested.meaning) meanings.delete(id);
+            suggestedMeanings.delete(id);
+          }
           if (isEdit(record, value)) edits.set(id, value);
           else edits.delete(id);
           markRow(id, record);
@@ -361,10 +368,26 @@
         if (!changedIds().size) return;
         edits.clear();
         meanings.clear();
+        suggestedMeanings.clear();
         render();
       }
 
       function onClick(event) {
+        const suggest = event.target?.closest?.('[data-rename-suggest]');
+        if (suggest && !busy) {
+          const id = suggest.dataset.renameSuggest;
+          const world = state.activeWorldId;
+          context.suggestNames?.(id, candidate => {
+            if (state.activeWorldId !== world || busy) return;
+            edits.set(id, candidate.name);
+            meanings.set(id, candidate.meaning || '');
+            suggestedMeanings.set(id, {name: candidate.name, meaning: candidate.meaning || ''});
+            render();
+            [...(host()?.querySelectorAll?.('[data-rename-entity]') || [])]
+              .find(input => input.dataset.renameEntity === id)?.focus?.();
+          });
+          return;
+        }
         if (event.target?.closest?.('[data-rename-apply]')) { apply(); return; }
         if (event.target?.closest?.('[data-rename-revert]')) revert();
       }

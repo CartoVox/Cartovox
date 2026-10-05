@@ -1669,11 +1669,17 @@ class Language:
             parts = self._assemble(rng, kind)
             if not parts:
                 continue
+            # Different roots can say the same thing (ulf/varg both mean
+            # wolf). A compound should add meaning rather than repeat it.
+            senses = [_first_sense(p.get("meaning", "")).strip().casefold() for p in parts]
+            repeated = len([sense for sense in senses if sense]) != len({sense for sense in senses if sense})
             raw = _glue(rng, [p["form"] for p in parts], self.spec)
             raw = raw.strip("'-") if self.spec.get("sounds") else _tidy(raw)
             name = _title(raw)
             if first is None:
                 first = (name, parts)
+            if repeated:
+                continue
             if _is_ugly(name, self.spec):
                 continue
             if sayable is None:

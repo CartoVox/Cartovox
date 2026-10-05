@@ -288,7 +288,10 @@ def patch_lore_overrides(_world_id: str, world_dir: str, body: Body,
         get_lore_overrides(world_dir)
     except UnreadableProjectFile as exc:
         return unreadable_project_file(exc)
-    save_lore_overrides(world_dir, overrides)
+    try:
+        save_lore_overrides(world_dir, overrides)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
     incomplete: list[str] = []
     lore = reapply_to_world(world_dir, incomplete=incomplete)
     manifest = load_manifest(world_dir) or {}

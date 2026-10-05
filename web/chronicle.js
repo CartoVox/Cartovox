@@ -184,6 +184,16 @@
       ? require('./animation-exports.js') : globalThis.AtlasAnimationExports;
     const animation = Animations.create({document, fetch: request,
       id: 'realm-animation-export', source: () => ({kind: 'realm-growth', world_id: state.activeWorldId || '', branch: state.historicalMapData?.branch_id || 'canon'})});
+    const DateViews = typeof module !== 'undefined' && module.exports
+      ? require('./chronicle-views.js') : globalThis.AtlasChronicleViews;
+    const dateViews = DateViews?.create({document, state, fetch: request,
+      onSelect: async id => {
+        const era = (state.historicalMapData?.eras || []).find(row => (row.events || []).some(item => item.id === id));
+        const event = era?.events.find(item => item.id === id);
+        if (!event || !await mayDiscardEvent(id)) return;
+        editChronicleEvent(event, era);
+        openEditor('event', {opener: () => document.querySelector('#chronicle-date-content [data-chronicle-edit-event]')});
+      }});
     const ownedListeners = [];
     const trackWork = (task, options) => Helpers.trackWork(task, options, document);
     /* Living History (web/chronicle-history.js): the run panel, the political
@@ -246,6 +256,7 @@ function chronicleElements() {
     eraStart: document.getElementById('chronicle-era-start'),
     eraEnd: document.getElementById('chronicle-era-end'),
     eventYear: document.getElementById('chronicle-event-year'),
+    eventDay: document.getElementById('chronicle-event-day'),
     eventEnds: document.getElementById('chronicle-event-ends'),
     eventRenames: document.getElementById('chronicle-event-renames'),
     stateChanges: document.getElementById('chronicle-state-changes'),
@@ -834,6 +845,7 @@ function saveRealmGrowth() {
 }
 
 function renderChronicle() {
+  dateViews?.render();
   history?.render();
   const data = state.historicalMapData;
   // Read by year, the era shown is the one the year falls in.
@@ -1115,6 +1127,7 @@ function clearChronicleEventForm() {
   if (el.eventParticipants) el.eventParticipants.value = '';
   if (el.eventPersistent) el.eventPersistent.checked = false;
   if (el.eventYear) el.eventYear.value = '';
+  if (el.eventDay) el.eventDay.value = '';
   if (el.eventEnd) el.eventEnd.value = '';
   if (el.eventEnds) el.eventEnds.value = '';
   if (el.eventRenames) el.eventRenames.value = '';
@@ -1189,6 +1202,7 @@ function editChronicleEvent(event, era = null) {
   el.eventGeometry.value = event.geometry?.type || 'point';
   el.eventPersistent.checked = Boolean(event.persistent);
   if (el.eventYear) el.eventYear.value = Number.isFinite(event.year) ? String(event.year) : '';
+  if (el.eventDay) el.eventDay.value = Number.isFinite(event.day_of_year) ? String(event.day_of_year) : '';
   if (el.eventEnd) el.eventEnd.value = Number.isFinite(event.end_year) ? String(event.end_year) : '';
   if (el.eventEnds) el.eventEnds.value = (event.ends || []).join(', ');
   if (el.eventRenames) el.eventRenames.value = (event.renames || []).map(row => `${row.from} → ${row.to}`).join(', ');
@@ -1243,6 +1257,7 @@ function setupChronicle() {
   if (initialized) return controller;
   initialized = true;
   animation.init();
+  dateViews?.init();
   const el = chronicleElements();
   listen(el.initialize, 'click', initializeChronicle);
   listen(el.emptyInitialize, 'click', initializeChronicle);
@@ -1437,6 +1452,7 @@ function setupChronicle() {
         geometry: { type: geometryType, coordinates },
         colour: typeRow?.colour, persistent: el.eventPersistent.checked,
         year: yearInput(el.eventYear), end_year: yearInput(el.eventEnd),
+        day_of_year: el.eventDay?.value.trim() ? Number(el.eventDay.value) : null,
         ends: String(el.eventEnds?.value || '').split(',').map(value => value.trim()).filter(Boolean),
         renames: String(el.eventRenames?.value || '').split(',').map(value => value.trim()).filter(Boolean),
         state_changes: readStateChanges(),
@@ -1596,6 +1612,7 @@ function setupChronicle() {
 
     function dispose() {
       animation.dispose();
+      dateViews?.dispose();
       stopChroniclePlayback();
       history?.dispose();
       while (ownedListeners.length) {

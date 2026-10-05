@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from world.name_by_meaning import meaning_words, roots_for, suggest
+from world.name_by_meaning import generated_suggestions, meaning_words, roots_for, suggest
 
 
 def _world(tmp_path, records, etymology=None, languages=None, brief=None):
@@ -106,6 +106,96 @@ def test_bad_asks_are_refused(tmp_path):
         suggest(world, "cities:C1", "wolf")
 
 
+def test_generated_names_are_stable_distinct_and_read_only(tmp_path):
+    from pathlib import Path
+    from world.naming import similar_at_least
+
+    world = _world(tmp_path, [_record("cities:C1", "Ulfheim", "vahlen")])
+    first = generated_suggestions(world, "cities:C1")
+    assert len(first["candidates"]) == 12
+    # A local name encountered late in the registry still excludes a candidate.
+    taken = first["candidates"][0]
+    registry = Path(world) / "name_registry.json"
+    registry.write_text(json.dumps({"records": [_record("cities:C1", "Ulfheim", "vahlen"),
+        _record("cities:t9", taken["name"], "vahlen", taken["stem"])]}))
+    before = {path.name: path.read_bytes() for path in Path(world).iterdir()}
+    result = generated_suggestions(world, "cities:C1")
+    assert result == generated_suggestions(world, "cities:C1")
+    assert result != generated_suggestions(world, "cities:C1", seed=1)
+    assert taken["name"] not in [row["name"] for row in result["candidates"]]
+    for row in result["candidates"]:
+        assert row["say"] and row["ipa"] and row["meaning"]
+        assert not similar_at_least(row["stem"], taken["stem"], 0.78)
+        assert row["meaning"] == " + ".join(root["meaning"] for root in row["roots"])
+    assert {path.name: path.read_bytes() for path in Path(world).iterdir()} == before
+    short = generated_suggestions(world, "cities:C1", style="short")
+    assert short["candidates"]
+    assert all(len(row["stem"]) <= 9 for row in short["candidates"])
+
+
+def test_generated_names_preserve_the_kind_and_custom_tongue(tmp_path):
+    brief = {"naming": {"tongues": [{"id": "hill-speech", "name": "Hill speech", "flavours": {"norse": 1}}]}}
+    world = _world(tmp_path, [_record("waters:W1", "The Reach of Ormoy", "tongue:hill-speech", "Ormoy")], brief=brief,
+        etymology={"waters": {"W1": {"kind": "sea"}}})
+    result = generated_suggestions(world, "waters:W1")
+    assert result["tongue"] == "Hill speech" and result["kind"] == "sea"
+    assert result["candidates"]
+    assert all(row["name"] == "The Reach of " + row["stem"] for row in result["candidates"])
+
+
+def test_generated_names_validate_options_and_do_not_invent_a_tongue(tmp_path):
+    world = _world(tmp_path, [_record("cities:C1", "Town", None)])
+    for kwargs in ({}, {"style": "invalid"}, {"seed": -1}, {"seed": "nan"}, {"seed": 2 ** 32}):
+        with pytest.raises(ValueError):
+            generated_suggestions(world, "cities:C1", **kwargs)
+
+
+def test_suggestion_route_reads_generated_names_and_reports_bad_options(tmp_path):
+    from studio_routes.world_reference_reads import get_names_by_meaning
+    world = _world(tmp_path, [_record("cities:C1", "Ulfheim", "vahlen")])
+    query = {"entity": ["cities:C1"], "mode": ["generated"], "seed": ["4"], "style": ["short"]}
+    response = get_names_by_meaning("w", world, query, {})
+    assert response.status == 200 and response.body["candidates"]
+    assert response.body == generated_suggestions(world, "cities:C1", seed=4, style="short")
+    query["seed"] = ["broken"]
+    assert get_names_by_meaning("w", world, query, {}).status == 400
+
+
+def test_generated_names_support_saved_natural_regions(tmp_path):
+    from pathlib import Path
+    world = _world(tmp_path, [], etymology={"physiography": {"phys_1": {
+        "name": "The Mountains of Ormoy", "stem": "Ormoy", "lang": "vahlen"}}})
+    (Path(world) / "physiography.json").write_text(json.dumps({"regions": [
+        {"id": "phys_1", "name": "The Mountains of Ormoy", "naming_kind": "range"}]}))
+    result = generated_suggestions(world, "regions:phys_1")
+    assert result["language"] == "vahlen" and result["kind"] == "range"
+    assert result["candidates"]
+    assert all(row["name"].startswith("The Mountains of ") for row in result["candidates"])
+
+
+def test_generation_redraws_compounds_that_repeat_a_meaning(monkeypatch):
+    import numpy as np
+    from world.names import Language
+
+    language = Language("vahlen", 1)
+    runs = iter([
+        [{"form": "ulf", "meaning": "wolf"}, {"form": "varg", "meaning": "wolf"}],
+        [{"form": "ulf", "meaning": "wolf", "tags": ("blood",)}, {"form": "heim", "meaning": "home", "tags": ("land",)}],
+    ])
+    monkeypatch.setattr(language, "_assemble", lambda *_args: next(runs))
+    name, roots = language.stem(np.random.default_rng(1), "city", tries=2)
+    assert name and [root["meaning"] for root in roots] == ["wolf", "home"]
+
+
+def test_a_suggested_realm_rename_uses_its_registry_identity():
+    from world.lore_override import _apply_renames
+    lore = {"realms": [{"id": "realm_0", "name": "Oldrealm"}, {"id": "realm_1", "name": "Otherrealm"}]}
+    names = {"realms": {"C1": "Oldrealm", "C2": "Otherrealm"}}
+    substitutions = _apply_renames(lore, names, {"realms": {"C1": "Newrealm"}})
+    assert substitutions == {"Oldrealm": "Newrealm"}
+    assert names["realms"] == {"C1": "Newrealm", "C2": "Otherrealm"}
+
+
 def test_roots_for_prefers_a_sense_that_is_the_word():
     roots = [{"form": "a", "tags": ("water",), "bank": "stems", "senses": [("black milk", ["black", "milk"])]},
              {"form": "b", "tags": ("dark",), "bank": "stems", "senses": [("night", ["night"]), ("black", ["black"])]}]
@@ -131,3 +221,48 @@ def test_the_dialog_says_which_root_carries_which_word():
     assert len(out["notes"]) == 3
     assert "no root that means “harbour”" in out["notes"][0]
     assert "“north”" in out["notes"][1] and "“old”" in out["notes"][2]
+
+
+def test_draft_suggestions_use_an_explicit_family_and_leave_world_files_untouched(tmp_path):
+    from pathlib import Path
+    brief = {"naming": {"tongues": [{"id": "hill-speech", "name": "Hill speech", "flavours": {"norse": 1}}]}}
+    world = _world(tmp_path, [_record("cities:C1", "Oldtown", "vahlen")], brief=brief)
+    before = {path.name: path.read_bytes() for path in Path(world).iterdir()}
+    draft = {"name": "My faith", "language": "tongue:hill-speech", "kind": "city"}
+    result = generated_suggestions(world, "draft:name", draft=draft)
+    assert result["candidates"] and result["tongue"] == "Hill speech"
+    assert {row["id"] for row in result["languages"]} >= {"vahlen", "shen", "tongue:hill-speech"}
+    meaning = suggest(world, "draft:name", "wolf", draft=draft)
+    assert meaning["candidates"] and meaning["language"] == draft["language"]
+    assert generated_suggestions(world, "draft:name", draft={})["language"] == "vahlen"
+    assert {path.name: path.read_bytes() for path in Path(world).iterdir()} == before
+    with pytest.raises(ValueError, match="available language"):
+        generated_suggestions(world, "draft:name", draft={"language": "missing"})
+    with pytest.raises(ValueError, match="supported kind"):
+        generated_suggestions(world, "draft:name", draft={"kind": "unknown"})
+
+
+def test_starting_sounds_and_length_filter_generated_and_meaning_names(tmp_path):
+    world = _world(tmp_path, [_record("cities:C1", "Oldtown", "vahlen")])
+    result = generated_suggestions(world, "cities:C1", style="short", starts="va")
+    assert result["candidates"]
+    assert all(row["stem"].lower().startswith("va") and len(row["stem"]) <= 9 for row in result["candidates"])
+    meaning = suggest(world, "cities:C1", "wolf", style="short", starts="va")
+    assert meaning["candidates"]
+    assert all(row["stem"].lower().startswith("va") and len(row["stem"]) <= 9 for row in meaning["candidates"])
+    assert generated_suggestions(world, "cities:C1", starts="zzzzzzzzzzzz")["candidates"] == []
+    for starts in ("a b", "1", "x" * 13):
+        with pytest.raises(ValueError, match="Starting sounds"):
+            generated_suggestions(world, "cities:C1", starts=starts)
+
+
+def test_draft_route_validates_preferences_and_supports_meaning_lookup(tmp_path):
+    from studio_routes.world_reference_reads import get_names_by_meaning
+    world = _world(tmp_path, [])
+    query = {"entity": ["draft:name"], "draft": ["1"], "name": ["My world"],
+             "kind": ["continent"], "language": ["vahlen"], "meaning": ["wolf"], "starts": ["Va"]}
+    result = get_names_by_meaning("w", world, query, {})
+    assert result.status == 200 and result.body["candidates"]
+    assert result.body["name"] == "My world" and result.body["kind"] == "continent"
+    query["language"] = ["invalid"]
+    assert get_names_by_meaning("w", world, query, {}).status == 400

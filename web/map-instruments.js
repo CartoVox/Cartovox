@@ -8,7 +8,7 @@
 
    So they are tabs. Every tool opened in this session gets a tab in a row
    at the top of whichever panel is showing: the current one marked, the
-   others one click away, each with a remove-tab mark to take it off the row.
+   others one click away, each with an × to take it off the row.
    The current panel keeps its own ×, reserved for actually closing a panel.
    With only one tool ever opened there is nothing to manage, and no row.
    Nothing here owns a panel: switching goes through the tool's own control,
@@ -20,8 +20,6 @@
   if (root) root.AtlasMapInstruments = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
-
-  const SVG_NS = 'http://www.w3.org/2000/svg';
 
   /* The panels that share the right edge of the map. `control` is the HUD
      button that opens the panel; the three without one open from a click on
@@ -52,23 +50,20 @@
        its place as the author moves between tools. */
     let opened = [];
     let current = null;
+    let lastVisible = [];
+    let renderKey = null;
 
     function toolFor(id) {
       return TOOLS.find(tool => tool.id === id) || null;
     }
 
-    function icon(name) {
-      const svg = doc.createElementNS(SVG_NS, 'svg');
-      svg.setAttribute('class', 'icon');
-      svg.setAttribute('aria-hidden', 'true');
-      svg.setAttribute('focusable', 'false');
-      const use = doc.createElementNS(SVG_NS, 'use');
-      use.setAttribute('href', `#i-${name}`);
-      svg.appendChild(use);
-      return svg;
-    }
-
     function removeRecent(toolId, restoreFocus = false) {
+      const tool = toolFor(toolId);
+      if (tool && isOpen(doc, tool)) {
+        const panel = doc.getElementById(toolId);
+        panel.querySelector('[data-panel-close], button[aria-label^="Close"], button[id^="btn-close"]')?.click();
+        if (isOpen(doc, tool)) panel.classList.add('hidden');
+      }
       opened = opened.filter(id => id !== toolId);
       render();
       if (restoreFocus) {
@@ -82,9 +77,11 @@
     }
 
     function show(tool) {
+      current = tool.id;
       const control = tool.control ? doc.getElementById(tool.control) : null;
       if (control) {
         if (!isOpen(doc, tool)) control.click();
+        render();
         return;
       }
       const panel = doc.getElementById(tool.id);
@@ -95,6 +92,7 @@
         detail: { panelId: tool.id }, cancelable: true,
       }));
       panel.classList.remove('hidden');
+      render();
     }
 
     function ensureRow() {
@@ -111,60 +109,74 @@
     function render() {
       const visible = TOOLS.filter(tool => isOpen(doc, tool)).map(tool => tool.id);
       visible.forEach(id => { if (!opened.includes(id)) opened.push(id); });
-      current = visible[0] || null;
+      const newlyVisible = visible.filter(id => !lastVisible.includes(id));
+      current = newlyVisible.at(-1) || (visible.includes(current) ? current : visible.at(-1) || null);
+      lastVisible = visible;
+      TOOLS.forEach(tool => {
+        const panel = doc.getElementById(tool.id), wanted = opened.length >= 2;
+        if (panel && panel.classList.contains('has-tool-tabs') !== wanted) panel.classList.toggle('has-tool-tabs', wanted);
+      });
       const panel = current ? doc.getElementById(current) : null;
       if (!panel || opened.length < 2) {
         row?.remove();
         return;
       }
       const node = ensureRow();
-      node.replaceChildren();
-      opened.forEach(id => {
-        const tool = toolFor(id);
-        if (!tool) return;
-        const tab = doc.createElement('span');
-        tab.className = 'map-tool-tab';
-        tab.dataset.tool = id;
-        const isCurrent = id === current;
-        if (isCurrent) tab.setAttribute('aria-current', 'true');
-        const name = doc.createElement('button');
-        name.type = 'button';
-        name.className = 'map-tool-tab-name';
-        name.setAttribute('role', 'tab');
-        name.setAttribute('aria-selected', String(isCurrent));
-        name.tabIndex = isCurrent ? 0 : -1;
-        name.textContent = tool.label;
-        if (!isCurrent) {
-          name.setAttribute('aria-keyshortcuts', 'Delete Backspace');
-          name.setAttribute('data-tip', `Back to ${tool.label}. Delete removes it from recent tools.`);
-        }
-        tab.appendChild(name);
-        if (!isCurrent) {
-          const forget = doc.createElement('button');
-          forget.type = 'button';
-          forget.className = 'map-tool-tab-forget';
-          forget.tabIndex = -1;
-          forget.appendChild(icon('remove-tab'));
-          forget.setAttribute('aria-label', `Remove ${tool.label} from recent tools`);
-          forget.setAttribute('data-tip', `Remove ${tool.label} from recent tools. The Tools menu still opens it.`);
-          tab.appendChild(forget);
-        }
-        node.appendChild(tab);
-      });
+      const nextKey = `${opened.join(',')}/${current}`;
+      if (nextKey !== renderKey) {
+        renderKey = nextKey;
+        node.replaceChildren();
+        opened.forEach(id => {
+          const tool = toolFor(id);
+          if (!tool) return;
+          const tab = doc.createElement('span');
+          tab.className = 'map-tool-tab';
+          tab.dataset.tool = id;
+          const isCurrent = id === current;
+          if (isCurrent) tab.setAttribute('aria-current', 'true');
+          const name = doc.createElement('button');
+          name.type = 'button';
+          name.className = 'map-tool-tab-name';
+          name.setAttribute('role', 'tab');
+          name.setAttribute('aria-selected', String(isCurrent));
+          name.tabIndex = isCurrent ? 0 : -1;
+          name.textContent = tool.label;
+          if (!isCurrent) {
+            name.setAttribute('aria-keyshortcuts', 'Delete Backspace');
+            name.setAttribute('data-tip', `Back to ${tool.label}. Delete removes it from recent tools.`);
+          }
+          tab.appendChild(name);
+          if (!isCurrent) {
+            const forget = doc.createElement('button');
+            forget.type = 'button';
+            forget.className = 'map-tool-tab-forget';
+            forget.tabIndex = 0;
+            forget.textContent = '×';
+            forget.setAttribute('aria-label', `Close ${tool.label} tab`);
+            forget.setAttribute('data-tip', `Close ${tool.label} tab. Reopen it from Tools.`);
+            tab.appendChild(forget);
+          }
+          node.appendChild(tab);
+        });
+      }
       if (node.parentElement !== panel || panel.firstElementChild !== node) {
         panel.prepend(node);
       }
     }
 
     function onClick(event) {
+      event.stopPropagation();
       const tab = event.target.closest('.map-tool-tab');
       const tool = tab && toolFor(tab.dataset.tool);
       if (!tool) return;
       if (event.target.closest('.map-tool-tab-forget')) {
-        removeRecent(tool.id);
+        removeRecent(tool.id, true);
         return;
       }
-      if (tool.id !== current) show(tool);
+      if (tool.id !== current) {
+        show(tool);
+        row?.querySelector('.map-tool-tab[aria-current="true"] .map-tool-tab-name')?.focus();
+      }
     }
 
     /* Left and right move along the row; Enter or Space opens, as a tab
@@ -220,8 +232,11 @@
       frame = 0;
       row?.remove();
       row = null;
+      TOOLS.forEach(tool => doc.getElementById(tool.id)?.classList.remove('has-tool-tabs'));
       opened = [];
       current = null;
+      lastVisible = [];
+      renderKey = null;
     }
 
     return Object.freeze({

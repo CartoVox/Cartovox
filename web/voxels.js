@@ -126,14 +126,17 @@
         camera.left = -half * aspect; camera.right = half * aspect;
         camera.top = half; camera.bottom = -half;
       } else camera.aspect = aspect;
-      camera.far = Math.max(5000, distance * 5);
-      camera.updateProjectionMatrix();
       camera.position.set(target.x + distance * Math.sin(phi) * Math.sin(theta),
         target.y + distance * Math.cos(phi), target.z + distance * Math.sin(phi) * Math.cos(theta));
       const direction = camera.position.clone().sub(target).normalize();
       const right = new T.Vector3(Math.cos(theta), 0, -Math.sin(theta));
       const up = new T.Vector3().crossVectors(direction, right);
       camera.lookAt(target.clone().addScaledVector(up, lookOffset));
+      if (meshData) {
+        const range = continuous.clipRange(meshData, camera.position, camera.getWorldDirection(new T.Vector3()));
+        camera.near = range.near; camera.far = range.far;
+      }
+      camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
       updateCompass();
     }
@@ -197,8 +200,9 @@
     }
     function geometryEstimate(cells) {
       // Bytes per cell of GPU/worker geometry: continuous surfaces share
-      // vertices (about 96 B), voxels emit a top and typically one wall (216 B).
-      const bytes = cells * ($('surface').value === 'voxel' ? 216 : 96);
+      // vertices plus a mipmapped colour plate (about 102 B); voxels emit
+      // a top and typically one wall (216 B).
+      const bytes = cells * ($('surface').value === 'voxel' ? 216 : 102);
       return bytes < 512 * 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1048576))} MB` : `${(bytes / 1073741824).toFixed(1)} GB`;
     }
     function detailNote() {
@@ -329,11 +333,14 @@
       group = new T.Group(); scene.add(group); marker = null;
       meshData = result;
       const indexCache = new Map();
-      const terrain = new T.Mesh(bufferGeometry(result.terrain, indexCache), root.AtlasTerrainMaterials.terrain(T, result, {derivatives: supportsEdges, grid: $('grid').checked, texture: Number($('texture').value) / 100, atmosphere: $('atmosphere').checked}));
+      const terrain = new T.Mesh(bufferGeometry(result.terrain, indexCache), root.AtlasTerrainMaterials.terrain(T, result, {derivatives: supportsEdges, maxTextureSize: renderer.capabilities.maxTextureSize, mipmaps: renderer.capabilities.isWebGL2, anisotropy: Math.min(8,renderer.capabilities.getMaxAnisotropy()), grid: $('grid').checked, texture: Number($('texture').value) / 100, atmosphere: $('atmosphere').checked}));
       terrain.name = 'voxel-terrain'; terrain.castShadow = true; terrain.receiveShadow = true; group.add(terrain);
       water = new T.Mesh(bufferGeometry(result.water, indexCache), new T.MeshStandardMaterial({
         roughness: .3, metalness: .12, vertexColors: true, transparent: true, opacity: Number($('opacity').value) / 100,
-        depthWrite: false, side: T.DoubleSide,
+        depthWrite: false, side: result.surface === 'planet' ? T.FrontSide : T.DoubleSide,
+        // At grazing angles shallow land and water can still quantize to
+        // the same depth. Bias water behind land for these last-pixel ties.
+        polygonOffset: result.surface !== 'voxel', polygonOffsetFactor: 1, polygonOffsetUnits: 2,
       }));
       water.name = 'voxel-water'; water.visible = Number($('opacity').value) > 0;
       water.receiveShadow = true; group.add(water);

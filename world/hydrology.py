@@ -838,6 +838,11 @@ class Hydrology:
             if not wet.any():
                 continue
             wy, wx = ys[wet], xs[wet]
+            authored_land = getattr(self, "authored_land_mask", None)
+            if authored_land is not None and np.any(authored_land[wy, wx]):
+                # Decide before routing lake flux. Clipping the painted water
+                # after solving would leave phantom lakes in the river graph.
+                continue
             lake_exclusions = np.asarray(getattr(
                 self, "lake_exclusion_mask", np.zeros(shape, dtype=bool)),
                 dtype=bool)

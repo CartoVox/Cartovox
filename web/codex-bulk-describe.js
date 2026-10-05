@@ -495,6 +495,8 @@
               >${escapeHtml(status)}</span>
             ${control}
           </label>
+          <button type="button" class="btn btn-ghost btn-sm" data-describe-insert-name
+            aria-label="Insert a name into ${escapeHtml(field.label)} for ${escapeHtml(entry.name)}">Insert a name</button>
         </div>`;
       }
 
@@ -701,6 +703,12 @@
       }
 
       function onClick(event) {
+        const insert = event.target?.closest?.('[data-describe-insert-name]');
+        if (insert && !busy) {
+          const input = insert.closest('[data-describe-row]')?.querySelector('[data-describe-field]');
+          context.insertName?.(input, 'this description');
+          return;
+        }
         if (event.target?.closest?.('[data-describe-apply]')) { apply(); return; }
         if (event.target?.closest?.('[data-describe-revert]')) { revert(); return; }
         if (event.target?.closest?.('[data-describe-all]')) {

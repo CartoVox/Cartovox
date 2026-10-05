@@ -65,6 +65,7 @@ EMPTY_OVERRIDES: Dict[str, Any] = {
     # {"edits": {market id: {added, removed, famous_for, notes}}} — the
     # world's markets and their goods (world/markets.py).
     "markets": {"edits": {}},
+    "lineages": {},
 }
 
 
@@ -126,8 +127,24 @@ def get_lore_overrides(world_dir: str) -> Dict[str, Any]:
 
 def save_lore_overrides(world_dir: str, data: Dict[str, Any]):
     """Persist the author's lore overrides next to the terrain overrides."""
+    data = data or {}
     path = os.path.join(world_dir, "lore_overrides.json")
     preserve_unreadable_json(path)
+    from . import flags, lineages
+    from .names import installed_tongues
+    from .tongues import specs_from_world_dir
+    for realm in (data.get("realms") or {}).values():
+        if isinstance(realm, dict) and realm.get("flag") is not None:
+            flags.clean_spec(realm["flag"])
+    if data.get("lineages"):
+        # Validate the proposed whole document against the immutable base,
+        # so Undo can remove branches referenced by the currently applied lore.
+        lore = read_json(os.path.join(world_dir, "world_lore.generated.json"), None)
+        if lore is None:
+            lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
+        summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+        with installed_tongues(specs_from_world_dir(world_dir)):
+            lineages.build(lore, summary.get("names"), data["lineages"], strict=True)
     atomic_write_json(path, _merge_defaults(data or {}))
 
 
@@ -376,14 +393,14 @@ def _apply_renames(lore: Dict[str, Any], names: Optional[Dict[str, Any]],
 
     # --- realms ---
     for key, new in (renames.get("realms") or {}).items():
-        r = _find(realms, key)
-        if r is None:
+        idx = _index_of_realm(realms, str(key))
+        if idx is None:
             continue
+        r = realms[idx]
         old = r.get("name", "")
         if old and str(new) != old:
             subs[old] = str(new)
             if names is not None and isinstance(names.get("realms"), dict):
-                idx = realms.index(r)
                 rid = f"C{idx + 1}"
                 if rid in names["realms"]:
                     names["realms"][rid] = str(new)
@@ -903,6 +920,8 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
     # rewrites each realm's allies and rivals from the stances.
     from .diplomacy import apply as apply_diplomacy
     apply_diplomacy(out, ov.get("diplomacy"))
+    from .lineages import apply as apply_lineages
+    apply_lineages(out, ov.get("lineages"), names, renames.get("religions"))
     return ensure_lore_field_status(out)
 
 
@@ -1035,6 +1054,8 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     summary["names"] = names
     from . import heraldry
     summary["arms"] = heraldry.summary_rows(heraldry.write(world_dir, lore=lore, summary=summary))
+    from . import flags
+    summary["flags"] = flags.write(world_dir, lore)
     atomic_write_json(summary_path, summary)
 
     # A city plan carries its city's, realm's and people's names in ink. When

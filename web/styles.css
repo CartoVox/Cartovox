@@ -5034,6 +5034,8 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .name-meaning-content { width: min(720px, 100%); }
 .name-meaning-ask { display: flex; gap: 10px; align-items: flex-end; margin: 10px 0; }
 .name-meaning-ask .travel-field { flex: 1; }
+.name-meaning-generate { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin: 10px 0; }
+.name-meaning-generate .travel-field { flex: 1; min-width: 150px; }
 .name-meaning-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 10px; }
 .name-meaning-card { border: 1px solid var(--line); border-radius: 8px; padding: 10px var(--space-3); display: grid; gap: var(--space-1); align-content: start; }
 .name-meaning-card h3 { margin: 0; font-size: var(--text-lg); }
@@ -11531,3 +11533,19 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 #sync-safety-content article, #sync-safety-content section { margin-top: var(--space-2); }
 #sync-safety-content .btn { max-width: 100%; white-space: normal; }
 }
+
+/* Canon trees and realm flags share the lore editor's compact disclosure. */
+.authoring-tool > summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+.authoring-tool-body { display: grid; gap: 10px; padding: 10px 0; min-width: 0; }
+.authoring-tool-body label { display: grid; gap: 4px; min-width: 0; }
+.authoring-tool-body .btn-row { flex-wrap: wrap; }
+.lineage-diagram { overflow: auto; max-height: 420px; border: 1px solid var(--line); border-radius: 6px; background: #eee9de; }
+.lineage-diagram svg { display: block; max-width: none; }
+.lineage-diagram [data-tree-node]:focus { outline: none; }
+.lineage-diagram [data-tree-node]:focus rect { stroke: #403119; stroke-width: 3px; }
+.flag-preview { min-height: 130px; display: grid; place-items: center; background: var(--bg); padding: 10px; border-radius: 6px; }
+.flag-preview img { display: block; max-width: 100%; width: 280px; max-height: 210px; object-fit: contain; }
+.flag-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.flag-controls input[type=color] { width: 100%; min-height: 36px; padding: 2px; }
+@media (max-width: 480px) { .flag-controls { grid-template-columns: minmax(0,1fr); } }
+.codex-nav .codex-authoring-link { width: 100%; text-align: left; justify-content: flex-start; }

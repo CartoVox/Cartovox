@@ -516,6 +516,8 @@ def _religions(document: Mapping[str, Any], pack: Mapping[str, Any],
             "colour": _colour(religion.get("color")),
             "note": _note_for(notes, "religion", religion) or None,
             "number": number,
+            "origins": [int(origin) for origin in religion.get("origins") or []
+                        if isinstance(origin, (int, float)) and int(origin) > 0],
             "realms": sorted(followers.get(number, [])),
             "held": dict(sorted((held.get(number) or {}).items())),
             **({"lon": point[0], "lat": point[1]} if point else {}),

@@ -219,15 +219,17 @@ def _kept_picture(world_dir: str, query: Query, view: str, parts: tuple,
     except ValueError as exc:
         return JsonResponse({"error": str(exc)}, 400)
     keyed = query_flag(query, "key", False)
+    globe = query_flag(query, "globe", False)
     transformed = (projection != "equirectangular" or not keep_caption
-                   or bool(centre_lon) or keyed)
+                   or bool(centre_lon) or keyed or globe)
     saved = look(world_dir)
     named = parse_look_token(query_value(query, "appearance_revision"))
     records = render_cache.view_records(world_dir, view)
 
     def key_for(chosen: tuple[str, str]) -> str:
         return render_cache.key("picture", view, parts, list(chosen), records,
-                                projection, keep_caption, round(centre_lon, 4), keyed)
+                                projection, keep_caption, round(centre_lon, 4), keyed,
+                                "spherical-v1" if globe else None)
 
     def answer(body: bytes, cache_key: str, control: str) -> BinaryResponse:
         return BinaryResponse(body, "image/png", cache_control=control,
@@ -475,6 +477,8 @@ def _requested_projection(query: Query, world_dir: str = "") -> str:
 
 def _viewing(query: Query, world_dir: str) -> tuple[str, bool, float]:
     """How a whole-world picture is looked at: projection, caption, meridian."""
+    if query_flag(query, "globe", False):
+        return "equirectangular", False, 0.0
     projection = _requested_projection(query, world_dir)
     keep_caption = (query_value(query, "caption", "") or "") not in ("0", "no", "off")
     # Which meridian the sheet is opened at. A viewing gesture, so a turned
@@ -506,6 +510,22 @@ def _projected(response: RouteResponse, world_dir: str, query: Query) -> RouteRe
     from world.presentation import (project_png_bytes, project_png_file,
                                     project_png_turned)
     try:
+        if query_flag(query, "globe", False):
+            from world.globe_texture import texture_png
+            source_path = None
+            if isinstance(response, FileResponse):
+                if not response.path.lower().endswith('.png') or not os.path.isfile(response.path):
+                    return response
+                source_path = project_png_file(world_dir, response.path, 'equirectangular',
+                                               keep_caption=False)
+                with open(source_path, 'rb') as handle:
+                    body = handle.read()
+            elif isinstance(response, BinaryResponse) and response.content_type == 'image/png':
+                body = response.body
+            else:
+                return response
+            return BinaryResponse(texture_png(world_dir, body, source_path=source_path),
+                                  'image/png', cache_control=response.cache_control, body_etag=True)
         if isinstance(response, FileResponse):
             if not response.path.lower().endswith(".png") or not os.path.isfile(response.path):
                 return response

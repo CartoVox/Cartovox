@@ -240,7 +240,7 @@ def test_surface_switches_release_gpu_resources_and_preserve_detail(atlas_page):
             page.locator('#voxel-reset').click()
             expect(page.locator('#voxel-detail')).to_have_value('2048')
             assert not page.locator('#voxel-detail option[value="2048"]').evaluate('(option) => option.disabled')
-    # Every old scene is disposed; only the current surface and shadow map remain.
+    # Every old scene is disposed; current surface colour and shadow map remain.
     assert page.evaluate('terrainTestRenderer.info.memory.geometries') <= 5
     assert page.evaluate('terrainTestRenderer.info.memory.textures') <= 2
     page.locator('#voxel-close').click()

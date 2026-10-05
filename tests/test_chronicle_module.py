@@ -79,7 +79,8 @@ def test_chronicle_lifecycle_registers_once_disposes_and_stops_playback():
     # Escape listener is on the document, which this fake does not offer.
     # Dated map changes add a button, change handler and remove handler.
     # The animation disclosure adds one owned toggle listener to this harness.
-    assert len(result["added"]) == 50
+    # Calendar and visual event views own five listeners.
+    assert len(result["added"]) == 55
     assert result["removed"].count(["clear", 47]) == 1
     assert sorted(row[1:] for row in result["removed"] if row[0] == "remove") == sorted(
         row[1:] for row in result["added"]
@@ -195,7 +196,7 @@ def test_the_chronicle_panel_reads_first_and_editing_controls_live_in_edit():
     read, edit, run = section("read"), section("edit"), section("run")
     tabs = panel[panel.index('id="chronicle-context-tabs"'):panel.index('<section id="chronicle-read"')]
     assert re.findall(r'data-chronicle-context="(\w+)"', tabs) == ["read", "edit", "run"]
-    assert 'aria-selected="true">Read</button>' in tabs
+    assert re.search(r'aria-selected="true"[^>]*>Read</button>', tabs)
     assert ">Run history</button>" in tabs
     for control in ("chronicle-events", "chronicle-why", "chronicle-edit-era"):
         assert f'id="{control}"' in read

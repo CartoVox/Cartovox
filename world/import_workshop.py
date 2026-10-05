@@ -1899,6 +1899,17 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
               "(your roads, to edit in the Sculptor like any you draw there), and names "
               "are lettered."))
     skipped = geo.get("skipped") or {}
+    if geo.get("source") == "azgaar" or result.get("azgaar"):
+        preserved.append(row("Land and water boundaries",
+            "Azgaar's final feature polygons are used when available; otherwise its height-grid waterline is used. "
+            "The confirmed water mask survives resizing, and simulated lakes cannot expand onto supplied land."))
+        extent = (result.get("azgaar") or {}).get("extent") or {}
+        if (not (result.get("placement") or {}).get("enabled") and any(
+                0 < float(extent.get(key) or 0) < span - .01
+                for key, span in (("longitude_span_deg", 360), ("latitude_span_deg", 180)))):
+            uncertain.append(row("Regional map on a globe",
+                "Azgaar describes a regional sheet. Using it as the complete planet stretches its edges to the seam and poles. "
+                "Place it within a larger world to provide ocean or generated surroundings beyond the sheet."))
     if geo.get("source") == "azgaar":
         structure = geo.get("structure") or {}
         provinces, religions = int(structure.get("provinces") or 0), int(structure.get("religions") or 0)
@@ -2644,13 +2655,23 @@ def prepare_generation(data: bytes, filename: str = "",
         prepared_sea_level = 0.5
     elif output_kind == "elevation-metres":
         field = np.asarray(output_cleaned["field"], dtype=np.float32)
+        authored_land = land.copy() if source.get("azgaar") else None
+        coverage = None
         if complete_world:
+            if authored_land is not None:
+                authored_land, _, _ = _place_on_world_canvas(
+                    authored_land, coverage_fraction, categorical=True,
+                    centre_latitude=centre_latitude, trim=trim)
             field, coverage, completion = _place_on_world_canvas(
                 field, coverage_fraction, centre_latitude=centre_latitude,
                 trim=trim)
-            np.savez_compressed(
-                output, elevation=field,
-                coverage=coverage.astype(np.uint8))
+        if coverage is not None or authored_land is not None:
+            arrays = {"elevation": field}
+            if coverage is not None:
+                arrays["coverage"] = coverage.astype(np.uint8)
+            if authored_land is not None:
+                arrays["authored_land"] = authored_land.astype(np.uint8)
+            np.savez_compressed(output, **arrays)
             extension = ".npz"
         else:
             np.save(output, field)
@@ -2726,6 +2747,7 @@ def prepare_generation(data: bytes, filename: str = "",
             "schema_version": SCHEMA_VERSION,
             "source_filename": str(filename or ""),
             "source_shape": source["shape"],
+            **({"azgaar": source["azgaar"]} if source.get("azgaar") else {}),
             "source_frame": source.get("frame"),
             "working_shape": [int(v) for v in land.shape],
             "detected": detected,
@@ -2776,6 +2798,7 @@ def prepare_generation(data: bytes, filename: str = "",
                 "source": {"filename": str(filename or ""), "shape": source["shape"],
                            "frame": source.get("frame")},
                 "geojson_geometry": geojson_geometry,
+                "azgaar": source.get("azgaar"),
                 "outcome": outcome_record,
                 "guides": {"layers": guided["reports"], "errors": {},
                            "follow_biomes": bool(follow_biomes) and "biome" in guided["reports"]},

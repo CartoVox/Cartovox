@@ -41,6 +41,19 @@ def _world_route(pattern: str, suffix: str, adapter: RouteAdapter, *,
         adapter, requires_world)
 
 
+def post_flags_preview(_world_id: str, _world_dir: str, body: Body,
+                       _context: Context) -> RouteResponse:
+    from world import flags
+    from studio_routes.parsers import BinaryResponse
+    try:
+        spec = flags.clean_spec(body.get("spec"))
+        if body.get("format") == "png":
+            return BinaryResponse(flags.png(spec), "image/png")
+        return JsonResponse({"valid": True, "spec": spec, "svg": flags.svg(spec)})
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def post_arms_preview(_world_id: str, _world_dir: str, body: Body,
                       _context: Context) -> JsonResponse:
     """Draw an author's arms design, or say which rule it breaks.
@@ -898,6 +911,7 @@ WORLD_ACTION_ROUTES = (
     _world_route("/api/worlds/{world_id}/geology", "geology", post_geology),
     _world_route("/api/worlds/{world_id}/lore-import", "lore-import", post_lore_import),
     _world_route("/api/worlds/{world_id}/arms/preview", "arms/preview", post_arms_preview),
+    _world_route("/api/worlds/{world_id}/flags/preview", "flags/preview", post_flags_preview),
     _world_route("/api/worlds/{world_id}/map-documents", "map-documents",
                  post_map_document),
     _world_route("/api/worlds/{world_id}/writing/import", "writing/import",

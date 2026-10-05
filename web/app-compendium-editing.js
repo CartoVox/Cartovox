@@ -30,6 +30,11 @@
           groupLandRegions: regions => services.landsBrowserDomain.groupRegions(regions),
           landformLabel: key => services.landsBrowserDomain.landformLabel(key),
           loadLandGazetteer: () => services.landsBrowserDomain.load(),
+          suggestNames: (entity, onSelect) => services.nameByMeaningDomain.assist(entity, onSelect),
+          suggestDraftName: (draft, onSelect) => services.nameByMeaningDomain.showDraft(draft, onSelect),
+          insertName: (input, name) => services.nameByMeaningDomain.insertInto(input, name),
+          keepSuggestedName: candidate => services.codexContentDomain.lockName(candidate.entityId, candidate.name,
+            {meaning: candidate.meaning, keepView: true}),
           invalidateLands: () => {
             state.landGazetteer = null;
             state.landGazetteerLoadingWorldId = null;
@@ -45,6 +50,21 @@
           state,
           fetch: (...args) => window.fetch(...args),
           escapeHtml: actions.escapeHtml,
+          save: label => services.loreEditorDomain.save(label),
+        });
+      }
+
+      function composeLineageEditorDomain() {
+        return window.AtlasLineageEditor.create({document, state,
+          fetch: (...args) => window.fetch(...args), escapeHtml: actions.escapeHtml,
+          save: label => services.loreEditorDomain.save(label),
+          suggestName: (draft, onSelect) => services.nameByMeaningDomain.showDraft(draft, onSelect),
+        });
+      }
+
+      function composeFlagEditorDomain() {
+        return window.AtlasFlagEditor.create({document, state,
+          fetch: (...args) => window.fetch(...args), escapeHtml: actions.escapeHtml,
           save: label => services.loreEditorDomain.save(label),
         });
       }
@@ -117,8 +137,14 @@
         return window.AtlasCodexRename.create({
           document,
           state,
-          renameEntity: (bucket, target, name, currentName) =>
-            services.loreEditorDomain.rename(bucket, target, name, currentName),
+          renameEntity: (bucket, target, name, currentName, suggestion) =>
+            suggestion?.entityId && bucket !== 'regions'
+              ? services.codexContentDomain.lockName(suggestion.entityId, name, {meaning: suggestion.meaning, keepView: true})
+              : services.loreEditorDomain.rename(bucket, target, name, currentName),
+          suggestionEntity: entity => services.nameByMeaningDomain.resolve(entity) || entity,
+          suggestNames: (id, onSelect) => typeof id === 'string'
+            ? services.nameByMeaningDomain.show(id, {generated: true, onSelect})
+            : services.nameByMeaningDomain.assist(id, onSelect),
         });
       }
 
@@ -173,6 +199,7 @@
           host: () => elements.dossierContent,
           announceInteraction: actions.announceInteraction,
           refreshWorldData: () => refreshWorldData(),
+          suggestNames: (id, onSelect) => services.nameByMeaningDomain.show(id, {generated: true, onSelect}),
         });
       }
 
@@ -185,6 +212,7 @@
           host: () => elements.dossierContent,
           announceInteraction: actions.announceInteraction,
           refreshWorldData: () => refreshWorldData(),
+          insertName: (input, name) => services.nameByMeaningDomain.insertInto(input, name),
           openView: view => services.codexBrowserDomain.openView(view),
         });
       }
@@ -230,6 +258,8 @@
       return {
         composeLoreEditorDomain,
         composeArmsEditorDomain,
+        composeLineageEditorDomain,
+        composeFlagEditorDomain,
         composeDiplomacyEditorDomain,
         composeProvinceEditorDomain,
         composeRegimentEditorDomain,

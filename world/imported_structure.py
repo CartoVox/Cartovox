@@ -75,6 +75,8 @@ def apply_religions(lore: Dict[str, Any], world_dir: str) -> int:
     realms = {str(realm.get("name") or "").casefold(): realm for realm in lore.get("realms") or []
               if isinstance(realm, Mapping)}
     faiths = []
+    source_ids = {row.get("number"): f"religion_imported_{number}"
+                  for number, row in enumerate(rows, 1)}
     for number, row in enumerate(rows, 1):
         followers = [realms[name.casefold()] for name in row.get("realms") or []
                      if isinstance(name, str) and name.casefold() in realms]
@@ -92,6 +94,8 @@ def apply_religions(lore: Dict[str, Any], world_dir: str) -> int:
             "held": dict(row.get("held") or {}),
             "canon_status": "author_canon",
             "source": source,
+            "parent_ids": [source_ids[origin] for origin in row.get("origins") or []
+                           if origin in source_ids and source_ids[origin] != f"religion_imported_{number}"],
         }
         if "lon" in row and "lat" in row:
             record["centre"] = {"lat": float(row["lat"]), "lon": float(row["lon"])}

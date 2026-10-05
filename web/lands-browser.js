@@ -159,6 +159,17 @@
       const status = createLandElement('span', 'land-rename-status', '');
       status.setAttribute('role', 'status');
       form.append(input, save, cancel, status);
+      if (context.suggestNames) {
+        const suggest = createLandElement('button', 'btn btn-ghost btn-sm', 'Suggest names');
+        suggest.type = 'button';
+        suggest.addEventListener('click', () => context.suggestNames({bucket: 'regions', target: regionId, name: input.value}, candidate => {
+          if (!form.isConnected || form.dataset.saving === 'true') return;
+          input.value = candidate.name;
+          status.textContent = 'Save to keep this name.';
+          input.focus?.();
+        }));
+        form.append(suggest);
+      }
       input.addEventListener('keydown', event => {
         if (event.key === 'Enter') { event.preventDefault(); submitRenameForm(form); }
         if (event.key === 'Escape') { event.preventDefault(); closeRenameForm(form); }

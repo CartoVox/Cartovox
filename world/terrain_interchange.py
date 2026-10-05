@@ -371,6 +371,69 @@ def _azgaar_heights(grid):
     return None
 
 
+def _azgaar_feature_surface(document, field):
+    """Use FMG's final feature rings, rather than its pre-packed height grid.
+
+    Full JSON exports carry island and lake boundaries in canvas coordinates.
+    Minimal/older exports without complete rings retain their grid silhouette.
+    Raster size and total ring work are bounded for untrusted uploads.
+    """
+    from PIL import Image, ImageDraw
+    pack = document.get('pack') if isinstance(document.get('pack'), dict) else {}
+    vertices, features = pack.get('vertices'), pack.get('features')
+    if not isinstance(vertices, list) or not isinstance(features, list):
+        return field, {'method': 'height-grid waterline', 'lakes': 0}
+    info = document.get('info') if isinstance(document.get('info'), dict) else {}
+    grid = document['grid']
+    width = float(info.get('width') or float(grid.get('spacing') or 1) * grid['cellsX'])
+    height = float(info.get('height') or float(grid.get('spacing') or 1) * grid['cellsY'])
+    if not np.isfinite([width, height]).all() or min(width, height) <= 0:
+        raise ValueError('Invalid Azgaar canvas size')
+    if len(vertices) > MAX_VERTICES or len(features) > MAX_AZGAAR_CELLS:
+        raise ValueError('That map has too many feature vertices')
+    points = {int(v.get('i', i)): v.get('p') for i, v in enumerate(vertices)
+              if isinstance(v, dict)}
+    rings = []
+    work = 0
+    for feature in features:
+        if not isinstance(feature, dict) or feature.get('type') not in ('island', 'lake'):
+            continue
+        ids = feature.get('vertices') or []
+        if not isinstance(ids, list):
+            raise ValueError('Invalid Azgaar feature vertices')
+        work += len(ids)
+        if work > MAX_VERTICES:
+            raise ValueError('That map has too many feature vertices')
+        ring = [points.get(int(i)) for i in ids]
+        if len(ring) < 3 or any(not isinstance(p, (list, tuple)) or len(p) != 2 for p in ring):
+            return field, {'method': 'height-grid waterline', 'lakes': 0}
+        ring = np.asarray(ring, dtype=float)
+        if not np.isfinite(ring).all():
+            raise ValueError('Invalid Azgaar feature coordinates')
+        area = abs(float(np.sum(ring[:, 0] * np.roll(ring[:, 1], -1)
+                                - ring[:, 1] * np.roll(ring[:, 0], -1))))
+        rings.append((area, feature['type'], ring))
+    if not any(kind == 'island' for _, kind, _ in rings):
+        return field, {'method': 'height-grid waterline', 'lakes': 0}
+    # Keep small supplied lakes visible before sampling onto the simulation.
+    scale = min(1.0, 2048 / max(width, height))
+    raster_w = max(2, int(round(width * scale)))
+    raster_h = max(2, int(round(height * scale)))
+    mask = Image.new('L', (raster_w, raster_h))
+    draw = ImageDraw.Draw(mask)
+    # Nested lakes and islands paint over their containing land/water rings.
+    for _, kind, ring in sorted(rings, key=lambda item: item[0], reverse=True):
+        draw.polygon([(float(x / width * raster_w - .5),
+                       float(y / height * raster_h - .5)) for x, y in ring],
+                     fill=255 if kind == 'island' else 0)
+    land = np.asarray(mask) > 0
+    surface = np.asarray(Image.fromarray(field.astype(np.float32)).resize(
+        (raster_w, raster_h), Image.Resampling.BILINEAR))
+    surface = np.where(land, np.maximum(surface, 1.0), np.minimum(surface, -1.0))
+    return surface, {'method': 'packed feature polygons',
+                     'lakes': sum(kind == 'lake' for _, kind, _ in rings)}
+
+
 def azgaar_field(data: bytes):
     """A Fantasy Map Generator export as elevation in metres.
 
@@ -429,6 +492,7 @@ def azgaar_field(data: bytes):
     with np.errstate(divide='ignore', invalid='ignore'):
         shelf = np.where(raw > 0, (raw - AZGAAR_SEA_LEVEL) / np.maximum(raw, 1e-9) * 50.0, -990.0)
     field = np.where(raw >= AZGAAR_SEA_LEVEL, land, shelf)
+    field, water_boundaries = _azgaar_feature_surface(document, field)
 
     coordinates = document.get('mapCoordinates')
     extent = None
@@ -449,7 +513,8 @@ def azgaar_field(data: bytes):
         'cells': [cells_x, cells_y],
         'height_exponent': exponent,
         'extent': extent,
-        'land_share': float((raw >= AZGAAR_SEA_LEVEL).mean()),
+        'land_share': float((field > 0).mean()),
+        'water_boundaries': water_boundaries,
     }
     return field, meta
 

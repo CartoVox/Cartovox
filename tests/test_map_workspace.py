@@ -182,7 +182,7 @@ def test_density_target_uses_advertised_scale_and_globe_stays_at_one_x():
         "scale": 4, "original": False,
     }
     assert result["globe"].endswith(
-        "view=biomes&include=forest%2Cdesert&rivers=1&lakes=1&scale=1")
+        "view=biomes&include=forest%2Cdesert&rivers=1&lakes=1&scale=1&globe=1")
 
 
 @pytest.mark.skipif(NODE is None, reason="node is required for browser policy")
@@ -210,7 +210,7 @@ def test_density_target_preserves_dynamic_property_for_map_and_globe():
         "original": False,
     }
     assert result["globe"].endswith(
-        "view=soil_properties&variant=organic_carbon&scale=1")
+        "view=soil_properties&variant=organic_carbon&scale=1&globe=1")
 
 
 def test_dashboard_loads_the_module_and_delegates_controller_decisions():
@@ -249,14 +249,9 @@ def _uncommented(source: str) -> str:
     return re.sub(r"//[^\n]*", "", source)
 
 
-def test_the_globe_reuses_the_map_image_instead_of_fetching_it_again():
-    """One render, one transfer, two consumers.
-
-    The globe and the flat map want identical pixels on a world-map view, and
-    the texture loader used to fetch them independently. The two requests were
-    concurrent -- the second was in flight before the first finished -- so no
-    cache, and no ETag, could collapse them. Choosing one filter cost 2.2 MB
-    where 1.1 MB was needed.
+def test_globe_can_reuse_decoded_pixels_when_the_source_url_matches():
+    """Identical sources can share their decode. Saved maps now request a
+    separate globe texture to reconcile spherical edges and remove furniture.
     """
     globe = _uncommented(GLOBE)
     assert "updateTexture(imageUrl, source = null, frame = null)" in globe
@@ -380,3 +375,12 @@ def test_filtering_keeps_the_current_map_opaque_over_the_dark_viewport():
     styles = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
     assert "#active-map-img.is-filtering { opacity: 1; cursor: progress; }" in styles
     assert "#active-map-img.is-filtering { opacity: .62; }" not in styles
+
+
+def test_globe_texture_clears_sheet_turn_caption_and_key_even_without_detail():
+    result = _run_workspace("""
+        process.stdout.write(JSON.stringify(workspace.globeTextureUrl({
+          originalUrl:'/api/worlds/a/file/relief.png?projection=equal-earth&caption=1&centre_lon=170&key=1&rev=abc&globe=0'
+        })));
+    """)
+    assert result == '/api/worlds/a/file/relief.png?rev=abc&globe=1'

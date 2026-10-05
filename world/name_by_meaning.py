@@ -184,24 +184,143 @@ def _record(world_dir: str, entity_id: str) -> Dict[str, Any]:
     for row in registry.get("records") or []:
         if isinstance(row, dict) and row.get("id") == entity_id:
             return {"record": row, "registry": registry}
+    if entity_id.startswith("regions:"):
+        key = entity_id.partition(":")[2]
+        report = read_json(os.path.join(world_dir, "physiography.json"), {}) or {}
+        names = (read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}).get("names") or {}
+        etymology = ((names.get("etymology") or {}).get("physiography") or {}).get(key) or {}
+        for region in report.get("regions") or []:
+            if str(region.get("id")) == key:
+                row = {"id": entity_id, "type": "regions", "canonical": region.get("name") or region.get("label"),
+                       "language": etymology.get("lang"), "stem": etymology.get("stem"),
+                       "generated": etymology.get("name"), "kind": region.get("naming_kind", "continent")}
+                return {"record": row, "registry": {"records": list(registry.get("records") or []) + [
+                    {"canonical": r.get("name")} for r in report.get("regions") or []]}}
     raise KeyError(f"{entity_id} is not a name in this world")
 
 
 def _language_and_kind(world_dir: str, record: Dict[str, Any]) -> Tuple[Optional[str], str]:
     from .manifest import read_json
     bucket, _, key = str(record.get("id") or "").partition(":")
-    kind = BUCKET_KINDS.get(bucket, "city")
+    kind = str(record.get("kind") or BUCKET_KINDS.get(bucket, "city"))
     language = record.get("language")
     names = (read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}).get("names") or {}
     etymology = ((names.get("etymology") or {}).get(bucket) or {}).get(key) or {}
     kind = str(etymology.get("kind") or kind)
     if bucket == "cultures":
         language = language or (names.get("languages") or {}).get(key)
+    language = language or etymology.get("lang")
     return (str(language) if language else None), kind
 
 
+def _suggestion_record(world_dir: str, entity_id: str, draft: Optional[Dict[str, str]]) -> Dict[str, Any]:
+    """Draft suggestions have no saved identity or implied language assignment."""
+    if draft is None:
+        return _record(world_dir, entity_id)
+    from .manifest import read_json
+    from .names import family_catalog, family_specs, installed_tongues
+    from .tongues import specs_from_world_dir
+    registry = read_json(os.path.join(world_dir, "name_registry.json"), {}) or {}
+    lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
+    regions = read_json(os.path.join(world_dir, "physiography.json"), {}) or {}
+    registry = {"records": list(registry.get("records") or []) + [
+        {"canonical": row.get("name")} for row in list(lore.get("religions") or []) + list(regions.get("regions") or [])
+    ] + [{"canonical": lore.get("world_name")}]}
+    kind = draft.get("kind", "city")
+    if kind not in {"city", "realm", "continent", "sea", "river", "lake", "range", "desert", "forest", "bay", "gulf", "bog", "marsh", "swamp"}:
+        raise ValueError("Choose a supported kind of name")
+    with installed_tongues(specs_from_world_dir(world_dir)):
+        specs = family_specs()
+        language = draft.get("language") or next((row.get("language") for row in registry.get("records") or []
+            if row.get("language") in specs), next(iter(specs)))
+        if language not in specs:
+            raise ValueError("Choose an available language family")
+        return {"record": {"id": entity_id, "canonical": str(draft.get("name") or "your draft")[:120],
+            "language": language, "kind": kind}, "registry": registry, "languages": family_catalog()}
+
+
+def _preferences(style: str, starts: str) -> str:
+    if style not in ("balanced", "short"):
+        raise ValueError("Choose balanced or short names")
+    starts = str(starts or "").strip()
+    if len(starts) > 12 or any(not (char.isalpha() or char in "'-") for char in starts):
+        raise ValueError("Starting sounds should be up to 12 letters, apostrophes or hyphens")
+    return starts.casefold()
+
+
+def _fits_preferences(stem: str, style: str, starts: str) -> bool:
+    return (not starts or stem.casefold().startswith(starts)) and (
+        style != "short" or len(re.sub(r"[^\w]", "", stem)) <= 9)
+
+
+def generated_suggestions(world_dir: str, entity_id: str, seed: int = 0,
+                          style: str = "balanced", count: int = MAX_CANDIDATES, starts: str = "",
+                          draft: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+    """Fresh, deterministic suggestions; never alter the registry or choices.
+
+    Screen the entire world, including local names, rather than only the
+    names encountered earlier while the registry was written.
+    """
+    import numpy as np
+    from .manifest import read_json
+    from .names import Language, _is_ugly, _stable_hash, family_label, family_specs, installed_tongues
+    from .naming import _SimilarityScreen
+    from .tongues import specs_from_world_dir
+
+    starts = _preferences(style, starts)
+    seed = int(seed)
+    if not 0 <= seed <= 2 ** 31 - 1:
+        raise ValueError("The suggestion seed is out of range")
+    count = max(1, min(MAX_CANDIDATES, int(count)))
+    found = _suggestion_record(world_dir, entity_id, draft)
+    record, registry = found["record"], found["registry"]
+    language_key, kind = _language_and_kind(world_dir, record)
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    choices = read_json(os.path.join(world_dir, "name_choices.json"), {}) or {}
+    others = [str(row.get("canonical") or "") for row in registry.get("records") or []
+              if isinstance(row, dict)]
+    # Keep bare forms as well: map scaffolding must not hide a collision.
+    others += [str(row.get("stem") or "") for row in registry.get("records") or []
+               if isinstance(row, dict)]
+    others += [str(name) for name in choices.get("banned") or []]
+    screen = _SimilarityScreen([name for name in others if name])
+    taken = {name.casefold() for name in others}
+    with installed_tongues(specs_from_world_dir(world_dir)):
+        specs = family_specs()
+        if language_key not in specs:
+            raise ValueError(f"{record.get('canonical')} has no tongue recorded. You can still type your own name.")
+        spec = specs[language_key]
+        language = Language(language_key, _stable_hash(("suggestions", entity_id, summary.get("seed", 0))) % (2 ** 31))
+        result = {"entity_id": entity_id, "name": record.get("canonical"), "tongue": family_label(language_key),
+                  "language": language_key, "kind": kind, "mode": "generated", "candidates": [],
+                  "languages": found.get("languages", [])}
+        wrapper = _wrapper(record)
+        rng = np.random.default_rng(_stable_hash(("suggestions", entity_id, summary.get("seed", 0), seed, style)) % (2 ** 31))
+        for _ in range(count * (200 if starts else 40)):
+            candidate = language.compose(rng, kind)
+            stem = candidate["stem"]
+            if (candidate.get("review_warnings") or _is_ugly(stem, spec)
+                    or not _fits_preferences(stem, style, starts)):
+                continue
+            said = language.demonym(stem) if record.get("type") == "cultures" else stem
+            if style == "short" and len(re.sub(r"[^\w]", "", said)) > 9:
+                continue
+            name = f"The {said}" if record.get("type") == "cultures" else wrapper.replace("{}", stem)
+            if screen.any_similar(said, 0.78) or name.casefold() in taken:
+                continue
+            readable, ipa = language.say(said)
+            result["candidates"].append({"name": name, "stem": said, "say": readable, "ipa": ipa,
+                "meaning": " + ".join(root["meaning"] for root in candidate["roots"]),
+                "roots": candidate["roots"], "taken": "", "like": ""})
+            screen.add(said)
+            if len(result["candidates"]) >= count:
+                break
+        return result
+
+
 def suggest(world_dir: str, entity_id: str, meaning: str,
-            count: int = MAX_CANDIDATES) -> Dict[str, Any]:
+            count: int = MAX_CANDIDATES, style: str = "balanced", starts: str = "",
+            draft: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """Names for one place that mean `meaning`, in the tongue it is named in."""
     import numpy as np
     from .names import (Language, _glue, _is_ugly, _preferred_pool, _stable_hash, _tidy,
@@ -209,7 +328,8 @@ def suggest(world_dir: str, entity_id: str, meaning: str,
     from .naming import _SimilarityScreen, similar_at_least
     from .tongues import specs_from_world_dir
 
-    found = _record(world_dir, str(entity_id or ""))
+    starts = _preferences(style, starts)
+    found = _suggestion_record(world_dir, str(entity_id or ""), draft)
     record, registry = found["record"], found["registry"]
     words, dropped = meaning_words(meaning)
     if not words:
@@ -229,7 +349,7 @@ def suggest(world_dir: str, entity_id: str, meaning: str,
             matches = [{**match, "word": word} for match in roots_for(word, roots)]
             (read if matches else unread).append((word, matches))
         result = {"entity_id": entity_id, "name": record.get("canonical"), "tongue": tongue,
-                  "language": language_key, "kind": kind, "words": words,
+                  "language": language_key, "kind": kind, "words": words, "languages": found.get("languages", []),
                   "read": [{"word": word, "match": matches[0]["match"],
                             "roots": [{"form": _title(m["form"]), "meaning": m["sense"]} for m in matches]}
                            for word, matches in read],
@@ -279,6 +399,8 @@ def suggest(world_dir: str, entity_id: str, meaning: str,
             seen.add(stem.lower())
             # A people is called by its demonym, which is cut from the word.
             said = language.demonym(stem) if bucket == "cultures" else stem
+            if not _fits_preferences(said, style, starts):
+                continue
             name = f"The {said}" if bucket == "cultures" else wrapper.replace("{}", stem)
             if name.lower() in named:
                 continue

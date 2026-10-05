@@ -129,6 +129,22 @@
       status.className = 'land-rename-status';
       status.setAttribute('role', 'status');
       form.append(input, save, cancel, status);
+      const id = context.suggestionEntity?.({bucket: chip.getAttribute('data-codex-rename'),
+        target: chip.getAttribute('data-codex-target'), name: input.value});
+      if (id && context.suggestNames) {
+        const suggest = doc.createElement('button');
+        suggest.type = 'button';
+        suggest.className = 'btn btn-ghost btn-sm';
+        suggest.textContent = 'Suggest names';
+        suggest.addEventListener('click', () => context.suggestNames(id, candidate => {
+          if (!form.isConnected || form.dataset.saving === 'true') return;
+          input.value = candidate.name;
+          form.nameSuggestion = {entityId: typeof id === 'string' ? id : null, ...candidate};
+          status.textContent = candidate.meaning ? `Means: ${candidate.meaning}. Save to keep it.` : 'Save to keep it.';
+          input.focus?.();
+        }));
+        form.append(suggest);
+      }
       input.addEventListener('keydown', event => {
         if (event.key === 'Enter') { event.preventDefault(); submit(form); }
         if (event.key === 'Escape') { event.preventDefault(); close(form); }
@@ -160,7 +176,7 @@
       try {
         saved = await renameEntity(
           chip.getAttribute('data-codex-rename'), chip.getAttribute('data-codex-target'), name,
-          chip.getAttribute('data-codex-name'));
+          chip.getAttribute('data-codex-name'), form.nameSuggestion?.name === name ? form.nameSuggestion : null);
       } catch (_error) {
         saved = false;
       }

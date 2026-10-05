@@ -408,6 +408,17 @@
                                              placeholder: 'The Grey Blight', maxlength: '120' });
       title.value = draft.title || '';
       title.addEventListener('input', () => { draft.title = title.value; });
+      const suggest = element('button', 'Suggest names', {type: 'button', class: 'btn btn-ghost btn-sm'});
+      suggest.disabled = busy;
+      suggest.addEventListener('click', () => {
+        const world = state.activeWorldId;
+        context.suggestNames?.({name: title.value || 'this lore entry'}, candidate => {
+          if (state.activeWorldId !== world || composing !== draft) return;
+          draft.title = candidate.name;
+          render();
+          host()?.querySelector('[aria-label="Title of the new entry"]')?.focus();
+        });
+      });
       const category = categorySelect(draft.category, 'the new entry', 'lore-new-category');
       category.addEventListener('change', () => { draft.category = category.value; });
       const text = element('textarea', null, { rows: '8', 'aria-label': 'Text of the new entry',
@@ -428,8 +439,11 @@
       save.addEventListener('click', () => saveNew(draft, save));
       const cancel = element('button', 'Cancel', { type: 'button', class: 'btn btn-ghost btn-sm' });
       cancel.addEventListener('click', () => { composing = null; render(); });
-      box.append(field('Title', title), field('Category', category), scope, field('Text', text));
-      box.append(save, cancel);
+      box.append(field('Title', title), suggest, field('Category', category), scope, field('Text', text));
+      const insert = element('button', 'Insert a name', {type: 'button', class: 'btn btn-ghost btn-sm'});
+      insert.disabled = busy;
+      insert.addEventListener('click', () => context.insertName?.(text, title.value || 'this lore entry'));
+      box.append(insert, save, cancel);
       return box;
     }
 

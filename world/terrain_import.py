@@ -32,6 +32,8 @@ class TerrainImport:
     #: Which cells came from the author's sheet, when their map covered part
     #: of the world rather than all of it. None means the whole planet.
     coverage: np.ndarray | None = None
+    #: Confirmed Azgaar land; lake solving must not drown these cells.
+    authored_land: np.ndarray | None = None
 
 
 def _resolve_source(cfg) -> str:
@@ -461,6 +463,7 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         "elevation-metres" if extension in (".npy", ".npz")
         else "image-luminance")
     coverage = None
+    authored_land = None
 
     if extension in (".npy", ".npz"):
         loaded = np.load(source, allow_pickle=False)
@@ -468,6 +471,13 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             if "elevation" not in loaded.files:
                 raise ValueError("A completed .npz import needs an elevation grid")
             raw = loaded["elevation"]
+            if "authored_land" in loaded.files:
+                mask = loaded["authored_land"]
+                if mask.shape != raw.shape or not np.isin(mask, (0, 1)).all():
+                    loaded.close()
+                    raise ValueError("Invalid authored land mask")
+                authored_land = np.asarray(Image.fromarray(mask.astype(np.uint8)).resize(
+                    (grid.w, grid.h), Image.Resampling.NEAREST), dtype=bool)
             if "coverage" in loaded.files:
                 coverage = _resize_float(
                     loaded["coverage"], grid.w, grid.h) >= 0.5
@@ -480,6 +490,13 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         source_shape = tuple(int(v) for v in raw.shape)
         elevation = _resize_float(raw, grid.w, grid.h)
         land = elevation > float(cfg.sea_level_m)
+        if authored_land is not None:
+            land = authored_land.copy()
+            sea = float(cfg.sea_level_m)
+            # Interpolation of metre heights must not spread water/land into
+            # neighbouring categorical cells, especially tiny inland lakes.
+            elevation = np.where(land, np.maximum(elevation, sea + 1.0),
+                                 np.minimum(elevation, sea - 1.0))
         mapping = {
             "kind": "metres relative to configured sea level",
             "sea_level_m": float(cfg.sea_level_m),
@@ -822,6 +839,13 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
     }
     if map_reading_report is not None:
         report["map_reading"] = map_reading_report
+    if authored_land is not None:
+        if coverage is not None:
+            authored_land &= coverage
+        report["water_boundaries"] = {
+            "method": "confirmed Azgaar land/water mask",
+            "note": "Supplied water boundaries survive resizing; simulated lakes cannot flood confirmed land.",
+        }
     if as_supplied:
         # Only written when chosen, so a reconstructed import's report is
         # the one it always was.
@@ -833,7 +857,7 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         }
     atomic_write_json(os.path.join(cfg.out_dir, "terrain_import.json"), report)
     return TerrainImport(elevation, land.astype(bool), report, local_name,
-                         intent, coverage)
+                         intent, coverage, authored_land)
 
 
 def report_mapping_uses_tectonics(mapping: dict[str, Any]) -> bool:

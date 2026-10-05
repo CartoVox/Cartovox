@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import copy
+import math
 import os
 import re
 import time
-from typing import Any, Dict, List, Mapping
+from typing import Any, Dict, List, Mapping, Optional
 
 from . import annotations as anno
 from .lore_map import build_lore_overlay
@@ -138,6 +139,17 @@ def _renames(value: Any) -> List[Dict[str, str]]:
     return output
 
 
+def _event_day(value: Any) -> Optional[int]:
+    """Optional one-based calendar day; blank and invalid dates stay unset."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return int(number) if math.isfinite(number) and number.is_integer() and 1 <= number <= 100000 else None
+
+
 def _normalise_event(value: Mapping[str, Any]) -> Dict[str, Any]:
     from .historical_state import state_changes
     event_type = str(value.get("type") or "other")
@@ -159,6 +171,7 @@ def _normalise_event(value: Mapping[str, Any]) -> Dict[str, Any]:
         # without a year happens when its era begins.
         "year": _year(value.get("year")),
         "end_year": _year(value.get("end_year")),
+        "day_of_year": _event_day(value.get("day_of_year")),
         # Places this event ends (a sack, a flood), by name: a chapter set
         # later that is there or names them is flagged by the continuity checks.
         "ends": anno.unique_strings(value.get("ends"), limit=20, width=120, clean=_presentation_text),
@@ -564,6 +577,13 @@ def update_historical_map(world_dir: str,
             from .historical_state import freeze_routes, state_changes
             raw_event = command.get("event") or {}
             state_changes(raw_event.get('state_changes'), strict=True)
+            day = raw_event.get('day_of_year')
+            if day is not None and str(day).strip():
+                from .calendar import build_calendar
+                from .config import load_saved_config
+                cfg, _ = load_saved_config(read_json(os.path.join(world_dir, 'world_config.json'), {}))
+                if _event_day(day) is None or _event_day(day) > math.ceil(build_calendar(cfg)['year']['days']):
+                    raise ValueError('Day of year must be a whole day within this world’s year')
             event = _normalise_event(freeze_routes(world_dir, _normalise_event(raw_event)))
             era["events"] = [row for row in era["events"] if row["id"] != event["id"]]
             era["events"].append(event)

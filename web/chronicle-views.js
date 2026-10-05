@@ -1,0 +1,130 @@
+/* Dated views of the saved Chronicle. Dates are local years and one-based days;
+   no browser Date objects or Earth calendar assumptions enter this module. */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.AtlasChronicleViews = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const finite = value => typeof value === 'number' && Number.isFinite(value);
+  function rows(eras = [], query = '') {
+    const search = query.trim().toLocaleLowerCase();
+    return eras.flatMap(era => (era.events || []).map(event => ({event, era,
+      start: finite(event.year) ? event.year : finite(era.start_year) ? era.start_year : null,
+      end: finite(event.end_year) ? event.end_year : null,
+      inherited: !finite(event.year) && finite(era.start_year)})))
+      .filter(row => !search || [row.event.title, row.era.title, row.event.type,
+        ...(row.event.participants || [])].join(' ').toLocaleLowerCase().includes(search))
+      .sort((a, b) => (a.start ?? Infinity) - (b.start ?? Infinity)
+        || (a.event.day_of_year ?? Infinity) - (b.event.day_of_year ?? Infinity)
+        || String(a.event.title).localeCompare(String(b.event.title)));
+  }
+  function date(row) {
+    return row.start === null ? 'Undated' : `Year ${row.start}${row.end !== null ? `–${row.end} (end exclusive)` : ''}${finite(row.event.day_of_year) ? ` · day ${row.event.day_of_year}` : ''}${row.inherited ? ' · era start' : ''}`;
+  }
+  function button(row) {
+    const status = row.event.canon_status || 'author_canon';
+    const provenance = status.startsWith('generated_') ? 'Suggested' : status === 'measured_foundation' ? 'Measured' : 'Canon';
+    return `<button type="button" class="date-event" data-chronicle-edit-event="${esc(row.event.id)}"><strong>${esc(row.event.title)}</strong><small>${esc(date(row))} · ${esc(row.era.title)} · ${provenance}</small></button>`;
+  }
+  function timeline(list) {
+    if (!list.length) return '<p class="side-note">No matching events. Add an event in the Chronicle editor.</p>';
+    return `<ol class="date-timeline">${list.map(row => `<li>${button(row)}</li>`).join('')}</ol>`;
+  }
+  function gantt(list) {
+    const dated = list.filter(row => row.start !== null);
+    if (!dated.length) return timeline(list);
+    const min = Math.min(...dated.map(row => row.start));
+    const max = Math.max(min + 1, ...dated.map(row => row.end ?? row.start + 1));
+    const width = max - min;
+    const plotted = dated.map(row => {
+      const left = (row.start - min) / width * 100;
+      const right = ((row.end ?? row.start) - min) / width * 100;
+      return `<li>${button(row)}<div class="gantt-track" aria-hidden="true"><i class="${row.end === null ? 'gantt-point' : 'gantt-bar'}" style="left:${left}%;width:${Math.max(0, right-left)}%"></i></div></li>`;
+    }).join('');
+    return `<p class="side-note">Years ${min}–${max}. Bars show explicit durations; dots mark events without an end year. Persistent consequences remain recorded in the event.</p><ol class="date-gantt">${plotted}</ol>${list.some(row => row.start === null) ? `<h4>Undated</h4>${timeline(list.filter(row => row.start === null))}` : ''}`;
+  }
+  function monthBlocks(calendar) {
+    const length = Number(calendar?.year?.days);
+    if (!Number.isFinite(length) || length <= 0) return [];
+    // A final fractional day occupies one calendar cell. Very long years
+    // stay browsable one block at a time instead of allocating a giant grid.
+    const days = Math.ceil(length);
+    const period = Number(calendar?.month?.synodic_days);
+    const natural = Number.isFinite(period) && period > 0;
+    const step = natural ? Math.max(1, period) : 30;
+    const blocks = [];
+    for (let index = 0; index < Math.ceil(days / step); index++) {
+      const start = Math.ceil(index * step) + 1;
+      const end = Math.min(days, Math.ceil((index + 1) * step));
+      if (start <= end) blocks.push({start, end, label: natural ? `Month ${index + 1}` : `Days ${start}–${end}`});
+    }
+    return blocks;
+  }
+  function calendarMarkup(list, calendar, year, blockIndex = 0) {
+    const blocks = monthBlocks(calendar);
+    if (!blocks.length) return '<p class="side-note">The world calendar is unavailable.</p>';
+    const block = blocks[Math.max(0, Math.min(blocks.length-1, blockIndex))];
+    const annual = list.filter(row => row.start === year);
+    const days = annual.filter(row => Number.isInteger(row.event.day_of_year) && row.event.day_of_year >= 1 && row.event.day_of_year <= Math.ceil(calendar.year.days));
+    const without = annual.filter(row => !days.includes(row));
+    const selected = days.filter(row => row.event.day_of_year >= block.start && row.event.day_of_year <= block.end);
+    const grouped = new Map();
+    selected.forEach(row => {const day = row.event.day_of_year; if (!grouped.has(day)) grouped.set(day, []); grouped.get(day).push(row);});
+    // Page at most 60 days even on a world with a very long lunar month.
+    const offset = Math.max(0, Math.min(block.end-block.start, Number(calendar.pageOffset) || 0));
+    const start = block.start + offset, end = Math.min(block.end, start + 59);
+    const cells = Array.from({length:end-start+1}, (_, index) => {
+      const day = start + index;
+      return `<li><span class="calendar-day">Day ${day}</span>${(grouped.get(day) || []).map(button).join('')}</li>`;
+    }).join('');
+    return `<p class="side-note">${esc(calendar.year.days)} local days per year. ${calendar.month ? 'Months follow this world’s moon.' : 'No lunar months; shown in blocks of 30 days.'} This calendar places event starts; durations are in Gantt.</p><div class="data-view-controls"><label>Month / day block <select data-calendar-block>${blocks.map((row,i)=>`<option value="${i}" ${row===block?'selected':''}>${esc(row.label)}</option>`).join('')}</select></label>${block.end-block.start >= 60 ? `<button type="button" data-calendar-page="-60" ${offset===0?'disabled':''}>Previous days</button><span>Days ${start}–${end}</span><button type="button" data-calendar-page="60" ${end===block.end?'disabled':''}>Next days</button>` : ''}</div><ol class="event-calendar">${cells}</ol><h4>Year-only events / dates outside this calendar</h4>${without.length ? timeline(without) : '<p class="side-note">No year-only events.</p>'}${list.some(row=>row.start===null)?`<h4>Undated</h4>${timeline(list.filter(row=>row.start===null))}`:''}`;
+  }
+  function create({document:doc, state, fetch:request, onSelect = () => {}}) {
+    let world = null, calendar = null, pending = null, error = '', block = 0, pageOffset = 0, chosenYear = null;
+    let active = false;
+    const listeners = [];
+    const el = id => doc.getElementById(id);
+    const listen = (node, type, fn) => {if(node){node.addEventListener(type,fn);listeners.push([node,type,fn]);}};
+    function load() {
+      const id = state.activeWorldId;
+      if (id !== world) {world=id;calendar=null;pending=null;error='';block=0;pageOffset=0;chosenYear=null;}
+      if (!id || calendar || pending || error) return;
+      const captured = id;
+      pending = request(`/api/worlds/${encodeURIComponent(id)}/calendar`).then(async response => {
+        if (!response.ok) throw new Error('Could not read the world calendar.');
+        const result = await response.json();
+        if (world===captured && state.activeWorldId===captured) {calendar=result;pending=null;render();}
+      }).catch(reason=>{if(world===captured && state.activeWorldId===captured){error=reason.message;pending=null;render();}});
+    }
+    function render() {
+      const host = el('chronicle-date-content'); if (!host) return;
+      load();
+      const view = el('chronicle-date-view')?.value || 'timeline';
+      el('chronicle-calendar-year-field').hidden = view !== 'calendar';
+      const list = rows(state.historicalMapData?.eras, el('chronicle-date-search')?.value || '');
+      if (chosenYear===null) chosenYear = finite(state.chronicleYear) ? state.chronicleYear : list.find(row=>row.start!==null)?.start ?? 0;
+      if (doc.activeElement !== el('chronicle-calendar-year')) el('chronicle-calendar-year').value = chosenYear;
+      if (calendar && el('chronicle-event-day')) el('chronicle-event-day').max = Math.ceil(calendar.year.days);
+      host.innerHTML = view === 'calendar' ? (calendar ? calendarMarkup(list,{...calendar,pageOffset},chosenYear,block)
+        : `<p class="side-note" role="status">${esc(error || 'Reading world calendar…')}</p>${error ? '<button type="button" data-calendar-retry>Retry</button>' : ''}`)
+        : view === 'gantt' ? gantt(list) : timeline(list);
+    }
+    function init() {
+      if(active)return;active=true;
+      listen(el('chronicle-date-view'),'change',render);
+      listen(el('chronicle-date-search'),'input',render);
+      listen(el('chronicle-calendar-year'),'change',()=>{const value=el('chronicle-calendar-year').value; if(value.trim() && Number.isInteger(Number(value)))chosenYear=Number(value);render();});
+      listen(el('chronicle-date-content'),'change',event=>{if(event.target.matches('[data-calendar-block]')){block=Number(event.target.value);pageOffset=0;render();}});
+      listen(el('chronicle-date-content'),'click',event=>{
+        const entry=event.target.closest('[data-chronicle-edit-event]');if(entry){onSelect(entry.dataset.chronicleEditEvent);return;}
+        const page=event.target.closest('[data-calendar-page]');if(page){pageOffset=Math.max(0,pageOffset+Number(page.dataset.calendarPage));render();}
+        if(event.target.closest('[data-calendar-retry]')){error='';render();}
+      });
+    }
+    function dispose(){active=false;world=null;calendar=null;pending=null;listeners.splice(0).forEach(([node,type,fn])=>node.removeEventListener(type,fn));}
+    return {init,render,dispose};
+  }
+  return {rows,date,timeline,gantt,monthBlocks,calendarMarkup,create};
+}));

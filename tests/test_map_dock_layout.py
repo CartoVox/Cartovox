@@ -417,9 +417,8 @@ def test_menus_preserve_controls_events_and_timeline_clearance(page):
     assert _separate(page.locator('.map-timeline').bounding_box(), page.locator('.map-dock-layout').bounding_box())
 
 
-def test_recent_tool_removal_is_not_another_close_button(page):
-    """Inactive tools use a distinct mark and remain removable by keyboard."""
-    assert 'id="i-remove-tab"' in (ROOT / 'web/index.html').read_text()
+def test_recent_tool_close_is_clear_and_keyboard_accessible(page):
+    """Inactive tools use a visible × and remain removable by keyboard."""
     page.add_script_tag(path=str(ROOT / 'web/map-instruments.js'))
     page.evaluate("""() => {
       for (const tool of AtlasMapInstruments.TOOLS) {
@@ -438,9 +437,10 @@ def test_recent_tool_removal_is_not_another_close_button(page):
     remove = recent.locator('.map-tool-tab-forget')
     assert current.get_attribute('data-tool') == 'weather-year-panel'
     assert current.locator('.map-tool-tab-forget').count() == 0
-    assert remove.get_attribute('aria-label') == 'Remove Climate Lab from recent tools'
-    assert remove.locator('use').get_attribute('href') == '#i-remove-tab'
-    assert remove.text_content() == ''
+    assert remove.get_attribute('aria-label') == 'Close Climate Lab tab'
+    assert remove.locator('use').count() == 0
+    assert remove.text_content() == '×'
+    assert remove.get_attribute('tabindex') == '0'
     name = recent.locator('.map-tool-tab-name')
     assert name.get_attribute('aria-keyshortcuts') == 'Delete Backspace'
     name.focus()

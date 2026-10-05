@@ -69,6 +69,34 @@ def get_relations_graph(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse({"error": f"The web of relations could not be read: {exc}"}, 400)
 
 
+def get_lineages(_world_id: str, world_dir: str, _query: Query,
+                 _params: Mapping[str, str]) -> JsonResponse:
+    from world import lineages
+    from world.lore_override import get_lore_overrides
+    from world.names import installed_tongues
+    from world.tongues import specs_from_world_dir
+    try:
+        lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
+        summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+        overrides = get_lore_overrides(world_dir)
+        with installed_tongues(specs_from_world_dir(world_dir)):
+            result = lineages.build(lore, summary.get("names"), overrides.get("lineages"),
+                                    religion_renames=(overrides.get("renames") or {}).get("religions"))
+        return JsonResponse(result)
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_flags(_world_id: str, world_dir: str, _query: Query,
+              _params: Mapping[str, str]) -> JsonResponse:
+    from world import flags
+    try:
+        lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
+        return JsonResponse({"flags": flags.write(world_dir, lore), "options": flags.options()})
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def get_arms(_world_id: str, world_dir: str, _query: Query,
              _params: Mapping[str, str]) -> JsonResponse:
     """Every realm's coat of arms: the design, its blazon, and its drawing."""
@@ -408,11 +436,18 @@ def get_lexicon(_world_id: str, world_dir: str, _query: Query,
 def get_names_by_meaning(_world_id: str, world_dir: str, query: Query,
                          _params: Mapping[str, str]) -> JsonResponse:
     """Names for one place that mean what the author asks, in its tongue."""
-    from world.name_by_meaning import suggest
+    from world.name_by_meaning import generated_suggestions, suggest
 
     try:
+        preferences = {"style": query_value(query, "style", "balanced"), "starts": query_value(query, "starts", "")}
+        if query_value(query, "draft", "") == "1":
+            preferences["draft"] = {"name": query_value(query, "name", "your draft"),
+                "kind": query_value(query, "kind", "city"), "language": query_value(query, "language", "")}
+        if query_value(query, "mode", "") == "generated":
+            return JsonResponse(generated_suggestions(world_dir, query_value(query, "entity", ""),
+                seed=query_value(query, "seed", "0"), **preferences))
         return JsonResponse(suggest(world_dir, query_value(query, "entity", ""),
-                                    query_value(query, "meaning", "")))
+                                    query_value(query, "meaning", ""), **preferences))
     except KeyError as exc:
         return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
     except ValueError as exc:

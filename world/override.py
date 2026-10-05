@@ -1061,6 +1061,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         climate=clim, glaciation=glacial, tectonics=tec, sealed=sealed_ground,
         terrain_protection=wear_protection)
     hyd.land = land
+    if terrain_import is not None:
+        hyd.authored_land_mask = terrain_import.authored_land
     feature_removals = overrides_data.get("feature_removals", [])
     configure_hydrology_feature_removals(grid, hyd, feature_removals)
     hyd.run()
@@ -1992,6 +1994,8 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     from . import heraldry
     stats["arms"] = heraldry.summary_rows(
         heraldry.write(out_dir, lore=lore_data, summary=stats, seed=int(cfg.seed)))
+    from . import flags
+    stats["flags"] = flags.write(out_dir, lore_data)
     build_codex_vault(out_dir, lore_data, stats)
     build_handbooks(out_dir, lore_data, stats)
 

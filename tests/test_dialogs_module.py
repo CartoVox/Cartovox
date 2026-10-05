@@ -125,7 +125,7 @@ def test_dialog_lifecycle_focus_resolution_and_nested_modal_safety():
     """)
     assert result["same"] is True
     assert result["lifecycle"] is True
-    assert len(result["added"]) == 5
+    assert len(result["added"]) == 6
     assert result["nestedWhileOpen"] == {
         "inert": True, "ariaHidden": "true", "focused": "submit",
     }

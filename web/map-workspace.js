@@ -209,11 +209,16 @@
   function globeTextureUrl(options = {}) {
     const capability = options.capability;
     const original = withoutProjection(options.originalUrl);
-    if (!density || !capability) return original || null;
-    return withoutProjection(density.scaledUrl(
+    const target = (!density || !capability) ? original : withoutProjection(density.scaledUrl(
       capability.endpoint, capability.view || options.viewId, 1,
       options.variant, original))
-      || original || null;
+      || original;
+    if (!target) return null;
+    const [path, query = ''] = String(target).split('?');
+    const params = new URLSearchParams(query);
+    for (const key of ['centre_lon', 'caption', 'key']) params.delete(key);
+    params.set('globe', '1');
+    return path + '?' + params.toString();
   }
 
   return {

@@ -115,12 +115,14 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
     blazons = {str(row.get("id")): row.get("blazon") for row in stats.get("arms") or []}
     for r in presentation["detailed_realms"]:
         arms_path = media.get(f"arms:{r.get('id')}")
+        flag_path = media.get(f"flags:{r.get('id')}")
         _write_realm_file(
             realms_dir, r, lore, culture_pages,
             _land_links_for_realm(
                 r, stats, land_pages, natural_region_links),
             arms=({"path": f"../{arms_path}", "blazon": blazons.get(str(r.get("id")))}
-                  if arms_path else None))
+                  if arms_path else None),
+            flag=({"path": f"../{flag_path}"} if flag_path else None))
 
     # 8. Cultures files
     for index, c in enumerate(lore.get("cultures", [])):
@@ -135,6 +137,8 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
 
     # 10b. Tongues — what the names on the map are built from.
     _write_tongues_file(generated_dir, world_name, stats)
+    from .lineages import build as build_lineages
+    _write_lineages_file(generated_dir, lore.get("lineages") or build_lineages(lore, stats.get("names")))
 
     # 11. City stubs — one page per settlement, so every [[Capital]] link
     #     in the vault resolves to a place you can write.
@@ -274,10 +278,10 @@ def _collect_vault_media(out_dir: str, generated_dir: str, stats: dict) -> dict:
         media[key] = quote(target_relative, safe="/")
         records.append({"path": target_relative, "bytes": os.path.getsize(target), "sha256": digest})
     # Each realm's arms (world/heraldry.py), drawn before the vault is.
-    for row in stats.get("arms") or []:
+    for row in [*(stats.get("arms") or []), *(stats.get("flags") or [])]:
         relative = str(row.get("path") or "")
         source = os.path.realpath(os.path.join(out_dir, relative))
-        if not relative.startswith("arms/") or not source.startswith(root + os.sep) or not os.path.isfile(source):
+        if not relative.startswith(("arms/", "flags/")) or not source.startswith(root + os.sep) or not os.path.isfile(source):
             continue
         target_relative = "assets/" + relative
         target = os.path.join(generated_dir, target_relative)
@@ -285,7 +289,7 @@ def _collect_vault_media(out_dir: str, generated_dir: str, stats: dict) -> dict:
         shutil.copyfile(source, target)
         with open(target, "rb") as handle:
             digest = hashlib.file_digest(handle, "sha256").hexdigest()
-        media[f"arms:{row.get('id')}"] = quote(target_relative, safe="/")
+        media[f"{relative.split('/')[0]}:{row.get('id')}"] = quote(target_relative, safe="/")
         records.append({"path": target_relative, "bytes": os.path.getsize(target), "sha256": digest})
     with open(os.path.join(generated_dir, "media-manifest.json"), "w", encoding="utf-8") as handle:
         json.dump({"schema_version": 1, "media": records, "not_included": missing}, handle, indent=2)
@@ -518,6 +522,7 @@ def _write_overview(codex_dir: str, world_name: str, lore: Dict[str, Any],
         "- **[[Novel_Series_Bible]]**: series premise, canon rules and the writing workflow.",
         f"- **[[Tongues]]**: the {len((stats.get('names') or {}).get('tongues') or {})} "
         "languages that named this map, and what every name on it means.",
+        "- **[[Lineages]]**: religion origins and language families, including authored branches.",
         "",
         "> Promoted realms receive long-form pages. Secondary political regions "
         "remain in structured data and are collected in [[Other_Polities|Other polities]]."
@@ -694,11 +699,16 @@ def _write_religions(codex_dir: str, world_name: str, religions: list,
         lines[:3] = [
             "# Religions",
             "",
-            (f"The faiths of {world_name} as the author's imported map records "
-             "them, with the realms whose people follow each."),
+            (f"The faiths of {world_name}, including the author's saved and "
+             "imported faiths and any unaccepted suggestions."),
         ]
+    parents = {str(r.get('id') or r.get('name')): r.get('name', '') for r in religions}
     for rel in religions:
         lines.append(f"## {rel.get('name', 'Unsettled faith question')}")
+        if rel.get('parent_ids'):
+            lines.append(f"- **Origins**: {', '.join(parents.get(p, p) for p in rel['parent_ids'])}")
+        if rel.get('description'):
+            lines.extend(["", rel['description'], ""])
         for label, field in (("Kind", "kind"), ("Form", "form"), ("Deity", "deity"),
                              ("Culture", "culture")):
             if rel.get(field):
@@ -910,16 +920,35 @@ def _write_story_hooks(codex_dir: str, world_name: str, hooks: list,
         f.write("\n".join(lines))
 
 
+def _write_lineages_file(folder: str, data: Dict[str, Any]):
+    lines = ["# Religion and language trees", "",
+             "Parents record origins or family groupings. Separate roots have no recorded common ancestor.", ""]
+    for kind, rows in data.get("trees", {}).items():
+        lines += ["## " + kind.title(), ""]
+        names = {row["id"]: row["name"] for row in rows}
+        for row in rows:
+            parents = ", ".join(names.get(p, p) for p in row.get("parent_ids", [])) or "Root"
+            lines.append(f"- **{row['name']}** ({row.get('kind') or 'Branch'}) — {parents}")
+            if row.get("description"):
+                lines.append("  " + row["description"].replace("\n", "\n  "))
+        lines.append("")
+    with open(os.path.join(folder, "Lineages.md"), "w", encoding="utf-8") as handle:
+        handle.write("\n".join(lines))
+
+
 def _write_realm_file(realms_dir: str, realm: dict, lore: dict,
                       culture_pages: Dict[str, Any],
                       natural_region_links: list[str] | None = None,
-                      arms: Dict[str, Any] | None = None):
+                      arms: Dict[str, Any] | None = None,
+                      flag: Dict[str, Any] | None = None):
     culture_name = realm.get("culture_name", "")
     culture_target = culture_pages["by_id"].get(
         str(realm.get("culture_id") or ""), culture_name)
     government = lore_value(realm, "government_type")
     government_desc = lore_value(realm, "government_desc")
     lines = [f"# {realm['name']}", ""]
+    if flag:
+        lines.extend([f"![Flag of {realm['name']}]({flag['path']})", ""])
     if arms:
         lines.extend([f"![Arms of {realm['name']}]({arms['path']})", ""])
         if arms.get("blazon"):

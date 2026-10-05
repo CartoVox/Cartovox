@@ -329,3 +329,70 @@ def test_rubbish_named_shp_is_refused_rather_than_parsed():
         with pytest.raises(ValueError) as caught:
             ti.shapefile_field(payload, "junk.shp")
         assert expected in str(caught.value)
+
+
+def test_packed_features_override_coarse_lake_and_keep_nested_islands():
+    document = azgaar_document(cells_x=20, cells_y=10)
+    document['info'].update(width=200, height=100)
+    # The early grid has no lake; the final map does, with a tiny island.
+    document['grid']['heights'] = [50] * 200
+    rings = [[(20, 10), (180, 10), (180, 90), (20, 90)],
+             [(40, 30), (60, 30), (60, 50), (40, 50)],
+             [(47, 37), (53, 37), (53, 43), (47, 43)]]
+    vertices, features = [], []
+    for i, (kind, points) in enumerate(zip(['island', 'lake', 'island'], rings)):
+        ids = list(range(len(vertices), len(vertices) + len(points)))
+        vertices.extend({'i': j, 'p': point} for j, point in zip(ids, points))
+        features.append({'i': i + 1, 'type': kind, 'vertices': ids})
+    document['pack'].update(vertices=vertices, features=features)
+    field, meta = ti.azgaar_field(json.dumps(document).encode())
+    assert field.shape == (100, 200)
+    assert meta['water_boundaries'] == {'method': 'packed feature polygons', 'lakes': 1}
+    assert field[32, 42] < 0  # the supplied lake, absent from the early grid
+    assert field[40, 50] > 0  # island inside the lake
+    assert field[40, 80] > 0  # land beside the lake
+    assert field[0, 0] < 0
+
+
+@pytest.mark.parametrize('complete_world', [False, True])
+def test_azgaar_water_mask_survives_preparation_resize_and_archive(tmp_path, complete_world):
+    from dataclasses import replace
+    from world.config import CONFIG
+    from world.import_workshop import prepare_generation
+    from world.terrain_import import import_heightfield
+    from world.sphere import Grid
+    raw = np.full((20, 40), 20)  # low land next to deep water would be lost to interpolation
+    raw[:3] = raw[-3:] = 0
+    raw[:, :3] = raw[:, -3:] = 0
+    raw[10, 15] = 10  # tiny supplied lake
+    document = azgaar_document(cells_x=40, cells_y=20)
+    document['grid']['heights'] = raw.reshape(-1).tolist()
+    prepared = prepare_generation(json.dumps(document).encode(), 'tiny-lake.json',
+                                  complete_world=complete_world, completion_fill='ocean',
+                                  outcome='as_supplied')
+    assert prepared['extension'] == '.npz'
+    source = tmp_path / 'foundation.npz'
+    source.write_bytes(prepared['data'])
+    with np.load(source) as saved:
+        expected = np.asarray(Image.fromarray(saved['authored_land']).resize(
+            (160, 80), Image.Resampling.NEAREST), dtype=bool)
+    cfg = replace(CONFIG, width=160, height=80, terrain_heightmap_path=str(source),
+                  out_dir=str(tmp_path / 'world'))
+    imported = import_heightfield(cfg, Grid(160, 80, cfg.radius_km))
+    np.testing.assert_array_equal(imported.land, expected)
+    np.testing.assert_array_equal(imported.authored_land, expected)
+    assert np.all(imported.elevation[expected] > cfg.sea_level_m)
+    assert np.all(imported.elevation[~expected] < cfg.sea_level_m)
+    # The archived foundation carries the protection into subsequent rebuilds.
+    with np.load(tmp_path / 'world' / imported.local_source) as archived:
+        assert 'authored_land' in archived.files
+
+
+def test_regional_azgaar_sheet_explains_missing_globe_surroundings():
+    from world.import_workshop import prepare_generation
+    document = azgaar_document()
+    data = json.dumps(document).encode()
+    whole = prepare_generation(data, 'regional.json')['report']['import_report']
+    assert any(row['what'] == 'Regional map on a globe' for row in whole['uncertain'])
+    placed = prepare_generation(data, 'regional.json', complete_world=True)['report']['import_report']
+    assert not any(row['what'] == 'Regional map on a globe' for row in placed['uncertain'])

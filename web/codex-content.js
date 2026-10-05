@@ -497,13 +497,21 @@ function armsFigure(world, realm, figures) {
   const rows = world?.summary?.arms || [];
   const worldId = world?.id || world?.world_id;
   const arms = Array.isArray(rows) && worldId ? rows.find(row => row?.id === realm?.id) : null;
-  if (!arms || !arms.path || !Array.isArray(figures)) return '';
+  if (!worldId || !Array.isArray(figures)) return '';
+  let flagFigure = '';
+  const flag = (world?.summary?.flags || []).find(row => row?.id === realm?.id);
+  if (flag?.path) {
+    const index = figures.push({src: `/api/worlds/${encodeURIComponent(worldId)}/file/${flag.path}`,
+      alt: `Flag of ${realm.name}`, caption: `Flag of ${realm.name}`}) - 1;
+    flagFigure = `\n[Flag of ${realm.name}](#atlas-figure-${index})\n`;
+  }
+  if (!arms || !arms.path) return flagFigure;
   const index = figures.push({
     src: `/api/worlds/${encodeURIComponent(worldId)}/file/${arms.path}`,
     alt: `Arms of ${realm.name}`,
     caption: `Arms of ${realm.name}: ${arms.blazon}`,
   }) - 1;
-  return `\n[Arms of ${realm.name}](#atlas-figure-${index})\n`;
+  return flagFigure + `\n[Arms of ${realm.name}](#atlas-figure-${index})\n`;
 }
 
 function generateRealmsMarkdown(lore, world) {
@@ -662,6 +670,10 @@ ${(lore.religions || []).map(r => {
     return `
 ## ${r.name}
 
+${r.description || ''}
+
+${r.parent_ids?.length ? `**Origins:** ${r.parent_ids.map(id=>(lore.religions||[]).find(parent=>parent.id===id)?.name||id).join(', ')}` : ''}
+
 ${commandment ? `> “${commandment}”` : ''}
 
 ${faithPrompt}
@@ -671,6 +683,7 @@ ${r.focus_suggestion ? `**Constrained focus suggestion · not canon**\n\n${r.foc
 ${evidence.length ? `**Brief and map evidence**\n${evidence.map(row => `- **${row.label || 'Evidence'}:** ${row.value}`).join('\n')}` : ''}
 
 ${kv([
+  ['Kind', r.kind],
   ['Domain', loreFieldValue(r, 'domain')],
   ['Symbol', symbol],
   ['Priesthood', loreFieldValue(r, 'clergy_title')],
@@ -1147,6 +1160,7 @@ async function lockName(entityId, suggested, options = {}) {
     confirmLabel: options.confirmLabel || 'Lock name',
     second: { label: 'What it means (optional)', initial: '',
               placeholder: 'e.g. “the stone ford”, or leave it blank' },
+    assist: context.suggestNames ? onSelect => context.suggestNames(entityId, onSelect) : null,
   });
   const selected = suggested || (typeof answer === 'string' ? answer : answer?.value);
   if (!selected) return null;
@@ -1164,7 +1178,7 @@ async function lockName(entityId, suggested, options = {}) {
     }, { region: namingRegion(),
          notice: { title: `Still locking ${selected}`,
                    detail: 'The name is recorded against its feature and the Compendium is redrawn.' } });
-    state.activeCodexView = 'names';
+    if (!options.keepView) state.activeCodexView = 'names';
     renderActiveCodexView();
     renderWorldDashboard(state.activeWorldData);
     return selected;

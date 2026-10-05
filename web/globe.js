@@ -564,6 +564,8 @@ class PlanetGlobe {
     this._showStatus('Wrapping map onto the globe…');
 
     const apply = (loaded) => {
+      // The globe endpoint already removed the title and axes frame.
+      if (new URL(imageUrl, window.location.href).searchParams.get('globe') === '1') frame = null;
       const texture = this._cropToFrame(loaded, frame);
       texture.wrapS = THREE.RepeatWrapping;
       texture.wrapT = THREE.ClampToEdgeWrapping;
