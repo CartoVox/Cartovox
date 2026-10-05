@@ -440,7 +440,7 @@ FIELDS = (
 #: Files whose change can move or rename a deposit.
 FINGERPRINT_FILES = (
     "world_data.npz", "world_config.json", "world_summary.json",
-    "atlas_source.json", "world_features.geojson", "world_brief.json",
+    "atlas_source.json", "world_features.geojson", "world_brief.json", "lexicon.json",
 )
 
 

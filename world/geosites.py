@@ -202,7 +202,7 @@ FIELDS = (
 #: Files whose change can move or rename a site.
 FINGERPRINT_FILES = (
     "world_data.npz", "world_config.json", "world_summary.json",
-    "world_brief.json",
+    "world_brief.json", "lexicon.json", "world_features.geojson",
 )
 
 

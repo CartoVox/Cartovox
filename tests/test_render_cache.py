@@ -213,3 +213,65 @@ def test_a_saved_file_with_its_revision_is_permanent_until_it_changes(world):
     os.utime(world / "04_tectonics.png", ns=(5, 5))
     changed = get_world_file("w", str(world), {"rev": [revision]}, {"path": "04_tectonics.png"})
     assert changed.cache_control == render_cache.REVALIDATE
+
+
+def test_app_version_change_cannot_reuse_disk_pictures(world, monkeypatch):
+    import world as package
+    render_cache.app_revision.cache_clear()
+    first = render_cache.key('version-probe')
+    render_cache.store(str(world), first, b'old picture')
+    render_cache.MEMORY.clear()
+    monkeypatch.setattr(package, '__version__', 'next-release')
+    render_cache.app_revision.cache_clear()
+    try:
+        second = render_cache.key('version-probe')
+        assert second != first
+        assert render_cache.lookup(str(world), second) is None
+    finally:
+        render_cache.app_revision.cache_clear()
+
+
+def test_pending_lock_reference_is_retained_until_every_user_releases(world):
+    first = render_cache._lock_for(str(world), 'pending')
+    waiter = render_cache._lock_for(str(world), 'pending')
+    assert waiter is first
+    # The waiter already has its reference but has not yet entered the lock.
+    render_cache._release_lock(str(world), 'pending')
+    third = render_cache._lock_for(str(world), 'pending')
+    try:
+        assert third is waiter
+    finally:
+        render_cache._release_lock(str(world), 'pending')
+        render_cache._release_lock(str(world), 'pending')
+    assert (os.path.realpath(world), 'pending') not in render_cache._LOCKS
+
+
+def test_source_renderer_change_invalidates_keys_without_version_bump(tmp_path, monkeypatch):
+    fake = tmp_path / 'world'
+    fake.mkdir()
+    module = fake / 'render_cache.py'
+    module.write_text('first rendering rule')
+    monkeypatch.setattr(render_cache, '__file__', str(module))
+    for cache in (render_cache.app_revision, render_cache.renderer_source_hash):
+        cache.cache_clear()
+    try:
+        first = render_cache.key('source-probe')
+        module.write_text('a corrected rendering rule')
+        # Restart the app: loaded code and its source identity are captured anew.
+        for cache in (render_cache.app_revision, render_cache.renderer_source_hash):
+            cache.cache_clear()
+        assert render_cache.key('source-probe') != first
+    finally:
+        for cache in (render_cache.app_revision, render_cache.renderer_source_hash):
+            cache.cache_clear()
+
+
+@pytest.mark.parametrize('view,file', [
+    ('landmark_sites','lexicon.json'), ('coastal_landforms','world_brief.json'),
+    ('marine_zones','world_features.geojson'), ('languages','lexicon.json'),
+    ('maritime_accessibility','world_features.geojson'), ('bronze_age','lexicon.json'),
+])
+def test_newly_declared_sources_invalidate_their_views(world, view, file):
+    before = render_cache.view_revision(str(world), view)
+    (world / file).write_text('{"changed":true}')
+    assert render_cache.view_revision(str(world), view) != before

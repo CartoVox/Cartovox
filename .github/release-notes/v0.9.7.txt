@@ -51,6 +51,9 @@ This note grows as the work lands.
 
 ## Maps
 
+- **Fixed:** map pictures refresh after app or source-renderer updates, and
+  site, language and maritime views follow edits to the inputs they use.
+
 - **Browser fixtures finish their reads before cleanup.** Temporary-world
   resets and removal now drain accepted HTTP reads before changing their files.
   A late arms-image publication cannot interrupt cleanup and leave a partial

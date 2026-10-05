@@ -64,6 +64,9 @@ PERSISTENT = "PERSISTENT"
 # A-11: concurrent manuscript publication uses the existing conflict response;
 # atlas stamps merge under the revision lock. Refinement generations remain
 # derived caches and are pruned only after their metadata is published.
+# A-12: view revisions include every traced saved input; app versions already
+# invalidate installed caches, and source runs additionally identify renderer
+# code. Existing routes and control identities remain unchanged.
 
 
 # ---------------------------------------------------------------------------

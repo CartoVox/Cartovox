@@ -29,6 +29,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from pathlib import Path
+import sys
 import tempfile
 import threading
 from collections import OrderedDict
@@ -110,8 +112,24 @@ class ByteLRU:
 
 MEMORY = ByteLRU(MEMORY_MAX_BYTES)
 _LOCKS: dict[tuple[str, str], threading.Lock] = {}
+_LOCK_USERS: dict[tuple[str, str], int] = {}
 _LOCKS_GUARD = threading.Lock()
 _STORES_SINCE_PRUNE: dict[str, int] = {}
+
+
+@lru_cache(maxsize=1)
+def renderer_source_hash() -> str:
+    """Identify source renderer code once, alongside the code loaded at startup.
+
+    Frozen builds use their release version. Source runs additionally protect
+    caches when renderer code changes without a version bump.
+    """
+    if getattr(sys, "frozen", False):
+        return "frozen"
+    folder = Path(__file__).resolve().parent
+    from .freshness import digest, file_hash
+    return digest([(str(path.relative_to(folder)), file_hash(path))
+                   for path in sorted(folder.rglob("*.py"))])
 
 
 @lru_cache(maxsize=1)
@@ -123,7 +141,7 @@ def app_revision() -> str:
     from .upsample import SCALED_RENDER_CACHE_SCHEMA_VERSION, SCALED_RENDER_VERSION
     return (f"{world.__version__}/{SCHEMA_VERSION}/{SCALED_RENDER_VERSION}/"
             f"{SCALED_RENDER_CACHE_SCHEMA_VERSION}/{APPEARANCE_VERSION}/"
-            f"{PRESENTATION_CACHE_VERSION}")
+            f"{PRESENTATION_CACHE_VERSION}/{renderer_source_hash()}")
 
 
 def key(*parts) -> str:
@@ -198,14 +216,20 @@ def store(world_dir: str, cache_key: str, body: bytes, *,
 
 def _lock_for(world_dir: str, cache_key: str) -> threading.Lock:
     with _LOCKS_GUARD:
-        return _LOCKS.setdefault((_world(world_dir), cache_key), threading.Lock())
+        identity = (_world(world_dir), cache_key)
+        _LOCK_USERS[identity] = _LOCK_USERS.get(identity, 0) + 1
+        return _LOCKS.setdefault(identity, threading.Lock())
 
 
 def _release_lock(world_dir: str, cache_key: str) -> None:
     with _LOCKS_GUARD:
-        lock = _LOCKS.get((_world(world_dir), cache_key))
-        if lock is not None and not lock.locked():
-            _LOCKS.pop((_world(world_dir), cache_key), None)
+        identity = (_world(world_dir), cache_key)
+        users = _LOCK_USERS.get(identity, 0) - 1
+        if users <= 0:
+            _LOCK_USERS.pop(identity, None)
+            _LOCKS.pop(identity, None)
+        else:
+            _LOCK_USERS[identity] = users
 
 
 def cached(world_dir: str, cache_key: str, produce: Callable[[], bytes], *,

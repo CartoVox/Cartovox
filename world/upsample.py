@@ -69,6 +69,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "output": "__scaled_landmark_sites.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land"), "primary_field": "landmark_ground",
         "dynamic_filter": True, "computed": "landmark_sites", "recipe_version": 1,
+        "cache_dependencies": ("world_brief.json", "lexicon.json", "world_features.geojson"),
     },
     "relief": {
         "output": "01_relief.png", "renderer": "relief",
@@ -587,7 +588,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "dynamic_filter": True, "dynamic_mode": "variants",
         "computed": "maritime_accessibility", "recipe_version": 1,
         "required_files": ("world_summary.json",),
-        "cache_dependencies": ("world_summary.json",),
+        "cache_dependencies": ("world_summary.json", "world_features.geojson"),
         "variants": (
             {
                 "key": "catchment", "label": "Directional port catchment",
@@ -776,6 +777,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "ice_fraction"),
         "primary_field": "marine_zone_class", "dynamic_filter": True,
         "computed": "marine_zones", "recipe_version": 2,
+        "cache_dependencies": ("world_brief.json", "lexicon.json", "world_features.geojson"),
     },
     "fisheries": {
         "output": "__scaled_fisheries.png", "renderer": "dynamic",
@@ -798,12 +800,14 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": ("elevation", "land", "boundary_type"),
         "primary_field": "volcanic_ground", "dynamic_filter": True,
         "computed": "volcanoes", "recipe_version": 2,
+        "cache_dependencies": ("world_brief.json", "lexicon.json", "world_features.geojson"),
     },
     "karst": {
         "output": "__scaled_karst.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land", "bedrock_id", "precip_annual"),
         "primary_field": "cave_potential", "dynamic_filter": True,
         "dynamic_mode": "variants", "computed": "karst", "recipe_version": 1,
+        "cache_dependencies": ("world_brief.json", "lexicon.json", "world_features.geojson"),
         "variants": (
             {
                 "key": "caves", "label": "Cave-forming potential",
@@ -830,6 +834,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": ("elevation", "land"),
         "primary_field": "coastal_class", "dynamic_filter": True,
         "computed": "coastal_landforms", "recipe_version": 1,
+        "cache_dependencies": ("world_brief.json", "lexicon.json", "world_features.geojson"),
     },
     "seasonal_range": {
         "output": "__scaled_seasonal_range.png", "renderer": "dynamic",
@@ -1063,6 +1068,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": ("elevation", "land", "realm"),
         "primary_field": "language_family", "dynamic_filter": True,
         "computed": "languages", "recipe_version": 1,
+        "cache_dependencies": ("world_brief.json", "lexicon.json"),
     },
     "faiths": {
         "output": "__scaled_faiths.png", "renderer": "dynamic",
