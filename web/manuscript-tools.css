@@ -65,12 +65,12 @@ body.manuscript-focus .ProseMirror > :not(.ms-dim) { opacity: 1; }
 .ms-indent .manuscript-prose .ms-style-epigraph, .ms-indent .manuscript-prose .ms-style-verse, .ms-indent .manuscript-prose .ms-style-letter { text-indent: 0; }
 
 /* Draft recovery and details to revisit. Keep long prose inside the rail. */
-.ms-drafting { padding: 12px; }
-.ms-drafting section + section { margin-top: 24px; }
+.ms-drafting { padding: var(--space-3); }
+.ms-drafting section + section { margin-top: var(--space-5); }
 .ms-draft-list { list-style: none; margin: 0; padding: 0; }
 .ms-draft-list > li { margin: 10px 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
 .ms-draft-source { font-size: 11px; opacity: .7; }
 .ms-darling p { margin: 6px 0 10px; white-space: pre-wrap; font-size: 13px; }
-.ms-draft-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+.ms-draft-actions { display: flex; gap: var(--space-1); flex-wrap: wrap; }
 .ms-placeholder button { display: block; width: 100%; padding: 6px 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .ms-placeholder-badge { font-size: 10px; color: var(--accent); }

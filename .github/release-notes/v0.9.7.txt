@@ -600,3 +600,17 @@ This note grows as the work lands.
   Its fresh visual shard also passed all 69 recorded screen comparisons and the
   light-screen inventory check. The 79-file archive preserves the exact inputs
   and current test results; the complete functional browser gate remains separate.
+
+- **Cut passages have a safe place to wait.** Draft's Darlings keeps selected
+  formatted prose before removing it from the chapter. Restore original returns
+  it to its recorded position when that position is clear; Insert at cursor
+  gives it a new home, including the other split pane or another chapter.
+  Private notes and scene cards follow the passage without replacing existing
+  destination cards. Recovery copies stay on disk after restoration and remain
+  private to the world's backup rather than manuscript exports.
+
+- **Unfinished details stay visible across the book.** Placeholder inserts a
+  portable [TODO: detail] marker at the caret. Draft's Revisit list and chapter
+  counts locate those details; replacing a marker with prose resolves it.
+  Markers stay visible in Read and exports until resolved. Draft's padding,
+  section spacing and action gaps now follow the app's compact-density tokens.
