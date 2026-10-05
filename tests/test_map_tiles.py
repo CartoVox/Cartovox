@@ -1,0 +1,174 @@
+"""Interactive drawing density, coherent seams and immutable saved worlds."""
+import hashlib
+import io
+import json
+from pathlib import Path
+import subprocess
+
+import numpy as np
+from PIL import Image
+import pytest
+
+from world import map_tiles
+from studio_routes.world_map_reads import get_map_tile
+
+
+@pytest.fixture
+def world(tmp_path):
+    root = tmp_path / "world_test"
+    root.mkdir()
+    yy, xx = np.mgrid[:48, :96]
+    elevation = (1000 * np.sin(xx * 2 * np.pi / 96) + 400 * np.cos(yy * np.pi / 48)).astype(np.float32)
+    lake = (xx - 25) ** 2 + (yy - 23) ** 2 < 15
+    np.savez_compressed(root / "world_data.npz", elevation=elevation,
+                        land=elevation > 0, lake=lake, salt_pan=np.zeros_like(lake),
+                        is_river=np.zeros_like(lake), biome_id=np.where(elevation > 0, 12, 0),
+                        canopy=np.zeros_like(elevation))
+    (root / "world_config.json").write_text(json.dumps({"width": 96, "height": 48,
+                                                        "lake_display_profile": "scientific"}))
+    (root / "world_summary.json").write_text('{}')
+    # Saved routed geometry, not manufactured detail inside the tile.
+    (root / "hydrology_graph.json").write_text(json.dumps({"river_reaches": [{
+        "id": 0, "start": {"row": 18, "column": 17},
+        "end": {"row": 29, "column": 36}, "cells": [18 * 96 + 17, 23 * 96 + 26, 29 * 96 + 36],
+        "stream_order": 2, "mean_discharge_m3s": 15}]}))
+    return root
+
+
+def _options():
+    return {"include": None, "rivers": True, "lakes": True, "graticule": False}
+
+
+def test_tile_samples_saved_fields_without_writing_the_world(world):
+    before = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in world.iterdir()}
+    stamp = map_tiles.revision(str(world))
+    path = map_tiles.render_tile(str(world), "relief", 3, 3, 3, expected_revision=stamp)
+    with Image.open(path) as image:
+        assert image.size == (512, 512)
+        assert "Nothing below one cell was simulated" in image.text["Description"]
+    vectors = json.loads(map_tiles.render_tile(str(world), "relief", 3, 3, 3,
+                                             geography=True).read_text())
+    assert vectors["simulation_resolution_unchanged"]
+    assert any(p["kind"] == "rivers" for p in vectors["paths"])
+    assert {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in world.iterdir() if p.is_file()} == before
+
+
+def test_overlapping_tiles_have_identical_terrain_and_lighting(world):
+    with map_tiles._LOCK:
+        source = map_tiles._source(str(world), map_tiles.revision(str(world)))
+        bounds = map_tiles.tile_bounds(2, 1, 1)
+        shifted = {**bounds, "x": bounds["x"] + 256}
+        left, _ = map_tiles._draw(source, "relief", bounds, _options())
+        right, _ = map_tiles._draw(source, "relief", shifted, _options())
+    a = np.asarray(Image.open(io.BytesIO(left)))[:, 256:]
+    b = np.asarray(Image.open(io.BytesIO(right)))[:, :256]
+    assert np.max(np.abs(a.astype(int) - b.astype(int))) <= 1
+
+
+def test_cached_tile_does_not_load_or_redraw_fields(world, monkeypatch):
+    first = map_tiles.render_tile(str(world), "relief", 1, 0, 0)
+    modified = first.stat().st_mtime_ns
+    monkeypatch.setattr(map_tiles, "_source", lambda *_: pytest.fail("cached tile reloaded fields"))
+    assert map_tiles.render_tile(str(world), "relief", 1, 0, 0) == first
+    assert first.stat().st_mtime_ns == modified
+
+
+def test_look_and_saved_edit_invalidate_tiles_but_projection_does_not(world):
+    stamp = map_tiles.revision(str(world))
+    (world / "presentation.json").write_text('{"projection":"equal-earth"}')
+    assert map_tiles.revision(str(world)) == stamp
+    (world / "presentation.json").write_text('{"map_style":"graphical"}')
+    assert map_tiles.revision(str(world)) != stamp
+    (world / "presentation.json").unlink()
+    (world / "world_summary.json").write_text('{"names": {"lakes": {"1": "New lake"}}}')
+    assert map_tiles.revision(str(world)) != stamp
+    response = get_map_tile("test", str(world), {"rev": [stamp]}, {})
+    assert response.status == 409
+
+
+def test_edit_during_draw_is_not_published(world, monkeypatch):
+    draw = map_tiles._draw
+    def changing(*args):
+        result = draw(*args)
+        (world / "world_summary.json").write_text('{"changed":true}')
+        return result
+    monkeypatch.setattr(map_tiles, "_draw", changing)
+    with pytest.raises(OSError, match="changed while"):
+        map_tiles.render_tile(str(world), "relief", 1, 0, 0)
+    assert not list((world / ".map-tiles").glob('*.png'))
+
+
+@pytest.mark.parametrize('query', [
+    {"level": ["7"]}, {"level": ["-1"]}, {"x": ["1000000000"]},
+    {"y": ["-1"]}, {"view": ["../bad"]}, {"projection": ["unknown"]},
+    {"kind": ["svg"]}, {"include": ["unknown-biome"]},
+])
+def test_invalid_tile_requests_are_bounded(world, query):
+    response = get_map_tile("test", str(world), query, {})
+    assert response.status == 400
+    assert not (world / ".map-tiles").exists()
+
+
+def test_filters_change_terrain_and_vector_overlays(world):
+    all_classes = map_tiles.render_tile(str(world), "biomes", 1, 1, 1)
+    none = map_tiles.render_tile(str(world), "biomes", 1, 1, 1, include=[], rivers=False)
+    assert all_classes.read_bytes() != none.read_bytes()
+    geometry = json.loads(map_tiles.render_tile(str(world), "biomes", 1, 1, 1,
+                                               include=[], rivers=False, geography=True).read_text())
+    assert all(p["kind"] != "rivers" for p in geometry["paths"])
+
+
+def test_cache_cannot_follow_a_symlink_outside_world(world, tmp_path):
+    (world / ".map-tiles").symlink_to(tmp_path / "elsewhere")
+    with pytest.raises(OSError, match="inside the saved world"):
+        map_tiles.render_tile(str(world), "relief", 0, 0, 0)
+
+
+def test_visible_tiles_cover_retina_demand_and_wrap_the_seam():
+    module = Path(__file__).parents[1] / "web/map-tiles.js"
+    result = subprocess.run(["node", "-e", f"""
+      const m = require({json.dumps(str(module))});
+      const options = {{plate:{{left:-3000,top:-1000,width:8640,height:4320}},
+        viewport:{{left:0,top:0,width:1440,height:1000}},zoom:6,dpr:2,centre:179}};
+      const a=m.visibleTiles(options);
+      const seam=m.visibleTiles({{...options,plate:{{left:0,top:0,width:1440,height:720}},centre:170}});
+      process.stdout.write(JSON.stringify({{a,seam}}));
+    """], capture_output=True, text=True, check=True)
+    data = json.loads(result.stdout)
+    assert data['a']['width'] >= 8640 * 2
+    assert len(data['a']['tiles']) < 160
+    assert all(0 <= t['x'] < 2 ** (data['a']['level'] + 1) for t in data['a']['tiles'])
+    xs = {t['x'] for t in data['seam']['tiles']}
+    assert 0 in xs and 2 ** (data['seam']['level'] + 1) - 1 in xs
+
+
+@pytest.mark.parametrize('projection', ['equal-earth', 'mollweide', 'robinson',
+                                       'mercator', 'gott', 'cahill', 'waterman'])
+def test_presentation_tiles_have_coherent_terrain_and_transparent_frames(world, projection):
+    with map_tiles._LOCK:
+        source = map_tiles._source(str(world), map_tiles.revision(str(world)))
+        bounds = map_tiles.tile_bounds(1, 0, 0)
+        options = {**_options(), 'projection': projection}
+        left, geometry = map_tiles._draw(source, 'relief', bounds, options)
+        right, _ = map_tiles._draw(source, 'relief', {**bounds, 'x':256}, options)
+    a, b = np.asarray(Image.open(io.BytesIO(left))), np.asarray(Image.open(io.BytesIO(right)))
+    assert a.shape == (512, 512, 4)
+    if projection != 'mercator':
+        assert a[0, 0, 3] == 0
+    assert np.max(np.abs(a[:, 256:].astype(int) - b[:, :256].astype(int))) <= 1
+    assert 'nan' not in json.dumps(geometry).lower()
+
+
+def test_tile_cache_is_excluded_from_normal_project_backups():
+    from world.storage import classify_path
+    assert classify_path('.map-tiles/world-relief-0.png') == 'derived_cache'
+
+
+def test_projected_course_cache_keeps_the_eastern_hemisphere(world):
+    with map_tiles._LOCK:
+        source = map_tiles._source(str(world), map_tiles.revision(str(world)))
+        source.runs = [(np.array([[65.,18.], [78.,30.]]), 1.)]
+        courses = map_tiles._projected_runs(source, 'equal-earth')
+    assert courses
+    assert all(np.min(points[:,0]) > .5 for points, *_ in courses)

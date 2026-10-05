@@ -380,6 +380,7 @@
     "GET /api/worlds/{world_id}/manuscript/search": {"service": "world.manuscript", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/manuscript/text": {"service": "world.manuscript", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/map-documents": {"service": "world.map_documents", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/map-tile": {"service": "world.map_tiles", "side_effect": "local-cache-write"},
     "GET /api/worlds/{world_id}/maps": {"service": "world.map_catalog", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/meaning": {"service": "world.world_meaning", "side_effect": "read-only-computation"},
     "GET /api/worlds/{world_id}/names": {"service": "world.names", "side_effect": "read-only"},

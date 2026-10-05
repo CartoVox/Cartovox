@@ -251,6 +251,7 @@ SERVICE_OWNER_RULES = (
     ("/maps", "world.map_catalog"),
     ("/dynamic-map", "world.dynamic_maps"),
     ("/scaled-map", "world.upsample"),
+    ("/map-tile", "world.map_tiles"),
     ("/styles/", "world.styles"),
     ("/reading", "world.hover_reading"),
     ("/region", "world.regions"),
@@ -326,6 +327,8 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
             "/dynamic-map", "/scaled-map", "/downscale/image",
             "/region/image", "/styles/", "/erosion-lab/overlay")):
         media_type, shape = "image/png", "binary"
+    elif pattern.endswith("/map-tile"):
+        media_type, shape = "negotiated file type", "binary"
     elif pattern.endswith((
             "/export/mercator", "/export/projection",
             "/render-studio/view")):
@@ -409,7 +412,7 @@ def _side_effect(method: str, pattern: str) -> str:
                 "/render-studio/view", "/tester-report/download")):
             return "derived-artifact-write"
         if any(marker in pattern for marker in (
-                "/scaled-map", "/styles/", "/deposits")):
+                "/scaled-map", "/map-tile", "/styles/", "/deposits")):
             return "local-cache-write"
         if pattern.endswith(("/downscale", "/dynamic-map", "/meaning")):
             return "read-only-computation"

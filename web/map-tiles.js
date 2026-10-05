@@ -1,0 +1,234 @@
+/* Visible saved terrain, with native SVG coast and river ink. */
+(function attach(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasMapTiles = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+  const SVG = 'http://www.w3.org/2000/svg';
+  // Holds two Retina fit views, including their decoded pixels.
+  const CACHE_BYTES = 96 * 1024 * 1024;
+
+  function visibleTiles({ plate, viewport, zoom = 1, dpr = 1, centre = 0, maxLevel = 6 }) {
+    if (!plate || !viewport || !(plate.width > 0 && plate.height > 0)) return null;
+    const level = Math.max(0, Math.min(maxLevel,
+      Math.ceil(Math.log2(Math.max(plate.width, plate.height * 2) * Math.max(1, dpr) / 1024))));
+    const columns = 2 ** (level + 1), rows = 2 ** level;
+    const offset = ((centre / 360) % 1 + 1) % 1;
+    const left = Math.max(0, (viewport.left - plate.left) / plate.width);
+    const right = Math.min(1, (viewport.left + viewport.width - plate.left) / plate.width);
+    const top = Math.max(0, (viewport.top - plate.top) / plate.height);
+    const bottom = Math.min(1, (viewport.top + viewport.height - plate.top) / plate.height);
+    if (right <= left || bottom <= top) return null;
+    const tiles = [];
+    for (let y = Math.floor(top * rows); y < Math.ceil(bottom * rows); y++) {
+      for (let slot = Math.floor((left + offset) * columns);
+        slot < Math.ceil((right + offset) * columns); slot++) {
+        tiles.push({ x: ((slot % columns) + columns) % columns, y,
+          left: (slot / columns - offset), top: y / rows,
+          width: 1 / columns, height: 1 / rows });
+      }
+    }
+    return { level, tiles, offset, width: columns * 512, height: rows * 512, zoom };
+  }
+
+  function create(context) {
+    const { document: doc, state, elements, mapGeometry: geometry, projection } = context;
+    const cache = new Map();
+    let cacheBytes = 0, layer = null, group = null, token = 0, activeKey = '',
+      abort = null, groupOffset = 0, disposed = false, failedRevision = '';
+    const node = id => doc.getElementById(id);
+
+    function eligible(view) {
+      return Boolean(view?.resolution?.tiles && context.selection(view) === 'auto'
+        && failedRevision !== `${view.id}:${view.resolution.tiles.revision}`
+        && view.layout === 'world-map');
+    }
+
+    function clear() {
+      token++;
+      abort?.abort(); abort = null;
+      activeKey = '';
+      layer?.remove(); layer = null; group = null;
+      state.mapViewportDrawing = null;
+    }
+
+    function dispose() {
+      disposed = true; clear();
+      for (const entry of cache.values()) context.URL.revokeObjectURL(entry.url);
+      cache.clear(); cacheBytes = 0;
+    }
+
+    function trim(keep) {
+      for (const [key, entry] of cache) {
+        if (cacheBytes <= CACHE_BYTES) break;
+        if (keep.has(key)) continue;
+        context.URL.revokeObjectURL(entry.url);
+        cacheBytes -= entry.bytes; cache.delete(key);
+      }
+    }
+
+    async function drawing(url, signal) {
+      if (cache.has(url)) {
+        const entry = cache.get(url); cache.delete(url); cache.set(url, entry);
+        return entry;
+      }
+      const vectorUrl = `${url}&kind=geography`;
+      const [raster, vectors] = await Promise.all([
+        context.fetch(url, { signal }), context.fetch(vectorUrl, { signal }),
+      ]);
+      if (!raster.ok || !vectors.ok) throw Error('Map detail unavailable');
+      const [blob, geography] = await Promise.all([raster.blob(), vectors.json()]);
+      if (signal.aborted) throw Error('Map request replaced');
+      const entry = { url: context.URL.createObjectURL(blob),
+        // Budget decoded RGBA pixels as well as held compressed data.
+        geography, bytes: 512 * 512 * 4 + blob.size + JSON.stringify(geography).length * 2 };
+      // A batch can contain the same wrapped tile twice. Keep one URL.
+      if (cache.has(url)) {
+        context.URL.revokeObjectURL(entry.url);
+        return cache.get(url);
+      }
+      cache.set(url, entry); cacheBytes += entry.bytes;
+      return entry;
+    }
+
+    async function tileNode(tile, entry) {
+      const div = doc.createElement('div'); div.className = 'map-sharp-tile';
+      Object.assign(div.style, { left: `${tile.left * 100}%`, top: `${tile.top * 100}%`,
+        width: `${tile.width * 100}%`, height: `${tile.height * 100}%` });
+      const image = doc.createElement('img'); image.alt = ''; image.draggable = false;
+      image.src = entry.url;
+      if (image.decode) await image.decode();
+      const svg = doc.createElementNS(SVG, 'svg');
+      svg.setAttribute('viewBox', '0 0 512 512');
+      svg.setAttribute('preserveAspectRatio', 'none');
+      const paths = entry.geography.paths || [];
+      const rivers = paths.filter(path => path.kind === 'rivers');
+      // Casing before every core keeps confluences from cutting one another.
+      for (const path of [...paths.filter(path => path.kind !== 'rivers'), ...rivers, ...rivers]) {
+        const element = doc.createElementNS(SVG, 'path');
+        element.setAttribute('d', path.d);
+        element.setAttribute('fill', 'none');
+        const casing = svg.children.length >= paths.length - rivers.length
+          && svg.children.length < paths.length;
+        element.setAttribute('stroke', casing ? '#244354' : path.colour);
+        element.setAttribute('stroke-opacity', casing ? '0.65' : '1');
+        const width = Math.min(4, Math.max(0.35, Number(path.width) || 0.7) + (casing ? 0.65 : 0));
+        element.dataset.inkWidth = width;
+        // SVG's vector-effect handles the viewBox. The map container's CSS
+        // zoom is outside SVG and must be compensated separately.
+        element.setAttribute('stroke-width', String(width / Math.max(.1, state.mapZoom || 1)));
+        element.setAttribute('stroke-linecap', 'round');
+        element.setAttribute('stroke-linejoin', 'round');
+        element.setAttribute('vector-effect', 'non-scaling-stroke');
+        element.dataset.geography = path.kind;
+        svg.appendChild(element);
+      }
+      div.append(image, svg);
+      return div;
+    }
+
+    function layout() {
+      const image = elements.activeMapImg, view = context.currentMapView();
+      const source = view?.resolution?.source_dimensions;
+      if (!image || !source) return null;
+      const frame = view.geo_frame;
+      const box = { left: image.offsetLeft, top: image.offsetTop,
+        width: image.offsetWidth, height: image.offsetHeight };
+      const dimensions = image.complete && image.naturalWidth
+        ? { width: image.naturalWidth, height: image.naturalHeight }
+        : { width: source.width, height: source.width / (projection?.describe?.(projection?.activeId?.()).aspect || 2) };
+      return geometry.geoRect(box, dimensions.width, dimensions.height, frame);
+    }
+
+    async function render(view = context.currentMapView()) {
+      if (disposed || !eligible(view)) { clear(); return false; }
+      const image = elements.activeMapImg, viewport = node('map-viewport');
+      const rect = layout();
+      if (!rect || !viewport) return false;
+      const imageBox = image.getBoundingClientRect();
+      const source = view.resolution.source_dimensions;
+      const dimensions = image.complete && image.naturalWidth
+        ? { width: image.naturalWidth, height: image.naturalHeight }
+        : { width: source.width, height: source.width / (projection?.describe?.(projection?.activeId?.()).aspect || 2) };
+      const fitted = geometry.geoRect(imageBox, dimensions.width, dimensions.height, view.geo_frame);
+      const batch = visibleTiles({ plate: fitted, viewport: viewport.getBoundingClientRect(),
+        zoom: state.mapZoom, dpr: context.devicePixelRatio(),
+        centre: projection?.centreLongitude?.() || 0, maxLevel: view.resolution.tiles.max_level });
+      if (!batch) return false;
+      if (!layer) {
+        layer = doc.createElement('div'); layer.className = 'map-sharp-layer';
+        layer.setAttribute('aria-hidden', 'true');
+        node('map-container').appendChild(layer);
+      }
+      Object.assign(layer.style, { left: `${rect.left}px`, top: `${rect.top}px`,
+        width: `${rect.width}px`, height: `${rect.height}px` });
+      for (const path of layer.querySelectorAll('[data-ink-width]')) {
+        path.setAttribute('stroke-width', String(Number(path.dataset.inkWidth) / Math.max(.1, state.mapZoom || 1)));
+      }
+      if (group) {
+        let shift = batch.offset - groupOffset;
+        shift -= Math.round(shift);
+        group.style.transform = `translateX(${-shift * 100}%)`;
+      }
+      const cap = view.resolution.tiles;
+      const sourceUrl = new URL(context.mapViewUrl(view), 'http://atlas.local');
+      const params = new URLSearchParams(sourceUrl.search);
+      for (const key of Array.from(params.keys())) {
+        if (!['include', 'rivers', 'lakes', 'graticule'].includes(key)) params.delete(key);
+      }
+      params.set('view', view.id); params.set('rev', cap.revision); params.set('level', batch.level);
+      params.set('projection', projection?.activeId?.() || 'equirectangular');
+      const urls = batch.tiles.map(tile => {
+        const next = new URLSearchParams(params); next.set('x', tile.x); next.set('y', tile.y);
+        return `${cap.endpoint}?${next}`;
+      });
+      const key = JSON.stringify([urls, batch.tiles.map(t => t.left), rect.width, rect.height]);
+      if (activeKey === key) return true;
+      activeKey = key;
+      const mine = ++token;
+      abort?.abort(); abort = new context.AbortController();
+      const signal = abort.signal;
+      state.mapDetailPending = true;
+      context.setStatus('Sharpening the visible map…');
+      const ready = doc.createElement('div'); ready.className = 'map-sharp-group';
+      let next = 0;
+      const nodes = new Array(batch.tiles.length);
+      async function worker() {
+        while (next < urls.length && mine === token) {
+          const index = next++;
+          const entry = await drawing(urls[index], signal);
+          nodes[index] = await tileNode(batch.tiles[index], entry);
+        }
+      }
+      try {
+        await Promise.all(Array.from({ length: Math.min(4, urls.length) }, worker));
+        if (mine !== token || signal.aborted || !eligible(view)) return true;
+        ready.append(...nodes);
+        layer.replaceChildren(ready); group = ready; groupOffset = batch.offset;
+        layer.dataset.level = batch.level;
+        state.mapViewportDrawing = { width: batch.width, height: batch.height,
+          tileSize: 512, tiles: nodes.length, view: view.id, revision: cap.revision };
+        state.mapDetailPending = false;
+        context.setStatus('Visible map sharp'); context.hideStatusSoon();
+        context.updateResolutionBadge(view);
+        context.updateDrawingActions(view, { url: context.mapViewUrl(view), original: true,
+          scale: context.originalScale(view) });
+        trim(new Set(urls));
+      } catch (_error) {
+        if (mine !== token || signal.aborted) return true;
+        abort.abort(); activeKey = ''; state.mapDetailPending = false;
+        // A coherent original map is always underneath; never leave partial tiles.
+        clear();
+        failedRevision = `${view.id}:${cap.revision}`;
+        context.setStatus('Could not sharpen this region; showing the saved map', 'error');
+        context.updateResolutionBadge(view);
+      }
+      return true;
+    }
+
+    return Object.freeze({ eligible, render, clear, dispose });
+  }
+  return { create, visibleTiles, CACHE_BYTES };
+}));

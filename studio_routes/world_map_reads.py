@@ -410,6 +410,35 @@ def get_scaled_map(world_id: str, world_dir: str, query: Query,
         }, 503)
 
 
+def get_map_tile(_world_id: str, world_dir: str, query: Query,
+                 _params: Mapping[str, str]) -> RouteResponse:
+    from world.map_tiles import render_tile
+    try:
+        kind = query_value(query, "kind", "terrain")
+        if kind not in {"terrain", "geography"}:
+            raise ValueError("tile kind must be terrain or geography")
+        include = query_value(query, "include")
+        selected = None if include is None else ([] if include == "_none" else include.split(","))
+        path = render_tile(
+            world_dir, query_value(query, "view", "relief"),
+            _integer_query(query, "level", "0"), _integer_query(query, "x", "0"),
+            _integer_query(query, "y", "0"), expected_revision=query_value(query, "rev"),
+            geography=kind == "geography", include=selected,
+            projection=query_value(query, "projection", "equirectangular"),
+            rivers=query_flag(query, "rivers", True), lakes=query_flag(query, "lakes", True),
+            graticule=query_flag(query, "graticule", False))
+        return FileResponse(str(path), content_type=("application/json" if kind == "geography" else "image/png"),
+                            cache_control=("private, max-age=31536000, immutable" if query_value(query, "rev")
+                                           else "private, no-cache, must-revalidate"),
+                            etag=f'"{path.stem}-{kind}"')
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+    except (ValueError, TypeError, KeyError, EOFError, zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    except OSError as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+
+
 def get_feature_selection(_world_id: str, world_dir: str, query: Query,
                           _params: Mapping[str, str]) -> JsonResponse:
     try:

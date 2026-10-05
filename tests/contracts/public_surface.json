@@ -1163,6 +1163,7 @@
     "id:map-download-key": "input",
     "id:map-evidence-filter": "select",
     "id:map-projection-select": "select",
+    "id:map-refine-region": "button",
     "id:map-resolution-toggle": "button",
     "id:map-shallows-select": "select",
     "id:map-style-select": "select",

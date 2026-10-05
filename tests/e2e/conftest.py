@@ -498,6 +498,8 @@ def atlas_page(
         _fixture_world(atlas_server.data_root)
     context = browser_engine.new_context(
         viewport={"width": viewport["width"], "height": viewport["height"]},
+        device_scale_factor=getattr(request.node, "callspec", None).params.get("pixel_ratio", 1)
+        if getattr(request.node, "callspec", None) else 1,
         # The viewport was pinned and the clock was not, so a screen showing
         # a date rendered it in whoever's timezone ran the suite. The visual
         # baselines caught it the only way they could: a saved world's
@@ -536,6 +538,9 @@ def atlas_page(
     page.on("pageerror", lambda error: failures.page_errors.append(str(error)))
     def on_request_failed(request_: Any) -> None:
         detail = str(request_.failure)
+        if "/map-tile?" in request_.url and "ERR_ABORTED" in detail:
+            # Zoom, turn and layer changes cancel superseded viewport reads.
+            return
         if failures.ignore_navigation_aborts and "ERR_ABORTED" in detail:
             return
         failures.request_failures.append(

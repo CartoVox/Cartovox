@@ -2441,6 +2441,9 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
             view["dynamic"]["endpoint"] = _with_picture_revision(
                 view["dynamic"]["endpoint"], world_dir, revisions)
         view["resolution"] = capability
+        if capability["mode"] == "saved_field_rerender" and view["id"] in {"relief", "biomes"}:
+            from .map_tiles import capability as tile_capability
+            view["resolution"]["tiles"] = tile_capability(world_id, world_dir, view["id"])
         view["projection"] = _projection_contract(view)
         # Before the private keys below are dropped: the answer depends on
         # them.

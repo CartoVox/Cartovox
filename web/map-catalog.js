@@ -1141,6 +1141,9 @@
         // meridian under overlays drawn at another.
         context.resetMapTurn?.();
         context.updateMapTransform?.();
+        // Start screen-density rendering while the preview loads. A first
+        // opening no longer waits for a coarse sheet before asking for detail.
+        context.requestMapDetail?.(view);
         context.refreshLoreOverlayVisibility?.();
         context.refreshMapMeasurementVisibility?.();
       }

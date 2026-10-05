@@ -24,6 +24,10 @@
       const bestDrawingKeyPrefix = context.bestDrawingKeyPrefix
         || 'cartovox.bestMapDrawing.';
       let initialized = false;
+      const tiles = context.mapTiles?.create?.({
+        ...context, selection, originalScale, setStatus, hideStatusSoon,
+        updateResolutionBadge, updateDrawingActions,
+      });
 
       function node(id) {
         return doc.getElementById?.(id) || null;
@@ -47,6 +51,8 @@
           'click', handleBadgeClick);
         toggle?.addEventListener?.('click', handleExplanationToggle);
         node('map-download-key')?.addEventListener?.('change', handleKeyToggle);
+        node('map-refine-region')?.addEventListener?.('click', handleRefineRegion);
+        doc.addEventListener?.('cartovox:map-turned', scheduleAuto);
         setExplanationExpanded(false);
         return controller;
       }
@@ -61,6 +67,9 @@
           'click', handleBadgeClick);
         toggle?.removeEventListener?.('click', handleExplanationToggle);
         node('map-download-key')?.removeEventListener?.('change', handleKeyToggle);
+        node('map-refine-region')?.removeEventListener?.('click', handleRefineRegion);
+        doc.removeEventListener?.('cartovox:map-turned', scheduleAuto);
+        tiles?.dispose();
         cancel();
         if (state.mapDetailStatusTimer) {
           clearTimeoutFn(state.mapDetailStatusTimer);
@@ -74,6 +83,12 @@
         state.mapDetailSelections[detailKey(view)] = event.target.value;
         state.mapDetailFailedUrl = null;
         request(view, { force: true });
+      }
+
+      function handleRefineRegion() {
+        const menu = node('map-view-menu');
+        if (menu) menu.open = false;
+        node('btn-map-hd')?.click();
       }
 
       function setExplanationExpanded(expanded) {
@@ -207,8 +222,16 @@
           distanceUnit: units?.unit?.('distance-km'),
           vector: resolution.mode === 'vector',
         }) || 'Drawing and simulation resolution unavailable';
+        if (state.mapViewportDrawing?.view === view?.id) {
+          const drawn = state.mapViewportDrawing;
+          summary.textContent = `Viewport tiles · ${drawn.width.toLocaleString()} px world scale · `
+            + `${simulation?.width} × ${simulation?.height} simulation`;
+        }
         explanation.textContent = resolution.honesty?.notice
           || 'This product does not claim detail below the saved simulation grid.';
+        if (state.mapViewportDrawing?.view === view?.id) {
+          explanation.textContent += ' Auto redraws the visible terrain for your screen; coastlines and rivers are vector ink. Whole-map downloads use the selected saved sheet. For new terrain, use HD region or a refined child map.';
+        }
       }
 
       function unavailableCopy(view) {
@@ -256,6 +279,8 @@
       function cancel(clearStatus = true) {
         state.mapDetailRequestToken += 1;
         state.mapDetailPending = false;
+        state.mapDetailPendingUrl = null;
+        tiles?.clear();
         if (state.mapDetailDebounceTimer) {
           clearTimeoutFn(state.mapDetailDebounceTimer);
           state.mapDetailDebounceTimer = null;
@@ -288,8 +313,13 @@
             : mapCapability.mode === 'sheet_redraw'
               ? '2x to 4x redraw this sheet from the saved world'
               : 'Drawing density; filters stay as they are';
+          if (view?.resolution?.tiles) {
+            elements.mapDetailControl.title = 'Auto sharpens the visible map for your screen. Original and 2x–4x choose a whole-map drawing. HD region adds new terrain explicitly.';
+          }
         }
         if (!state.mapDetailPending && !mapCapability) setStatus('');
+        const refine = node('map-refine-region');
+        if (refine) refine.hidden = !view?.resolution?.tiles;
       }
 
       function target(view) {
@@ -315,6 +345,7 @@
         state.mapDetailActiveScale = drawingTarget.scale;
         state.mapDetailActiveUrl = drawingTarget.url;
         state.mapDetailPending = false;
+        state.mapDetailPendingUrl = null;
         setMapFiltering(false);
         updateDrawingActions(view, drawingTarget);
         updateResolutionBadge(view);
@@ -359,9 +390,20 @@
       function request(view = context.currentMapView?.(), options = {}) {
         if (!view || state.activeLayer !== view.id || !state.activeWorldId) return;
         updateControl(view);
+        if (!options.skipTiles && tiles?.eligible(view)) {
+          if (state.mapDetailPendingUrl) cancel(false);
+          tiles.render(view).then(handled => {
+            if (!handled && state.activeLayer === view.id) request(view, { ...options, skipTiles: true });
+          }).catch(() => {
+            if (state.activeLayer === view.id) request(view, { ...options, skipTiles: true });
+          });
+          return;
+        }
+        tiles?.clear();
         const drawingTarget = target(view);
         if (!drawingTarget?.url) return;
         if (!options.force && drawingTarget.url === state.mapDetailFailedUrl) return;
+        if (!options.force && state.mapDetailPendingUrl === drawingTarget.url) return;
         if (drawingTarget.url === state.mapDetailActiveUrl
             && elements.activeMapImg?.getAttribute?.('src')
               === drawingTarget.url) return;
@@ -370,6 +412,7 @@
         const token = state.mapDetailRequestToken;
         view._mapDetailWorldId = state.activeWorldId;
         state.mapDetailPending = true;
+        state.mapDetailPendingUrl = drawingTarget.url;
         setMapFiltering(true);
         setStatus(drawingTarget.original
           ? 'Loading the original drawing…'
@@ -383,6 +426,7 @@
               || state.activeLayer !== view.id
               || state.activeWorldId !== view._mapDetailWorldId) return;
           state.mapDetailPending = false;
+          state.mapDetailPendingUrl = null;
           setMapFiltering(false);
           state.mapDetailFailedUrl = drawingTarget.url;
           if (drawingTarget.original) {
@@ -488,6 +532,7 @@
               : view.original_url ? 'Original PNG'
               : view.dynamic ? 'Filtered PNG' : 'Original PNG')
             : `${scale}x PNG`;
+          if (state.mapViewportDrawing?.view === view.id) downloadCopy.textContent = 'Whole map PNG';
         }
       }
 

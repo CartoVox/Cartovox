@@ -1,0 +1,388 @@
+"""Bounded, revision-keyed drawings for the interactive relief/biome map.
+
+Only a 512-pixel window is sampled, with a halo for lighting and shorelines.
+The PNG contains the saved terrain; JSON carries its coast and river ink for
+native SVG drawing in the browser. No simulation or authored files are changed.
+"""
+from __future__ import annotations
+
+from collections import OrderedDict
+from dataclasses import replace
+import hashlib
+import io
+import json
+import math
+import os
+from pathlib import Path
+import threading
+import time
+import tempfile
+from types import SimpleNamespace
+
+import numpy as np
+from PIL import Image
+
+TILE_SIZE = 512
+MAX_LEVEL = 6
+VERSION = 2
+VIEWS = frozenset(("relief", "biomes"))
+CACHE_BYTES = 128 * 1024 * 1024
+DEPENDENCIES = ("world_data.npz", "world_config.json", "world_summary.json",
+                "hydrology_graph.json")
+_LOCK = threading.RLock()
+_SOURCES: OrderedDict = OrderedDict()
+
+
+def revision(world_dir: str) -> str:
+    from .presentation import load_presentation
+    records = []
+    for name in DEPENDENCIES:
+        try:
+            stat = os.stat(os.path.join(world_dir, name))
+            records.append((name, stat.st_size, stat.st_mtime_ns))
+        except FileNotFoundError:
+            records.append((name, None, None))
+    look = load_presentation(world_dir)
+    return hashlib.sha256(json.dumps((VERSION, records, look["map_style"], look["shallows"])).encode()).hexdigest()[:24]
+
+
+def capability(world_id: str, world_dir: str, view: str) -> dict | None:
+    if view not in VIEWS:
+        return None
+    from urllib.parse import quote
+    from .presentation import PROJECTIONS
+    return {"endpoint": f"/api/worlds/{quote(world_id, safe='')}/map-tile",
+            "revision": revision(world_dir), "tile_size": TILE_SIZE,
+            "base_width": 1024, "max_level": MAX_LEVEL,
+            "projections": list(PROJECTIONS),
+            "vector_geography": True}
+
+
+def tile_bounds(level: int, x: int, y: int) -> dict:
+    if isinstance(level, bool) or not isinstance(level, int) or not 0 <= level <= MAX_LEVEL:
+        raise ValueError(f"tile level must be an integer from 0 to {MAX_LEVEL}")
+    columns, rows = 2 ** (level + 1), 2 ** level
+    if not (isinstance(x, int) and isinstance(y, int)
+            and 0 <= x < columns and 0 <= y < rows):
+        raise ValueError("tile is outside the world")
+    return {"width": columns * TILE_SIZE, "height": rows * TILE_SIZE,
+            "x": x * TILE_SIZE, "y": y * TILE_SIZE,
+            "north": 90 - y * 180 / rows, "south": 90 - (y + 1) * 180 / rows,
+            "west": -180 + x * 360 / columns, "east": -180 + (x + 1) * 360 / columns}
+
+
+def _source(world_dir: str, stamp: str):
+    key = (os.path.realpath(world_dir), stamp)
+    if key in _SOURCES:
+        _SOURCES.move_to_end(key)
+        return _SOURCES[key]
+    from .upsample import load_scaled_world
+    from .render_studio import Source
+    from .lake_display import select_lakes_for_display
+    from .deltas import fan_coverage, plain_mask, drawing_sites, distributaries
+    from .render import _split_wrapped_geometry, _visible_river_reaches
+    from .dynamic_map_controls import dynamic_map_spec
+
+    grid, cfg, z, land, hydro, _biomes, _canopy = load_scaled_world(world_dir, 1)
+    source = Source(world_dir)
+    source.biome_spec = dynamic_map_spec(world_dir, "biomes")
+    source.cfg = replace(cfg, draw_graticule=False, draw_titles=False,
+                         data_map_detail_scale=1, data_map_coast_detail=0.0)
+    source.slopes = (
+        ((np.roll(z, -1, 1) - np.roll(z, 1, 1)) / (2 * grid.dlon_km * 1000)).astype(np.float32),
+        ((grid.roll_y(z, -1) - grid.roll_y(z, 1)) / (2 * grid.dlat_km * 1000)).astype(np.float32))
+    source.displayed = select_lakes_for_display(
+        grid, hydro, names=hydro.names, profile=cfg.lake_display_profile)
+    ground = land & ~source.displayed.lake & ~source.displayed.salt_pan
+    source.fan = fan_coverage(grid, hydro, ground,
+                             plain=plain_mask(grid, hydro, land, z) & ground,
+                             blocked=~ground)
+    blocked = hydro.lake | hydro.salt_pan
+    source.runs = []
+    for reach in _visible_river_reaches(hydro.river_reaches, grid.w):
+        q = max(float(reach.get("mean_discharge_m3s", 0)), 0.01)
+        order = max(int(reach.get("stream_order", 1)), 1)
+        weight = float(np.clip(0.48 + 0.18 * order + 0.16 * np.log10(q + 1), 0.62, 2.8))
+        for points in _split_wrapped_geometry(reach["geometry_xy"], grid.w, excluded=blocked):
+            source.runs.append((np.asarray(points) + 0.5, weight))
+    if not source.runs and np.any(source.is_river):
+        # Older archives without a reach graph still carry a routed channel
+        # mask. Render Studio traces that saved network without inventing it.
+        from .render_studio import trace_channels
+        for chain in trace_channels(source):
+            for points in _split_wrapped_geometry(chain["points"], grid.w, excluded=blocked):
+                source.runs.append((np.asarray(points) + 0.5, 0.8))
+    for site in drawing_sites(grid, hydro):
+        for points in distributaries(grid, land, site, blocked=blocked):
+            source.runs.append((np.asarray(points) + 0.5, 0.8))
+    # Keep one world only: native fields can be large on ordinary laptops.
+    _SOURCES.clear()
+    _SOURCES[key] = source
+    return source
+
+
+def _contours(field: np.ndarray, level: float):
+    # contourpy is Matplotlib's marching-squares engine, without pyplot's
+    # shared figure state. Pixel centres are offset by half a pixel.
+    import contourpy
+    return contourpy.contour_generator(z=np.ma.asarray(field, dtype=float)).lines(level)
+
+
+def _sample_points(field, sx, sy, *, nearest=False):
+    """Bounded bilinear sampling with longitude wrap and polar edge clamp."""
+    height, width = field.shape
+    if nearest:
+        return field[np.clip(np.floor(sy + .5).astype(int), 0, height - 1),
+                     np.floor(sx + .5).astype(int) % width]
+    x, y = np.floor(sx).astype(int), np.floor(sy).astype(int)
+    fx, fy = sx - x, sy - y
+    a = field[np.clip(y, 0, height - 1), x % width]
+    b = field[np.clip(y, 0, height - 1), (x + 1) % width]
+    c = field[np.clip(y + 1, 0, height - 1), x % width]
+    d = field[np.clip(y + 1, 0, height - 1), (x + 1) % width]
+    return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy
+
+
+def _project_run(points, projection, bounds, source):
+    """Densify saved courses before projection; split cuts in the sheet."""
+    from .presentation import forward_fraction
+    pieces = []
+    for a, b in zip(points[:-1], points[1:]):
+        count = max(1, int(np.ceil(np.max(np.abs(b - a)) * 4)))
+        pieces.append(a + (b - a) * np.arange(count)[:, None] / count)
+    if not pieces:
+        return []
+    p = np.concatenate([*pieces, points[-1:]])
+    fx, fy = forward_fraction(projection, p[:, 0] / source.columns * 360 - 180,
+                             90 - p[:, 1] / source.rows * 180)
+    cuts = np.flatnonzero((np.abs(np.diff(fx)) > .1) | (np.abs(np.diff(fy)) > .1)) + 1
+    result = []
+    for segment in np.split(np.column_stack((fx, fy)), cuts):
+        segment = segment * (bounds['width'], bounds['height']) - (bounds['x'], bounds['y'])
+        if len(segment) > 1 and not (segment[:, 0].max() < -8 or segment[:, 0].min() > bounds.get('clip_width', TILE_SIZE) + 8
+                                    or segment[:, 1].max() < -8 or segment[:, 1].min() > bounds.get('clip_height', TILE_SIZE) + 8):
+            result.append(segment)
+    return result
+
+
+def _projected_runs(source, projection):
+    """Keep one set of projected courses while neighbouring tiles load."""
+    if getattr(source, 'course_projection', None) != projection:
+        whole = {'width':1024, 'height':512, 'x':0, 'y':0, 'clip_width':1024, 'clip_height':512}
+        courses = []
+        for points, weight in source.runs:
+            for segment in _project_run(points, projection, whole, source):
+                points = segment / (1024, 512)
+                courses.append((points, weight, points.min(axis=0), points.max(axis=0)))
+        source.projected_courses = courses
+        source.course_projection = projection
+    return source.projected_courses
+
+
+def _path(points: np.ndarray) -> str:
+    return " ".join(f'{"M" if i == 0 else "L"}{x:.2f},{y:.2f}'
+                    for i, (x, y) in enumerate(points))
+
+
+def _draw(source, view: str, bounds: dict, options: dict):
+    from .render_studio import sample_continuous, sample_categorical, sample_mask
+    from .render import render_relief
+    from .sphere import Grid
+    from .presentation import load_presentation
+    from .map_appearance import ramp, ramp_stops, tint_steps, band_fill, band_ramp_stops
+
+    halo = 8
+    size = (TILE_SIZE + halo * 2,) * 2
+    scale = bounds["width"] / source.columns
+    box = ((bounds["x"] - halo) / scale, (bounds["y"] - halo) / scale,
+           (bounds["x"] + TILE_SIZE + halo) / scale,
+           (bounds["y"] + TILE_SIZE + halo) / scale)
+    continuous = lambda a: sample_continuous(a, box, size)
+    categorical = lambda a: sample_categorical(a, box, size)
+    mask = lambda a: sample_mask(a, box, size)
+    projection = options.get('projection', 'equirectangular')
+    valid = np.ones(size, dtype=bool)
+    latitude = None
+    if projection != 'equirectangular':
+        from .presentation import inverse_fraction
+        fx = (bounds['x'] - halo + np.arange(size[0]) + .5) / bounds['width']
+        fy = (bounds['y'] - halo + np.arange(size[1]) + .5) / bounds['height']
+        longitude, latitude, valid = inverse_fraction(projection, fx[None, :], fy[:, None])
+        valid = valid & (fx[None, :] >= 0) & (fx[None, :] <= 1) & (fy[:, None] >= 0) & (fy[:, None] <= 1)
+        sx = (longitude + 180) / 360 * source.columns - .5
+        sy = (90 - latitude) / 180 * source.rows - .5
+        continuous = lambda a: _sample_points(a, sx, sy)
+        categorical = lambda a: _sample_points(a, sx, sy, nearest=True)
+        mask = lambda a: continuous(a.astype(np.float32)) >= .5
+    z = continuous(source.elevation)
+    land = z > 0
+    # A small Grid with the tile's actual latitude and physical pixel size.
+    # Its artificial wrap edges are entirely outside the overdraw halo.
+    grid = Grid(size[0], size[1], source.radius_km)
+    grid.lat_deg = 90 - (bounds["y"] - halo + np.arange(size[1]) + 0.5) * 180 / bounds["height"]
+    grid.lat2d = np.broadcast_to(np.deg2rad(grid.lat_deg)[:, None], z.shape)
+    grid.dlat_km = math.pi * source.radius_km / bounds["height"]
+    grid.dlon_km = np.maximum(2 * grid.dlat_km * np.cos(grid.lat2d), 1e-6)
+    grid.cell_area_km2 = grid.dlat_km * grid.dlon_km
+    if latitude is not None:
+        grid.lat2d = np.deg2rad(latitude)
+        grid.terrain_slopes = tuple(continuous(a) for a in source.slopes)
+    displayed = SimpleNamespace(lake=mask(source.displayed.lake),
+                                salt_pan=mask(source.displayed.salt_pan))
+    hydro = SimpleNamespace(lake=mask(source.lake), salt_pan=mask(source.salt_pan),
+                            land=land, rivers=[], river_reaches=[],
+                            displayed_lakes=displayed,
+                            displayed_delta_fan=np.clip(continuous(source.fan), 0, 1))
+    look = load_presentation(source.world_dir)
+    style, shallows = look["map_style"], look["shallows"]
+    ground = categorical(source.ground_surface) if source.ground_surface is not None else None
+    if view == "relief":
+        image = render_relief(grid, source.cfg, z, land, hydro, None,
+                              map_style=style, shallows=shallows,
+                              biome_id=categorical(source.biome_id),
+                              canopy=continuous(source.canopy), ground_surface=ground,
+                              draw_geography=False)
+        water = ramp(np.array(-600 if style == "graphical" else -200), ramp_stops(style)[1])
+        if tint_steps(style):
+            water = band_fill(np.array([-1500.0]), band_ramp_stops(style)[1])[0]
+        river_colour = "#468fcc" if style == "classic" else "#{:02x}{:02x}{:02x}".format(*np.clip(water, 0, 255).astype(int))
+    else:
+        from .dynamic_map_paint import _neutral_geography, _paint_categories, _paint_lakes
+        from .dynamic_map_types import _FieldBundle
+        rgb, shade = _neutral_geography(grid, z, land, style, shallows)
+        categories = source.biome_spec["categories"]
+        selected = set(options["include"] if options["include"] is not None
+                       else (row["key"] for row in categories))
+        rgb = _paint_categories(rgb, shade, categorical(source.biome_id),
+                                categories, selected, land, view)
+        rgb = _paint_lakes(rgb, _FieldBundle({"lake": hydro.lake,
+                           "salt_pan": hydro.salt_pan}), options["lakes"])
+        image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
+        river_colour = "#468fcc"
+    paths = []
+    # Trace from these same interpolated samples so the ink matches the fill.
+    for field, level, colour, weight, kind in (
+            (z, 0, "#364a39", 0.7, "coastline"),
+            (continuous(source.displayed.lake if view == "relief" else
+                        source.lake if options["lakes"] else np.zeros_like(source.lake)),
+             0.5, "#477a88", 0.65, "lakes")):
+        field = np.ma.array(field, mask=~valid)
+        if field.count() and field.min() < level < field.max():
+            for points in _contours(field, level):
+                points = points + 0.5 - halo
+                paths.append({"d": _path(points), "colour": colour,
+                              "width": weight, "kind": kind})
+    if projection != 'equirectangular' and options['rivers']:
+        low = np.array((bounds['x'] - 8, bounds['y'] - 8)) / (bounds['width'], bounds['height'])
+        high = np.array((bounds['x'] + TILE_SIZE + 8, bounds['y'] + TILE_SIZE + 8)) / (bounds['width'], bounds['height'])
+        for points, weight, minimum, maximum in _projected_runs(source, projection):
+            if np.any(maximum < low) or np.any(minimum > high):
+                continue
+            p = points * (bounds['width'], bounds['height']) - (bounds['x'], bounds['y'])
+            paths.append({'d': _path(p), 'colour': river_colour,
+                          'width': weight, 'kind': 'rivers'})
+    for points, weight in source.runs if options["rivers"] and projection == 'equirectangular' else []:
+        # A seam-cut course may be needed at the other edge of the world.
+        for turn in (-1, 0, 1):
+            p = points * scale - (bounds["x"], bounds["y"])
+            p[:, 0] += turn * bounds["width"]
+            if (p[:, 0].max() < -8 or p[:, 0].min() > TILE_SIZE + 8
+                    or p[:, 1].max() < -8 or p[:, 1].min() > TILE_SIZE + 8):
+                continue
+            paths.append({"d": _path(p), "colour": river_colour,
+                          "width": weight, "kind": "rivers"})
+    if options["graticule"] and projection == 'equirectangular':
+        for lon in range(-180, 181, 30):
+            x = (lon + 180) / 360 * bounds["width"] - bounds["x"]
+            if 0 <= x <= TILE_SIZE:
+                paths.append({"d": f"M{x},0 L{x},{TILE_SIZE}", "colour": "#526675",
+                              "width": 0.45, "kind": "graticule"})
+        for lat in range(-90, 91, 30):
+            y = (90 - lat) / 180 * bounds["height"] - bounds["y"]
+            if 0 <= y <= TILE_SIZE:
+                paths.append({"d": f"M0,{y} L{TILE_SIZE},{y}", "colour": "#526675",
+                              "width": 0.45, "kind": "graticule"})
+    if options['graticule'] and projection != 'equirectangular':
+        for lon in range(-180, 181, 30):
+            points = np.column_stack((np.full(361, (lon + 180) / 360 * source.columns),
+                                      np.linspace(0, source.rows, 361)))
+            for p in _project_run(points, projection, bounds, source):
+                paths.append({'d': _path(p), 'colour': '#526675', 'width': .45, 'kind': 'graticule'})
+        for lat in range(-90, 91, 30):
+            points = np.column_stack((np.linspace(0, source.columns, 721),
+                                      np.full(721, (90 - lat) / 180 * source.rows)))
+            for p in _project_run(points, projection, bounds, source):
+                paths.append({'d': _path(p), 'colour': '#526675', 'width': .45, 'kind': 'graticule'})
+    if projection != 'equirectangular':
+        image = image.convert('RGBA')
+        image.putalpha(Image.fromarray(valid.astype(np.uint8) * 255))
+    image = image.crop((halo, halo, halo + TILE_SIZE, halo + TILE_SIZE))
+    png = io.BytesIO()
+    from .render_studio import honesty, honesty_png_metadata
+    metadata = honesty_png_metadata(
+        honesty(source.columns, source.rows, source.radius_km, bounds["width"]),
+        "Interactive map tile", extra={"bounds": bounds, "simulation_resolution_unchanged": True})
+    image.save(png, format="PNG", pnginfo=metadata, compress_level=3)
+    return png.getvalue(), {"size": TILE_SIZE, "paths": paths,
+                            "simulation_resolution_unchanged": True}
+
+
+def _trim(cache_dir: Path):
+    files = sorted(cache_dir.glob("*.*"), key=lambda p: p.stat().st_mtime_ns)
+    total = sum(p.stat().st_size for p in files)
+    for path in files:
+        if total <= CACHE_BYTES:
+            break
+        # Never evict a tile still being handed to another request.
+        if path.stat().st_mtime < time.time() - 60:
+            total -= path.stat().st_size
+            path.unlink(missing_ok=True)
+
+
+def render_tile(world_dir: str, view: str, level: int, x: int, y: int,
+                *, expected_revision: str | None = None, geography=False,
+                include=None, rivers=True, lakes=True, graticule=False,
+                projection='equirectangular') -> Path:
+    if view not in VIEWS:
+        raise ValueError("interactive tiles support relief and biomes")
+    bounds = tile_bounds(level, x, y)
+    from .presentation import PROJECTIONS
+    if projection not in PROJECTIONS:
+        raise ValueError('unknown map projection')
+    from .biomes import BIOME_INDEX
+    if include is not None and (not isinstance(include, (tuple, list))
+                               or set(include) - BIOME_INDEX.keys()):
+        raise ValueError("unknown biome classes")
+    options = {"include": sorted(set(include)) if include is not None else None,
+               "rivers": bool(rivers), "lakes": bool(lakes), "graticule": bool(graticule)}
+    if view == "relief":
+        options = {"include": None, "rivers": True, "lakes": True, "graticule": False}
+    options['projection'] = projection
+    with _LOCK:
+        stamp = revision(world_dir)
+        if expected_revision and expected_revision != stamp:
+            raise OSError("The world changed; reload its map catalogue.")
+        cache_dir = Path(world_dir) / ".map-tiles"
+        if cache_dir.is_symlink():
+            raise OSError("The tile cache must be inside the saved world.")
+        cache_dir.mkdir(exist_ok=True)
+        choice = hashlib.sha256(json.dumps(options, sort_keys=True).encode()).hexdigest()[:12]
+        name = f"{stamp}-{view}-{level}-{x}-{y}-{choice}"
+        png_path, json_path = cache_dir / f"{name}.png", cache_dir / f"{name}.json"
+        if png_path.is_symlink() or json_path.is_symlink():
+            raise OSError('The tile cache must be inside the saved world.')
+        if not (png_path.exists() and json_path.exists()):
+            source = _source(world_dir, stamp)
+            png, vectors = _draw(source, view, bounds, options)
+            if revision(world_dir) != stamp:
+                raise OSError("The world changed while the tile was drawing.")
+            for path, body in ((png_path, png), (json_path, json.dumps(vectors).encode())):
+                with tempfile.NamedTemporaryFile(dir=cache_dir, suffix='.tmp', delete=False) as output:
+                    temporary = Path(output.name)
+                    output.write(body)
+                try:
+                    temporary.replace(path)
+                finally:
+                    temporary.unlink(missing_ok=True)
+            _trim(cache_dir)
+        return json_path if geography else png_path

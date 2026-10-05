@@ -67,10 +67,16 @@ PRECIPITATION_LEGACY_FILENAME = "07_precipitation_annual.png"
 # ---------------------------------------------------------------------------
 
 def hillshade(grid, elev, vert_exag=5.0, azimuth_deg=315.0, altitude_deg=42.0):
-    dzdx = (np.roll(elev, -1, 1) - np.roll(elev, 1, 1)) / (2 * grid.dlon_km * 1000.0)
-    dzdy = (grid.roll_y(elev, -1) - grid.roll_y(elev, 1)) / (2 * grid.dlat_km * 1000.0)
-    dzdx *= vert_exag
-    dzdy *= vert_exag
+    slopes = getattr(grid, "terrain_slopes", None)
+    if slopes is None:
+        dzdx = (np.roll(elev, -1, 1) - np.roll(elev, 1, 1)) / (2 * grid.dlon_km * 1000.0)
+        dzdy = (grid.roll_y(elev, -1) - grid.roll_y(elev, 1)) / (2 * grid.dlat_km * 1000.0)
+    else:
+        # Presentation tiles sample east/north slopes from the native sphere;
+        # the screen projection must not rotate the terrain's light source.
+        dzdx, dzdy = slopes
+    dzdx = dzdx * vert_exag
+    dzdy = dzdy * vert_exag
     slope = np.arctan(np.hypot(dzdx, dzdy))
     aspect = np.arctan2(dzdy, -dzdx)
     az = np.deg2rad(360.0 - azimuth_deg + 90.0)
@@ -503,7 +509,7 @@ def _sand_tint(rgb, grid, land, ground_surface, strength):
 
 
 def _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names, *,
-                        pnginfo, map_style):
+                        pnginfo, map_style, draw_geography=True):
     """A classic atlas sheet: stepped height and depth bands, flat.
 
     No hillshade, no shelf glow and no ground texture; the bands are the
@@ -515,7 +521,7 @@ def _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names, *,
     rgb = np.where(land[..., None], band_fill(np.maximum(elev, 0.0), land_stops),
                    band_fill(np.minimum(elev, -1e-6), sea_stops))
     from .lake_display import select_lakes_for_display
-    displayed = select_lakes_for_display(
+    displayed = getattr(hydro, "displayed_lakes", None) or select_lakes_for_display(
         grid, hydro, names=names,
         profile=getattr(cfg, "lake_display_profile", "balanced"))
     lake = band_fill(np.array([-100.0]), sea_stops)[0]
@@ -524,11 +530,13 @@ def _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names, *,
     nb = grid.neighbors8(land.astype(np.int8))
     coast = land & (nb.min(axis=0) == 0)
     coast_ink = .6
-    rgb = np.where(coast[..., None], rgb * coast_ink, rgb)
+    if draw_geography:
+        rgb = np.where(coast[..., None], rgb * coast_ink, rgb)
     rgb = _detail_sheet(rgb, land, grid, cfg, stream=1, coast_darkening=coast_ink)
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
     river = tuple(int(v) for v in band_fill(np.array([-1500.0]), sea_stops)[0]) + (255,)
-    img = _composite_rivers(img, grid, hydro, cfg, color=river, land=land)
+    if draw_geography:
+        img = _composite_rivers(img, grid, hydro, cfg, color=river, land=land)
     if cfg.draw_graticule:
         _graticule(img, grid, cfg.graticule_step_deg)
     captioned = img.copy()
@@ -540,12 +548,14 @@ def _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names, *,
 
 def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None,
                   *, pnginfo=None, map_style="natural", biome_id=None,
-                  canopy=None, shallows="glow", ground_surface=None):
+                  canopy=None, shallows="glow", ground_surface=None,
+                  draw_geography=True):
     map_style = normalise_map_style(map_style)
     from .map_appearance import tint_steps
     if tint_steps(map_style):
         return _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names,
-                                   pnginfo=pnginfo, map_style=map_style)
+                                   pnginfo=pnginfo, map_style=map_style,
+                                   draw_geography=draw_geography)
     sh = hillshade(grid, elev, cfg.hillshade_exaggeration, cfg.hillshade_azimuth_deg)
     shallows = normalise_shallows(shallows)
     # 1 shows the seafloor's relief through the sea colour; a flat sea is flat.
@@ -602,7 +612,7 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
     # General-purpose relief uses a cartographic selection. The raw masks stay
     # on ``hydro`` for river clipping, inspection and every scientific export.
     from .lake_display import select_lakes_for_display
-    displayed = select_lakes_for_display(
+    displayed = getattr(hydro, "displayed_lakes", None) or select_lakes_for_display(
         grid, hydro, names=names,
         profile=getattr(cfg, "lake_display_profile", "balanced"))
     water_level = -600.0 if map_style == "graphical" else -200.0
@@ -619,9 +629,11 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
     # built a delta (world/deltas.py).
     from .deltas import fan_coverage, plain_mask
     ground = land & ~displayed.lake & ~displayed.salt_pan
-    fan = fan_coverage(grid, hydro, ground,
-                       plain=plain_mask(grid, hydro, land, elev) & ground,
-                       blocked=displayed.lake | displayed.salt_pan)
+    fan = getattr(hydro, "displayed_delta_fan", None)
+    if fan is None:
+        fan = fan_coverage(grid, hydro, ground,
+                           plain=plain_mask(grid, hydro, land, elev) & ground,
+                           blocked=displayed.lake | displayed.salt_pan)
     if fan.any():
         # Soft-edged, so the delta reads as one stretch of wet ground rather
         # than the cells it was measured on.
@@ -658,14 +670,16 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
     # Coastline
     coast_ink = (.42 if map_style == "classic"
                  else .58 if map_style == "graphical" else .76)
-    rgb = np.where(coast[..., None], rgb * coast_ink, rgb)
+    if draw_geography:
+        rgb = np.where(coast[..., None], rgb * coast_ink, rgb)
 
     rgb = _detail_sheet(rgb, land, grid, cfg, stream=1, coast_darkening=coast_ink)
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
     water = tuple(int(v) for v in ramp(np.array(water_level), sea_stops)) + (255,)
-    img = _composite_rivers(img, grid, hydro, cfg,
-                            color=(70, 143, 204, 255) if map_style == "classic" else water,
-                            land=land)
+    if draw_geography:
+        img = _composite_rivers(img, grid, hydro, cfg,
+                                color=(70, 143, 204, 255) if map_style == "classic" else water,
+                                land=land)
     if cfg.draw_graticule:
         _graticule(img, grid, cfg.graticule_step_deg)
     # Caption a copy, and hand back the clean sheet. The globe renderer
@@ -809,6 +823,8 @@ def _save_captioned(captioned, out_path, title, pnginfo=None, *, clean):
     A caption overlays polar cells; cropping it cannot recover those cells.
     All captioned map types supply an equally sized clean projection source.
     """
+    if out_path is None:
+        return
     import os
     from PIL import PngImagePlugin
     info = pnginfo if pnginfo is not None else PngImagePlugin.PngInfo()

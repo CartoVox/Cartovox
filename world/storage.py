@@ -93,7 +93,7 @@ BACKUP_FILES = frozenset({"project_backup.cartovox"})
 # so a second visit to a view does not draw it again.
 CACHE_DIRS = frozenset({".atlas-jobs", "previews", ".export-cache", ".stage-cache",
                         ".regional-refinements", ".deposits-cache", ".geosites-cache",
-                        ".render-cache"})
+                        ".render-cache", ".map-tiles"})
 CACHE_PREFIXES = ("codex/_generated/",)
 # Worlds built before the vault was packed on request kept a second copy of
 # ``codex/`` here. Nothing reads it now; it is reclaimable like any cache.

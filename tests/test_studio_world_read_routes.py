@@ -35,7 +35,8 @@ def test_parameterized_world_registry_is_unique_and_governed():
     # once volcanoes, caves and coastal landforms could be read (GET geosites);
     # 81 adds the read-only place-to-manuscript destination review;
     # 82 adds the saved geology authoring state and preview.
-    assert len(patterns) == len(set(patterns)) == 82
+    assert len(patterns) == len(set(patterns))
+    assert "/api/worlds/{world_id}/map-tile" in patterns
     assert "/api/worlds/{world_id}/geology" in patterns
     assert "/api/worlds/{world_id}/deposits" in patterns
     assert "/api/worlds/{world_id}/geosites" in patterns

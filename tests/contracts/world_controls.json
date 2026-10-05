@@ -346,6 +346,7 @@
     "map-download-menu": "MODE:library",
     "map-evidence-filter": "MODE:library",
     "map-projection-select": "MODE:view",
+    "map-refine-region": "MODE:view",
     "map-resolution-toggle": "PERSISTENT",
     "map-shallows-select": "MODE:view",
     "map-style-select": "MODE:view",
