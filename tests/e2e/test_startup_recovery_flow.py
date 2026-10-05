@@ -13,7 +13,8 @@ pytestmark = pytest.mark.e2e
 
 
 @pytest.mark.parametrize("asset,empty_response", [
-    pytest.param("codex-rename.js", False, id="controller-download"),
+    # The World controllers are deferred; break an actual startup dependency.
+    pytest.param("app-settings.js", False, id="controller-download"),
     pytest.param("app.js", False, id="app-download"),
     pytest.param("vendor/marked.min.js", True, id="incomplete-vendor"),
 ])

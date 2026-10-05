@@ -181,6 +181,7 @@ def test_route_queues_the_derivative_under_a_new_identity(tmp_path):
     payload = b"{}"
     handler = studio.StudioHandler.__new__(studio.StudioHandler)
     handler.path = "/api/worlds/world_quick/upgrade-resolution"
+    handler.command = "POST"
     handler.rfile = io.BytesIO(payload)
     handler.headers = {
         "Host": "127.0.0.1:43127", "Content-Length": str(len(payload))}

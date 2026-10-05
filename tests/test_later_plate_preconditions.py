@@ -32,6 +32,7 @@ def _handler(path: str, body=None):
     payload = json.dumps(body or {}).encode("utf-8")
     instance = studio.StudioHandler.__new__(studio.StudioHandler)
     instance.path = path
+    instance.command = "POST"
     instance.rfile = io.BytesIO(payload)
     instance.server = SimpleNamespace(
         server_address=("127.0.0.1", 43126),
