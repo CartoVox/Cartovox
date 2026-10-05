@@ -10,7 +10,7 @@ import json
 
 import numpy as np
 
-from studio_routes.world_read import get_cell
+from studio_routes.world_reference_reads import get_cell
 from world.cell_inspector import inspect_world_cell
 
 H, W = 90, 180          # two-degree cells: about 222 km on Earth

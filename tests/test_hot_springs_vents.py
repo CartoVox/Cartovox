@@ -284,7 +284,7 @@ def test_the_volcano_view_offers_active_only_and_draws_the_new_kinds(tmp_path):
 
 
 def test_active_only_reaches_the_route(tmp_path):
-    from studio_routes.world_read import _dynamic_map_options, DYNAMIC_MAP_OVERLAY_KEYS
+    from studio_routes.world_read_common import _dynamic_map_options, DYNAMIC_MAP_OVERLAY_KEYS
     assert "active_only" in DYNAMIC_MAP_OVERLAY_KEYS
     options = _dynamic_map_options({"active_only": ["1"]},
                                    {"overlays": [{"key": "active_only", "default": False}]})

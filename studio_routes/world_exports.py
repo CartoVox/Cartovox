@@ -66,7 +66,7 @@ def _dynamic_projection_source(world_dir: str, view: str, query: Query):
     from world.dynamic_maps import DYNAMIC_VIEW_IDS, dynamic_map_spec, render_dynamic_map
     if view not in DYNAMIC_VIEW_IDS:
         return None
-    from studio_routes.world_read import _dynamic_map_options
+    from studio_routes.world_read_common import _dynamic_map_options
     try:
         control_spec = dynamic_map_spec(world_dir, view) or {}
         options = _dynamic_map_options(query, control_spec)

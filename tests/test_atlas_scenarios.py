@@ -89,7 +89,7 @@ def test_origin_with_no_passable_land_nearby_has_readable_failure(saved):
     (directory / 'world_summary.json').write_text(json.dumps({'cradles': [{'lat': 0, 'lon': -90}]}))
     with pytest.raises(ValueError, match='Origin unreachable.*nearby land'):
         scenarios.calculate('human_migration', fields, str(directory), 6371, 'C1')
-    from studio_routes.world_read import get_dynamic_map
+    from studio_routes.world_map_reads import get_dynamic_map
     response = get_dynamic_map('scenario', str(directory), {'view': ['human_migration'], 'origin': ['C1']}, {})
     assert response.status == 400
     assert 'Origin unreachable' in response.body['error']

@@ -10,7 +10,7 @@ import subprocess
 
 import numpy as np
 
-from studio_routes.world_read import get_render_feature_labels
+from studio_routes.world_map_reads import get_render_feature_labels
 from world import feature_lettering, map_lettering
 
 

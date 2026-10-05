@@ -1,0 +1,191 @@
+"""Climate, seasonal weather and atmospheric report reads."""
+
+from __future__ import annotations
+
+from studio_routes.parsers import (
+    BinaryResponse,
+    FileResponse,
+    JsonResponse,
+    RouteResponse,
+    query_value,
+)
+from collections.abc import Mapping
+import os
+from studio_routes.world_map_reads import (
+    _projected,
+)
+from studio_routes.world_read_common import (
+    Query,
+    _finite_query,
+)
+
+
+def get_rainfall_bands(_world_id: str, world_dir: str, query: Query,
+                       _params: Mapping[str, str]) -> RouteResponse:
+    from world.render import PRECIPITATION_BANDS_FILENAME
+
+    try:
+        rainfall_path = os.path.join(world_dir, PRECIPITATION_BANDS_FILENAME)
+        if not os.path.isfile(rainfall_path):
+            from world.projection import render_saved_precipitation
+            rainfall_path = render_saved_precipitation(world_dir)
+        return _projected(FileResponse(rainfall_path), world_dir, query)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_climate_why(_world_id: str, world_dir: str, query: Query,
+                    _params: Mapping[str, str]) -> JsonResponse:
+    from world.climate_explain import explain
+
+    try:
+        latitude = _finite_query(query, "lat", "0")
+        longitude = _finite_query(query, "lon", "0")
+        return JsonResponse(explain(world_dir, latitude, longitude))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def _climate_coordinates(query: Query) -> tuple[float, float]:
+    return (
+        _finite_query(query, "lat", "0"),
+        _finite_query(query, "lon", "0"),
+    )
+
+
+def get_climate_profiles(_world_id: str, world_dir: str, query: Query,
+                         _params: Mapping[str, str]) -> JsonResponse:
+    try:
+        from world.climate_lab import profiles
+        latitude, longitude = _climate_coordinates(query)
+        return JsonResponse(profiles(world_dir, latitude, longitude))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_climate_moisture_path(
+        _world_id: str, world_dir: str, query: Query,
+        _params: Mapping[str, str]) -> JsonResponse:
+    try:
+        from world.climate_lab import moisture_path
+        latitude, longitude = _climate_coordinates(query)
+        return JsonResponse(moisture_path(world_dir, latitude, longitude))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_climate_seasons(_world_id: str, world_dir: str, query: Query,
+                        _params: Mapping[str, str]) -> JsonResponse:
+    at = None
+    if query.get("lat") and query.get("lon"):
+        try:
+            at = {
+                "lat": _finite_query(query, "lat", "0"),
+                "lon": _finite_query(query, "lon", "0"),
+            }
+        except ValueError as exc:
+            return JsonResponse({"error": str(exc)}, 400)
+    try:
+        from world.climate_lab import seasonal_frames
+        return JsonResponse(seasonal_frames(
+            world_dir, query_value(query, "layer", "temperature"), at=at))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_weather_year(_world_id: str, world_dir: str, query: Query,
+                     _params: Mapping[str, str]) -> JsonResponse:
+    """The index of a world's year: steps, dates, layers and overlays."""
+    try:
+        from world.weather_year import DEFAULT_STEPS, year_index
+        return JsonResponse(year_index(
+            world_dir, query_value(query, "steps", str(DEFAULT_STEPS))))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_weather_year_frame(_world_id: str, world_dir: str, query: Query,
+                           _params: Mapping[str, str]) -> RouteResponse:
+    """One painted frame of the year, at half resolution."""
+    try:
+        from world.weather_year import DEFAULT_STEPS, frame_png
+        ice = (query_value(query, "ice", "1") or "1") not in ("0", "no", "off")
+        body = frame_png(
+            world_dir, query_value(query, "layer", "rain") or "rain",
+            query_value(query, "step", "0"),
+            query_value(query, "steps", str(DEFAULT_STEPS)), ice=ice)
+        return BinaryResponse(body, "image/png", body_etag=True)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except LookupError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_weather_year_vectors(_world_id: str, world_dir: str, query: Query,
+                             _params: Mapping[str, str]) -> JsonResponse:
+    """A thinned wind or current field for one step, for particles."""
+    try:
+        from world.weather_year import (DEFAULT_STEPS, DEFAULT_VECTOR_COLUMNS,
+                                        vectors)
+        return JsonResponse(vectors(
+            world_dir, query_value(query, "kind", "wind") or "wind",
+            query_value(query, "step", "0"),
+            query_value(query, "steps", str(DEFAULT_STEPS)),
+            query_value(query, "columns", str(DEFAULT_VECTOR_COLUMNS))))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except LookupError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_weather_sheet(_world_id: str, world_dir: str, _query: Query,
+                      _params: Mapping[str, str]) -> JsonResponse:
+    """The world's saved weather sheet, or its defaults marked unsaved."""
+    from world.weather_sheet import load_weather_sheet
+    return JsonResponse(load_weather_sheet(world_dir))
+
+
+def get_weather_year_events(_world_id: str, world_dir: str, query: Query,
+                            _params: Mapping[str, str]) -> JsonResponse:
+    """One seeded year of storms sampled from the saved climate."""
+    try:
+        from world.weather_events import weather_events
+        from world.weather_year import DEFAULT_STEPS
+        return JsonResponse(weather_events(
+            world_dir, seed=query_value(query, "seed", ""),
+            steps=query_value(query, "steps", str(DEFAULT_STEPS)),
+            frequency=query_value(query, "frequency", ""),
+            intensity=query_value(query, "intensity", ""),
+            variability=query_value(query, "variability", "")))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_climate_plausibility(
+        _world_id: str, world_dir: str, _query: Query,
+        _params: Mapping[str, str]) -> JsonResponse:
+    try:
+        from world.climate_lab import plausibility
+        return JsonResponse(plausibility(world_dir))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)

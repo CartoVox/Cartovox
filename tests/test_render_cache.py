@@ -148,7 +148,7 @@ def test_the_look_token_names_the_look_and_reads_back(world):
 
 
 def test_a_current_address_may_be_kept_by_the_browser_for_good(world):
-    from studio_routes.world_read import get_dynamic_map
+    from studio_routes.world_map_reads import get_dynamic_map
     _parts, query = _catalog_query(world, "biomes")
     assert query["rev"] and query["appearance_revision"] == ["2-natural-glow"]
     response = get_dynamic_map("world_cache", str(world), query, {})
@@ -175,7 +175,7 @@ def test_a_view_an_author_edits_in_place_gets_no_permanent_address(world):
 
 
 def test_a_projected_map_is_warped_once(world):
-    from studio_routes import world_read
+    from studio_routes import world_map_reads as world_read
     from world import presentation
     save_presentation(str(world), {"projection": "robinson"})
     _parts, query = _catalog_query(world, "biomes")
@@ -193,7 +193,7 @@ def test_a_projected_map_is_warped_once(world):
 
 
 def test_an_address_for_a_look_since_left_is_still_answered_with_that_look(world):
-    from studio_routes import world_read
+    from studio_routes import world_map_reads as world_read
     save_presentation(str(world), {"projection": "robinson", "map_style": "natural"})
     _parts, natural_query = _catalog_query(world, "biomes")
     natural = world_read.get_dynamic_map("world_cache", str(world), natural_query, {}).body
@@ -203,7 +203,7 @@ def test_an_address_for_a_look_since_left_is_still_answered_with_that_look(world
 
 
 def test_a_saved_file_with_its_revision_is_permanent_until_it_changes(world):
-    from studio_routes.world_read import get_world_file
+    from studio_routes.world_map_reads import get_world_file
     from PIL import Image
     Image.new("RGB", (24, 12), "red").save(world / "04_tectonics.png")
     revision = render_cache.file_revision(str(world / "04_tectonics.png"))

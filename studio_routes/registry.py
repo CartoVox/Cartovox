@@ -57,9 +57,7 @@ from studio_routes.scenes import SCENE_ROUTES
 from studio_routes.world_actions import (
     WORLD_ACTION_ROUTES, dispatch_world_action_route,
 )
-from studio_routes.world_read import (
-    WORLD_READ_ROUTES, dispatch_world_read_route,
-)
+from studio_routes.world_read import WORLD_READ_ROUTES, dispatch_world_read_route
 from studio_routes.world_exports import (
     WORLD_EXPORT_ROUTES, dispatch_world_export_route,
 )

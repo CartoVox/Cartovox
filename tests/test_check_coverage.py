@@ -9,7 +9,7 @@ from world import gazetteer
 from world.manuscript import create_book, create_chapter, update_manuscript
 from world.manuscript.check_coverage import input_fingerprint
 from world.manuscript.links import continuity_report
-from studio_routes.world_read import get_manuscript_continuity
+from studio_routes.world_manuscript_reads import get_manuscript_continuity
 
 
 @pytest.fixture

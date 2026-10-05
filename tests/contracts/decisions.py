@@ -833,3 +833,7 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
         "No text cut off (user, 2026-10-02): a title trailing off into an "
         "ellipsis read as cut off; the eyebrow already says Name by meaning."),
 }
+
+# D-06: the saved-world GET registry delegates to map, climate, manuscript and
+# reference read modules. Parsing, route identities, response shapes and side
+# effects are preserved; callers import each helper from its owning module.

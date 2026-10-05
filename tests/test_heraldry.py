@@ -142,7 +142,7 @@ def test_a_worlds_arms_are_drawn_to_files_and_an_authors_design_wins(world):
 
 def test_the_routes_read_the_arms_and_draw_a_design(world):
     from studio_routes.world_actions import post_arms_preview
-    from studio_routes.world_read import get_arms
+    from studio_routes.world_reference_reads import get_arms
     listed = get_arms("w", str(world), {}, {}).body
     assert [row["path"] for row in listed["realms"]] == ["arms/realm_1.svg", "arms/realm_2.svg"]
     assert listed["options"]["tinctures"][0] == {"id": "or", "colour": h.TINCTURES["or"], "metal": True}

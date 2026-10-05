@@ -214,7 +214,7 @@ def get_gallery(_world_id: str | None, _world_dir: str | None, _query: Query,
     hold and never draws anything. Thumbnails come from the same preview
     cache the Atlas tab uses, built on first view and evictable.
     """
-    from studio_routes.world_read import world_plate_records
+    from studio_routes.world_map_reads import world_plate_records
     from world.gallery import build_gallery
     from world.manager import list_worlds, worlds_dir
 

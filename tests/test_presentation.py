@@ -248,7 +248,7 @@ class CatalogueAndRouteTests(unittest.TestCase):
     def test_scaled_dynamic_route_keeps_the_requested_projection(self):
         from unittest.mock import patch
         from studio_routes.parsers import BinaryResponse
-        from studio_routes.world_read import get_scaled_map
+        from studio_routes.world_map_reads import get_scaled_map
         with tempfile.TemporaryDirectory() as world:
             self._world(world)
             with patch('world.dynamic_maps.render_dynamic_map', return_value=_png_bytes(720, 360)):
@@ -304,8 +304,7 @@ class CatalogueAndRouteTests(unittest.TestCase):
     def test_the_file_route_warps_on_request_and_the_presentation_routes_round_trip(self):
         from studio_routes.parsers import BinaryResponse, FileResponse
         from studio_routes.world_mutations import patch_presentation
-        from studio_routes.world_read import (_projected, get_presentation,
-                                              get_world_file)
+        from studio_routes.world_map_reads import _projected, get_presentation, get_world_file
         with tempfile.TemporaryDirectory() as root:
             world = os.path.realpath(root)
             self._world(world)
@@ -410,7 +409,7 @@ if __name__ == "__main__":
 class CaptionStripTests(unittest.TestCase):
     def test_a_surface_can_ask_for_the_sheet_without_its_title_band(self):
         from studio_routes.parsers import FileResponse
-        from studio_routes.world_read import _projected
+        from studio_routes.world_map_reads import _projected
         with tempfile.TemporaryDirectory() as root:
             world = os.path.realpath(root)
             source = os.path.join(world, "01_relief.png")
@@ -445,7 +444,7 @@ class CaptionStripTests(unittest.TestCase):
 class WorldsOwnProjectionTests(unittest.TestCase):
     def test_a_thumbnail_can_ask_for_the_worlds_own_presentation(self):
         from studio_routes.parsers import FileResponse
-        from studio_routes.world_read import _projected, _requested_projection
+        from studio_routes.world_map_reads import _projected, _requested_projection
         with tempfile.TemporaryDirectory() as root:
             world = os.path.realpath(root)
             source = os.path.join(world, "01_relief.png")
@@ -488,7 +487,7 @@ class PixelRegistrationTests(unittest.TestCase):
     def test_real_file_route_keeps_fiducials_and_invalidates_when_clean_pixels_change(self):
         from PIL import ImageDraw
         from world.render import _caption, _save_captioned
-        from studio_routes.world_read import get_world_file
+        from studio_routes.world_map_reads import get_world_file
         from studio_routes.parsers import FileResponse
         with tempfile.TemporaryDirectory() as world:
             world = os.path.realpath(world)

@@ -11,7 +11,7 @@ import pytest
 from PIL import Image
 
 from world.feature_selection import render_feature_selection
-from studio_routes.world_read import get_feature_selection
+from studio_routes.world_map_reads import get_feature_selection
 
 
 def _world(tmp_path):

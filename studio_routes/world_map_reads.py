@@ -1,0 +1,809 @@
+"""Map pictures, projections, regional sheets and atlas reads."""
+
+from __future__ import annotations
+
+from studio_routes.parsers import (
+    BinaryResponse,
+    FileResponse,
+    JsonResponse,
+    RouteResponse,
+    query_flag,
+    query_value,
+)
+from collections.abc import Callable, Mapping
+import math
+import os
+import re
+import urllib.parse
+import zipfile
+from world.manifest import read_json
+from dataclasses import replace
+from studio_routes.world_read_common import (
+    Query,
+    _dynamic_map_options,
+    _finite_query,
+    _integer_query,
+)
+
+
+def get_render_feature_labels(_world_id: str, world_dir: str, _query: Query,
+                              _params: Mapping[str, str]) -> JsonResponse:
+    """Return saved geographic features that can become editable captions."""
+    from world.feature_lettering import catalog
+
+    try:
+        return JsonResponse(
+            catalog(world_dir), body_etag=True,
+            cache_control="private, no-cache, must-revalidate")
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, KeyError, TypeError, ValueError, zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_regions(_world_id: str, world_dir: str, _query: Query,
+                _params: Mapping[str, str]) -> JsonResponse:
+    from world.regions import region_catalog
+
+    try:
+        return JsonResponse(region_catalog(world_dir))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_region(_world_id: str, world_dir: str, query: Query,
+               _params: Mapping[str, str]) -> JsonResponse:
+    from world.regions import regional_brief
+
+    try:
+        return JsonResponse(regional_brief(
+            world_dir,
+            float(query_value(query, "lat", "0")),
+            float(query_value(query, "lon", "0")),
+            float(query_value(query, "radius_km", "1200")),
+        ))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_region_image(_world_id: str, world_dir: str, query: Query,
+                     _params: Mapping[str, str]) -> RouteResponse:
+    from world.regions import render_regional_image
+
+    try:
+        # A child map with a refinement is drawn from its own refined data
+        # (world/regional_refinement.py); anything else is the saved lens.
+        project_id = str(query_value(query, "project_id", "") or "")
+        if project_id:
+            from world.regional_projects import load_regional_projects
+            from world.regional_refinement import refined_sheet
+            projects = load_regional_projects(world_dir, decorate=False)["projects"]
+            project = next((row for row in projects if row["id"] == project_id), None)
+            city_plan = str(query_value(query, "city_plan", "") or "")
+            if city_plan:
+                # A capital's or seat's plan on its refined site.
+                from world.regional_refinement import refined_city_plan
+                body = refined_city_plan(world_dir, project, city_plan) if project is not None else None
+                if body is None:
+                    return JsonResponse({"error": "This child map has no refined plan of that town"}, 404)
+                return BinaryResponse(body, "image/png", body_etag=True)
+            body = refined_sheet(world_dir, project, str(query_value(query, "view", "relief"))) \
+                if project is not None else None
+            if body is not None:
+                return _projected(BinaryResponse(body, "image/png", body_etag=True), world_dir, query)
+        body = render_regional_image(
+            world_dir,
+            float(query_value(query, "lat", "0")),
+            float(query_value(query, "lon", "0")),
+            float(query_value(query, "radius_km", "1200")),
+            str(query_value(query, "view", "relief")),
+        )
+        return _projected(BinaryResponse(body, "image/png", body_etag=True), world_dir, query)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def _downscale(world_dir: str, query: Query):
+    """Re-simulate the window the query names.
+
+    A window is either a centre and a square span (`lat`, `lon`, `span`) or
+    a rectangle (`north`, `south`, `west`, `east`); the rectangle is what
+    the map's HD region draws. Returns the result and a file-name token
+    that identifies the window.
+    """
+    from world.downscale import resimulate_bounds, resimulate_region
+
+    scale = _integer_query(query, "scale", "4")
+    corners = ("north", "south", "west", "east")
+    if all(query_value(query, name, "") for name in corners):
+        north, south, west, east = (
+            _finite_query(query, name, "0") for name in corners)
+        result = resimulate_bounds(world_dir, north, south, west, east, scale)
+        token = "_".join(
+            f"{value:.2f}".replace("-", "m").replace(".", "p")
+            for value in result["bounds"])
+        return result, f"box_{token}", scale
+    lat = _finite_query(query, "lat", "0")
+    lon = _finite_query(query, "lon", "0")
+    span = _finite_query(query, "span", "12")
+    result = resimulate_region(world_dir, lat, lon, span, scale)
+    return result, f"{int(lat)}_{int(lon)}_{int(span)}", scale
+
+
+def get_downscale(_world_id: str, world_dir: str, query: Query,
+                  _params: Mapping[str, str]) -> JsonResponse:
+    from world.downscale import summarise
+
+    try:
+        result, _token, _scale = _downscale(world_dir, query)
+        return JsonResponse(summarise(result))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_downscale_image(_world_id: str, world_dir: str, query: Query,
+                        _params: Mapping[str, str]) -> RouteResponse:
+    from world.downscale import WINDOW_STYLES, render_window
+
+    try:
+        style = query_value(query, "style", "relief") or "relief"
+        if style not in WINDOW_STYLES:
+            raise ValueError(
+                f"style must be one of {', '.join(WINDOW_STYLES)}")
+        result, token, scale = _downscale(world_dir, query)
+        suffix = "" if style == "relief" else f"_{style}"
+        target = os.path.join(
+            world_dir, f"downscale_{token}_{scale}x{suffix}.png")
+        render_window(result, target, max_width=2400, style=style)
+        return FileResponse(target, content_type="image/png")
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def _keyed(response: RouteResponse, world_dir: str, view: str, control_spec: Mapping,
+           options: Mapping, query: Query) -> RouteResponse:
+    """With ``key=1``, the downloaded picture gains its key in a band beneath
+    it (world/map_key.py); otherwise it is returned as it came."""
+    if not query_flag(query, "key", False):
+        return response
+    if not isinstance(response, BinaryResponse) or response.content_type != "image/png":
+        return response
+    from world.dynamic_maps import drawn_spec
+    from world.map_catalog import STATIC_MAP_VIEWS
+    from world.map_key import append_key, describe
+    control_spec = drawn_spec(world_dir, view, dict(control_spec))
+    title = next((row["title"] for row in STATIC_MAP_VIEWS if row["id"] == view), view)
+    key = describe(control_spec, title, variant=options.get("variant"),
+                   parameters={name: options.get(name) for name in
+                               ("origin", "season", "direction", "sea_level_delta", "species")
+                               if options.get(name) is not None},
+                   selected=options.get("selected_keys"))
+    return BinaryResponse(append_key(response.body, key), "image/png",
+                          cache_control=response.cache_control, body_etag=True)
+
+
+def _kept_picture(world_dir: str, query: Query, view: str, parts: tuple,
+                  draw: Callable[[], RouteResponse]) -> RouteResponse:
+    """A saved-field picture, kept so that a second visit costs nothing.
+
+    The drawing itself is kept further down (the dynamic renderer, the
+    scaled sheets). What is kept here is the picture as served: warped into
+    a projection, turned, keyed. That warp used to be redone on every
+    request, so in any projection but the plain one every visit to a data
+    map took a second or two however often it had been seen.
+
+    The address decides how long the browser may keep the answer. One whose
+    ``rev`` is the view's current revision and whose ``appearance_revision``
+    names the current look names exactly one picture, so the browser need
+    not ask again; anything else is revalidated.
+    """
+    from world import render_cache
+    from world.presentation import look, parse_look_token
+    from world.upsample import SCALED_VIEW_REGISTRY
+
+    if view not in SCALED_VIEW_REGISTRY:
+        return draw()
+    try:
+        projection, keep_caption, centre_lon = _viewing(query, world_dir)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    keyed = query_flag(query, "key", False)
+    transformed = (projection != "equirectangular" or not keep_caption
+                   or bool(centre_lon) or keyed)
+    saved = look(world_dir)
+    named = parse_look_token(query_value(query, "appearance_revision"))
+    records = render_cache.view_records(world_dir, view)
+
+    def key_for(chosen: tuple[str, str]) -> str:
+        return render_cache.key("picture", view, parts, list(chosen), records,
+                                projection, keep_caption, round(centre_lon, 4), keyed)
+
+    def answer(body: bytes, cache_key: str, control: str) -> BinaryResponse:
+        return BinaryResponse(body, "image/png", cache_control=control,
+                              etag=render_cache.etag(cache_key))
+
+    current = render_cache.revision_of(view, records)
+    if named and named != saved:
+        # An address for a look the world has since left: its picture is
+        # still the right answer to it, if it was kept.
+        old_key = key_for(named)
+        body = render_cache.lookup(world_dir, old_key)
+        if body is not None:
+            return answer(body, old_key, render_cache.cache_control(
+                query_value(query, "rev"), current,
+                volatile=render_cache.is_volatile(view)))
+    control = render_cache.cache_control(
+        query_value(query, "rev") if named == saved else None, current,
+        volatile=render_cache.is_volatile(view))
+    cache_key = key_for(saved)
+    if transformed:
+        body = render_cache.lookup(world_dir, cache_key)
+        if body is not None:
+            return answer(body, cache_key, control)
+    response = draw()
+    if not isinstance(response, (BinaryResponse, FileResponse)) or response.status != 200:
+        return response
+    if look(world_dir) != saved or render_cache.view_records(world_dir, view) != records:
+        # The world or its look changed while this was drawn.
+        return replace(response, cache_control=render_cache.REVALIDATE, etag=None)
+    if not transformed:
+        # Kept further down already. A drawing in memory is named by its key
+        # rather than by hashing it on every request; a file keeps its own.
+        permanent = {"cache_control": control} if control == render_cache.IMMUTABLE else {}
+        if isinstance(response, BinaryResponse):
+            return replace(response, etag=render_cache.etag(cache_key), body_etag=False,
+                           **permanent)
+        return replace(response, **permanent)
+    if isinstance(response, BinaryResponse):
+        body = response.body
+    else:
+        with open(response.path, "rb") as handle:
+            body = handle.read()
+    # A turned sheet has a value per degree; it is kept in memory only.
+    render_cache.store(world_dir, cache_key, body, persist=not centre_lon)
+    return answer(body, cache_key, control)
+
+
+def get_dynamic_map(_world_id: str, world_dir: str, query: Query,
+                    _params: Mapping[str, str]) -> RouteResponse:
+    from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
+
+    view = query_value(query, "view", "") or ""
+    try:
+        control_spec = dynamic_map_spec(world_dir, view) or {}
+        options = _dynamic_map_options(query, control_spec)
+
+        def draw() -> RouteResponse:
+            body = render_dynamic_map(world_dir, view, **options)
+            return _keyed(_projected(BinaryResponse(body, "image/png", body_etag=True),
+                                     world_dir, query),
+                          world_dir, view, control_spec, options, query)
+
+        return _kept_picture(world_dir, query, view, ("dynamic", 1, options), draw)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def _scaled_sheet(world_id: str, world_dir: str, query: Query,
+                  view: str) -> RouteResponse:
+    """A saved sheet drawn again at a multiple of its own size."""
+    from world import sheet_density
+
+    try:
+        scale = sheet_density.validate_scale(
+            query_value(query, "scale", "") or "")
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    try:
+        target = sheet_density.render_sheet(world_dir, view, scale)
+        etag = sheet_density.etag(world_dir, view, scale)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc), "world_id": world_id,
+                             "view": view}, 409)
+    except (EOFError, KeyError, TypeError, ValueError,
+            zipfile.BadZipFile) as exc:
+        return JsonResponse({
+            "error": "The saved world cannot draw this sheet again.",
+            "detail": str(exc),
+        }, 422)
+    except OSError as exc:
+        return JsonResponse({
+            "error": "The denser sheet is temporarily unavailable.",
+            "detail": str(exc),
+        }, 503)
+    return _projected(FileResponse(
+        target, content_type="image/png",
+        cache_control="private, no-cache, must-revalidate", etag=etag),
+        world_dir, query)
+
+
+def get_scaled_map(world_id: str, world_dir: str, query: Query,
+                   _params: Mapping[str, str]) -> RouteResponse:
+    from world.upsample import (
+        SCALED_SOURCE_FILES, SCALED_VIEW_REGISTRY, render_scaled_source,
+        scaled_source_etag, validate_scale, validate_view_variant,
+    )
+
+    from world import sheet_density
+
+    view = query_value(query, "view", "") or ""
+    if view in sheet_density.SHEET_REGISTRY:
+        return _scaled_sheet(world_id, world_dir, query, view)
+    if view not in SCALED_SOURCE_FILES:
+        return JsonResponse({
+            "error": "That view cannot be redrawn from saved numerical fields.",
+            "supported_views": [*SCALED_SOURCE_FILES,
+                                *sheet_density.sheet_views()],
+        }, 400)
+    try:
+        scale = validate_scale(query_value(query, "scale", "") or "")
+        variant = validate_view_variant(
+            view, query_value(query, "variant"))
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+    if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
+        return JsonResponse({
+            "error": (
+                "This legacy or import-only world has no saved numerical "
+                "archive for a high-density drawing."
+            ),
+            "world_id": world_id,
+            "view": view,
+        }, 409)
+
+    try:
+        if SCALED_VIEW_REGISTRY[view].get("dynamic_filter"):
+            from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
+            control_spec = dynamic_map_spec(world_dir, view) or {}
+            options = _dynamic_map_options(query, control_spec)
+
+            def draw_dynamic() -> RouteResponse:
+                body = render_dynamic_map(world_dir, view, scale=scale, **options)
+                return _keyed(_projected(BinaryResponse(body, "image/png", body_etag=True),
+                                         world_dir, query),
+                              world_dir, view, control_spec, options, query)
+
+            return _kept_picture(world_dir, query, view, ("dynamic", scale, options),
+                                 draw_dynamic)
+
+        def draw_sheet() -> RouteResponse:
+            if variant is None:
+                target = render_scaled_source(world_dir, view, scale)
+                etag = scaled_source_etag(world_dir, view, scale)
+            else:
+                target = render_scaled_source(world_dir, view, scale, variant=variant)
+                etag = scaled_source_etag(world_dir, view, scale, variant=variant)
+            return _projected(FileResponse(
+                target, content_type="image/png",
+                cache_control="private, no-cache, must-revalidate", etag=etag),
+                world_dir, query)
+
+        return _kept_picture(world_dir, query, view, ("scaled", scale, variant), draw_sheet)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+    except (EOFError, KeyError, TypeError, ValueError,
+            zipfile.BadZipFile) as exc:
+        return JsonResponse({
+            "error": "The saved numerical archive cannot render this map.",
+            "detail": str(exc),
+        }, 422)
+    except OSError as exc:
+        return JsonResponse({
+            "error": "The high-density drawing is temporarily unavailable.",
+            "detail": str(exc),
+        }, 503)
+
+
+def get_feature_selection(_world_id: str, world_dir: str, query: Query,
+                          _params: Mapping[str, str]) -> JsonResponse:
+    try:
+        from world.feature_selection import render_feature_selection
+        result = render_feature_selection(
+            world_dir, query_value(query, "feature_id", "") or "")
+        projection = _requested_projection(query, world_dir)
+        if projection != "equirectangular" and result.get("overlay"):
+            import base64
+            from world.presentation import project_png_bytes
+            encoded = result["overlay"].split(",", 1)[1]
+            projected = project_png_bytes(base64.b64decode(encoded), projection)
+            result["overlay"] = ("data:image/png;base64,"
+                                 + base64.b64encode(projected).decode("ascii"))
+        return JsonResponse(result)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def _requested_projection(query: Query, world_dir: str = "") -> str:
+    """The presentation projection a map request asks for, if any.
+
+    ``projection=world`` means the world's own saved presentation, for a
+    caller that does not carry the catalogue (a library thumbnail).
+    """
+    from world.presentation import load_presentation, normalise_projection
+    raw = (query_value(query, "projection", "") or "").strip().lower()
+    if raw == "world" and world_dir:
+        return load_presentation(world_dir)["projection"]
+    return normalise_projection(raw) if raw and raw != "world" else "equirectangular"
+
+
+def _viewing(query: Query, world_dir: str) -> tuple[str, bool, float]:
+    """How a whole-world picture is looked at: projection, caption, meridian."""
+    projection = _requested_projection(query, world_dir)
+    keep_caption = (query_value(query, "caption", "") or "") not in ("0", "no", "off")
+    # Which meridian the sheet is opened at. A viewing gesture, so a turned
+    # sheet is never kept on disk: it has three hundred and sixty values.
+    try:
+        centre_lon = float(query_value(query, "centre_lon", "") or 0.0)
+    except (TypeError, ValueError):
+        raise ValueError("centre_lon must be a number") from None
+    if not math.isfinite(centre_lon):
+        raise ValueError("centre_lon must be a number")
+    centre_lon = ((centre_lon + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
+    return projection, keep_caption, centre_lon
+
+
+def _projected(response: RouteResponse, world_dir: str, query: Query) -> RouteResponse:
+    """Serve a whole-world PNG in the requested presentation projection.
+
+    A file is warped once per source revision and kept under
+    ``projections/<id>/presentation``; an in-memory render is warped on the
+    way out. Anything that is not a PNG, or a request without a projection,
+    passes through untouched.
+    """
+    try:
+        projection, keep_caption, centre_lon = _viewing(query, world_dir)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    if projection == "equirectangular" and keep_caption and not centre_lon:
+        return response
+    from world.presentation import (project_png_bytes, project_png_file,
+                                    project_png_turned)
+    try:
+        if isinstance(response, FileResponse):
+            if not response.path.lower().endswith(".png") or not os.path.isfile(response.path):
+                return response
+            if centre_lon:
+                return BinaryResponse(
+                    project_png_turned(world_dir, response.path, projection,
+                                       keep_caption=keep_caption,
+                                       centre_lon=centre_lon),
+                    "image/png", cache_control=response.cache_control,
+                    body_etag=True)
+            return FileResponse(
+                project_png_file(world_dir, response.path, projection, keep_caption=keep_caption),
+                download_name=response.download_name, content_type="image/png",
+                cache_control=response.cache_control)
+        if isinstance(response, BinaryResponse) and response.content_type == "image/png":
+            return BinaryResponse(project_png_bytes(response.body, projection,
+                                                    keep_caption=keep_caption,
+                                                    centre_lon=centre_lon),
+                                  "image/png", cache_control=response.cache_control,
+                                  body_etag=True)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": f"The map could not be projected: {exc}"}, 400)
+    return response
+
+
+def get_presentation(_world_id: str, world_dir: str, _query: Query,
+                     _params: Mapping[str, str]) -> JsonResponse:
+    from world.presentation import describe, load_presentation, projection_options
+    from world.map_appearance import shallows_options, style_options
+    current = load_presentation(world_dir)
+    return JsonResponse({**current, "projection_detail": describe(current["projection"]),
+                         "options": projection_options(), "style_options": style_options(),
+                         "shallows_options": shallows_options()})
+
+
+def get_world_file(_world_id: str, world_dir: str, query: Query,
+                   params: Mapping[str, str]) -> RouteResponse:
+    # Browsers percent-encode the spaces and brackets that vault page names
+    # carry (``lands/Mithiath (phys_0035).md``); decode before resolving so
+    # the containment check sees the real path.
+    relative = urllib.parse.unquote(params.get("path", ""))
+    file_path = os.path.realpath(os.path.join(world_dir, relative))
+    if not file_path.startswith(world_dir + os.sep):
+        return JsonResponse({"error": "Invalid path"}, 400)
+    # Presentation requests use the current saved-field drawing, including
+    # library cards and globe textures. Raw durable downloads stay archival.
+    hero = {"01_relief.png": "relief", "02_biomes.png": "biomes"}.get(relative)
+    if hero and (query.get("projection") or query.get("appearance")) and os.path.isfile(os.path.join(world_dir, "world_data.npz")):
+        try:
+            from world.upsample import render_scaled_source, scaled_view_required_fields
+            import numpy as np
+            with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+                can_redraw = set(scaled_view_required_fields(hero)).issubset(data.files)
+            if can_redraw:
+                def draw() -> RouteResponse:
+                    return _projected(FileResponse(
+                        render_scaled_source(world_dir, hero, 1),
+                        cache_control="private, no-cache", sandboxed=True), world_dir, query)
+
+                # The same picture the scaled route serves at 1x, kept once.
+                return _kept_picture(world_dir, query, hero, ("scaled", 1, None), draw)
+        except (OSError, KeyError, ValueError) as exc:
+            return JsonResponse({"error": f"The map could not be redrawn: {exc}"}, 400)
+    # Any file in the folder is served, including ones that arrived inside an
+    # imported project. Under a sandbox an HTML or SVG page runs with no
+    # origin of its own, so it cannot read the dashboard's session token; a
+    # web page is handed over as a download rather than opened.
+    page = os.path.splitext(file_path)[1].lower() in (".html", ".htm", ".xhtml", ".xml")
+    # An address carrying the file's current revision names exactly these
+    # bytes (in the projection it also names), so the browser may keep it.
+    from world import render_cache
+    revision = query_value(query, "rev")
+    control = (render_cache.cache_control(revision, render_cache.file_revision(file_path))
+               if revision and not page else "private, no-cache")
+    return _projected(FileResponse(
+        file_path, cache_control=control, sandboxed=True,
+        download_name=os.path.basename(file_path) if page else None), world_dir, query)
+
+
+PREVIEW_DIR = "previews"
+
+
+PREVIEW_WIDTH = 360
+
+
+PREVIEW_WIDTHS = (360, 720)
+
+
+def get_plate_preview(_world_id: str, world_dir: str, query: Query,
+                      params: Mapping[str, str]) -> RouteResponse:
+    """A small JPEG of a plate or city plan, built once and kept as cache.
+
+    The Atlas thumbnails are 56 pixels wide; loading a 15 MB PNG for each of
+    them decoded a quarter of a gigabyte to fill a sidebar. The original
+    sheets are untouched -- the viewer and every download still take the
+    PNG -- and the preview lives under ``previews/`` so the storage manager
+    treats it as rebuildable cache.
+    """
+    relative = urllib.parse.unquote(params.get("path", "")).replace("\\", "/")
+    parts = [part for part in relative.split("/") if part]
+    if (len(parts) != 2 or parts[0] not in ("plates", "city_plans", "styles")
+            or not parts[1].lower().endswith(".png") or ".." in parts[1]):
+        return JsonResponse({"error": "Invalid preview path"}, 400)
+    source = os.path.realpath(os.path.join(world_dir, parts[0], parts[1]))
+    if not source.startswith(world_dir + os.sep) or not os.path.isfile(source):
+        return JsonResponse({"error": "Plate not found"}, 404)
+    try:
+        width = int((query.get("w") or [PREVIEW_WIDTH])[0])
+    except (TypeError, ValueError):
+        width = 0
+    if width not in PREVIEW_WIDTHS:
+        return JsonResponse({"error": "Preview width must be one of "
+                             + ", ".join(str(w) for w in PREVIEW_WIDTHS)}, 400)
+    preview_dir = os.path.join(world_dir, PREVIEW_DIR, parts[0])
+    suffix = "" if width == PREVIEW_WIDTH else f"-{width}"
+    preview = os.path.join(preview_dir, parts[1][:-4] + suffix + ".jpg")
+    try:
+        stale = (not os.path.isfile(preview)
+                 or os.path.getmtime(preview) < os.path.getmtime(source))
+        if stale:
+            from PIL import Image
+            os.makedirs(preview_dir, exist_ok=True)
+            with Image.open(source) as image:
+                image = image.convert("RGB")
+                ratio = width / max(1, image.width)
+                if ratio < 1.0:
+                    image = image.resize(
+                        (width, max(1, int(image.height * ratio))),
+                        Image.LANCZOS)
+                tmp = preview + ".tmp"
+                image.save(tmp, "JPEG", quality=82, optimize=True)
+                os.replace(tmp, preview)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": f"Preview could not be built: {exc}"}, 500)
+    return FileResponse(preview)
+
+
+def get_annotations(_world_id: str, world_dir: str, _query: Query,
+                    _params: Mapping[str, str]) -> JsonResponse:
+    """Every author's mark on this world in one vocabulary, measured."""
+    from world.annotations import catalogue
+
+    return JsonResponse(catalogue(world_dir), body_etag=True,
+                        cache_control="private, no-cache, must-revalidate")
+
+
+def get_plates(world_id: str, world_dir: str, _query: Query,
+               _params: Mapping[str, str]) -> JsonResponse:
+    from world.author_plates import author_regions
+    records = world_plate_records(world_id, world_dir)
+    # How many regions of their own the author could frame plates on; the
+    # Atlas tab offers "Plates follow my regions" only when there are some.
+    records["author_regions"] = len(author_regions(world_dir))
+    from world.atlas_freshness import freshness
+    named = [dict(row, path=os.path.join(world_dir, "plates", row["file"]))
+             for row in records["plates"]
+             if row["kind"] != "city" and row["variant"] == "named"]
+    records["atlas_freshness"] = freshness(world_dir, named)
+    return JsonResponse(records, body_etag=True,
+                        cache_control="private, no-cache, must-revalidate")
+
+
+def world_plate_records(world_id: str, world_dir: str) -> dict:
+    """Every drawn sheet of one world: plates, style renders, city plans.
+
+    Shared by the Atlas tab (one world) and the gallery (every world), so a
+    sheet is described the same way wherever it appears.
+    """
+    from world.render_cache import file_revision
+    summary = read_json(
+        os.path.join(world_dir, "world_summary.json"), {}) or {}
+    plate_records = {
+        str(row.get("file")): row for row in summary.get("atlas_plates") or []
+        if isinstance(row, dict)
+    }
+    plates = []
+    plates_dir = os.path.join(world_dir, "plates")
+    if os.path.isdir(plates_dir):
+        for filename in sorted(os.listdir(plates_dir)):
+            if not filename.endswith(".png"):
+                continue
+            unlabelled = filename.endswith("-unlabelled.png")
+            source_filename = (
+                filename[:-len("-unlabelled.png")] + ".png"
+                if unlabelled else filename)
+            kind = "world" if source_filename.startswith("00-") else (
+                "region" if source_filename[:2].isdigit()
+                and int(source_filename[:2]) >= 10 else "continent")
+            if source_filename == "00-world.png":
+                title = (
+                    "Illustrated world — no labels" if unlabelled
+                    else "Illustrated world — named")
+            else:
+                base_title = (
+                    source_filename[3:-4].replace("-", " ").title()
+                    if len(source_filename) > 7 else source_filename)
+                record = plate_records.get(os.path.splitext(source_filename)[0]) or {}
+                base_title = record.get("title") or base_title
+                title = (
+                    f"{base_title} — "
+                    f"{'no labels' if unlabelled else 'labeled'}")
+            variant = "unlabelled" if unlabelled else "named"
+            revision = file_revision(os.path.join(plates_dir, filename))
+            plates.append({
+                "file": filename,
+                "source_file": os.path.splitext(source_filename)[0],
+                "kind": kind,
+                "title": title,
+                "variant": variant,
+                "label_mode": "none" if variant == "unlabelled" else "full",
+                "url": f"/api/worlds/{world_id}/file/plates/{filename}?rev={revision}",
+                "preview_url": f"/api/worlds/{world_id}/plate-preview/plates/{filename}?rev={revision}",
+            })
+    # A style is shown by the name the map viewer gives it ("Swiss analytical
+    # relief"), never by its file key ("imhof"); the key stays the id.
+    from world.map_catalog import STYLE_DESCRIPTIONS, STYLE_TITLES
+    styles = []
+    styles_dir = os.path.join(world_dir, "styles")
+    if os.path.isdir(styles_dir):
+        for filename in sorted(os.listdir(styles_dir)):
+            if filename.endswith(".png"):
+                key = filename.replace("style_", "").replace(".png", "")
+                styles.append({
+                    "key": key,
+                    "title": STYLE_TITLES.get(
+                        key, key.replace("_", " ").strip().capitalize()),
+                    "description": STYLE_DESCRIPTIONS.get(key, ""),
+                    "file": filename,
+                    "url": f"/api/worlds/{world_id}/styles/{key}",
+                    "preview_url": f"/api/worlds/{world_id}/plate-preview/styles/{filename}",
+                })
+    summary = read_json(
+        os.path.join(world_dir, "world_summary.json"), {}) or {}
+    # City plans sit beside the plates: one sheet per capital and seat.
+    from world.city_plans import CITY_PLANS_DIR
+    plan_records = {
+        str(row.get("file")): row
+        for row in (summary.get("city_plans") or []) if isinstance(row, dict)}
+    plans_dir = os.path.join(world_dir, CITY_PLANS_DIR)
+    if os.path.isdir(plans_dir):
+        for filename in sorted(os.listdir(plans_dir)):
+            if not filename.endswith(".png"):
+                continue
+            record = plan_records.get(filename) or {}
+            name = str(record.get("name") or filename[:-4].split("-", 1)[-1].replace("-", " ").title())
+            role = "capital" if record.get("role") == "capital" else "seat"
+            plates.append({
+                "file": filename,
+                "source_file": os.path.splitext(filename)[0],
+                "kind": "city",
+                "title": f"{name} — city plan",
+                "variant": "named",
+                "label_mode": "full",
+                "role": role,
+                "realm": record.get("realm"),
+                "why": record.get("why"),
+                "url": f"/api/worlds/{world_id}/file/{CITY_PLANS_DIR}/{filename}",
+                "preview_url": f"/api/worlds/{world_id}/plate-preview/{CITY_PLANS_DIR}/{filename}",
+            })
+    city_plan_count = sum(1 for row in plates if row.get("kind") == "city")
+    return {
+        "plates": plates,
+        "styles": styles,
+        "atlas_render": summary.get("atlas_render") or {},
+        "city_plans": {
+            "count": city_plan_count,
+            "available": bool(
+                (summary.get("cradles") or [])
+                and os.path.isfile(os.path.join(world_dir, "world_data.npz"))),
+        },
+    }
+
+
+STYLE_KEY_RE = re.compile(r"^[a-z0-9_]{1,32}$")
+
+
+def get_style(_world_id: str, world_dir: str, query: Query,
+              params: Mapping[str, str]) -> RouteResponse:
+    style_key = params.get("path", "tolkien")
+    if not STYLE_KEY_RE.fullmatch(style_key):
+        return JsonResponse({"error": "Invalid style"}, 400)
+    style_path = os.path.join(world_dir, "styles", f"style_{style_key}.png")
+    if style_key in {"ink", "political", "realms", "grimdark", "imhof"}:
+        try:
+            from world.styles import (
+                render_saved_derived_style,
+                saved_derived_style_needs_refresh,
+            )
+            if saved_derived_style_needs_refresh(world_dir, style_key):
+                style_path = render_saved_derived_style(world_dir, style_key)
+        except (OSError, KeyError, ValueError):
+            pass
+    if os.path.exists(style_path):
+        return _projected(FileResponse(style_path), world_dir, query)
+    return JsonResponse({"error": "Style map not found"}, 404)
+
+
+def get_voxels(_world_id: str, world_dir: str, query: Query,
+               _params: Mapping[str, str]) -> JsonResponse:
+    from world.voxels import CONTENT_TYPE, encode, voxel_data
+
+    try:
+        sample = voxel_data(
+            world_dir, detail=_integer_query(query, "detail", "160"),
+            lat=_finite_query(query, "lat", "0"),
+            lon=_finite_query(query, "lon", "0"),
+            span=_finite_query(query, "span", "45") if "span" in query else None,
+        )
+        # One packed body: two million cells are 40 MB here and were 149 MB
+        # as JSON text, most of it digits the display never needed.
+        return BinaryResponse(encode(sample), CONTENT_TYPE, body_etag=True,
+                              cache_control="private, no-cache, must-revalidate")
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except RuntimeError as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_sculpt_field(_world_id: str, world_dir: str, _query: Query,
+                     _params: Mapping[str, str]) -> RouteResponse:
+    """The saved elevation for the live Sculptor, packed (world.sculpt_preview)."""
+    from world.sculpt_preview import FIELD_CONTENT_TYPE, field_payload
+
+    try:
+        return BinaryResponse(field_payload(world_dir), FIELD_CONTENT_TYPE,
+                              body_etag=True,
+                              cache_control="private, no-cache, must-revalidate")
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": str(exc)}, 422)

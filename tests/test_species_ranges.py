@@ -128,7 +128,7 @@ def test_a_downloaded_map_can_carry_its_key(tmp_path):
 
 
 def test_the_route_adds_the_key_only_when_asked(tmp_path):
-    from studio_routes.world_read import get_dynamic_map
+    from studio_routes.world_map_reads import get_dynamic_map
     world = tmp_path / "world"
     world.mkdir()
     np.savez_compressed(world / "world_data.npz", **_fields())

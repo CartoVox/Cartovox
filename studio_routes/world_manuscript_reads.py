@@ -1,0 +1,236 @@
+"""Book, scene, continuity and gazetteer reads."""
+
+from __future__ import annotations
+
+from studio_routes.parsers import (
+    FileResponse,
+    JsonResponse,
+    RouteResponse,
+    error_text,
+    query_value,
+)
+from collections.abc import Mapping
+from studio_routes.world_read_common import (
+    Query,
+)
+
+
+def _manuscript_error(exc: Exception) -> JsonResponse:
+    from world.manuscript import ManuscriptNotFound
+
+    status = 404 if isinstance(exc, ManuscriptNotFound) else 400
+    return JsonResponse({"error": error_text(exc)}, status)
+
+
+def get_manuscript(_world_id: str, world_dir: str, _query: Query,
+                   _params: Mapping[str, str]) -> JsonResponse:
+    """Every book the author is writing in this world, with chapter summaries."""
+    from world.manuscript import list_manuscript
+
+    try:
+        return JsonResponse(list_manuscript(world_dir))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_chapter(_world_id: str, world_dir: str, query: Query,
+                           _params: Mapping[str, str]) -> JsonResponse:
+    """One chapter's text and version, plus its history listing."""
+    from world.manuscript import read_chapter
+
+    try:
+        return JsonResponse(read_chapter(
+            world_dir, query_value(query, "book", ""),
+            query_value(query, "chapter", "")))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_history(_world_id: str, world_dir: str, query: Query,
+                           _params: Mapping[str, str]) -> JsonResponse:
+    """An earlier saved copy of a chapter, never the live file."""
+    from world.manuscript import read_history
+
+    try:
+        return JsonResponse(read_history(
+            world_dir, query_value(query, "book", ""),
+            query_value(query, "chapter", ""), query_value(query, "stamp", "")))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_search(_world_id: str, world_dir: str, query: Query,
+                          _params: Mapping[str, str]) -> JsonResponse:
+    """Matches across a book's prose and chapter planning cards."""
+    from world.manuscript import search_book
+
+    try:
+        flag = lambda name: str(query_value(query, name, "") or "").lower() in ("1", "true", "yes")  # noqa: E731
+        return JsonResponse(search_book(
+            world_dir, query_value(query, "book", ""),
+            query_value(query, "q", ""), case=flag("case"), whole=flag("whole"), regex=flag("regex")))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_gazetteer(_world_id: str, world_dir: str, query: Query,
+                  _params: Mapping[str, str]) -> JsonResponse:
+    """Every named thing in the world, searchable; or the id a bare name means."""
+    from world.gazetteer import (
+        build_gazetteer_index, find_gazetteer_id, search_gazetteer,
+    )
+
+    try:
+        resolve = query_value(query, "resolve", "")
+        if resolve:
+            return JsonResponse({
+                "name": resolve, "id": find_gazetteer_id(world_dir, resolve)})
+        # The author's own lore is searchable here too (world/lore_scope.py),
+        # though never part of the index other readers share.
+        from world.lore_scope import with_lore
+        index = with_lore(build_gazetteer_index(world_dir), world_dir)
+        needle = query_value(query, "q", "")
+        kind = query_value(query, "kind", "")
+        group = query_value(query, "group", "")
+        if needle or kind or group or query_value(query, "limit", ""):
+            limit = query_value(query, "limit", "40")
+            return JsonResponse(search_gazetteer(
+                index, needle, kind, group,
+                int(limit) if str(limit).isdigit() else 40))
+        return JsonResponse(index)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_gazetteer_entry(_world_id: str, world_dir: str, query: Query,
+                        _params: Mapping[str, str]) -> JsonResponse:
+    """The writer's dossier for one gazetteer id."""
+    from world.gazetteer import build_gazetteer_entry
+
+    entry_id = query_value(query, "id", "")
+    if not entry_id:
+        return JsonResponse({"error": "A gazetteer id is required"}, 400)
+    try:
+        return JsonResponse(build_gazetteer_entry(world_dir, entry_id))
+    except KeyError as exc:
+        return JsonResponse({"error": str(exc).strip("'\"")}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_manuscript_links(_world_id: str, world_dir: str, _query: Query,
+                         _params: Mapping[str, str]) -> JsonResponse:
+    """Vault pages a wiki link can target, for the editor's autocomplete."""
+    from world.manuscript import list_link_targets
+
+    try:
+        return JsonResponse(list_link_targets(world_dir))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_figures(_world_id: str, world_dir: str, _query: Query,
+                           _params: Mapping[str, str]) -> JsonResponse:
+    """Maps and city plans a chapter can embed."""
+    from world.manuscript import list_figures
+
+    try:
+        return JsonResponse(list_figures(world_dir))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_continuity(_world_id: str, world_dir: str, query: Query,
+                              _params: Mapping[str, str]) -> JsonResponse:
+    """Links without a page and names the world has not heard of, per chapter."""
+    from world.manuscript import continuity_report
+
+    try:
+        previous = query_value(query, "fingerprint", "")
+        if previous:
+            from world.manuscript.check_coverage import input_fingerprint
+            current = input_fingerprint(world_dir, query_value(query, "book", ""))
+            return JsonResponse({"input_fingerprint": current, "fresh": current == previous})
+        return JsonResponse(continuity_report(world_dir, query_value(query, "book", "")))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_text(_world_id: str, world_dir: str, query: Query,
+                        _params: Mapping[str, str]) -> JsonResponse:
+    """Every chapter of one book with text and version, for Insights."""
+    from world.manuscript import list_book_text
+
+    try:
+        return JsonResponse(list_book_text(world_dir, query_value(query, "book", "")))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_scene_context(_world_id: str, world_dir: str, query: Query,
+                                 _params: Mapping[str, str]) -> JsonResponse:
+    """What the world knows about a scene's place on its day."""
+    from world.manuscript.scene_context import scene_context
+
+    try:
+        return JsonResponse(scene_context(
+            world_dir, query_value(query, "location", ""), query_value(query, "day", None),
+            query_value(query, "hour", None), query_value(query, "from", None), query_value(query, "from_day", None),
+            mode=query_value(query, 'mode', None), year=query_value(query, 'year', None),
+            profile=query_value(query, 'profile', None), party_size=query_value(query, 'party_size', None),
+            season=query_value(query, 'season', None),
+            history_branch=query_value(query, 'history_branch', None),
+            from_year=query_value(query, 'from_year', None), from_hour=query_value(query, 'from_hour', None),
+            book=query_value(query, 'book', None), chapter=query_value(query, 'chapter', None),
+            scene=query_value(query, 'scene', None), pov=query_value(query, 'pov', None),
+            chronology=query_value(query, 'chronology', None), journey_from_id=query_value(query, 'journey_from', None)))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_scene_start(_world_id: str, world_dir: str, query: Query,
+                              _params: Mapping[str, str]) -> JsonResponse:
+    from world.manuscript.handoff import review_scene_start
+    try:
+        options = {'year':query_value(query, 'year'), 'history_branch':query_value(query, 'history_branch', 'canon')} if query_value(query, 'year', '') else {}
+        return JsonResponse(review_scene_start(world_dir, query_value(query, 'place', ''), **options))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_scene_map(_world_id: str, world_dir: str, query: Query,
+                             _params: Mapping[str, str]) -> JsonResponse:
+    """A relief crop around a scene's place, saved as an embeddable figure."""
+    from world.manuscript.scene_map import scene_map
+
+    try:
+        return JsonResponse(scene_map(world_dir, query_value(query, "location", ""),
+                                      query_value(query, "km", None), query_value(query, "sheet", "")))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_chapter_figure(_world_id: str, world_dir: str, query: Query,
+                                  _params: Mapping[str, str]) -> JsonResponse:
+    """A chapter's journey or its days on the year, saved as an embeddable figure."""
+    from world.manuscript.chapter_figures import chapter_figure
+
+    try:
+        return JsonResponse(chapter_figure(world_dir, query_value(query, "kind", ""),
+                                           query_value(query, "book", ""), query_value(query, "chapter", "")))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_export(_world_id: str, world_dir: str, query: Query,
+                          _params: Mapping[str, str]) -> RouteResponse:
+    """One book in chapter order as docx, Markdown or a Scrivener package."""
+    from world.manuscript import export_book
+
+    try:
+        result = export_book(world_dir, query_value(query, "book", ""),
+                             query_value(query, "format", "docx"))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+    return FileResponse(result["path"], download_name=result["download_name"],
+                        content_type=result["content_type"])

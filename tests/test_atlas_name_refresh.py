@@ -5,7 +5,7 @@ from unittest.mock import patch
 from atlas_helpers import stamp_atlas
 from professionalization_world import build_professionalization_world
 from studio_routes.world_mutations import patch_lore_overrides, patch_names_batch
-from studio_routes.world_read import get_plates
+from studio_routes.world_map_reads import get_plates
 from world import atlas
 from world.job_runners import AtlasVariantsSpec, run_atlas_variants
 from world.manifest import read_json

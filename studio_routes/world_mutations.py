@@ -9,7 +9,7 @@ import re
 from typing import Any, Literal
 
 from studio_routes.parsers import JsonResponse, error_text
-from studio_routes.world_read import unreadable_project_file
+from studio_routes.world_read_common import unreadable_project_file
 from world.manifest import UnreadableProjectFile
 from studio_routes.request import resolve_world_directory
 from world.manifest import load_manifest, read_json, record_revision

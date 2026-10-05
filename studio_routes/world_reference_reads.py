@@ -1,0 +1,622 @@
+"""Saved-world reference, history, geology and settlement reads."""
+
+from __future__ import annotations
+
+from studio_routes.parsers import (
+    FileResponse,
+    JsonResponse,
+    RouteResponse,
+    error_text,
+    query_value,
+)
+from collections.abc import Mapping
+from world.manifest import UnreadableProjectFile, load_manifest, read_json
+import math
+import os
+import urllib.parse
+import zipfile
+from studio_routes.world_read_common import (
+    Query,
+    _finite_query,
+    _integer_query,
+    _saved_report,
+    unreadable_project_file,
+)
+
+
+def get_calendar(_world_id: str, world_dir: str, query: Query,
+                 _params: Mapping[str, str]) -> JsonResponse:
+    """Derive the world's calendar from its saved orbital configuration."""
+
+    from world.calendar import build_calendar, date_for_day, describe
+    from world.config import load_saved_config
+
+    cfg, _migration = load_saved_config(
+        read_json(os.path.join(world_dir, "world_config.json"), {}))
+    calendar = build_calendar(cfg)
+    calendar["summary"] = describe(calendar)
+    day = query_value(query, "day", "")
+    if day:
+        try:
+            calendar["date"] = date_for_day(
+                calendar, _finite_query(query, "day", "0"))
+        except ValueError as exc:
+            return JsonResponse({"error": str(exc)}, 400)
+    return JsonResponse(calendar)
+
+
+def get_realm_shapes(_world_id: str, world_dir: str, query: Query,
+                     _params: Mapping[str, str]) -> JsonResponse:
+    """Every realm's ground as outlines, for tinting the map by relations;
+    with ``reach_km``, as the realms stood when each had grown that far."""
+    from world.realm_shapes import realm_shapes
+    try:
+        reach = query_value(query, "reach_km", "")
+        return JsonResponse(realm_shapes(world_dir, float(reach) if reach else None))
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse({"error": f"The realms could not be traced: {exc}"}, 400)
+
+
+def get_relations_graph(_world_id: str, world_dir: str, _query: Query,
+                        _params: Mapping[str, str]) -> JsonResponse:
+    """Every recorded relation in the world as one graph (world/relations_graph.py)."""
+    from world.relations_graph import graph
+    try:
+        return JsonResponse(graph(world_dir))
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse({"error": f"The web of relations could not be read: {exc}"}, 400)
+
+
+def get_arms(_world_id: str, world_dir: str, _query: Query,
+             _params: Mapping[str, str]) -> JsonResponse:
+    """Every realm's coat of arms: the design, its blazon, and its drawing."""
+    from world import heraldry
+    try:
+        heraldry.ensure(world_dir)
+        rows = heraldry.realm_arms(world_dir)
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse({"error": f"The arms could not be drawn: {exc}"}, 400)
+    return JsonResponse({"realms": [{**row, "path": heraldry.path_for(row["id"])} for row in rows],
+                         "options": heraldry.options()})
+
+
+def get_domestication(_world_id: str, world_dir: str, _query: Query,
+                      _params: Mapping[str, str]) -> JsonResponse:
+    return _saved_report(
+        world_dir, "domestication.json",
+        "This world has no domestication survey; re-simulate it to derive one",
+    )
+
+
+def get_aquifers(_world_id: str, world_dir: str, _query: Query,
+                 _params: Mapping[str, str]) -> JsonResponse:
+    return _saved_report(
+        world_dir, "aquifers.json",
+        "This world has no aquifer survey; re-simulate it to derive one",
+    )
+
+
+def get_physiography(_world_id: str, world_dir: str, _query: Query,
+                     _params: Mapping[str, str]) -> JsonResponse:
+    return _saved_report(
+        world_dir, "physiography.json",
+        "This world has no physiographic regions; re-simulate it to derive them",
+    )
+
+
+def get_physiography_detail(_world_id: str, world_dir: str, _query: Query,
+                            params: Mapping[str, str]) -> JsonResponse:
+    report = get_physiography(_world_id, world_dir, _query, params)
+    if report.status != 200:
+        return report
+    from world.physiography import region_detail
+
+    detail = region_detail(
+        report.body, urllib.parse.unquote(params.get("path", "")))
+    if detail is None:
+        return JsonResponse({"error": "Physiographic region not found"}, 404)
+    return JsonResponse(
+        detail, body_etag=True,
+        cache_control="private, no-cache, must-revalidate")
+
+
+def get_lore_map(_world_id: str, world_dir: str, _query: Query,
+                 _params: Mapping[str, str]) -> JsonResponse:
+    from world.lore_map import build_lore_overlay
+
+    try:
+        return JsonResponse(build_lore_overlay(world_dir))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_reading(_world_id: str, world_dir: str, query: Query,
+                _params: Mapping[str, str]) -> JsonResponse:
+    """A hover line for one cell: Köppen and why, wind and belt, biome."""
+    from world.hover_reading import read_point
+
+    try:
+        lat = _finite_query(query, "lat", "0")
+        lon = _finite_query(query, "lon", "0")
+        season = query_value(query, "season", "") or None
+        layer = query_value(query, "layer", "") or None
+        return JsonResponse(read_point(world_dir, lat, lon, season, layer))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_cartographer_packs(world_id: str, world_dir: str, _query: Query,
+                           _params: Mapping[str, str]) -> JsonResponse:
+    from world.cartographer_packs import build_cartographer_packs
+    from world.map_catalog import build_map_catalog
+
+    return JsonResponse(build_cartographer_packs(
+        build_map_catalog(world_id, world_dir)))
+
+
+def get_health(_world_id: str, world_dir: str, _query: Query,
+               _params: Mapping[str, str]) -> JsonResponse:
+    from world.health import load_or_build_simulation_health
+
+    try:
+        return JsonResponse(load_or_build_simulation_health(world_dir))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_campaigns(_world_id: str, world_dir: str, _query: Query,
+                  _params: Mapping[str, str]) -> JsonResponse:
+    from world.campaign import load_campaigns
+
+    try:
+        return JsonResponse(load_campaigns(world_dir))
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_hotspots(_world_id: str, world_dir: str, _query: Query,
+                 _params: Mapping[str, str]) -> JsonResponse:
+    from world.world_hotspots import read
+
+    try:
+        return JsonResponse(read(world_dir))
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_campaign_snapshot_diff(_world_id: str, world_dir: str, query: Query,
+                               _params: Mapping[str, str]) -> JsonResponse:
+    from world.campaign import compare_snapshots
+
+    try:
+        return JsonResponse(compare_snapshots(
+            world_dir,
+            query_value(query, "campaign_id", "") or "",
+            query_value(query, "before", "") or "",
+            query_value(query, "after", "") or None,
+        ))
+    except KeyError as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_regional_projects(_world_id: str, world_dir: str, _query: Query,
+                          _params: Mapping[str, str]) -> JsonResponse:
+    from world.regional_projects import load_regional_projects
+
+    try:
+        return JsonResponse(load_regional_projects(world_dir))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_historical_map(_world_id: str, world_dir: str, _query: Query,
+                       _params: Mapping[str, str]) -> JsonResponse:
+    from world.historical_maps import load_historical_map
+
+    try:
+        return JsonResponse(load_historical_map(world_dir))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_living_history(_world_id: str, world_dir: str, _query: Query,
+                       _params: Mapping[str, str]) -> JsonResponse:
+    """The Run History panel: the last run, its health, staleness and the pins."""
+    from world.living_history import history_status
+    try:
+        return JsonResponse(history_status(world_dir))
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_living_history_eras(_world_id: str, world_dir: str, _query: Query,
+                            _params: Mapping[str, str]) -> JsonResponse:
+    """Parcel outlines and ownership by year, for redrawing any year in the browser."""
+    from world.living_history import history_eras
+    try:
+        return JsonResponse(history_eras(world_dir))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc), "reason": "no_history_run"}, 404)
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_living_history_why(_world_id: str, world_dir: str, query: Query,
+                           _params: Mapping[str, str]) -> JsonResponse:
+    """Why is this border here? The events behind it, back to the ground."""
+    from world.living_history import why_border
+    try:
+        lon = _finite_query(query, "lon", "0")
+        lat = _finite_query(query, "lat", "0")
+        year = _integer_query(query, "year", "0")
+        return JsonResponse(why_border(world_dir, lon, lat, year))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc), "reason": "no_history_run"}, 404)
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_cell(_world_id: str, world_dir: str, query: Query,
+             _params: Mapping[str, str]) -> JsonResponse:
+    import time
+
+    from world.cell_data import WorldChangedError
+    from world.cell_inspector import inspect_world_cell
+
+    try:
+        latitude = float(query_value(query, "lat", ""))
+        longitude = float(query_value(query, "lon", ""))
+        # How far the pointer reaches, from a click that picks features.
+        raw_pick = query_value(query, "pick_km", "") or ""
+        pick_km = float(raw_pick) if raw_pick else None
+        # A read hashes the whole archive twice, which on a slow disk takes
+        # longer than the old 25-150 ms pauses, so the retries are bounded by
+        # time rather than by count: keep starting fresh reads, with growing
+        # pauses, for up to three seconds while a completed edit settles.
+        deadline = time.monotonic() + 3.0
+        delay, paused = 0.05, 0.0
+        while True:
+            try:
+                cell = inspect_world_cell(world_dir, latitude, longitude,
+                                          pick_km=pick_km)
+                break
+            except WorldChangedError:
+                if (paused + delay > 3.0
+                        or time.monotonic() + delay > deadline):
+                    raise
+                time.sleep(delay)
+                paused += delay
+                delay = min(delay * 2, 0.5)
+        return JsonResponse(cell)
+    except (TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+
+
+def get_meaning(_world_id: str, world_dir: str, _query: Query,
+                _params: Mapping[str, str]) -> JsonResponse:
+    """The World panel's "What this world means" findings.
+
+    Its own route rather than part of the world payload: the payload is
+    read on every open and must stay a JSON read, while the findings
+    decompress a dozen saved fields (about 100 ms, then cached until the
+    archive changes). The panel asks for them after it has drawn.
+    """
+    from world.world_meaning import world_meaning
+
+    try:
+        return JsonResponse(world_meaning(world_dir))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_edits(world_id: str, world_dir: str, _query: Query,
+              _params: Mapping[str, str]) -> JsonResponse:
+    from world.edit_schema import SCHEMA_VERSION, flatten_operations
+    from world.manifest import UnreadableProjectFile
+    from world.override import get_world_overrides
+
+    manifest = load_manifest(world_dir) or {}
+    try:
+        overrides = get_world_overrides(world_dir)
+    except UnreadableProjectFile as exc:
+        return unreadable_project_file(exc)
+    return JsonResponse({
+        "schema_version": SCHEMA_VERSION,
+        "world_id": world_id,
+        "active_revision": manifest.get("active_revision"),
+        "operations": flatten_operations(overrides),
+        "overrides": overrides,
+    })
+
+
+def get_maps(world_id: str, world_dir: str, _query: Query,
+             _params: Mapping[str, str]) -> JsonResponse:
+    from world.map_catalog import build_map_catalog
+
+    try:
+        return JsonResponse(build_map_catalog(world_id, world_dir))
+    except (EOFError, OSError, KeyError, TypeError, ValueError,
+            zipfile.BadZipFile) as exc:
+        return JsonResponse({
+            "error": "The generated map catalogue is temporarily unavailable.",
+            "detail": str(exc),
+            "world_id": world_id,
+        }, 503)
+
+
+def get_lore_overrides(_world_id: str, world_dir: str, _query: Query,
+                       _params: Mapping[str, str]) -> JsonResponse:
+    from world.lore_override import get_lore_overrides
+    from world.manifest import UnreadableProjectFile
+
+    try:
+        return JsonResponse({"overrides": get_lore_overrides(world_dir)})
+    except UnreadableProjectFile as exc:
+        return unreadable_project_file(exc)
+
+
+def get_names(_world_id: str, world_dir: str, _query: Query,
+              _params: Mapping[str, str]) -> JsonResponse:
+    from world.naming import load_name_choices
+
+    return JsonResponse({
+        "registry": read_json(
+            os.path.join(world_dir, "name_registry.json"), {}),
+        "choices": load_name_choices(world_dir),
+    })
+
+
+def get_lexicon(_world_id: str, world_dir: str, _query: Query,
+                _params: Mapping[str, str]) -> JsonResponse:
+    """Each tongue this world speaks: its roots, their meanings, the names
+    built on them, and which families the world may name in."""
+    from world.lexicon import lexicon_view
+
+    try:
+        return JsonResponse(lexicon_view(world_dir))
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_names_by_meaning(_world_id: str, world_dir: str, query: Query,
+                         _params: Mapping[str, str]) -> JsonResponse:
+    """Names for one place that mean what the author asks, in its tongue."""
+    from world.name_by_meaning import suggest
+
+    try:
+        return JsonResponse(suggest(world_dir, query_value(query, "entity", ""),
+                                    query_value(query, "meaning", "")))
+    except KeyError as exc:
+        return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_travel_places(_world_id: str, world_dir: str, query: Query,
+                      _params: Mapping[str, str]) -> JsonResponse:
+    try:
+        from world.travel import travel_places
+        # ``include``: settlement ids to list even outside the busiest towns,
+        # so the Manuscript's "Show the route" can open any journey.
+        include = [part.strip() for part in query_value(query, "include", "").split(",") if part.strip()][:8]
+        options = {"include": include} if include else {}
+        if query_value(query, "year", ""):
+            options.update(year=query_value(query, "year"), history_branch=query_value(query, "history_branch", "canon"))
+        return JsonResponse(travel_places(world_dir, **options))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_classification(_world_id: str, world_dir: str, _query: Query,
+                       _params: Mapping[str, str]) -> JsonResponse:
+    from world.planet_classes import classify_planet
+
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    if not saved:
+        return JsonResponse(
+            {"error": "This world saved no configuration to classify"}, 404)
+    return JsonResponse(classify_planet(saved))
+
+
+def get_erosion_overlay(_world_id: str, world_dir: str, query: Query,
+                        _params: Mapping[str, str]) -> RouteResponse:
+    from world import erosion_lab as erosion_lab_mod
+
+    key = query_value(query, "key", "incision") or "incision"
+    settings = {}
+    for control in erosion_lab_mod.CONTROLS:
+        raw = query_value(query, control["id"])
+        if raw is not None:
+            settings[control["id"]] = raw
+    try:
+        divisor = int(query_value(
+            query, "divisor", str(erosion_lab_mod.DEFAULT_DIVISOR)))
+        overlay = erosion_lab_mod.overlay_field(
+            world_dir, key, settings, divisor=divisor)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    target = os.path.join(world_dir, f"erosion_overlay_{key}.png")
+    erosion_lab_mod.render_overlay(overlay, target)
+    return FileResponse(target, content_type="image/png")
+
+
+def get_tectonic_audit(_world_id: str, world_dir: str, _query: Query,
+                       _params: Mapping[str, str]) -> JsonResponse:
+    try:
+        from world.tectonic_director import audit
+        return JsonResponse(audit(world_dir))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_nation_brief(_world_id: str, world_dir: str, _query: Query,
+                     _params: Mapping[str, str]) -> JsonResponse:
+    from world.names import family_catalog, installed_tongues
+    from world.nation_brief import IDENTITIES, load_brief
+    from world.tongues import specs_from_world_dir
+
+    report = read_json(
+        os.path.join(world_dir, "nation_brief_report.json"), None)
+    with installed_tongues(specs_from_world_dir(world_dir)):
+        families = family_catalog()
+    return JsonResponse({
+        "brief": load_brief(world_dir),
+        "report": report,
+        "identities": [
+            {"id": key, **{
+                item: value for item, value in spec.items()
+                if item in ("label", "needs")
+            }}
+            for key, spec in IDENTITIES.items()
+        ],
+        "language_families": families,
+    })
+
+
+def get_settlement_catalog(
+        _world_id: str, world_dir: str, query: Query,
+        _params: Mapping[str, str]) -> JsonResponse:
+    from world.settlement_context import catalog
+    try:
+        return JsonResponse(catalog(world_dir, query=query_value(query, 'q', ''), tier=query_value(query, 'tier', ''), offset=_integer_query(query,'offset','0'),limit=_integer_query(query,'limit','50')))
+    except (ValueError, OSError) as error:
+        return JsonResponse({'error':str(error)},400)
+
+
+def get_divisions(_world_id: str, world_dir: str, query: Query,
+                  _params: Mapping[str, str]) -> JsonResponse:
+    """How deep the world is divided, and one province's or division's
+    parts with their names (world/divisions.py), for the lore editor."""
+    from world.divisions import describe
+    try:
+        return JsonResponse(describe(world_dir, query_value(query, "parent", "")))
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": f"The divisions could not be read: {exc}"}, 400)
+
+
+def get_settlement_context(
+        world_id: str, world_dir: str, query: Query,
+        _params: Mapping[str, str]) -> JsonResponse:
+    from world.settlement_context import settlement_context
+    try:
+        # region: a refined child map the town was opened from (a county
+        # lens); its ground stands in for the world's cell.
+        return JsonResponse(settlement_context(world_dir,world_id,query_value(query,'settlement',''),query_value(query,'season','annual'),region=query_value(query,'region','') or None))
+    except FileNotFoundError as error:
+        return JsonResponse({'error':str(error)},404)
+    except (ValueError, OSError, KeyError) as error:
+        return JsonResponse({'error':str(error)},400)
+
+
+def _query_list(query: Query, key: str) -> list[str]:
+    """A repeatable, comma-separated query parameter as a list of words."""
+    words: list[str] = []
+    for value in query.get(key, ()) or ():
+        words.extend(part.strip() for part in str(value).split(",") if part.strip())
+    return words
+
+
+def get_deposits(_world_id: str, world_dir: str, query: Query,
+                 _params: Mapping[str, str]) -> JsonResponse:
+    """Named, pinpointed mineral and gem deposits placed from the world's
+    own geology, filtered by ``mineral``/``group`` (repeatable or comma
+    separated), ``status`` (worked/undiscovered) and ``q``; with ``lat`` and
+    ``lon`` the ones within ``radius_km`` of that point, nearest first."""
+    from world import deposits
+
+    try:
+        lat = query_value(query, "lat", "")
+        lon = query_value(query, "lon", "")
+        if lat or lon:
+            latitude, longitude = float(lat), float(lon)
+            reach = query_value(query, "radius_km", "")
+            radius = float(reach) if reach else None
+            if not (math.isfinite(latitude) and math.isfinite(longitude)
+                    and -90.0 <= latitude <= 90.0
+                    and (radius is None or 0.0 < radius <= 5000.0)):
+                raise ValueError("lat, lon and radius_km must be finite map coordinates")
+            return JsonResponse({
+                "schema_version": deposits.SCHEMA_VERSION,
+                "deposits": deposits.deposits_near(
+                    world_dir, latitude, longitude, radius_km=radius, limit=12),
+            })
+        return JsonResponse(deposits.route_payload(
+            world_dir,
+            minerals=_query_list(query, "mineral"),
+            groups=_query_list(query, "group"),
+            status=query_value(query, "status", "") or None,
+            query=query_value(query, "q", "") or None,
+        ))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_geosites(_world_id: str, world_dir: str, query: Query,
+                 _params: Mapping[str, str]) -> JsonResponse:
+    """Volcanoes, caves and coastal landforms read from the world's saved
+    fields, filtered by ``family`` and ``kind`` (repeatable or comma
+    separated) and ``status``; with ``lat`` and ``lon`` the ones within
+    ``radius_km`` of that point, nearest first."""
+    from world import geosites
+
+    try:
+        lat = query_value(query, "lat", "")
+        lon = query_value(query, "lon", "")
+        if lat or lon:
+            latitude, longitude = float(lat), float(lon)
+            reach = query_value(query, "radius_km", "")
+            radius = float(reach) if reach else None
+            if not (math.isfinite(latitude) and math.isfinite(longitude)
+                    and -90.0 <= latitude <= 90.0
+                    and (radius is None or 0.0 < radius <= 5000.0)):
+                raise ValueError("lat, lon and radius_km must be finite map coordinates")
+            return JsonResponse({
+                "schema_version": geosites.SCHEMA_VERSION,
+                "sites": geosites.near(world_dir, latitude, longitude,
+                                       radius_km=radius, limit=8),
+            })
+        return JsonResponse(geosites.route_payload(
+            world_dir,
+            families=_query_list(query, "family"),
+            kinds=_query_list(query, "kind"),
+            status=query_value(query, "status", "") or None,
+        ))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_geology(world_id: str, world_dir: str, query: Query,
+                params: Mapping[str, str]) -> JsonResponse:
+    from world.lithology import catalogue
+    try:
+        return JsonResponse(catalogue(world_dir))
+    except FileNotFoundError:
+        return JsonResponse({"error": "This world has no saved geology grid."}, 404)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": str(exc)}, 422)

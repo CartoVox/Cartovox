@@ -155,7 +155,7 @@ def test_scaled_graphical_relief_reads_saved_landcover_without_resimulation(tmp_
 
 
 def test_card_globe_and_projection_export_follow_saved_style(tmp_path):
-    from studio_routes.world_read import get_world_file
+    from studio_routes.world_map_reads import get_world_file
     from studio_routes.world_exports import get_projection
     _saved_world(str(tmp_path))
     Image.new('RGB', (24, 12), 'red').save(tmp_path / '01_relief.png')

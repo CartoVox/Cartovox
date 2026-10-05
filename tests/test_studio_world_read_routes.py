@@ -8,9 +8,7 @@ from unittest.mock import patch
 from professionalization_world import build_professionalization_world
 from studio_routes.parsers import BinaryResponse, FileResponse
 from studio_routes.registry import route_inventory
-from studio_routes.world_read import (
-    WORLD_READ_ROUTES, dispatch_world_read_route,
-)
+from studio_routes.world_read import WORLD_READ_ROUTES, dispatch_world_read_route
 
 
 WORLD_ID = "world_professionalization"

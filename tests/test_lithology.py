@@ -17,7 +17,8 @@ from world.dynamic_maps import dynamic_map_spec, render_dynamic_map, _resampled_
 from world.cell_inspector import inspect_world_cell
 from world.map_catalog import build_map_catalog
 from studio_routes.world_actions import post_geology
-from studio_routes.world_read import get_geology, _dynamic_map_options
+from studio_routes.world_reference_reads import get_geology
+from studio_routes.world_read_common import _dynamic_map_options
 
 
 def saved(path, stored=False):
@@ -247,7 +248,7 @@ def test_corrupt_optional_rock_regions_do_not_hide_other_cell_readings(tmp_path)
 
 @pytest.mark.parametrize('stored', [False, True], ids=['older-world', 'native-rocks'])
 def test_saved_map_route_accepts_every_optional_rock_source(tmp_path, stored):
-    from studio_routes.world_read import get_maps
+    from studio_routes.world_reference_reads import get_maps
     from world.upsample import SCALED_VIEW_REGISTRY
     fields=saved(tmp_path,stored)
     fields.update(glacial_deposition_m=np.full(fields['land'].shape,2.),

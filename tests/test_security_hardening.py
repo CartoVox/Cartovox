@@ -149,7 +149,7 @@ class EndpointGuardTests(unittest.TestCase):
         )
 
     def test_style_key_cannot_escape_the_styles_folder(self):
-        from studio_routes.world_read import STYLE_KEY_RE
+        from studio_routes.world_map_reads import STYLE_KEY_RE
 
         self.assertIsNone(STYLE_KEY_RE.fullmatch("../../etc/passwd"))
         self.assertIsNone(STYLE_KEY_RE.fullmatch("tolkien/../.."))
