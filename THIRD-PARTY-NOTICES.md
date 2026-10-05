@@ -40,7 +40,9 @@ relicense, or sublicense any of them.
 | typing_extensions (required by winrt-runtime) | 4.12 or later, Windows builds only | PSF-2.0 | `_internal/` |
 | CPython standard library | 3.12 (3.12.14 in the build inputs) | PSF-2.0 | `_internal/` |
 
-`requirements.txt` uses open-ended ranges, so each build resolves its own versions.
+Source-development requirements include version ranges. Release builds use the
+exact platform-marked pins in `desktop/build/lock-py312.txt`; the build refuses
+to freeze an environment whose installed versions differ from that lock.
 The exact version of every component in an installed copy is recorded in the
 CycloneDX software bill of materials that ships with it at
 `_internal/build-provenance/sbom.cdx.json`; that file, not this table, is
