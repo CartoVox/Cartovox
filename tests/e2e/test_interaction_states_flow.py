@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+import time
 
 
 pytestmark = pytest.mark.e2e
@@ -185,6 +186,12 @@ def test_opening_a_world_shows_it_on_the_button_that_started_it(atlas_page):
     assert button.locator(".busy-spinner").count() == 1
     assert button.inner_text().strip() == "Opening…"
     assert page.locator("#world-dashboard").get_attribute("aria-busy") == "true"
+    # The button becomes busy before lazy World assets finish loading.
+    # Wait for the held request itself before releasing that operation.
+    deadline = time.monotonic() + 10
+    while not held and time.monotonic() < deadline:
+        page.wait_for_timeout(50)
+    assert held, "opening a world must request its saved details"
     held[0].fulfill(response=held[0].fetch())
     page.locator("#tab-studio.active").wait_for(state="visible")
     page.wait_for_function("""() =>

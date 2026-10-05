@@ -51,7 +51,9 @@ def test_a_region_is_refined_into_its_child_map(atlas_page, tmp_path):
     expect(page.locator("#region-project-refine-note")).to_contain_text("world’s own cells")
     assert "project_id" not in (image.get_attribute("src") or "")
     before = {path.name: path.read_bytes() for path in world.iterdir()
-              if path.is_file() and path.name != "regional_projects.json"}
+              if path.is_file() and path.name not in {
+                  "regional_projects.json", ".cartovox-edit-session.json",
+                  ".cartovox-documents.lock"}}
 
     # Refine it eight times finer.
     page.locator("#region-project-refine-factor").select_option("8")
@@ -89,7 +91,9 @@ def test_a_region_is_refined_into_its_child_map(atlas_page, tmp_path):
 
     # The parent world is the same bytes it was.
     after = {path.name: path.read_bytes() for path in world.iterdir()
-             if path.is_file() and path.name != "regional_projects.json"}
+             if path.is_file() and path.name not in {
+                 "regional_projects.json", ".cartovox-edit-session.json",
+                 ".cartovox-documents.lock"}}
     assert after == before
 
     # Back to the world's own cells.

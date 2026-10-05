@@ -23,7 +23,10 @@ SHOWN = """id => {
 def _views(page):
     return page.evaluate("""() => {
       const views = state.mapCatalog.filter(view => view.available && view.layout === 'world-map');
-      const dynamic = views.filter(view => view.dynamic).map(view => view.id);
+      // Author-editable readings are deliberately revalidated. Exercise this
+      // unchanged-picture contract on catalog entries with a permanent revision.
+      const dynamic = views.filter(view => view.dynamic
+        && String(view.dynamic.endpoint).includes('rev=')).map(view => view.id);
       const saved = views.filter(view => !view.dynamic && view.id !== 'relief'
         && String(view.url).includes('/file/')).map(view => view.id);
       return { dynamic, saved };

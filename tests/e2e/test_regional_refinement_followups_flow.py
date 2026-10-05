@@ -31,7 +31,9 @@ def _child_map(atlas_page, title):
 
 def _parent_bytes(world):
     return {path.name: path.read_bytes() for path in world.iterdir()
-            if path.is_file() and path.name != "regional_projects.json"}
+            if path.is_file() and path.name not in {
+                "regional_projects.json", ".cartovox-edit-session.json",
+                ".cartovox-documents.lock"}}
 
 
 def test_a_refined_child_map_routes_roads_draws_realms_and_is_sculpted(atlas_page, tmp_path):
