@@ -13,7 +13,9 @@ from world.biomes import BIOME_INDEX
 from world.surface import BEDROCK_INDEX, SOIL_INDEX, SurfaceGeology
 from world.sphere import Grid
 from world.tectonics import RIDGE, COLLIDE
-from world.dynamic_maps import dynamic_map_spec, render_dynamic_map, _resampled_fields
+from world.dynamic_map_controls import dynamic_map_spec
+from world.dynamic_maps import render_dynamic_map
+from world.dynamic_map_fields import _resampled_fields
 from world.cell_inspector import inspect_world_cell
 from world.map_catalog import build_map_catalog
 from studio_routes.world_actions import post_geology
@@ -217,7 +219,7 @@ def test_invalid_saved_categories_are_reported_and_do_not_poison_cache(tmp_path)
 def test_author_edits_appear_in_map_evidence_and_download_key(tmp_path):
     saved(tmp_path,True)
     edit(tmp_path,'add',region=region())
-    from world.dynamic_maps import drawn_spec
+    from world.dynamic_map_controls import drawn_spec
     catalogue=build_map_catalog('rocks',str(tmp_path))
     rock_view=next(row for row in catalogue['views'] if row['id']=='rock_types')
     assert rock_view['contract']['evidence']['provenance']['author_state_included']

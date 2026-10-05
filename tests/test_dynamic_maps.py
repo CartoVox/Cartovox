@@ -1,10 +1,10 @@
 """Regression coverage for filterable dashboard scientific maps."""
 
+from world import dynamic_map_controls, dynamic_map_paint
+
 from io import BytesIO
-import inspect
 import json
 import os
-import re
 import tempfile
 from pathlib import Path
 import unittest
@@ -14,8 +14,8 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
-from world import dynamic_maps
-from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
+from world.dynamic_map_controls import dynamic_map_spec
+from world.dynamic_maps import render_dynamic_map
 from world.resources import RESOURCE_KEYS
 
 
@@ -832,7 +832,7 @@ class DynamicMapTests(unittest.TestCase):
             self.assertEqual(with_defaults, without_overlays)
 
     def test_dynamic_categorical_resampling_never_invents_a_class(self):
-        from world.dynamic_maps import _resampled_fields
+        from world.dynamic_map_fields import _resampled_fields
 
         with tempfile.TemporaryDirectory() as world_dir:
             _saved_world(world_dir)
@@ -849,25 +849,23 @@ if __name__ == "__main__":
     unittest.main()
 
 
-def test_natural_regions_paints_in_one_pass_not_one_per_region():
-    """830 regions must not mean 830 full-grid passes.
-
-    The original loop rebuilt two whole 720x1440x3 float grids per region --
-    about 41 GB of allocation churn for one frame -- to paint the cells of a
-    single region. It cost 6.6 s at 1x and 27 s at 2x, and the render cache is
-    keyed on the exact parameter set, so the filter panel re-paid it on every
-    toggle: unchecking one of seventeen classes took 7.2 s in the app.
-    """
-    source = inspect.getsource(dynamic_maps._paint_natural_regions)
-    body = re.sub(r"#[^\n]*", "", source)
-    loop = body[body.index("for region_index"):]
-    loop = loop[:loop.index("\n\n")]
-    # The per-region loop may only fill a lookup table now.
-    assert "palette[region_index] = color" in loop
-    assert "np.where" not in loop, "a full-grid copy is back inside the loop"
-    assert "region_ids ==" not in loop, "a full-grid compare is back in the loop"
-    # And the lit term is computed once, outside it.
-    assert body.count("0.34 * shade") == 1
+def test_natural_regions_full_grid_passes_stay_constant_with_region_count():
+    shape = (12, 24)
+    regions = [{"landform": "plain", "character": "temperate"}] * 830
+    passes = []
+    for count in (3, 830):
+        with mock.patch.object(dynamic_map_paint, "_read_physiography",
+                               return_value={"regions": regions[:count]}), \
+             mock.patch.object(dynamic_map_paint, "_physiography_key", return_value="plain"), \
+             mock.patch.object(np, "where", wraps=np.where) as full_grid:
+            image = dynamic_map_paint._paint_natural_regions(
+                np.zeros(shape + (3,)), np.ones(shape), np.zeros(shape, np.int32),
+                [{"key": "plain", "color": "#ff0000"}], {"plain"},
+                np.ones(shape, bool), "/unused")
+            passes.append(full_grid.call_count)
+        assert np.all(image[..., 0] > 0)
+        assert np.all(image[..., 1:] == 0)
+    assert passes == [2, 2]
 
 
 def test_natural_regions_colouring_is_unchanged_by_the_lookup_table():
@@ -886,7 +884,7 @@ def test_natural_regions_colouring_is_unchanged_by_the_lookup_table():
         """The pre-change implementation, kept here as the oracle."""
         out = rgb.copy()
         colours = {row["key"]: np.asarray(
-            dynamic_maps.ImageColor_getrgb(row["color"]), dtype=float)
+            dynamic_map_paint.ImageColor_getrgb(row["color"]), dtype=float)
             for row in categories if row["key"] in selected}
         for index in range(len(regions)):
             colour = colours.get(f"k{index}")
@@ -897,13 +895,13 @@ def test_natural_regions_colouring_is_unchanged_by_the_lookup_table():
                            colour * (0.74 + 0.34 * shade[..., None]), out)
         return out
 
-    with mock.patch.object(dynamic_maps, "_read_physiography",
+    with mock.patch.object(dynamic_map_paint, "_read_physiography",
                            return_value={"regions": regions}), \
-         mock.patch.object(dynamic_maps, "_physiography_key",
+         mock.patch.object(dynamic_map_paint, "_physiography_key",
                            side_effect=lambda region: "k" + region["character"][1:]):
         for selected in ({"k0", "k1", "k2", "k3", "k4", "k5"}, {"k2"}, set(),
                          {"k0", "k5"}):
-            got = dynamic_maps._paint_natural_regions(
+            got = dynamic_map_paint._paint_natural_regions(
                 rgb.copy(), shade, region_ids, categories, selected, land, "/x")
             want = reference(selected)
             # Boundaries are drawn after the fill and are untouched by this
@@ -929,11 +927,11 @@ def test_out_of_range_region_ids_stay_unpainted():
     region_ids[1, 1] = 99          # beyond the region list
     rgb = np.zeros(shape + (3,))
     categories = [{"key": "k0", "color": "#ff0000"}]
-    with mock.patch.object(dynamic_maps, "_read_physiography",
+    with mock.patch.object(dynamic_map_paint, "_read_physiography",
                            return_value={"regions": [{"c": "k0"}]}), \
-         mock.patch.object(dynamic_maps, "_physiography_key",
+         mock.patch.object(dynamic_map_paint, "_physiography_key",
                            return_value="k0"):
-        out = dynamic_maps._paint_natural_regions(
+        out = dynamic_map_paint._paint_natural_regions(
             rgb.copy(), np.ones(shape), region_ids, categories, {"k0"},
             land, "/x")
     assert out[0, 0].max() > 0, "the real region should be painted"
@@ -971,7 +969,7 @@ class ReadingKeyTests(unittest.TestCase):
 
         for view_id in self.SCALAR_VIEWS:
             cmap = SCALED_VIEW_REGISTRY[view_id]["scalar"].get("cmap")
-            stops = dynamic_maps._colormap_stops(cmap)
+            stops = dynamic_map_controls._colormap_stops(cmap)
             self.assertGreaterEqual(len(stops), 5)
             first = colormaps[cmap](0.0)[:3]
             expected = "#%02x%02x%02x" % tuple(
@@ -983,7 +981,7 @@ class ReadingKeyTests(unittest.TestCase):
         """Including the percentile fallback, and in display units."""
         scalar = {"cmap": "plasma", "log": True}
         values = np.geomspace(1.0, 100000.0, 4096)
-        low, high = dynamic_maps._scalar_bounds(values, scalar)
+        low, high = dynamic_map_controls._scalar_bounds(values, scalar)
         # `_paint_scalar` works in log space, so the key has to come back out
         # of it or a river basin reads as 4 square kilometres.
         work = np.log10(np.maximum(values, 1e-3))
@@ -991,17 +989,27 @@ class ReadingKeyTests(unittest.TestCase):
         self.assertAlmostEqual(high, 10.0 ** np.percentile(work, 99.0), places=3)
 
         fixed = {"cmap": "magma", "vmin": 0.0, "vmax": 55.0}
-        self.assertEqual(dynamic_maps._scalar_bounds(np.zeros(1), fixed),
+        self.assertEqual(dynamic_map_controls._scalar_bounds(np.zeros(1), fixed),
                          (0.0, 55.0))
 
     def test_a_declared_range_does_not_read_the_grid(self):
-        # Three of the four declare vmin and vmax; a percentile sweep over a
-        # million cells on every catalogue build would buy nothing.
-        source = inspect.getsource(dynamic_maps._scalar_scale)
-        body = re.sub(r"#[^\n]*", "", source)
-        guard = body[body.index("if scalar.get(\"vmin\")"):]
-        self.assertIn("_scalar_bounds(np.zeros(1), scalar)",
-                      guard[:guard.index("else:")])
+        from world.upsample import SCALED_VIEW_REGISTRY
+
+        class UnreadableGrid:
+            def __getitem__(self, name):
+                raise AssertionError("A fixed legend range read the saved grid: " + name)
+
+        checked = []
+        for view in self.SCALAR_VIEWS:
+            scalar = SCALED_VIEW_REGISTRY[view]["scalar"]
+            if scalar.get("vmin") is None or scalar.get("vmax") is None:
+                continue
+            key = dynamic_map_controls._scalar_scale(view, UnreadableGrid())
+            self.assertEqual((key["minimum"], key["maximum"]),
+                             (float(scalar["vmin"]), float(scalar["vmax"])))
+            checked.append(view)
+        self.assertEqual(len(checked), 3)
+
 
 
 class LegendCoverageTests(unittest.TestCase):
@@ -1012,7 +1020,7 @@ class LegendCoverageTests(unittest.TestCase):
             world_dir = os.path.join(root, "world_test")
             os.makedirs(world_dir)
             _saved_world(world_dir)
-            from world.dynamic_maps import DYNAMIC_VIEW_IDS
+            from world.dynamic_map_types import DYNAMIC_VIEW_IDS
 
             missing = []
             for view_id in sorted(DYNAMIC_VIEW_IDS):

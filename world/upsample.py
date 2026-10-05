@@ -2030,7 +2030,7 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                         temporary_path, pnginfo=png_metadata, map_style=map_style,
                         ground_surface=scaled_ground_surface(world_dir, scale))
                 else:
-                    from .dynamic_maps import render_dynamic_map
+                    from world.dynamic_maps import render_dynamic_map
                     body = render_dynamic_map(
                         world_dir, source_key, variant=variant, scale=scale)
                     with Image.open(BytesIO(body)) as image:

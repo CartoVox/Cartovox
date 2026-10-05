@@ -63,7 +63,9 @@ def _dynamic_projection_source(world_dir: str, view: str, query: Query):
     refused, and a species export would have had to fall back to a default.
     Returns the source's path relative to the world folder, None when `view`
     is not such a map, or a JsonResponse saying why it cannot be drawn."""
-    from world.dynamic_maps import DYNAMIC_VIEW_IDS, dynamic_map_spec, render_dynamic_map
+    from world.dynamic_map_types import DYNAMIC_VIEW_IDS
+    from world.dynamic_map_controls import dynamic_map_spec
+    from world.dynamic_maps import render_dynamic_map
     if view not in DYNAMIC_VIEW_IDS:
         return None
     from studio_routes.world_read_common import _dynamic_map_options

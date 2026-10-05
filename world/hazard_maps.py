@@ -1119,7 +1119,7 @@ def paint(rgb: np.ndarray, shade: np.ndarray, values: np.ndarray,
           rows: List[Dict[str, Any]], selected: set, land: np.ndarray,
           view_id: str) -> np.ndarray:
     """Classes over the plain relief; at sea a hazard is a lighter wash."""
-    from .dynamic_maps import ImageColor_getrgb
+    from world.dynamic_map_paint import ImageColor_getrgb
     sea_alpha = {"seismic_hazard": 0.55, "monsoon": 0.45}.get(view_id, 1.0)
     for row in rows:
         if row["key"] not in selected or row["value"] > 100:
@@ -1143,7 +1143,7 @@ def draw_marks(image, world_dir: str, view_id: str, selected: set,
                scale: int) -> None:
     """Focal zones on the seismic map; wet-season wind arrows on the monsoon."""
     from PIL import ImageDraw
-    from .dynamic_maps import ImageColor_getrgb
+    from world.dynamic_map_paint import ImageColor_getrgb
     draw = ImageDraw.Draw(image)
     width, height = image.size
     if view_id == "seismic_hazard":

@@ -92,7 +92,7 @@ class ScaledMapEndpointTests(unittest.TestCase):
     def test_dynamic_variant_keeps_scale_filters_and_http_validator(self):
         body = b"filtered high-density property map"
         with patch(
-            "world.dynamic_maps.dynamic_map_spec",
+            "world.dynamic_map_controls.dynamic_map_spec",
             return_value={"mode": "variants", "overlays": []},
         ), patch(
             "world.dynamic_maps.render_dynamic_map", return_value=body,
@@ -128,7 +128,7 @@ class ScaledMapEndpointTests(unittest.TestCase):
             ],
         }
         with patch(
-            "world.dynamic_maps.dynamic_map_spec", return_value=controls,
+            "world.dynamic_map_controls.dynamic_map_spec", return_value=controls,
         ), patch(
             "world.dynamic_maps.render_dynamic_map", return_value=body,
         ) as render:
@@ -153,7 +153,7 @@ class ScaledMapEndpointTests(unittest.TestCase):
             ],
         }
         with patch(
-            "world.dynamic_maps.dynamic_map_spec", return_value=controls,
+            "world.dynamic_map_controls.dynamic_map_spec", return_value=controls,
         ), patch(
             "world.dynamic_maps.render_dynamic_map", return_value=body,
         ) as render:

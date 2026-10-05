@@ -11,7 +11,8 @@ import numpy as np
 import pytest
 
 from world import render_cache
-from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
+from world.dynamic_map_controls import dynamic_map_spec
+from world.dynamic_maps import render_dynamic_map
 from world.storage import classify_path
 from world.upsample import SCALED_VIEW_REGISTRY, FIELD_RESAMPLING, render_scaled_source
 

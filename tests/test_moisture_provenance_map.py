@@ -69,7 +69,8 @@ def test_legacy_world_reports_the_map_unavailable_with_a_reason(tmp_path):
 
 
 def test_world_with_tracers_renders_every_variant(tmp_path):
-    from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
+    from world.dynamic_map_controls import dynamic_map_spec
+    from world.dynamic_maps import render_dynamic_map
 
     world = build_professionalization_world(tmp_path)
     archive = world / "world_data.npz"

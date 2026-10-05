@@ -264,7 +264,8 @@ def test_the_volcano_view_offers_active_only_and_draws_the_new_kinds(tmp_path):
 
     from PIL import Image
 
-    from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
+    from world.dynamic_map_controls import dynamic_map_spec
+    from world.dynamic_maps import render_dynamic_map
     world = str(_world(tmp_path))
     spec = dynamic_map_spec(world, "volcanoes")
     keys = [row["key"] for row in spec["categories"]]
@@ -292,7 +293,7 @@ def test_active_only_reaches_the_route(tmp_path):
 
 
 def test_marine_zones_mark_the_vents_as_habitats(tmp_path):
-    from world.dynamic_maps import dynamic_map_spec
+    from world.dynamic_map_controls import dynamic_map_spec
     from world.marine import VENT_HABITAT, habitats_saved_world, mark_vents
     world = _world(tmp_path, {**_thermal_fields(),
                               "temp_annual": _thermal_fields()["temp_annual"],
@@ -316,7 +317,7 @@ def test_listing_marine_zones_measures_no_geosites(tmp_path, monkeypatch):
     vents and seeps are offered on any world with sea, and the drawn map's
     key names only the ones it holds."""
     from world import marine
-    from world.dynamic_maps import drawn_spec, dynamic_map_spec
+    from world.dynamic_map_controls import drawn_spec, dynamic_map_spec
     fields = _thermal_fields()
     world = _world(tmp_path, {**fields, "temp_coldest": fields["temp_annual"] - 4.0,
                               "ice_fraction": np.zeros((ROWS, COLS), dtype=np.float32)})

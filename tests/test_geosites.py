@@ -351,7 +351,8 @@ def test_the_gazetteer_lists_and_opens_them(tmp_path):
 # ---------------------------------------------------------------- the views
 
 def test_the_three_views_draw_and_offer_their_classes(tmp_path):
-    from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
+    from world.dynamic_map_controls import dynamic_map_spec
+    from world.dynamic_maps import render_dynamic_map
     world = str(_world(tmp_path))
     volcano_spec = dynamic_map_spec(world, "volcanoes")
     keys = [row["key"] for row in volcano_spec["categories"]]
@@ -371,7 +372,7 @@ def test_the_three_views_draw_and_offer_their_classes(tmp_path):
 
 
 def test_without_saved_plumes_there_is_no_track_overlay(tmp_path):
-    from world.dynamic_maps import dynamic_map_spec
+    from world.dynamic_map_controls import dynamic_map_spec
     world = str(_world(tmp_path, plumes=False))
     assert "tracks" not in {row["key"] for row in dynamic_map_spec(world, "volcanoes")["overlays"]}
 

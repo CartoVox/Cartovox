@@ -76,7 +76,9 @@ VIEWS = (
           (_variant("depth", "Seabed depth", "ocean_depth_m", "m below sea level", 0, 11000, "Blues", mask_land=True),)),
     _view("seafloor", "Seafloor landforms", "water_air", ("continental_crust", "boundary_type"),
           "Shelf, slope, rise, abyssal floor, ridges, trenches and interpreted submarine canyons and fans.", "heuristic",
-          "Shelf ≤ 200 m, intermediate floor 200–3000 m, abyssal floor ≥ 3000 m; margin relief and plate seams refine these grid-scale classes. Rise, canyon and fan candidates do not simulate sediment transport.",
+          "Shelf ≤ 200 m, intermediate floor 200–3000 m, abyssal floor ≥ 3000 m; margin relief and plate "
+          "seams refine these grid-scale classes. Rise, canyon and fan candidates do not simulate sediment "
+          "transport.",
           categories=SEAFLOOR_CLASSES),
     _view("ocean_crust_age", "Ocean crust ages", "terrain", ("geologic_crust_age_myr", "continental_crust"),
           "Saved deep-time ages of oceanic crust; continental crust is excluded even where submerged.", "simulated_field",
@@ -84,7 +86,8 @@ VIEWS = (
           (_variant("age", "Oceanic crust age", "ocean_age_myr", "million years", 0, 220, "viridis", mask_land=True),)),
     _view("rugosity", "Terrain & seabed roughness", "terrain", (),
           "Local elevation variation and slope across saved simulation cells.", "deterministic_derivative",
-          "Grid-scale relief and slope, not measured surface-area rugosity or rock microtexture. Bedrock types remain in Geological survey.",
+          "Grid-scale relief and slope, not measured surface-area rugosity or rock microtexture. Bedrock "
+          "types remain in Geological survey.",
           (_variant("relief", "Local relief", "local_relief_m", "m across 3 × 3 cells", 0, 3000, "magma"),
            _variant("slope", "Surface slope", "surface_slope", "m / m", 0, .15, "cividis"))),
     _view("annual_insolation", "Mean annual insolation", "climate", (),
@@ -99,7 +102,9 @@ VIEWS = (
     _view("dryland_landforms", "Drylands, canyons & mesas", "terrain",
           ("aridity", "salt_pan", "is_river", "boundary_type"),
           "Dune habitat potential, dry salt pans, coastal sabkha candidates, incised rivers, mesas and rift valleys.", "heuristic",
-          "Dune candidates require desert aridity (< 0.5), excluding steppe. Interprets saved relief; sand supply, individual mesas, canyon walls and historical lake levels are not simulated. Viewing this map does not sculpt terrain.",
+          "Dune candidates require desert aridity (< 0.5), excluding steppe. Interprets saved relief; sand "
+          "supply, individual mesas, canyon walls and historical lake levels are not simulated. Viewing "
+          "this map does not sculpt terrain.",
           categories=DRYLAND_CLASSES),
     _view("endorheic_basins", "Endorheic drainage basins", "water_air", ("drainage_basin_id",),
           "Whole catchments draining inland, distinguished from catchments with an ocean terminus.", "deterministic_derivative",
@@ -123,8 +128,18 @@ VIEWS = (
           ("temp_annual", "temp_warmest", "temp_coldest", "precip_annual", "canopy",
            "soil_fertility", "soil_drainage", "is_river", "lake", "drainage_km2", "biome_id", "ice_fraction"),
           "Overlap of suitable feeding habitats in the app's marine species catalogue.", "heuristic",
-          "Counts catalogue habitat envelopes at suitability ≥ 0.5; broad duplicate mollusk and cephalopod groups are excluded. Not observed species richness or abundance.",
-          (_variant("overlap", "Suitable marine habitat envelopes", "ocean_habitat_overlap", "catalogue envelopes", 0, 20, "YlGnBu", mask_land=True),)),
+          "Counts catalogue habitat envelopes at suitability ≥ 0.5; broad duplicate mollusk and cephalopod "
+          "groups are excluded. Not observed species richness or abundance.",
+          (_variant(
+              "overlap",
+              "Suitable marine habitat envelopes",
+              "ocean_habitat_overlap",
+              "catalogue envelopes",
+              0,
+              20,
+              "YlGnBu",
+              mask_land=True,
+          ),)),
 )
 SCENARIO_FIELDS = ("temp_annual", "aridity", "soil_fertility")
 SCENARIO_NOTE = (
@@ -138,52 +153,145 @@ VIEWS += (
     _view("annual_evaporation", "Mean annual evaporation", "climate",
           ("evaporation_annual_mm", "ocean_evaporation_mm", "land_evapotranspiration_mm"),
           "Annual ocean moisture uptake and land recycling recorded by the climate solver.", "simulated_field",
-          "Saved annual moisture-source diagnostics, using the rainfall calibration. Land recycling is an evapotranspiration proxy; values are mm/year equivalent, not measured actual or potential ET. Older worlds need a climate rebuild.",
-          (_variant("total", "Ocean evaporation + land recycling", "annual_evaporation_equivalent", "mm/year equivalent", 0, 3000, "YlGnBu"),
+          "Saved annual moisture-source diagnostics, using the rainfall calibration. Land recycling is an "
+          "evapotranspiration proxy; values are mm/year equivalent, not measured actual or potential ET. "
+          "Older worlds need a climate rebuild.",
+          (_variant(
+              "total",
+              "Ocean evaporation + land recycling",
+              "annual_evaporation_equivalent",
+              "mm/year equivalent",
+              0,
+              3000,
+              "YlGnBu",
+          ),
            _variant("ocean", "Ocean moisture uptake", "annual_ocean_evaporation", "mm/year equivalent", 0, 3000, "YlGnBu", mask_land=True),
            _variant("land", "Land recycling source", "annual_land_recycling", "mm/year equivalent", 0, 3000, "YlGnBu", mask_ocean=True))),
     _view("bioluminescence", "Oceanic bioluminescence potential", "water_air", ("temp_annual", "ice_fraction"),
           "Surface plankton environment and available mesopelagic water-column habitat.", "heuristic",
-          "Broad bioluminescent plankton environment (temperature, ice and coastal access) and the available 200–1000 m water column. No organism census, bloom, night-time brightness, salinity or agitation is simulated.",
+          "Broad bioluminescent plankton environment (temperature, ice and coastal access) and the "
+          "available 200–1000 m water column. No organism census, bloom, night-time brightness, salinity "
+          "or agitation is simulated.",
           (_variant("surface", "Surface plankton environment", "biolum_surface", "relative habitat index", 0, 1, "Blues", mask_land=True),
-           _variant("deep", "Mesopelagic water-column habitat", "biolum_deep", "available fraction of 200–1000 m layer", 0, 1, "Blues", mask_land=True))),
+           _variant(
+              "deep",
+              "Mesopelagic water-column habitat",
+              "biolum_deep",
+              "available fraction of 200–1000 m layer",
+              0,
+              1,
+              "Blues",
+              mask_land=True,
+          ))),
     _view("biogeographic_regions", "Biogeographic region candidates", "life_society",
           ("temp_annual", "aridity"),
           "Connected modern habitats divided by oceans, climate and high-mountain barriers.", "heuristic",
-          "Present-day connected habitat regions, with longitude wrapping and high-mountain barriers. The 48 largest regions have individual keys; smaller regions share a key. Ancestry, historical dispersal, extinction and changing land bridges are unknown; these are candidates for authored biogeography."),
+          "Present-day connected habitat regions, with longitude wrapping and high-mountain barriers. The "
+          "48 largest regions have individual keys; smaller regions share a key. Ancestry, historical "
+          "dispersal, extinction and changing land bridges are unknown; these are candidates for authored "
+          "biogeography."),
     _view("human_migration", "Human migration scenario", "life_society", SCENARIO_FIELDS,
           "Choose an origin and trace terrain-weighted land dispersal towards saved settlements.", "scenario",
           SCENARIO_NOTE,
-          (_variant("reach", "Land dispersal cost", "human_migration_index", "terrain-weighted km (not years)", 0, 15000, "viridis", mask_ocean=True),),
+          (_variant(
+              "reach",
+              "Land dispersal cost",
+              "human_migration_index",
+              "terrain-weighted km (not years)",
+              0,
+              15000,
+              "viridis",
+              mask_ocean=True,
+          ),),
           required_files=("world_summary.json", "world_config.json")),
     _view("stone_age", "Stone Age settlement scenario", "life_society", SCENARIO_FIELDS,
           "Land reach and agricultural environment from a selected starting settlement.", "scenario",
-          "Assumes an agrarian Stone Age scenario, using soil fertility, aridity, thermal comfort and terrain reach from your origin. It does not represent every Stone Age society, invent dated settlements or establish technology history.",
-          (_variant("potential", "Agrarian settlement potential", "stone_age_index", "relative scenario index", 0, 1, "YlGnBu", mask_ocean=True),),
+          "Assumes an agrarian Stone Age scenario, using soil fertility, aridity, thermal comfort and "
+          "terrain reach from your origin. It does not represent every Stone Age society, invent dated "
+          "settlements or establish technology history.",
+          (_variant(
+              "potential",
+              "Agrarian settlement potential",
+              "stone_age_index",
+              "relative scenario index",
+              0,
+              1,
+              "YlGnBu",
+              mask_ocean=True,
+          ),),
           required_files=("world_summary.json", "world_config.json")),
     _view("bronze_age", "Bronze Age metallurgy scenario", "life_society", SCENARIO_FIELDS,
           "Agrarian settlement reach with access to both copper and tin prospects.", "scenario",
-          "Assumes tin-bronze working is known. Soil, climate and origin reach are limited by terrain access to both modelled copper and tin prospects. No tin access means zero bronze opportunity. Trade imports, arsenical bronze, dates and actual technology adoption are unresolved.",
-          (_variant("potential", "Tin-bronze settlement opportunity", "bronze_age_index", "relative scenario index", 0, 1, "YlGnBu", mask_ocean=True),),
+          "Assumes tin-bronze working is known. Soil, climate and origin reach are limited by terrain "
+          "access to both modelled copper and tin prospects. No tin access means zero bronze opportunity. "
+          "Trade imports, arsenical bronze, dates and actual technology adoption are unresolved.",
+          (_variant(
+              "potential",
+              "Tin-bronze settlement opportunity",
+              "bronze_age_index",
+              "relative scenario index",
+              0,
+              1,
+              "YlGnBu",
+              mask_ocean=True,
+          ),),
           required_files=("world_summary.json", "world_config.json")),
     _view("iron_age", "Iron Age metallurgy scenario", "life_society", SCENARIO_FIELDS,
           "Agrarian settlement reach constrained by access to iron prospects.", "scenario",
-          "Assumes iron working is known. Soil, climate and origin reach are limited by terrain access to modelled iron prospects. Furnace technology, fuel logistics, imports, dates and actual adoption are unresolved.",
-          (_variant("potential", "Iron-working settlement opportunity", "iron_age_index", "relative scenario index", 0, 1, "YlGnBu", mask_ocean=True),),
+          "Assumes iron working is known. Soil, climate and origin reach are limited by terrain access to "
+          "modelled iron prospects. Furnace technology, fuel logistics, imports, dates and actual adoption "
+          "are unresolved.",
+          (_variant(
+              "potential",
+              "Iron-working settlement opportunity",
+              "iron_age_index",
+              "relative scenario index",
+              0,
+              1,
+              "YlGnBu",
+              mask_ocean=True,
+          ),),
           required_files=("world_summary.json", "world_config.json")),
     _view("spheres_of_influence", "Spheres of influence potential", "life_society", SCENARIO_FIELDS + ("realm",),
           "Select a realm and explore its terrain-constrained reach beyond its borders.", "scenario",
-          "A realm's saved territory seeds a land-only influence index, decaying over 1500 terrain-weighted km. It can extend beyond borders without changing ownership. Power, alliances, naval reach, rival competition and political events are not simulated. Mixed coast cells may close passages on the 240 × 120 graph.",
-          (_variant("reach", "Selected realm's land influence", "spheres_of_influence_index", "relative scenario index", 0, 1, "YlGnBu", mask_ocean=True),),
+          "A realm's saved territory seeds a land-only influence index, decaying over 1500 "
+          "terrain-weighted km. It can extend beyond borders without changing ownership. Power, alliances, "
+          "naval reach, rival competition and political events are not simulated. Mixed coast cells may "
+          "close passages on the 240 × 120 graph.",
+          (_variant(
+              "reach",
+              "Selected realm's land influence",
+              "spheres_of_influence_index",
+              "relative scenario index",
+              0,
+              1,
+              "YlGnBu",
+              mask_ocean=True,
+          ),),
           required_files=("world_summary.json", "world_config.json")),
     _view("bird_migration", "Bird migration candidates", "life_society", ("temp_annual", "canopy"),
           "Candidate wooded-habitat flyways between warm winter and cooler breeding areas.", "heuristic",
-          "A migratory woodland-bird analogue: warm and cool wooded endpoints, with penalties for ocean flight and mountains. At most one route per hemisphere, only where both endpoints exist. Spring arrows go north, autumn south; southern seasons are reversed. These are candidate flyways, not tracked birds or stopover/weather forecasts; graph ≤ 240 × 120.",
+          "A migratory woodland-bird analogue: warm and cool wooded endpoints, with penalties for ocean "
+          "flight and mountains. At most one route per hemisphere, only where both endpoints exist. Spring "
+          "arrows go north, autumn south; southern seasons are reversed. These are candidate flyways, not "
+          "tracked birds or stopover/weather forecasts; graph ≤ 240 × 120.",
           (_variant("habitat", "Woodland migration habitat", "bird_migration_index", "relative habitat index", 0, 1, "YlGnBu"),)),
     _view("whale_migration", "Whale migration candidates", "life_society", ("temp_annual", "ice_fraction"),
           "Ocean-constrained routes between warm breeding and cool feeding habitat analogues.", "heuristic",
-          "A humpback-like analogue: warm low-latitude breeding and cool higher-latitude feeding water, with land and sea-ice barriers. At most one reachable route per hemisphere. Spring goes north, autumn south; southern seasons are reversed. Prey, learned routes and actual animals are unknown; graph ≤ 240 × 120 conservatively closes mixed coast cells.",
-          (_variant("habitat", "Breeding / feeding environment", "whale_migration_index", "relative habitat index", 0, 1, "YlGnBu", mask_land=True),)),
+          "A humpback-like analogue: warm low-latitude breeding and cool higher-latitude feeding water, "
+          "with land and sea-ice barriers. At most one reachable route per hemisphere. Spring goes north, "
+          "autumn south; southern seasons are reversed. Prey, learned routes and actual animals are "
+          "unknown; graph ≤ 240 × 120 conservatively closes mixed coast cells.",
+          (_variant(
+              "habitat",
+              "Breeding / feeding environment",
+              "whale_migration_index",
+              "relative habitat index",
+              0,
+              1,
+              "YlGnBu",
+              mask_land=True,
+          ),)),
 )
 BY_ID = {row["id"]: row for row in VIEWS}
 SCALED_VIEWS = {key: row["spec"] for key, row in BY_ID.items()}
@@ -376,7 +484,7 @@ def draw_isotherms(image, temperatures, scale):
     """Contour vertices on a wrapped longitude raster, including labels."""
     import contourpy
     from PIL import ImageDraw
-    from .dynamic_maps import _region_label_font
+    from world.dynamic_map_paint import _region_label_font
     values = np.asarray(temperatures, dtype=float)
     if min(values.shape) < 2 or not np.isfinite(values).any():
         return

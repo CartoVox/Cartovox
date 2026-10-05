@@ -7,7 +7,8 @@ import numpy as np
 from PIL import Image
 import pytest
 
-from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
+from world.dynamic_map_controls import dynamic_map_spec
+from world.dynamic_maps import render_dynamic_map
 from world.map_catalog import build_map_catalog
 from world.sea_level_scenario import (
     scenario_fields,

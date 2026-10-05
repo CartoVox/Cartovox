@@ -14,7 +14,8 @@ from PIL import Image
 
 from world import species_ranges as sr
 from world.biomes import BIOME_INDEX
-from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
+from world.dynamic_map_controls import dynamic_map_spec
+from world.dynamic_maps import render_dynamic_map
 from world.map_key import append_key, describe
 
 H, W = 36, 72

@@ -839,3 +839,6 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # effects are preserved; callers import each helper from its owning module.
 # D-06 jobs: generation, update and atlas runners keep the same JobLaunch
 # specifications, status semantics and route identities under explicit owners.
+# D-06 dynamic maps: catalogue controls, painters and resampling now have
+# explicit owners. View IDs, schema, parameter defaults and rendering stay
+# unchanged; cache source hashing automatically includes the new modules.

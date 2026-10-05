@@ -179,7 +179,7 @@ def _keyed(response: RouteResponse, world_dir: str, view: str, control_spec: Map
         return response
     if not isinstance(response, BinaryResponse) or response.content_type != "image/png":
         return response
-    from world.dynamic_maps import drawn_spec
+    from world.dynamic_map_controls import drawn_spec
     from world.map_catalog import STATIC_MAP_VIEWS
     from world.map_key import append_key, describe
     control_spec = drawn_spec(world_dir, view, dict(control_spec))
@@ -277,7 +277,8 @@ def _kept_picture(world_dir: str, query: Query, view: str, parts: tuple,
 
 def get_dynamic_map(_world_id: str, world_dir: str, query: Query,
                     _params: Mapping[str, str]) -> RouteResponse:
-    from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
+    from world.dynamic_map_controls import dynamic_map_spec
+    from world.dynamic_maps import render_dynamic_map
 
     view = query_value(query, "view", "") or ""
     try:
@@ -367,7 +368,8 @@ def get_scaled_map(world_id: str, world_dir: str, query: Query,
 
     try:
         if SCALED_VIEW_REGISTRY[view].get("dynamic_filter"):
-            from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
+            from world.dynamic_map_controls import dynamic_map_spec
+            from world.dynamic_maps import render_dynamic_map
             control_spec = dynamic_map_spec(world_dir, view) or {}
             options = _dynamic_map_options(query, control_spec)
 

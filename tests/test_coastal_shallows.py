@@ -52,7 +52,7 @@ def test_only_the_colour_depth_moves_never_the_field():
 
 
 def test_the_ring_is_gone_in_soft_and_flat_on_the_realm_view():
-    from world.dynamic_maps import _neutral_geography
+    from world.dynamic_map_paint import _neutral_geography
 
     grid, elevation, land = _coast_world()
     contrast = {}

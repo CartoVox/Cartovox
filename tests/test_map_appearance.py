@@ -101,7 +101,8 @@ def test_graphical_relief_combines_landcover_terrain_and_coastal_light(tmp_path)
 
 @pytest.mark.parametrize('style', MAP_STYLES)
 def test_classes_and_painted_pixels_use_the_same_palette(tmp_path, style):
-    from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
+    from world.dynamic_map_controls import dynamic_map_spec
+    from world.dynamic_maps import render_dynamic_map
     _saved_world(str(tmp_path))
     archive = tmp_path / 'world_data.npz'
     before = hashlib.sha256(archive.read_bytes()).digest()
@@ -185,7 +186,8 @@ def test_palette_breakpoints_and_class_identifiers_are_stable():
 
 @pytest.mark.parametrize('style', ['dusk', 'tropical', 'ember', 'aurora'])
 def test_scalar_scale_grades_with_the_field_renderer(tmp_path, style):
-    from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
+    from world.dynamic_map_controls import dynamic_map_spec
+    from world.dynamic_maps import render_dynamic_map
     _saved_world(str(tmp_path))
     old = dynamic_map_spec(str(tmp_path), 'temperature')['value_scale']
     before = render_dynamic_map(str(tmp_path), 'temperature')

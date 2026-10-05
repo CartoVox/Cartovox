@@ -8,7 +8,8 @@ from PIL import Image
 
 from world import atlas_scenarios as scenarios
 from world import environment_maps
-from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
+from world.dynamic_map_controls import dynamic_map_spec
+from world.dynamic_maps import render_dynamic_map
 
 
 @pytest.fixture

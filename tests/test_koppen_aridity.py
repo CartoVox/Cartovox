@@ -280,22 +280,26 @@ class SavedWorldIsolationTests(unittest.TestCase):
         from pathlib import Path
 
         repo = Path(__file__).resolve().parents[1]
-        for name in ("world/dynamic_maps.py", "world/regions.py",
-                     "world/travel.py", "world/cell_inspector.py"):
+        for name in ("world/regions.py", "world/travel.py", "world/cell_inspector.py"):
             text = (repo / name).read_text(encoding="utf-8")
-            if name == "world/dynamic_maps.py":
-                # Dynamic views now take their stored-field names from the
-                # single density registry rather than duplicating literals in
-                # each renderer.
-                from world.upsample import SCALED_VIEW_REGISTRY
-                self.assertEqual(
-                    SCALED_VIEW_REGISTRY["biomes"]["primary_field"],
-                    "biome_id",
-                )
-                self.assertIn("SCALED_VIEW_REGISTRY", text)
-            else:
-                self.assertIn("biome_id", text, name)
+            self.assertIn("biome_id", text, name)
             self.assertNotIn("from .biomes import classify", text)
+
+        import tempfile
+        from unittest.mock import patch
+        from tests.test_dynamic_maps import _saved_world
+        from world.dynamic_map_fields import _resampled_fields
+        with tempfile.TemporaryDirectory() as folder:
+            _saved_world(folder)
+            with np.load(str(Path(folder) / "world_data.npz")) as data:
+                expected = data["biome_id"]
+                with patch("world.biomes.classify", side_effect=AssertionError(
+                        "A read-only map reclassified the saved world")):
+                    for scale in (1, 2):
+                        got = _resampled_fields(data, "biomes", scale, folder)["biome_id"]
+                        enlarged = np.repeat(np.repeat(expected, scale, axis=0), scale, axis=1)
+                        np.testing.assert_array_equal(got, enlarged)
+
 
 
 class ClassificationImpactTests(unittest.TestCase):

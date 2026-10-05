@@ -141,19 +141,19 @@ PRODUCT_EVIDENCE = {
         "api:physiography": ("studio_routes/world_reference_reads.py", "physiography.json"),
         "cell inspector": ("world/cell_inspector.py", "physiography.json"),
         "codex:lands": ("world/codex.py", "physiography.json"),
-        "map:natural_regions": ("world/dynamic_maps.py", "physiography.json"),
+        "map:natural_regions": ("world/dynamic_map_controls.py", "physiography.json"),
         "search:lands": ("world/search_index.py", "physiography.json"),
     },
     "aquifers.json": {
         "api:aquifers": ("studio_routes/world_reference_reads.py", "aquifers.json"),
         "cell inspector": ("world/cell_inspector.py", "aquifers.json"),
-        "map:groundwater": ("world/dynamic_maps.py", "aquifers.json"),
+        "map:groundwater": ("world/dynamic_map_controls.py", "aquifers.json"),
         "search:aquifers": ("world/search_index.py", "aquifers.json"),
     },
     "domestication.json": {
         "api:domestication": ("studio_routes/world_reference_reads.py", "domestication.json"),
         "cell inspector": ("world/cell_inspector.py", "domestication.json"),
-        "map:domestication": ("world/dynamic_maps.py", "domestication.json"),
+        "map:domestication": ("world/dynamic_map_controls.py", "domestication.json"),
         "search:domestication": ("world/search_index.py", "domestication.json"),
     },
     "hydrology_graph.json": {

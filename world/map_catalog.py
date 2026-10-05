@@ -18,7 +18,7 @@ import numpy as np
 from PIL import Image
 
 from . import sheet_density
-from .dynamic_maps import dynamic_map_spec
+from world.dynamic_map_controls import dynamic_map_spec
 from .manifest import read_json
 from .map_frame import plate_frame
 from .plates import WORLD_PLATE_FILENAME, WORLD_UNLABELLED_FILENAME

@@ -7,7 +7,9 @@ import pytest
 from PIL import Image
 
 from world import environment_maps as em, species_ranges, geosites, markets
-from world.dynamic_maps import dynamic_map_spec, render_dynamic_map, _resampled_fields
+from world.dynamic_map_controls import dynamic_map_spec
+from world.dynamic_maps import render_dynamic_map
+from world.dynamic_map_fields import _resampled_fields
 from world.map_catalog import build_map_catalog, map_contract_report
 from world.tectonics import RIDGE, RIFT, SUBDUCT
 

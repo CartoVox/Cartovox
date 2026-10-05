@@ -232,7 +232,7 @@ def _symbol(draw: ImageDraw.ImageDraw, kind: str, status: Optional[str], x: floa
 
 
 def _font(size: int):
-    from .dynamic_maps import _region_label_font
+    from world.dynamic_map_paint import _region_label_font
     return _region_label_font(size)
 
 

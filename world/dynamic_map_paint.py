@@ -1,0 +1,699 @@
+"""Dynamic-map drawing, labels and contextual overlays."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+from PIL import Image, ImageDraw, ImageFont
+import numpy as np
+
+from .paths import resource_path
+from .render import PRECIPITATION_BOUNDS_MM, PRECIPITATION_OCEAN_COLOR, hillshade
+from .sphere import Grid
+from .upsample import SCALED_VIEW_REGISTRY
+from world.dynamic_map_controls import (
+    _FARMING_POTENTIAL_THRESHOLDS,
+    _aquifer_status_key,
+    _physiography_key,
+    _read_aquifers,
+    _read_domestication,
+    _read_physiography,
+    _realm_color,
+    _variant_spec,
+)
+from world.dynamic_map_types import _FieldBundle
+
+
+def _neutral_geography(grid: Grid, elevation: np.ndarray,
+                       land: np.ndarray, map_style="natural",
+                       shallows="glow") -> tuple[np.ndarray, np.ndarray]:
+    from .map_appearance import ramp, ramp_stops, sea_colour_depth, sea_relief_shading
+    sea_stops = ramp_stops(map_style)[1]
+    shade = hillshade(grid, elevation, vert_exag=2.8)
+    land_color = np.array([151.0, 150.0, 139.0])
+    relief = sea_relief_shading(shallows)
+    sea_shade = relief * shade + (1.0 - relief) * 0.75
+    rgb = np.where(
+        land[..., None],
+        land_color * (0.68 + 0.42 * shade[..., None]),
+        ramp(sea_colour_depth(elevation, shallows), sea_stops)
+        * (0.88 + 0.16 * sea_shade[..., None]),
+    )
+    return rgb, shade
+
+
+def _paint_categories(rgb: np.ndarray, shade: np.ndarray,
+                      values: np.ndarray, categories: list[dict],
+                      selected: set[str], land: np.ndarray,
+                      view_id: str) -> np.ndarray:
+    for row in categories:
+        if row["key"] not in selected:
+            continue
+        mask = values == int(row["value"])
+        if view_id in {"soils", "bedrock", "realms", "river_regimes",
+                       "stream_order", "lake_regimes", "drainage_basins",
+                       "koppen", "vegetation_types", "faiths", "dryland_landforms", "endorheic_basins"}:
+            mask &= land
+        if view_id == "seafloor":
+            mask &= ~land
+        color = np.array(ImageColor_getrgb(row["color"]), dtype=float)
+        lit = color * (0.76 + 0.31 * shade[..., None])
+        rgb = np.where(mask[..., None], lit, rgb)
+    return rgb
+
+
+def _paint_languages(rgb: np.ndarray, shade: np.ndarray, data: "_FieldBundle",
+                     categories: list[dict], selected: set[str],
+                     land: np.ndarray) -> np.ndarray:
+    """Each family in its colour; where a world saved how far its realms grew,
+    a frontier's speech blends the families either side of it
+    (world/culture_maps.py)."""
+    chosen = [row for row in categories if row["key"] in selected]
+    if not chosen:
+        return rgb
+    total = np.zeros(land.shape)
+    mixed = np.zeros(land.shape + (3,))
+    for row in chosen:
+        name = f"language_weight_{int(row['value'])}"
+        weight = np.asarray(data[name], dtype=float) if name in data.files \
+            else (np.asarray(data["language_family"]) == int(row["value"])).astype(float)
+        colour = np.array(ImageColor_getrgb(row["color"]), dtype=float)
+        mixed += weight[..., None] * colour
+        total += weight
+    # A family switched off leaves its ground unpainted rather than handing
+    # it to its neighbour.
+    family = np.asarray(data["language_family"], dtype=np.int32)
+    shown = land & np.isin(family, [int(row["value"]) for row in chosen]) & (total > 1e-3)
+    colour = mixed / np.maximum(total, 1e-6)[..., None]
+    lit = colour * (0.76 + 0.31 * shade[..., None])
+    return np.where(shown[..., None], lit, rgb)
+
+
+def ImageColor_getrgb(color: str) -> tuple[int, int, int]:
+    """Parse our own controlled #rrggbb strings without another PIL import."""
+    value = color.lstrip("#")
+    if len(value) != 6:
+        raise ValueError(f"invalid map colour: {color}")
+    return tuple(int(value[index:index + 2], 16) for index in (0, 2, 4))
+
+
+def _paint_resources(rgb: np.ndarray, shade: np.ndarray,
+                     data: np.lib.npyio.NpzFile, categories: list[dict],
+                     selected: set[str], land: np.ndarray) -> np.ndarray:
+    chosen = [row for row in categories if row["key"] in selected]
+    if not chosen:
+        return rgb
+    potentials = np.stack([
+        np.asarray(data[f"resource_{row['key']}"], dtype=np.float32)
+        for row in chosen
+    ])
+    winner = np.argmax(potentials, axis=0)
+    strength = np.max(potentials, axis=0)
+    visible = land & (strength >= 0.22)
+    color_stack = np.asarray([
+        ImageColor_getrgb(row["color"]) for row in chosen
+    ], dtype=float)
+    color = color_stack[winner]
+    saturation = np.clip((strength - 0.18) / 0.64, 0.18, 1.0)[..., None]
+    neutral = rgb.copy()
+    colored = neutral * (1.0 - saturation) + color * saturation
+    colored *= (0.82 + 0.24 * shade[..., None])
+    return np.where(visible[..., None], colored, rgb)
+
+
+def _paint_precipitation(rgb: np.ndarray, data: np.lib.npyio.NpzFile,
+                         categories: list[dict], selected: set[str],
+                         land: np.ndarray) -> np.ndarray:
+    rainfall = np.asarray(data["precip_annual"], dtype=float)
+    band = np.digitize(rainfall, PRECIPITATION_BOUNDS_MM[1:], right=False)
+    for row in categories:
+        if row["key"] not in selected:
+            continue
+        mask = land & (band == int(row["value"]))
+        rgb[mask] = np.asarray(ImageColor_getrgb(row["color"]), dtype=float)
+    rgb[~land] = np.asarray(ImageColor_getrgb(PRECIPITATION_OCEAN_COLOR),
+                            dtype=float)
+    return rgb
+
+
+def _inner_boundary(mask: np.ndarray) -> np.ndarray:
+    """Cells inside a mask that touch its edge; longitude wraps."""
+    mask = np.asarray(mask, dtype=bool)
+    boundary = mask & ~np.roll(mask, 1, axis=1)
+    boundary |= mask & ~np.roll(mask, -1, axis=1)
+    boundary[1:] |= mask[1:] & ~mask[:-1]
+    boundary[:-1] |= mask[:-1] & ~mask[1:]
+    boundary[0] |= mask[0]
+    boundary[-1] |= mask[-1]
+    return boundary
+
+
+def _paint_domestication(rgb: np.ndarray, shade: np.ndarray,
+                         data: _FieldBundle, categories: list[dict],
+                         selected: set[str], land: np.ndarray,
+                         *, spread: bool, wild_crops: bool) -> np.ndarray:
+    """Draw package strength first, then evidence about origins and reach."""
+    potential = np.asarray(data["farming_potential"], dtype=float)
+    band = np.digitize(
+        potential, _FARMING_POTENTIAL_THRESHOLDS, right=False)
+    for row in categories:
+        if row["key"] not in selected:
+            continue
+        mask = land & (band == int(row["value"]))
+        color = np.asarray(ImageColor_getrgb(row["color"]), dtype=float)
+        lit = color * (0.75 + 0.33 * shade[..., None])
+        rgb = np.where(mask[..., None], lit, rgb)
+
+    if spread:
+        origin = np.asarray(data["farming_origin"], dtype=np.int32)
+        for origin_id in sorted(
+                int(value) for value in np.unique(origin) if int(value) >= 0):
+            mask = land & (origin == origin_id)
+            color = np.asarray(_realm_color(origin_id + 71), dtype=float)
+            rgb[mask] = rgb[mask] * 0.78 + color * 0.22
+            rgb[_inner_boundary(mask)] *= 0.62
+
+    if wild_crops:
+        crop_count = np.asarray(data["wild_crop_count"], dtype=np.int32)
+        outline = _inner_boundary(land & (crop_count >= 4))
+        rgb[outline] = (
+            rgb[outline] * 0.25 + np.asarray((245, 209, 96)) * 0.75)
+    return rgb
+
+
+def _paint_groundwater(rgb: np.ndarray, shade: np.ndarray,
+                       data: _FieldBundle, categories: list[dict],
+                       selected: set[str], land: np.ndarray,
+                       world_dir: str, *, arid_support: bool) -> np.ndarray:
+    """Draw aquifer bodies while preserving depth and thickness evidence."""
+    aquifer_ids = np.asarray(data["aquifer_id"], dtype=np.int32)
+    depth = np.maximum(
+        np.asarray(data["depth_to_water_m"], dtype=float), 0.0)
+    thickness = np.maximum(
+        np.asarray(data["aquifer_thickness_m"], dtype=float), 0.0)
+    bodies = _read_aquifers(world_dir).get("aquifers") or []
+    colors = {
+        row["key"]: np.asarray(ImageColor_getrgb(row["color"]), dtype=float)
+        for row in categories if row["key"] in selected
+    }
+    outlined = np.zeros(land.shape, dtype=bool)
+    bulk = np.clip(thickness / 600.0, 0.0, 1.0)
+    accessibility = np.exp(-depth / 240.0)
+    alpha = 0.30 + 0.58 * bulk
+    light = 0.62 + 0.23 * shade + 0.18 * accessibility
+
+    for index, body in enumerate(bodies):
+        if not isinstance(body, dict):
+            continue
+        status = _aquifer_status_key(body)
+        color = colors.get(status)
+        if color is None:
+            continue
+        mask = land & (aquifer_ids == index)
+        if not mask.any():
+            continue
+
+        # Saturated thickness controls how strongly the body reads, while a
+        # shallow water table is brighter than an equally thick deep body.
+        local_alpha = alpha[mask, None]
+        painted = np.clip(color * light[mask, None], 0.0, 255.0)
+        rgb[mask] = rgb[mask] * (1.0 - local_alpha) \
+            + painted * local_alpha
+        rgb[_inner_boundary(mask)] *= 0.58
+        if arid_support and body.get("supports_arid_settlement"):
+            outlined |= _inner_boundary(mask)
+
+    if outlined.any():
+        accent = np.asarray((191, 91, 205), dtype=float)
+        rgb[outlined] = rgb[outlined] * 0.18 + accent * 0.82
+    return rgb
+
+
+def _draw_domestication_cradles(image: Image.Image, world_dir: str,
+                                 scale: int) -> None:
+    centres = _read_domestication(world_dir).get("centres") or []
+    if not centres:
+        return
+    draw = ImageDraw.Draw(image)
+    width, height = image.size
+    radius = max(6, 6 * scale)
+    font = _region_label_font(max(9, 9 * scale))
+    for index, centre in enumerate(centres):
+        if not isinstance(centre, dict):
+            continue
+        try:
+            x = int(round((float(centre["column"]) + 0.5) * scale)) % width
+            y = int(round((float(centre["row"]) + 0.5) * scale))
+        except (KeyError, TypeError, ValueError):
+            continue
+        y = min(height - 1, max(0, y))
+        fill = _realm_color(index + 71)
+        for shift in (-width, 0, width):
+            cx = x + shift
+            if cx + radius < 0 or cx - radius >= width:
+                continue
+            draw.ellipse(
+                (cx - radius, y - radius, cx + radius, y + radius),
+                fill=fill, outline=(249, 235, 185), width=max(2, scale),
+            )
+            label = str(index + 1)
+            box = draw.textbbox((0, 0), label, font=font)
+            draw.text(
+                (cx - (box[2] - box[0]) / 2,
+                 y - (box[3] - box[1]) / 2 - box[1]),
+                label, font=font, fill=(30, 28, 24),
+            )
+
+
+def _paint_natural_regions(rgb: np.ndarray, shade: np.ndarray,
+                           region_ids: np.ndarray, categories: list[dict],
+                           selected: set[str], land: np.ndarray,
+                           world_dir: str) -> np.ndarray:
+    """Colour named regions by their landform/character family.
+
+    The filter intentionally has a few meaningful physiographic families,
+    rather than hundreds of checkboxes for individual named places. Region
+    identity remains legible through boundaries, labels, search, and the cell
+    inspector.
+    """
+    regions = _read_physiography(world_dir).get("regions") or []
+    color_by_key = {
+        row["key"]: np.asarray(ImageColor_getrgb(row["color"]), dtype=float)
+        for row in categories if row["key"] in selected
+    }
+
+    # One lookup and one pass, rather than one pass per region.
+    #
+    # This loop used to walk all 830 regions of a full world, and each turn
+    # built two whole 720x1440x3 float grids -- the lit colour and a fresh
+    # `np.where` copy -- to paint the handful of cells belonging to one
+    # region. That is about 41 GB of allocation churn for a single frame, and
+    # it cost 6.6 s at 1x and 27 s at 2x. The filter panel re-pays that on
+    # every toggle, because the render cache is keyed on the exact parameter
+    # set: unchecking one of seventeen classes took 7.2 s in the app.
+    #
+    # A region's colour depends only on its index, so a palette indexed by
+    # that id turns the whole thing into one gather. The lit term is hoisted
+    # because it never varied between iterations in the first place.
+    region_count = len(regions)
+    palette = np.zeros((region_count + 1, 3), dtype=float)
+    painted = np.zeros(region_count + 1, dtype=bool)
+    for region_index, region in enumerate(regions):
+        if not isinstance(region, dict):
+            continue
+        color = color_by_key.get(_physiography_key(region))
+        if color is None:
+            continue
+        palette[region_index] = color
+        painted[region_index] = True
+
+    # The trailing slot is the "no region" bucket, so out-of-range and
+    # negative ids land somewhere harmless instead of wrapping.
+    ids = np.where((region_ids >= 0) & (region_ids < region_count),
+                   region_ids, region_count)
+    fill = land & painted[ids]
+    lit = palette[ids] * (0.74 + 0.34 * shade)[..., None]
+    rgb = np.where(fill[..., None], lit, rgb)
+
+    # A region map answers a different question from a landform heatmap only
+    # if the contiguous places themselves remain visible. Draw both sides of
+    # every internal edge so narrow river-corridor regions are not lost.
+    valid = land & (region_ids >= 0)
+    boundary = np.zeros(valid.shape, dtype=bool)
+    east = np.roll(region_ids, -1, axis=1)
+    east_valid = valid & np.roll(valid, -1, axis=1)
+    changed = east_valid & (region_ids != east)
+    boundary |= changed | np.roll(changed, 1, axis=1)
+    changed = (valid[:-1] & valid[1:]
+               & (region_ids[:-1] != region_ids[1:]))
+    boundary[:-1] |= changed
+    boundary[1:] |= changed
+    rgb[boundary] *= 0.58
+    return rgb
+
+
+@lru_cache(maxsize=12)
+def _region_label_font(size: int) -> ImageFont.ImageFont:
+    try:
+        return ImageFont.truetype(
+            str(resource_path("web", "vendor", "fonts",
+                              "Newsreader-Variable.ttf")), size=size)
+    except OSError:
+        return ImageFont.load_default()
+
+
+def _boxes_overlap_wrapped(a: tuple[float, float, float, float],
+                           b: tuple[float, float, float, float],
+                           width: int, padding: float = 2.0) -> bool:
+    for shift in (-width, 0, width):
+        if (a[0] - padding < b[2] + shift
+                and a[2] + padding > b[0] + shift
+                and a[1] - padding < b[3]
+                and a[3] + padding > b[1]):
+            return True
+    return False
+
+
+def _region_label_anchor(region_ids: np.ndarray, region_index: int,
+                         region: dict, scale: int) -> tuple[int, int] | None:
+    """Return a centroid anchored inside the region, including seam regions."""
+    height, width = region_ids.shape
+    centroid = region.get("centroid") or {}
+    try:
+        latitude = float(centroid["latitude_deg"])
+        longitude = float(centroid["longitude_deg"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    target_y = int(round((90.0 - latitude) / 180.0 * (height - 1)))
+    target_x = int(round((longitude + 180.0) / 360.0 * width)) % width
+    if region_ids[target_y, target_x] == region_index:
+        return target_x, target_y
+
+    row_span = region.get("row_span") or (0, max(height // scale - 1, 0))
+    try:
+        first = max(0, int(row_span[0]) * scale)
+        last = min(height, (int(row_span[1]) + 1) * scale)
+    except (IndexError, TypeError, ValueError):
+        first, last = 0, height
+    rows, columns = np.nonzero(region_ids[first:last] == region_index)
+    if not rows.size:
+        return None
+    rows = rows + first
+    dx = np.abs(columns - target_x)
+    dx = np.minimum(dx, width - dx)
+    best = int(np.argmin((rows - target_y) ** 2 + dx ** 2))
+    return int(columns[best]), int(rows[best])
+
+
+def _draw_natural_region_labels(image: Image.Image,
+                                region_ids: np.ndarray,
+                                selected: set[str], world_dir: str,
+                                scale: int) -> None:
+    report = _read_physiography(world_dir)
+    regions = report.get("regions") or []
+    minimum_area = float(report.get("minimum_region_km2") or 0.0)
+    ranked = sorted(
+        ((index, row) for index, row in enumerate(regions)
+         if isinstance(row, dict)
+         and float(row.get("area_km2") or 0.0) >= minimum_area
+         and _physiography_key(row) in selected
+         and (row.get("name") or row.get("label"))),
+        key=lambda item: float(item[1].get("area_km2") or 0.0),
+        reverse=True,
+    )
+    if not ranked:
+        return
+
+    draw = ImageDraw.Draw(image)
+    width, height = image.size
+    placed: list[tuple[float, float, float, float]] = []
+    for rank, (region_index, region) in enumerate(ranked):
+        anchor = _region_label_anchor(region_ids, region_index, region, scale)
+        if anchor is None:
+            continue
+        label = str(region.get("name") or region.get("label")).strip()
+        if not label:
+            continue
+        font_size = max(8, int(round((10 if rank < 16 else 9) * scale)))
+        font = _region_label_font(font_size)
+        text_box = draw.textbbox((0, 0), label, font=font, stroke_width=1)
+        text_width = text_box[2] - text_box[0]
+        text_height = text_box[3] - text_box[1]
+        left = anchor[0] - text_width / 2
+        top = anchor[1] - text_height / 2
+        box = (left, top, left + text_width, top + text_height)
+        if any(_boxes_overlap_wrapped(box, other, width) for other in placed):
+            continue
+        placed.append(box)
+        for shift in (-width, 0, width):
+            shifted_left = left + shift
+            if shifted_left >= width or shifted_left + text_width < 0:
+                continue
+            draw.text(
+                (shifted_left, top), label, font=font,
+                fill=(43, 39, 32), stroke_width=max(1, scale),
+                stroke_fill=(239, 232, 210),
+            )
+
+
+def _aquifer_label_anchor(aquifer_ids: np.ndarray, aquifer_index: int,
+                          body: dict) -> tuple[int, int] | None:
+    height, width = aquifer_ids.shape
+    centroid = body.get("centroid") or {}
+    try:
+        latitude = float(centroid["latitude_deg"])
+        longitude = float(centroid["longitude_deg"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    target_y = min(height - 1, max(
+        0, int(round((90.0 - latitude) / 180.0 * (height - 1)))))
+    target_x = int(round((longitude + 180.0) / 360.0 * width)) % width
+    if aquifer_ids[target_y, target_x] == aquifer_index:
+        return target_x, target_y
+
+    rows, columns = np.nonzero(aquifer_ids == aquifer_index)
+    if not rows.size:
+        return None
+    dx = np.abs(columns - target_x)
+    dx = np.minimum(dx, width - dx)
+    best = int(np.argmin((rows - target_y) ** 2 + dx ** 2))
+    return int(columns[best]), int(rows[best])
+
+
+def _draw_groundwater_labels(image: Image.Image, aquifer_ids: np.ndarray,
+                             selected: set[str], world_dir: str,
+                             scale: int) -> None:
+    bodies = _read_aquifers(world_dir).get("aquifers") or []
+    ranked = sorted(
+        ((index, body) for index, body in enumerate(bodies)
+         if isinstance(body, dict)
+         and _aquifer_status_key(body) in selected),
+        key=lambda item: (
+            bool(item[1].get("supports_arid_settlement")),
+            item[1].get("renewable") is False,
+            float(item[1].get("area_km2") or 0.0),
+        ),
+        reverse=True,
+    )
+    if not ranked:
+        return
+
+    draw = ImageDraw.Draw(image)
+    width, _height = image.size
+    placed: list[tuple[float, float, float, float]] = []
+    font = _region_label_font(max(8, 9 * scale))
+    for aquifer_index, body in ranked[:32]:
+        anchor = _aquifer_label_anchor(aquifer_ids, aquifer_index, body)
+        if anchor is None:
+            continue
+        label = str(body.get("id") or f"aq_{aquifer_index:04d}") \
+            .upper().replace("_", "-")
+        text_box = draw.textbbox((0, 0), label, font=font, stroke_width=1)
+        text_width = text_box[2] - text_box[0]
+        text_height = text_box[3] - text_box[1]
+        left = anchor[0] - text_width / 2
+        top = anchor[1] - text_height / 2
+        box = (left, top, left + text_width, top + text_height)
+        if any(_boxes_overlap_wrapped(box, other, width, padding=4.0)
+               for other in placed):
+            continue
+        placed.append(box)
+        for shift in (-width, 0, width):
+            shifted_left = left + shift
+            if shifted_left >= width or shifted_left + text_width < 0:
+                continue
+            draw.text(
+                (shifted_left, top), label, font=font,
+                fill=(28, 42, 48), stroke_width=max(1, scale),
+                stroke_fill=(229, 244, 242),
+            )
+
+
+def _draw_maritime_ports(image: Image.Image, world_dir: str,
+                         origin_key: str, scale: int) -> None:
+    """Mark every sailing endpoint and name the selected catchment origin."""
+    from .decision_maps import maritime_ports
+    ports = maritime_ports(world_dir)
+    if not ports:
+        return
+    draw = ImageDraw.Draw(image)
+    font = _region_label_font(max(10, 11 * scale))
+    width, height = image.size
+    for port in ports:
+        x = (float(port.get("col") or 0) + 0.5) * scale
+        y = (float(port.get("row") or 0) + 0.5) * scale
+        x %= width
+        y = float(np.clip(y, 0, height - 1))
+        selected = str(port.get("id")) == str(origin_key)
+        radius = (4.5 if selected else 2.4) * scale
+        fill = (248, 189, 67) if selected else (230, 244, 242)
+        outline = (45, 55, 69) if selected else (39, 92, 111)
+        draw.ellipse(
+            (x - radius, y - radius, x + radius, y + radius),
+            fill=fill, outline=outline, width=max(1, scale))
+        if selected:
+            label = str(port.get("name") or port.get("id") or "Port")
+            draw.text(
+                (x + 7 * scale, y - 7 * scale), label, font=font,
+                fill=(248, 246, 235), stroke_width=max(1, scale),
+                stroke_fill=(22, 30, 42))
+
+
+def _paint_scalar(rgb: np.ndarray, data: _FieldBundle, view_id: str,
+                  land: np.ndarray,
+                  variant_key: str | None = None, map_style="natural") -> np.ndarray:
+    """Paint a clean field plate, rerendered rather than resizing a sheet."""
+    from matplotlib import colormaps
+    from matplotlib.colors import ListedColormap
+
+    view_spec = SCALED_VIEW_REGISTRY[view_id]
+    variant = _variant_spec(view_id, variant_key)
+    scalar = (variant.get("scalar") if variant else view_spec.get("scalar")) \
+        or {}
+    field_name = str(
+        variant["field"] if variant else view_spec["primary_field"])
+    values = np.asarray(data[field_name], dtype=float)
+    if scalar.get("log"):
+        values = np.log10(np.maximum(values, 1e-3))
+    finite = values[np.isfinite(values)]
+    if not finite.size:
+        return rgb
+    vmin = scalar.get("vmin")
+    vmax = scalar.get("vmax")
+    if vmin is None:
+        vmin = float(np.percentile(finite, 1.0))
+    if vmax is None:
+        vmax = float(np.percentile(finite, 99.0))
+    if not float(vmax) > float(vmin):
+        vmax = float(vmin) + 1.0
+    normalized = np.clip(
+        (values - float(vmin)) / (float(vmax) - float(vmin)), 0.0, 1.0)
+    colors = scalar.get("colors")
+    # A listed ramp paints its colours as steps; a smooth one blends them.
+    if colors and scalar.get("smooth"):
+        from matplotlib.colors import LinearSegmentedColormap
+        colormap = LinearSegmentedColormap.from_list(
+            f"{view_id}-ramp", list(colors))
+    elif colors:
+        colormap = ListedColormap(list(colors))
+    else:
+        colormap = colormaps[str(scalar.get("cmap") or "viridis")]
+    from .map_appearance import grade_colors
+    painted = grade_colors(np.asarray(colormap(normalized)[..., :3]) * 255.0, map_style)
+    valid = np.isfinite(values)
+    if scalar.get("mask_ocean"):
+        valid &= land
+    if scalar.get("mask_land"):
+        valid &= ~land
+    if scalar.get("blend_start") is not None:
+        blend_start = float(scalar["blend_start"])
+        blend_full = float(scalar.get("blend_full", blend_start + 1.0))
+        if blend_full <= blend_start:
+            raise ValueError("scalar blend_full must exceed blend_start")
+        alpha = np.nan_to_num(np.clip(
+            (values - blend_start) / (blend_full - blend_start), 0.0, 1.0
+        ), nan=0.0)[..., None]
+        blended = rgb * (1.0 - alpha) + painted * alpha
+        return np.where(valid[..., None], blended, rgb)
+    return np.where(valid[..., None], painted, rgb)
+
+
+def _paint_lakes(rgb: np.ndarray, data: np.lib.npyio.NpzFile,
+                 enabled: bool) -> np.ndarray:
+    if not enabled or "lake" not in data.files:
+        return rgb
+    lake = np.asarray(data["lake"], dtype=bool)
+    rgb[lake] = np.array([65.0, 120.0, 176.0])
+    return rgb
+
+
+def _paint_rivers(rgb: np.ndarray, grid: Grid,
+                  data: np.lib.npyio.NpzFile, enabled: bool,
+                  land: np.ndarray) -> np.ndarray:
+    if not enabled or not {"is_river", "drainage_km2"}.issubset(data.files):
+        return rgb
+    river = np.asarray(data["is_river"], dtype=bool) & land
+    drainage = np.asarray(data["drainage_km2"], dtype=float)
+    values = drainage[river & np.isfinite(drainage)]
+    if not values.size:
+        return rgb
+    threshold = max(float(np.percentile(values, 8.0)), 1.0)
+    strength = np.where(
+        river,
+        np.clip((np.log10(np.maximum(drainage, 1.0)) - np.log10(threshold))
+                / 2.0 + 0.38, 0.38, 1.0),
+        0.0,
+    )
+    grown = strength.copy()
+    for loss in (0.42, 0.62):
+        grown = np.maximum(grown, grid.neighbors8(grown).max(axis=0) - loss)
+    alpha = np.clip(grown, 0.0, 0.92)[..., None]
+    river_color = np.array([40.0, 111.0, 174.0])
+    return rgb * (1.0 - alpha) + river_color * alpha
+
+
+def _draw_river_reaches(image: Image.Image, world_dir: str | None,
+                        scale: int) -> Image.Image | None:
+    """Draw the saved reach graph as lines whose weight follows discharge.
+
+    At Original scale the historical mask painter stays; at 2x and beyond a
+    dilated cell mask turns every channel into a blob and a dense first-order
+    network into a fan.  The persisted reach graph carries the real
+    hierarchy, so density redraws use it.
+    """
+    from .upsample import saved_river_reaches
+
+    if not world_dir:
+        return None
+    grid = Grid(image.width // max(scale, 1), image.height // max(scale, 1), 6371.0)
+    reaches = saved_river_reaches(world_dir, grid, scale=scale)
+    if not reaches:
+        return None
+    overlay = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay, "RGBA")
+    discharges = [max(float(row.get("mean_discharge_m3s") or 0.0), 0.0)
+                  for row in reaches]
+    floor = max(float(np.percentile(discharges, 8.0)) if discharges else 1.0, 1.0)
+    for row, discharge in zip(reaches, discharges):
+        order = int(row.get("stream_order") or 1)
+        # Weight by discharge first and hierarchy second, in output pixels.
+        relative = np.log10(max(discharge, 1.0)) - np.log10(floor)
+        width = 0.35 * scale + 0.28 * scale * max(relative, 0.0) + 0.12 * scale * (order - 1)
+        width = int(round(min(max(width, 1.0), 1.6 * scale)))
+        alpha = int(min(255, 150 + 24 * order))
+        points = [(float(x), float(y)) for x, y in row["geometry_xy"]]
+        if len(points) < 2:
+            continue
+        # A reach that crosses the seam is drawn in two runs.
+        runs, current = [], [points[0]]
+        for previous, point in zip(points, points[1:]):
+            if abs(point[0] - previous[0]) > image.width / 2:
+                runs.append(current)
+                current = [point]
+            else:
+                current.append(point)
+        runs.append(current)
+        for run in runs:
+            if len(run) >= 2:
+                draw.line(run, fill=(40, 111, 174, alpha), width=width, joint="curve")
+    return Image.alpha_composite(image.convert("RGBA"), overlay).convert("RGB")
+
+
+def _paint_coast(rgb: np.ndarray, grid: Grid, land: np.ndarray) -> np.ndarray:
+    coast = land & (grid.neighbors8(land.astype(np.int8)).min(axis=0) == 0)
+    rgb[coast] *= 0.55
+    return rgb
+
+
+def _paint_graticule(rgb: np.ndarray, enabled: bool) -> np.ndarray:
+    if not enabled:
+        return rgb
+    height, width = rgb.shape[:2]
+    rows = [int(round((90 - latitude) / 180 * (height - 1)))
+            for latitude in range(-60, 61, 30)]
+    cols = [int(round((longitude + 180) / 360 * (width - 1)))
+            for longitude in range(-150, 181, 30)]
+    grid_color = np.array([238.0, 241.0, 242.0])
+    rgb[rows, :, :] = rgb[rows, :, :] * 0.72 + grid_color * 0.28
+    rgb[:, cols, :] = rgb[:, cols, :] * 0.72 + grid_color * 0.28
+    return rgb

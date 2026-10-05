@@ -6,7 +6,9 @@ import numpy as np
 from PIL import Image
 import pytest
 
-from world.dynamic_maps import dynamic_map_spec, render_dynamic_map, _resampled_fields
+from world.dynamic_map_controls import dynamic_map_spec
+from world.dynamic_maps import render_dynamic_map
+from world.dynamic_map_fields import _resampled_fields
 from world.geological_survey import contact_mask
 from world.map_catalog import build_map_catalog
 

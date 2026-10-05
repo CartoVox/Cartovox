@@ -151,7 +151,7 @@ def test_render_routes_publish_typed_transport_and_preserve_defaults(tmp_path):
         "overlays": [{"key": "cradles", "default": True}],
     }
     with (
-        patch("world.dynamic_maps.dynamic_map_spec",
+        patch("world.dynamic_map_controls.dynamic_map_spec",
               return_value=control_spec),
         patch("world.dynamic_maps.render_dynamic_map",
               return_value=b"rendered-png") as render,

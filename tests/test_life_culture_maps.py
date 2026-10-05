@@ -15,7 +15,8 @@ import pytest
 from professionalization_world import build_professionalization_world
 from world import biodiversity, culture_maps, uv_exposure, vegetation_types as vt
 from world.biomes import BIOME_INDEX
-from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
+from world.dynamic_map_controls import dynamic_map_spec
+from world.dynamic_maps import render_dynamic_map
 from world.map_catalog import (MAP_EVIDENCE_CLASS_BY_ID, MAP_SPECIFIC_LIMITATIONS,
                                STATIC_MAP_VIEWS, VIEW_INVALIDATION_STAGES)
 from world.upsample import SCALED_VIEW_REGISTRY
