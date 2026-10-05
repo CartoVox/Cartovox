@@ -24,7 +24,7 @@ from PIL import Image
 
 TILE_SIZE = 512
 MAX_LEVEL = 6
-VERSION = 2
+VERSION = 3
 VIEWS = frozenset(("relief", "biomes"))
 CACHE_BYTES = 128 * 1024 * 1024
 DEPENDENCIES = ("world_data.npz", "world_config.json", "world_summary.json",
@@ -34,16 +34,13 @@ _SOURCES: OrderedDict = OrderedDict()
 
 
 def revision(world_dir: str) -> str:
+    from .freshness import input_stamp
     from .presentation import load_presentation
-    records = []
-    for name in DEPENDENCIES:
-        try:
-            stat = os.stat(os.path.join(world_dir, name))
-            records.append((name, stat.st_size, stat.st_mtime_ns))
-        except FileNotFoundError:
-            records.append((name, None, None))
+    from .render_cache import app_revision
+    records = input_stamp(world_dir, DEPENDENCIES)
     look = load_presentation(world_dir)
-    return hashlib.sha256(json.dumps((VERSION, records, look["map_style"], look["shallows"])).encode()).hexdigest()[:24]
+    return hashlib.sha256(json.dumps((VERSION, app_revision(), records,
+                                     look["map_style"], look["shallows"])).encode()).hexdigest()[:24]
 
 
 def capability(world_id: str, world_dir: str, view: str) -> dict | None:

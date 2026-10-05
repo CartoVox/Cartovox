@@ -19,6 +19,8 @@
           updateActiveWorldBadge: actions.updateActiveWorldBadge,
           renderActiveCodexView: actions.renderActiveCodexView,
           renderWorldDashboard: actions.renderWorldDashboard,
+          loadMapCatalog: () => actions.loadMapCatalog(),
+          pauseMapDrawing: () => services.mapDetailDomain.pause(),
           announceInteraction: actions.announceInteraction,
           followJob: () => actions.restoreGenerationState(),
           refreshAtlasLabels: () => services.atlasPlateBrowserDomain.refreshLabels({ background: true }),

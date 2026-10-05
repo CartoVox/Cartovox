@@ -901,3 +901,6 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # B-01 replacement: automatic map drawing pauses while a kept world changes
 # Library identity, resumes only after the restored world opens, and releases
 # even after failure. Nested pauses and disposal cannot leave duplicate redraws.
+# B-01 tile freshness: version 3 follows canonical summary content and renderer
+# identity. Canon edits pause drawing until the new catalog is ready, while
+# a world switch cannot send the old world's atlas-label redraw to the new one.

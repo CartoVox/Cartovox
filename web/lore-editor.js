@@ -287,6 +287,8 @@ async function refreshWorldData() {
   renderActiveCodexView();
   renderWorldDashboard(world);
   populateLoreEditor();
+  await context.loadMapCatalog?.();
+  if (state.activeWorldId !== worldId) return;
   // All naming tools return here after saving. Start the existing cancellable
   // drawing job once for changed ink, not for ordinary prose saves or its own
   // completion refresh. Worlds with no drawn named sheets need no redraw.
@@ -304,6 +306,7 @@ async function refreshWorldData() {
 async function saveLoreOverrides(label = 'the last canon edit', { record = true, control = null } = {}) {
   const status = document.getElementById('lore-editor-status');
   if (status) { status.textContent = 'Saving…'; status.style.color = ''; }
+  const resumeDrawing = context.pauseMapDrawing?.();
   try {
     await trackWork(async () => {
       const res = await request(`/api/worlds/${state.activeWorldId}/lore_overrides`, {
@@ -333,6 +336,8 @@ async function saveLoreOverrides(label = 'the last canon edit', { record = true,
       status.style.color = 'var(--danger)';
     }
     return false;
+  } finally {
+    resumeDrawing?.();
   }
 }
 

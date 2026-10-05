@@ -74,6 +74,19 @@ def test_cached_tile_does_not_load_or_redraw_fields(world, monkeypatch):
     assert first.stat().st_mtime_ns == modified
 
 
+@pytest.mark.parametrize('bookkeeping', ['atlas_render', 'atlas_edition'])
+def test_atlas_bookkeeping_preserves_tile_revision_and_cached_picture(world, bookkeeping):
+    stamp = map_tiles.revision(str(world))
+    tile = map_tiles.render_tile(str(world), 'relief', 1, 0, 0, expected_revision=stamp)
+    before = (tile.read_bytes(), tile.stat().st_mtime_ns)
+    archive = (world / 'world_data.npz').read_bytes()
+    (world / 'world_summary.json').write_text(json.dumps({bookkeeping: {'saved': True}}))
+    assert map_tiles.revision(str(world)) == stamp
+    assert map_tiles.render_tile(str(world), 'relief', 1, 0, 0, expected_revision=stamp) == tile
+    assert (tile.read_bytes(), tile.stat().st_mtime_ns) == before
+    assert (world / 'world_data.npz').read_bytes() == archive
+
+
 def test_look_and_saved_edit_invalidate_tiles_but_projection_does_not(world):
     stamp = map_tiles.revision(str(world))
     (world / "presentation.json").write_text('{"projection":"equal-earth"}')

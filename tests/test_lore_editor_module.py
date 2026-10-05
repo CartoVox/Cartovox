@@ -136,6 +136,32 @@ def test_saved_names_automatically_redraw_once_and_completion_does_not_loop(buck
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize('switch_world', [False, True])
+def test_saved_canon_awaits_new_map_catalog_before_redrawing(switch_world):
+    result = _run("""
+      return (async()=>{
+        const state={activeWorldId:'one',activeWorldData:{summary:{names:{world:'Before'}}}};
+        let release,catalogs=0,redraws=0;
+        const controller=lore.create({document:{getElementById:()=>null},state,
+          elements:{activeWorldTitle:{}},
+          fetch:async()=>({ok:true,json:async()=>({name:'After',manifest:{health:{maps_stale:true}},
+            summary:{names:{world:'After'},atlas_plates:[{kind:'world',variant:'named'}]}})}),
+          loadMapCatalog:()=>{catalogs++;return new Promise(resolve=>{release=resolve;});},
+          refreshAtlasLabels:async()=>{redraws++;}});
+        const pending=controller.refreshWorldData();
+        await new Promise(resolve=>setTimeout(resolve,0));
+        const before={catalogs,redraws};
+        if(SWITCH_WORLD)state.activeWorldId='two';
+        release?.();await pending;
+        return {before,catalogs,redraws};
+      })();
+    """.replace('SWITCH_WORLD', json.dumps(switch_world)))
+    assert result['before'] == {'catalogs': 1, 'redraws': 0}
+    assert result['catalogs'] == 1
+    assert result['redraws'] == (0 if switch_world else 1)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_world_switch_during_name_refresh_cannot_redraw_the_next_world():
     result = _run("""
       return (async () => {
