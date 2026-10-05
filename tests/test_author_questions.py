@@ -185,6 +185,7 @@ def test_dashboard_exposes_question_navigation_map_and_editor_actions():
     assert 'data-view="questions"' in markup
     assert '#atlas-question-map-' in browser and '#atlas-question-edit-' in browser
     result = run_app_section('compendium-content', """
+      window.AtlasWorldCharts=webModule('world-charts.js');
       const calls=[];let config;window.AtlasCodexBrowser={create:options=>{config=options;return {};}};
       services.codexContentDomain={questions:world=>'Questions for '+world.id,
         showQuestionOnMap:id=>calls.push(['map',id]),openQuestionEditor:id=>calls.push(['edit',id])};

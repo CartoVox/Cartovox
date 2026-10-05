@@ -109,6 +109,7 @@ def test_the_codex_wires_renames_and_capital_plans_into_its_pages():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     assert index.index('src="codex-rename.js"') < index.index('src="codex-browser.js"')
     result = run_app_sections({'editing': 'compendium-editing', 'content': 'compendium-content'}, """
+      window.AtlasWorldCharts=webModule('world-charts.js');
       const calls=[];let rename,browser;const host={id:'dossier'};
       window.AtlasCodexRename={create:options=>{rename=options;return {decorate:node=>calls.push(['decorate',node.id])};}};
       services.loreEditorDomain={rename:(...args)=>{calls.push(['rename',...args]);return 'saved';}};

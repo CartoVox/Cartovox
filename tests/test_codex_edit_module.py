@@ -194,6 +194,7 @@ def test_the_pages_are_wired_where_the_codex_renders_them():
     assert 'data-view="lore"' in markup and 'codex-edit.js' in markup
     assert markup.index('lore-catalog.js') < markup.index('lore-import.js') < markup.index('src="app.js"')
     result = run_app_sections({'editing': 'compendium-editing', 'content': 'compendium-content'}, """
+      window.AtlasWorldCharts=webModule('world-charts.js');
       const calls=[];let edit,browser;const editor={open:false},field={
         scrollIntoView:options=>calls.push(['scroll',options]),focus:()=>calls.push(['focus'])};
       document.getElementById=id=>id==='lore-editor'?editor:id==='realm-name'?field:null;

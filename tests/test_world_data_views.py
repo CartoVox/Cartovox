@@ -7,8 +7,20 @@ import subprocess
 import pytest
 
 from world.historical_maps import _event_day, load_historical_map, update_historical_map
+from app_composition_probe import run_app_section
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_compendium_chart_callback_reaches_the_real_chart_controller():
+    result = run_app_section('compendium-content', """
+      window.AtlasWorldCharts=webModule('world-charts.js');
+      let config;services.codexContentDomain={};elements.dossierContent={};
+      window.AtlasCodexBrowser={create:options=>{config=options;return {};}};
+      section.composeCodexBrowserDomain();await config.renderCharts();
+      return {html:elements.dossierContent.innerHTML};
+    """)
+    assert result['html'] == '<p>Open a world to see its data.</p>'
 
 
 def js(module, body):

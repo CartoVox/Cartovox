@@ -428,6 +428,7 @@ def test_the_panel_is_wired_where_the_markdown_pipeline_cannot_reach():
     markup = (WEB / 'index.html').read_text(encoding='utf-8')
     assert 'data-view="descriptions"' in markup and 'codex-bulk-describe.js' in markup
     calls = run_app_sections({'editing': 'compendium-editing', 'content': 'compendium-content'}, """
+      window.AtlasWorldCharts=webModule('world-charts.js');
       let config;const calls=[];services.codexContentDomain={};
       window.AtlasCodexBulkDescribe={create:options=>({
         init:()=>calls.push('mount'),render:()=>calls.push('render'),reset:()=>calls.push('reset')})};
