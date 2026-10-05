@@ -432,9 +432,12 @@ def test_a_publication_collision_leaves_the_world_and_existing_folder_alone(libr
 def test_a_cancelled_update_leaves_the_world_and_no_copy(library):
     from world.job_runners import run_version_update
     from world.manifest import load_manifest
+    from world.stage_checkpoint import would_resume
 
     world = library["fresh"]()
     worlds = library["worlds"]
+    checkpoint_before = {path.name: path.read_bytes() for path in (world / '.stage-cache').iterdir()}
+    resumes_before = would_resume(str(world), EDIT)
     before = {path.name: _sha(path) for path in world.iterdir() if path.is_file()}
     spec = _spec(world, worlds)
     handle = _Handle(cancel_after_copy=True)
@@ -447,5 +450,7 @@ def test_a_cancelled_update_leaves_the_world_and_no_copy(library):
     assert changed <= {"world.json"}, changed
     assert load_manifest(str(world))["project_status"] == "completed"
     assert version_update.offer(str(world))["available"]
+    assert {path.name: path.read_bytes() for path in (world / '.stage-cache').iterdir()} == checkpoint_before
+    assert resumes_before[0] and would_resume(str(world), EDIT) == resumes_before
     assert not any((load_manifest(str(path)) or {}).get("kept_version")
                    for path in worlds.iterdir() if path.is_dir())

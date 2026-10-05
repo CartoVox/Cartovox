@@ -440,7 +440,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                               output_dir: str | None = None,
                               register: bool = True,
                               commit_callback=None,
-                              name_continuity: bool = False) -> Dict[str, Any]:
+                              name_continuity: bool = False,
+                              reuse_checkpoint: bool = True) -> Dict[str, Any]:
     """Re-run the world with the author's tongues installed, as the build had them.
 
     ``commit_callback`` is called once, at the last point where stopping
@@ -452,6 +453,9 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     the same place (see :mod:`world.name_continuity`). An ordinary
     re-simulation of an existing world asks for it; restores and drafts,
     which rebuild a world as it was, do not.
+
+    ``reuse_checkpoint=False`` forces a version update to simulate fresh
+    ground without discarding the old resumable state before the commit point.
     """
     from .names import installed_tongues
     from .tongues import specs_from_world_dir
@@ -479,7 +483,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                 progress_callback=progress_callback, cancel_callback=cancel_callback,
                 merge_existing=merge_existing, output_dir=output_dir,
                 register=register, commit_callback=_commit,
-                name_continuity=name_continuity, precommit_hold=hold)
+                name_continuity=name_continuity, precommit_hold=hold,
+                reuse_checkpoint=reuse_checkpoint)
     except BaseException:
         if not committed:
             hold.restore()
@@ -639,7 +644,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                                register: bool = True,
                                commit_callback=None,
                                name_continuity: bool = False,
-                               precommit_hold=None) -> Dict[str, Any]:
+                               precommit_hold=None,
+                               reuse_checkpoint: bool = True) -> Dict[str, Any]:
     """
     Re-simulate the entire world cascade after applying author sculpt edits and custom POIs.
     """
@@ -736,10 +742,12 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # A rebuild whose simulation reads exactly what the last one's did -- a
     # story pin, a rename, a lore edit -- starts at the names.
     from . import stage_checkpoint
-    resumed, reason = stage_checkpoint.resume(ctx)
+    resumed, reason = (stage_checkpoint.resume(ctx) if reuse_checkpoint
+                       else (None, 'this version update requires fresh simulation'))
     # A rebuild that changes only the peoples -- the Peoples setting, a drawn
     # realm, a cleared or removed one -- starts at the civilisation phase.
-    terrain, terrain_reason = (None, "") if resumed is not None else stage_checkpoint.resume_terrain(ctx)
+    terrain, terrain_reason = ((None, "") if resumed is not None or not reuse_checkpoint
+                               else stage_checkpoint.resume_terrain(ctx))
     skip = (stage_checkpoint.SKIPPED_PHASES if resumed is not None
             else stage_checkpoint.TERRAIN_SKIPPED_PHASES if terrain is not None else ())
 

@@ -39,13 +39,26 @@ import numpy as np
 from .build_stamp import (GENERATOR_EPOCH, changes_since, current_stamp,
                           made_with_label, needs_update, read_stamp)
 from .manifest import atomic_write_json, load_manifest, read_json
+from .storage import CACHE_DIRS
 
 #: Manifest key on a kept previous version: which world it was kept from.
 KEPT_FIELD = "kept_version"
 #: In the updated world: what the last update did, for the overview.
 RECORD_NAME = "version_update.json"
 #: Never copied into the kept version: rebuildable caches keyed to the folder.
-SKIPPED = (".stage-cache",)
+SKIPPED = tuple(sorted(CACHE_DIRS))
+
+
+def _cache_directory(name: str) -> bool:
+    return (name in SKIPPED or name == '.cache' or name.startswith('.cache-')
+            or name.endswith(('-cache', '.cache')))
+
+
+def _ignore_caches(folder: str, names: list[str]) -> list[str]:
+    return [name for name in names if _cache_directory(name)
+            and os.path.isdir(os.path.join(folder, name))]
+
+
 #: Headroom a plain (non-clone) copy must leave on the disk.
 SPARE_BYTES = 512 * 1024 * 1024
 # Written only after the complete copy has its final absolute recipe paths.
@@ -234,7 +247,7 @@ def estimate(world_dir: str, saved: Optional[Dict[str, Any]] = None
 def folder_bytes(path: str) -> int:
     total = 0
     for root, dirs, files in os.walk(path):
-        dirs[:] = [name for name in dirs if not (root == path and name in SKIPPED)]
+        dirs[:] = [name for name in dirs if not _cache_directory(name)]
         for name in files:
             try:
                 total += os.lstat(os.path.join(root, name)).st_size
@@ -360,14 +373,20 @@ def keep_previous_version(world_dir: str, target_dir: str, target_id: str,
         if function is not None:
             cloned = function(os.fsencode(world_dir), os.fsencode(target_dir), 0) == 0
         if cloned:
-            for name_ in SKIPPED:
-                shutil.rmtree(os.path.join(target_dir, name_), ignore_errors=True)
+            for folder, dirs, _files in os.walk(target_dir):
+                for name_ in _ignore_caches(folder, dirs):
+                    path = os.path.join(folder, name_)
+                    if os.path.islink(path):
+                        os.unlink(path)
+                    else:
+                        shutil.rmtree(path)
+                    dirs.remove(name_)
         else:
             def copy(src, dst):
                 cancel()
                 return shutil.copy2(src, dst)
             shutil.copytree(world_dir, target_dir, copy_function=copy,
-                            ignore=shutil.ignore_patterns(*SKIPPED))
+                            ignore=_ignore_caches)
         cancel()
         _relocate(target_dir, world_dir, target_dir)
         kept = {

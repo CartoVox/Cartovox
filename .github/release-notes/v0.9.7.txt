@@ -256,6 +256,9 @@ This note grows as the work lands.
 
 ## Fixes
 
+- **Fixed:** kept copies from “Update to this version” exclude rebuildable
+  caches. Cancelling retains the saved simulation for a later story-only rebuild.
+
 - **Fixed:** small worlds retain hot springs from every eligible geological
   setting, including young crust and range fronts.
 

@@ -48,6 +48,45 @@ def _stage(worlds, source, *, ready=True):
     return private, public
 
 
+def test_kept_copy_and_space_estimate_skip_all_cache_folders(tmp_path, monkeypatch):
+    _, worlds, source = _library(tmp_path, monkeypatch)
+    monkeypatch.setattr(version_update, '_clonefile', lambda: None)
+    before = version_update.folder_bytes(str(source))
+    for relative in ('.render-cache', '.stage-cache', '.geosites-cache',
+                     '.future-cache', '.cache', 'codex/.lookup.cache'):
+        folder = source / relative
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / 'scratch.bin').write_bytes(b'cache' * 1000)
+    assert version_update.folder_bytes(str(source)) == before
+    private, _ = _stage(worlds, source)
+    assert not [path for path in private.rglob('*') if path.is_dir()
+                and ('cache' in path.name)]
+    assert (private / 'world_data.npz').read_bytes() == (source / 'world_data.npz').read_bytes()
+
+
+def test_cancel_before_update_commit_preserves_checkpoint(tmp_path, monkeypatch):
+    from test_version_update import _Handle
+    from world import override
+    from world.jobs import GenerationCancelled
+    from world.job_runners import VersionUpdateSpec, run_version_update
+
+    _, worlds, source = _library(tmp_path, monkeypatch)
+    cache = source / '.stage-cache'
+    cache.mkdir()
+    checkpoint = cache / 'simulation.ckpt'
+    checkpoint.write_bytes(b'original resumable simulation')
+    def stopped(*args, **kwargs):
+        assert kwargs['reuse_checkpoint'] is False
+        assert checkpoint.read_bytes() == b'original resumable simulation'
+        raise GenerationCancelled('Stopped before publication')
+    monkeypatch.setattr(override, '_resimulate_with_overrides', stopped)
+    handle = _Handle()
+    run_version_update(handle, VersionUpdateSpec(
+        source.name, str(source), 7, 'balanced', 'world_kept', str(worlds / 'world_kept'), 'Old world'))
+    assert handle.result[0] == 'cancelled'
+    assert checkpoint.read_bytes() == b'original resumable simulation'
+
+
 def test_restart_after_process_exit_publishes_the_complete_old_world(tmp_path, monkeypatch):
     data, worlds, source = _library(tmp_path, monkeypatch)
     worker = tmp_path / "force_close_worker.py"

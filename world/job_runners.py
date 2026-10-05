@@ -1058,9 +1058,8 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
 
     The rebuild is the ordinary one (the Sculptor's Apply with nothing new):
     the stored edits are replayed and every name, note and mark follows its
-    place. The saved simulation is discarded first -- it belongs to the
-    build that made it, and resuming from it would keep the old ground,
-    which is the one thing an update must not do.
+    place. The update bypasses saved simulations, which belong to the build
+    that made them, and discards them only once publication cannot be stopped.
     """
     from . import version_update as update
     from .build_stamp import read_stamp
@@ -1093,6 +1092,7 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
         os.rename(kept_staging, spec.keep_dir)
         committed = True
         update._remove_staged_marker(spec.keep_dir)
+        discard_checkpoint(world_dir)
 
     try:
         handle.progress(0.0, f"Keeping a copy as {spec.keep_name}…")
@@ -1110,13 +1110,12 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
                    "when the updated world begins saving"
                    f"{' (a clone)' if copied['cloned'] else ''}")
         before = update.measure_before(world_dir)
-        discard_checkpoint(world_dir)
         _set_project_status(world_dir, "editing")
         stats = resimulate_with_overrides(
             spec.world_id, spec.seed, spec.preset, {},
             log_callback=handle.log, progress_callback=handle.progress,
             cancel_callback=handle.cancel, commit_callback=_commit,
-            merge_existing=True, name_continuity=True)
+            merge_existing=True, name_continuity=True, reuse_checkpoint=False)
         seconds = round(time.time() - started, 1)
         # The Library name is the author's, whatever the rebuild's namer says.
         if name_before and (load_manifest(world_dir) or {}).get("name") != name_before:
