@@ -16,6 +16,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from app_composition_probe import run_app_section, run_app_sections
+
 import studio
 from world import manager as world_manager
 from world.project_backup import import_project_backup
@@ -322,7 +324,11 @@ class InlineHandlerEscapingTests(unittest.TestCase):
             r"<[^>\n]*\bon(?:click|error|load|change|input|submit|keydown|keyup)\s*=",
             "generated markup must use delegated events rather than inline code",
         )
-        self.assertIn("function setupDelegatedActions", self.app)
+        listeners = run_app_section('shell', """
+          const listeners=[];document.addEventListener=(event,callback)=>listeners.push([event,typeof callback]);
+          section.setupDelegatedActions();return listeners;
+        """)
+        self.assertEqual(listeners, [['click', 'function'], ['keydown', 'function']])
         # A candidate card no longer builds (step 4 does), so the generate
         # action is only the World preview's, in index.html.
         for action in (
@@ -339,61 +345,39 @@ class InlineHandlerEscapingTests(unittest.TestCase):
         self.assertIn("button.setAttribute('data-ui-action'", self.codex)
 
     def test_candidate_values_are_escaped_for_html_data_and_text_contexts(self):
-        candidate = self.candidate_results.split("function cardMarkup")[1]
-        candidate = candidate.split("\n      function ")[0]
-        # A card is written by cardMarkup and the row helpers it delegates to;
-        # a search value is untrusted wherever it is interpolated, so every
-        # one of them is held to the same rule.
-        checks = self.candidate_results.split("function checkRow")[1]
-        checks = checks.split("\n      function ")[0]
-        stamp = self.candidate_results.split("function contractStamp")[1]
-        stamp = stamp.split("\n      function ")[0]
-        compare = self.candidate_results.split("function renderCompare")[1]
-        compare = compare.split("\n      function clearComparison")[0]
-        fit = self.candidate_results.split("function fitSummary")[1]
-        fit = fit.split("\n      function ")[0]
-        figure = self.app.split("function figure")[1].split("\nfunction ")[0]
-
-        # Together these values exercise double quotes, apostrophes, angle
-        # brackets, ampersands and Unicode without ever becoming source code.
-        for expression in (
-            "escapeHtml(world.seed)",
-            "escapeHtml(world.thumbnail",
-            "escapeHtml(candidateName(world))",
-            "escapeHtml(decision.note)",
-            "escapeHtml(decision.reason)",
-            # The fit line and its tip carry check labels and targets, which
-            # come from the brief: escaped in both places.
-            "escapeHtml(fit.detail)",
-            "escapeHtml(fit.text)",
-            "escapeHtml(continents)",
-            "escapeHtml(facts.islands)",
-            "escapeHtml(facts.largest)",
-        ):
-            self.assertIn(expression, candidate)
-        # The fit's words are counts and a fixed vocabulary; its detail is
-        # built here and escaped where it is written.
-        self.assertNotIn("innerHTML", fit)
-        for expression in (
-            "escapeHtml(check.label)",
-            "escapeHtml(check.target)",
-            "escapeHtml(check.actual)",
-        ):
-            self.assertIn(expression, checks)
-        # The stamp's own words are chosen here, never taken from the search.
-        self.assertNotIn("contract.status}", stamp)
-        self.assertIn("escapeHtml(item.thumbnail", compare)
-        self.assertIn("escapeHtml(item.seed)", compare)
-        self.assertIn("escapeHtml(candidateName(item))", compare)
-        self.assertIn("escapeHtml(story)", compare)
-        self.assertIn("escapeHtml(note)", compare)
-        # Every cell goes through one writer that escapes its text and tip.
-        self.assertIn("escapeHtml(text)", compare)
-        self.assertIn("escapeHtml(tip)", compare)
-        # Status is mapped to a fixed visual class, never interpolated.
-        self.assertNotIn("escapeHtml(contract.status", compare)
-        self.assertIn("escapeHtml(label)", figure)
-        self.assertIn("escapeHtml(value)", figure)
+        result = run_app_sections({'shell': 'shell', 'formatting': 'formatting', 'candidate': 'create-candidates'}, """
+          const unsafe=`"'><script>danger & 冬</script>`;
+          const world={seed:unsafe,label:unsafe,thumbnail:'data:image/png;base64,'+unsafe,story_affordances:[unsafe],
+            metrics:{island_count:unsafe},contract:{status:unsafe,passed:false,checks:[{label:unsafe,target:'target '+unsafe,actual:'actual '+unsafe,passed:false}]}};
+          state.candidateWorlds=[world];state.compareSeeds=new Set([NaN]);state.candidateCuration={};
+          state.candidateCuration[unsafe]={note:unsafe,reason:unsafe,rejected:true};
+          const compare={innerHTML:''};document.getElementById=id=>id==='compare-grid'?compare:null;
+          window.AtlasCandidateResults=webModule('candidate-results.js');
+          actions.num=value=>String(value??'—');services.candidateChoiceDomain={sync(){}};
+          const domain=candidate.composeCandidateResultsDomain();
+          const rejected=domain.cardMarkup(world);state.candidateCuration[unsafe].rejected=false;
+          const noted=domain.cardMarkup(world);domain.renderCompare();
+          return {unsafe,rejected,noted,check:domain.checkRow(world.contract.checks[0]),compare:compare.innerHTML,
+            figure:formatting.figure(unsafe,unsafe)};
+        """, initialize="environment.Formatting=webModule('formatting.js');")
+        from html.parser import HTMLParser
+        class Attributes(HTMLParser):
+            def __init__(self):
+                super().__init__(); self.tags = []; self.attributes = []
+            def handle_starttag(self, tag, attrs):
+                self.tags.append(tag); self.attributes.extend(attrs)
+        for key in ('rejected', 'noted', 'check', 'compare', 'figure'):
+            html = result[key]
+            self.assertNotIn('<script>', html, key)
+            self.assertIn('&lt;script&gt;', html, key)
+            self.assertIn('&amp;', html, key)
+            self.assertIn('冬', html, key)
+            parser = Attributes(); parser.feed(html)
+            self.assertNotIn('script', parser.tags)
+            self.assertFalse(any(name.lower().startswith('on') for name, _value in parser.attributes))
+            if key in ('rejected', 'noted', 'compare'):
+                self.assertIn(('data-seed', result['unsafe']), parser.attributes)
+                self.assertIn(('src', 'data:image/png;base64,' + result['unsafe']), parser.attributes)
 
     def test_name_suggestions_use_data_not_javascript_string_escaping(self):
         naming = self.codex_content.split("function generateNamingStudio")[1]

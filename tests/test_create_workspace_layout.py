@@ -9,6 +9,9 @@ over the stage. Every control is the original one, moved.
 """
 from __future__ import annotations
 
+from app_composition_probe import run_app_section
+
+
 import json
 import re
 from pathlib import Path
@@ -976,22 +979,22 @@ def test_deep_time_puts_its_one_action_under_the_title(page):
 
 
 def test_workspace_assets_load_after_the_controllers_they_rehome():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    for script in ("create-routing.js", "creation-checklist.js", "candidate-results.js",
-                   "import-workshop.js", "world-brief.js", "dashboard-shell.js", "app.js"):
+    index = (WEB / 'index.html').read_text(encoding='utf-8')
+    for script in ('create-routing.js', 'creation-checklist.js', 'candidate-results.js',
+                   'import-workshop.js', 'world-brief.js', 'dashboard-shell.js', 'app.js'):
         assert index.index(f'src="{script}"') < index.index('src="create-workspace.js"'), script
     assert index.index('href="/world-workspace.css"') < index.index('href="/create-workspace.css"')
-    routing = (WEB / "create-routing.js").read_text(encoding="utf-8")
-    assert "context.claimCreateNextAction?.(next, resolved) === true" in routing
-    # A segment answers the route in one step rather than driving the
-    # chooser's buttons, which re-rendered its cards mid-switch. The shell
-    # reaches that step through app.js's one published bridge -- a global of
-    # its own would widen the surface test_browser_compatibility_surface pins.
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert "function answerCreateRoute(path, purpose) {" in app
-    assert "window.atlasSetCreateRoute" not in app
-    shell = (WEB / "create-workspace.js").read_text(encoding="utf-8")
-    assert "win.AtlasEditorBridge?.answerCreateRoute" in shell
+    result = run_app_section('create-routing', """
+      const calls=[];services.createRoute={path:null,purpose:null,stage:'closed'};
+      services.createRoutingDomain={applyCreateRoute:()=>{calls.push({...services.createRoute});return 'applied';}};
+      const empty=section.answerCreateRoute(null,'story');
+      const answer=section.answerCreateRoute('draw','campaign');
+      return {calls,empty,answer};
+    """)
+    assert result == {'calls': [{'path': 'draw', 'purpose': 'campaign', 'stage': 'path'}],
+                      'empty': None, 'answer': 'applied'}
+    shell = (WEB / 'create-workspace.js').read_text(encoding='utf-8')
+    assert 'win.AtlasEditorBridge?.answerCreateRoute' in shell
 
 
 def test_each_section_says_in_a_word_what_it_holds(page):

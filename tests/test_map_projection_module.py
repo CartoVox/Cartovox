@@ -1,6 +1,9 @@
 """The browser's projection lens, and the overlays that look through it."""
 from __future__ import annotations
 
+from app_composition_probe import run_app_section
+
+
 import json
 import shutil
 import subprocess
@@ -70,23 +73,28 @@ def test_the_lens_is_off_by_default_and_every_helper_follows_it_when_on():
 
 
 def test_the_viewer_loads_the_lens_before_any_consumer_and_offers_the_choice():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
+    index = (WEB / 'index.html').read_text(encoding='utf-8')
     lens = index.index('src="map-projection.js"')
-    for name in ("map-annotations.js", "map-geometry.js", "map-extras.js", "map-catalog.js",
-                 "map-hover-reading.js"):
+    for name in ('map-annotations.js', 'map-geometry.js', 'map-extras.js', 'map-catalog.js', 'map-hover-reading.js'):
         assert lens < index.index(f'src="{name}"'), name
     assert 'id="map-projection-select"' in index and 'id="header-map-projection"' in index
-    for option in ("equirectangular", "equal-earth", "robinson", "mollweide", "gott"):
+    for option in ('equirectangular', 'equal-earth', 'robinson', 'mollweide', 'gott'):
         assert index.count(f'<option value="{option}"') >= 2, option
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert "mapProjectionSelect: document.getElementById('map-projection-select')" in app
-    assert "mapProjectionSelect: elements.mapProjectionSelect" in app
-    catalog = (WEB / "map-catalog.js").read_text(encoding="utf-8")
-    assert "AtlasMapProjection?.setActive?.(view?.projection?.id" in catalog
-    assert "/presentation`" in catalog and "method: 'PATCH'" in catalog
-    controls = (WEB / "create-generation-controls.js").read_text(encoding="utf-8")
-    assert "projection: node('header-map-projection')?.value" in controls
-    assert "mapProjection" in controls
+    result = run_app_section('world-maps', """
+      const select={id:'map-projection-select'};let config;
+      document.getElementById=id=>id==='map-projection-select'?select:null;
+      document.querySelector=()=>null;document.querySelectorAll=()=>[];
+      Object.assign(elements,webModule('app-elements.js').collect(document));
+      global.localStorage={};global.sessionStorage={};window.location={origin:'http://localhost'};
+      window.AtlasMapCatalog={create:options=>{config=options;return {};}};
+      section.composeMapCatalogDomain();return config.elements.mapProjectionSelect===select;
+    """)
+    assert result is True
+    catalog = (WEB / 'map-catalog.js').read_text(encoding='utf-8')
+    assert 'AtlasMapProjection?.setActive?.(view?.projection?.id' in catalog
+    assert '/presentation`' in catalog and "method: 'PATCH'" in catalog
+    controls = (WEB / 'create-generation-controls.js').read_text(encoding='utf-8')
+    assert "projection: node('header-map-projection')?.value" in controls and 'mapProjection' in controls
 
 
 def test_turning_the_sheet_moves_every_helper_with_it():

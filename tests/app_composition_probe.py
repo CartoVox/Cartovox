@@ -9,11 +9,11 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def run_app_section(section: str, script: str):
-    return run_app_sections({'section': section}, script)
+def run_app_section(section: str, script: str, *, initialize: str = ''):
+    return run_app_sections({'section': section}, script, initialize=initialize)
 
 
-def run_app_sections(sections: dict[str, str], script: str):
+def run_app_sections(sections: dict[str, str], script: str, *, initialize: str = ''):
     """Compose owners against the same per-app state and injected services."""
     node = shutil.which("node")
     if not node:
@@ -29,6 +29,7 @@ def run_app_sections(sections: dict[str, str], script: str):
       const state={{}},elements={{}},services={{}},actions={{}};
       const webModule=name=>require(require('path').join({json.dumps(str(ROOT / 'web'))},name));
       const environment={{state,elements,services,actions,Formatting:{{}},InteractionState:null}};
+      {initialize}
       {''.join(declarations)}
       (async()=>{{ {script} }})().then(value=>process.stdout.write(JSON.stringify(value)))
         .catch(error=>{{console.error(error);process.exitCode=1;}});
@@ -62,7 +63,7 @@ def run_world_open_probe(script: str, additional_owners: dict[str, str] | None =
     """ + script)
 
 
-def run_workspace_boot_probe(script: str):
+def run_workspace_boot_probe(script: str, *, initialize: str = ''):
     """Exercise real boot callbacks with declared responses and DOM spies."""
     return run_app_section('startup', """
       const listeners={},calls=[];
@@ -81,7 +82,7 @@ def run_workspace_boot_probe(script: str):
       };
       Object.setPrototypeOf(services,new Proxy({}, {get:(_target,name)=>({init:()=>calls.push(['init',name])})}));
       const boot=async()=>{section.installWorkspaceBoot();await listeners.DOMContentLoaded();};
-    """ + script)
+    """ + script, initialize=initialize)
 
 
 def assert_app_commands(section: str, service: str, cases: list):

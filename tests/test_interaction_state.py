@@ -1,5 +1,8 @@
 """Contract tests for CartoVox's shared interaction-state language."""
 
+from app_composition_probe import run_app_section, run_app_sections, run_workspace_boot_probe
+
+
 import json
 from pathlib import Path
 import re
@@ -184,40 +187,32 @@ class InteractionStateIntegrationTests(unittest.TestCase):
         self.assertIn('"interaction-state.js": "application/javascript;', SMOKE)
 
     def test_priority_surfaces_use_the_shared_state_renderer(self):
-        self.assertIn("function renderProductState(host, config)", APP)
-        for title in (
-            "No worlds yet",
-            "Candidate search did not finish",
-            "No world met every must-have",
-            "Nothing to compare yet",
-        ):
-            self.assertIn(title, APP + CANDIDATE_RESULTS)
-        self.assertIn(
-            "const renderProductState = context.renderProductState",
-            CANDIDATE_RESULTS,
-        )
-        self.assertIn(
-            "renderProductState(elements.seedGrid", CANDIDATE_RESULTS)
-        self.assertIn("Lands could not be opened", LANDS)
-        self.assertIn("renderProductState(elements.dossierContent", LANDS)
-        self.assertIn("renderProductState,", APP)
+        result = run_app_sections({'shell': 'shell', 'candidate': 'create-candidates', 'content': 'compendium-content'}, """
+          const configs=[];window.AtlasCandidateResults={create:options=>{configs.push(options);return {};}};
+          window.AtlasLandsBrowser={create:options=>{configs.push(options);return {};}};
+          candidate.composeCandidateResultsDomain();content.composeLandsBrowserDomain();
+          const host={innerHTML:''};configs[0].renderProductState(host,{kind:'empty',title:'No worlds yet'});
+          const empty=host.innerHTML;configs[1].renderProductState(host,{kind:'failed',title:'Lands could not be opened'});
+          return {same:configs.every(config=>config.renderProductState===shell.renderProductState),empty,failed:host.innerHTML};
+        """, initialize="environment.InteractionState=webModule('interaction-state.js');")
+        self.assertTrue(result['same'])
+        self.assertIn('data-interaction-state="empty"', result['empty'])
+        self.assertIn('No worlds yet', result['empty'])
+        self.assertIn('data-interaction-state="failed"', result['failed'])
+        self.assertIn('Lands could not be opened', result['failed'])
         self.assertIn('data-interaction-state="loading"', INDEX)
 
     def test_disabled_actions_have_runtime_prerequisites_without_clicking(self):
-        self.assertIn("setupDisabledExplanations(document)", APP)
-        self.assertIn("data-disabled-reason", MODULE.read_text(encoding="utf-8"))
-        for control_id in (
-            "travel-solve", "chronicle-save-event", "campaign-present",
-            "btn-promote-era", "region-route-finish", "btn-apply-resimulate",
-            "capability-tour-back",
-        ):
-            self.assertIn(f"'{control_id}'", MODULE.read_text(encoding="utf-8"))
-        # The journey's From and To selects explain themselves: the search
-        # field that used to stand in front of them (and mirrored their
-        # reason) gave way to the shared picker, which opens the select.
-        for control_id in ("travel-start", "travel-end"):
-            self.assertIn(f"'{control_id}'", MODULE.read_text(encoding="utf-8"))
-        self.assertIn("This revision is already active.", WORLD_DASHBOARD)
+        result = run_workspace_boot_probe('await boot();return explanations;', initialize="""
+          const explanations=[];environment.InteractionState={setupDisabledExplanations:doc=>explanations.push(doc===document)};
+        """)
+        self.assertEqual(result, [True])
+        module = MODULE.read_text(encoding='utf-8')
+        self.assertIn('data-disabled-reason', module)
+        for control_id in ('travel-solve', 'chronicle-save-event', 'campaign-present', 'btn-promote-era',
+                           'region-route-finish', 'btn-apply-resimulate', 'capability-tour-back', 'travel-start', 'travel-end'):
+            self.assertIn(f"'{control_id}'", module)
+        self.assertIn('This revision is already active.', WORLD_DASHBOARD)
 
     def test_destructive_editor_actions_name_target_and_recovery(self):
         self.assertNotRegex(EDITOR, r"\b(?:alert|confirm)\s*\(")
@@ -235,11 +230,20 @@ class InteractionStateIntegrationTests(unittest.TestCase):
         self.assertIn("notify: announceInteraction", APP)
 
     def test_app_actions_no_longer_fall_back_to_native_alerts(self):
-        self.assertNotRegex(APP, r"\balert\s*\(")
-        self.assertNotRegex(MAP_EXPORTS, r"\balert\s*\(")
-        self.assertIn("function announceInteraction", APP)
-        self.assertIn("Project backup was not imported", MAP_EXPORTS)
-        self.assertIn("Checkpoint was not created", WORLD_DASHBOARD)
+        for owner in (ROOT / 'web').glob('app*.js'):
+            self.assertNotRegex(owner.read_text(encoding='utf-8'), r'\balert\s*\(', owner.name)
+        self.assertNotRegex(MAP_EXPORTS, r'\balert\s*\(')
+        result = run_app_section('shell', """
+          global.alert=()=>{throw Error('Native alert reached');};
+          return {notice:section.announceInteraction('failed','Could not save','Disk full','Try again'),notifications};
+        """, initialize="""
+          const notifications=[];environment.InteractionState={notify:(doc,notice)=>{
+            notifications.push({same:doc===document,notice});return 'shown';}};
+        """)
+        self.assertEqual(result, {'notice': 'shown', 'notifications': [{'same': True, 'notice': {
+            'kind': 'failed', 'title': 'Could not save', 'detail': 'Disk full', 'recovery': 'Try again'}}]})
+        self.assertIn('Project backup was not imported', MAP_EXPORTS)
+        self.assertIn('Checkpoint was not created', WORLD_DASHBOARD)
 
     def test_generation_reports_stage_confidence_boundary_output_and_recovery(self):
         self.assertIn("current_step", GENERATION_RUNNER)
