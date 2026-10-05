@@ -9,8 +9,9 @@
   function create(context) {
     const fetchRequest = context.fetch;
     const escape = context.escapeHtml;
+    const caves = globalThis.AtlasCaveScenes.create(context);
     let disposeMount = null;
-    function dispose() { disposeMount?.(); disposeMount = null; }
+    function dispose() { disposeMount?.(); disposeMount = null; caves.dispose(); }
     function mount(host, point, reading) {
       dispose();
       if (!host) return;
@@ -27,11 +28,12 @@
           <figure data-rock-preview hidden></figure>
           <div data-rock-regions></div>
           <button type="button" class="btn btn-ghost btn-sm" data-rock-undo hidden>Undo removal</button>
-        </details>`;
+        </details><div data-cave-host></div>`;
       const status = host.querySelector('[data-rock-status]');
       const formHost = host.querySelector('[data-rock-form]');
       const regionHost = host.querySelector('[data-rock-regions]');
       function showReading(value) {
+        caves.mount(host.querySelector('[data-cave-host]'), point, value);
         host.querySelector('[data-rock-reading]').innerHTML = `<dl class="rock-reading">
           ${[['Named rock', `${value.rock_code || ''} · ${value.rock || 'Undifferentiated'}`],
             ['Family', value.rock_family], ['Source', value.rock_source],

@@ -219,6 +219,12 @@ def export_folder(folder):
         raise ValueError('Scene is missing its settlement source')
     if settlement is not None:
         paths.append(folder / 'settlement-source.json')
+    from .cave_scenes import read as read_cave
+    cave = read_cave(folder)
+    if bool(metadata(folder).get('cave_source')) != (cave is not None):
+        raise ValueError('Scene is missing its cave source')
+    if cave is not None:
+        paths.append(folder / 'cave-source.json')
     paths = [p for p in paths if not p.name.startswith('.tmp-')]
     if len(paths) > MAX_FILES:
         raise ValueError('This scene has too many history assets for one backup')
@@ -256,7 +262,7 @@ def import_backup(encoded, *, destination_root=None, world_rebind=None, nested=F
                 raise ValueError('Scene backup exceeds its supported contents')
             for item in items:
                 name = item.filename
-                valid = name in ('scene.json', 'hotspots.json', 'views.json', 'settlement-source.json') or re.fullmatch(r'map_documents/(?:map-[a-zA-Z0-9_-]{1,80}\.json|snapshot-[0-9a-f]{64}\.json|(?:art|document|original)-[0-9a-f]{64}\.png)', name)
+                valid = name in ('scene.json', 'hotspots.json', 'views.json', 'settlement-source.json', 'cave-source.json') or re.fullmatch(r'map_documents/(?:map-[a-zA-Z0-9_-]{1,80}\.json|snapshot-[0-9a-f]{64}\.json|(?:art|document|original)-[0-9a-f]{64}\.png)', name)
                 if not valid or (item.external_attr >> 16) & 0o170000 == 0o120000:
                     raise ValueError('Scene backup contains an unsafe path or link')
                 target = staged / name
@@ -268,6 +274,9 @@ def import_backup(encoded, *, destination_root=None, world_rebind=None, nested=F
         source = read_settlement(staged)
         if bool(item.get('settlement_source')) != (source is not None):
             raise ValueError('Scene backup is missing its settlement source')
+        from .cave_scenes import read as read_cave
+        if bool(item.get('cave_source')) != (read_cave(staged) is not None):
+            raise ValueError('Scene backup is missing its cave source')
         index = documents.list_documents(staged)
         if (index['damaged'] or not any(row['id'] == 'composition' for row in index['documents'])
                 or len(index['documents']) > documents.MAX_DOCUMENTS):

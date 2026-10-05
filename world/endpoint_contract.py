@@ -185,6 +185,7 @@ def extract_server_routes(
 
 
 SERVICE_OWNER_RULES = (
+    ('/cave-scene', 'world.cave_scenes'),
     ('/export/vtt-map', 'world.vtt_maps'),
     ('/roll-table', 'world.roll_tables'),
     ('/export/foundry-module', 'world.foundry_module'),

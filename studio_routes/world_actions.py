@@ -58,6 +58,7 @@ def post_arms_preview(_world_id: str, _world_dir: str, body: Body,
 
 
 from studio_routes.sync_safety import post_sync_safety
+from studio_routes.cave_scenes import post_cave_scene
 
 
 def post_lore_import(_world_id: str, world_dir: str, body: Body,
@@ -892,6 +893,7 @@ def post_geology(world_id: str, world_dir: str, body: Body,
 
 
 WORLD_ACTION_ROUTES = (
+    _world_route('/api/worlds/{world_id}/cave-scene', 'cave-scene', post_cave_scene),
     _world_route('/api/worlds/{world_id}/sync-safety', 'sync-safety', post_sync_safety),
     _world_route("/api/worlds/{world_id}/geology", "geology", post_geology),
     _world_route("/api/worlds/{world_id}/lore-import", "lore-import", post_lore_import),

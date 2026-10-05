@@ -18,6 +18,7 @@
 .rock-editor [data-rock-status] { overflow-wrap: anywhere; }
 .rock-editor figure { margin: var(--space-3) 0; }
 .rock-editor figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line-strong); }
+.cave-generator figure img { max-height: min(220px, 30dvh); object-fit: contain; }
 .rock-editor figcaption { font-size: var(--text-sm); color: var(--ink-2); margin-top: var(--space-1); }
 /* These controls sit in a fixed-dark map instrument, including on parchment.
    Override the sheet-wide hover recipe without changing other panels. */

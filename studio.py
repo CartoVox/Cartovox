@@ -822,6 +822,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             from world.endpoint_contract import READ_COMPUTE_SUFFIXES
             if path.endswith(READ_COMPUTE_SUFFIXES): return callback()
             if path.endswith('/lore-import') and body.get('action') in reads: return callback()
+            if path.endswith('/cave-scene') and body.get('action') == 'preview': return callback()
             if path.endswith('/codex/vault-sync') and body.get('action') in ('preview', 'status', 'inbox-status', 'inbox-preview'): return callback()
         world_id = path.split('/', 4)[3]
         directory = self._resolve_world_dir(world_id, must_exist=False)

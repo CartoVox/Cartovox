@@ -21,6 +21,10 @@ TIMEOUT = 5.0
 _GUARD = threading.Lock()
 _LOCKS = weakref.WeakValueDictionary()
 _LOCAL = threading.local()
+# Legacy scene/library transactions already use one process-wide mutex. Take
+# that same mutex before any project lock, including nested manuscript writes,
+# so identifier-based reads cannot invert the order of document reads.
+TRANSACTIONS = threading.RLock()
 
 
 class DocumentBusy(RuntimeError):
@@ -55,6 +59,15 @@ def lock_path(directory):
 
 @contextmanager
 def document_lock(directory, *, timeout=TIMEOUT):
+    if not TRANSACTIONS.acquire(timeout=max(0,timeout)):
+        raise DocumentBusy('Another CartoVox request is saving project documents. Retry after it finishes.')
+    try:
+        with _project_lock(directory,timeout=timeout):yield
+    finally:TRANSACTIONS.release()
+
+
+@contextmanager
+def _project_lock(directory, *, timeout):
     if directory is None:
         yield; return
     root = Path(directory).absolute()

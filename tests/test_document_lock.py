@@ -54,3 +54,31 @@ def test_symlink_cannot_redirect_lock_and_body_failure_releases(tmp_path):
     with pytest.raises(RuntimeError):
         with document_lock(tmp_path):raise RuntimeError('test interrupted')
     with document_lock(tmp_path,timeout=0):pass
+
+
+def test_legacy_scene_transaction_cannot_invert_project_mutex(tmp_path):
+    """A scene read holds the legacy mutex while a direct save wants both."""
+    import threading
+    from world.document_lock import document_lock
+    from world.map_documents import LOCK
+    ready=threading.Event();attempting=threading.Event();inside=threading.Event();errors=[]
+    def legacy():
+        try:
+            with LOCK:
+                ready.set();assert attempting.wait(1)
+                # Previously the other worker could hold the project mutex
+                # while waiting for LOCK, leaving this nested read stuck.
+                inside.wait(.1)
+                with document_lock(tmp_path,timeout=.5):pass
+        except BaseException as error:errors.append(error)
+    def direct():
+        try:
+            assert ready.wait(1);attempting.set()
+            with document_lock(tmp_path,timeout=1):
+                inside.set()
+                with LOCK:pass
+        except BaseException as error:errors.append(error)
+    workers=[threading.Thread(target=legacy),threading.Thread(target=direct)]
+    for worker in workers:worker.start()
+    for worker in workers:worker.join(2);assert not worker.is_alive()
+    assert not errors and inside.is_set()

@@ -16,7 +16,6 @@ import math
 import os
 from pathlib import Path
 import re
-import threading
 import time
 
 from PIL import Image
@@ -29,7 +28,7 @@ MAX_HISTORY = 20
 MAX_SNAPSHOT_BYTES = 4 * 1024 * 1024
 MAX_STORE_BYTES = 256 * 1024 * 1024
 MAX_TEXTURE_BYTES = 16 * 1024 * 1024
-LOCK = threading.RLock()
+from .document_lock import TRANSACTIONS as LOCK
 
 
 class DocumentConflict(ValueError):
