@@ -167,6 +167,19 @@
 
       const KEPT_HISTORY_KEY = 'world-canvas:draft';
 
+      function listenForHistoryClears() {
+        return keptHistory?.onCleared?.(detail => {
+          if (detail?.world) return; // This canvas is an app draft, not a world.
+          state.history = [];
+          state.future = [];
+          if (state.hd) {
+            state.hd.parent.history = [];
+            state.hd.parent.future = [];
+          }
+          if (state.open) actions.syncControls();
+        }) || (() => {});
+      }
+
 
       function encodeKeptSteps(tip, rows) {
         const fields = undoTools.encodeChain(tip.field, rows.map(row => row.field));
@@ -344,7 +357,7 @@
       return {
         cloneVectors, snapshot, restore, pushHistory, undo, redo, clear, scatterContinents,
         encodeKeptSteps, decodeKeptSteps, keepHistory, restoreKeptHistory, saveDraft,
-        scheduleDraft, restoreDraft, clearDraft, hasDraft,
+        scheduleDraft, restoreDraft, clearDraft, hasDraft, listenForHistoryClears,
       };
     }
     return { create, DRAFT_KEY };

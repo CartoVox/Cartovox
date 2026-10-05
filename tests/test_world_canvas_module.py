@@ -80,6 +80,27 @@ def _run(script):
     return json.loads(result.stdout)
 
 
+def test_clearing_kept_history_clears_open_canvas_and_releases_its_subscription():
+    result = _run("""
+      const listeners=new Set();
+      const keptHistory={onCleared(listener){listeners.add(listener);return()=>listeners.delete(listener);}};
+      const controller=canvasModule.create({...base,keptHistory});
+      controller.init();controller.init();
+      const subscribed=listeners.size;
+      const s=controller.state;s.history=[{test:1}];s.future=[{test:2}];
+      for(const listener of listeners)listener({world:'other-world'});
+      const scoped=s.history.length;
+      s.hd={parent:{history:[{test:3}],future:[{test:4}]}};
+      for(const listener of listeners)listener({world:null});
+      const cleared=[s.history.length,s.future.length,s.hd.parent.history.length,s.hd.parent.future.length];
+      controller.dispose();const disposed=listeners.size;
+      controller.init();const reopened=listeners.size;controller.dispose();
+      process.stdout.write(JSON.stringify({subscribed,scoped,cleared,disposed,reopened}));
+    """)
+    assert result == {'subscribed': 1, 'scoped': 1, 'cleared': [0, 0, 0, 0],
+                      'disposed': 0, 'reopened': 1}
+
+
 def test_the_land_brush_raises_ocean_to_lowland_and_wraps_across_the_seam():
     result = _run("""
       const m=canvasModule;const w=64,h=32;const field=m.createField(w,h);

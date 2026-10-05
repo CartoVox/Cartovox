@@ -63,6 +63,7 @@
         const stage = node('world-canvas-stage');
         if (!modal || !stage) return false;
         session.initialized = true;
+        removeListeners.push(actions.listenForHistoryClears());
         listen(stage, 'pointerdown', actions.onPointerDown);
         listen(stage, 'pointermove', actions.onPointerMove);
         listen(stage, 'pointerup', actions.onPointerUp);

@@ -1927,7 +1927,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
    clearance offset moved its scrollable contents above the application. */
 @media (max-width: 899px) {
   @layer workspaces {
-    #app #tab-studio #map-viewport > .world-tool-drawer {
+    #app #tab-studio #map-viewport > .world-tool-drawer:not(.is-enlarged) {
       position: absolute;
       z-index: 17;
       top: auto;

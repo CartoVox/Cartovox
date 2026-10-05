@@ -891,3 +891,6 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # data-view rules belong to the components cascade layer. Map detail waits for
 # the current raster to settle before swapping a ready preload; cancellation
 # releases both waiting listeners. DOM identities and API payloads are unchanged.
+# B-01 follow-up: enlarged Weather keeps its fixed-window presentation. Canvas
+# history-clear subscriptions follow initialization/disposal and app-scope Clear;
+# deleting one world's history cannot clear an unrelated blank-canvas draft.

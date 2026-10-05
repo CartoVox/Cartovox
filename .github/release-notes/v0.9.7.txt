@@ -15,6 +15,8 @@ Changes for testers; final qualification pending. Heavy tools load on first use.
 ## Maps
 - Compact geology and tectonics sheets keep their controls inside the map;
   sharper drawings wait for the base map to finish loading before replacing it.
+- Enlarged Weather stays centered in compact windows. Clearing kept undo
+  history also clears the open blank-canvas history and its HD parent steps.
 - **Build beneath the rock.** Preview seeded karst or lava-tube plans from a saved rock cell, then edit floors, walls and ruined chambers in Scene Studio. Layouts are fictional.
 - Atlas collections and search previews use fewer columns in narrow windows; category counts highlight missing maps and announce completeness.
 - **Bring a world to Foundry.** Export saved maps, gazetteer journals and pins as an offline module. GM import preserves existing edits; native Foundry checks remain pending.
