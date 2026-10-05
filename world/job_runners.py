@@ -46,6 +46,7 @@ class GenerationSpec:
     #: example world marks itself this way, so the marker exists before the
     #: build finishes and a second one can never be offered mid-run.
     manifest_extras: Mapping[str, Any] | None = None
+    memory_profile: str = 'standard'
 
 
 def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
@@ -130,6 +131,10 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     if not spec.resolved_config:
         cfg, quality_adjustments = enforce_studio_quality(
             cfg, tier=spec.tier)
+    from .low_memory import resolve as resolve_memory, validate_run
+    validate_run(spec.memory_profile, tier=spec.tier, atlas=atlas)
+    cfg, memory_adjustments = resolve_memory(cfg, spec.memory_profile)
+    quality_adjustments.update(memory_adjustments)
     # This is a renderer policy shared by relief and illustrated sheets, so it
     # remains meaningful when the atlas itself is disabled.
     cfg = dataclasses.replace(
@@ -264,6 +269,7 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
             # not a plain preset run.
             "overrides": dict(user_overrides),
             "tier": spec.tier,
+            "memory_profile": spec.memory_profile,
             "quality_adjustments": quality_adjustments,
         }
         register_world(world_id, seed=seed, name=actual_name,
@@ -275,6 +281,7 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
             extra={"atlas": atlas, "atlas_options": atlas_options,
                    "atlas_render": stats.get("atlas_render"),
                    "tier": spec.tier,
+                   "memory_profile": spec.memory_profile,
                    "overrides": dict(user_overrides),
                    "quality_adjustments": quality_adjustments,
                    "geologic_history_id": spec.foundation_history_id or None,

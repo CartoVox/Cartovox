@@ -37,6 +37,12 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# E-04: Build owns the Memory profile selector. Preflight offers the same
+# bounded Quick/deferred profile on 8 GB machines. A profile change reuses
+# existing output controls; choosing another output returns to Standard.
+# Published measurements distinguish simulation/server RSS from a sampled
+# source browser tree; no native 8 GB or frozen cross-platform pass is implied.
+
 # E-03: Library's collapsed starter gallery loads seven bundled Sketch projects
 # on demand. Its own disclosure contains copy/refresh controls; imports preserve
 # numerical fields and an origin marker avoids replacing an edited local copy.

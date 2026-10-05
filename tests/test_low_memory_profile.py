@@ -1,0 +1,114 @@
+"""Low memory pins work size even when Advanced asks for a much larger grid."""
+from dataclasses import replace
+from unittest.mock import patch
+
+import pytest
+
+from world.config import CONFIG
+from world.generation_preflight import preflight, make_choices
+from world.low_memory import BOUNDS, normalize, resolve, validate_run
+
+
+def test_profile_bounds_storage_and_render_size_but_keeps_the_world_parameters():
+    source = replace(CONFIG, width=5760, height=2880, climate_samples_per_year=12,
+                     data_map_detail_scale=4, globe_size=2000, seed=123, axial_tilt_deg=65)
+    result, corrections = resolve(source, 'low_memory')
+    assert all(getattr(result, key) == value for key, value in BOUNDS.items())
+    assert result.seed == 123 and result.axial_tilt_deg == 65
+    assert result.radius_km == source.radius_km
+    assert {'width', 'height', 'climate_samples_per_year', 'data_map_detail_scale'} <= set(corrections)
+    unchanged, corrections = resolve(source, 'standard')
+    assert unchanged is source and corrections == {}
+
+
+@pytest.mark.parametrize('value', ['huge', True, {}, 4])
+def test_unknown_profiles_are_not_silently_selected(value):
+    with pytest.raises(ValueError, match='Standard or Low memory'):
+        normalize(value)
+
+
+@pytest.mark.parametrize('tier,atlas', [('full', False), ('sketch', False), ('quick', True)])
+def test_incompatible_runs_fail_before_a_world_is_created(tier, atlas):
+    with pytest.raises(ValueError, match='plates deferred'):
+        validate_run('low_memory', tier=tier, atlas=atlas)
+
+
+def test_preflight_offers_profile_on_8gb_and_quotes_the_bounded_grid(monkeypatch, tmp_path):
+    from world import generation_preflight as gp
+    samples = []
+    original = gp.time_estimate
+    def quote(*args, **kwargs):
+        samples.append(kwargs['samples_per_year'])
+        return original(*args, **kwargs)
+    monkeypatch.setattr(gp, 'time_estimate', quote)
+    monkeypatch.setattr('world.plate_memory.machine_memory', lambda: (3 * 1024**3, 8 * 1024**3))
+    ordinary = preflight(cfg=CONFIG, tier='full', storage_path=tmp_path)
+    assert ordinary['low_memory_profile']['offered'] and not ordinary['low_memory_profile']['active']
+    chosen = preflight(cfg=CONFIG, tier='quick', memory_profile='low_memory', storage_path=tmp_path,
+                       overrides={'width': 5760, 'height': 2880, 'climate_samples_per_year': 12},
+                       width=2880, height=1440, samples_per_year=12)
+    assert chosen['low_memory_profile']['active']
+    assert chosen['shape']['grid']['width'] == 720 and chosen['shape']['grid']['height'] == 360
+    assert samples[-1] == 4
+    assert chosen['memory']['estimate_bytes'] < 4_000_000_000
+    choices = make_choices(cfg=CONFIG, overrides={'width': 5760}, memory_profile='low_memory', storage_path=tmp_path)
+    assert choices['quick']['memory'] == chosen['memory']['estimate_text']
+    monkeypatch.setattr('world.plate_memory.machine_memory', lambda: (12 * 1024**3, 16 * 1024**3))
+    assert not preflight(cfg=CONFIG, tier='full')['low_memory_profile']['offered']
+
+
+def test_http_launch_carries_profile_and_rejects_conflicting_inputs(tmp_path):
+    from test_studio_job_routes import _dispatch
+    for body in [{'memory_profile': 'low_memory', 'tier': 'full', 'atlas': False},
+                 {'memory_profile': 'low_memory', 'tier': 'quick', 'atlas': True},
+                 {'memory_profile': 'unbounded', 'tier': 'quick', 'atlas': False}]:
+        response, launcher = _dispatch(tmp_path, '/api/generate', body)
+        assert response.status == 400 and not launcher.launches
+    with patch('studio_routes.jobs.create_world_identity', return_value='world_profile'):
+        response, launcher = _dispatch(tmp_path, '/api/generate', {
+            'memory_profile': 'low_memory', 'tier': 'quick', 'atlas': False,
+            'overrides': {'width': 5760}})
+    assert response.status == 200
+    with patch('world.job_runners.run_generation') as run:
+        launcher.launches[0].runner('handle')
+    spec = run.call_args.args[1]
+    assert spec.memory_profile == 'low_memory' and spec.tier == 'quick' and not spec.atlas
+    assert 0 < launcher.launches[0].memory_estimate_bytes < 4_000_000_000
+
+
+def test_checklist_rejects_a_profile_that_cannot_match_the_requested_run(tmp_path, monkeypatch):
+    from studio_routes.creation import post_creation_checklist
+    monkeypatch.setattr('studio_routes.creation.worlds_dir', lambda: str(tmp_path))
+    response = post_creation_checklist({'memory_profile': 'low_memory', 'tier': 'full', 'atlas': False})
+    assert response.status == 400
+
+
+def test_recipe_retains_the_profile_and_rejects_an_incompatible_recipe():
+    from world.world_recipe import normalise_recipe
+    raw = {'kind': 'cartovox-world-recipe', 'schema_version': 1, 'seed': 3,
+           'preset': 'balanced', 'tier': 'quick', 'atlas': False, 'memory_profile': 'low_memory'}
+    result = normalise_recipe(raw)
+    assert result['problems'] == [] and result['recipe']['memory_profile'] == 'low_memory'
+    bad = normalise_recipe({**raw, 'atlas': True})
+    assert bad['recipe'] is None and any('plates deferred' in problem for problem in bad['problems'])
+
+
+def test_packaged_measurement_is_valid_and_stale_or_failed_evidence_is_hidden(tmp_path, monkeypatch):
+    import json
+    from pathlib import Path
+    from world import low_memory
+    reference = low_memory.measured_reference()
+    assert reference and reference['peak_bytes'] < 4_000_000_000
+    source = Path(__file__).resolve().parents[1] / 'assets/low-memory/measurement.json'
+    data = json.loads(source.read_text())
+    local = tmp_path / 'measurement.json'
+    monkeypatch.setattr('world.paths.resource_path', lambda *_a: local)
+    data['integrated_run']['status'] = 'partial'
+    local.write_text(json.dumps(data))
+    assert low_memory.measured_reference() is None
+    data['integrated_run']['status'] = 'complete'
+    data['bounds']['width'] = 1440
+    local.write_text(json.dumps(data))
+    assert low_memory.measured_reference() is None
+    spec = (source.parents[2] / 'desktop/build/cartovox.spec').read_text()
+    assert '(str(ROOT / "assets" / "low-memory"), "assets/low-memory")' in spec

@@ -809,6 +809,9 @@ def post_generate(body: Body, context: Context,
             400)
     try:
         tier = normalise_tier(body.get("tier") or "full")
+        from world.low_memory import normalize as normalize_memory, validate_run, estimate_bytes
+        memory_profile = normalize_memory(body.get('memory_profile'))
+        validate_run(memory_profile, tier=tier, atlas=atlas)
     except ValueError as exc:
         return JsonResponse({"error": str(exc)}, 400)
     world_name = body.get("name", "")
@@ -903,6 +906,7 @@ def post_generate(body: Body, context: Context,
     spec = job_runners.GenerationSpec(
         world_id=world_id, out_dir=out_dir, seed=seed, preset=preset,
         atlas=atlas, atlas_options=atlas_options, tier=tier,
+        memory_profile=memory_profile,
         world_name=world_name, user_overrides=user_overrides,
         world_brief=world_brief,
         foundation_history_id=foundation_history_id,
@@ -920,6 +924,7 @@ def post_generate(body: Body, context: Context,
         runner=lambda handle: job_runners.run_generation(handle, spec),
         kind="generation", cancellable=True, world_dir=out_dir,
         exclusive=True, exclusive_conflict=_generation_conflict,
+        memory_estimate_bytes=(estimate_bytes() if memory_profile == 'low_memory' else None),
         started_response={"seed": seed}))
 
 

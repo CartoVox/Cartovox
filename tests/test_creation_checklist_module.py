@@ -124,6 +124,7 @@ def test_persisted_progress_is_sanitized_and_request_payload_is_exact():
     assert result["normal"] == {
         "path": "generate", "purpose": "writing", "preset": "balanced",
         "values": {"count": 4}, "tier": "quick", "atlas": False,
+        "memory_profile": "standard",
         "atlas_options": {"quality": "publication"},
         "visited": ["begin"],
     }

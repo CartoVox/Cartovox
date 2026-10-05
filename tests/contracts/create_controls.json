@@ -147,6 +147,7 @@
       "header-atlas-world": "MODE:build",
       "header-lake-display-profile": "NESTED:composer-options",
       "header-map-projection": "NESTED:composer-options",
+      "header-memory-profile": "MODE:build",
       "header-preset-open": "MODE:brief",
       "header-preset-select": "NESTED:brief-tab-land",
       "header-seed-input": "MODE:choose",

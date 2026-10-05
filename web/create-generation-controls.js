@@ -714,6 +714,7 @@
         try {
           storage.setItem(CREATE_GENERATION_OPTIONS_KEY, JSON.stringify({
             tier: tierValue(),
+            memoryProfile: node('header-memory-profile')?.value || 'standard',
             atlas: atlas ? Boolean(atlas.checked) : true,
             atlasQuality: node('header-atlas-quality')?.value || 'publication',
             atlasLabelOutput: node('header-atlas-label-output')?.value || 'both',
@@ -760,6 +761,12 @@
             storage.getItem(CREATE_GENERATION_OPTIONS_KEY) || '{}');
           if (TIER_VALUES.includes(saved.tier)) setTier(saved.tier);
           if (atlas && typeof saved.atlas === 'boolean') atlas.checked = saved.atlas;
+          const memory = node('header-memory-profile');
+          if (memory && ['standard', 'low_memory'].includes(saved.memoryProfile)) memory.value = saved.memoryProfile;
+          if (memory?.value === 'low_memory') {
+            setTier('quick');
+            if (atlas) atlas.checked = false;
+          }
           const quality = node('header-atlas-quality');
           if (quality && QUALITY_VALUES.includes(saved.atlasQuality)) {
             quality.value = saved.atlasQuality;
@@ -821,6 +828,7 @@
           const control = node(id);
           if (control && value !== undefined) control[property] = value;
         };
+        assign('header-memory-profile', 'value', options.memory_profile === 'low_memory' ? 'low_memory' : 'standard');
         if (TIER_VALUES.includes(options.tier)) setTier(options.tier);
         if (typeof options.atlas === 'boolean') assign('header-atlas', 'checked', options.atlas);
         const atlas = options.atlas_options && typeof options.atlas_options === 'object'
@@ -930,12 +938,27 @@
       }
 
       function installListeners() {
+        function clearMemoryProfile() {
+          const profile = node('header-memory-profile');
+          if (profile?.value === 'low_memory'
+              && (tierValue() !== 'quick' || node('header-atlas')?.checked)) profile.value = 'standard';
+        }
+        listen(node('header-memory-profile'), 'change', () => {
+          if (node('header-memory-profile')?.value === 'low_memory') {
+            setTier('quick');
+            const atlas = node('header-atlas');
+            if (atlas) atlas.checked = false;
+          }
+          syncAtlasOptions();
+          syncAction();
+        });
         (doc.querySelectorAll?.('input[name="header-tier"]') || []).forEach(
           radio => listen(radio, 'change', () => {
+            clearMemoryProfile();
             savePreferences();
             syncAction();
           }));
-        listen(node('header-atlas'), 'change', syncAtlasOptions);
+        listen(node('header-atlas'), 'change', () => { clearMemoryProfile(); syncAtlasOptions(); });
         listen(node('header-atlas-label-output'), 'change', syncAtlasOptions);
         listen(node('header-atlas-edition'), 'change', syncAtlasOptions);
         doc.querySelectorAll?.(

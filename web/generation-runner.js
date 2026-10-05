@@ -392,6 +392,7 @@
               atlas,
               atlas_options: atlasOptions,
               tier,
+              memory_profile: node('header-memory-profile')?.value || 'standard',
               overrides,
               brief,
               foundation_history_id: options.foundationHistoryId || null,

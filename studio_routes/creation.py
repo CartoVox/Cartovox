@@ -77,6 +77,12 @@ def post_creation_checklist(body: Mapping[str, Any]) -> JsonResponse:
     preset = str(preset_value) if preset_value is not None else None
     config = _preset_config(preset)
     tier = str(body.get("tier") or "full")
+    from world.low_memory import normalize, validate_run
+    try:
+        memory_profile = normalize(body.get('memory_profile'))
+        validate_run(memory_profile, tier=tier, atlas=bool(body.get('atlas')))
+    except ValueError as error:
+        return JsonResponse({'error': str(error)}, 400)
     width, height = studio_grid(config, tier)
     payload = checklist_plan(
         path_id=str(body.get("path") or ""),
@@ -91,6 +97,7 @@ def post_creation_checklist(body: Mapping[str, Any]) -> JsonResponse:
         width=width,
         height=height,
         storage_path=worlds_dir(),
+        memory_profile=memory_profile,
     )
     return JsonResponse(payload)
 

@@ -136,6 +136,7 @@
               ? chosen.value : 'full';
           })(),
           atlas: !!node('header-atlas')?.checked,
+          memory_profile: node('header-memory-profile')?.value || 'standard',
           atlas_options: collectAtlasOptions(),
           visited: checklist.visited,
         };
@@ -384,6 +385,18 @@
               scheduleChecklistRefresh();
             }, { once: true });
           }
+          const profile = preflight.low_memory_profile;
+          if (profile?.offered && !profile.active) {
+            const action = doc.createElement('button');
+            action.type = 'button'; action.className = 'btn btn-ghost btn-sm';
+            action.dataset.preflightLowMemory = '';
+            action.textContent = 'Use Low memory profile';
+            action.addEventListener('click', () => {
+              const select = node('header-memory-profile');
+              if (select) { select.value = 'low_memory'; dispatchChange(select); }
+            }, { once: true });
+            notices.appendChild(action);
+          }
         }
         /* The facts are the cost. How each was measured is provenance, not
            something a build decision turns on, so it is not restated here. */
@@ -396,14 +409,14 @@
             <span><em>Free disk</em><strong>${escapeHtml(
               free.available ? free.free_text : 'Unavailable')}</strong></span>
             ${memory.estimate_text ? `<span data-tip="${escapeHtml(
-              memory.available_text || '')}"><em>Memory</em><strong>${
+            memory.available_text || '')}"><em>${preflight.low_memory_profile?.active ? 'Server memory' : 'Memory'}</em><strong>${
               escapeHtml(memory.estimate_text)}</strong></span>` : ''}
             ${editionText ? `<span><em>Bound atlas</em><strong>${
               escapeHtml(editionText)}</strong></span>` : ''}
             <span class="preflight-shape"><em>Run</em><strong>${escapeHtml(
               shape.grid?.text || '')} · ${escapeHtml(atlasDetail)} · ${
               escapeHtml(shape.bundle_text || '')}</strong></span>
-          </div>`;
+          </div>${preflight.low_memory_profile?.active ? `<p data-keep-note class="side-note">${escapeHtml(preflight.low_memory_profile.text)} ${escapeHtml(preflight.low_memory_profile.reference?.text || '')} ${escapeHtml(preflight.low_memory_profile.scope)}</p>` : ''}`;
         host.classList.remove('hidden');
         // The build step names these facts on its sheet; it reads them from
         // here rather than asking the server a second time, and the cost of
@@ -709,7 +722,7 @@
           });
         });
         [
-          'header-tier-choice', 'header-atlas', 'header-preset-select',
+          'header-tier-choice', 'header-atlas', 'header-preset-select', 'header-memory-profile',
           'header-atlas-quality', 'header-atlas-label-output',
           'header-atlas-world', 'header-atlas-continents',
           'header-atlas-regions', 'header-atlas-edition',

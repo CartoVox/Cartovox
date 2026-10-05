@@ -110,6 +110,7 @@ def test_start_preserves_recipe_before_exact_request_and_hands_off_to_poller():
         "seed": 0, "preset": "archipelago", "atlas": True,
         "atlas_options": {"quality": "publication", "include_world": True},
         "tier": "quick", "overrides": {"rain": 2, "orbit": 3},
+        "memory_profile": "standard",
         "brief": {"thesis": "A divided sea"},
         "foundation_history_id": "era-2", "terrain_import": None,
         "nation_brief": {"realms": [{"name": "North"}]},

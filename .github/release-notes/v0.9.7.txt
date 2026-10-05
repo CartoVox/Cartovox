@@ -1,18 +1,18 @@
 # CartoVox 0.9.7 — Delta V6 (in development)
 
 Changes for testers. Final qualification is still pending.
-Heavy workspace tools load on first use, reducing the Library startup payload.
-Changing display units in Library keeps unopened World tools unloaded. Installer
+Heavy tools load on first use; Library unit changes keep them unloaded. Installer
 targets are Apple Silicon macOS and Linux x64; native Windows qualification is pending.
 - **Explore offline starters.** Library offers seven saved genre worlds with
   editable copies and no build. Each uses Sketch detail (360 × 180); reopening
   keeps your edits, and another copy is independent. Copy sizes are shown.
+- **Build with less memory.** Create offers a fixed 720 × 360 profile with
+  four seasons, standard map detail and illustrated plates deferred. Preflight
+  recommends it on 8 GB machines; other output choices return to Standard.
 - Create's pending actions leave keyboard focus while you choose a route.
   Route descriptions stay readable in dark mode.
-- Help beside disclosure headings uses the heading's own hover/focus tip;
-  help, toolbar movement and travel picker targets are easier to activate.
-- Compact Settings keeps its screen-reader name. Compendium missing values
-  no longer appear as unnamed links; status messages have a named region.
+- Disclosure help uses its heading's hover/focus tip; help, toolbar movement and travel targets are easier to activate.
+- Compact Settings keeps its screen-reader name. Missing Compendium values have no unnamed links; status messages have a named region.
 
 ## Maps
 

@@ -55,7 +55,7 @@ def _run(script):
           const cost=node(`cost-${{value}}`);cost.dataset.makeCost=value;return cost;}});
         const memories=['sketch','quick','full','atlas'].map(value=>{{
           const memory=node(`memory-${{value}}`);memory.dataset.makeMemory=value;return memory;}});
-        const ids=['header-atlas','header-atlas-quality',
+        const ids=['header-atlas','header-atlas-quality','header-memory-profile',
           'header-atlas-label-output','header-atlas-label-profile',
           'header-lake-display-profile','header-atlas-world',
           'header-atlas-continents','header-atlas-regions',
@@ -815,3 +815,27 @@ def test_the_build_sheet_follows_the_job_the_dock_follows():
     assert result["done"] == {"open": False, "label": "Open generated world"}
     assert result["opened"] == 1
     assert result["hidden"] is True
+
+
+@pytest.mark.skipif(not NODE, reason='node required')
+def test_low_memory_selection_is_saved_and_other_output_choices_clear_it():
+    result = _run('''
+      const controller=createControls.create({document,state:{},elements,storage,workflow:createWorkflow});
+      controller.init();controls['header-memory-profile'].value='low_memory';
+      controls['header-memory-profile'].dispatch('change');
+      const chosen={tier:currentTier(),atlas:controls['header-atlas'].checked,
+        saved:JSON.parse(records.get(createControls.STORAGE_KEY)).memoryProfile};
+      setTier('full');tierRadios.find(r=>r.value==='full').dispatch('change');
+      const cleared=controls['header-memory-profile'].value;
+      records.set(createControls.STORAGE_KEY,JSON.stringify({memoryProfile:'low_memory',tier:'full',atlas:true}));
+      controller.dispose();const restored=createControls.create({document,state:{},elements,storage,workflow:createWorkflow});
+      restored.restorePreferences();
+      const recovered={tier:currentTier(),atlas:controls['header-atlas'].checked,
+        profile:controls['header-memory-profile'].value};
+      restored.applyOptions({tier:'full',atlas:true});
+      process.stdout.write(JSON.stringify({chosen,cleared,recovered,recipe:controls['header-memory-profile'].value}));
+    ''')
+    assert result['chosen'] == {'tier': 'quick', 'atlas': False, 'saved': 'low_memory'}
+    assert result['cleared'] == 'standard'
+    assert result['recovered'] == {'tier': 'quick', 'atlas': False, 'profile': 'low_memory'}
+    assert result['recipe'] == 'standard'

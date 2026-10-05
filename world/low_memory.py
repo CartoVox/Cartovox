@@ -1,0 +1,72 @@
+"""Bound the new-world workflow without substituting a different simulator."""
+from __future__ import annotations
+
+from dataclasses import replace
+import json
+from typing import Any
+
+PROFILE = 'low_memory'
+LIMIT_BYTES = 4_000_000_000
+BOUNDS = {'width': 720, 'height': 360, 'moisture_iterations': 140,
+          'current_iterations': 500, 'climate_samples_per_year': 4,
+          'data_map_detail_scale': 1, 'globe_size': 520}
+
+
+def normalize(value: Any) -> str:
+    name = 'standard' if value is None or value == '' else value
+    if not isinstance(name, str):
+        raise ValueError('Choose Standard or Low memory.')
+    if name not in ('standard', PROFILE):
+        raise ValueError('Choose Standard or Low memory.')
+    return name
+
+
+def validate_run(profile: str, *, tier: str, atlas: bool) -> None:
+    if normalize(profile) == PROFILE and (tier != 'quick' or atlas):
+        raise ValueError('Low memory uses Quick detail with illustrated plates deferred. Choose Standard for other runs.')
+
+
+def resolve(cfg: Any, profile: str) -> tuple[Any, dict[str, dict[str, Any]]]:
+    if normalize(profile) == 'standard':
+        return cfg, {}
+    corrections = {key: {'requested': getattr(cfg, key), 'effective': value, 'tier': 'low memory'}
+                   for key, value in BOUNDS.items() if getattr(cfg, key) != value}
+    return replace(cfg, **BOUNDS), corrections
+
+
+def offer(memory: dict[str, Any], *, active: bool = False) -> dict[str, Any]:
+    total = memory.get('total_bytes') or 0
+    reference = measured_reference()
+    return {'id': PROFILE, 'active': active, 'offered': bool(total and total <= 8.5 * 1024**3),
+            'tier': 'quick', 'atlas': False, 'grid': [720, 360],
+            'target_bytes': LIMIT_BYTES,
+            'reference': reference,
+            'text': 'Low memory: fixed 720 × 360, four seasons and standard map detail. Illustrated plates stay deferred.',
+            'scope': 'New-world build profile; later publication atlases and large imported files have their own costs.'}
+
+
+def measured_reference() -> dict[str, Any] | None:
+    from .paths import resource_path
+    from .build_stamp import current_stamp
+    try:
+        path = resource_path('assets', 'low-memory', 'measurement.json')
+        if path.stat().st_size > 512 * 1024:
+            return None
+        data = json.loads(path.read_text())
+        if (not isinstance(data, dict) or data.get('schema_version') != 1
+                or data.get('bounds') != BOUNDS or data.get('made_with') != current_stamp()):
+            return None
+        run = data.get('integrated_run') or {}
+        peak = run.get('server_high_water_plus_children_sampled_peak_bytes')
+        if run.get('status') != 'complete' or not isinstance(peak, int) or not 0 < peak < LIMIT_BYTES:
+            return None
+        return {'peak_bytes': peak, 'text': f'Reference build and opened map: {peak / 1_000_000_000:.2f} GB on an Apple Silicon Mac.',
+                'scope': run.get('scope')}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+
+
+def estimate_bytes() -> int:
+    from types import SimpleNamespace
+    from .generation_preflight import memory_estimate
+    return int(memory_estimate(SimpleNamespace(**BOUNDS))['estimate_bytes'])

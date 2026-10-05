@@ -886,6 +886,7 @@
     "id:header-atlas-world": "input",
     "id:header-lake-display-profile": "select",
     "id:header-map-projection": "select",
+    "id:header-memory-profile": "select",
     "id:header-preset-open": "button",
     "id:header-preset-select": "select",
     "id:header-seed-input": "input",

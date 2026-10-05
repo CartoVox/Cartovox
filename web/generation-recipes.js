@@ -28,7 +28,7 @@
     const MAX_STORED_TERRAIN_BYTES = 1024 * 1024;
     const WORLD_RECIPE_KIND = 'cartovox-world-recipe';
     const WORLD_KEYS = Object.freeze([
-      'seed', 'brief', 'nation_brief', 'tectonic_intent', 'tier', 'atlas',
+      'seed', 'brief', 'nation_brief', 'tectonic_intent', 'tier', 'atlas', 'memory_profile',
       'atlas_options', 'terrain_import',
     ]);
     const AUTO_RECIPE_ID = 'recipe-auto';
@@ -224,6 +224,7 @@
           out.tier = source.tier;
         }
         if (typeof source.atlas === 'boolean') out.atlas = source.atlas;
+        if (['standard', 'low_memory'].includes(source.memory_profile)) out.memory_profile = source.memory_profile;
         const terrain = source.terrain_import;
         if (terrain && typeof terrain === 'object') {
           const dataUrl = typeof terrain.data_url === 'string'
@@ -279,6 +280,7 @@
           tier: ['sketch', 'quick', 'full'].includes(world.tier)
             ? world.tier : 'full',
           atlas: world.atlas !== false,
+          memory_profile: world.memory_profile || 'standard',
           atlas_options: world.atlas_options || {},
           terrain_import: world.terrain_import?.data_url ? world.terrain_import : null,
           notes: [],

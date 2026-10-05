@@ -451,7 +451,8 @@ def plan(*, path_id: str = "", purpose_id: str = "",
          atlas_options: Optional[Mapping[str, Any]] = None,
          history: Optional[Sequence[Mapping[str, Any]]] = None,
          visited: Sequence[str] = (),
-         width: int = 0, height: int = 0, storage_path=None) -> Dict[str, Any]:
+         width: int = 0, height: int = 0, storage_path=None,
+         memory_profile: str = 'standard') -> Dict[str, Any]:
     """The six steps, resolved against what the author has answered so far."""
     values = dict(values or {})
     visited = set(visited or ())
@@ -504,6 +505,7 @@ def plan(*, path_id: str = "", purpose_id: str = "",
         storage_path=storage_path,
         width=width,
         height=height,
+        memory_profile=memory_profile,
     )
 
     # What each of the Build step's choices costs, beside the one chosen.
@@ -513,6 +515,7 @@ def plan(*, path_id: str = "", purpose_id: str = "",
         overrides=values,
         atlas_options=atlas_options,
         atlas_tier=tier if atlas else "full",
+        memory_profile=memory_profile,
         history=history,
         samples_per_year=samples,
         storage_path=storage_path,

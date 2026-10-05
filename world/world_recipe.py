@@ -366,6 +366,7 @@ def build_recipe(world_dir: str, *, embed_terrain: bool = True) -> Dict[str, Any
         "seed": int(seed) if isinstance(seed, (int, float)) else None,
         "preset": str(manifest.get("preset") or "balanced"),
         "tier": str(metadata.get("tier") or "full"),
+        "memory_profile": str(metadata.get('memory_profile') or 'standard'),
         "atlas": bool(metadata.get("atlas", True)),
         "atlas_options": {
             key: value for key, value in atlas_options.items()
@@ -733,6 +734,13 @@ def normalise_recipe(raw: Any, *,
         if isinstance(note, str) and note.strip() and len(notes) < 12:
             notes.append(note.strip()[:MAX_NOTE])
 
+    from .low_memory import normalize as normalize_memory, validate_run
+    memory_profile = 'standard'
+    try:
+        memory_profile = normalize_memory(raw.get('memory_profile'))
+        validate_run(memory_profile, tier=str(raw.get('tier') or 'full'), atlas=bool(raw.get('atlas', True)))
+    except ValueError as error:
+        problems.append(str(error))
     recipe = None if problems else {
         "kind": RECIPE_KIND,
         "schema_version": RECIPE_SCHEMA_VERSION,
@@ -742,6 +750,7 @@ def normalise_recipe(raw: Any, *,
         "seed": seed,
         "preset": preset,
         "tier": str(raw.get("tier") or "full"),
+        "memory_profile": memory_profile,
         "atlas": bool(raw.get("atlas", True)),
         "atlas_options": _normalise_atlas_options(raw.get("atlas_options")),
         "overrides": overrides,
@@ -791,6 +800,7 @@ def summarise(recipe: Mapping[str, Any]) -> Dict[str, Any]:
         "has_terrain": bool(terrain),
         "terrain_drawn": bool(drawn),
         "tier": str(recipe.get("tier") or "full"),
+        "memory_profile": str(recipe.get('memory_profile') or 'standard'),
         "atlas": bool(recipe.get("atlas", True)),
         "world_name": recipe.get("world_name") or "",
         "line": ", ".join(parts),

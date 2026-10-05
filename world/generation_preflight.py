@@ -527,9 +527,13 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
               history: Optional[Sequence[Mapping[str, Any]]] = None,
               samples_per_year: int = 4, storage_path=None,
               width: int = 0, height: int = 0,
-              atlas_source: Optional[bool] = None) -> Dict[str, Any]:
+              atlas_source: Optional[bool] = None,
+              memory_profile: str = 'standard') -> Dict[str, Any]:
     from world.config import apply_dict_overrides
     from world.generation_quality import apply_atlas_finish, enforce_studio_quality
+    from world.low_memory import PROFILE, normalize, resolve, validate_run, offer
+    memory_profile = normalize(memory_profile)
+    validate_run(memory_profile, tier=tier, atlas=atlas)
 
     effective_cfg = cfg
     try:
@@ -543,6 +547,9 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
     if width and height:
         effective_cfg = replace(
             effective_cfg, width=int(width), height=int(height))
+    effective_cfg, _memory_adjustments = resolve(effective_cfg, memory_profile)
+    if memory_profile == PROFILE:
+        samples_per_year = effective_cfg.climate_samples_per_year
     if atlas:
         effective_cfg = apply_atlas_finish(
             effective_cfg,
@@ -609,6 +616,8 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
         "storage": storage,
         "edition": edition_cost(effective_cfg, shape),
         "memory": memory,
+        "memory_profile": memory_profile,
+        "low_memory_profile": offer(memory, active=memory_profile == PROFILE),
         "warnings": warnings,
         "controls": {
             "draft_available": bool(atlas),
@@ -628,7 +637,7 @@ def make_choices(*, cfg: Any, overrides: Optional[Mapping[str, Any]] = None,
                  atlas_tier: str = "full",
                  history: Optional[Sequence[Mapping[str, Any]]] = None,
                  samples_per_year: int = 4,
-                 storage_path=None) -> Dict[str, Dict[str, Any]]:
+                 storage_path=None, memory_profile: str = 'standard') -> Dict[str, Dict[str, Any]]:
     """Time and peak memory for each choice on Create's Build step.
 
     Each row is the same preflight the selected run gets, on the grid a
@@ -648,6 +657,7 @@ def make_choices(*, cfg: Any, overrides: Optional[Mapping[str, Any]] = None,
             cfg=cfg, tier=tier, atlas=atlas, atlas_options=atlas_options,
             overrides=overrides, history=history,
             samples_per_year=samples_per_year, storage_path=storage_path,
+            memory_profile=memory_profile if choice == 'quick' else 'standard',
             width=int(grid.width), height=int(grid.height))
         memory = report["memory"]
         rows[choice] = {

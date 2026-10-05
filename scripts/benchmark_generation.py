@@ -31,6 +31,8 @@ def arguments():
     parser.add_argument('--tier', choices=('sketch', 'quick', 'full'),
                         default='quick')
     parser.add_argument('--seed', type=int, default=822666382)
+    parser.add_argument('--preset', help='Use the preset directly instead of a compiled brief')
+    parser.add_argument('--memory-profile', choices=('standard', 'low_memory'), default='standard')
     parser.add_argument('--brief', type=Path)
     parser.add_argument('--heightmap', type=Path)
     parser.add_argument('--world-plate', choices=('none', 'draft', 'publication'), default='none')
@@ -92,15 +94,27 @@ def worker(args):
     output = args.output.resolve()
     world_dir = output / 'data' / 'worlds' / 'benchmark'
     world_dir.mkdir(parents=True)
-    brief = json.loads(args.brief.read_text(encoding='utf-8')) if args.brief else starter_brief()
-    cfg, brief, messages = compile_brief(brief, seed=args.seed)
+    if args.preset:
+        if args.brief:
+            raise ValueError('Choose a preset or a brief, not both')
+        from world.presets import get_preset_config
+        cfg = dataclasses.replace(get_preset_config(args.preset), seed=args.seed)
+        brief, messages = None, []
+    else:
+        brief = json.loads(args.brief.read_text(encoding='utf-8')) if args.brief else starter_brief()
+        cfg, brief, messages = compile_brief(brief, seed=args.seed)
     cfg, adjustments = enforce_studio_quality(cfg, tier=args.tier)
+    from world.low_memory import resolve as resolve_memory, validate_run
+    validate_run(args.memory_profile, tier=args.tier, atlas=args.world_plate != 'none')
+    cfg, memory_adjustments = resolve_memory(cfg, args.memory_profile)
+    adjustments.update(memory_adjustments)
     cfg = dataclasses.replace(cfg, out_dir=str(world_dir))
     if args.heightmap:
         cfg = dataclasses.replace(cfg, terrain_heightmap_path=str(args.heightmap.resolve()))
     if args.world_plate != 'none':
         cfg = apply_atlas_finish(cfg, args.world_plate)
-    write_json(world_dir / 'world_brief.json', brief)
+    if brief is not None:
+        write_json(world_dir / 'world_brief.json', brief)
     write_json(output / 'resolved-config.json', dataclasses.asdict(cfg))
 
     phase_peaks = {}
@@ -132,6 +146,7 @@ def worker(args):
     expected_styles = sorted(f'style_{key}.png' for key in STYLE_RENDERERS)
     started = time.perf_counter()
     result = {'status': 'failed', 'tier': args.tier, 'seed': args.seed,
+              'preset': args.preset, 'memory_profile': args.memory_profile,
               'experiment': args.experiment, 'profiled': args.profile,
               'implementation': args.implementation,
               'portable_reference': bool(getattr(args, 'portable_reference', False)),
@@ -208,7 +223,10 @@ def main():
     command = [sys.executable, '-m', 'scripts.benchmark_generation',
                '--output', str(output), '--tier', args.tier, '--seed', str(args.seed),
                '--world-plate', args.world_plate, '--experiment', args.experiment,
-               '--implementation', args.implementation, '--worker']
+               '--implementation', args.implementation,
+               '--memory-profile', args.memory_profile, '--worker']
+    if args.preset:
+        command.extend(['--preset', args.preset])
     for name in ('brief', 'heightmap'):
         path = getattr(args, name)
         if path:

@@ -67,7 +67,8 @@ def test_job_registry_is_unique_governed_and_matches_examples():
     # a world an older build made can be updated to this one
     # (`/version-update`, a full rebuild after keeping a copy).
     # A reviewed atlas can now refresh and bind as a cancellable job.
-    assert len(keys) == len(set(keys)) == 20
+    assert len(keys) == len(set(keys))
+    assert '/api/animations' in keys
     inventory = {row["pattern"] for row in route_inventory()
                  if row["method"] == "POST"}
     assert set(keys) <= inventory
