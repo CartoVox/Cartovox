@@ -201,6 +201,14 @@ class AtlasBrowserPage:
         library.wait_for(state="visible")
         return library
 
+    def select_map_group(self, group_id: str) -> None:
+        """A group displays its first map; settle that before choosing another."""
+        self.page.locator(f'[data-map-group="{group_id}"]').click()
+        self.page.wait_for_function("""() => {
+          const image = document.getElementById('active-map-img');
+          return image?.complete && image.naturalWidth && !state.mapDetailPending;
+        }""")
+
     def open_chronicle_context(self, name: str):
         """Reach one of the Chronicle panel's three contexts.
 

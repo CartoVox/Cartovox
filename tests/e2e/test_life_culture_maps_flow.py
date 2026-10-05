@@ -39,7 +39,7 @@ def _open_view(atlas_page, group, view):
     button = page.locator(f'[data-layer="{view}"]')
     if not button.is_visible():
         atlas_page.open_map_library()
-        page.locator(f'[data-map-group="{group}"]').click()
+        atlas_page.select_map_group(group)
     button.click()
     page.wait_for_function("""(view) => {
       const img = document.querySelector('#active-map-img');
