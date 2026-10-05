@@ -68,6 +68,27 @@ def test_library_does_not_fetch_unopened_workspace_groups(page):
     assert page.evaluate("() => performance.getEntriesByType('resource').filter(r=>new URL(r.name).pathname.endsWith('.js')).reduce((n,r)=>n+r.decodedBodySize,0)") < 3_000_000
 
 
+def test_changing_display_units_in_library_keeps_world_tools_unloaded(page):
+    passive = page.evaluate("""async () => {
+      const frames = climateLabDomain.hasFrames();
+      const preview = erosionLabDomain.hasPreview();
+      await Promise.all([frames, preview]);
+      window.dispatchEvent(new CustomEvent('atlas:preferences-changed', {
+        detail: {preferences: {appearance: {units: 'imperial'}}}
+      }));
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      return {frames: typeof frames === 'boolean' && frames,
+              preview: typeof preview === 'boolean' && preview,
+              synchronous: typeof frames === 'boolean' && typeof preview === 'boolean'};
+    }""")
+    assert passive == {'frames': False, 'preview': False, 'synchronous': True}
+    assert not page.evaluate("workspaceAssets.isLoaded('world')")
+    scripts = requested_scripts(page)
+    for name in ('vendor/three.min.js', 'climate-lab.js', 'erosion-lab.js',
+                 'world-exploration.js', 'editor.js'):
+        assert '/' + name not in scripts
+
+
 def test_first_use_loads_manuscript_and_chronicle_once(page):
     page.evaluate("switchTab('manuscript')")
     page.wait_for_selector('#tab-manuscript.active')

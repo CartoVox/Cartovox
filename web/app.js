@@ -448,11 +448,11 @@ const generationRecipesDomain = appActions.composeGenerationRecipesDomain();
 
 const createPresetsDomain = appActions.composeCreatePresetsDomain();
 
-const climateLabDomain = workspaceAssets.defer('world', () => appActions.composeClimateLabDomain());
+const climateLabDomain = workspaceAssets.defer('world', () => appActions.composeClimateLabDomain(), {hasFrames: () => false});
 
 const weatherYearDomain = workspaceAssets.defer('world', () => appActions.composeWeatherYearDomain(), {close: () => false});
 
-const erosionLabDomain = workspaceAssets.defer('world', () => appActions.composeErosionLabDomain());
+const erosionLabDomain = workspaceAssets.defer('world', () => appActions.composeErosionLabDomain(), {hasPreview: () => false});
 
 const renderStudioDomain = appActions.composeRenderStudioDomain();
 
@@ -545,7 +545,7 @@ const desktopIntegrationDomain = appActions.composeDesktopIntegrationDomain();
 
 const worldPanelDomain = appActions.composeWorldPanelDomain();
 
-const worldExplorationDomain = workspaceAssets.defer('world', () => appActions.composeWorldExplorationDomain(), {syncLore: () => {}, syncAll: () => {}, refreshVisibility: () => {}, closeFeature: () => {}, render: () => {}});
+const worldExplorationDomain = workspaceAssets.defer('world', () => appActions.composeWorldExplorationDomain(), {syncLore: () => {}, syncAll: () => {}, refreshVisibility: () => {}, closeFeature: () => {}, render: () => {}, renderRegionCatalog: () => {}});
 
 // Named, pinpointed mineral and gem deposits placed from the world's own
 // geology (world/deposits.py), as pins over the world map with a filter,

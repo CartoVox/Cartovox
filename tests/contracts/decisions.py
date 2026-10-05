@@ -855,3 +855,7 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # D-06 app: workspace composition receives explicit per-app services and
 # callbacks; initial state/DOM collection and boot handlers have separate owners.
 # Public entry points, editor bridge, request routes and DOM contracts are unchanged.
+
+# D-01 passive refresh: unopened lab-status queries remain synchronous false,
+# and empty region refresh does not request World tools. Initialized controllers
+# retain their real status/render methods; public DOM/API/bridge contracts stay unchanged.

@@ -2,6 +2,7 @@
 
 Changes for testers. Final qualification is still pending.
 Heavy workspace tools load on first use, reducing the Library startup payload.
+Changing display units in Library keeps unopened World tools unloaded.
 Installer targets are Apple Silicon macOS and Linux x64; this candidate
 excludes Windows pending native qualification.
 
