@@ -137,7 +137,7 @@
   animation: busy-spin .8s linear infinite;
 }
 .busy-label { font-variant-numeric: tabular-nums; }
-.busy-region { cursor: progress; animation: busy-breathe 1.6s ease-in-out infinite; }
+.busy-region { cursor: progress; }
 .app-activity-bar {
   position: fixed;
   inset: 0 0 auto 0;
@@ -159,7 +159,6 @@
 .app-activity-bar.is-active { opacity: 1; }
 .app-activity-bar.is-active::before { animation: activity-sweep 1.2s ease-in-out infinite; }
 @keyframes busy-spin { to { transform: rotate(360deg); } }
-@keyframes busy-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .62; } }
 @keyframes activity-sweep { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 }
 
@@ -167,7 +166,6 @@
 @layer components {
 
   .busy-spinner, .busy-region, .app-activity-bar.is-active::before { animation: none; }
-  .busy-region { opacity: .7; }
   .app-activity-bar.is-active::before { width: 100%; transform: none; opacity: .6; }
 }
 

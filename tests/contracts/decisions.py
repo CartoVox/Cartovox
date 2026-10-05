@@ -894,3 +894,5 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # B-01 follow-up: enlarged Weather keeps its fixed-window presentation. Canvas
 # history-clear subscriptions follow initialization/disposal and app-scope Clear;
 # deleting one world's history cannot clear an unrelated blank-canvas draft.
+# B-01 contrast: busy regions retain normal text opacity, including reduced
+# motion; ARIA busy states, progress cursors, spinners and activity bar remain.

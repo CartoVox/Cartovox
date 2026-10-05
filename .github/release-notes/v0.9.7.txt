@@ -9,6 +9,8 @@ Changes for testers; final qualification pending. Heavy tools load on first use.
 - Create's pending actions leave keyboard focus while you choose a route; route descriptions stay readable in dark mode.
 - Disclosure help uses its heading's hover/focus tip; help, toolbar movement and travel targets are easier to activate.
 - Compact Settings keeps its screen-reader name. Missing Compendium values have no unnamed links; status messages have a named region.
+- Text stays fully readable while Library and other regions load, including
+  when reduced motion is enabled.
 - **Capture phone notes.** Watch a synced Markdown/text inbox, review captures through vault sync and undo imports without changing source notes.
 - **Share an offline reader.** Packets/backups include a free read-only HTML reader for saved PNG maps and text, with no account or connection.
 - **Review sync copies.** Compendium retains cloud conflict editions and blocks contested world writes; finish syncing before switching devices.
