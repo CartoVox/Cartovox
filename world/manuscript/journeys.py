@@ -10,6 +10,10 @@ from ..travel import MODES, solve_travel_route
 from .check_coverage import error_message
 from .continuity_checks import finding, route_between
 from .scenes import journey_settings
+from ..freshness import input_stamp
+from ..read_cache import ReadCache
+
+TIMELINES = ReadCache(16 * 1024 * 1024, max_entries=32)
 
 
 def predecessors(chapters):
@@ -170,9 +174,14 @@ def book_predecessor(world_dir, book, chapter, scene, details=None):
     from .storage import _book_dir, _load_manifest, _read_text
     from .scenes import scene_rows
     folder = _book_dir(world_dir, book)
-    manifest = _load_manifest(folder, include_missing=True)
-    chapters = [(row['file'], scene_rows(_read_text(os.path.join(folder, row['file'] + '.md')), row.get('scenes')))
-                for row in manifest['chapters']]
+    names = ('manuscript.json', *sorted(name for name in os.listdir(folder) if name.lower().endswith('.md')))
+    key = (os.path.realpath(folder), input_stamp(folder, names))
+    chapters = TIMELINES.get(key)
+    if chapters is None:
+        manifest = _load_manifest(folder, include_missing=True)
+        chapters = [(row['file'], scene_rows(_read_text(os.path.join(folder, row['file'] + '.md')), row.get('scenes')))
+                    for row in manifest['chapters']]
+        TIMELINES.put(key, chapters)
     rows = next((rows for file, rows in chapters if file == chapter), [])
     current = next((row for row in rows if row['id'] == scene), None)
     if current is None:

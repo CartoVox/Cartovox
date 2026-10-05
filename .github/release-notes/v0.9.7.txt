@@ -169,6 +169,9 @@ excludes Windows pending native qualification.
 
 ## Performance
 
+- Basin maps avoid repeated scans of the whole grid. Scene checks, dated
+  journeys and PDF binding reuse unchanged inputs while detecting later edits.
+
 - Map picture retention uses less memory on smaller machines; oversized sheets
   remain viewable without crowding every smaller cached view out.
 

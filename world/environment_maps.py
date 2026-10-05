@@ -308,10 +308,21 @@ def calculate(view_id, fields, world_dir=None, radius_km=6371., *, origin=None, 
             graph = json.load(handle)
         basin = np.asarray(fields["drainage_basin_id"], dtype=int)
         classes = np.where(land, 3, 0).astype(np.int16)
+        terminal = {}
         for row in graph.get("drainage_basins", []):
             kind = row.get("terminal_kind")
             if kind in {"ocean", "closed_lake", "closed_sink"}:
-                classes[land & (basin == int(row["id"]))] = 1 if kind == "ocean" else 2
+                key = int(row["id"])
+                if np.iinfo(np.int64).min <= key <= np.iinfo(np.int64).max:
+                    terminal[key] = 1 if kind == "ocean" else 2
+        if terminal:
+            # Sparse IDs need no allocation proportional to the largest ID.
+            ids = np.array(sorted(terminal), dtype=np.int64)
+            codes = np.array([terminal[int(key)] for key in ids], dtype=np.int16)
+            position = np.searchsorted(ids, basin)
+            np.minimum(position, len(ids) - 1, out=position)
+            known = land & (ids[position] == basin)
+            classes[known] = codes[position[known]]
         return {"endorheic_basins_class": classes}
     relief, slope = relief_and_slope(elevation, radius_km)
     if view_id == "rugosity":

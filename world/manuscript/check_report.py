@@ -23,7 +23,7 @@ def _read(task, default=None):
 
 def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
     from .. import gazetteer as gz
-    from .scenes import scene_rows, split_scenes
+    from .scenes import scene_rows_from, split_scenes
     from . import continuity_checks as prose
     from . import prose_claims as claims
     from .canon import Canon, finding_id, load_accepted, load_canon
@@ -43,6 +43,13 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
     for row in manifest["chapters"]:
         texts[row["file"]], text_errors[row["file"]] = _read(
             lambda row=row: _read_text(os.path.join(book_dir, row["file"] + ".md")), "")
+    parsed = {row['file']: split_scenes(texts[row['file']]) for row in manifest['chapters']}
+    scene_lists = {
+        row['file']: scene_rows_from([
+            {'id': segment['id'], 'index': index, 'words': count_words(segment['text'])}
+            for index, segment in enumerate(parsed[row['file']])
+        ], row.get('scenes')) for row in manifest['chapters']
+    }
 
     def index_input():
         read_json_input(world_dir, "world_summary.json")
@@ -106,12 +113,12 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
     readings = {"index": index, "world": world, "people": people,
                 "specs": specs, "endings": endings, "renamings": renamings}
     previous_scenes = predecessors([(row['file'], None if text_errors[row['file']] else
-                                    scene_rows(texts[row['file']], row.get('scenes')))
+                                    scene_lists[row['file']])
                                    for row in manifest['chapters']])
-    from ..historical_state import HistoricalState
+    from ..historical_cache import state_at as HistoricalState
     history_states = {}
     for row in manifest['chapters']:
-        for scene in scene_rows(texts[row['file']], row.get('scenes')):
+        for scene in scene_lists[row['file']]:
             if scene.get('year') is not None:
                 key = scene['year'], scene.get('history_branch', 'canon')
                 if key not in history_states:
@@ -152,7 +159,7 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
         text_error = text_errors[row["file"]]
         coverage = Coverage()
         coverage.add("text", "unavailable" if text_error else "checked", 1, text_error)
-        scenes, segments = scene_rows(text, row.get("scenes")), split_scenes(text)
+        scenes, segments = scene_lists[row['file']], parsed[row['file']]
         labels = {scene["id"]: f"Scene {scene.get('index', 0) + 1}"
                   + (f" · {scene['title']}" if scene.get("title") else "") for scene in scenes}
 
@@ -190,6 +197,7 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
         characters = sum(bool(scene.get("pov")) or "[[" in segment["text"]
                          for scene, segment in zip(scenes, segments))
         issues = []
+        readings['segments'] = {segment['id']: segment['text'] for segment in segments}
         readings['journey_previous'] = previous_scenes.get(row['file'], {})
         readings['route_reader'] = route_reader
         for family, eligible, blocked in (

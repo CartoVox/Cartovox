@@ -212,8 +212,8 @@ def capture_run(world_dir: str) -> str:
     eras = _json(root / "history_eras.json")
     if run.get("key") != eras.get("key") or run.get("fingerprint") != eras.get("fingerprint"):
         raise ValueError("The history run and political timeline disagree; rerun history first")
-    from .history_ground import fingerprint, read_world
-    if fingerprint(read_world(world_dir)) != eras.get("fingerprint"):
+    from .history_ground import saved_fingerprint
+    if saved_fingerprint(world_dir) != eras.get("fingerprint"):
         raise ValueError("The history run uses older world data; rerun history before accepting it")
     with np.load(root / "history_parcels.npz", allow_pickle=False) as archive:
         labels = _parcel_labels(archive["labels"])
@@ -354,15 +354,13 @@ class HistoricalState:
             if key:
                 if not re.fullmatch(r"[a-f0-9]{64}", key):
                     raise ValueError("The accepted history snapshot reference is invalid")
-                self.snapshot = _json(root / STATE_DIR / f"{key}.json")
-                encoded = json.dumps(self.snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-                if hashlib.sha256(encoded).hexdigest() != key:
-                    raise ValueError("The accepted historical snapshot is damaged; restore it from a project backup")
+                from .historical_cache import accepted_snapshot
+                self.snapshot = accepted_snapshot(root / STATE_DIR / f"{key}.json", key)
                 self.metadata["state_key"] = key
                 self.metadata['state_source'] = 'accepted_living_history'
         if self.snapshot:
-            from .history_ground import fingerprint, read_world
-            if fingerprint(read_world(self.world_dir)) != self.snapshot.get("fingerprint"):
+            from .history_ground import saved_fingerprint
+            if saved_fingerprint(self.world_dir) != self.snapshot.get("fingerprint"):
                 raise ValueError("The historical state belongs to older world data; review and accept a fresh run")
             eras = self.snapshot["eras"]
             if not eras["start_year"] <= self.year <= eras["end_year"]:

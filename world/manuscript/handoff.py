@@ -23,7 +23,8 @@ PLACE_KINDS = {'cities', 'realms', 'continents', 'oceans', 'waters', 'lakes', 'r
 def _place(world_dir, place_id, *, year=None, history_branch='canon'):
     entry = next((row for row in gz.build_gazetteer_index(world_dir)['entries']
                   if row['id'] == str(place_id)), None)
-    from ..historical_state import HistoricalState, scene_year
+    from ..historical_cache import state_at as HistoricalState
+    from ..historical_state import scene_year
     try:
         dated = scene_year(year)
     except ValueError as error:

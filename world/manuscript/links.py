@@ -295,7 +295,8 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]], *,
     world = readings.get("world") or gz._World(world_dir)
     calendar = world.calendar or {}
     year_days = gz._num((calendar.get("year") or {}).get("days")) or 365.0
-    segments = {segment["id"]: segment["text"] for segment in split_scenes(markdown)}
+    segments = (readings['segments'] if 'segments' in readings else
+                {segment["id"]: segment["text"] for segment in split_scenes(markdown)})
     planet = world.summary.get("planet") or {}
     tilt = gz._num(planet.get("axial_tilt_deg")) or gz._num(world.config.get("axial_tilt_deg")) or 23.4
     day_hours = gz._num(planet.get("day_length_hours")) or gz._num(world.config.get("day_length_hours")) or 24.0

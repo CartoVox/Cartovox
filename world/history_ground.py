@@ -25,6 +25,7 @@ import heapq
 import json
 import math
 import os
+from functools import lru_cache
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -131,12 +132,14 @@ def _languages(summary: Mapping[str, Any]) -> Dict[str, str]:
     return {str(k): str(v) for k, v in (names.get("languages") or {}).items() if v}
 
 
-def read_world(world_dir: str) -> Dict[str, Any]:
+def read_world(world_dir: str, *, fingerprint_only=False) -> Dict[str, Any]:
     """The saved fields and records a history run reads, and nothing else."""
     path = os.path.join(world_dir, "world_data.npz")
     wanted = ("land", "elevation", "suitability", "realm", "precip_annual", "drainage_km2",
               "resource_development_potential", "lake")
     seasons = [f"season_{name}_precip_raw" for name in ("midwinter", "spring", "midsummer", "autumn")]
+    if fingerprint_only:
+        wanted, seasons = ("land", "realm", "suitability"), []
     arrays: Dict[str, np.ndarray] = {}
     with np.load(path, allow_pickle=False) as data:
         files = set(data.files)
@@ -148,6 +151,18 @@ def read_world(world_dir: str) -> Dict[str, Any]:
     summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
     return {"arrays": arrays, "summary": summary, "lore": lore}
+
+
+@lru_cache(maxsize=32)
+def _saved_fingerprint(root, stamp):
+    return fingerprint(read_world(root, fingerprint_only=True))
+
+
+def saved_fingerprint(world_dir):
+    from .freshness import input_stamp
+    root = os.path.realpath(world_dir)
+    stamp = input_stamp(root, ("world_data.npz", "world_summary.json", "world_lore.json"))
+    return _saved_fingerprint(root, stamp)
 
 
 # ---------------------------------------------------------------------------

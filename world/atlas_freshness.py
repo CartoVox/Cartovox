@@ -11,9 +11,15 @@ import os
 from datetime import datetime, timezone
 
 from .manifest import atomic_write_json
-from .freshness import canonical_json, digest as _hash, file_hash
+from .freshness import canonical_json, digest as _hash, file_hash, stat_stamp
 
 PROVENANCE_FILE = 'atlas-provenance.json'
+BINDING_INPUTS = (
+    'world_data.npz', 'world_config.json', 'world_summary.json', 'world_lore.json',
+    'world.json', 'atlas_source.json', 'presentation.json', PROVENANCE_FILE,
+    'physiography.json', 'divisions.json', 'lore_overrides.json',
+    'city_plans/city_plans.json',
+)
 
 
 class AtlasSourceChanged(ValueError):
@@ -73,6 +79,35 @@ def binding_fingerprint(world_dir, plates):
         'provenance': _json(world_dir, PROVENANCE_FILE),
         'plates': {row['file']: file_hash(row['path']) for row in plates},
     })
+
+
+class BindingProof:
+    """Hash once; rehash only after a saved input or plate changes.
+
+    The cheap signature includes provenance because a printed book explicitly
+    binds it. A stat change still goes through the full canonical fingerprint,
+    so unrelated manifest/summary bookkeeping can remain neutral.
+    """
+    def __init__(self, world_dir, plates):
+        self.world_dir = world_dir
+        self.signature = self._signature(plates)
+        self.fingerprint = binding_fingerprint(world_dir, plates)
+
+    def _signature(self, plates):
+        return (
+            tuple((name, stat_stamp(os.path.join(self.world_dir, name)))
+                  for name in BINDING_INPUTS),
+            tuple((row['file'], row['path'], stat_stamp(row['path'])) for row in plates),
+        )
+
+    def check(self, plates):
+        signature = self._signature(plates)
+        if signature == self.signature:
+            return True
+        if binding_fingerprint(self.world_dir, plates) != self.fingerprint:
+            return False
+        self.signature = signature
+        return True
 
 
 def stamp_plates(world_dir, records, *, expected=None):

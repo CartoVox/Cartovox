@@ -114,7 +114,7 @@ def _place_rows(summary: Mapping[str, Any]) -> Iterable[Tuple[str, str, dict]]:
 
 
 def travel_places(world_dir: str, town_limit: int = 90,
-                  include: Iterable[str] = (), *, year=None, history_branch="canon") -> Dict[str, Any]:
+                  include: Iterable[str] = (), *, year=None, history_branch="canon", _history=None) -> Dict[str, Any]:
     """List named route endpoints and the modes each can support.
 
     Towns beyond the ``town_limit`` most suitable are listed only when
@@ -166,11 +166,14 @@ def travel_places(world_dir: str, town_limit: int = 90,
             "realm": realm,
             "modes": modes,
         })
-    from .historical_state import HistoricalState, choices, scene_year
+    from .historical_cache import state_at as HistoricalState
+    from .historical_state import choices, scene_year
     historical_year = scene_year(year)
     history = None
     if historical_year is not None:
-        history = HistoricalState(world_dir, historical_year, history_branch, places=places)
+        # A solver already captured its complete dated state. Reuse that same
+        # read for its endpoint catalogue instead of loading the snapshot twice.
+        history = _history or HistoricalState(world_dir, historical_year, history_branch, places=places)
         if history.metadata["status"] == "unavailable":
             places = []
         else:
@@ -868,12 +871,15 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     if profile not in PROFILES:
         raise ValueError("Unknown travel objective")
     party_size = max(1, min(50, int(party_size)))
-    from .historical_state import HistoricalState, scene_year, branch_id
+    from .historical_cache import state_at as HistoricalState
+    from .historical_state import scene_year, branch_id
     year, history_branch = scene_year(year), branch_id(history_branch)
     temporal = HistoricalState(world_dir, year, history_branch) if year is not None else None
     if temporal and temporal.metadata["status"] == "unavailable":
         raise ValueError(temporal.metadata["note"])
-    catalog = travel_places(world_dir, include=(start_id, end_id), **({"year": year, "history_branch": history_branch} if year is not None else {}))
+    catalog = travel_places(world_dir, include=(start_id, end_id),
+                            **({"year": year, "history_branch": history_branch, "_history": temporal}
+                               if year is not None else {}))
     by_id = {row["id"]: row for row in catalog["places"]}
     if start_id == end_id:
         raise ValueError("Choose two different places")

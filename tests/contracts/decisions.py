@@ -37,6 +37,9 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# D-05: bounded input-stamped read caches return isolated copies. Scene checks
+# reuse parsed segments; Travel shares its captured dated state, and PDF guards
+# reuse one source proof while still rejecting changes. Public payloads stay.
 # D-04: shared graph search preserves Travel/scenario adapters and endpoint
 # payloads. Orbital insolation already shares A-10's implementation.
 # D-03: canonical/stat helpers replace local consumer stamps. Coverage

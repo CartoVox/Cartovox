@@ -238,7 +238,8 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
         elif current.get('journey_from_id') and current['journey_from_id'] != (before or {}).get('location_id'):
             from_day = None
             from_year = None
-    from ..historical_state import HistoricalState, choices
+    from ..historical_cache import state_at as HistoricalState
+    from ..historical_state import choices
     historical = HistoricalState(world_dir, year, history_branch or 'canon')
     historical_place = historical.place(entry_id) if historical.year is not None else None
     if entry is None and historical_place is not None:

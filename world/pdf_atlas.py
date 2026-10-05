@@ -305,7 +305,7 @@ def _plan(world_dir: str, *, page: str, labelled: bool, edges: str,
           places: Optional[Sequence[Mapping[str, Any]]],
           plate_regions: Optional[Mapping[str, Sequence[float]]],
           legend: Optional[Mapping[str, Any]] = None,
-          allow_older: bool = False
+          allow_older: bool = False, source_fingerprint=None
           ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """The plan, and the legend and gazetteer typeset for it.
 
@@ -411,7 +411,8 @@ def _plan(world_dir: str, *, page: str, labelled: bool, edges: str,
         "available": bool(plates),
         "freshness": fresh,
         "edition": "saved_sheets" if older else "current",
-        "source_fingerprint": binding_fingerprint(world_dir, plates),
+        "source_fingerprint": (source_fingerprint if source_fingerprint is not None
+                               else binding_fingerprint(world_dir, plates)),
         "ready": bool(plates) and (allow_older or (fresh['current'] and not fresh['not_drawn'])),
     }
     plan["saved_editions"] = saved_editions(world_dir, plan['source_fingerprint']) if plates_dir is None else []
@@ -647,7 +648,7 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
                     places: Optional[Sequence[Mapping[str, Any]]] = None,
                     plate_regions: Optional[Mapping[str, Sequence[float]]] = None,
                     legend: Optional[Mapping[str, Any]] = None,
-                    allow_older: bool = False, stop=None
+                    allow_older: bool = False, stop=None, _proof=None
                     ) -> Dict[str, Any]:
     """Bind the rendered plates into ``out_path`` and describe the result.
 
@@ -661,19 +662,20 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
     from matplotlib.backends.backend_pdf import PdfPages
     from PIL import Image
 
-    from .atlas_freshness import binding_fingerprint, AtlasSourceChanged, AtlasNeedsReview, older_facts
-    source_before = binding_fingerprint(world_dir, plate_sequence(world_dir, labelled=labelled, plates_dir=plates_dir))
+    from .atlas_freshness import BindingProof, AtlasSourceChanged, AtlasNeedsReview, older_facts
+    proof = _proof or BindingProof(world_dir, plate_sequence(world_dir, labelled=labelled, plates_dir=plates_dir))
     def guard():
         if stop is not None:
             stop()
-        if source_before != binding_fingerprint(world_dir, plate_sequence(world_dir, labelled=labelled, plates_dir=plates_dir)):
+        if not proof.check(plate_sequence(world_dir, labelled=labelled, plates_dir=plates_dir)):
             raise AtlasSourceChanged("The saved world or plates changed while binding. Review the new plan and retry; the previous PDF was kept.")
 
     guard()
     plan, typeset = _plan(world_dir, page=page, labelled=labelled,
                           edges=edges, plates_dir=plates_dir, facts=facts,
                           places=places, plate_regions=plate_regions,
-                          legend=legend, allow_older=allow_older)
+                          legend=legend, allow_older=allow_older,
+                          source_fingerprint=proof.fingerprint)
     gazetteer, key = typeset["gazetteer"], typeset["legend"]
     if not plan["available"]:
         raise FileNotFoundError(
@@ -1701,6 +1703,8 @@ def export_pdf_atlas(world_dir: str, *, page: str = DEFAULT_PAGE,
     import tempfile
 
     _check_edges(edges)
+    from .atlas_freshness import BindingProof, AtlasSourceChanged, file_hash
+    proof = BindingProof(world_dir, plate_sequence(world_dir, labelled=labelled))
     directory = os.path.join(world_dir, "exports")
     os.makedirs(directory, exist_ok=True)
     target = os.path.join(directory,
@@ -1710,11 +1714,11 @@ def export_pdf_atlas(world_dir: str, *, page: str = DEFAULT_PAGE,
     try:
         result = build_pdf_atlas(world_dir, temporary, page=page,
                                  labelled=labelled, edges=edges,
-                                 progress=progress, allow_older=allow_older, stop=stop)
+                                 progress=progress, allow_older=allow_older, stop=stop,
+                                 _proof=proof)
         if stop is not None:
             stop()
-        from .atlas_freshness import binding_fingerprint, AtlasSourceChanged, file_hash
-        if result['source_fingerprint'] != binding_fingerprint(world_dir, plate_sequence(world_dir, labelled=labelled)):
+        if not proof.check(plate_sequence(world_dir, labelled=labelled)):
             raise AtlasSourceChanged("The saved world changed before publication. Retry; the previous PDF was kept.")
         from .manifest import atomic_write_json
         from datetime import datetime, timezone
@@ -1724,7 +1728,7 @@ def export_pdf_atlas(world_dir: str, *, page: str = DEFAULT_PAGE,
                           "pdf_hash": file_hash(temporary), "saved_at": datetime.now(timezone.utc).isoformat()})
         if stop is not None:
             stop()
-        if result['source_fingerprint'] != binding_fingerprint(world_dir, plate_sequence(world_dir, labelled=labelled)):
+        if not proof.check(plate_sequence(world_dir, labelled=labelled)):
             raise AtlasSourceChanged("The saved world changed before publication. Retry; the previous PDF was kept.")
         # Publish the PDF and its provenance together; roll back both if a
         # disk error interrupts the pair of renames.
