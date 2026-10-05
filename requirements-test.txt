@@ -7,3 +7,7 @@ pytest>=8.0,<10
 # Browser automation is a development/CI concern.  It is deliberately absent
 # from the desktop runtime and release bundles.
 playwright==1.60.0
+
+# Actual-device receipts and whole-application peak-memory measurements.
+# Development only; this is not a desktop runtime dependency.
+psutil==7.2.2
