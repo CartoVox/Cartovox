@@ -72,26 +72,11 @@
       else renderSide();
     }
 
-    function toggleSideTab(tab) {
-      if (view.sideOpen && view.sideTab === tab) setSideOpen(false);
-      else setSideTab(tab);
-    }
-
     function renderSide() {
       const main = el(ids.main);
       const side = el(ids.side);
       if (main) main.classList?.toggle?.('side-open', view.sideOpen);
       if (side) side.classList?.toggle?.('hidden', !view.sideOpen);
-      for (const [tab, id] of [
-        ['world', ids.sideToggle], ['plan', ids.planToggle], ['draft', ids.draftToggle],
-        ['search', ids.searchToggle], ['style', ids.styleToggle],
-      ]) {
-        const toggle = el(id);
-        if (!toggle) continue;
-        const active = view.sideOpen && view.sideTab === tab;
-        toggle.setAttribute?.('aria-pressed', active ? 'true' : 'false');
-        toggle.classList?.toggle?.('active', active);
-      }
       if (!view.sideOpen) return;
       const sideHeading = el(ids.sideHeading);
       if (sideHeading) sideHeading.textContent = ({
@@ -770,10 +755,6 @@
         renderStyleForm();
         if (result) document.dispatchEvent?.(new CustomEvent('atlas:manuscript-cover-changed'));
       });
-      listen(el(ids.planToggle), 'click', () => { toggleSideTab('plan'); });
-      listen(el(ids.sideToggle), 'click', () => { toggleSideTab('world'); });
-      listen(el(ids.searchToggle), 'click', () => { toggleSideTab('search'); });
-      listen(el(ids.styleToggle), 'click', () => { toggleSideTab('style'); });
       listen(el(ids.trashOpen), 'click', () => { setSideTab('trash'); });
       listen(el(ids.sideClose), 'click', () => { setSideOpen(false); });
       listen(el(ids.zoomOut), 'click', () => { stepEditorZoom(-1); });
@@ -827,7 +808,7 @@
     }
 
     const panels = {
-      setSideOpen, setSideTab, toggleSideTab, renderSide,
+      setSideOpen, setSideTab, renderSide,
       renderPlan, renderPlanStatus, setChapterStatus, setChapterTarget,
       saveChapterDetails, flushChapterDetails, detailsPending, cancelDetails, scheduleDetailsSave,
       renderSearch, searchBook, scheduleBookSearch, replaceAllInChapter,

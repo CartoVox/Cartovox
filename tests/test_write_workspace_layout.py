@@ -378,7 +378,7 @@ def test_the_panel_is_switched_in_one_place(page):
     # Head buttons that duplicate the panel's own tabs are gone.
     for control in ("manuscript-plan-toggle", "manuscript-side-toggle",
                     "manuscript-search-toggle", "manuscript-style-toggle", "manuscript-draft-toggle"):
-        assert not page.locator(f"#{control}").is_visible(), control
+        assert page.locator(f"#{control}").count() == 0, control
     tabs = page.locator("#manuscript-side-tabs [data-side-tab]")
     assert tabs.count() == 7
     toggle = page.locator("#write-panel-toggle")

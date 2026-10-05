@@ -190,7 +190,6 @@
     function bindDrafting() {
       for (const id of [ids.darlingKeep, ids.darlingKeepToolbar]) listen(el(id), 'click', keepPassage);
       for (const id of [ids.placeholderAdd, ids.placeholderToolbar]) listen(el(id), 'click', addPlaceholder);
-      listen(el(ids.draftToggle), 'click', () => hub.toggleSideTab('draft'));
       listen(el(ids.darlingsList), 'click', event => {
         const restore = event.target?.closest?.('[data-darling-restore]');
         const insert = event.target?.closest?.('[data-darling-insert]');

@@ -84,14 +84,6 @@
       format: 'Format', chapter: 'Chapter tools', book: 'Book tools',
       manage: 'Manage',
     });
-    /* The head buttons the side panel's own tabs already carry. */
-    const DUPLICATE_TOGGLES = Object.freeze({
-      'manuscript-plan-toggle': 'plan',
-      'manuscript-draft-toggle': 'draft',
-      'manuscript-side-toggle': 'world',
-      'manuscript-search-toggle': 'search',
-      'manuscript-style-toggle': 'style',
-    });
     const PANEL_NAMES = Object.freeze({
       plan: 'Chapter', draft: 'Draft', world: 'World', search: 'Find',
       style: 'Style', insights: 'Insights', trash: 'Trash',
@@ -302,12 +294,8 @@
         const save = node('manuscript-save');
         if (save) strip.appendChild(save);
 
-        // The four head buttons the panel's own tabs already carry.
-        for (const id of Object.keys(DUPLICATE_TOGGLES)) {
-          const button = node(id);
-          if (button) button.classList.add('write-retired-toggle');
-        }
-        tools.classList.add('write-retired-tools');
+        // All remaining toolbar actions have been adopted by the strip.
+        tools.remove();
 
         toolbar.insertBefore(strip, toolbar.firstChild);
         return true;
@@ -572,7 +560,7 @@
     return {
       create, KEEP_MARKS, BOOK_CONTROLS, CHAPTER_CONTROLS, CHAPTER_WRITING_TOOLS,
       BOOK_MANAGEMENT, OPEN_BOOK_STATES, GROUP_LABELS,
-      DUPLICATE_TOGGLES, PANEL_NAMES,
+      PANEL_NAMES,
     };
   }));
 

@@ -37,6 +37,9 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# C-09: five hidden Write toolbar duplicates retire through the current
+# ledger. The single panel disclosure and its seven tabs preserve reachability;
+# removed listeners/IDs and hiding rules need no compatibility shim.
 # C-08: Lenses opens directly from Write's status line. Keyboard help is
 # in Chapter tools and opens with ? outside fields/prose; menu actions name
 # their keys. Saved passages/Unresolved details replace jargon headings.
@@ -478,6 +481,13 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    # These controls arrived after v0.7.6, so the baseline ledger cannot
+    # claim them. Record their replacements in the current-surface ledger.
+    "id:manuscript-plan-toggle": "C-09: Chapter panel tab; write-panel-toggle opens it",
+    "id:manuscript-draft-toggle": "C-09: Draft panel tab; write-panel-toggle opens it",
+    "id:manuscript-side-toggle": "C-09: World panel tab; write-panel-toggle opens it",
+    "id:manuscript-search-toggle": "C-09: Find panel tab; write-panel-toggle opens it",
+    "id:manuscript-style-toggle": "C-09: Style panel tab; write-panel-toggle opens it",
     "btn-settings-view-import": (
         "Advanced settings in Describe (2026-10-02): the switch between the map "
         "review and the settings sheet had nothing left to switch. The review is "

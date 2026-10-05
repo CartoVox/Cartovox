@@ -469,7 +469,7 @@ def test_planning_search_replace_scene_and_style_share_the_open_chapter():
           outline: manuscript.chapterOutline(controller.view.text),
           scenes: manuscript.chapterScenes(controller.view.text),
           sceneId: controller.view.sceneId, sceneList: control('manuscript-scenes-list').innerHTML,
-          styleOpen: control('manuscript-style-toggle').classList.has('active'),
+          styleOpen: controller.view.sideOpen && controller.view.sideTab === 'style',
           zoom: controller.view.zoom, savedZoom: store.get(manuscript.ZOOM_KEY),
           session: control('manuscript-session').textContent,
         };
@@ -521,8 +521,8 @@ def test_manuscript_markup_carries_every_controller_id_and_a_live_status():
         "manuscript-delete-chapter", "manuscript-save", "manuscript-history",
         "manuscript-conflict", "manuscript-conflict-text",
         "manuscript-conflict-keep-mine", "manuscript-conflict-take-theirs",
-        "manuscript-layout", "manuscript-plan-toggle", "manuscript-search-toggle",
-        "manuscript-style-toggle", "manuscript-side-plan", "manuscript-side-find",
+        "manuscript-layout", "manuscript-side-tabs",
+        "manuscript-side-plan", "manuscript-side-find",
         "manuscript-side-trash", "manuscript-trash-list", "manuscript-trash-empty",
         "manuscript-book-search",
         "manuscript-replace-all", "manuscript-new-scene", "manuscript-duplicate-chapter",
@@ -685,7 +685,7 @@ def test_world_panel_opens_a_vault_page_and_names_a_missing_one():
 def test_phase_two_markup_carries_the_editor_mount_menu_and_panel():
     for control in (
         "manuscript-editor-mount", "manuscript-editor-pane", "manuscript-format",
-        "manuscript-link-menu", "manuscript-side-toggle", "manuscript-side",
+        "manuscript-link-menu", "manuscript-side-tabs", "manuscript-side",
         "manuscript-side-search", "manuscript-side-results", "manuscript-side-article",
         "manuscript-side-title", "manuscript-side-kind", "manuscript-side-open",
         "manuscript-side-body", "manuscript-side-empty", "manuscript-main",
@@ -1651,3 +1651,25 @@ def test_a_pane_switch_that_waited_on_a_save_does_not_undo_a_later_one():
     assert done.returncode == 0, done.stderr
     result = json.loads(done.stdout)
     assert result == {"toMain": True, "besideResult": False, "first": "main", "again": True, "last": "beside"}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_panel_tabs_open_every_tool_after_duplicate_toolbar_retirement():
+    result = _run(HARNESS.replace("const controller", "let confirmAnswer = false; const announcements = []; const state = { activeWorldId: 'w1' }; const controller") + """
+        controller.init();
+        const states = [];
+        for (const tab of ['plan', 'draft', 'world', 'search', 'style', 'insights', 'trash']) {
+          handlers.get('manuscript-side-tabs:click')({target:{closest:() => ({dataset:{sideTab:tab}})}});
+          states.push({tab:controller.view.sideTab, open:controller.view.sideOpen,
+            visible:!control('manuscript-side').classList.has('hidden')});
+          handlers.get('manuscript-side-close:click')();
+          states.push({open:controller.view.sideOpen,
+            visible:!control('manuscript-side').classList.has('hidden')});
+        }
+        return states;
+    """)
+    expected = []
+    for tab in ('plan', 'draft', 'world', 'search', 'style', 'insights', 'trash'):
+        expected.extend([{'tab': tab, 'open': True, 'visible': True},
+                         {'open': False, 'visible': False}])
+    assert result == expected

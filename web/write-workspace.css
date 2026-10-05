@@ -56,12 +56,6 @@ body.write-workspace-ready #app #tab-manuscript .write-strip-identity #manuscrip
   white-space: nowrap;
 }
 
-/* The four head buttons the panel's own tabs already carry. */
-body.write-workspace-ready #app #tab-manuscript .write-retired-tools,
-body.write-workspace-ready #app #tab-manuscript .write-retired-toggle {
-  display: none !important;
-}
-
 /* The format row is the marks area now, and it carries More. */
 body.write-workspace-ready #app #tab-manuscript .write-strip-marks {
   display: inline-flex;
