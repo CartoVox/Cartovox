@@ -1,697 +1,163 @@
-CartoVox Delta V6 — in development
+# CartoVox 0.9.7 — Delta V6
 
-Delta V6 is the sixth Delta release. Everything below is new or fixed
-since Delta V5, which was shared with invited testers on 2 October 2026.
-This note grows as the work lands.
-
-- **Completed V6 integration checks.** The corrected clean snapshot passed
-  the complete source gate: 8,781 tests and 78 subtests, all 256 commands and
-  all 17 required modules. Its complete browser gate passed 1,693 cases with
-  92 explicit skips and no failures or errors. All 22 required workflows and
-  all 26 previously failed or errored cases passed, including saved journeys,
-  nested maps, dated travel, named rocks, PDF refresh and recovery. All 69
-  screen comparisons and the light-theme inventory check passed. The later
-  manuscript integration passed 640 affected source cases, 77 browser cases
-  with four existing viewport skips, and 12 related screen comparisons. Exact
-  source identities and checked archives are retained in the validation notes.
-  The final runtime also passed production science and recovery: a full
-  1440×720 world passed all gate decisions, and interrupted-job, atomic-write,
-  scene-link and visible recovery checks passed. Existing science warnings are
-  retained. Export checks passed 280 source cases, all 72 browser journeys
-  and parsing/reimport checks for all 12 required destination formats. The
-  distribution contract gate passed 138 cases. The Mac DMG passed frozen
-  startup and signature checks; its actual read-only mounted executable and
-  sealed interface match the qualified runtime, including the drafting backend.
-  Linux freezing passed the scan of all 500 ELF files at the GLIBC 2.28 floor,
-  and its compiled manuscript backend and sealed interface matched. The
-  verification harness now leaves scratch creation to the verifier inside a
-  private owned parent; its safety guard stays intact. Package verification
-  passed for both the DEB and portable archive, including frozen startup and
-  virtual-window checks. Current V6 removal/reinstall preserved the saved world
-  and manuscript files on Mac and Docker Linux, with actual reopened reads.
-  The Linux trial resolves declared dependencies through the package manager,
-  uses the verifier’s software-display settings, and collects rotated logs
-  without requiring an optional current log folder. Its substantive retention
-  results were recovered and checked after that log-copy failure.
-  The 341 measured generation files still match the completed native Mac run.
-  Windows, V5 upgrades and native Linux CPU timings are excluded at the user's
-  request; Docker package checks and current V6 data retention remain included.
-
-- **A complete author-trial project is ready.** The local starting backup
-  contains a full 1440×720 world, seven illustrated sheets, a usable journey,
-  an empty book, nested region/county maps and explicitly authored railway
-  opening/closure examples. Backup import, reopening and nested-map rebuilds
-  preserve the checked content. All 148 physical arrays match the reviewed
-  production world, and independent checks verified the backup checksum and
-  all 1,105 archive members. The three verified installers and their receipts
-  are retained in the main workspace using checked APFS binary clones.
-  Actual participant observations remain separate, pending evidence.
-  The final requirement audit maps each of the five authorized follow-ups to
-  its exact source, browser, measurement and packaged-runtime evidence.
+Changes for testers. Final qualification is still pending.
 
 ## Maps
 
-- **Fixed:** map pictures refresh after app or source-renderer updates, and
-  site, language and maritime views follow edits to the inputs they use.
+- **Read named rocks.** Rock types and rock families sit alongside separate
+  surface deposits and present ice. Inspect a cell, author rock regions, or
+  carry the geological readings into geological, GeoJSON and SVG exports.
+  Older worlds explain when a rock reading must be rebuilt.
+- **Plan migration and settlement.** Choose an origin for Human migration or
+  the Stone, Bronze and Iron Age scenarios. Bronze opportunity needs both
+  copper and tin; iron opportunity needs iron prospects. These are planning
+  scenarios, with their assumptions shown beside the map.
+- **Explore a realm's reach.** Spheres of influence starts from the selected
+  realm's saved territory without changing its ownership.
+- **Explore living habitats.** Candidate bird and whale flyways, connected
+  biogeographic regions, bioluminescence and ocean biodiversity show suitable
+  environments and their limits. Species & varieties adds marine animals,
+  berries, poppies, pests, culinary plants and poisonous plants.
+- **Read the physical world.** Bathymetry, ocean crust ages, roughness,
+  seafloor classes, dryland candidates, endorheic catchments, annual sunlight,
+  isotherms, doldrums and mantle indicators join the Map library. Crust ages
+  require a deep-time world; each reading explains its saved inputs.
+- **Follow weather through the year.** Annual evaporation distinguishes ocean
+  moisture uptake from land recycling. Weather year's convergence belt follows
+  the model's seasonal solar shift and land influence.
+- **Find new landmarks.** Peaks use local relief within two grid cells.
+  Waterfall candidates require a routed gradient over 1%; individual falls
+  remain unresolved. Oasis candidates use shallow groundwater in desert
+  ground and do not establish drinking-water quality.
+- **Find springs and sea-floor sites.** Volcanoes & hot springs groups the
+  volcanic, spring and coastal marks. Hydrothermal vents and cold seeps also
+  appear as marine habitats. Existing older site families keep their locations
+  and names when these families are added.
+- **Sculpt dry terrain.** Cut canyons, raise mesas and describe dune deserts.
+  The rest of the world rebuilds around the terrain you choose.
+- **Draw roads and railways.** Main, branch and tram lines retain their kind
+  at world, county and town scales. Royal, cart, pass and causeway roads have
+  their own route effects. Travel offers By rail when a railway exists and
+  accounts for walking between the traveller and the line.
+- **Open a county lens.** Full worlds offer a 100 km lens; coarser worlds
+  offer sizes their cells can support. Small child maps refine automatically.
+  Larger maps offer a County lens tool and refinements with their cell sizes.
+- **Inherit edited ground.** Nested maps use their parent's refined terrain,
+  including sculpting strokes. Towns planned from a county use its finer
+  elevation, climate, slope and river. Larger bounds offer fewer refinement
+  choices so their extra detail remains supported by the saved world.
+- **Keep the world's surroundings.** Settlement Studio follows the actual
+  river, coast and roads. Features outside its sheet show their distance and
+  direction instead of being moved through the town centre.
+- **Use more materials.** Phosphate, potash, limestone and mica prospects feed
+  craft opportunities such as steel, lime, dressed marble, abrasives and
+  paper. Prospects require saved host evidence; they are not measured reserves.
+- **Fixed:** coastal origins and tiny realms produce reachable scenario maps.
+  An origin without nearby passable land explains why it cannot be used.
+- **Fixed:** wide dated ownership bands, either pole and date-line crossings
+  cover their intended cells.
+- **Fixed:** small worlds keep a hot spring in every eligible setting.
+- **Fixed:** shallow seafloor is classified by depth on either crust type;
+  dune and oasis candidates exclude steppe.
+- **Fixed:** annual sunlight, climate and the convergence belt share exact
+  axial-tilt geometry, including high-tilt planets. New builds may change
+  climate and downstream glacial terrain, water, ecology and settlements.
+  Opening an existing world preserves its saved numerical fields.
+- **Fixed:** rail mode recognises lowercase railway records, walking legs
+  carry enough water, and town payloads contain only local railway segments.
+- **Fixed:** failed child-map refinement keeps the previous cells and sheets.
+  Redrawing atlas sheets does not make unrelated refined maps stale.
 
-- **Browser fixtures finish their reads before cleanup.** Temporary-world
-  resets and removal now drain accepted HTTP reads before changing their files.
-  A late arms-image publication cannot interrupt cleanup and leave a partial
-  fixture in later tests. Regressions cover disconnected reads, cleanup failures
-  and timeout recovery; browser failure collectors remain strict.
+## Atlas
 
-- **Shared tool-drawer readability.** Weather, Climate Lab, Erosion Lab,
-  tectonics, Cell Inspector, regional lens, Planet Advisor, landmarks, lore
-  cards and deposits share an inset body gutter and consistent control and
-  reading sizes. Headings stay distinct; narrow screens retain the mobile
-  text-entry size, including the enlarged Weather view.
-  Buttons in dark map instruments also keep their matching dark fills in
-  Parchment Light, so Play, Enlarge, Randomize and Save sheet retain readable
-  text. Browser checks measure enabled secondary-button contrast through
-  idle, hover and keyboard focus, alongside both themes and all three widths.
-  The defect was reproduced at 1.456:1; the corrected readings cleared 8.219:1.
-  Fifteen focused browser checks and all 43 theme source checks passed. Full
-  qualification was moved to a clean candidate containing this correction;
-  the preceding candidate's completed source result remains preserved at its
-  own identity: 8,781 tests and 78 subtests passed, with 1,796 explicit skips.
+- **Review an edition before binding.** The PDF review distinguishes current,
+  older and unverified saved sheets. Choose current labelled sheets, an
+  unlettered edition, or deliberately bind older sheets with their warnings.
+- **Bind one coherent state.** Changing a saved source during export stops
+  publication and asks for a new review. Older-sheet editions do not quietly
+  add current gazetteer or reference facts.
+- **Keep atlas names current.** Saved world and place-name changes refresh
+  atlas labels while the atlas remains available through deferred rendering.
+- **Fixed:** incomplete or skipped PDF refreshes retain the maps-out-of-date
+  warning. Progress moves forward across both drawing passes.
+- **Fixed:** a realm near the date line gets a plate framed on its own coast.
+- **Fixed:** concurrent atlas renders keep every successfully stamped sheet.
 
-- **Map category counts stay visible.** Every Map layers category shows its
-  available/total map count, including categories where every map is ready.
+## Write
 
-- **Geology contract and text checks.** Saved rock-region text now reads as
-  UTF-8. Coverage names the scalar rock-model version and the export-only
-  authored mask explicitly, includes geology routes and categorical scaling,
-  and distinguishes rock classification from biome reclassification. GIS
-  regression checks verify the actual authored mask and unchanged native data.
-
-- **Saved-map loading with glacial deposits.** Rock-map source metadata now
-  declares glacial-deposit depth in metres. Worlds carrying that optional
-  field can load the entire map catalogue without a retry error. Regression
-  checks cover older and native rock datasets and every registered map source.
-
-- **Named rocks and rock families.** Rock types refines broad parent-material
-  provinces into 25 named candidates, including granite, limestone, basalt,
-  marble, gneiss and schist. Rock families provides an igneous, sedimentary and
-  metamorphic overview. Related palettes, short codes, contacts and filters
-  work at every drawing density. These are modelled candidates; undifferentiated
-  ground stays explicit, and roughness remains a separate map.
-- **Separate deposits and present ice.** Marine sediment, land deposits and
-  current ice are independent hatch/dot overlays. Hide them to reveal unchanged
-  bedrock. They do not claim sediment thickness or maximum Ice Age extent.
-- **Author rock regions.** The Cell Inspector offers named rock, family,
-  source, surface cover and material-use readings, plus a spherical region
-  editor. Preview its actual saved cells, save durable choices, remove a region
-  or undo its removal. Overlaps respect author order; stale-window edits and
-  queued/running builds cannot silently overwrite geology.
-- **Geology across old worlds and exports.** New worlds save native rock,
-  family, cover and ice fields. Older worlds infer these layers from available
-  saved fields without changing their archive and label that provenance. Rock
-  regions survive reopening, rebuilds, project backups and checkpoint recovery.
-  GIS bundles export effective geology and author masks with category lookups;
-  private region names stay in the project. Possible building stone, lime,
-  clay or toolstone uses are not proven reserves or automatic production.
-
-- **Choose where people begin.** Human migration scenario lets you choose a
-  saved or authored settlement as the origin, read terrain-weighted land
-  reach, and follow outward arrows towards reachable named settlements.
-  It is a planning scenario on the current world, not a dated population
-  history. Mixed coast cells conservatively close passages on its bounded
-  routing graph; changing the origin does not change your world.
-- **Stone, Bronze and Iron Age scenarios.** Three settlement opportunity maps
-  combine origin reach, soil and climate. The agrarian Stone Age view assumes
-  farming; the tin-bronze view needs terrain access to both copper and tin
-  prospects; the iron-working view needs iron. These maps assume the selected
-  craft is known. They do not invent a timeline, technology adoption, fuel
-  production or trade imports.
-- **Explore influence beyond borders.** Select a realm in Spheres of influence
-  potential to see its land reach fade with terrain-weighted distance beyond
-  its saved territory. Borders and ownership stay as you wrote them; alliances,
-  naval power and competition between powers remain outside this scenario.
-- **Candidate bird and whale flyways.** Migration maps join suitable seasonal
-  habitat analogues with direction arrows. Bird routes penalize ocean flight
-  and mountains. Humpback-like whale routes stay in connected, ice-free ocean
-  water. Spring points north and autumn south, with southern seasons reversed.
-  If suitable endpoints are disconnected, no route is drawn. These are habitat
-  candidates, not observed animals or weather forecasts.
-- **Biogeography and glowing seas.** Biogeographic region candidates divides
-  connected modern habitats by oceans, climate and high mountains, with keys
-  for the 48 largest regions. Oceanic bioluminescence potential separates a
-  broad surface-plankton environment from available 200–1000 m water-column
-  habitat. Neither map claims evolutionary history, organism counts or a
-  forecast of a glowing bloom.
-- **Annual evaporation has saved data.** The climate solver now records ocean
-  moisture uptake and land recycling before boundary-layer mixing. Mean annual
-  evaporation offers total, ocean and land views, in mm/year equivalent using
-  the rainfall calibration. Land recycling is a proxy rather than measured
-  actual or potential evapotranspiration. Older worlds need a climate rebuild
-  to supply these fields.
-- **Sculpt canyons and mesas.** Canyon cuts a narrow inner floor with steep
-  sides. Mesa levels a flat inner tableland at your target height with a short
-  scarp. Both work as strokes or filled polygons, preview live, undo as one
-  edit, preserve existing sea cells and coasts, and use the same terrain
-  arithmetic in the browser and the rebuild. Apply recalculates water and
-  climate around the edited ground.
-- **Dune deserts are a biome.** Describe a drawn desert region as a dune field,
-  dune sea or sand sea to give its sandy desert ground the Sand dune desert
-  biome. It has a dry-ground travel trait and appears in biomes, vegetation,
-  illustrated and hex maps. Plain sand beaches, forests, salt flats and stony
-  deserts keep their classes. This recognizes authored dunes; wind-driven
-  deposition and dune migration are not simulated. Older biome IDs stay put.
-
-- **More ways to read the world.** Ocean-only bathymetry, seafloor landforms,
-  ocean crust ages, terrain and seabed roughness, dryland landforms,
-  endorheic catchments, annual insolation, temperature with isotherms,
-  doldrums potential, mantle activity indicators and ocean biodiversity
-  potential join the Map library. Each explains its saved data and limits.
-  Crust ages require a deep-time world; candidate landforms and habitat
-  envelopes are identified as interpretations rather than surveyed features.
-- **Peaks, waterfalls and oases have their own marks.** Local grid summits,
-  river reaches with over 1% gradient and desert ground above shallow groundwater can
-  have names, symbols and dossiers. A waterfall mark describes a drop across
-  simulation cells; an oasis mark does not establish drinking-water quality.
-- **Fixed:** shallow seafloor uses depth to recognise shelves on either crust
-  type, and dune and oasis candidates exclude steppe. Summit relief describes
-  nearby grid cells rather than topographic prominence.
-- **Fixed:** failed child-map refinement preserves the previous saved cells
-  and sheets. Concurrent atlas renders keep each successful plate's record.
-- **Fixed:** annual sunlight, seasonal climate and Weather year's convergence
-  belt share exact axial-tilt geometry, including high-tilt planets. New builds
-  may change climate and its downstream terrain, water, ecology and settlements;
-  opening an existing world leaves its saved fields intact.
-- **Follow the ITCZ through the year.** Weather year's new convergence-belt
-  layer follows the climate model's seasonal solar shift and land influence.
-- **More life and materials.** Species & varieties adds 39 habitat envelopes,
-  including marine animals, berries and poppies, pests, medicinal and culinary
-  plants, and poisonous plants. Deposits adds phosphate rock, potash salts,
-  limestone and mica. Markets adds those materials and craft opportunities
-  for steel, burnt lime, dressed marble, abrasives, cellulose pulp and paper;
-  timber can supply lumber and pulp. These are habitat and craft possibilities,
-  not population counts, medical claims or industrial output estimates.
-
-- **Hot springs, and not only beside volcanoes.** Every world now has named
-  hot springs: next to live volcanoes, and also along rifts and young faults,
-  at the foot of wet mountain ranges where rain sinks deep and comes back
-  warm, and over hot young crust. Each says how hot its water is (warm, hot
-  or boiling, with an estimate in °C; water boils cooler high up) and why it
-  is there. They are in the gazetteer, the cell inspector, Landmarks and the
-  GeoJSON export, and they work on every saved world without a rebuild.
-- **Vents on the sea floor.** Hydrothermal vent fields — black and white
-  smokers — sit on spreading ridges, in the basins behind island arcs and on
-  arc volcanoes that never reached the surface; cold seeps sit on quiet
-  margins below coasts that hold oil or salt. They are named, open their own
-  dossiers, and show as a habitat on the Marine zones map.
-- **Volcanoes & hot springs is easy to find.** The Volcanoes map is now
-  "Volcanoes & hot springs" and holds the new springs and vents beside
-  geysers and volcanoes; typing "geyser", "hot spring" or "vent" in the
-  command palette or the gazetteer finds them. A new **Active only** switch
-  leaves out the dormant and extinct. In Landmarks, active volcanoes and hot
-  springs & geysers are ticked from the start; dormant and extinct volcanoes
-  and sea-floor vents are their own choices. Landmarks also remembers which
-  categories it has offered you, so ones added later arrive with their own
-  default instead of unticked.
-- **Nothing you had moves.** Every volcano, cave and coastal landform a
-  world already showed keeps its place and its name.
-- **A map you have already looked at opens at once.** The note said later
-  views would be quick, and they were not: every switch asked for the map
-  again, a data map in any projection but the plain one was warped again
-  each time (one to two and a half seconds on a 1440 × 720 world), and
-  changing the look or the projection threw away every map already drawn.
-  Now each map is drawn once per look and projection and kept — in memory,
-  and in the world's display cache on disk, so it is still there after a
-  restart — and the map view holds the pictures you have seen, at the
-  detail they settled on. Going back to a map, or back to a look or
-  projection you had before, takes a few milliseconds instead of seconds.
-  The first view of a map in a new look or projection is still drawn from
-  the saved world, and the note while it draws now says exactly that.
-- **The kept maps are display cache.** They sit with the world's other
-  rebuildable files: Settings › Storage counts and clears them, backups
-  leave them out, and a rebuild clears them. Maps you can edit in place
-  (faiths, the weather year's storms, edited coasts and borders) are
-  still checked each time they open, so an edit always shows.
-- **Railways.** The Sculptor's Road tool (W) and the blank canvas's Road
-  tool now draw railways: pick **Main line** or **Branch line** in the new
-  **Kind** list and click the line out. Ends drawn by a town join it, just
-  as a road's do, and applying rebuilds only the peoples. Railways are only
-  ever yours — no world grows them on its own, and a world without any is
-  exactly as it was. They are drawn as the classic line with ties on the
-  settlement and landmarks maps, the atlas plates and their keys, the live
-  map's Landmarks (a new **Railways** category), Render Studio, and the
-  vector SVG and PDF as a layer of their own; they travel in the GeoJSON and
-  KML exports, open in the gazetteer's routes out of a town, and the
-  Realms & settlements row counts them ("1 railway you drew").
-- **Kinds of road.** Beside trunk road, road and track, a road can now be a
-  **Royal road**, **Cart road**, **Pass road**, **Causeway**, **Footpath** or
-  **Old road**, each with its own symbol on every map and in the vector
-  export's key. Your existing roads keep their rank and draw exactly as
-  before. A GeoJSON import reads them too: a "causeway", "footway" or
-  "railway" line comes in as one.
-- **Travel by rail, and roads that differ.** Travel offers **By rail** on a
-  world with a railway: the train runs at a main line's or a branch line's
-  pace and walks to and from the line. A royal road is quicker than a
-  plain one, a pass road eases the climb, a causeway keeps you out of the
-  marsh, a footpath is little use to a wagon and an old road is broken
-  going. Each result says which roads and lines the journey runs on, and
-  the day-by-day account names them.
-- **A county lens between the region and the town.** The regional lens now goes down to 100 km on a Full world (250 km on a coarser one; each world offers only the sizes its cells can honestly show). A child map that small is refined straight away, sixteen times finer than the world — 1.7 km cells with their own relief, streams, towns and roads — and a larger child map has a County lens tool that opens one wherever you click. From there a town opens in Settlement Studio planned on that finer ground: its height, climate, slope and river come from the county map, not the world's 27 km cell. Child maps you already have are drawn exactly as before.
-- **The finer the map, the finer the refinement.** A child map now offers only the refinements it can hold, each with its cell size, and picks the finest by default: 4× for 1,400 km, 8× for 900 km, 16× for 500 km and smaller. Sixteen is the limit — finer than that, the extra streams would come from the generator rather than from your world.
-- **A county keeps its parent's edited ground.** Nested maps now inherit their
-  immediate refined parent's terrain, drainage and incoming rivers, relocated
-  towns, road identities and railway alignment. Parent pins and drawn routes
-  remain visible without copying their ownership. A child's own sculpting
-  changes only that child; ancestral strokes are already in the inherited
-  ground and are not applied twice. Resolution choices stay within 16× the
-  world grid: a child at its parent's resolution keeps the same physical cells.
-  Reopening and clearing caches reproduce the saved ground. Backup/import keeps
-  the ancestry and strokes for rebuilding. Parent changes make descendants
-  stale, missing or circular links explain the problem, and older nested maps
-  explicitly migrate when refined again.
-
-## Fixes
-
-- **Fixed:** kept copies from “Update to this version” exclude rebuildable
-  caches. Cancelling retains the saved simulation for a later story-only rebuild.
-
-- **Fixed:** small worlds retain hot springs from every eligible geological
-  setting, including young crust and range fronts.
-
-- **Fixed:** an incomplete PDF atlas refresh keeps the “maps out of date”
-  warning, and progress advances smoothly through both drawing passes.
-
-- **Fixed:** coastal starting towns and small realms produce migration and
-  influence maps. Unreachable origins explain how to choose another start.
-
-- **Fixed:** dated ownership areas now cover wide bands and either pole,
-  while areas crossing the date line retain their intended extent.
-
-- **Fixed:** redrawing or binding atlas sheets keeps refined child maps
-  current and preserves cached pictures of unrelated map layers.
-
-- **Library resume is clearer.** Removed the redundant Continue label above
-  the recent world's name; the Resume button remains its action.
-
-- **Panel toggles stay small.** Hide and reopen panels with a compact arrow
-  instead of an oversized empty button. Collapsed panels no longer leave
-  empty bordered boxes, and Deep Time's arrow sits beside its heading
-  without taking a separate row. Keyboard access, tooltips and saved panel
-  choices remain available across desktop and compact layouts.
-
-- **New mineral prospects require saved host evidence.** Phosphate and
-  limestone read saved bedrock; mica pegmatites also require saved crust age.
-  Metamorphic mica reads saved young-orogen rock, and potash reads saved
-  evaporites. An elevation-only world no longer invents these host conditions.
-  Older prospect caches refresh automatically. Existing minerals retain their
-  placement, IDs and seed streams; supported prospects still export as GIS
-  points with their identities and geological reasons.
-- **V6 integration checks cover the new tools.** All 22 new finite map views
-  were added to workflow routing, and Canyon and Mesa joined the generated
-  control inventory. Saved evaporation fields were classified against their
-  map readers. Climate reference checks now compare ocean uptake and land
-  recycling diagnostics beside the unchanged original solver; the older-site
-  comparison still checks every volcano, cave and coastal record exactly.
-
-- **Development validation output was trimmed.** About 19.4 GiB of obsolete
-  local browser traces, generated test worlds and superseded handoff binaries
-  were removed. Compact reports, current handoffs, required validation evidence,
-  build runtimes and saved worlds were retained. This was a development
-  workspace cleanup; the app does not delete an author's projects.
-
-- **Saved maps open on worlds with routed rivers.** The expanded atlas now
-  declares the saved flow-receiver field used by metallurgy scenarios, so
-  its map list no longer fails on generated worlds that contain that field.
-  A map-list failure also distinguishes a response from the running service
-  from a lost connection; saved map files stay available on disk.
-
-- **Small road and realm edits kept their saved ground.** Ground checkpoints
-  retained the new annual evaporation and land-recycling diagnostics. Changes
-  to roads or realms no longer fell back to a second full tectonics, climate
-  and hydrology simulation because those fields were missing. Saved moisture
-  fields, map pixels and published outputs were checked against full rebuilds.
-
-- **A loaded panel stops looking busy.** Overlapping reads of the World
-  overview or atlas could leave a finished panel dimmed, or clear its loading
-  state while another read was still running. The loading state now lasts
-  until every read finishes, including a failed read, and then restores the
-  panel's previous state.
-
-- **Atlas names follow saved edits.** Changing a world or place name refreshes
-  existing named atlas plates in the background. Newly opened plates use the
-  current world title and label revision. Saving prose without changing names
-  no longer marks atlas labels stale.
-
-- **Stopping an update leaves no temporary world on the shelf.** A version
-  update now keeps its recovery copy private while it can still be stopped,
-  then adds the previous version to the Library when writing begins. After a
-  force-close, restarting also brings a completed recovery copy into the
-  Library so it can be opened or put back. Stop
-  leaves the original unchanged and removes the private copy. A failure
-  before writing restores its inputs; a failure after writing retains the
-  previous version for recovery. *Use this version* also restores that copy
-  after a failed or incomplete update, once its worker has stopped; the
-  failed world stays recoverable in Trash. Restore waits for map reads to
-  finish before moving either world, so an in-flight preview keeps working.
-
-- **Opening the map list does not measure the sea-floor sites.** Listing
-  Marine zones used to measure volcanoes, springs and vents just to describe
-  its legend. The list now uses a light description; the detailed key is
-  measured when the map itself is opened.
-- **An imported world from before mid-September rebuilds with its own
-  coastline.** A world built from an imported map before 15 September did not
-  record how its water line was chosen. Rebuilt in a newer version, it read
-  the line from the picture again, and when the map had been placed on a
-  larger world the empty border around it counted as sea, so the whole map
-  turned to land and every place on it moved: one tester world went from
-  27.6% land to 100% inside its map. A world like that now keeps the water
-  line it was built with, so **Update to this version** keeps its coast. Any
-  reading taken from a placed map now looks only at the map itself, never at
-  the empty border around it.
-- **An imported map whose sea is flat black keeps its coastline when rebuilt.**
-  The first build cut the sheet just above black, but every rebuild raised the
-  water line to 1%, so low coastal plains drawn one or two tones above the sea
-  turned to water (one test world went from 25% land to 15%). Rebuilds now keep
-  the line the first build read.
-- **Sea level runs from 0.4% to 99.6%**, the same range the importer reads, so a
-  water line read from your map is always one you can set and save.
-- **A realm by the date line gets its own regional plate.** When a realm's
-  hearth stood close to 180°, the atlas mixed up east and west in the coast
-  around it, framed that realm's regional plate tens of degrees away over open
-  ocean, and left the plate undrawn with a "TypeError" note. The plate is now
-  framed on the hearth's own coast and drawn with the rest of the atlas; one
-  already left undrawn gets its proper frame the next time the world is
-  rebuilt. Every other plate keeps exactly the frame it had.
-- **The Library opens on your own work.** For a moment after launch the Library showed its old layout, with "Begin a new world." and an empty shelf, before Continue and your worlds took over. A Delta V5 tester saw this as the previous version coming up first. The page now stays blank until your worlds have been read, and then appears once, already arranged. A slow read shows a quiet "Opening the library…" line. Your worlds, the shelf and Continue are unchanged, and the list also arrives a little sooner.
-- **Nothing shifts as the window opens.** The rail's Search button no longer pops in a moment after the others, which used to push every button below it down a step. The Continue description no longer jumps as its typeface finishes loading.
-
-- **The Library loading guard arrives with the page.** Returning authors no
-  longer see the welcome shelf flash before the workspace stylesheet loads.
-  The loading state stays quiet until their saved projects are ready.
-
-- **Opening a world respects your next destination.** If you choose Write
-  or another workspace while a large world finishes opening, its last panel
-  no longer takes you back to World. Normal opens still arrive on the map.
-
-- **Seed search fits on phones.** “Find 12 strong matches” now has a full
-  row in the compact Create workspace, so its label and button stay inside
-  the sheet at every description step.
-- **Looking at a map no longer makes a rebuild draft out of date.** The
-  volcanoes, hot springs, vents and mineral deposits are measured the first
-  time a map needs them and kept beside the world. Keeping them counted as a
-  change to the world, so a Sculptor rebuild draft turned out of date and its
-  identity review went read-only, even though nothing had been edited. With
-  the hot springs in this version that measuring happens when a world opens,
-  so simply reopening a world was enough. A draft now goes out of date only
-  when the world itself changes. The kept measurements can also be cleared
-  with the other rebuildable cache in Storage; they are measured again, the
-  same, when next needed.
-
-## Rebuilds
-
-- **Update a world to this version.** A world made by an earlier Delta build now offers *Update to this version* on its World overview and its Library card. It rebuilds the whole world with this version's generator, from the same seed, settings, brief, imported or drawn map and every edit you saved. Names, notes, canon and pins follow their places, and anything whose place is gone waits for you in the Naming studio. Before it starts, it says roughly how long it takes and what the generator changed since your world's build. The world keeps its place in the Library, so your books, scenes and links still point at it. Afterwards the overview says how the land changed and how many of your names were kept, and the warning about an older build is gone. Nothing changes until you press the button. *Update all* in the Library updates every older world one at a time, and you can stop it; a stopped world is left exactly as it was.
-- **The previous version stays in your Library.** Before anything is rebuilt, the world as it is now is kept as its own world, "Name (Delta V4)". It is a copy, not a revision, because restoring a revision rebuilds with the running generator and can never bring back the old ground. On a Mac the copy takes almost no extra disk space until you change one of the two. Open it to compare. *Use this version* puts it back in the world's place, under its name, and the updated world goes to Trash. If you are happy with the update, delete the copy.
-
-## Settlements
-
-- **A town from your world keeps the world's river where it runs.** Settlement Studio
-  used to put a river through the middle of any town whose map cell held one, and said
-  it was 0 km away, even when the world's river passed several kilometres off. Now the
-  river is laid along the course your world draws, and a river beyond the town's sheet
-  is listed with its real distance and direction ("River 3.4 km east") instead of being
-  drawn through the town. Ports keep their harbour and shore towns their sea or lake,
-  now facing the side where your world's coast really lies; the report gives the true
-  distance ("Coast 26 km south of the recorded centre; drawn on the south shore"). The
-  report's numbers are rounded, and it now says which world roads reach the town.
-- **World roads arrive at the town.** A road your world runs to a town used to stop up
-  to 55 km short of it, and Settlement Studio pointed the town's roads at its nearest
-  neighbours instead. Now the town's roads leave on the world's own roads, right where
-  they cross the sheet's edge, and a road passing nearby gets a branch toward it. Towns
-  with no river or road nearby are drawn exactly as before, and saved scenes are not
-  changed.
-
-## Writing and checks
-
+- **Write a scene here.** Start from a durable world place, choose an existing
+  book and chapter or create them, and review its date, viewpoint and journey.
+- **Keep the whole journey.** Scene cards retain Travel's mode, preference,
+  party size and season. Show the route and Add travel days use that route;
+  changes to travel days remain undoable.
+- **Read a scene's own year.** Choose Canon, alternate history or the labelled
+  generated preview. Travel, scene context and Checks use established dated
+  owners, settlement identities and transport. Unknown past facts ask for
+  review; weather still describes the saved physical world.
+- **Check character continuity.** Journeys follow the same viewpoint across
+  chapters. Parallel scenes, flashbacks and unknown dates are distinguished
+  rather than treated as impossible travel.
+- **See what Checks covered.** Reports separate checks that ran, checks with
+  nothing to examine and unavailable inputs. Retry can recover missing inputs;
+  changing the book or relevant world data marks the report out of date.
+- **Recover scene details from transfers.** CartoVox Scrivener transfer ZIPs
+  retain scene markers, viewpoints, dates and journey choices. Different-world
+  place links remain unresolved until you choose their intended destinations.
+  Private notes stay outside reader and writing-transfer exports.
+- **Keep cut prose.** Draft's Darlings stores selected formatted passages
+  before removal. Restore original returns them where their position is clear;
+  Insert at cursor moves them into the current chapter or split pane. Private
+  notes and scene cards follow the passage, and recovery copies stay on disk.
+- **Track unfinished details.** Placeholder adds a portable [TODO: detail]
+  marker. Draft's Revisit list locates those details across the book; replacing
+  a marker resolves it. Read and exports keep unresolved markers visible.
+- **Keep history readable.** Chronicle retains saved eras and events even
+  when a place, route or lore catalog needs repair. Its editor explains which
+  evidence is unavailable.
+- **Fixed:** dated continuity checks do not add historical-only towns to
+  present-day place search.
+- **Fixed:** restoring beside another private note preserves both note bodies.
+  Reimported books keep unresolved history IDs readable.
+- **Fixed:** coverage works through symlinked folders; another book's edits
+  do not stale the selected book's report.
+- **Fixed:** unfinished-detail navigation selects the requested marker even
+  when an empty marker comes earlier. Closing Chapter tools closes its lenses.
 - **Fixed:** simultaneous scene creation and chapter saving preserve writing
-  and ask the stale draft to resolve its conflict.
+  and return a conflict to the stale draft.
 
-- **Fixed:** restoring cut prose beside another private note keeps both notes.
-  Rebinding a book keeps unresolved history IDs readable, and coverage checks
-  work through symlinked folders without becoming stale when another book changes.
-- **Fixed:** closing Chapter tools also closes its lens list.
-- **Fixed:** rail mode recognises lowercase railway records, walking legs carry
-  enough water, and town surroundings include only the local railway segment.
+## Library
 
-- **Fixed:** unfinished-detail navigation selects the correct marker even
-  when an empty placeholder appears earlier in the chapter.
+- **Update a world deliberately.** Update to this version rebuilds with the
+  same seed, settings, brief, imported or drawn terrain and saved edits.
+  Names, canon, notes and pins follow their places; missing places wait for
+  review. Books, scenes and links retain the world's Library identity.
+- **Keep the previous ground.** Before updating, the old world becomes a
+  separate Library copy. Compare it or use that version again; delete the
+  copy when you are satisfied. Update all runs older worlds one at a time.
+- **Stop safely.** Cancelling an update leaves the world and its resumable
+  simulation checkpoint intact. Kept copies and free-space estimates exclude
+  rebuildable caches, and failed updates leave no temporary Library entry.
+- **Open your saved shelf cleanly.** Library waits for your own worlds before
+  showing the shelf. Search and Continue stay in place while the window and
+  typeface finish loading; compact seed search fits narrower screens.
+- **Keep your chosen workspace.** Selecting Write while a large world opens
+  no longer lets its late World panel take over your destination.
+- **Review storage.** Settings counts and clears kept map pictures as display
+  cache. Backups leave those rebuildable pictures out.
+- **Fixed:** imported worlds keep their recorded water line when rebuilt,
+  including flat-black seas and terrain placed inside a larger world.
+- **Fixed:** Compendium and vault-review tools remain open through their edits.
+  Panel reads finish without leaving a loaded panel looking busy.
 
-- **Fixed:** checking dated scenes no longer adds historical-only towns to
-  present-day place search or scene context.
+## Performance
 
-- **Saved history remains readable when map targets need repair.** A damaged
-  place, route or lore catalog now shows an explicit unavailable notice in
-  the event editor, while the Chronicle retains its saved eras and events.
-  Dated facts continue to report unavailable evidence until the world data
-  is repaired.
-
-- **Compendium tools stay open through their own edits.** Opening nested
-  provinces and applying edits no longer makes the Compendium mistake a
-  replaced control for a click outside the editor. Vault review dialogs also
-  retain the transfer panel through import, undo and recovery. Clicking outside, choosing
-  another section and Escape still close its tools as expected.
-
-- **Checks say what they checked.** The report now distinguishes checks
-  that ran, checks that have nothing to examine, and checks that could not
-  read the world or the book. A missing world index, unreadable chapter or
-  unavailable canon log says what is missing instead of making the chapter
-  look clear. Findings from the checks that did run stay visible, and Retry
-  runs the unavailable checks again. A later change to the book or its world
-  marks the old report out of date.
-
-- **A change of viewpoint is not a journey.** Mara in one town and Tam in
-  another no longer makes Checks say that somebody crossed the world in an
-  hour. Dated journeys follow the same character through the book, including
-  across chapter boundaries. Parallel scenes and declared flashbacks keep
-  their own chronology; an unknown viewpoint or date is shown as something
-  the check cannot settle. Years, days and hours use this world's calendar.
-- **The scene and Travel agree on the journey.** A scene can keep the
-  journey and mode you chose. Its travel context and Checks now use the same
-  route calculation as Travel: the ground, the crossings, the kinds of road,
-  the ports and your railways. A train is judged as a train, and a mountain
-  detour is measured along the ground rather than across the map in a straight
-  line. Show the route opens the journey the finding measured. Add travel
-  days uses that result and remains undoable. A route that cannot be found
-  says so; it is never counted as a zero-day trip.
-
-- **The whole journey stays with the scene.** Travel's active solved route
-  now supplies its preference, party size and season as well as its mode and
-  endpoints. These choices can be reviewed in Write a scene here and edited
-  in Plan. They survive reload, Checks, Show the route and project backups.
-  An explicit season stays selected when dates change; From departure date
-  follows the calendar. Older scenes keep Balanced, four travellers and their
-  date-derived season. Invalid preferences, seasons and party sizes are
-  refused before a scene is written.
-
-- **Writing transfers bring scene details back.** Scrivener transfer ZIPs
-  now include a CartoVox section with the scene markers and metadata, alongside
-  the portable Markdown, RTF and outline. Reimporting that ZIP restores dates,
-  viewpoints and journey choices. A transfer from another world explains that
-  its place links need to be selected again and keeps those references
-  unresolved, so another world's C1 cannot silently become the scene's town.
-  Private chapter notes stay out of the transfer; reader exports keep their
-  existing prose presentation.
-
-- **A scene reads its own year of history.** Plan now selects Canon, an
-  alternate history or the labelled generated preview. Travel, the scene's
-  world card and Checks use that year's established owners, settlement names
-  and presence, and open roads and railways. Chronicle events can record these
-  consequences explicitly, and a Living History run keeps its accepted dated
-  state. An alternate retains its state when canon is rerun. A missing branch,
-  damaged snapshot or older world input asks for review; unrecorded past facts
-  remain unknown. Journey choices, year and branch follow through Write a scene
-  here, reload, Show the route, transfers and project backups. A journey across
-  years uses its departure year's transport and borders. Calendar and weather
-  still describe the saved physical world; undated languages, markets and
-  tolls are not presented as established facts about the past.
-
-- **Write a scene here.** A place's action row now opens the manuscript
-  desk with that place already chosen. Pick the book and chapter, or create
-  them, and start a scene; its place, optional date and viewpoint are kept
-  with it. The action creates no prose for you. Write lore remains beside
-  it for the place's canon, and visual scenes keep their own studio. The
-  scene opens the same world reference, and Return takes you back to the
-  map or child map you came from. Unsaved writing uses the desk's existing
-  save and recovery handling before the handoff proceeds.
-
-## Roads and railways at every scale
-
-- **The railway reaches the county and the town.** A line drawn on the
-  world now follows through its regional and county maps into Settlement
-  Studio, keeping its identity, kind and incoming course. It has railway
-  symbols and geometry of its own, including in the town's native SVG and
-  GeoJSON. A line passing outside the town is reported where it is, rather
-  than pulled through the centre. A world with no railway grows none.
-- **The town keeps the kind of road.** Royal roads, cart roads, pass roads,
-  causeways, footpaths and old roads no longer all arrive as the same main
-  road. Their kinds follow through the county map, the settlement's evidence
-  and recipe, its drawing and its exports. Existing saved scenes keep their
-  drawings until you choose to make a new plan.
-
-## Atlas exports
-
-- **The atlas says whether its labels are current.** The export review
-  now shows whether its plates match the world's current names, are older
-  saved sheets, or have not been drawn yet. A rename that leaves the plates
-  out of date no longer lets the quick export silently bind old labels beside
-  a current gazetteer. Refresh sheets and export follows the work through to
-  the download, with progress and retry if it stops. Deliberately exporting
-  older sheets identifies their provenance. Plates without labels are judged
-  by the changes that affect them.
-- **One edition comes from one coherent saved state.** A change while the
-  book is being bound no longer leaves its sheets, contents, gazetteer and
-  colophon describing different states of the world. Previously generated
-  editions also show when later changes have made them out of date. Your
-  preserved previous world remains available for an edition of that version.
-
-
-## Everyday editing
-
-- **The first road apply draws its ridge symbols faster.** The style renderer
-  now finds nearby symbols without repeatedly scanning the whole recent list,
-  keeping the same random sequence, spacing and picture. Serial comparisons
-  across three seeds at Sketch, Quick and Full matched every checked numeric,
-  map and reference output. On the measured Mac, first road applies improved
-  by median paired amounts of about 18%, 10% and 5%; repeats and no-edit
-  controls were essentially unchanged. The performance guide keeps the exact
-  measurements and their source, runtime and machine limits.
-
-- **Small edits redraw what they change.** Rebuilds now reuse unchanged
-  town plans and map products as well as the simulation checkpoints and atlas
-  plates already kept. A road edit leaves unrelated geological maps alone;
-  a terrain change still updates everything that depends on its ground.
-  The job explains which work it is doing and why saved work can or cannot
-  be reused. Missing cache falls back to rebuilding the affected output.
-- **The cost of an edit is measured.** Repeatable checks now cover a
-  rename and label refresh, a road or railway, a realm change, a local
-  terrain edit and applying no new change. They record the phases, elapsed
-  time, memory and outputs rewritten at Sketch, Quick and Full, so an
-  improvement is compared on the same world and settings.
-  In one serial Mac comparison, repeated road and railway applies took
-  about half to two thirds less time, with matching saved outputs. A first
-  terrain edit still recalculates the ground; these are measurements of
-  those worlds and settings, not a promised time for every machine.
-
-- **Windows build checks preserve their runtime arguments.** The prepared
-  validation runner now keeps its Python architecture check intact under
-  Windows PowerShell 5.1. Native test, timing and installer results remain
-  separate evidence from preparing the commands.
-
-- **Visual checks follow the compact panel controls.** The reviewed macOS
-  screenshots now include the heading arrows and the Library's single Resume
-  action across desktop, laptop, compact and parchment layouts. Pixel tolerances
-  and browser error checks remain unchanged.
-
-- **The tester task sheet names its supplied results form.** Author-workflow
-  instructions now refer to Results.csv, matching the starter packet filename.
-  The form remains blank for actual observed sessions.
-
-- **Layout checks finish opening a world before reloading it.** Desktop
-  layout sweeps now wait for saved-world restoration and atlas startup work
-  before their deliberate page reloads, including theme and tour checks.
-  Loading errors continue to fail the checks.
-
-- **Opening a world and saving a name keep their arms drawings intact.**
-  Overlapping heraldry requests now publish each world's drawings in order,
-  with separate temporary files for each SVG and PNG. The pictures and their
-  design index stay consistent, and completed temporary files are removed.
-  A failed picture publication retains the previous design marker so a retry
-  redraws the missing change.
-
-- **Native Linux timing preparation includes its own source.** The prepared
-  handoff now carries a complete offline Git bundle, exact source identity,
-  checksums and a verified fresh-clone procedure. Its observation form separates
-  planned seeds from actual completed measurements. Native CPU timing results
-  remain separate evidence from preparing and checking the packet. Native Linux
-  CPU measurements were subsequently excluded by the user; Docker package and
-  runtime checks remain included.
-
-- **Packaged startup keeps the application's signed contents intact.** An
-  early frozen-runtime hook now prevents dependency imports from writing Python
-  bytecode caches inside the installed app. Mac installer verification also
-  checks the signature again after its runtime smoke, so changes made during
-  startup fail verification instead of escaping the initial signature check.
-
-- **Realm journey checks wait for the authoring action.** A late cost preview
-  can no longer be mistaken for clearing generated realms or founding a drawn
-  realm. The browser journey releases a real delayed preview while awaiting
-  the action, then checks both rebuilds, retained towns and unchanged terrain.
-
-- **V5 Mac upgrade preparation retains the original signed files.** A private
-  copy of the retained older app passes its original signature after removal
-  of added Python caches. Its other files and build record stay intact, and
-  the retained original copy is preserved. This prepares the app baseline;
-  it does not establish an installed upgrade. V5 upgrade checks were subsequently
-  excluded because the old files were deleted to save space, and the idle trial
-  was cancelled. Current V6 removal/reinstall data-retention checks remain included.
-
-- **World-update checks finish reopening before inspecting the drawer.** The
-  browser journeys now wait for the world's loading indicator at initial,
-  updated and previous-version opens. Names, the retained previous world,
-  failed-update recovery and cancellation keep their full existing checks.
-
-- **Candidate validation includes the named-rock integration.** The prepared
-  Mac/Linux validation now combines rock maps, the complete saved-map source
-  units and the reopening corrections on one fixed committed tree. It retains
-  the existing required browser journeys and adds rock authoring/reopen at
-  all three widths. Fresh measurements and full execution results remain
-  separate from this verified preparation.
-
-- **Timing comparisons cover the saved rock dataset.** Paired comparisons
-  include all 148 saved arrays, including named rocks, rock families, surface
-  deposits, present ice and their model version. The complete native Mac
-  three-seed matrix matched numeric, pixel and reference outputs across all
-  three map tiers. Source identity and offline Linux handoff checks are recorded;
-  final candidate gates remain separate evidence. Native Linux CPU measurements
-  were subsequently excluded by the user. The corrected source also completed
-  all three seeds: 18 pairs/72 calls with matching outputs, 341 source hashes,
-  171 independently checked archived files and all 148 saved arrays. Median
-  paired first-road-apply reductions were 19.325% Sketch, 13.328% Quick and
-  4.562% Full on the native Mac host. Remaining candidate gates continue.
-
-- **Corrected V6 validation preserves the measured source boundary.** The
-  clean validation candidate includes category counts, consistent tool drawers
-  and the HTTP fixture correction. Its prepared Mac/Linux workflow omits V5
-  assets and native Linux timing, retains the completed Mac measurements with
-  all 341 measured source hashes checked, and records the actual full-source
-  start. Complete browser, package and installed-workflow results remain
-  separate from preparation and launch evidence.
-  The contrast-corrected snapshot also completed full source qualification:
-  8,781 tests, 78 subtests, all 256 commands and all 17 required feature modules
-  passed. Both calibration cohorts had no material drift; all 148 saved arrays,
-  11 map plates, stable summary and worldbook matched their deterministic replay.
-  The source archive was independently checked, and explicit skips retain their
-  reasons. Browser, package and installed-workflow checks continue separately.
-  Its fresh visual shard also passed all 69 recorded screen comparisons and the
-  light-screen inventory check. The 79-file archive preserves the exact inputs
-  and current test results; the complete functional browser gate remains separate.
-
-- **Cut passages have a safe place to wait.** Draft's Darlings keeps selected
-  formatted prose before removing it from the chapter. Restore original returns
-  it to its recorded position when that position is clear; Insert at cursor
-  gives it a new home, including the other split pane or another chapter.
-  Private notes and scene cards follow the passage without replacing existing
-  destination cards. Recovery copies stay on disk after restoration and remain
-  private to the world's backup rather than manuscript exports.
-
-- **Unfinished details stay visible across the book.** Placeholder inserts a
-  portable [TODO: detail] marker at the caret. Draft's Revisit list and chapter
-  counts locate those details; replacing a marker with prose resolves it.
-  Markers stay visible in Read and exports until resolved. Draft's padding,
-  section spacing and action gaps now follow the app's compact-density tokens.
-  The corrected clean integration passed all 640 checks in its 33 affected
-  source modules and syntax checks for all nine changed JavaScript files.
-  Browser and installed-workflow qualification remain separate evidence.
-  Its completed browser integration passed 77 cases, including all 12 new
-  drafting cases across three widths, with four existing viewport skips.
-  All 12 related writing screen comparisons passed. Exact results and inputs
-  were archived and checked; final installer inclusion is recorded separately.
-  Local packaging preparation now retains that qualified runtime and the latest
-  notes on a clean committed snapshot. The repository quality gate completed
-  with zero blocking findings; its 37 advisory size trends remain in the report.
-  Actual package and installed-workflow results remain separate from preparation.
+- **Return to maps you have seen.** Drawings are kept per look and projection
+  in memory and on disk. A first view still draws from the saved world;
+  returning to a previous view or look can reuse its kept picture.
+- **Redraw what an edit changes.** Small road and realm edits reuse saved
+  ground and unaffected sheets. The first road apply draws ridge artwork with
+  fewer allocations; opening the map list does not measure sea-floor sites.
+- **Fixed:** app updates and source-renderer changes invalidate old pictures.
+  Site, language and maritime views follow edits to every input they use.
+- **Fixed:** opening worlds and saving names preserve complete heraldry drawings.
+  Packaged startup keeps installed application contents intact.
