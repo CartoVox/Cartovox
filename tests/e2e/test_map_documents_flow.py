@@ -13,6 +13,8 @@ def test_legacy_art_migrates_and_copies_start_fresh_undo_history(atlas_page):
     from test_map_documents import composition
     page = atlas_page.page
     settings = composition()
+    # This fixture injects legacy storage before the normal Render first use.
+    page.evaluate("() => workspaceAssets.ensure('render')")
     page.evaluate("""settings => {
       const legacy = AtlasRenderRecipes.packStore({recipes: [], recent: [{
         world: 'world_professionalization', recipe: {

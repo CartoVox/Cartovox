@@ -131,6 +131,14 @@ class AtlasBrowserPage:
         self.page.locator("#active-world-badge").wait_for(state="hidden")
         self.page.locator("#world-dashboard .eyebrow").filter(
             has_text="Active r0001").wait_for(state="attached")
+        # Opening is complete only once the initial raster and viewport tiles
+        # finish. Tests can then author or change workspaces without racing old
+        # canonical reads. Strict error collectors remain active throughout.
+        self.page.wait_for_function("""() => {
+          const image = document.getElementById('active-map-img');
+          return image?.complete && image.naturalWidth
+            && !state.mapDetailPending;
+        }""")
 
     #: The map instruments the World shell moves into the dock's Tools menu.
     #: They are still the same buttons with the same ids -- the shell adopts
