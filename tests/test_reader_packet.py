@@ -33,7 +33,7 @@ def test_a_companion_holds_what_the_author_chose_and_nothing_secret(tmp_path):
     contents = archive.read(f"{root}/Companion.md").decode()
     assert "- [[Westreach]]" in contents and "- [[History]]" in contents
     only_pages = build(world, ["realms:C2"], "", parts=[])
-    assert sorted(zipfile.ZipFile(io.BytesIO(only_pages["zip"])).namelist())[-1].endswith("Realms/Eastmark.md")
+    assert any(name.endswith("Realms/Eastmark.md") for name in zipfile.ZipFile(io.BytesIO(only_pages["zip"])).namelist())
     assert not only_pages["history"] and not only_pages["map"]
     with pytest.raises(ValueError):
         build(world, [], "", parts=[])

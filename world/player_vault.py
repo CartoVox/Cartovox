@@ -213,6 +213,8 @@ def build(world_dir: str, campaign_id: Optional[str] = None) -> Dict[str, Any]:
             if members:
                 index += [f"## {folder}", ""] + [f"- [[{name}]]" for name in members] + [""]
         archive.writestr(f"{root}/Index.md", "\n".join(index).rstrip() + "\n")
+        from .free_reader import build as build_reader, FILENAME
+        archive.writestr(f"{root}/{FILENAME}", build_reader())
     data = buffer.getvalue()
     return {"zip": data, "bytes": len(data), "pages": len(entries), "folders": counts,
             "root": root, "campaign": campaign.get("id")}

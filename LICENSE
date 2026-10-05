@@ -37,5 +37,11 @@ path preserved by EULA.md section 8.3.
   THIRD-PARTY-NOTICES.md         third-party components and their licences
   docs/reference/licensing.md    maintainer checklist and outstanding items
 
+The generated standalone CartoVox-Reader.html is an explicit exception:
+you may use and share that unmodified reader free of charge, without an
+account or access key. This permission covers only that reader, not the
+authoring application, its keys or bundled assets. World content remains
+its author's. See EULA.md section 7.6.
+
 For licensing questions, including commercial or volume arrangements, use the
 channel through which you received your access key.

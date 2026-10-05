@@ -131,6 +131,8 @@ def export_project_backup(world_dir: str, *,
                              compresslevel=6, allowZip64=True) as archive:
             archive.writestr("atlas-project.json",
                              json.dumps(metadata, indent=2, ensure_ascii=False) + "\n")
+            from .free_reader import build as build_reader, FILENAME
+            archive.writestr(FILENAME, build_reader())
             for source, relative in _world_files(
                     world_dir, include_cache=include_cache):
                 if relative.startswith('linked_scenes/'):

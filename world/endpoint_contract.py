@@ -279,6 +279,7 @@ SERVICE_OWNER_RULES = (
     ("/export/projection", "world.projection"),
     ("/export/scientific_zip", "world.scientific_export"),
     ("/export/project_backup", "world.project_backup"),
+    ("/export/free-reader", "world.free_reader"),
     ("/export/vector-map/", "world.vector_map"),
     ("/export/", "world.export"),
     ("/project-backup", "world.project_backup"),

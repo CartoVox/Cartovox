@@ -59,5 +59,5 @@ MACOS_MINIMUM_VERSION = "14.0"
 # re-prompts when the stored acceptance does not match, and the settings
 # surface reports which version is in force.  Keep it in step with the
 # "Version" and "Effective" lines at the top of EULA.md.
-EULA_VERSION = "2.2"
-EULA_EFFECTIVE_DATE = "29 September 2026"
+EULA_VERSION = "2.3"
+EULA_EFFECTIVE_DATE = "5 October 2026"

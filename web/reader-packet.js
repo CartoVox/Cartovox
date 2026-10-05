@@ -72,6 +72,18 @@
       render();
     }
 
+    async function downloadReader() {
+      const world = state.activeWorldId;
+      if (!world) return;
+      try {
+        const response = await trackWork(() => request(`/api/worlds/${encodeURIComponent(world)}/export/free-reader`),
+          { control: host()?.querySelector?.('#reader-download-free') });
+        if (!response.ok) throw Error('The reader could not be prepared.');
+        Helpers.saveBlob(await response.blob(), 'CartoVox-Reader.html', { document: doc });
+        if (world === state.activeWorldId) { status = 'Offline reader downloaded. Open it in a browser, then choose a world backup or packet.'; render(); }
+      } catch (error) { if (world === state.activeWorldId) { status = error.message; render(); } }
+    }
+
     function render() {
       const target = host();
       if (!target) return;
@@ -97,6 +109,8 @@
           <label class="travel-field"><span>Find</span><input id="reader-filter" value="${escapeHtml(filter)}" placeholder="a name"></label>
           <div class="reader-groups">${groups || '<p class="side-note">Nothing matches.</p>'}</div>
           <div class="btn-row"><button type="button" id="reader-download" class="btn btn-primary btn-sm"${chosen.size || parts.size ? '' : ' disabled'}>Download the companion (${chosen.size} page${chosen.size === 1 ? '' : 's'})</button></div>
+          <p class="side-note" data-keep-note>The ZIP includes a free offline reader. Extract CartoVox-Reader.html, open it in a browser, then choose the packet ZIP. Full world backups can contain private material.</p>
+          <button type="button" id="reader-download-free" class="btn btn-ghost btn-sm">Download free offline reader</button>
           <p id="reader-status" class="side-note" role="status">${escapeHtml(status)}</p>
         </section>`;
       target.querySelector('#reader-title').addEventListener('input', event => { title = event.target.value; });
@@ -117,6 +131,7 @@
         render();
       }));
       target.querySelector('#reader-download').addEventListener('click', download);
+      target.querySelector('#reader-download-free').addEventListener('click', downloadReader);
     }
 
     return Object.freeze({render});

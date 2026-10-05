@@ -11,12 +11,15 @@ AXE_SHA256 = 'c24f097bd2f451d4f933e8bc7d8d539f8672a2ebcb5cc9f9f3eec8ca9470a0c1'
 WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
 
-def audit(page, report_path: Path) -> dict:
+def audit(page, report_path: Path, *, csp_safe: bool = False) -> dict:
     """Audit the document, preserving violations and uncertain manual checks."""
     source = AXE_ROOT / 'axe.min.js'
     assert hashlib.sha256(source.read_bytes()).hexdigest() == AXE_SHA256
     assert json.loads((AXE_ROOT / 'package.json').read_text())['version'] == AXE_VERSION
-    page.add_script_tag(path=str(source))
+    if csp_safe:
+        page.evaluate(source.read_text(encoding='utf-8'))
+    else:
+        page.add_script_tag(path=str(source))
     report = page.evaluate("""async tags => {
       const result = await axe.run(document, {runOnly: {type: 'tag', values: tags}});
       return {version: axe.version, url: result.url, tags,

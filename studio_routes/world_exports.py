@@ -355,6 +355,24 @@ def get_foundry_module(world_id: str, world_dir: str, _query: Query,
     return FileResponse(path, download_name=f'{world_id}_foundry_module.zip', content_type='application/zip')
 
 
+def get_free_reader(_world_id: str, world_dir: str, _query: Query,
+                    _params: Mapping[str, str]) -> RouteResponse:
+    from world.free_reader import build, FILENAME
+    import tempfile
+    directory = os.path.join(world_dir, 'exports')
+    if os.path.islink(directory):
+        return JsonResponse({'error': 'Reader exports must stay inside this project.'}, 400)
+    os.makedirs(directory, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix='.tmp-reader-', dir=directory)
+    target = os.path.join(directory, FILENAME)
+    try:
+        with os.fdopen(fd, 'wb') as stream: stream.write(build())
+        os.replace(temporary, target)
+    finally:
+        if os.path.exists(temporary): os.unlink(temporary)
+    return FileResponse(target, download_name=FILENAME, content_type='text/html; charset=utf-8')
+
+
 def get_reader_packet(world_id: str, world_dir: str, query: Query,
                       _params: Mapping[str, str]) -> RouteResponse:
     """A reader's companion: the entries the author chose, the map, the names and the history."""
@@ -923,6 +941,7 @@ WORLD_EXPORT_ROUTES = (
                  get_player_atlas),
     _world_route("/api/worlds/{world_id}/export/token-sheet", "export/token-sheet",
                  get_token_sheet),
+    _world_route("/api/worlds/{world_id}/export/free-reader", "export/free-reader", get_free_reader),
     _world_route("/api/worlds/{world_id}/export/reader-packet", "export/reader-packet",
                  get_reader_packet),
     _world_route("/api/worlds/{world_id}/export/mbtiles", "export/mbtiles", get_mbtiles),

@@ -112,6 +112,8 @@ def build(world_dir: str, entries: Iterable[str], title: str = "", parts: Iterab
             archive.writestr(f"{root}/History.md", "\n".join(["# History", ""] + history).rstrip() + "\n")
             contents += ["- [[History]]"]
         archive.writestr(f"{root}/Companion.md", "\n".join(contents).rstrip() + "\n")
+        from .free_reader import build as build_reader, FILENAME
+        archive.writestr(f"{root}/{FILENAME}", build_reader())
     data = buffer.getvalue()
     return {"zip": data, "bytes": len(data), "pages": len(chosen), "root": root,
             "map": bool(picture), "glossary": len(glossary) if "glossary" in parts else 0,

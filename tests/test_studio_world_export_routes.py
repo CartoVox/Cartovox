@@ -341,3 +341,16 @@ def test_map_tiles_are_a_download_named_for_the_world_and_sheet(tmp_path):
     assert isinstance(response, FileResponse)
     assert response.download_name == f"{WORLD_ID}_biomes.mbtiles"
     assert response.path == target
+
+
+def test_free_reader_download_is_standalone_and_rejects_redirected_export_folder(tmp_path):
+    world = _world(tmp_path)
+    response = _dispatch(tmp_path, 'export/free-reader')
+    assert isinstance(response, FileResponse) and response.download_name == 'CartoVox-Reader.html'
+    assert "connect-src 'none'" in Path(response.path).read_text()
+    outside = tmp_path / 'outside'; outside.mkdir()
+    import shutil
+    shutil.rmtree(world / 'exports')
+    (world / 'exports').symlink_to(outside, target_is_directory=True)
+    refused = _dispatch(tmp_path, 'export/free-reader')
+    assert refused.status == 400 and list(outside.iterdir()) == []

@@ -63,7 +63,7 @@ def vault(tmp_path, monkeypatch):
                         lambda _w, entry_id, world=None: _dossier(entry_id))
     built = player_vault.build(str(tmp_path), "c1")
     archive = zipfile.ZipFile(io.BytesIO(built["zip"]))
-    files = {name.split("/", 1)[1]: archive.read(name).decode("utf-8") for name in archive.namelist()}
+    files = {name.split("/", 1)[1]: archive.read(name).decode("utf-8") for name in archive.namelist() if name.endswith(".md")}
     return built, files
 
 
@@ -137,7 +137,7 @@ def test_characters_the_party_has_met_are_named_and_no_one_else(tmp_path, monkey
     monkeypatch.setattr(player_vault, "build_gazetteer_entry", dossier)
     built = player_vault.build(str(tmp_path), "c1")
     archive = zipfile.ZipFile(io.BytesIO(built["zip"]))
-    files = {name.split("/", 1)[1]: archive.read(name).decode("utf-8") for name in archive.namelist()}
+    files = {name.split("/", 1)[1]: archive.read(name).decode("utf-8") for name in archive.namelist() if name.endswith(".md")}
     assert "Characters/Tamsin Reed.md" in files and "ferrywoman" not in files["Characters/Tamsin Reed.md"]
     # Mira is not in the vault, and no line naming her is either.
     assert not any("Mira Vell" in text or "Mira Vell" in name for name, text in files.items())
