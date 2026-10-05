@@ -141,6 +141,20 @@ def test_hot_springs_come_from_every_setting_not_only_volcanoes():
         assert min(_km(row, other) for other in others) >= 85.0
 
 
+def test_small_world_spring_minimum_is_not_truncated(monkeypatch):
+    shape = (24, 48)
+    ground = geosites._Ground({'land': np.ones(shape, bool),
+                              'elevation': np.full(shape, 1000.)}, radius_km=6100)
+    ground.area = np.ones(shape)  # The smallest world's count would be two.
+    terms = {key: np.zeros(shape) for key in geosites._SPRING_SETTINGS}
+    for index, key in enumerate(geosites._SPRING_SETTINGS):
+        terms[key][12, index * 8] = .9
+    monkeypatch.setattr(geosites, '_spring_heat', lambda *_: terms)
+    springs = geosites.hot_springs(ground, 42, [], [])
+    assert {row['setting'] for row in springs} == set(geosites._SPRING_SETTINGS)
+    assert len(springs) == len(geosites._SPRING_SETTINGS)
+
+
 def test_the_temperature_class_is_a_rule_over_the_temperature():
     assert geosites.spring_class(30.0) == "warm"
     assert geosites.spring_class(60.0) == "hot"

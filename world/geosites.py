@@ -104,7 +104,7 @@ import numpy as np
 
 SCHEMA_VERSION = 1
 #: Bump when any rule, count or name changes, so cached files are rebuilt.
-RULES_VERSION = 3
+RULES_VERSION = 4
 CACHE_DIR = ".geosites-cache"
 CACHE_FILE = "geosites.json"
 
@@ -942,12 +942,22 @@ def hot_springs(g: _Ground, seed: int, volcano_rows: Sequence[Mapping[str, Any]]
     land_mkm2 = float(g.area[g.land].sum()) / 1e6
     count = int(np.clip(round(2 + 0.1 * land_mkm2), 2, 14))
     share = {"volcanic": 0.3, "rift": 0.2, "fault": 0.15, "range_front": 0.2, "young_crust": 0.15}
+    eligible = [(setting == k) & (heat >= 0.3) for k in range(len(_SPRING_SETTINGS))]
+    active = [k for k, cells in enumerate(eligible) if cells.any()]
+    count = max(count, len(active))
+    budgets = {k: 1 for k in active}
+    if active:
+        remaining = count - len(active)
+        total_share = sum(share[_SPRING_SETTINGS[k]] for k in active)
+        quotas = {k: remaining * share[_SPRING_SETTINGS[k]] / total_share for k in active}
+        budgets = {k: 1 + int(quotas[k]) for k in active}
+        leftovers = count - sum(budgets.values())
+        for k in sorted(active, key=lambda k: (-(quotas[k] % 1), k))[:leftovers]:
+            budgets[k] += 1
     picks: List[Tuple[int, int, float]] = []
     held = list(taken)
     for k, key in enumerate(_SPRING_SETTINGS):
-        budget = max(1, int(round(share[key] * count)))
-        eligible = (setting == k) & (heat >= 0.3)
-        got = _pick(g, heat, eligible, budget, 320.0, rng,
+        got = _pick(g, heat, eligible[k], budgets.get(k, 0), 320.0, rng,
                     held + [_unitv(*g.latlon(r, c)) for r, c, _s in picks], 90.0)
         picks.extend(got)
     if len(picks) < count:
