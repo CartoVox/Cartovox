@@ -28,7 +28,7 @@ def _digest(array) -> str:
 
 
 # Digests of the legacy Deep Time model. What they guard is that a feedback
-# model is opt-in: turning one on must be the only thing that moves them.
+# model is opt-in against the current shared orbital forcing.
 #
 # Re-recorded 2026-09-15, when the nearest-plate test gained the same
 # boundary warp the finished-world tectonics has always used. Before it, every
@@ -61,15 +61,19 @@ def _digest(array) -> str:
 # map is the same; the thicker cell stands higher, and the climate reads the
 # height. This run never welds, so the torque-balanced weld in the same
 # change does not reach it.
+# Re-recorded 2026-10-05 for V6 A-10's exact solar-declination geometry.
+# A controlled old-formula run reproduces all previous hashes. Across 58
+# saved fields, only temperature and precipitation move; all geology is equal.
+# Full paired hashes: docs/testing/delta-v6-deep-time-orbital-field-hashes.json.
 LEGACY_DIGESTS = {
     "elevation": "ab19208cb28c1f82",
-    "temperature": "52ad04d7f934fd76",
-    "precip": "90ec10185af26878",
+    "temperature": "6c59bae90fd4e352",
+    "precip": "84d13c9aed189ef6",
     "crust": "193e84546b03d834",
 }
 
 
-def test_ice_feedback_is_the_default_and_off_is_bit_identical_to_before():
+def test_default_ice_feedback_and_off_reproduce_the_current_forcing_baseline():
     # Delta V2: ice, isostasy and sea level are on unless a run turns them off,
     # and off reproduces the model without them exactly. The digests predate
     # the continent-aware plate layout, so the plates are laid the old way too.
