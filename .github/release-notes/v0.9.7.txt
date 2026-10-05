@@ -37,6 +37,16 @@ This note grows as the work lands.
   Windows, V5 upgrades and native Linux CPU timings are excluded at the user's
   request; Docker package checks and current V6 data retention remain included.
 
+- **A complete author-trial project is ready.** The local starting backup
+  contains a full 1440×720 world, seven illustrated sheets, a usable journey,
+  an empty book, nested region/county maps and explicitly authored railway
+  opening/closure examples. Backup import, reopening and nested-map rebuilds
+  preserve the checked content. All 148 physical arrays match the reviewed
+  production world, and independent checks verified the backup checksum and
+  all 1,105 archive members. The three verified installers and their receipts
+  are retained in the main workspace using checked APFS binary clones.
+  Actual participant observations remain separate, pending evidence.
+
 ## Maps
 
 - **Browser fixtures finish their reads before cleanup.** Temporary-world
