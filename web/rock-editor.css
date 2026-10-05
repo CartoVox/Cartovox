@@ -1,3 +1,6 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer components {
 .rock-reading { margin: var(--space-3) 0; }
 .rock-reading > div { display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(0, 1.3fr); gap: var(--space-3); padding: var(--space-1) 0; }
 .rock-reading dt { color: var(--ink-2); }
@@ -23,3 +26,4 @@
 #app #cell-inspector .rock-editor .btn-primary { background: var(--dock-accent); color: var(--dock-ink-inverse); }
 #app #cell-inspector .rock-editor .btn-primary:hover { background: var(--dock-accent-hi); color: var(--dock-ink-inverse); }
 #app #cell-inspector .rock-editor > summary:hover { background: var(--dock-bg-hover); }
+}

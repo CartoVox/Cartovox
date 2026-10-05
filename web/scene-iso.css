@@ -1,3 +1,6 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer components {
 /* The isometric view in Scene Studio (scene-iso-view.js). */
 .scene-view-switch { display: flex; flex-wrap: wrap; gap: var(--space-1) 14px; align-items: center; margin: 6px 0 var(--space-2); font-size: var(--text-md); }
 .scene-view-switch label { display: inline-flex; gap: var(--space-1); align-items: center; cursor: pointer; }
@@ -13,3 +16,4 @@
 .scene-canvas-column.has-iso { position: static; max-height: none; }
 .scene-canvas-column.has-iso #render-object-viewport { flex: none; min-height: 260px; max-height: 55vh; }
 .scene-canvas-actions .scene-view-switch { margin: 0 0 0 auto; }
+}

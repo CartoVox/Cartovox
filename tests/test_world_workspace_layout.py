@@ -323,6 +323,22 @@ def test_focus_map_stands_beside_fullscreen_in_the_corner(page):
     page.evaluate("document.body.classList.remove('world-map-focused')")
 
 
+@pytest.mark.parametrize('width', [390, 1440])
+def test_dock_keeps_appearance_sculpt_export_tools_in_their_existing_order(page, width):
+    page.set_viewport_size({'width': width, 'height': 900})
+    page.evaluate('() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+    controls = page.evaluate('''() => ['map-view-menu', 'btn-open-sculptor',
+      'btn-export-dropdown', 'map-tools-menu'].map(id => {
+        const control=document.getElementById(id);
+        const el=id==='btn-export-dropdown' ? control.closest('.dropdown-container') : control;
+        const box=el.getBoundingClientRect();
+        return {id,x:box.x,order:Number(getComputedStyle(el).order)};
+      })''')
+    assert [row['order'] for row in controls] == [1, 2, 3, 4]
+    assert [row['x'] for row in controls] == sorted(row['x'] for row in controls)
+    assert page.locator('#map-tools-menu > summary').evaluate('el => getComputedStyle(el).padding') == '0px 10px'
+
+
 def test_hover_and_class_content_never_change_the_canvas_and_stay_clear_of_the_drawer(page):
     page.locator('button[data-world-task="maps"]').click()
     before_viewport = _rect(page, "#map-viewport")

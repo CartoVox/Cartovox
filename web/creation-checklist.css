@@ -1,3 +1,6 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer components {
 /* The creation sequence at the top of Create.
  *
  * Its own sheet for the same reason settings-help.css is: it belongs to one
@@ -291,6 +294,10 @@
   line-height: 1.5;
   color: var(--ink-2);
 }
+}
+
+@layer overrides {
+
 .review-list {
   margin-top: var(--space-1) !important;
   font-family: var(--mono);
@@ -298,6 +305,10 @@
   color: var(--ink-3);
   word-break: break-word;
 }
+}
+
+@layer components {
+
 /* An estimate with nothing behind it is styled as the admission it is. */
 .review-known { color: var(--ink); }
 .review-unknown { color: var(--ink-3); font-style: italic; }
@@ -321,8 +332,12 @@
   line-height: 1.5;
   color: var(--ink-2);
 }
+}
+
 
 @media (max-width: 899px) {
+@layer components {
+
   .checklist-head { grid-template-columns: minmax(0, 1fr) auto; }
   .checklist-shortcuts {
     grid-column: 1 / -1;
@@ -336,13 +351,21 @@
   .checklist-fields { grid-template-columns: minmax(0, 1fr); }
 }
 
+}
+
 @media (max-width: 620px) {
+@layer components {
+
   .checklist-head { grid-template-columns: minmax(0, 1fr); }
   .checklist-modes,
   .checklist-shortcuts { grid-column: 1; }
   .checklist-modes { grid-row: 2; }
   .checklist-shortcuts { grid-row: 3; }
 }
+
+}
+@layer components {
+
 
 /* ---------------------------------------------------------------------------
    The pending-edit plan (UX5)
@@ -412,4 +435,5 @@
 #app #btn-open-checklist[aria-expanded="true"] {
   background: var(--accent-dim); border-color: var(--accent-line);
   color: var(--accent-hi); box-shadow: inset 0 -2px 0 var(--accent-line);
+}
 }

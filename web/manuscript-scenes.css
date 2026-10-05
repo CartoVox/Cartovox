@@ -1,3 +1,6 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer components {
 /* Manuscript scenes: markers in the prose, the Chapter panel list and form, the Outline view. */
 
 /* The marker in the editor: an ornament with the scene's label. */
@@ -90,3 +93,4 @@
 .ms-mention { border-bottom: 1px dotted var(--accent-line); cursor: help; }
 .ms-check-travel strong, .ms-check-order strong, .ms-check-climate strong { color: var(--ink); }
 .ms-character-actions { margin-top: 6px; }
+}

@@ -1,3 +1,6 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer components {
 /* Manuscript tools: find options, notes, versions and the diff, focus mode, sprints, goals, shortcuts. */
 
 .manuscript-find-options { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 10px; font-size: var(--text-sm); color: var(--ink-2); }
@@ -32,11 +35,19 @@
 .manuscript-diff-view del { background: color-mix(in srgb, var(--danger) 22%, transparent); text-decoration: line-through; color: var(--ink-2); }
 .manuscript-diff-view ins { background: color-mix(in srgb, var(--ok) 26%, transparent); text-decoration: none; }
 .ms-diff-open .manuscript-format { display: none; }
+}
+
+@layer overrides {
+
 
 /* Focus mode: only the writing, dimmed except the paragraph in hand. */
 body.manuscript-focus .manuscript-rail, body.manuscript-focus .manuscript-side, body.manuscript-focus .manuscript-format,
 body.manuscript-focus .manuscript-tools, body.manuscript-focus .manuscript-heading > :not(h2) { display: none !important; }
 body.manuscript-focus .manuscript-layout { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: minmax(0, 1fr) !important; }
+}
+
+@layer components {
+
 body.manuscript-focus .manuscript-main { grid-column: 1 / -1; max-width: none; }
 body.manuscript-focus .manuscript-main.side-open .manuscript-body { grid-template-columns: minmax(0, 1fr); }
 body.manuscript-focus .manuscript-toolbar { justify-content: center; }
@@ -74,3 +85,4 @@ body.manuscript-focus .ProseMirror > :not(.ms-dim) { opacity: 1; }
 .ms-draft-actions { display: flex; gap: var(--space-1); flex-wrap: wrap; }
 .ms-placeholder button { display: block; width: 100%; padding: 6px 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .ms-placeholder-badge { font-size: 10px; color: var(--accent); }
+}

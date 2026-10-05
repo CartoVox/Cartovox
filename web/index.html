@@ -213,8 +213,8 @@
   <link rel="stylesheet" href="voxels.css">
   <!-- The studio's chrome: the workspace rail, section bar, two control
        tiers and hover hints, then the Survey Sheet's desk, sheet and
-       instruments. It speaks over every feature sheet above without any of
-       them having to know it exists. -->
+       instruments. Shared chrome sits in components; workspace-owned layout
+       uses workspaces and themes use theme, independent of link order. -->
   <link rel="stylesheet" href="survey-sheet.css">
   <link rel="stylesheet" href="rock-editor.css">
   <!-- No remote stylesheet or webfont request. Archivo, DM Mono, Newsreader
@@ -260,6 +260,11 @@
   <!-- Working on a world while it builds: one surface, its own sheet. -->
   <link rel="stylesheet" href="/build-workbench.css">
   <link rel="stylesheet" href="/hex-map.css">
+  <link rel="stylesheet" href="/map-view.css">
+  <link rel="stylesheet" href="/atlas-workspace.css">
+  <link rel="stylesheet" href="/travel.css">
+  <link rel="stylesheet" href="/campaign.css">
+  <link rel="stylesheet" href="/compendium-workspace.css">
   <link rel="stylesheet" href="/desktop-studio.css">
 </head>
 <body class="dark-theme" data-active-workspace="home" data-world-state="empty">

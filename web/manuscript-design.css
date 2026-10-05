@@ -1,3 +1,6 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer components {
 /* Writing controls and the same cover in the reader and world Library. */
 .ms-cover { position: relative; width: 100%; height: 100%; overflow: hidden; box-sizing: border-box; background: var(--cover-bg); color: var(--cover-ink); container-type: inline-size; }
 .ms-cover-image, .ms-cover-shade { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -44,7 +47,11 @@
 .card-media.has-book-cover .ms-cover { width: auto; height: min(176px, calc(100cqh - 36px)); aspect-ratio: 2 / 3; transform: perspective(800px) rotateY(-12deg); border-radius: 2px 0 0 2px; box-shadow: -7px 4px 0 #26333b, 6px 9px 18px color-mix(in srgb, var(--shadow-ink) 46.7%, transparent); }
 .card-media.has-book-cover .ms-cover::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 7px; background: linear-gradient(90deg, #0005, transparent); z-index: 2; }
 .card-media.has-book-cover .ms-cover-image { width: 100%; height: 100%; object-fit: cover; }
+}
+
 @media print {
+@layer components {
+
   #manuscript-print-content .ms-running-preview { display: none; }
   #manuscript-print-content .manuscript-page-title { position: relative; padding: 0; height: calc(var(--ms-page-height) - 2 * var(--ms-page-margin) - 2px); min-height: 0; }
   #manuscript-print-content .ms-cover { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
@@ -52,16 +59,29 @@
   #manuscript-print-content .manuscript-page-body a { text-decoration: underline; }
 }
 
+}
+@layer components {
+
+
 /* Fit the whole cover on entry; chapters continue at readable text size. */
 #manuscript-read-pages { container-type: size; }
 #manuscript-read-pages .manuscript-page-title { width: min(100%, var(--ms-page-width), calc((100cqh - 12px) * var(--ms-page-ratio, .773))); }
 .manuscript-main.ms-reading .manuscript-toolbar { display: none; }
+}
+
 @media (max-width: 760px) {
+@layer components {
+
   .manuscript-layout.ms-reading { grid-template-rows: minmax(0, 1fr); }
   .manuscript-layout.ms-reading .manuscript-rail { display: none; }
 }
+
+}
+@layer components {
+
 
 #app .world-chip-cover { width: 36px; height: 48px; flex: none; margin: 0 var(--space-2); box-shadow: -3px 2px 0 #26333b; }
 #app .world-chip-cover .ms-cover-image { width: 100%; height: 100%; border-radius: 0; }
 
 .manuscript-page-body a { text-decoration: underline; text-underline-offset: .15em; }
+}

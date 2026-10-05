@@ -1,3 +1,6 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer components {
 /* The illustrated hex map's options in the hexcrawl setup (map-exports.js).
  *
  * Its own small sheet: the options appear only when the illustrated hex map
@@ -38,3 +41,4 @@
   font-size: var(--text-sm);
 }
 .hexmap-preview.is-working img { opacity: 0.55; }
+}

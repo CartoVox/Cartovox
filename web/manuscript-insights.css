@@ -1,3 +1,6 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer components {
 /* Manuscript Insights: the side tab, the full-width view, charts and lenses. */
 
 .manuscript-side-insights { padding: 14px var(--space-4) var(--space-5); font-size: var(--text-sm); line-height: 1.5; }
@@ -97,4 +100,5 @@
 .ms-lens-passive.has-agent {
   text-decoration-color: color-mix(in srgb, var(--warning) 45%, transparent);
   text-decoration-thickness: 1px;
+}
 }

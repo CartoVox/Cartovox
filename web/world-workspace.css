@@ -1,3 +1,6 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer workspaces {
 /* Map-first World workspace
    -------------------------
    The rendered world is the stage. The two ambient modes sit in a short
@@ -18,9 +21,9 @@ body.world-workspace-ready {
   --world-workspace-bottom: 96px;
 }
 
-body.world-workspace-ready #app #tab-studio.active,
-body.world-workspace-ready #app #tab-studio > .studio-layout,
-body.world-workspace-ready #app #tab-studio .map-panel {
+:where(body.world-workspace-ready) #tab-studio.active,
+:where(body.world-workspace-ready) #tab-studio > .studio-layout,
+:where(body.world-workspace-ready) #tab-studio .map-panel {
   width: 100%;
   height: 100%;
   min-width: 0;
@@ -28,19 +31,19 @@ body.world-workspace-ready #app #tab-studio .map-panel {
   overflow: hidden;
 }
 
-body.world-workspace-ready #app #tab-studio > .studio-layout {
+:where(body.world-workspace-ready) #tab-studio > .studio-layout {
   position: relative;
   display: block;
 }
 
-body.world-workspace-ready #app #tab-studio .map-panel {
+:where(body.world-workspace-ready) #tab-studio .map-panel {
   position: absolute;
   inset: 0;
   display: block;
   scrollbar-gutter: auto;
 }
 
-body.world-workspace-ready #app #tab-studio #map-viewport {
+:where(body.world-workspace-ready) #tab-studio #map-viewport {
   position: absolute;
   inset: 0;
   display: block;
@@ -52,7 +55,7 @@ body.world-workspace-ready #app #tab-studio #map-viewport {
   overflow: hidden;
 }
 
-body.world-workspace-ready #app #tab-studio #map-container {
+:where(body.world-workspace-ready) #tab-studio #map-container {
   position: absolute;
   inset: 0;
   width: auto;
@@ -76,21 +79,21 @@ body.world-workspace-ready[data-world-state="empty"] #app #tab-studio :is(
 
 /* The app shell already owns world identity. The duplicate map title strip is
    removed; Scenes lives in the section tabs and Focus map in the dock. */
-body.world-workspace-ready #app #tab-studio .map-panel > .map-head {
+:where(body.world-workspace-ready) #tab-studio .map-panel > .map-head {
   display: none;
 }
 
-body.world-workspace-ready #app #tab-studio :is(
+:where(body.world-workspace-ready) #tab-studio :is(
   #btn-toggle-world-panel, #btn-toggle-map-library
 ) { display: none; }
 
-body.world-workspace-ready #app #tab-studio #map-view-name {
+:where(body.world-workspace-ready) #tab-studio #map-view-name {
   max-width: min(24vw, 18rem);
   padding: 0 var(--space-2);
 }
 
 /* Task rail: a two-segment pill that doubles as the drawer's tab strip --- */
-body.world-workspace-ready #app #tab-studio .world-task-rail {
+:where(body.world-workspace-ready) #tab-studio .world-task-rail {
   position: absolute;
   top: var(--world-workspace-top);
   bottom: auto;
@@ -110,7 +113,7 @@ body.world-workspace-ready #app #tab-studio .world-task-rail {
   backdrop-filter: blur(15px);
 }
 
-body.world-workspace-ready #app #tab-studio .world-task-button {
+:where(body.world-workspace-ready) #tab-studio .world-task-button {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -130,20 +133,20 @@ body.world-workspace-ready #app #tab-studio .world-task-button {
   cursor: pointer;
 }
 
-body.world-workspace-ready #app #tab-studio .world-task-button .icon {
+:where(body.world-workspace-ready) #tab-studio .world-task-button .icon {
   width: 15px;
   height: 15px;
   stroke-width: 1.6;
 }
 
-body.world-workspace-ready #app #tab-studio .world-task-button:hover,
-body.world-workspace-ready #app #tab-studio .world-task-button:focus-visible {
+:where(body.world-workspace-ready) #tab-studio .world-task-button:hover,
+:where(body.world-workspace-ready) #tab-studio .world-task-button:focus-visible {
   color: var(--dock-ink);
   background: var(--dock-bg-hover);
   outline-offset: -2px;
 }
 
-body.world-workspace-ready #app #tab-studio .world-task-button.is-active {
+:where(body.world-workspace-ready) #tab-studio .world-task-button.is-active {
   border-bottom-color: var(--dock-accent-hi);
   background: var(--dock-accent-dim);
   color: var(--dock-accent-hi);
@@ -156,7 +159,7 @@ body.world-workspace-ready #app #tab-studio .world-task-button.is-active {
    when it does. */
 body:not(.world-workspace-ready) #untried-tools { display: none; }
 
-body.world-workspace-ready #app #tab-studio .untried-tools {
+:where(body.world-workspace-ready) #tab-studio .untried-tools {
   --untried-tools-left: 180px;
   position: absolute;
   top: var(--world-workspace-top);
@@ -168,13 +171,13 @@ body.world-workspace-ready #app #tab-studio .untried-tools {
   gap: 1px;
 }
 
-body.world-workspace-ready #app #tab-studio .untried-tools.hidden,
+:where(body.world-workspace-ready) #tab-studio .untried-tools.hidden,
 body.world-workspace-ready[data-world-state="empty"] #app #tab-studio .untried-tools,
 body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
   display: none;
 }
 
-body.world-workspace-ready #app #tab-studio :is(.untried-tools-toggle, .untried-tools-dismiss) {
+:where(body.world-workspace-ready) #tab-studio :is(.untried-tools-toggle, .untried-tools-dismiss) {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -192,27 +195,27 @@ body.world-workspace-ready #app #tab-studio :is(.untried-tools-toggle, .untried-
   cursor: pointer;
 }
 
-body.world-workspace-ready #app #tab-studio .untried-tools-dismiss {
+:where(body.world-workspace-ready) #tab-studio .untried-tools-dismiss {
   justify-content: center;
   width: 32px;
   padding: 0;
   font-size: var(--text-md);
 }
 
-body.world-workspace-ready #app #tab-studio .untried-tools-toggle .icon {
+:where(body.world-workspace-ready) #tab-studio .untried-tools-toggle .icon {
   width: 12px;
   height: 12px;
   transform: rotate(90deg);
 }
 
-body.world-workspace-ready #app #tab-studio :is(.untried-tools-toggle, .untried-tools-dismiss):is(:hover, :focus-visible),
-body.world-workspace-ready #app #tab-studio .untried-tools-toggle[aria-expanded="true"] {
+:where(body.world-workspace-ready) #tab-studio :is(.untried-tools-toggle, .untried-tools-dismiss):is(:hover, :focus-visible),
+:where(body.world-workspace-ready) #tab-studio .untried-tools-toggle[aria-expanded="true"] {
   color: var(--dock-ink);
   background: var(--dock-bg-hover);
   outline-offset: -2px;
 }
 
-body.world-workspace-ready #app #tab-studio .untried-tools-list {
+:where(body.world-workspace-ready) #tab-studio .untried-tools-list {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
@@ -227,34 +230,42 @@ body.world-workspace-ready #app #tab-studio .untried-tools-list {
   backdrop-filter: blur(16px);
 }
 
-body.world-workspace-ready #app #tab-studio .untried-tools-list.hidden { display: none; }
+:where(body.world-workspace-ready) #tab-studio .untried-tools-list.hidden { display: none; }
+}
+
 
 /* On a phone the line sits at the right edge, short, and its list opens
    inside the screen: at its full width it ran past the edge and the World
    view scrolled sideways under the author when the list opened. */
 @media (max-width: 620px) {
-  body.world-workspace-ready #app #tab-studio .untried-tools {
+@layer workspaces {
+
+  :where(body.world-workspace-ready) #tab-studio .untried-tools {
     right: var(--space-2);
     left: auto;
     max-width: calc(100vw - var(--untried-tools-left) - var(--space-2));
   }
   /* Short of room, the line takes two rows of the rail's height rather
      than losing its end. */
-  body.world-workspace-ready #app #tab-studio .untried-tools-toggle {
+  :where(body.world-workspace-ready) #tab-studio .untried-tools-toggle {
     min-width: 0;
     white-space: normal;
   }
-  body.world-workspace-ready #app #tab-studio #untried-tools-count {
+  :where(body.world-workspace-ready) #tab-studio #untried-tools-count {
     line-height: 1.15;
   }
-  body.world-workspace-ready #app #tab-studio .untried-tools-list {
+  :where(body.world-workspace-ready) #tab-studio .untried-tools-list {
     right: 0;
     left: auto;
     width: min(360px, calc(100vw - var(--space-4)));
   }
 }
 
-body.world-workspace-ready #app #tab-studio .untried-tools-list ul {
+}
+@layer workspaces {
+
+
+:where(body.world-workspace-ready) #tab-studio .untried-tools-list ul {
   display: grid;
   gap: 2px;
   margin: 0;
@@ -262,7 +273,7 @@ body.world-workspace-ready #app #tab-studio .untried-tools-list ul {
   list-style: none;
 }
 
-body.world-workspace-ready #app #tab-studio .untried-tools-item {
+:where(body.world-workspace-ready) #tab-studio .untried-tools-item {
   display: grid;
   gap: var(--space-1);
   width: 100%;
@@ -278,16 +289,16 @@ body.world-workspace-ready #app #tab-studio .untried-tools-item {
   cursor: pointer;
 }
 
-body.world-workspace-ready #app #tab-studio .untried-tools-item strong {
+:where(body.world-workspace-ready) #tab-studio .untried-tools-item strong {
   font: 600 var(--text-sm)/1.3 var(--sans);
 }
 
-body.world-workspace-ready #app #tab-studio .untried-tools-item span {
+:where(body.world-workspace-ready) #tab-studio .untried-tools-item span {
   color: var(--dock-ink-3);
   font: 400 var(--text-xs)/1.45 var(--sans);
 }
 
-body.world-workspace-ready #app #tab-studio .untried-tools-item:is(:hover, :focus-visible) {
+:where(body.world-workspace-ready) #tab-studio .untried-tools-item:is(:hover, :focus-visible) {
   background: var(--dock-bg-hover);
   outline-offset: -2px;
 }
@@ -295,39 +306,39 @@ body.world-workspace-ready #app #tab-studio .untried-tools-item:is(:hover, :focu
 /* Tools: the dock's own popover, sized to its grid. Every button inside is
    the original controller-owned element moved from the old header or HUD
    row; the popover opens above the dock, where the trigger is. */
-body.world-workspace-ready #app #tab-studio #map-tools-menu > .map-dock-popover {
+:where(body.world-workspace-ready) #tab-studio #map-tools-menu > .map-dock-popover {
   width: min(400px, calc(100vw - 32px));
   max-height: min(72vh, 620px);
   padding: var(--space-3);
   gap: 6px;
 }
 
-body.world-workspace-ready #app #tab-studio .map-dock-menu.is-active > summary {
+:where(body.world-workspace-ready) #tab-studio .map-dock-menu.is-active > summary {
   color: var(--dock-accent-hi);
   box-shadow: inset 0 -2px 0 var(--dock-accent-hi);
 }
 
 /* The map aids -- minimap, split view, time strip, HD region, grid -- are
    presentation choices, so they close the View popover as one row. */
-body.world-workspace-ready #app #tab-studio .world-view-aids {
+:where(body.world-workspace-ready) #tab-studio .world-view-aids {
   display: grid;
   gap: var(--space-2);
   padding-top: var(--space-3);
   border-top: 1px solid var(--dock-line);
 }
 
-body.world-workspace-ready #app #tab-studio .world-view-aids-title {
+:where(body.world-workspace-ready) #tab-studio .world-view-aids-title {
   font: 600 var(--text-sm)/1.3 var(--sans);
   color: var(--dock-ink);
 }
 
-body.world-workspace-ready #app #tab-studio .world-view-aids-row {
+:where(body.world-workspace-ready) #tab-studio .world-view-aids-row {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
 }
 
-body.world-workspace-ready #app #tab-studio .world-view-aids-row > .hud-action {
+:where(body.world-workspace-ready) #tab-studio .world-view-aids-row > .hud-action {
   width: auto;
   height: auto;
   min-height: 32px;
@@ -337,7 +348,7 @@ body.world-workspace-ready #app #tab-studio .world-view-aids-row > .hud-action {
   white-space: nowrap;
 }
 
-body.world-workspace-ready #app #tab-studio #btn-view-render-studio { --icn: var(--icn-render); }
+:where(body.world-workspace-ready) #tab-studio #btn-view-render-studio { --icn: var(--icn-render); }
 
 /* Map appearance reads on one left edge with one control column (a
    tester: "start at same position"). The look's description is gone --
@@ -346,39 +357,39 @@ body.world-workspace-ready #app #tab-studio #btn-view-render-studio { --icn: var
    two-column grid whose icons sit on that left edge (the hover tone
    reaches out into the popover's padding instead). Borders and places
    fold away at the bottom. */
-body.world-workspace-ready #app #tab-studio #map-view-menu > .map-dock-popover .map-style-note:empty {
+:where(body.world-workspace-ready) #tab-studio #map-view-menu > .map-dock-popover .map-style-note:empty {
   display: none;
 }
-body.world-workspace-ready #app #tab-studio #map-view-menu > .map-dock-popover .map-detail-control {
+:where(body.world-workspace-ready) #tab-studio #map-view-menu > .map-dock-popover .map-detail-control {
   padding: 0;
 }
-body.world-workspace-ready #app #tab-studio #map-view-menu > .map-dock-popover .map-detail-control > select {
+:where(body.world-workspace-ready) #tab-studio #map-view-menu > .map-dock-popover .map-detail-control > select {
   flex: 0 0 150px;
   width: 150px;
   min-width: 150px;
   max-width: 150px;
 }
-body.world-workspace-ready #app #tab-studio #map-view-menu .world-view-aids-row {
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-aids-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 2px var(--space-2);
 }
-body.world-workspace-ready #app #tab-studio #map-view-menu .world-view-aids-row > .hud-action {
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-aids-row > .hud-action {
   justify-content: flex-start;
   width: calc(100% + var(--space-2));
   margin-left: calc(-1 * var(--space-2));
   padding: 0 var(--space-2);
   border-right: 1px solid transparent;
 }
-body.world-workspace-ready #app #tab-studio #map-view-menu .world-view-aids-row > #btn-toggle-planet {
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-aids-row > #btn-toggle-planet {
   box-shadow: none;
 }
-body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-layers {
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .map-political-layers {
   gap: 0;
   padding-top: var(--space-3);
   border-top: 1px solid var(--dock-line);
 }
-body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-fold > summary {
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .map-political-fold > summary {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -388,11 +399,11 @@ body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-fold >
   list-style: none;
   cursor: pointer;
 }
-body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-fold > summary::-webkit-details-marker,
-body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-fold > summary::before {
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .map-political-fold > summary::-webkit-details-marker,
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .map-political-fold > summary::before {
   display: none;
 }
-body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-fold > summary::after {
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .map-political-fold > summary::after {
   content: '';
   width: 6px;
   height: 6px;
@@ -402,36 +413,36 @@ body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-fold >
   transform: rotate(45deg);
   transition: transform 120ms ease;
 }
-body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-fold[open] > summary::after {
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .map-political-fold[open] > summary::after {
   margin-bottom: 0;
   transform: rotate(-135deg);
 }
-body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-fold > summary:hover .map-political-title,
-body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-fold > summary:focus-visible .map-political-title {
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .map-political-fold > summary:hover .map-political-title,
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .map-political-fold > summary:focus-visible .map-political-title {
   color: var(--dock-accent-hi);
 }
-body.world-workspace-ready #app #tab-studio #map-view-menu :is(.map-political-title, .world-view-aids-title) {
+:where(body.world-workspace-ready) #tab-studio #map-view-menu :is(.map-political-title, .world-view-aids-title) {
   color: var(--dock-ink);
   font: 600 var(--text-sm)/1.3 var(--sans);
   letter-spacing: 0;
 }
-body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-count {
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .map-political-count {
   color: var(--dock-ink-3);
   font: 500 var(--text-xs)/1 var(--sans);
 }
-body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-list {
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .map-political-list {
   padding-top: var(--space-2);
 }
-body.world-workspace-ready #app #tab-studio #map-view-menu .map-political-list input {
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .map-political-list input {
   margin: 0;
 }
 
 /* Workbench headers carry a × like every other panel. */
-body.world-workspace-ready #app #tab-studio :is(#editor-toolbar, #render-studio) > summary {
+:where(body.world-workspace-ready) #tab-studio :is(#editor-toolbar, #render-studio) > summary {
   padding-right: 44px;
 }
 
-body.world-workspace-ready #app #tab-studio .workbench-close {
+:where(body.world-workspace-ready) #tab-studio .workbench-close {
   position: absolute;
   top: 50%;
   right: 8px;
@@ -450,14 +461,14 @@ body.world-workspace-ready #app #tab-studio .workbench-close {
   cursor: pointer;
 }
 
-body.world-workspace-ready #app #tab-studio .workbench-close .icon {
+:where(body.world-workspace-ready) #tab-studio .workbench-close .icon {
   width: 14px;
   height: 14px;
   stroke-width: 1.8;
 }
 
-body.world-workspace-ready #app #tab-studio .workbench-close:hover,
-body.world-workspace-ready #app #tab-studio .workbench-close:focus-visible {
+:where(body.world-workspace-ready) #tab-studio .workbench-close:hover,
+:where(body.world-workspace-ready) #tab-studio .workbench-close:focus-visible {
   color: var(--dock-ink);
   background: var(--dock-bg-hover);
 }
@@ -467,24 +478,24 @@ body.world-workspace-ready #app #tab-studio .workbench-close:focus-visible {
    tiles split each group across ragged half-rows. Multi-column flow keeps
    every control a direct child of the popover. Two columns at every width:
    one column on a phone grew the menu up under the World rail. */
-body.world-workspace-ready #app #tab-studio #map-tools-menu > .map-dock-tool-list {
+:where(body.world-workspace-ready) #tab-studio #map-tools-menu > .map-dock-tool-list {
   display: block;
   columns: 2;
   column-gap: var(--space-2);
 }
-body.world-workspace-ready #app #tab-studio .map-dock-tool-list > * {
+:where(body.world-workspace-ready) #tab-studio .map-dock-tool-list > * {
   break-inside: avoid;
   margin-bottom: var(--space-1);
 }
-body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-task-action {
+:where(body.world-workspace-ready) #tab-studio .map-dock-tool-list > .world-task-action {
   display: flex;
 }
-body.world-workspace-ready #app #tab-studio .map-dock-tool-list > [data-tool-break] {
+:where(body.world-workspace-ready) #tab-studio .map-dock-tool-list > [data-tool-break] {
   break-before: column;
 }
 
 /* The Tools menu's group names sit at the head of their run of tiles. */
-body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-tool-group {
+:where(body.world-workspace-ready) #tab-studio .map-dock-tool-list > .world-tool-group {
   margin: var(--space-2) 0 var(--space-1);
   padding: 0 2px;
   color: var(--dock-ink-3);
@@ -496,21 +507,29 @@ body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-tool-gr
 /* Dock labels in two lengths (world-workspace.js dockLabel): the whole
    name where the row has room, its last word where the scale key would
    otherwise lose its colour bar (1200px and narrower). */
-body.world-workspace-ready #app #tab-studio .world-dock-label-short { display: none; }
-@media (max-width: 1200px) {
-  body.world-workspace-ready #app #tab-studio .world-dock-label-full { display: none; }
-  body.world-workspace-ready #app #tab-studio .world-dock-label-short { display: inline; }
+:where(body.world-workspace-ready) #tab-studio .world-dock-label-short { display: none; }
 }
+
+@media (max-width: 1200px) {
+@layer workspaces {
+
+  :where(body.world-workspace-ready) #tab-studio .world-dock-label-full { display: none; }
+  :where(body.world-workspace-ready) #tab-studio .world-dock-label-short { display: inline; }
+}
+
+}
+@layer workspaces {
+
 
 /* Focus is the World map's fullscreen; the shell's own toggle stays in
    the row, hidden, as the mechanism Focus clicks. */
-body.world-workspace-ready #app #tab-studio .map-hud-tools > .map-fullscreen-toggle { display: none; }
-body.world-workspace-ready #app #tab-studio .map-hud-tools > #btn-focus-map:nth-last-child(2) { border-right: 0; }
+:where(body.world-workspace-ready) #tab-studio .map-hud-tools > .map-fullscreen-toggle { display: none; }
+:where(body.world-workspace-ready) #tab-studio .map-hud-tools > #btn-focus-map:nth-last-child(2) { border-right: 0; }
 
 /* Sculpt terrain and Focus keep their names and icons at the end of the row. */
-body.world-workspace-ready #app #tab-studio .map-hud-tools > .world-dock-edit { --icn: var(--icn-sculpt); }
-body.world-workspace-ready #app #tab-studio .map-hud-tools > .world-dock-edit,
-body.world-workspace-ready #app #tab-studio .map-hud-tools > #btn-focus-map {
+:where(body.world-workspace-ready) #tab-studio .map-hud-tools > .world-dock-edit { --icn: var(--icn-sculpt); }
+:where(body.world-workspace-ready) #tab-studio .map-hud-tools > .world-dock-edit,
+:where(body.world-workspace-ready) #tab-studio .map-hud-tools > #btn-focus-map {
   order: 0;
   flex: 0 0 auto;
   width: auto;
@@ -522,7 +541,7 @@ body.world-workspace-ready #app #tab-studio .map-hud-tools > #btn-focus-map {
   white-space: nowrap;
 }
 
-body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-task-action {
+:where(body.world-workspace-ready) #tab-studio .map-dock-tool-list > .world-task-action {
   justify-content: flex-start;
   gap: var(--space-2);
   width: 100%;
@@ -541,16 +560,16 @@ body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-task-ac
   white-space: normal;
 }
 
-body.world-workspace-ready #app #tab-studio .world-task-action:hover,
-body.world-workspace-ready #app #tab-studio .world-task-action[aria-pressed="true"],
-body.world-workspace-ready #app #tab-studio .world-task-action[aria-expanded="true"] {
+:where(body.world-workspace-ready) #tab-studio .world-task-action:hover,
+:where(body.world-workspace-ready) #tab-studio .world-task-action[aria-pressed="true"],
+:where(body.world-workspace-ready) #tab-studio .world-task-action[aria-expanded="true"] {
   border-color: transparent;
   background: var(--dock-accent-dim);
   color: var(--dock-accent-hi);
 }
 
 /* One workbench slot ---------------------------------------------------- */
-body.world-workspace-ready #app #tab-studio :is(
+:where(body.world-workspace-ready) #tab-studio :is(
   #world-context-panel,
   #generated-map-library,
   #editor-toolbar,
@@ -580,7 +599,7 @@ body.world-workspace-ready #app #tab-studio :is(
   scrollbar-gutter: stable;
 }
 
-body.world-workspace-ready #app #tab-studio #map-viewport > :is(
+:where(body.world-workspace-ready) #tab-studio #map-viewport > :is(
   #cell-inspector,
   #lore-overlay-panel,
   #lore-feature-card,
@@ -617,6 +636,8 @@ body.world-workspace-ready #app #tab-studio #map-viewport > :is(
   scrollbar-gutter: stable;
   transform: none;
 }
+}
+
 
 /* Below 900px the workspace has one scroll surface, and an inspection takes
    the map's place instead of hovering over it. Only the two panels the
@@ -624,7 +645,9 @@ body.world-workspace-ready #app #tab-studio #map-viewport > :is(
    above -- releasing all of them left the Climate Lab with no positioning of
    its own and the globe canvas sitting on top of its close button. */
 @media (max-width: 899px) {
-  body.world-workspace-ready #app #tab-studio #map-viewport > :is(
+@layer workspaces {
+
+  :where(body.world-workspace-ready) #tab-studio #map-viewport > :is(
     #cell-inspector, #director-audit-panel
   ) {
     position: relative;
@@ -636,7 +659,11 @@ body.world-workspace-ready #app #tab-studio #map-viewport > :is(
   }
 }
 
-body.world-workspace-ready #app #tab-studio #map-viewport > :is(
+}
+@layer workspaces {
+
+
+:where(body.world-workspace-ready) #tab-studio #map-viewport > :is(
   #cell-inspector,
   #lore-overlay-panel,
   #lore-feature-card,
@@ -649,16 +676,16 @@ body.world-workspace-ready #app #tab-studio #map-viewport > :is(
   #planet-advisor-panel
 ).hidden { display: none; }
 
-body.world-workspace-ready #app #tab-studio #generated-map-library.is-panel-collapsed,
-body.world-workspace-ready #app #tab-studio :is(#editor-toolbar, #render-studio):not([open]) {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library.is-panel-collapsed,
+:where(body.world-workspace-ready) #tab-studio :is(#editor-toolbar, #render-studio):not([open]) {
   display: none;
 }
 
 /* Tool headers are the fixed ledge; only their bodies scroll underneath. */
-body.world-workspace-ready #app #tab-studio :is(
+:where(body.world-workspace-ready) #tab-studio :is(
   #editor-toolbar, #render-studio
 ) > summary,
-body.world-workspace-ready #app #tab-studio #map-viewport :is(
+:where(body.world-workspace-ready) #tab-studio #map-viewport :is(
   .cell-inspector-head, .explorer-panel-head
 ) {
   position: sticky;
@@ -668,17 +695,17 @@ body.world-workspace-ready #app #tab-studio #map-viewport :is(
 }
 
 /* World is identity and findings in the bounded drawer. */
-body.world-workspace-ready #app #tab-studio #world-context-panel {
+:where(body.world-workspace-ready) #tab-studio #world-context-panel {
   display: block;
 }
 
-body.world-workspace-ready #app #tab-studio .studio-layout.world-panel-collapsed
+:where(body.world-workspace-ready) #tab-studio .studio-layout.world-panel-collapsed
   #world-context-panel { display: none; }
 
 /* The planet is the one thing an author looks at rather than reads, so it
    floats at the top right as its own card and stops above the readout
    stack. Planet in the View menu puts it away and brings it back. */
-body.world-workspace-ready #app #tab-studio #world-planet {
+:where(body.world-workspace-ready) #tab-studio #world-planet {
   position: absolute;
   z-index: 15;
   /* Under the resolution line (map-dock.js measures it). */
@@ -703,9 +730,11 @@ body.world-workspace-ready #app #tab-studio #world-planet {
   overscroll-behavior: contain;
 }
 
-body.world-workspace-ready #app #tab-studio #world-planet:has(.globe-viewport.two-disks) {
+:where(body.world-workspace-ready) #tab-studio #world-planet:has(.globe-viewport.two-disks) {
   width: min(512px, calc(100% - 24px));
 }
+}
+
 
 /* A previewed candidate's strip carries the only way out of the preview
    (Back to shortlist, Generate this world), and it ran under the planet:
@@ -714,55 +743,77 @@ body.world-workspace-ready #app #tab-studio #world-planet:has(.globe-viewport.tw
    landed on the planet whenever a few pixels of type moved it. The strip
    now stops short of the planet's column whenever the planet is out. */
 @media (min-width: 761px) {
-  body.world-workspace-ready #app #tab-studio
+@layer workspaces {
+
+  :where(body.world-workspace-ready) #tab-studio
     .studio-layout:has(#world-planet:not(.is-put-away)) #candidate-preview-context {
     right: calc(var(--world-workspace-inset) * 2 + min(268px, calc(100% - 24px)));
   }
-  body.world-workspace-ready #app #tab-studio
+  :where(body.world-workspace-ready) #tab-studio
     .studio-layout:has(#world-planet:not(.is-put-away) .globe-viewport.two-disks)
     #candidate-preview-context {
     right: calc(var(--world-workspace-inset) * 2 + min(512px, calc(100% - 24px)));
   }
 }
 
-body.world-workspace-ready #app #tab-studio #world-planet.is-put-away { display: none; }
+}
+@layer workspaces {
+
+
+:where(body.world-workspace-ready) #tab-studio #world-planet.is-put-away { display: none; }
+}
+
 
 /* The resolution line keeps to the planet's column where the top of the map
    is crowded -- a narrower window, or a previewed candidate's strip running
    up to that column -- and wraps there rather than reach under them. */
 @media (max-width: 1099px) {
-  body.world-workspace-ready #app #tab-studio #map-viewport > .map-dock-resolution {
+@layer workspaces {
+
+  :where(body.world-workspace-ready) #tab-studio #map-viewport > .map-dock-resolution {
     max-width: min(268px, calc(100% - 16px));
   }
 }
+
+}
+@layer workspaces {
+
 body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   #map-viewport > .map-dock-resolution { max-width: min(268px, calc(100% - 16px)); }
+}
+
 @media (max-width: 899px) {
-  body.world-workspace-ready #app #tab-studio #map-viewport > .map-dock-resolution {
+@layer workspaces {
+
+  :where(body.world-workspace-ready) #tab-studio #map-viewport > .map-dock-resolution {
     top: var(--world-drawer-top);
     max-width: calc(100% - 16px);
   }
 }
-body.world-workspace-ready #app #tab-studio #world-planet .globe-viewport {
+
+}
+@layer workspaces {
+
+:where(body.world-workspace-ready) #tab-studio #world-planet .globe-viewport {
   width: 100%;
   min-height: 0;
   max-height: none;
   aspect-ratio: 1 / 1;
 }
-body.world-workspace-ready #app #tab-studio #world-planet .globe-viewport.two-disks {
+:where(body.world-workspace-ready) #tab-studio #world-planet .globe-viewport.two-disks {
   aspect-ratio: 2 / 1;
 }
 
 /* Maps keeps its filter chips readable in the narrow drawer. */
-body.world-workspace-ready #app #tab-studio #generated-map-library {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library {
   display: flex;
   flex-direction: column;
 }
 
-body.world-workspace-ready #app #tab-studio #generated-map-library
+:where(body.world-workspace-ready) #tab-studio #generated-map-library
   :is(.map-filter-head, .map-filter-actions) { flex-wrap: wrap; }
 
-body.world-workspace-ready #app #tab-studio #generated-map-library
+:where(body.world-workspace-ready) #tab-studio #generated-map-library
   :is(.map-filter-chip, .map-filter-overlays label) {
   min-width: 0;
   max-width: 100%;
@@ -774,25 +825,25 @@ body.world-workspace-ready #app #tab-studio #generated-map-library
    14px edges; no frames, tone only; the view's name, then one row of count,
    Original and a Download menu; provenance as one quiet line that opens;
    the categories as an even two-column set; then the views. */
-body.world-workspace-ready #app #tab-studio #generated-map-library .map-browser-summary {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-browser-summary {
   display: grid;
   gap: var(--space-2);
   padding: 14px 14px var(--space-2);
   border: 0;
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library .map-view-copy {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-view-copy {
   display: block;
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library
+:where(body.world-workspace-ready) #tab-studio #generated-map-library
   .map-view-copy > :is(.eyebrow, #active-map-view-description) { display: none; }
-body.world-workspace-ready #app #tab-studio #generated-map-library .map-browser-actions {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-browser-actions {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-1);
   margin: 0;
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library #map-view-count {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library #map-view-count {
   margin-right: auto;
   padding: 0;
   border: 0;
@@ -801,7 +852,7 @@ body.world-workspace-ready #app #tab-studio #generated-map-library #map-view-cou
   font: 500 var(--text-xs)/1.4 var(--mono);
   white-space: nowrap;
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library
+:where(body.world-workspace-ready) #tab-studio #generated-map-library
   .map-browser-actions :is(.btn, .map-download-menu > summary) {
   min-height: 28px;
   height: 28px;
@@ -812,27 +863,27 @@ body.world-workspace-ready #app #tab-studio #generated-map-library
   font-size: var(--text-sm);
   white-space: nowrap;
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library
+:where(body.world-workspace-ready) #tab-studio #generated-map-library
   .map-browser-actions :is(.btn, .map-download-menu > summary):hover {
   background: var(--dock-bg-hover);
   color: var(--dock-ink);
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library .map-download-menu {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-download-menu {
   position: relative;
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library .map-download-menu > summary {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-download-menu > summary {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   list-style: none;
   cursor: pointer;
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library .map-download-menu > summary::-webkit-details-marker { display: none; }
-body.world-workspace-ready #app #tab-studio #generated-map-library .map-download-menu[open] > summary {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-download-menu > summary::-webkit-details-marker { display: none; }
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-download-menu[open] > summary {
   background: var(--dock-bg-hover);
   color: var(--dock-ink);
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library .map-download-menu-list {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-download-menu-list {
   position: absolute;
   z-index: 5;
   top: calc(100% + 4px);
@@ -843,11 +894,11 @@ body.world-workspace-ready #app #tab-studio #generated-map-library .map-download
   background: var(--dock-bg-raised);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 18%, transparent);
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library .map-download-menu-list > * {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-download-menu-list > * {
   justify-content: flex-start;
   width: 100%;
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library .map-download-key {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-download-key {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -856,41 +907,41 @@ body.world-workspace-ready #app #tab-studio #generated-map-library .map-download
   color: var(--dock-ink-2);
   font-size: var(--text-sm);
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library .map-download-key.hidden { display: none; }
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-download-key.hidden { display: none; }
 
 /* Provenance: one quiet line that opens; no frame, no emblem. */
-body.world-workspace-ready #app #tab-studio #generated-map-library .map-evidence-toolbar {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-evidence-toolbar {
   padding: 0 14px var(--space-2);
   border: 0;
   background: transparent;
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library .active-map-evidence {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .active-map-evidence {
   border: 0;
   background: transparent;
   box-shadow: none;
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library .active-map-evidence > summary {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .active-map-evidence > summary {
   display: flex;
   align-items: center;
   min-height: 28px;
   padding: 0;
   gap: var(--space-2);
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library .active-map-evidence > summary::before,
-body.world-workspace-ready #app #tab-studio #generated-map-library
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .active-map-evidence > summary::before,
+:where(body.world-workspace-ready) #tab-studio #generated-map-library
   :is(.map-evidence-symbol, .map-evidence-kicker, .map-evidence-disclosure > span) { display: none; }
-body.world-workspace-ready #app #tab-studio #generated-map-library .map-evidence-summary-copy {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-evidence-summary-copy {
   flex: 1 1 auto;
   min-width: 0;
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library .map-evidence-method-row {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-evidence-method-row {
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--space-2);
   color: var(--dock-ink-3);
   font-size: var(--text-xs);
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library
+:where(body.world-workspace-ready) #tab-studio #generated-map-library
   :is(.map-evidence-class, .map-projection-badge) {
   padding: 0;
   border: 0;
@@ -901,25 +952,25 @@ body.world-workspace-ready #app #tab-studio #generated-map-library
   overflow: visible;
   max-width: none;
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library .map-evidence-class { color: var(--dock-ink-2); }
-body.world-workspace-ready #app #tab-studio #generated-map-library .map-projection-badge::before {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-evidence-class { color: var(--dock-ink-2); }
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-projection-badge::before {
   content: '·';
   margin-right: var(--space-2);
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library .map-evidence-disclosure {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-evidence-disclosure {
   display: inline-flex;
   color: var(--dock-ink-3);
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library .map-evidence-details {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-evidence-details {
   padding: var(--space-2) 0 0;
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library .map-evidence-facts > div {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-evidence-facts > div {
   border: 0;
   background: var(--dock-bg-sunken);
 }
 
 /* Categories: an even two-column set, same height, tone not frames. */
-body.world-workspace-ready #app #tab-studio #generated-map-library .map-category-bar {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-category-bar {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 2px;
@@ -927,7 +978,7 @@ body.world-workspace-ready #app #tab-studio #generated-map-library .map-category
   padding: 0 14px var(--space-2);
   overflow: visible;
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library .map-category-btn {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-category-btn {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -940,17 +991,17 @@ body.world-workspace-ready #app #tab-studio #generated-map-library .map-category
   color: var(--dock-ink-2);
   white-space: nowrap;
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library .map-category-btn:hover {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-category-btn:hover {
   background: var(--dock-bg-hover);
   color: var(--dock-ink);
 }
-body.world-workspace-ready #app #tab-studio #generated-map-library .map-category-btn.active {
+:where(body.world-workspace-ready) #tab-studio #generated-map-library .map-category-btn.active {
   background: var(--dock-accent-dim);
   color: var(--dock-accent-hi);
 }
 
 /* Narrow, stable bottom instrumentation ------------------------------- */
-body.world-workspace-ready #app #tab-studio #map-viewport > .map-dock-layout {
+:where(body.world-workspace-ready) #tab-studio #map-viewport > .map-dock-layout {
   position: absolute;
   z-index: 16;
   right: var(--world-workspace-inset);
@@ -968,7 +1019,7 @@ body.world-workspace-ready #app #tab-studio #map-viewport > .map-dock-layout {
 /* The Time strip owns the bottom edge while it is open; the readings and
    the View/Export dock stand on top of it rather than over it. The
    clearance is the strip's own measured height (map-dock.js). */
-body.world-workspace-ready #app #tab-studio #map-viewport.has-timeline > .map-dock-layout {
+:where(body.world-workspace-ready) #tab-studio #map-viewport.has-timeline > .map-dock-layout {
   bottom: var(--map-timeline-clearance, 174px);
 }
 
@@ -977,7 +1028,7 @@ body.world-workspace-ready #app #tab-studio #map-viewport.has-timeline > .map-do
    grow with a class list and scrolls inside itself. The stack spans the
    room left of the dock; the key keeps a 430px card, and the line is as
    wide as what it says (see .world-readout-line). */
-body.world-workspace-ready #app #tab-studio .map-dock-readout {
+:where(body.world-workspace-ready) #tab-studio .map-dock-readout {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -996,7 +1047,7 @@ body.world-workspace-ready #app #tab-studio .map-dock-readout {
   pointer-events: none;
 }
 
-body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend {
+:where(body.world-workspace-ready) #tab-studio .map-dock-readout > #map-layer-legend {
   position: static;
   inset: auto;
   display: grid;
@@ -1017,7 +1068,7 @@ body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legen
   pointer-events: auto;
 }
 
-body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend.hidden {
+:where(body.world-workspace-ready) #tab-studio .map-dock-readout > #map-layer-legend.hidden {
   display: none;
 }
 
@@ -1028,7 +1079,7 @@ body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legen
    a sea level) is not a scale line: folded to 28px its controls were cut
    off and the Species map had no way to choose a species. Only a bare
    scale folds. */
-body.world-workspace-ready #app #tab-studio #map-viewport
+:where(body.world-workspace-ready) #tab-studio #map-viewport
   #map-dock-readout > #map-layer-legend:has(> .map-property-scale):not(:has(> .map-property-controls)) {
   display: flex;
   flex-direction: row;
@@ -1043,7 +1094,7 @@ body.world-workspace-ready #app #tab-studio #map-viewport
   overflow: hidden;
 }
 
-body.world-workspace-ready #app #tab-studio #map-layer-legend:has(> .map-property-scale):not(:has(> .map-property-controls))
+:where(body.world-workspace-ready) #tab-studio #map-layer-legend:has(> .map-property-scale):not(:has(> .map-property-controls))
   > .map-property-head {
   display: block;
   flex: 0 0 auto;
@@ -1053,10 +1104,10 @@ body.world-workspace-ready #app #tab-studio #map-layer-legend:has(> .map-propert
   border: 0;
 }
 
-body.world-workspace-ready #app #tab-studio #map-layer-legend:has(> .map-property-scale):not(:has(> .map-property-controls))
+:where(body.world-workspace-ready) #tab-studio #map-layer-legend:has(> .map-property-scale):not(:has(> .map-property-controls))
   > .map-property-head > span { display: none; }
 
-body.world-workspace-ready #app #tab-studio #map-layer-legend:has(> .map-property-scale):not(:has(> .map-property-controls))
+:where(body.world-workspace-ready) #tab-studio #map-layer-legend:has(> .map-property-scale):not(:has(> .map-property-controls))
   > .map-property-scale {
   display: flex;
   flex: 1 1 auto;
@@ -1067,7 +1118,7 @@ body.world-workspace-ready #app #tab-studio #map-layer-legend:has(> .map-propert
   padding: 0;
 }
 
-body.world-workspace-ready #app #tab-studio #map-layer-legend:has(> .map-property-scale):not(:has(> .map-property-controls))
+:where(body.world-workspace-ready) #tab-studio #map-layer-legend:has(> .map-property-scale):not(:has(> .map-property-controls))
   > .map-property-scale > i {
   flex: 1 1 auto;
   min-width: 60px;
@@ -1077,32 +1128,40 @@ body.world-workspace-ready #app #tab-studio #map-layer-legend:has(> .map-propert
 /* A key with controls is a card of one column in the 430px readout; the
    species browser may stand taller than a class list, and still scrolls
    inside itself before it would cover the map. */
-body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend.is-variant {
+:where(body.world-workspace-ready) #tab-studio .map-dock-readout > #map-layer-legend.is-variant {
   grid-template-columns: minmax(0, 1fr);
   width: 100%;
   gap: var(--space-2);
 }
-body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend.is-variant
+:where(body.world-workspace-ready) #tab-studio .map-dock-readout > #map-layer-legend.is-variant
   .map-scenario-evidence {
   grid-template-columns: minmax(0, 1fr);
 }
-body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend.is-browse {
+:where(body.world-workspace-ready) #tab-studio .map-dock-readout > #map-layer-legend.is-browse {
   max-height: min(64vh, 560px);
 }
+}
+
 @media (max-width: 899px) {
-  body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend.is-browse {
+@layer workspaces {
+
+  :where(body.world-workspace-ready) #tab-studio .map-dock-readout > #map-layer-legend.is-browse {
     max-height: min(46vh, 420px);
   }
 }
-body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend.is-browse
+
+}
+@layer workspaces {
+
+:where(body.world-workspace-ready) #tab-studio .map-dock-readout > #map-layer-legend.is-browse
   :is(.map-browse-find label, .map-species-needs dt, .map-species-shares dt) {
   color: var(--dock-ink-3);
 }
-body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend.is-browse
+:where(body.world-workspace-ready) #tab-studio .map-dock-readout > #map-layer-legend.is-browse
   :is(.map-species-title strong, .map-species-needs dd, .map-species-shares dd, .map-species-stops b) {
   color: var(--dock-ink);
 }
-body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend.is-browse
+:where(body.world-workspace-ready) #tab-studio .map-dock-readout > #map-layer-legend.is-browse
   :is(.map-species-note, .map-species-uses, .map-species-habits li, .map-species-stops li,
       .map-species-context li, .map-browse-find :is(input, select)) {
   color: var(--dock-ink-2);
@@ -1110,7 +1169,7 @@ body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legen
 
 /* The legacy dock narrowed the readout beside a right-edge library. The
    library is a left drawer here and the stack keeps its column. */
-body.world-workspace-ready #app #tab-studio #map-viewport #map-dock-readout:has(#map-layer-legend) {
+:where(body.world-workspace-ready) #tab-studio #map-viewport #map-dock-readout:has(#map-layer-legend) {
   width: 100%;
   /* Beside a floating bar, the room left of its home (map-dock.js). */
   max-width: var(--map-readout-room, 100%);
@@ -1119,11 +1178,11 @@ body.world-workspace-ready #app #tab-studio #map-viewport #map-dock-readout:has(
 /* Every form of the key -- class list, colour scale, variant card, species
    browser -- keeps the 430px card it was designed in, however wide the
    readout column is. */
-body.world-workspace-ready #app #tab-studio #map-viewport #map-dock-readout > #map-layer-legend {
+:where(body.world-workspace-ready) #tab-studio #map-viewport #map-dock-readout > #map-layer-legend {
   max-width: min(430px, 100%);
 }
 
-body.world-workspace-ready #app #tab-studio .map-dock-readout
+:where(body.world-workspace-ready) #tab-studio .map-dock-readout
   :is(.map-filter-head, .map-filter-actions) { flex-wrap: wrap; }
 
 /* The line was a fixed 430px with the scale bar at its end, so the reading
@@ -1134,7 +1193,7 @@ body.world-workspace-ready #app #tab-studio .map-dock-readout
    room left of the dock. Only where even that is too narrow does the
    reading drop to a second row rather than be cut. The bar and the
    coordinates never move as the reading changes; only the end does. */
-body.world-workspace-ready #app #tab-studio .world-readout-line {
+:where(body.world-workspace-ready) #tab-studio .world-readout-line {
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
@@ -1157,8 +1216,8 @@ body.world-workspace-ready #app #tab-studio .world-readout-line {
   pointer-events: none;
 }
 
-body.world-workspace-ready #app #tab-studio .world-readout-line > #map-hover-reading,
-body.world-workspace-ready #app #tab-studio .world-readout-line > #map-mouse-coords {
+:where(body.world-workspace-ready) #tab-studio .world-readout-line > #map-hover-reading,
+:where(body.world-workspace-ready) #tab-studio .world-readout-line > #map-mouse-coords {
   position: static;
   inset: auto;
   width: auto;
@@ -1173,7 +1232,7 @@ body.world-workspace-ready #app #tab-studio .world-readout-line > #map-mouse-coo
   pointer-events: none;
 }
 
-body.world-workspace-ready #app #tab-studio .world-readout-line > #map-hover-reading {
+:where(body.world-workspace-ready) #tab-studio .world-readout-line > #map-hover-reading {
   order: 2;
   flex: 0 1 auto;
   max-width: 100%;
@@ -1189,7 +1248,7 @@ body.world-workspace-ready #app #tab-studio .world-readout-line > #map-hover-rea
 
 /* The separator belongs to the coordinates, so a reading that drops to a
    second row starts with its own words, not a dot. */
-body.world-workspace-ready #app #tab-studio
+:where(body.world-workspace-ready) #tab-studio
   .world-readout-line > #map-mouse-coords:has(~ #map-hover-reading:not([hidden]))::after {
   content: '·';
   margin: 0 var(--space-2);
@@ -1201,20 +1260,28 @@ body.world-workspace-ready #app #tab-studio
    that wrapped only for the long ones would hop up and down under the
    pointer. So there the reading always takes its own row while it shows,
    and moving from cell to cell never moves the coordinates. */
-body.world-workspace-ready #app #tab-studio .map-dock-readout {
+:where(body.world-workspace-ready) #tab-studio .map-dock-readout {
   container: world-readout / inline-size;
 }
+}
+
 @container world-readout (max-width: 639px) {
-  body.world-workspace-ready #app #tab-studio .world-readout-line > #map-hover-reading {
+@layer workspaces {
+
+  :where(body.world-workspace-ready) #tab-studio .world-readout-line > #map-hover-reading {
     flex-basis: 100%;
   }
-  body.world-workspace-ready #app #tab-studio
+  :where(body.world-workspace-ready) #tab-studio
     .world-readout-line > #map-mouse-coords:has(~ #map-hover-reading:not([hidden]))::after {
     content: none;
   }
 }
 
-body.world-workspace-ready #app #tab-studio .world-readout-line > #map-mouse-coords {
+}
+@layer workspaces {
+
+
+:where(body.world-workspace-ready) #tab-studio .world-readout-line > #map-mouse-coords {
   order: 1;
   flex: 0 1 auto;
   min-width: 0;
@@ -1228,7 +1295,7 @@ body.world-workspace-ready #app #tab-studio .world-readout-line > #map-mouse-coo
 
 /* The distance scale leads the line, where it stays put: the reading
    grows away from it at the far end instead of pushing it along. */
-body.world-workspace-ready #app #tab-studio .world-readout-line > #map-distance-scale {
+:where(body.world-workspace-ready) #tab-studio .world-readout-line > #map-distance-scale {
   order: 0;
   flex: 0 0 auto;
   display: inline-flex;
@@ -1242,17 +1309,17 @@ body.world-workspace-ready #app #tab-studio .world-readout-line > #map-distance-
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-body.world-workspace-ready #app #tab-studio .map-distance-bar {
+:where(body.world-workspace-ready) #tab-studio .map-distance-bar {
   display: inline-flex;
   height: 6px;
   box-sizing: border-box;
   border: 1px solid currentColor;
 }
-body.world-workspace-ready #app #tab-studio .map-distance-bar > i { flex: 1 1 0; }
-body.world-workspace-ready #app #tab-studio .map-distance-bar > i:nth-child(odd) { background: currentColor; }
-body.world-workspace-ready #app #tab-studio .map-distance-at { color: var(--dock-ink-3); }
+:where(body.world-workspace-ready) #tab-studio .map-distance-bar > i { flex: 1 1 0; }
+:where(body.world-workspace-ready) #tab-studio .map-distance-bar > i:nth-child(odd) { background: currentColor; }
+:where(body.world-workspace-ready) #tab-studio .map-distance-at { color: var(--dock-ink-3); }
 
-body.world-workspace-ready #app #tab-studio .map-dock {
+:where(body.world-workspace-ready) #tab-studio .map-dock {
   align-self: end;
   justify-self: end;
   pointer-events: auto;
@@ -1260,11 +1327,11 @@ body.world-workspace-ready #app #tab-studio .map-dock {
 
 /* A menu the author just opened is the thing they are looking at, so it
    rises above any drawer or sheet it would otherwise slide beneath. */
-body.world-workspace-ready #app #tab-studio #map-viewport > .map-dock-layout:has(
+:where(body.world-workspace-ready) #tab-studio #map-viewport > .map-dock-layout:has(
   .map-dock-menu[open], #export-dropdown-menu:not(.hidden)
 ) { z-index: 18; }
 
-body.world-workspace-ready #app #tab-studio #map-measure-panel {
+:where(body.world-workspace-ready) #tab-studio #map-measure-panel {
   right: var(--world-workspace-inset);
   bottom: calc(var(--world-readout-clearance, var(--world-workspace-bottom)) + 8px);
   left: var(--world-workspace-inset);
@@ -1272,11 +1339,11 @@ body.world-workspace-ready #app #tab-studio #map-measure-panel {
   max-width: min(720px, calc(100% - 100px));
 }
 
-body.world-workspace-ready #app #tab-studio #map-measure-panel.hidden { display: none; }
+:where(body.world-workspace-ready) #tab-studio #map-measure-panel.hidden { display: none; }
 
 /* Wide tools remain usable in the same drawer instead of asking the whole
    viewport to grow around them. */
-body.world-workspace-ready #app #tab-studio :is(
+:where(body.world-workspace-ready) #tab-studio :is(
   #weather-year-panel, #director-audit-panel, #erosion-lab-panel,
   #planet-advisor-panel, #editor-toolbar, #render-studio
 ) * { max-width: 100%; box-sizing: border-box; }
@@ -1286,12 +1353,12 @@ body.world-workspace-ready #app #tab-studio :is(
    selector, so it caught that canvas too and zoom silently did nothing --
    the inline width said 200% while the computed width stayed at the
    container's. Painting detail at 1:1 only is not the tool. */
-body.world-workspace-ready #app #tab-studio #render-object-viewport > * {
+:where(body.world-workspace-ready) #tab-studio #render-object-viewport > * {
   max-width: none;
 }
 
-body.world-workspace-ready #app #tab-studio #weather-year-stage,
-body.world-workspace-ready #app #tab-studio #weather-year-stage canvas {
+:where(body.world-workspace-ready) #tab-studio #weather-year-stage,
+:where(body.world-workspace-ready) #tab-studio #weather-year-stage canvas {
   width: 100%;
   height: auto;
 }
@@ -1310,6 +1377,8 @@ body.world-map-focused.world-workspace-ready #app #tab-studio #world-planet,
 body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend {
   display: none;
 }
+}
+
 
 /* Compact windows stay an application viewport. The rail keeps its corner,
    the dock keeps the bottom, and the same workbench becomes a bounded
@@ -1317,18 +1386,20 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
    workbench the author has to aim through gets a share of the stage instead
    of the whole of it -- see the Sculptor below. */
 @media (max-width: 899px) {
+@layer workspaces {
+
   body.world-workspace-ready {
     --world-workspace-top: 8px;
     --world-workspace-bottom: 96px;
   }
 
-  body.world-workspace-ready #app #tab-studio :is(
+  :where(body.world-workspace-ready) #tab-studio :is(
     #world-context-panel,
     #generated-map-library,
     #editor-toolbar,
     #render-studio
   ),
-  body.world-workspace-ready #app #tab-studio #map-viewport > :is(
+  :where(body.world-workspace-ready) #tab-studio #map-viewport > :is(
     #cell-inspector,
     #lore-overlay-panel,
     #lore-feature-card,
@@ -1368,7 +1439,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
      reachable however short the window is. */
   body.world-workspace-ready { --world-sculpt-stage: clamp(190px, 34dvh, 300px); }
 
-  body.world-workspace-ready #app #tab-studio #editor-toolbar[open] {
+  :where(body.world-workspace-ready) #tab-studio #editor-toolbar[open] {
     top: var(--world-sculpt-stage);
     max-height: none;
   }
@@ -1376,7 +1447,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
   /* The World/Maps pill floats over the map everywhere, and at this size it
      would be sitting on the north-west quarter of a 390x195 plate rather than
      a corner of it, so the band starts underneath the pill instead. */
-  body.world-workspace-ready #app #tab-studio
+  :where(body.world-workspace-ready) #tab-studio
     .studio-layout:has(#editor-toolbar[open]) #map-container {
     top: var(--world-drawer-top);
     bottom: calc(100% - var(--world-sculpt-stage) + 8px);
@@ -1388,12 +1459,12 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
      globe steps aside while the workbench is up, the way it already does for
      Focus map, and comes back with the stage when the Sculptor closes. The
      resolution line above it steps aside with it. */
-  body.world-workspace-ready #app #tab-studio
+  :where(body.world-workspace-ready) #tab-studio
     .studio-layout:has(#editor-toolbar[open]) :is(#world-planet, .map-dock-resolution) {
     display: none;
   }
 
-  body.world-workspace-ready #app #tab-studio #map-viewport > .map-dock-layout {
+  :where(body.world-workspace-ready) #tab-studio #map-viewport > .map-dock-layout {
     right: 8px;
     bottom: 8px;
     left: 8px;
@@ -1402,27 +1473,27 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
     gap: 6px;
   }
 
-  body.world-workspace-ready #app #tab-studio .map-dock-readout {
+  :where(body.world-workspace-ready) #tab-studio .map-dock-readout {
     width: 100%;
   }
 
-  body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend {
+  :where(body.world-workspace-ready) #tab-studio .map-dock-readout > #map-layer-legend {
     max-height: min(22vh, 160px);
   }
 
-  body.world-workspace-ready #app #tab-studio .world-readout-line > #map-hover-reading {
+  :where(body.world-workspace-ready) #tab-studio .world-readout-line > #map-hover-reading {
     height: auto;
     min-height: 0;
     max-height: none;
   }
 
-  body.world-workspace-ready #app #tab-studio .world-readout-line > #map-mouse-coords {
+  :where(body.world-workspace-ready) #tab-studio .world-readout-line > #map-mouse-coords {
     display: block;
   }
 
   /* A previewed candidate's strip floats above the dock here too; in the
      document flow it sat beneath the absolute map and took no clicks. */
-  body.world-workspace-ready #app #tab-studio #candidate-preview-context {
+  :where(body.world-workspace-ready) #tab-studio #candidate-preview-context {
     position: absolute;
     z-index: 14;
     right: 8px;
@@ -1434,20 +1505,20 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
     background: var(--dock-surface);
     box-shadow: 0 14px 34px rgba(0, 0, 0, .34);
   }
-  body.world-workspace-ready #app #tab-studio #candidate-preview-context.hidden { display: none; }
+  :where(body.world-workspace-ready) #tab-studio #candidate-preview-context.hidden { display: none; }
 
   /* A small planet, under the pill, so the map keeps its width; the
      resolution line stands above it. */
-  body.world-workspace-ready #app #tab-studio #world-planet {
+  :where(body.world-workspace-ready) #tab-studio #world-planet {
     top: calc(var(--world-drawer-top) + var(--map-resolution-clearance, 0px));
     width: min(180px, 46vw);
     padding: 2px var(--space-2) 6px;
   }
-  body.world-workspace-ready #app #tab-studio #world-planet .measurements { display: none; }
+  :where(body.world-workspace-ready) #tab-studio #world-planet .measurements { display: none; }
 
   /* A docked bar's popovers are fixed above it; a floating bar places its
      own (map-dock.js). */
-  body.world-workspace-ready #app #tab-studio .map-dock-layout:not(.is-floating) :is(
+  :where(body.world-workspace-ready) #tab-studio .map-dock-layout:not(.is-floating) :is(
     .map-dock-menu > .map-dock-popover,
     #map-view-menu > .map-dock-popover,
     .map-dock #export-dropdown-menu
@@ -1461,7 +1532,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
   /* `top: auto` because the phone shell's `top: 8px` (dashboard-shell.css)
      would otherwise hold the panel's other edge and stretch it over the
      whole map, where no point could be clicked. */
-  body.world-workspace-ready #app #tab-studio #map-measure-panel {
+  :where(body.world-workspace-ready) #tab-studio #map-measure-panel {
     top: auto;
     right: 8px;
     bottom: 124px;
@@ -1470,16 +1541,19 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
     max-height: 45%;
     overflow-y: auto;
   }
+}
 
 }
 
 @media (max-width: 620px) {
-  body.world-workspace-ready #app #tab-studio .world-task-button span {
+@layer workspaces {
+
+  :where(body.world-workspace-ready) #tab-studio .world-task-button span {
     font-size: var(--text-2xs);
   }
   /* Focus map and Sculpt terrain keep their icons and accessible names; the labels go. */
-  body.world-workspace-ready #app #tab-studio .map-hud-tools > .world-dock-edit,
-  body.world-workspace-ready #app #tab-studio #map-viewport .map-dock-corner > #btn-focus-map {
+  :where(body.world-workspace-ready) #tab-studio .map-hud-tools > .world-dock-edit,
+  :where(body.world-workspace-ready) #tab-studio #map-viewport .map-dock-corner > #btn-focus-map {
     width: 32px;
     min-width: 32px;
     padding: 0;
@@ -1487,31 +1561,33 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
     font-size: 0;
     gap: 0;
   }
-  body.world-workspace-ready #app #tab-studio .world-task-action-grid {
+  :where(body.world-workspace-ready) #tab-studio .world-task-action-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  body.world-workspace-ready #app #tab-studio #map-view-name { display: none; }
+  :where(body.world-workspace-ready) #tab-studio #map-view-name { display: none; }
   /* No hover on a phone, so no coordinate line; the key stays, because the
      class filter lives in it. */
-  body.world-workspace-ready #app #tab-studio .world-readout-line { display: none; }
-  body.world-workspace-ready #app #tab-studio .map-dock-readout {
+  :where(body.world-workspace-ready) #tab-studio .world-readout-line { display: none; }
+  :where(body.world-workspace-ready) #tab-studio .map-dock-readout {
     width: 100%;
     justify-self: stretch;
   }
-  body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend {
+  :where(body.world-workspace-ready) #tab-studio .map-dock-readout > #map-layer-legend {
     width: 100%;
     min-width: 0;
   }
-  body.world-workspace-ready #app #tab-studio #map-viewport > .map-dock-layout {
+  :where(body.world-workspace-ready) #tab-studio #map-viewport > .map-dock-layout {
     grid-template-columns: minmax(0, 1fr);
     justify-items: end;
   }
   /* One column: the key above the dock, in reading order, not the legacy
      dock-first stack. */
-  body.world-workspace-ready #app #tab-studio .map-dock-readout { grid-row: 1; }
+  :where(body.world-workspace-ready) #tab-studio .map-dock-readout { grid-row: 1; }
   /* The bar does not float on a phone: it docks across the bottom. */
-  body.world-workspace-ready #app #tab-studio .map-dock { grid-row: 2; justify-self: stretch; }
-  body.world-workspace-ready #app #tab-studio #map-viewport .map-dock-actions { justify-content: space-between; }
+  :where(body.world-workspace-ready) #tab-studio .map-dock { grid-row: 2; justify-self: stretch; }
+  :where(body.world-workspace-ready) #tab-studio #map-viewport .map-dock-actions { justify-content: space-between; }
+}
+
 }
 
 /* On a phone the dock's row holds Appearance, Export and Tools beside the
@@ -1519,18 +1595,28 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
    two menu triggers drop their carets and some padding rather than let
    Tools slide over Export. */
 @media (max-width: 420px) {
-  body.world-workspace-ready #app #tab-studio .map-dock-trigger {
+@layer workspaces {
+
+  :where(body.world-workspace-ready) #tab-studio .map-dock-trigger {
     gap: 0;
     padding: 0 var(--space-2);
   }
-  body.world-workspace-ready #app #tab-studio .map-dock-trigger::after { display: none; }
+  :where(body.world-workspace-ready) #tab-studio .map-dock-trigger::after { display: none; }
+}
+
 }
 
 @media (prefers-reduced-motion: reduce) {
-  body.world-workspace-ready #app #tab-studio .world-task-button {
+@layer workspaces {
+
+  :where(body.world-workspace-ready) #tab-studio .world-task-button {
     transition: none;
   }
 }
+
+}
+@layer workspaces {
+
 
 /* Scenes is a link to another page, so it sits with the section tabs and
    borrows their look without pretending to be one of them. */
@@ -1545,7 +1631,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 /* The weather radar, enlarged: the panel floats over the map, most of the
    window wide, with the map drawn at twice the resolution (weather-year.js
    setEnlarged). Specific enough to outrank the drawer placement above. */
-body.world-workspace-ready #app #tab-studio #map-viewport > #weather-year-panel.is-enlarged,
+:where(body.world-workspace-ready) #tab-studio #map-viewport > #weather-year-panel.is-enlarged,
 #app #map-viewport > #weather-year-panel.is-enlarged {
   position: fixed;
   z-index: 60;
@@ -1591,7 +1677,7 @@ body.world-workspace-ready #app #tab-studio #map-viewport > #weather-year-panel.
   font-size: var(--world-drawer-heading);
 }
 #app #map-viewport > .world-tool-drawer > :is(.explorer-panel-head, .cell-inspector-head) .btn,
-body.world-workspace-ready #app #tab-studio #map-viewport > .world-tool-drawer .world-tool-pin {
+:where(body.world-workspace-ready) #tab-studio #map-viewport > .world-tool-drawer .world-tool-pin {
   font-size: var(--world-drawer-text);
 }
 #app #region-explorer > .world-drawer-body,
@@ -1601,73 +1687,36 @@ body.world-workspace-ready #app #tab-studio #map-viewport > .world-tool-drawer .
 #app #weather-year-panel .weather-year-body { gap: var(--space-3); }
 #app #weather-year-panel .weather-year-field { min-width: 0; flex-wrap: wrap; }
 #app #weather-year-panel .weather-year-body :is(h5, p) { margin: 0; }
+}
+
 /* Match the existing mobile text-entry floor instead of shrinking controls
    enough to make touch browsers zoom when a field receives focus. */
 @media (max-width: 620px) {
+@layer workspaces {
+
   #app #map-viewport > .world-tool-drawer {
     --world-drawer-text: max(var(--text-lg), 16px);
     --world-drawer-heading: var(--text-xl);
   }
 }
 
-/* ===================================================== Atlas: plates first */
-/* The sidebar opens on the sheets: a scale selector (All / World /
-   Continents / Regions / Cities, with counts), a name search once there are
-   many, then the sheets grouped by scale. Map styles follow as picture
-   presets, and the reading desks close the column as an optional set. */
-#app .atlas-sheet-bar { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-3) 0; }
-#app .atlas-sheet-bar[hidden], #app .atlas-sheet-search[hidden] { display: none; }
-#app .atlas-sheet-kinds { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-#app .atlas-sheet-kinds button,
-#app .atlas-lettering button {
-  display: inline-flex; align-items: center; gap: 6px;
-  min-height: var(--control-h-sm);
-  padding: 0 10px;
-  border: 0; border-radius: 0;
-  background: var(--sheet-3);
-  color: var(--ink-2);
-  font: 500 var(--text-sm) var(--sans);
-  cursor: pointer;
 }
-#app .atlas-sheet-kinds button span { font: 400 var(--text-xs) var(--mono); color: var(--ink-3); }
-#app .atlas-sheet-kinds button:hover,
-#app .atlas-lettering button:not(:disabled):hover { background: var(--sheet-4); color: var(--ink); }
-#app .atlas-sheet-kinds button[aria-pressed="true"],
-#app .atlas-lettering button[aria-pressed="true"] { background: var(--accent-dim); color: var(--accent-hi); }
-#app .atlas-sheet-kinds button[aria-pressed="true"] span { color: inherit; }
-#app .atlas-sheet-search input { width: 100%; }
-#app .atlas-sheet-card[hidden], #app #atlas-plate-list .thumb-group[hidden] { display: none; }
+@layer workspaces {
 
-/* One lettering switch, beside the plate it changes. Disabled, not hidden,
-   on a sheet drawn in one lettering only, so nothing in the head moves. */
-#app .atlas-lettering { display: inline-flex; gap: 2px; margin-left: var(--space-2); }
-#app .atlas-lettering button { align-items: center; min-height: 26px; font-size: var(--text-xs); }
-#app .atlas-lettering button:disabled { cursor: default; opacity: .45; }
-#app #tab-atlas .panel-head .title-group { flex-wrap: wrap; row-gap: var(--space-1); }
-
-/* Map styles are chosen by their picture: two columns of real previews of
-   this world, each named the way the map viewer names it. */
-#app #atlas-style-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-#app #atlas-style-list .atlas-thumb { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 6px; }
-#app #atlas-style-list .atlas-thumb img { width: 100%; height: auto; aspect-ratio: 2 / 1; object-fit: cover; }
-#app #atlas-style-list .atlas-thumb span { font-size: var(--text-sm); white-space: normal; line-height: 1.3; }
-
-/* A reading desk: its name, then plainly what it is for. */
-#app .cartographer-pack > summary .pack-subtitle { display: block; color: var(--ink-2); font-size: var(--text-sm); }
 
 /* The scope ledge (world-workspace.js addScopeLedges): one quiet line under
    a tool's header that says what the tool operates on -- the saved world,
    the current drawing, or a temporary view -- and, for the two that change
    something, whether the change is pending or saved. Tone, not a frame. */
-body.world-workspace-ready #app #tab-studio :is(
+:where(body.world-workspace-ready) #tab-studio :is(
   .explorer-panel-head, .cell-inspector-head
 ):has(> .world-tool-ledge) { flex-wrap: wrap; }
 
-body.world-workspace-ready #app #tab-studio :is(
+:where(body.world-workspace-ready) #tab-studio :is(
   #editor-toolbar, #render-studio
 ) > summary:has(> .world-tool-ledge) { flex-wrap: wrap; }
 
-body.world-workspace-ready #app #tab-studio .world-tool-ledge {
+:where(body.world-workspace-ready) #tab-studio .world-tool-ledge {
   order: 99;
   flex: 1 0 100%;
   display: grid;
@@ -1685,63 +1734,63 @@ body.world-workspace-ready #app #tab-studio .world-tool-ledge {
 
 /* A view's line holds only the pin, so the pin sits in the header row,
    just before the close button, instead of taking a row of its own. */
-body.world-workspace-ready #app #tab-studio .world-tool-ledge[data-tool-scope="view"] {
+:where(body.world-workspace-ready) #tab-studio .world-tool-ledge[data-tool-scope="view"] {
   flex: 0 0 auto;
   display: flex;
   margin-left: auto;
 }
-body.world-workspace-ready #app #tab-studio .world-tool-ledge[data-tool-scope="view"] > .world-tool-reading {
+:where(body.world-workspace-ready) #tab-studio .world-tool-ledge[data-tool-scope="view"] > .world-tool-reading {
   display: none;
 }
-body.world-workspace-ready #app #tab-studio :is(
+:where(body.world-workspace-ready) #tab-studio :is(
   .explorer-panel-head, .cell-inspector-head
 ):has(> .world-tool-ledge[data-tool-scope="view"]) {
   flex-wrap: nowrap;
 }
-body.world-workspace-ready #app #tab-studio :is(
+:where(body.world-workspace-ready) #tab-studio :is(
   .explorer-panel-head, .cell-inspector-head
 ):has(> .world-tool-ledge[data-tool-scope="view"]) > :is(.icon-btn, [data-panel-close], .cell-inspector-actions) {
   order: 100;
 }
 
 /* Hide controls leaves one header row; the line returns with Show controls. */
-body.world-workspace-ready #app #tab-studio #editor-toolbar.is-minimized > summary > .world-tool-ledge {
+:where(body.world-workspace-ready) #tab-studio #editor-toolbar.is-minimized > summary > .world-tool-ledge {
   display: none;
 }
 
-body.world-workspace-ready #app #tab-studio .world-tool-reading { min-width: 0; }
+:where(body.world-workspace-ready) #tab-studio .world-tool-reading { min-width: 0; }
 
-body.world-workspace-ready #app #tab-studio .world-tool-scope {
+:where(body.world-workspace-ready) #tab-studio .world-tool-scope {
   color: var(--dock-ink-2);
   font-weight: 600;
 }
 
-body.world-workspace-ready #app #tab-studio .world-tool-ledge[data-tool-scope="world"] .world-tool-scope,
-body.world-workspace-ready #app #tab-studio .world-tool-ledge[data-tool-scope="drawing"] .world-tool-scope {
+:where(body.world-workspace-ready) #tab-studio .world-tool-ledge[data-tool-scope="world"] .world-tool-scope,
+:where(body.world-workspace-ready) #tab-studio .world-tool-ledge[data-tool-scope="drawing"] .world-tool-scope {
   color: var(--dock-ink);
 }
 
 /* Scope and state wrap as whole phrases: "version 1" never splits from "saved". */
-body.world-workspace-ready #app #tab-studio :is(.world-tool-scope, .world-tool-state) {
+:where(body.world-workspace-ready) #tab-studio :is(.world-tool-scope, .world-tool-state) {
   display: inline-block;
   max-width: 100%;
 }
-body.world-workspace-ready #app #tab-studio .world-tool-state:not(:empty)::before {
+:where(body.world-workspace-ready) #tab-studio .world-tool-state:not(:empty)::before {
   content: '·';
   margin: 0 6px;
   color: var(--dock-ink-3);
 }
 
-body.world-workspace-ready #app #tab-studio .world-tool-ledge[data-tool-state="pending"] .world-tool-state {
+:where(body.world-workspace-ready) #tab-studio .world-tool-ledge[data-tool-state="pending"] .world-tool-state {
   color: var(--dock-accent-hi);
 }
 
-body.world-workspace-ready #app #tab-studio .world-tool-ledge[data-tool-state="error"] .world-tool-state {
+:where(body.world-workspace-ready) #tab-studio .world-tool-ledge[data-tool-state="error"] .world-tool-state {
   color: var(--dock-danger);
 }
 
 /* The pin: a word, not a box, at the end of the line. */
-body.world-workspace-ready #app #tab-studio .world-tool-pin {
+:where(body.world-workspace-ready) #tab-studio .world-tool-pin {
   min-height: 0;
   height: auto;
   padding: 2px var(--space-2);
@@ -1753,43 +1802,47 @@ body.world-workspace-ready #app #tab-studio .world-tool-pin {
   cursor: pointer;
 }
 
-body.world-workspace-ready #app #tab-studio .world-tool-pin:hover,
-body.world-workspace-ready #app #tab-studio .world-tool-pin:focus-visible {
+:where(body.world-workspace-ready) #tab-studio .world-tool-pin:hover,
+:where(body.world-workspace-ready) #tab-studio .world-tool-pin:focus-visible {
   background: var(--dock-bg-hover);
   color: var(--dock-ink);
 }
 
-body.world-workspace-ready #app #tab-studio .world-tool-pin[aria-pressed="true"] {
+:where(body.world-workspace-ready) #tab-studio .world-tool-pin[aria-pressed="true"] {
   background: var(--dock-accent-dim);
   color: var(--dock-accent-hi);
 }
 
 /* A workbench summary's × sat at the middle of a one-line header; with the
    ledge under it, it stays level with the title. */
-body.world-workspace-ready #app #tab-studio :is(
+:where(body.world-workspace-ready) #tab-studio :is(
   #editor-toolbar, #render-studio
 ) > summary:has(> .world-tool-ledge) > .workbench-close {
   top: 6px;
   transform: none;
 }
 
-body.world-workspace-ready #app #tab-studio :is(
+:where(body.world-workspace-ready) #tab-studio :is(
   #editor-toolbar, #render-studio
 ) > summary:has(> .world-tool-ledge)::before {
   top: 18px;
 }
+}
+
 
 /* Pinned: the pinned panel keeps its place, and whatever opens next takes
    the slot beside it, so the two can be read together and nothing moves. */
 @media (min-width: 900px) {
-  body.world-workspace-ready #app #tab-studio
+@layer workspaces {
+
+  :where(body.world-workspace-ready) #tab-studio
     .studio-layout[data-world-pinned] :is(
       #world-context-panel,
       #generated-map-library,
       #editor-toolbar,
       #render-studio
     ):not(.is-world-pinned),
-  body.world-workspace-ready #app #tab-studio
+  :where(body.world-workspace-ready) #tab-studio
     .studio-layout[data-world-pinned] #map-viewport > :is(
       #cell-inspector,
       #lore-feature-card,
@@ -1805,37 +1858,55 @@ body.world-workspace-ready #app #tab-studio :is(
   }
 }
 
+}
+
 /* Below 900px tools are bottom sheets, one at a time; there is no room to
    compare two, so there is no pin. */
 @media (max-width: 899px) {
-  body.world-workspace-ready #app #tab-studio .world-tool-pin { display: none; }
+@layer workspaces {
+
+  :where(body.world-workspace-ready) #tab-studio .world-tool-pin { display: none; }
 }
+
+}
+@layer workspaces {
+
 
 /* The planet folded to its header (world-panel-manager.js applyPlanetFold).
    Laptop widths start here; the card keeps its width, so the preview
    strip's "stop beside the planet" rule holds in either state. */
-body.world-workspace-ready #app #tab-studio #world-planet.is-folded :is(
+:where(body.world-workspace-ready) #tab-studio #world-planet.is-folded :is(
   .globe-viewport, .measurements
 ),
-body.world-workspace-ready #app #tab-studio #world-planet.is-folded
+:where(body.world-workspace-ready) #tab-studio #world-planet.is-folded
   .panel-head .btn-row > :not(#btn-fold-planet) {
   display: none;
 }
 
-body.world-workspace-ready #app #tab-studio #world-planet.is-folded {
+:where(body.world-workspace-ready) #tab-studio #world-planet.is-folded {
   padding-bottom: var(--space-1);
 }
 
 /* The chevron points up to fold, down to open. */
-body.world-workspace-ready #app #tab-studio #btn-fold-planet .icon {
+:where(body.world-workspace-ready) #tab-studio #btn-fold-planet .icon {
   transform: rotate(-90deg);
 }
 
-body.world-workspace-ready #app #tab-studio #world-planet.is-folded #btn-fold-planet .icon {
+:where(body.world-workspace-ready) #tab-studio #world-planet.is-folded #btn-fold-planet .icon {
   transform: rotate(90deg);
 }
 
-body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-tool-group:first-child,
-body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-tool-group[data-tool-break] {
+:where(body.world-workspace-ready) #tab-studio .map-dock-tool-list > .world-tool-group:first-child,
+:where(body.world-workspace-ready) #tab-studio .map-dock-tool-list > .world-tool-group[data-tool-break] {
   margin-top: 0;
+}
+
+/* Desktop layout, owned by this feature. */
+
+#app #tab-studio #map-viewport .map-dock-corner > #btn-focus-map {
+  --icn: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5'/></svg>");
+}
+#app #tab-studio #map-viewport .map-dock-corner > #btn-focus-map[aria-pressed="true"] {
+  --icn: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5'/></svg>");
+}
 }

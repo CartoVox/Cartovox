@@ -1,3 +1,6 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer components {
 /* The searchable picker a long <select> opens (select-picker.js). It sits
    over the page like the native menu it stands in for, drawn from the same
    tokens as the app's own menus so it reads as part of CartoVox in either
@@ -75,6 +78,12 @@
   color: var(--ink-3);
   font-size: var(--text-xs);
 }
+}
+
 @media (forced-colors: active) {
+@layer components {
+
   .select-picker-option[aria-selected="true"] { outline: 2px solid Highlight; }
+}
+
 }

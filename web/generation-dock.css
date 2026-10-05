@@ -1,3 +1,6 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer components {
 /* The background-generation dock.
  *
  * Its own sheet for the same reasons as the other two: it belongs to one
@@ -78,12 +81,20 @@ body.has-generation-dock .main-content { padding-bottom: var(--generation-dock-h
 }
 .dock-spinner.hidden { display: none; }
 @keyframes dock-spin { to { transform: rotate(360deg); } }
+}
+
 
 /* Anyone who has asked not to see motion still gets the state — from the
    words, the bar and the colour, which is why none of those are decoration. */
 @media (prefers-reduced-motion: reduce) {
+@layer components {
+
   .dock-spinner { animation: none; border-top-color: var(--accent); }
 }
+
+}
+@layer components {
+
 
 .dock-progress {
   height: 3px;
@@ -119,6 +130,8 @@ body.has-generation-dock .main-content { padding-bottom: var(--generation-dock-h
   opacity: .45;
   cursor: not-allowed;
 }
+}
+
 
 /* Below 820px the dashboard shell moves its workspace nav to a fixed bar along
    the bottom, which is exactly where the dock was. Same breakpoint and same
@@ -126,6 +139,8 @@ body.has-generation-dock .main-content { padding-bottom: var(--generation-dock-h
    start overlapping again. The nav keeps the higher z-index: if anything ever
    does overlap, the thing you navigate with should win. */
 @media (max-width: 820px) {
+@layer components {
+
   .generation-dock {
     bottom: calc(62px + env(safe-area-inset-bottom, 0px));
     z-index: 120;
@@ -139,4 +154,6 @@ body.has-generation-dock .main-content { padding-bottom: var(--generation-dock-h
   body.has-generation-dock .main-content {
     padding-bottom: calc(var(--generation-dock-h) + 62px + env(safe-area-inset-bottom, 0px));
   }
+}
+
 }

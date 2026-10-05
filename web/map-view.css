@@ -1,0 +1,57 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer workspaces {
+
+/* Desktop layout, owned by this feature. */
+
+/* View actions use the same order and surface, outside the drawing. World
+   retains its movable tools; these are only the fixed viewing controls. */
+#app .map-view-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-height: 34px;
+  padding: 2px var(--space-2);
+  background: var(--dock-surface);
+  border-top: 1px solid var(--dock-line-strong);
+  color: var(--dock-ink-2);
+}
+#app .map-view-controls > :is(button, .map-fullscreen-toggle) {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 28px;
+  min-height: var(--control-h-sm);
+  height: auto;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--dock-ink-2);
+  font: 500 var(--text-sm)/1.2 var(--sans);
+  white-space: normal;
+  cursor: pointer;
+}
+#app .map-view-controls > button:hover { background: var(--dock-bg-hover); color: var(--dock-ink); }
+#app .map-view-controls > button:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring); outline-offset: -2px;
+}
+#app .map-view-scale { order: 1; margin-left: auto; font: 400 var(--text-xs)/1.2 var(--mono); }
+#app :is(.travel-map, .campaign-map) { display: flex; flex-direction: column; aspect-ratio: auto; }
+#app :is(.travel-map-canvas, .campaign-map-canvas) {
+  position: relative; width: 100%; aspect-ratio: 2 / 1; flex: none; overflow: hidden;
+}
+#app :is(.travel-map, .campaign-map):is(:fullscreen, .map-surface-fallback) {
+  justify-content: center; align-items: center;
+}
+#app :is(.travel-map, .campaign-map):is(:fullscreen, .map-surface-fallback) > :is(.travel-map-canvas, .campaign-map-canvas) {
+  width: min(100%, calc((100dvh - 40px) * 2));
+}
+#app :is(.travel-map, .campaign-map):is(:fullscreen, .map-surface-fallback) > .map-view-controls { width: 100%; }
+}

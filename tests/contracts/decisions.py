@@ -37,6 +37,9 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# D-02: CSS layers and feature-owned composition preserve all controls and
+# routes. Hidden/collapse guards and fixed World dock order are behavioural;
+# no new public identities or options are introduced by the style split.
 # D-05: bounded input-stamped read caches return isolated copies. Scene checks
 # reuse parsed segments; Travel shares its captured dated state, and PDF guards
 # reuse one source proof while still rejecting changes. Public payloads stay.

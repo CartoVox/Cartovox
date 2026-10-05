@@ -1,3 +1,6 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer components {
 /* Working on a world while it builds (build-workbench.js).
  *
  * Its own sheet for the same reasons as generation-dock.css: one surface,
@@ -24,9 +27,17 @@
   gap: var(--space-4);
   align-items: start;
 }
+}
+
 @media (max-width: 899px) {
+@layer components {
+
   .build-workbench-layout { grid-template-columns: minmax(0, 1fr); }
 }
+
+}
+@layer components {
+
 
 .build-workbench-sheet {
   position: relative;
@@ -149,3 +160,4 @@
 .dock-live-work { margin: 0; padding: 0 18px var(--space-2); }
 .generation-live-work.hidden,
 .dock-live-work.hidden { display: none; }
+}

@@ -1,3 +1,6 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer components {
 .voxel-dialog { width: min(1500px, 96vw); max-width: 96vw; height: min(960px, 94dvh); max-height: 94dvh; padding: 0; color: var(--ink); background: var(--bg-raised); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 24px 100px #0009; overflow: hidden; }
 .voxel-dialog[open] { display: flex; flex-direction: column; }
 .voxel-dialog::backdrop { background: #080e19c9; backdrop-filter: blur(5px); }
@@ -27,7 +30,11 @@
 .voxel-inspector p { white-space: pre-line; font-size: var(--text-sm); line-height: 1.6; color: var(--ink-2); }
 .voxel-inspector button { margin-top: 10px; width: 100%; }
 .voxel-footer { padding: 10px 18px; color: var(--ink-3); border-top: 1px solid var(--line); font-size: var(--text-xs); }
+}
+
 @media (max-width: 760px) {
+@layer components {
+
   .voxel-dialog { width: 98vw; max-width: 98vw; height: 96dvh; max-height: 96dvh; border-radius: 10px; }
   .voxel-layout { grid-template-columns: 1fr; grid-template-rows: minmax(260px, 1fr) minmax(150px, .75fr); }
   .voxel-header { padding: 10px 14px; }
@@ -36,6 +43,10 @@
   .voxel-footer { font-size: var(--text-2xs); padding: var(--space-2) var(--space-3); }
   .voxel-compass { display: none; }
 }
+
+}
+@layer components {
+
 
 .voxel-settings select { background: var(--bg-panel); color: var(--ink); border: 1px solid var(--line-strong); padding: 6px; }
 
@@ -50,3 +61,4 @@
 .voxel-surface-label { padding-bottom: var(--space-3); border-bottom: 1px solid var(--line); }
 .voxel-surface-label select { min-height: 42px; font-weight: 600; }
 .voxel-setting-pair:has(#voxel-detail) { grid-template-columns: minmax(0, 1fr); }
+}

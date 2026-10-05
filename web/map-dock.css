@@ -1,3 +1,6 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer components {
 /* One bottom band: a reading stack and a compact dock. Popovers only occupy
    the map while the author is choosing an option. */
 #app #tab-studio .map-dock-layout {
@@ -144,11 +147,19 @@
   top: auto; bottom: calc(100% + 8px); left: auto; right: 0;
   max-height: min(600px, calc(100dvh - 120px)); width: min(640px, calc(100vw - 16px)); box-sizing: border-box;
 }
+}
+
 @media (max-width: 1099px) and (min-width: 900px) {
+@layer components {
+
   #app #tab-studio .map-dock-layout { grid-template-columns: minmax(150px, 200px) minmax(0, 1fr); gap: var(--space-2); }
   #app #tab-studio .map-dock-actions { gap: 2px; }
 }
+
+}
 @media (max-width: 899px) {
+@layer components {
+
   #app #tab-studio .map-viewport { display: grid; grid-template-rows: max-content max-content; align-content: start; min-height: 0; flex: none; aspect-ratio: auto; }
   #app #tab-studio .map-viewport > #map-container { position: relative; inset: auto; aspect-ratio: var(--map-aspect, 2 / 1); }
   #app #tab-studio .map-viewport > .map-dock-layout { position: static; grid-row: 2; margin: var(--space-2); grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
@@ -165,12 +176,20 @@
   }
   #app #tab-studio .map-dock #export-dropdown-menu { width: min(420px, calc(100vw - 24px)); max-height: 65vh; }
 }
+
+}
 @media (max-width: 420px) {
+@layer components {
+
   #app #tab-studio .map-dock .map-hud-view #btn-export-dropdown { width: 32px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
   #app #tab-studio .map-dock #btn-export-dropdown .icon-caret { display: none; }
   #app #tab-studio .map-dock-actions { gap: 0; }
   #app #tab-studio .map-dock .zoom-controls button { min-width: 26px; }
 }
+
+}
+@layer components {
+
 
 body[data-world-state="preview"] #map-tools-menu { display: none; }
 
@@ -215,11 +234,19 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 #app #tab-studio .map-tool-tab-forget .icon { width: 13px; height: 13px; display: block; }
 #app #tab-studio .map-tool-tab-forget:hover,
 #app #tab-studio .map-tool-tab-forget:focus-visible { opacity: 1; color: var(--dock-accent-hi); }
+}
+
 @media (hover: hover) and (pointer: fine) {
+@layer components {
+
   #app #tab-studio .map-tool-tab-forget { opacity: .18; }
   #app #tab-studio .map-tool-tab:hover > .map-tool-tab-forget,
   #app #tab-studio .map-tool-tab:focus-within > .map-tool-tab-forget { opacity: .78; }
 }
+
+}
+@layer components {
+
 
 /* ------------------------------------------------------------ export menu --
    Every format in the order an author reaches for them: pictures, vector and
@@ -327,22 +354,38 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
   content: ''; width: 5px; height: 5px; margin-bottom: 2px;
   border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg);
 }
+}
+
 @media (max-width: 760px) {
+@layer components {
+
   #app #tab-studio #export-dropdown-menu .export-menu-columns { grid-template-columns: minmax(0, 1fr); }
   #app #tab-studio #export-dropdown-menu .export-menu-column + .export-menu-column .export-group:first-child {
     margin-top: 2px; border-top: 1px solid var(--dock-line);
   }
 }
+
+}
 @media (prefers-reduced-motion: reduce) {
+@layer components {
+
   #app #tab-studio #export-dropdown-menu .export-menu-scroll { transition: none; }
+}
+
 }
 
 /* Reflow, never clip: at the narrowest widths the dock's tool row wraps onto
    a second line rather than pushing Fullscreen past the edge of the map. */
 @media (max-width: 420px) {
+@layer components {
+
   #app #tab-studio .map-dock-actions,
   #app #tab-studio .map-dock .map-hud-tools { flex-wrap: wrap; }
 }
+
+}
+@layer workspaces {
+
 
 /* ------------------------------------------------------ the split HUD --
    map-dock.js splits the map's controls three ways: the resolution line at
@@ -352,96 +395,105 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
    came from (the two groups keep their ids and Layout zones; their boxes
    dissolve into the row). Tone, never frames: the bar and the corner are
    the dock's surface with a shadow, and only an open menu is brass. */
-#app #tab-studio #map-viewport .map-dock {
+#tab-studio #map-viewport .map-dock {
   border: 0; border-radius: 0; box-shadow: var(--shadow-instrument);
 }
-#app #tab-studio #map-viewport .map-dock[hidden] { display: none; }
-#app #tab-studio #map-viewport .map-dock-actions { justify-content: flex-start; gap: 2px; padding: 2px; }
-#app #tab-studio #map-viewport .map-dock-actions > :is(.map-hud-view, .map-hud-tools) { display: contents; }
-#app #tab-studio #map-viewport .map-dock-actions :is(.map-hud-view, .map-hud-tools) > * { border: 0; margin: 0; }
-#app #tab-studio #map-viewport .map-dock-actions #map-view-menu { order: 1; }
-#app #tab-studio #map-viewport .map-dock-actions .world-dock-edit { order: 2; }
-#app #tab-studio #map-viewport .map-dock-actions .map-hud-view > .dropdown-container { order: 3; }
-#app #tab-studio #map-viewport .map-dock-actions #map-tools-menu { order: 4; }
-#app #tab-studio #map-viewport .map-dock-actions :is(.map-dock-trigger, .world-dock-edit, #btn-export-dropdown) {
+#tab-studio #map-viewport .map-dock[hidden] { display: none; }
+#tab-studio #map-viewport .map-dock-actions { justify-content: flex-start; gap: 2px; padding: 2px; }
+#tab-studio #map-viewport .map-dock-actions > :is(.map-hud-view, .map-hud-tools) { display: contents; }
+#tab-studio #map-viewport .map-dock-actions :is(.map-hud-view, .map-hud-tools) > * { border: 0; margin: 0; }
+#tab-studio #map-viewport .map-dock-actions #map-view-menu { order: 1; }
+#tab-studio #map-viewport .map-dock-actions .world-dock-edit { order: 2; }
+#tab-studio #map-viewport .map-dock-actions .map-hud-view > .dropdown-container { order: 3; }
+#tab-studio #map-viewport .map-dock-actions #map-tools-menu { order: 4; }
+#tab-studio #map-viewport .map-dock-actions :is(.map-dock-trigger, .world-dock-edit, #btn-export-dropdown) {
   min-height: 32px; height: 32px; padding: 0 10px; gap: var(--space-2);
 }
-#app #tab-studio #map-viewport .map-dock-trigger::before {
+#tab-studio #map-viewport .map-dock-trigger::before {
   content: ''; position: static; inset: auto; transform: none; border: 0; margin: 0;
   flex: none; width: 15px; height: 15px; background: currentColor; opacity: .85;
   -webkit-mask: var(--icn) center / contain no-repeat; mask: var(--icn) center / contain no-repeat;
 }
-#app #tab-studio #map-viewport #map-view-menu > .map-dock-trigger { --icn: var(--icn-layers); }
-#app #tab-studio #map-viewport #map-tools-menu > .map-dock-trigger { --icn: var(--icn-detail); }
+#tab-studio #map-viewport #map-view-menu > .map-dock-trigger { --icn: var(--icn-layers); }
+#tab-studio #map-viewport #map-tools-menu > .map-dock-trigger { --icn: var(--icn-detail); }
 /* The caret points where the menus open: down from a bar near the top. */
-#app #tab-studio #map-viewport .map-dock-trigger::after { display: inline-block; }
-#app #tab-studio #map-viewport .map-dock[data-opens="down"] .map-dock-trigger::after { transform: rotate(180deg); }
+#tab-studio #map-viewport .map-dock-trigger::after { display: inline-block; }
+#tab-studio #map-viewport .map-dock[data-opens="down"] .map-dock-trigger::after { transform: rotate(180deg); }
 
 /* The grip: a small tab on the bar's top edge. Drag it to move the bar;
    double-click, or Home, sends it back. Arrow keys nudge it. */
-#app #tab-studio #map-viewport .map-dock-grip {
+#tab-studio #map-viewport .map-dock-grip {
   position: absolute; top: -12px; left: 50%; transform: translateX(-50%);
   width: 40px; height: 12px; min-height: 0; padding: 0; border: 0; border-radius: 6px 6px 0 0;
   background: var(--dock-surface); color: var(--dock-ink-3); cursor: grab; touch-action: none;
 }
-#app #tab-studio #map-viewport .map-dock-grip::before {
+#tab-studio #map-viewport .map-dock-grip::before {
   content: ''; position: absolute; left: 13px; right: 13px; top: 4px; height: 4px;
   border-top: 1px solid currentColor; border-bottom: 1px solid currentColor; box-sizing: border-box;
 }
-#app #tab-studio #map-viewport .map-dock-grip:hover { color: var(--dock-ink); }
-#app #tab-studio #map-viewport .map-dock-grip:focus-visible { outline: 2px solid var(--dock-accent-hi); outline-offset: 1px; color: var(--dock-ink); }
-#app #tab-studio #map-viewport .map-dock-layout.is-dragging .map-dock-grip { cursor: grabbing; color: var(--dock-accent-hi); }
-#app #tab-studio #map-viewport .map-dock-layout.is-dragging .map-dock { box-shadow: var(--shadow-sheet); }
-#app #tab-studio #map-viewport .map-dock-layout:not(.is-floating) .map-dock-grip { display: none; }
+#tab-studio #map-viewport .map-dock-grip:hover { color: var(--dock-ink); }
+#tab-studio #map-viewport .map-dock-grip:focus-visible { outline: 2px solid var(--dock-accent-hi); outline-offset: 1px; color: var(--dock-ink); }
+#tab-studio #map-viewport .map-dock-layout.is-dragging .map-dock-grip { cursor: grabbing; color: var(--dock-accent-hi); }
+#tab-studio #map-viewport .map-dock-layout.is-dragging .map-dock { box-shadow: var(--shadow-sheet); }
+#tab-studio #map-viewport .map-dock-layout:not(.is-floating) .map-dock-grip { display: none; }
 
 /* Floating: out of the band's grid, placed by map-dock.js (left/bottom in
    the band's own coordinates). The readout keeps the room beside the bar's
    home, wherever the bar has been dragged. */
-#app #tab-studio #map-viewport > .map-hud.map-dock-layout.is-floating {
+#tab-studio #map-viewport > .map-hud.map-dock-layout.is-floating {
   grid-template-columns: minmax(0, 1fr);
   /* Over the drawers and tool panels it is dragged across (17), under the
      top row it never reaches (19). */
   z-index: 18;
 }
-#app #tab-studio #map-viewport > .map-dock-layout.is-floating > .map-dock {
+#tab-studio #map-viewport > .map-dock-layout.is-floating > .map-dock {
   position: absolute; left: 0; bottom: 0; right: auto; top: auto; margin: 0; justify-self: auto; align-self: auto;
   width: max-content; max-width: calc(100% - 16px);
 }
-#app #tab-studio #map-viewport > .map-hud.map-dock-layout.is-floating > #map-dock-readout { max-width: var(--map-readout-room, 100%); }
+#tab-studio #map-viewport > .map-hud.map-dock-layout.is-floating > #map-dock-readout { max-width: var(--map-readout-room, 100%); }
 /* Popovers are placed by map-dock.js towards the room; until then they are
    invisible, so a menu never flashes where it will not stay. */
-#app #tab-studio #map-viewport > .map-dock-layout.is-floating :is(.map-dock-popover, #export-dropdown-menu):not([data-open]) { visibility: hidden; }
-#app #tab-studio #map-viewport > .map-dock-layout.is-floating :is(.map-dock-popover, #export-dropdown-menu)[data-open="up"] {
+#tab-studio #map-viewport > .map-dock-layout.is-floating :is(.map-dock-popover, #export-dropdown-menu):not([data-open]) { visibility: hidden; }
+#tab-studio #map-viewport > .map-dock-layout.is-floating :is(.map-dock-popover, #export-dropdown-menu)[data-open="up"] {
   position: absolute; top: auto; bottom: calc(100% + 16px); right: auto;
 }
-#app #tab-studio #map-viewport > .map-dock-layout.is-floating :is(.map-dock-popover, #export-dropdown-menu)[data-open="down"] {
+#tab-studio #map-viewport > .map-dock-layout.is-floating :is(.map-dock-popover, #export-dropdown-menu)[data-open="down"] {
   position: absolute; top: calc(100% + 8px); bottom: auto; right: auto;
 }
 
 /* The corner: zoom, Focus and the toolbar switch, one compact row at the
    map's bottom right (the readout keeps the bottom left). */
-#app #tab-studio #map-viewport > .map-dock-layout > .map-dock-corner {
+#tab-studio #map-viewport > .map-dock-layout > .map-dock-corner {
   position: absolute; right: 0; bottom: 0;
 }
-@media (max-width: 899px) {
-  /* On a phone the band stacks: the corner is its own row, at the right. */
-  #app #tab-studio #map-viewport > .map-dock-layout > .map-dock-corner { position: static; justify-self: end; }
 }
-#app #tab-studio #map-viewport .map-dock-corner {
+
+@media (max-width: 899px) {
+@layer workspaces {
+
+  /* On a phone the band stacks: the corner is its own row, at the right. */
+  #tab-studio #map-viewport > .map-dock-layout > .map-dock-corner { position: static; justify-self: end; }
+}
+
+}
+@layer workspaces {
+
+#tab-studio #map-viewport .map-dock-corner {
   order: 2; align-self: flex-start; display: inline-flex; align-items: stretch; gap: 2px; padding: 2px; box-sizing: border-box;
   background: var(--dock-surface); box-shadow: var(--shadow-instrument); backdrop-filter: blur(16px);
   pointer-events: auto;
 }
-#app #tab-studio #map-viewport .map-dock-corner > .zoom-controls { display: inline-flex; margin: 0; padding: 0; gap: 0; border: 0; background: transparent; box-shadow: none; }
-#app #tab-studio #map-viewport .map-dock-corner .zoom-controls button { min-width: 28px; height: 28px; padding: 0 var(--space-1); border: 0; }
-#app #tab-studio #map-viewport .map-dock-corner > :is(.hud-action, #btn-focus-map) {
+#tab-studio #map-viewport .map-dock-corner > .zoom-controls { display: inline-flex; margin: 0; padding: 0; gap: 0; border: 0; background: transparent; box-shadow: none; }
+#tab-studio #map-viewport .map-dock-corner .zoom-controls button { min-width: 28px; height: 28px; padding: 0 var(--space-1); border: 0; }
+#tab-studio #map-viewport .map-dock-corner > :is(.hud-action, #btn-focus-map) {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 0; height: 28px; padding: 0 var(--space-2); border: 0; margin: 0; white-space: nowrap;
   font: 500 var(--text-sm)/1 var(--sans);
 }
-#app #tab-studio #map-viewport .map-dock-corner > #btn-focus-map { --icn: var(--icn-focus); }
-#app #tab-studio #map-viewport .map-dock-corner > .map-fullscreen-toggle { display: none; }
-#app #tab-studio #map-viewport .map-dock-corner > .map-dock-switch { --icn: var(--icn-panel); width: 28px; padding: 0; font-size: 0; }
+#tab-studio #map-viewport .map-dock-corner > #btn-focus-map { --icn: var(--icn-focus); }
+#tab-studio #map-viewport .map-dock-corner > .map-fullscreen-toggle { display: none; }
+#tab-studio #map-viewport .map-dock-corner > .map-dock-switch { --icn: var(--icn-panel); width: 28px; padding: 0; font-size: 0; }
 /* The switch is not a mode, so a shown bar is not brass. */
-#app #tab-studio #map-viewport .map-dock-corner > .map-dock-switch[aria-pressed] { background: transparent; color: var(--dock-ink-2); border-color: transparent; box-shadow: none; }
-#app #tab-studio #map-viewport .map-dock-corner > .map-dock-switch:hover { background: var(--dock-bg-hover); color: var(--dock-ink); }
+#tab-studio #map-viewport .map-dock-corner > .map-dock-switch[aria-pressed] { background: transparent; color: var(--dock-ink-2); border-color: transparent; box-shadow: none; }
+#tab-studio #map-viewport .map-dock-corner > .map-dock-switch:hover { background: var(--dock-bg-hover); color: var(--dock-ink); }
+}

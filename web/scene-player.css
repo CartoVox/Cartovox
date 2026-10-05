@@ -1,3 +1,6 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer components {
 /* The players' view of a scene: the saved map with the fog over it, filling
    the window (web/scene-player.js). Nothing here shows the game master's tools. */
 html, body { margin:0; height:100%; background:#0b0c0f; color:#e9e4da; font:16px system-ui, sans-serif; overflow:hidden; }
@@ -10,3 +13,4 @@ html, body { margin:0; height:100%; background:#0b0c0f; color:#e9e4da; font:16px
 #player-fullscreen { position:fixed; right:16px; top:12px; padding:var(--space-2) 14px; border:1px solid #6b6557; border-radius:6px; background:#1b1c20; color:inherit; font:inherit; cursor:pointer; transition:opacity .4s; }
 body.player-idle #player-fullscreen { opacity:0; pointer-events:none; }
 body.player-idle { cursor:none; }
+}

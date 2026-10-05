@@ -1,3 +1,6 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer components {
 /* ==========================================================================
    CartoVox — the shell's anatomy for Scenes and Settlement Studio
 
@@ -196,9 +199,13 @@
 :where(.scene-page, .settlement-page) .studio-steps li[data-done] { color: var(--ink-2); }
 :where(.scene-page, .settlement-page) .studio-steps li[aria-current] { color: var(--ink); font-weight: 600; }
 :where(.scene-page, .settlement-page) .studio-steps li[aria-current]::before { color: var(--accent-hi); }
+}
+
 
 /* ---- phone widths: touch targets (16px text entry is styles.css's) ------ */
 @media (max-width: 620px) {
+@layer components {
+
   :where(.scene-page, .settlement-page) :is(.btn, button:not(.hotspot-pin), summary,
       select:not([multiple]):not([size]),
       input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color])) {
@@ -206,4 +213,6 @@
     min-height: 44px;
   }
   :where(.scene-page, .settlement-page) .studio-steps { gap: var(--space-1) var(--space-4); }
+}
+
 }

@@ -1,3 +1,11 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer workspaces {
+  #tab-explorer .thesis-writing-help { margin-top: var(--space-3); font-size: var(--text-sm); color: var(--ink-3); }
+  #tab-explorer .thesis-writing-help > summary { cursor: pointer; }
+}
+
+@layer workspaces {
 /* Create as a stepped flow
    ------------------------
    One header -- the route segments, the step bar and the route's name --
@@ -15,7 +23,7 @@ body.create-workspace-ready {
 }
 
 /* The tab is an application viewport: the header on top, the stage beneath. */
-body.create-workspace-ready #app #tab-explorer.active {
+:where(body.create-workspace-ready) #tab-explorer.active {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -26,7 +34,7 @@ body.create-workspace-ready #app #tab-explorer.active {
 }
 
 /* Header --------------------------------------------------------------- */
-body.create-workspace-ready #app #tab-explorer > #create-contract.create-strip {
+:where(body.create-workspace-ready) #tab-explorer > #create-contract.create-strip {
   position: sticky;
   top: 0;
   z-index: 20;
@@ -39,9 +47,9 @@ body.create-workspace-ready #app #tab-explorer > #create-contract.create-strip {
   border-bottom: 1px solid var(--rule, var(--line));
 }
 
-body.create-workspace-ready #app #tab-explorer .create-route-emptied { display: none; }
+:where(body.create-workspace-ready) #tab-explorer .create-route-emptied { display: none; }
 
-body.create-workspace-ready #app #tab-explorer .create-strip-row {
+:where(body.create-workspace-ready) #tab-explorer .create-strip-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -50,7 +58,7 @@ body.create-workspace-ready #app #tab-explorer .create-strip-row {
   padding: var(--space-2) var(--create-inset);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-strip-routes {
+:where(body.create-workspace-ready) #tab-explorer .create-strip-routes {
   display: inline-flex;
   flex: 0 0 auto;
   gap: 2px;
@@ -59,7 +67,7 @@ body.create-workspace-ready #app #tab-explorer .create-strip-routes {
   background: var(--well, var(--bg-sunken));
 }
 
-body.create-workspace-ready #app #tab-explorer .create-route-segment {
+:where(body.create-workspace-ready) #tab-explorer .create-route-segment {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -76,7 +84,7 @@ body.create-workspace-ready #app #tab-explorer .create-route-segment {
   cursor: pointer;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-route-segment .icon {
+:where(body.create-workspace-ready) #tab-explorer .create-route-segment .icon {
   width: 14px;
   height: 14px;
   stroke-width: 1.6;
@@ -84,8 +92,8 @@ body.create-workspace-ready #app #tab-explorer .create-route-segment .icon {
 
 /* Hover only lifts the words: with the same tone as the chosen route, a
    pointer resting on the other segment made both look chosen. */
-body.create-workspace-ready #app #tab-explorer .create-route-segment:hover,
-body.create-workspace-ready #app #tab-explorer .create-route-segment:focus-visible {
+:where(body.create-workspace-ready) #tab-explorer .create-route-segment:hover,
+:where(body.create-workspace-ready) #tab-explorer .create-route-segment:focus-visible {
   color: var(--ink-2);
   background: color-mix(in srgb, var(--ink) 4%, transparent);
   outline-offset: -2px;
@@ -93,14 +101,14 @@ body.create-workspace-ready #app #tab-explorer .create-route-segment:focus-visib
 
 /* The chosen route is a tone and an ink rule under it, not a brass mark:
    brass is the current step's. */
-body.create-workspace-ready #app #tab-explorer .create-route-segment.is-active,
-body.create-workspace-ready #app #tab-explorer .create-route-segment.is-active:hover {
+:where(body.create-workspace-ready) #tab-explorer .create-route-segment.is-active,
+:where(body.create-workspace-ready) #tab-explorer .create-route-segment.is-active:hover {
   background: var(--sheet-3, var(--bg-hover));
   color: var(--ink);
   box-shadow: inset 0 -2px 0 var(--ink-2);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-strip-route {
+:where(body.create-workspace-ready) #tab-explorer .create-strip-route {
   display: inline-flex;
   align-items: center;
   flex: 0 1 auto;
@@ -110,7 +118,7 @@ body.create-workspace-ready #app #tab-explorer .create-strip-route {
   position: relative;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-strip-route > #create-route-title {
+:where(body.create-workspace-ready) #tab-explorer .create-strip-route > #create-route-title {
   display: block;
   min-width: 0;
   max-width: 300px;
@@ -121,7 +129,7 @@ body.create-workspace-ready #app #tab-explorer .create-strip-route > #create-rou
 }
 
 /* The route's explanation is a note that opens under its own control. */
-body.create-workspace-ready #app #tab-explorer .create-strip-route > #create-route-detail:not([hidden]) {
+:where(body.create-workspace-ready) #tab-explorer .create-strip-route > #create-route-detail:not([hidden]) {
   position: absolute;
   z-index: 30;
   top: calc(100% + 10px);
@@ -140,12 +148,12 @@ body.create-workspace-ready #app #tab-explorer .create-strip-route > #create-rou
    Numbered steps joined by a hairline. The current step's number is brass;
    steps that can be opened are ink and take a click; a step ahead of the
    work is faint, inert, and says why on hover. */
-body.create-workspace-ready #app #tab-explorer .create-steps {
+:where(body.create-workspace-ready) #tab-explorer .create-steps {
   flex: 0 1 auto;
   min-width: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-steps-list {
+:where(body.create-workspace-ready) #tab-explorer .create-steps-list {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -156,14 +164,14 @@ body.create-workspace-ready #app #tab-explorer .create-steps-list {
   white-space: nowrap;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-steps-list[hidden] { display: none; }
+:where(body.create-workspace-ready) #tab-explorer .create-steps-list[hidden] { display: none; }
 
-body.create-workspace-ready #app #tab-explorer .create-steps-list > li {
+:where(body.create-workspace-ready) #tab-explorer .create-steps-list > li {
   display: inline-flex;
   align-items: center;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-steps-list > li + li::before {
+:where(body.create-workspace-ready) #tab-explorer .create-steps-list > li + li::before {
   content: '';
   width: 18px;
   height: 1px;
@@ -171,7 +179,7 @@ body.create-workspace-ready #app #tab-explorer .create-steps-list > li + li::bef
   background: var(--rule-2, var(--line-strong));
 }
 
-body.create-workspace-ready #app #tab-explorer .create-step {
+:where(body.create-workspace-ready) #tab-explorer .create-step {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -187,7 +195,7 @@ body.create-workspace-ready #app #tab-explorer .create-step {
   cursor: pointer;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-step-num {
+:where(body.create-workspace-ready) #tab-explorer .create-step-num {
   display: inline-grid;
   place-items: center;
   width: 20px;
@@ -197,55 +205,55 @@ body.create-workspace-ready #app #tab-explorer .create-step-num {
   font: 600 var(--text-2xs)/1 var(--mono);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-step:hover,
-body.create-workspace-ready #app #tab-explorer .create-step:focus-visible {
+:where(body.create-workspace-ready) #tab-explorer .create-step:hover,
+:where(body.create-workspace-ready) #tab-explorer .create-step:focus-visible {
   color: var(--ink);
   background: var(--bg-hover);
   outline-offset: -2px;
 }
 
-body.create-workspace-ready #app #tab-explorer [data-step-state="current"] > .create-step {
+:where(body.create-workspace-ready) #tab-explorer [data-step-state="current"] > .create-step {
   color: var(--ink);
   font-weight: 650;
   cursor: default;
 }
 
-body.create-workspace-ready #app #tab-explorer [data-step-state="current"] > .create-step .create-step-num {
+:where(body.create-workspace-ready) #tab-explorer [data-step-state="current"] > .create-step .create-step-num {
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--brass, var(--accent));
   color: var(--brass, var(--accent));
 }
 
-body.create-workspace-ready #app #tab-explorer [data-step-state="ahead"] > .create-step {
+:where(body.create-workspace-ready) #tab-explorer [data-step-state="ahead"] > .create-step {
   color: var(--ink-3);
   opacity: .62;
   cursor: default;
 }
 
-body.create-workspace-ready #app #tab-explorer [data-step-state="ahead"] > .create-step:hover {
+:where(body.create-workspace-ready) #tab-explorer [data-step-state="ahead"] > .create-step:hover {
   background: transparent;
   color: var(--ink-3);
 }
 
-body.create-workspace-ready #app #tab-explorer [data-step-state="ahead"] > .create-step .create-step-num {
+:where(body.create-workspace-ready) #tab-explorer [data-step-state="ahead"] > .create-step .create-step-num {
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--rule-2, var(--line));
   color: var(--ink-3);
 }
 
-body.create-workspace-ready #app #tab-explorer[data-create-show-toolbar="false"] .create-steps {
+:where(body.create-workspace-ready) #tab-explorer[data-create-show-toolbar="false"] .create-steps {
   display: none;
 }
 
 /* Stages ----------------------------------------------------------------- */
-body.create-workspace-ready #app #tab-explorer > .create-workspace {
+:where(body.create-workspace-ready) #tab-explorer > .create-workspace {
   flex: 1 1 auto;
   display: flex;
   min-height: 0;
   height: auto;
 }
 
-body.create-workspace-ready #app #tab-explorer .foundry-layout {
+:where(body.create-workspace-ready) #tab-explorer .foundry-layout {
   flex: 1 1 auto;
   display: block;
   position: relative;
@@ -254,7 +262,7 @@ body.create-workspace-ready #app #tab-explorer .foundry-layout {
   height: auto;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage {
+:where(body.create-workspace-ready) #tab-explorer .create-stage {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
@@ -265,12 +273,20 @@ body.create-workspace-ready #app #tab-explorer .create-stage {
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
+}
+
+@layer overrides {
+
 
 body.create-workspace-ready #app #tab-explorer .create-stage[hidden] { display: none !important; }
+}
 
-body.create-workspace-ready #app #tab-explorer .create-stage > * { max-width: var(--create-measure); }
+@layer workspaces {
 
-body.create-workspace-ready #app #tab-explorer .create-stage-head {
+
+:where(body.create-workspace-ready) #tab-explorer .create-stage > * { max-width: var(--create-measure); }
+
+:where(body.create-workspace-ready) #tab-explorer .create-stage-head {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -278,7 +294,7 @@ body.create-workspace-ready #app #tab-explorer .create-stage-head {
   margin: 0 0 var(--space-4);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-head :is(h1, h2) {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-head :is(h1, h2) {
   flex: 1 1 auto;
   margin: 0;
   color: var(--ink);
@@ -286,12 +302,12 @@ body.create-workspace-ready #app #tab-explorer .create-stage-head :is(h1, h2) {
   letter-spacing: -.005em;
 }
 
-body.create-workspace-ready #app #tab-explorer :is(.create-stage-head :is(h1, h2), #create-candidates-title, #create-build-lead):focus {
+:where(body.create-workspace-ready) #tab-explorer :is(.create-stage-head :is(h1, h2), #create-candidates-title, #create-build-lead):focus {
   outline: none;
 }
 
 /* The ways around a stage: one line of quiet buttons at the head's end. */
-body.create-workspace-ready #app #tab-explorer .create-stage-tools {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-tools {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
@@ -303,7 +319,7 @@ body.create-workspace-ready #app #tab-explorer .create-stage-tools {
 /* They are buttons and look like buttons (a tester could not tell the
    setup guide and Reset all were clickable as bare words): a tone, an icon,
    the same height as the step bar's own controls. Never brass. */
-body.create-workspace-ready #app #tab-explorer .create-stage-tools > .btn {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-tools > .btn {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -318,26 +334,26 @@ body.create-workspace-ready #app #tab-explorer .create-stage-tools > .btn {
   font-size: var(--text-base);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-tools > .btn > .icon {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-tools > .btn > .icon {
   flex: 0 0 auto;
   width: 14px;
   height: 14px;
   color: var(--ink-2);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-tools > .btn:hover,
-body.create-workspace-ready #app #tab-explorer .create-stage-tools > #btn-open-checklist[aria-expanded="true"] {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-tools > .btn:hover,
+:where(body.create-workspace-ready) #tab-explorer .create-stage-tools > #btn-open-checklist[aria-expanded="true"] {
   background: var(--bg-hover);
   color: var(--ink);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-tools > .btn:hover > .icon {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-tools > .btn:hover > .icon {
   color: var(--accent);
 }
 
 /* A stage's own actions stay at the foot of the screen. Tone, not a rule:
    the shadow only shows once something scrolls beneath it. */
-body.create-workspace-ready #app #tab-explorer .create-stage-foot {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-foot {
   position: sticky;
   bottom: 0;
   z-index: 5;
@@ -351,7 +367,7 @@ body.create-workspace-ready #app #tab-explorer .create-stage-foot {
   box-shadow: 0 -10px 18px -14px color-mix(in srgb, var(--shadow-ink) 45%, transparent);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage > .create-stage-foot {
+:where(body.create-workspace-ready) #tab-explorer .create-stage > .create-stage-foot {
   max-width: none;
   margin-right: calc(-1 * var(--create-inset));
   margin-left: calc(-1 * var(--create-inset));
@@ -359,29 +375,29 @@ body.create-workspace-ready #app #tab-explorer .create-stage > .create-stage-foo
   padding-left: var(--create-inset);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-foot > .create-stage-back {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-foot > .create-stage-back {
   order: -1;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-foot > .create-stage-next {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-foot > .create-stage-next {
   margin-left: auto;
 }
 
-body.create-workspace-ready #app #tab-explorer :is(.create-stage-back, .create-stage-next) {
+:where(body.create-workspace-ready) #tab-explorer :is(.create-stage-back, .create-stage-next) {
   min-height: 28px;
   padding: 0;
   color: var(--ink-2);
   font: 500 var(--text-sm)/1 var(--sans);
 }
 
-body.create-workspace-ready #app #tab-explorer :is(.create-stage-back, .create-stage-next):hover,
-body.create-workspace-ready #app #tab-explorer :is(.create-stage-back, .create-stage-next):focus-visible {
+:where(body.create-workspace-ready) #tab-explorer :is(.create-stage-back, .create-stage-next):hover,
+:where(body.create-workspace-ready) #tab-explorer :is(.create-stage-back, .create-stage-next):focus-visible {
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
-body.create-workspace-ready #app #tab-explorer :is(.create-stage-back, .create-stage-next)[hidden] { display: none; }
+:where(body.create-workspace-ready) #tab-explorer :is(.create-stage-back, .create-stage-next)[hidden] { display: none; }
 
 /* The frame every step shares ----------------------------------------------
    One margin, one gutter and one 12-column body for all of Create's steps,
@@ -408,18 +424,18 @@ body.create-workspace-ready {
   --create-inset: var(--create-margin);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage.create-framed {
+:where(body.create-workspace-ready) #tab-explorer .create-stage.create-framed {
   padding: 0;
   overflow: hidden;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage.create-framed > * {
+:where(body.create-workspace-ready) #tab-explorer .create-stage.create-framed > * {
   max-width: none;
 }
 
 /* The step head: the title on the left, the step's own ways around it on
    the right, the same height on every step. */
-body.create-workspace-ready #app #tab-explorer .create-framed > .create-stage-head {
+:where(body.create-workspace-ready) #tab-explorer .create-framed > .create-stage-head {
   flex: 0 0 auto;
   align-items: center;
   min-height: var(--create-head-h);
@@ -427,7 +443,7 @@ body.create-workspace-ready #app #tab-explorer .create-framed > .create-stage-he
   padding: var(--space-3) var(--create-margin) 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-frame {
+:where(body.create-workspace-ready) #tab-explorer .create-frame {
   flex: 1 1 auto;
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -437,20 +453,20 @@ body.create-workspace-ready #app #tab-explorer .create-frame {
   padding: var(--space-3) var(--create-margin) var(--space-4);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-frame-main {
+:where(body.create-workspace-ready) #tab-explorer .create-frame-main {
   grid-column: 1 / span var(--create-main-cols);
   min-width: 0;
   min-height: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-frame-side {
+:where(body.create-workspace-ready) #tab-explorer .create-frame-side {
   grid-column: calc(var(--create-main-cols) + 1) / -1;
   min-width: 0;
   min-height: 0;
 }
 
 /* A pane that holds more than fits scrolls inside itself, never the sheet. */
-body.create-workspace-ready #app #tab-explorer .create-frame-pane {
+:where(body.create-workspace-ready) #tab-explorer .create-frame-pane {
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
@@ -458,7 +474,7 @@ body.create-workspace-ready #app #tab-explorer .create-frame-pane {
 
 /* The action bar: Back, a line saying what the step needs or has, and the
    one brass action. The status takes what is left and cuts to one line. */
-body.create-workspace-ready #app #tab-explorer .create-framed > .create-stage-foot {
+:where(body.create-workspace-ready) #tab-explorer .create-framed > .create-stage-foot {
   flex: 0 0 auto;
   flex-wrap: nowrap;
   margin: 0;
@@ -466,7 +482,7 @@ body.create-workspace-ready #app #tab-explorer .create-framed > .create-stage-fo
   padding-left: var(--create-margin);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-foot > .create-actionbar-status {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-foot > .create-actionbar-status {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
@@ -479,13 +495,13 @@ body.create-workspace-ready #app #tab-explorer .create-stage-foot > .create-acti
   text-overflow: ellipsis;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-foot > .create-actionbar-status:empty {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-foot > .create-actionbar-status:empty {
   visibility: hidden;
 }
 
 /* A step arrives quietly: a short fade, no movement, none at all for
    anyone who has asked for less motion. */
-body.create-workspace-ready #app #tab-explorer .create-stage:not([hidden]) {
+:where(body.create-workspace-ready) #tab-explorer .create-stage:not([hidden]) {
   animation: create-stage-in .16s ease-out;
 }
 
@@ -493,47 +509,59 @@ body.create-workspace-ready #app #tab-explorer .create-stage:not([hidden]) {
   from { opacity: 0; }
   to { opacity: 1; }
 }
+}
+
 
 @media (prefers-reduced-motion: reduce) {
-  body.create-workspace-ready #app #tab-explorer .create-stage:not([hidden]) {
+@layer workspaces {
+
+  :where(body.create-workspace-ready) #tab-explorer .create-stage:not([hidden]) {
     animation: none;
   }
 }
 
+}
+
 @media (max-width: 899px) {
-  body.create-workspace-ready #app #tab-explorer .create-stage.create-framed {
+@layer workspaces {
+
+  :where(body.create-workspace-ready) #tab-explorer .create-stage.create-framed {
     overflow: visible;
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-frame {
+  :where(body.create-workspace-ready) #tab-explorer .create-frame {
     display: flex;
     flex-direction: column;
     gap: var(--space-5);
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-frame-pane {
+  :where(body.create-workspace-ready) #tab-explorer .create-frame-pane {
     overflow: visible;
     scrollbar-gutter: auto;
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-stage-foot > .create-actionbar-status {
+  :where(body.create-workspace-ready) #tab-explorer .create-stage-foot > .create-actionbar-status {
     display: none;
   }
 }
+
+}
+@layer workspaces {
+
 
 /* Step 1 · Describe -------------------------------------------------------
    A brief you can see whole, on the shared frame: the section index and the
    section being written take the main area, "Your world so far" the side
    panel. One section is on screen at a time; a section that holds more than
    fits scrolls inside its own pane, never the sheet. */
-body.create-workspace-ready #app #tab-explorer .create-describe-grid {
+:where(body.create-workspace-ready) #tab-explorer .create-describe-grid {
   grid-template-rows: minmax(0, 1fr);
 }
 
 /* The index: seven names, each with a word for what it holds. The current
    one is a tone and ink, not brass -- brass is the step bar's and the
    search's. */
-body.create-workspace-ready #app #tab-explorer .brief-index {
+:where(body.create-workspace-ready) #tab-explorer .brief-index {
   grid-column: 1 / span 2;
   display: flex;
   flex-direction: column;
@@ -542,7 +570,7 @@ body.create-workspace-ready #app #tab-explorer .brief-index {
   min-width: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-index-tab {
+:where(body.create-workspace-ready) #tab-explorer .brief-index-tab {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 2px;
@@ -558,11 +586,11 @@ body.create-workspace-ready #app #tab-explorer .brief-index-tab {
   cursor: pointer;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-index-name {
+:where(body.create-workspace-ready) #tab-explorer .brief-index-name {
   font: 500 var(--text-base)/1.2 var(--sans);
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-index-state {
+:where(body.create-workspace-ready) #tab-explorer .brief-index-state {
   overflow: hidden;
   color: var(--ink-3);
   font: 400 var(--text-xs)/1.3 var(--mono);
@@ -570,24 +598,24 @@ body.create-workspace-ready #app #tab-explorer .brief-index-state {
   text-overflow: ellipsis;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-index-tab:hover,
-body.create-workspace-ready #app #tab-explorer .brief-index-tab:focus-visible {
+:where(body.create-workspace-ready) #tab-explorer .brief-index-tab:hover,
+:where(body.create-workspace-ready) #tab-explorer .brief-index-tab:focus-visible {
   background: var(--bg-hover);
   color: var(--ink);
   outline-offset: -2px;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-index-tab[aria-selected="true"] {
+:where(body.create-workspace-ready) #tab-explorer .brief-index-tab[aria-selected="true"] {
   background: var(--sheet-3, var(--bg-hover));
   color: var(--ink);
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-index-tab[aria-selected="true"] .brief-index-name {
+:where(body.create-workspace-ready) #tab-explorer .brief-index-tab[aria-selected="true"] .brief-index-name {
   font-weight: 650;
 }
 
 /* The section pane. */
-body.create-workspace-ready #app #tab-explorer .create-describe-grid > .brief-panel {
+:where(body.create-workspace-ready) #tab-explorer .create-describe-grid > .brief-panel {
   grid-column: 3 / calc(var(--create-main-cols) + 1);
   display: flex;
   flex-direction: column;
@@ -599,7 +627,7 @@ body.create-workspace-ready #app #tab-explorer .create-describe-grid > .brief-pa
   background: transparent;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-section {
+:where(body.create-workspace-ready) #tab-explorer .brief-section {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -607,9 +635,9 @@ body.create-workspace-ready #app #tab-explorer .brief-section {
   min-width: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-section[hidden] { display: none; }
+:where(body.create-workspace-ready) #tab-explorer .brief-section[hidden] { display: none; }
 
-body.create-workspace-ready #app #tab-explorer .brief-section-head {
+:where(body.create-workspace-ready) #tab-explorer .brief-section-head {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -620,33 +648,33 @@ body.create-workspace-ready #app #tab-explorer .brief-section-head {
   border: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-section-head > h2 {
+:where(body.create-workspace-ready) #tab-explorer .brief-section-head > h2 {
   flex: 1 1 auto;
   margin: 0;
   color: var(--ink);
   font: 500 var(--text-lg)/1.25 var(--serif);
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-section .brief-field {
+:where(body.create-workspace-ready) #tab-explorer .brief-section .brief-field {
   margin: 0;
 }
 
 /* Two even columns for a section's own fields. */
-body.create-workspace-ready #app #tab-explorer .brief-columns {
+:where(body.create-workspace-ready) #tab-explorer .brief-columns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3) var(--create-gutter);
 }
 
 /* A picture or a list on the left, the section's settings on the right. */
-body.create-workspace-ready #app #tab-explorer .brief-section-split {
+:where(body.create-workspace-ready) #tab-explorer .brief-section-split {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   align-items: start;
   gap: var(--space-4) var(--create-gutter);
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-section-column {
+:where(body.create-workspace-ready) #tab-explorer .brief-section-column {
   display: grid;
   gap: var(--space-4);
   min-width: 0;
@@ -656,7 +684,7 @@ body.create-workspace-ready #app #tab-explorer .brief-section-column {
    section is the disclosure now. Their summary keeps its place and can
    still fold a group; the one-line digest it carried is only shown while
    folded. */
-body.create-workspace-ready #app #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel) {
+:where(body.create-workspace-ready) #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel) {
   margin: 0;
   padding: 0;
   border: 0;
@@ -664,7 +692,7 @@ body.create-workspace-ready #app #tab-explorer .brief-section :is(.brief-group, 
   background: transparent;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel) > summary {
+:where(body.create-workspace-ready) #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel) > summary {
   display: flex;
   align-items: baseline;
   gap: var(--space-2);
@@ -678,37 +706,37 @@ body.create-workspace-ready #app #tab-explorer .brief-section :is(.brief-group, 
   cursor: pointer;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel) > summary::-webkit-details-marker { display: none; }
+:where(body.create-workspace-ready) #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel) > summary::-webkit-details-marker { display: none; }
 
-body.create-workspace-ready #app #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel) > summary::before,
-body.create-workspace-ready #app #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel) > summary::after {
+:where(body.create-workspace-ready) #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel) > summary::before,
+:where(body.create-workspace-ready) #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel) > summary::after {
   display: none;
   content: none;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel)[open] > summary {
+:where(body.create-workspace-ready) #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel)[open] > summary {
   border: 0;
   cursor: default;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel) > summary strong {
+:where(body.create-workspace-ready) #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel) > summary strong {
   display: inline;
   color: inherit;
   font: inherit;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel)[open] > summary .side-note {
+:where(body.create-workspace-ready) #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel)[open] > summary .side-note {
   display: none;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel)[open] > *:not(summary) {
+:where(body.create-workspace-ready) #tab-explorer .brief-section :is(.brief-group, .nation-brief-panel, .director-panel)[open] > *:not(summary) {
   margin-left: 0;
   margin-right: 0;
   padding-left: 0;
   padding-right: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-section .brief-grid {
+:where(body.create-workspace-ready) #tab-explorer .brief-section .brief-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
@@ -717,38 +745,38 @@ body.create-workspace-ready #app #tab-explorer .brief-section .brief-grid {
 
 /* Story: the description takes the room, the frame and the first-world
    card sit under it. */
-body.create-workspace-ready #app #tab-explorer #brief-section-story .brief-thesis-field {
+:where(body.create-workspace-ready) #tab-explorer #brief-section-story .brief-thesis-field {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
 }
 
-body.create-workspace-ready #app #tab-explorer #brief-section-story #brief-thesis {
+:where(body.create-workspace-ready) #tab-explorer #brief-section-story #brief-thesis {
   height: clamp(160px, 36vh, 320px);
   min-height: 160px;
   resize: vertical;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-thesis-tools {
+:where(body.create-workspace-ready) #tab-explorer .brief-thesis-tools {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-4);
   margin: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer #brief-section-story .quickstart-card:not([hidden]) {
+:where(body.create-workspace-ready) #tab-explorer #brief-section-story .quickstart-card:not([hidden]) {
   margin: 0;
 }
 
 /* Planet & climate: the eleven types as pictures, four across, with the
    star, orbit and moon in the twelfth place so every row is full; the
    planet's reading and its climate under them. */
-body.create-workspace-ready #app #tab-explorer #brief-section-planet > .brief-section-split {
+:where(body.create-workspace-ready) #tab-explorer #brief-section-planet > .brief-section-split {
   grid-template-columns: minmax(0, 1fr);
   row-gap: var(--space-3);
 }
 
-body.create-workspace-ready #app #tab-explorer #create-tuning {
+:where(body.create-workspace-ready) #tab-explorer #create-tuning {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   grid-auto-flow: row dense;
@@ -757,25 +785,25 @@ body.create-workspace-ready #app #tab-explorer #create-tuning {
   margin: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer #create-tuning > .archetypes,
-body.create-workspace-ready #app #tab-explorer #create-tuning #planet-pills {
+:where(body.create-workspace-ready) #tab-explorer #create-tuning > .archetypes,
+:where(body.create-workspace-ready) #tab-explorer #create-tuning #planet-pills {
   display: contents;
 }
 
-body.create-workspace-ready #app #tab-explorer #create-tuning > .archetypes > .field-label {
+:where(body.create-workspace-ready) #tab-explorer #create-tuning > .archetypes > .field-label {
   grid-column: 1 / -1;
 }
 
-body.create-workspace-ready #app #tab-explorer #create-tuning > :is(.planet-class-card, .celestial-designer) {
+:where(body.create-workspace-ready) #tab-explorer #create-tuning > :is(.planet-class-card, .celestial-designer) {
   grid-column: 1 / -1;
 }
 
-body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn {
+:where(body.create-workspace-ready) #tab-explorer #planet-pills > .pill-btn {
   min-height: 48px;
   margin: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn {
+:where(body.create-workspace-ready) #tab-explorer #planet-pills > .pill-btn {
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr);
   align-items: center;
@@ -787,7 +815,7 @@ body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn {
 }
 
 /* The marker square every stamp carries becomes the globe. */
-body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn::before {
+:where(body.create-workspace-ready) #tab-explorer #planet-pills > .pill-btn::before {
   width: 40px;
   height: 40px;
   border: 0;
@@ -795,26 +823,26 @@ body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn::before
   background: var(--well) center / cover no-repeat;
 }
 
-body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn:not(.active)::before { opacity: .86; }
-body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn:hover::before { opacity: 1; }
+:where(body.create-workspace-ready) #tab-explorer #planet-pills > .pill-btn:not(.active)::before { opacity: .86; }
+:where(body.create-workspace-ready) #tab-explorer #planet-pills > .pill-btn:hover::before { opacity: 1; }
 
-body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="earthlike"]::before { background-image: url("assets/create/planets/earthlike.webp"); }
-body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="glaciated"]::before { background-image: url("assets/create/planets/glaciated.webp"); }
-body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="tropical"]::before { background-image: url("assets/create/planets/tropical.webp"); }
-body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="high_obliquity"]::before { background-image: url("assets/create/planets/high_obliquity.webp"); }
-body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="slow_rotator"]::before { background-image: url("assets/create/planets/slow_rotator.webp"); }
-body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="eccentric"]::before { background-image: url("assets/create/planets/eccentric.webp"); }
-body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="macrotidal"]::before { background-image: url("assets/create/planets/macrotidal.webp"); }
-body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="young_violent"]::before { background-image: url("assets/create/planets/young_violent.webp"); }
-body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="greenhouse"]::before { background-image: url("assets/create/planets/greenhouse.webp"); }
-body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="thin_cold"]::before { background-image: url("assets/create/planets/thin_cold.webp"); }
-body.create-workspace-ready #app #tab-explorer #planet-pills > .pill-btn[data-profile="dim_star"]::before { background-image: url("assets/create/planets/dim_star.webp"); }
+:where(body.create-workspace-ready) #tab-explorer #planet-pills > .pill-btn[data-profile="earthlike"]::before { background-image: url("assets/create/planets/earthlike.webp"); }
+:where(body.create-workspace-ready) #tab-explorer #planet-pills > .pill-btn[data-profile="glaciated"]::before { background-image: url("assets/create/planets/glaciated.webp"); }
+:where(body.create-workspace-ready) #tab-explorer #planet-pills > .pill-btn[data-profile="tropical"]::before { background-image: url("assets/create/planets/tropical.webp"); }
+:where(body.create-workspace-ready) #tab-explorer #planet-pills > .pill-btn[data-profile="high_obliquity"]::before { background-image: url("assets/create/planets/high_obliquity.webp"); }
+:where(body.create-workspace-ready) #tab-explorer #planet-pills > .pill-btn[data-profile="slow_rotator"]::before { background-image: url("assets/create/planets/slow_rotator.webp"); }
+:where(body.create-workspace-ready) #tab-explorer #planet-pills > .pill-btn[data-profile="eccentric"]::before { background-image: url("assets/create/planets/eccentric.webp"); }
+:where(body.create-workspace-ready) #tab-explorer #planet-pills > .pill-btn[data-profile="macrotidal"]::before { background-image: url("assets/create/planets/macrotidal.webp"); }
+:where(body.create-workspace-ready) #tab-explorer #planet-pills > .pill-btn[data-profile="young_violent"]::before { background-image: url("assets/create/planets/young_violent.webp"); }
+:where(body.create-workspace-ready) #tab-explorer #planet-pills > .pill-btn[data-profile="greenhouse"]::before { background-image: url("assets/create/planets/greenhouse.webp"); }
+:where(body.create-workspace-ready) #tab-explorer #planet-pills > .pill-btn[data-profile="thin_cold"]::before { background-image: url("assets/create/planets/thin_cold.webp"); }
+:where(body.create-workspace-ready) #tab-explorer #planet-pills > .pill-btn[data-profile="dim_star"]::before { background-image: url("assets/create/planets/dim_star.webp"); }
 
 /* Star, orbit & moon is not a planet type, so it is not a tile among
    them (a tester: "why is that star, orbit option there and not below"):
    it is a row of its own under the planet's card, its name and what it
    sets on one line, opening in place. */
-body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer {
+:where(body.create-workspace-ready) #tab-explorer #create-tuning > .celestial-designer {
   margin: 0;
   padding: 0;
   border: 0;
@@ -822,12 +850,12 @@ body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-desig
   background: transparent;
 }
 
-body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer:not([open]) {
+:where(body.create-workspace-ready) #tab-explorer #create-tuning > .celestial-designer:not([open]) {
   display: grid;
   background: var(--sheet-2, var(--bg-panel));
 }
 
-body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer > summary {
+:where(body.create-workspace-ready) #tab-explorer #create-tuning > .celestial-designer > summary {
   display: flex;
   align-items: baseline;
   gap: var(--space-3);
@@ -837,7 +865,7 @@ body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-desig
   cursor: pointer;
 }
 
-body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer > summary::after {
+:where(body.create-workspace-ready) #tab-explorer #create-tuning > .celestial-designer > summary::after {
   content: '';
   flex: 0 0 auto;
   align-self: center;
@@ -849,19 +877,19 @@ body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-desig
   transform: rotate(45deg);
 }
 
-body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer[open] > summary::after {
+:where(body.create-workspace-ready) #tab-explorer #create-tuning > .celestial-designer[open] > summary::after {
   transform: rotate(-135deg);
 }
 
-body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer > summary::-webkit-details-marker { display: none; }
-body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer > summary::before { display: none; content: none; }
+:where(body.create-workspace-ready) #tab-explorer #create-tuning > .celestial-designer > summary::-webkit-details-marker { display: none; }
+:where(body.create-workspace-ready) #tab-explorer #create-tuning > .celestial-designer > summary::before { display: none; content: none; }
 
-body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer > summary strong {
+:where(body.create-workspace-ready) #tab-explorer #create-tuning > .celestial-designer > summary strong {
   color: var(--ink-2);
   font: 500 var(--text-sm)/1.25 var(--sans);
 }
 
-body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer > summary #celestial-summary-chip {
+:where(body.create-workspace-ready) #tab-explorer #create-tuning > .celestial-designer > summary #celestial-summary-chip {
   display: block;
   min-width: 0;
   margin: 0;
@@ -876,16 +904,16 @@ body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-desig
   overflow-wrap: break-word;
 }
 
-body.create-workspace-ready #app #tab-explorer #create-tuning > .celestial-designer:not([open]):hover {
+:where(body.create-workspace-ready) #tab-explorer #create-tuning > .celestial-designer:not([open]):hover {
   background: var(--sheet-3, var(--bg-hover));
 }
 
-body.create-workspace-ready #app #tab-explorer #create-tuning > .planet-class-card {
+:where(body.create-workspace-ready) #tab-explorer #create-tuning > .planet-class-card {
   margin: 0;
 }
 
 /* Climate under the planet: its five settings across. */
-body.create-workspace-ready #app #tab-explorer #brief-section-planet #brief-group-climate .brief-grid {
+:where(body.create-workspace-ready) #tab-explorer #brief-section-planet #brief-group-climate .brief-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-3) var(--space-4);
 }
@@ -895,13 +923,13 @@ body.create-workspace-ready #app #tab-explorer #brief-section-planet #brief-grou
    simulation's own previews of each preset
    (tools/build_shape_thumbnails.py), all at 2:1; chosen is the stamp's own
    brass state. */
-body.create-workspace-ready #app #tab-explorer #preset-pills {
+:where(body.create-workspace-ready) #tab-explorer #preset-pills {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2);
 }
 
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn {
+:where(body.create-workspace-ready) #tab-explorer #preset-pills > .pill-btn {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto;
@@ -916,7 +944,7 @@ body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn {
   white-space: normal;
 }
 
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn::before {
+:where(body.create-workspace-ready) #tab-explorer #preset-pills > .pill-btn::before {
   justify-self: stretch;
   width: auto;
   height: auto;
@@ -925,26 +953,26 @@ body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn::before
   background: var(--well) center / cover no-repeat;
 }
 
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn:not(.active)::before {
+:where(body.create-workspace-ready) #tab-explorer #preset-pills > .pill-btn:not(.active)::before {
   opacity: .82;
 }
 
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn:hover::before {
+:where(body.create-workspace-ready) #tab-explorer #preset-pills > .pill-btn:hover::before {
   opacity: 1;
 }
 
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="archipelago"]::before { background-image: url("shapes/archipelago.jpg"); }
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="balanced"]::before { background-image: url("shapes/balanced.jpg"); }
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="drowned"]::before { background-image: url("shapes/drowned.jpg"); }
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="equatorial_belt"]::before { background-image: url("shapes/equatorial_belt.jpg"); }
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="fjordland"]::before { background-image: url("shapes/fjordland.jpg"); }
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="inland_sea"]::before { background-image: url("shapes/inland_sea.jpg"); }
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="pangaea"]::before { background-image: url("shapes/pangaea.jpg"); }
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="rifted"]::before { background-image: url("shapes/rifted.jpg"); }
-body.create-workspace-ready #app #tab-explorer #preset-pills > .pill-btn[data-preset="twin_hemispheres"]::before { background-image: url("shapes/twin_hemispheres.jpg"); }
+:where(body.create-workspace-ready) #tab-explorer #preset-pills > .pill-btn[data-preset="archipelago"]::before { background-image: url("shapes/archipelago.jpg"); }
+:where(body.create-workspace-ready) #tab-explorer #preset-pills > .pill-btn[data-preset="balanced"]::before { background-image: url("shapes/balanced.jpg"); }
+:where(body.create-workspace-ready) #tab-explorer #preset-pills > .pill-btn[data-preset="drowned"]::before { background-image: url("shapes/drowned.jpg"); }
+:where(body.create-workspace-ready) #tab-explorer #preset-pills > .pill-btn[data-preset="equatorial_belt"]::before { background-image: url("shapes/equatorial_belt.jpg"); }
+:where(body.create-workspace-ready) #tab-explorer #preset-pills > .pill-btn[data-preset="fjordland"]::before { background-image: url("shapes/fjordland.jpg"); }
+:where(body.create-workspace-ready) #tab-explorer #preset-pills > .pill-btn[data-preset="inland_sea"]::before { background-image: url("shapes/inland_sea.jpg"); }
+:where(body.create-workspace-ready) #tab-explorer #preset-pills > .pill-btn[data-preset="pangaea"]::before { background-image: url("shapes/pangaea.jpg"); }
+:where(body.create-workspace-ready) #tab-explorer #preset-pills > .pill-btn[data-preset="rifted"]::before { background-image: url("shapes/rifted.jpg"); }
+:where(body.create-workspace-ready) #tab-explorer #preset-pills > .pill-btn[data-preset="twin_hemispheres"]::before { background-image: url("shapes/twin_hemispheres.jpg"); }
 
 /* Your recipes, at the section head's end. */
-body.create-workspace-ready #app #tab-explorer #brief-section-land .archetype-picker {
+:where(body.create-workspace-ready) #tab-explorer #brief-section-land .archetype-picker {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -953,22 +981,22 @@ body.create-workspace-ready #app #tab-explorer #brief-section-land .archetype-pi
   font-size: var(--text-sm);
 }
 
-body.create-workspace-ready #app #tab-explorer #brief-section-land .archetype-picker > select {
+:where(body.create-workspace-ready) #tab-explorer #brief-section-land .archetype-picker > select {
   width: auto;
   max-width: 220px;
 }
 
 /* Peoples: the realms on the left, how peoples and magic run on the
    right. */
-body.create-workspace-ready #app #tab-explorer #brief-section-peoples .nation-brief-panel {
+:where(body.create-workspace-ready) #tab-explorer #brief-section-peoples .nation-brief-panel {
   display: block;
 }
 
-body.create-workspace-ready #app #tab-explorer #brief-section-peoples .nation-brief-panel[open] > :not(summary) {
+:where(body.create-workspace-ready) #tab-explorer #brief-section-peoples .nation-brief-panel[open] > :not(summary) {
   margin-bottom: var(--space-3);
 }
 
-body.create-workspace-ready #app #tab-explorer #brief-section-peoples .domestication-intent:not([hidden]) {
+:where(body.create-workspace-ready) #tab-explorer #brief-section-peoples .domestication-intent:not([hidden]) {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
@@ -977,26 +1005,26 @@ body.create-workspace-ready #app #tab-explorer #brief-section-peoples .domestica
 
 /* Tongues: the family settings down the left, the per-family rows and
    the author's own tongues on the right. */
-body.create-workspace-ready #app #tab-explorer .brief-languages-layout {
+:where(body.create-workspace-ready) #tab-explorer .brief-languages-layout {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   align-items: start;
   gap: var(--space-3) var(--create-gutter);
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-languages-side {
+:where(body.create-workspace-ready) #tab-explorer .brief-languages-side {
   display: grid;
   gap: var(--space-4);
   min-width: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer #brief-group-languages .brief-tongues-block {
+:where(body.create-workspace-ready) #tab-explorer #brief-group-languages .brief-tongues-block {
   display: grid;
   gap: var(--space-2);
   min-width: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer #brief-group-languages .brief-grid-section {
+:where(body.create-workspace-ready) #tab-explorer #brief-group-languages .brief-grid-section {
   margin: 0;
   padding: 0;
   border: 0;
@@ -1005,27 +1033,27 @@ body.create-workspace-ready #app #tab-explorer #brief-group-languages .brief-gri
 }
 
 /* Tectonics: the plate map large, its stages and problems beside it. */
-body.create-workspace-ready #app #tab-explorer #brief-section-tectonics .director-layout {
+:where(body.create-workspace-ready) #tab-explorer #brief-section-tectonics .director-layout {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   align-items: start;
   gap: var(--space-4) var(--create-gutter);
 }
 
-body.create-workspace-ready #app #tab-explorer #brief-section-tectonics .director-map-editor {
+:where(body.create-workspace-ready) #tab-explorer #brief-section-tectonics .director-map-editor {
   margin: 0;
   padding: 0;
   border: 0;
   background: transparent;
 }
 
-body.create-workspace-ready #app #tab-explorer #brief-section-tectonics .director-side {
+:where(body.create-workspace-ready) #tab-explorer #brief-section-tectonics .director-side {
   display: grid;
   gap: var(--space-3);
   min-width: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer #brief-section-tectonics .director-stages {
+:where(body.create-workspace-ready) #tab-explorer #brief-section-tectonics .director-stages {
   margin: 0;
 }
 
@@ -1033,7 +1061,7 @@ body.create-workspace-ready #app #tab-explorer #brief-section-tectonics .directo
    The side panel: a tone, not a frame. Pictures of the land and the planet
    at the top, the reading in the middle (it scrolls inside itself), the
    brief's counts and the search's depth at the foot, above the bar's Find. */
-body.create-workspace-ready #app #tab-explorer .create-describe-grid > .brief-reading {
+:where(body.create-workspace-ready) #tab-explorer .create-describe-grid > .brief-reading {
   position: static;
   display: flex;
   flex-direction: column;
@@ -1045,20 +1073,20 @@ body.create-workspace-ready #app #tab-explorer .create-describe-grid > .brief-re
   background: var(--sheet-2, var(--bg-panel));
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-reading > .eyebrow {
+:where(body.create-workspace-ready) #tab-explorer .brief-reading > .eyebrow {
   align-self: flex-start;
 }
 
 /* Equal heights: the land at 2:1 beside the planet at 1:1. Reserved boxes,
    so nothing moves when an image arrives. */
-body.create-workspace-ready #app #tab-explorer .brief-reading-pictures {
+:where(body.create-workspace-ready) #tab-explorer .brief-reading-pictures {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: var(--space-2);
   flex: 0 0 auto;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-reading-picture {
+:where(body.create-workspace-ready) #tab-explorer .brief-reading-picture {
   display: block;
   min-height: 0;
   height: auto;
@@ -1072,34 +1100,34 @@ body.create-workspace-ready #app #tab-explorer .brief-reading-picture {
   cursor: pointer;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-reading-land { aspect-ratio: 2 / 1; }
-body.create-workspace-ready #app #tab-explorer .brief-reading-planet {
+:where(body.create-workspace-ready) #tab-explorer .brief-reading-land { aspect-ratio: 2 / 1; }
+:where(body.create-workspace-ready) #tab-explorer .brief-reading-planet {
   aspect-ratio: 1;
   background: transparent;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-reading-picture > img {
+:where(body.create-workspace-ready) #tab-explorer .brief-reading-picture > img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-reading-planet > img { object-fit: contain; }
-body.create-workspace-ready #app #tab-explorer .brief-reading-picture.is-empty > img { visibility: hidden; }
+:where(body.create-workspace-ready) #tab-explorer .brief-reading-planet > img { object-fit: contain; }
+:where(body.create-workspace-ready) #tab-explorer .brief-reading-picture.is-empty > img { visibility: hidden; }
 
-body.create-workspace-ready #app #tab-explorer .brief-reading-picture:hover > img,
-body.create-workspace-ready #app #tab-explorer .brief-reading-picture:focus-visible > img {
+:where(body.create-workspace-ready) #tab-explorer .brief-reading-picture:hover > img,
+:where(body.create-workspace-ready) #tab-explorer .brief-reading-picture:focus-visible > img {
   opacity: .88;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-reading-shape {
+:where(body.create-workspace-ready) #tab-explorer .brief-reading-shape {
   display: block;
   flex: 0 0 auto;
   margin: calc(-1 * var(--space-1)) 0 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-reading-shape > .composer-button {
+:where(body.create-workspace-ready) #tab-explorer .brief-reading-shape > .composer-button {
   min-height: 0;
   height: auto;
   padding: 0;
@@ -1113,37 +1141,37 @@ body.create-workspace-ready #app #tab-explorer .brief-reading-shape > .composer-
   cursor: pointer;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-reading-shape > .composer-button:hover {
+:where(body.create-workspace-ready) #tab-explorer .brief-reading-shape > .composer-button:hover {
   color: var(--brass, var(--accent));
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-reading-body {
+:where(body.create-workspace-ready) #tab-explorer .brief-reading-body {
   flex: 1 1 auto;
   min-height: 0;
   margin: 0 calc(-1 * var(--space-2)) 0 0;
   padding: 0 var(--space-2) 0 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-reading .thesis-reading {
+:where(body.create-workspace-ready) #tab-explorer .brief-reading .thesis-reading {
   margin: 0;
   padding: 0;
   border: 0;
   background: transparent;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-reading-empty {
+:where(body.create-workspace-ready) #tab-explorer .brief-reading-empty {
   display: none;
   margin: 0;
   color: var(--ink-3);
   font-size: var(--text-sm);
 }
 
-body.create-workspace-ready #app #tab-explorer #brief-thesis-reading:empty { display: none; }
-body.create-workspace-ready #app #tab-explorer #brief-thesis-reading:empty + .brief-reading-empty { display: block; }
+:where(body.create-workspace-ready) #tab-explorer #brief-thesis-reading:empty { display: none; }
+:where(body.create-workspace-ready) #tab-explorer #brief-thesis-reading:empty + .brief-reading-empty { display: block; }
 
 /* What the search checks, as a checklist: measured checks are marked,
    what is left to the author is an open ring. */
-body.create-workspace-ready #app #tab-explorer .brief-reading .thesis-checklist {
+:where(body.create-workspace-ready) #tab-explorer .brief-reading .thesis-checklist {
   display: grid;
   gap: var(--space-1);
   margin: 6px 0 0;
@@ -1151,7 +1179,7 @@ body.create-workspace-ready #app #tab-explorer .brief-reading .thesis-checklist 
   list-style: none;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-reading .thesis-checklist > li {
+:where(body.create-workspace-ready) #tab-explorer .brief-reading .thesis-checklist > li {
   position: relative;
   padding-left: 18px;
   color: var(--ink-2);
@@ -1159,7 +1187,7 @@ body.create-workspace-ready #app #tab-explorer .brief-reading .thesis-checklist 
   line-height: 1.4;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-reading .thesis-checklist > li::before {
+:where(body.create-workspace-ready) #tab-explorer .brief-reading .thesis-checklist > li::before {
   content: '';
   position: absolute;
   top: .35em;
@@ -1170,29 +1198,29 @@ body.create-workspace-ready #app #tab-explorer .brief-reading .thesis-checklist 
   box-shadow: inset 0 0 0 1px var(--ink-3);
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-reading .thesis-checklist > li.is-measured::before {
+:where(body.create-workspace-ready) #tab-explorer .brief-reading .thesis-checklist > li.is-measured::before {
   background: var(--ok, var(--ink-2));
   box-shadow: none;
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-reading-counts {
+:where(body.create-workspace-ready) #tab-explorer .brief-reading-counts {
   flex: 0 0 auto;
   margin: 0;
   color: var(--ink-3);
   font: 400 var(--text-xs)/1.4 var(--mono);
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-reading-counts:empty { display: none; }
+:where(body.create-workspace-ready) #tab-explorer .brief-reading-counts:empty { display: none; }
 
 /* The search's depth: three choices with their measured times; the chosen
    one is a tone, like the route segments. The other ways in under it. */
-body.create-workspace-ready #app #tab-explorer .brief-reading-search {
+:where(body.create-workspace-ready) #tab-explorer .brief-reading-search {
   display: grid;
   flex: 0 0 auto;
   gap: var(--space-3);
 }
 
-body.create-workspace-ready #app #tab-explorer .brief-reading-search > .search-budget {
+:where(body.create-workspace-ready) #tab-explorer .brief-reading-search > .search-budget {
   display: grid;
   gap: 6px;
   width: 100%;
@@ -1200,7 +1228,7 @@ body.create-workspace-ready #app #tab-explorer .brief-reading-search > .search-b
   margin: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .search-depth-choices {
+:where(body.create-workspace-ready) #tab-explorer .search-depth-choices {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 2px;
@@ -1208,7 +1236,7 @@ body.create-workspace-ready #app #tab-explorer .search-depth-choices {
   background: var(--well, var(--bg-sunken));
 }
 
-body.create-workspace-ready #app #tab-explorer .search-depth-choice {
+:where(body.create-workspace-ready) #tab-explorer .search-depth-choice {
   display: grid;
   justify-items: center;
   gap: 2px;
@@ -1224,28 +1252,28 @@ body.create-workspace-ready #app #tab-explorer .search-depth-choice {
   cursor: pointer;
 }
 
-body.create-workspace-ready #app #tab-explorer .search-depth-name {
+:where(body.create-workspace-ready) #tab-explorer .search-depth-name {
   font: 600 var(--text-sm)/1.2 var(--sans);
 }
 
-body.create-workspace-ready #app #tab-explorer .search-depth-time {
+:where(body.create-workspace-ready) #tab-explorer .search-depth-time {
   font: 400 var(--text-2xs)/1.2 var(--mono);
 }
 
-body.create-workspace-ready #app #tab-explorer .search-depth-choice:hover,
-body.create-workspace-ready #app #tab-explorer .search-depth-choice:focus-visible {
+:where(body.create-workspace-ready) #tab-explorer .search-depth-choice:hover,
+:where(body.create-workspace-ready) #tab-explorer .search-depth-choice:focus-visible {
   background: var(--bg-hover);
   color: var(--ink);
   outline-offset: -2px;
 }
 
-body.create-workspace-ready #app #tab-explorer .search-depth-choice[aria-checked="true"] {
+:where(body.create-workspace-ready) #tab-explorer .search-depth-choice[aria-checked="true"] {
   background: var(--sheet-3, var(--bg-hover));
   color: var(--ink);
 }
 
 /* The select stays the brief's field, out of sight behind the choices. */
-body.create-workspace-ready #app #tab-explorer .search-depth-native {
+:where(body.create-workspace-ready) #tab-explorer .search-depth-native {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1256,7 +1284,7 @@ body.create-workspace-ready #app #tab-explorer .search-depth-native {
   white-space: nowrap;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-search-commit {
+:where(body.create-workspace-ready) #tab-explorer .candidate-search-commit {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
@@ -1264,7 +1292,7 @@ body.create-workspace-ready #app #tab-explorer .candidate-search-commit {
 }
 
 /* The other ways in: quiet text links. */
-body.create-workspace-ready #app #tab-explorer .create-seed-shortcut {
+:where(body.create-workspace-ready) #tab-explorer .create-seed-shortcut {
   min-height: 0;
   padding: 0;
   color: var(--ink-2);
@@ -1275,16 +1303,16 @@ body.create-workspace-ready #app #tab-explorer .create-seed-shortcut {
   text-underline-offset: 3px;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-seed-shortcut:hover,
-body.create-workspace-ready #app #tab-explorer .create-seed-shortcut:focus-visible {
+:where(body.create-workspace-ready) #tab-explorer .create-seed-shortcut:hover,
+:where(body.create-workspace-ready) #tab-explorer .create-seed-shortcut:focus-visible {
   color: var(--ink);
   text-decoration-color: currentColor;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-seed-shortcut[hidden] { display: none; }
+:where(body.create-workspace-ready) #tab-explorer .create-seed-shortcut[hidden] { display: none; }
 
 /* The bar: the search's cost beside the one brass action. */
-body.create-workspace-ready #app #tab-explorer .create-describe-foot > .create-describe-cost {
+:where(body.create-workspace-ready) #tab-explorer .create-describe-foot > .create-describe-cost {
   flex: 0 0 auto;
   color: var(--ink-3);
   font: 400 var(--text-xs)/1.4 var(--mono);
@@ -1293,96 +1321,112 @@ body.create-workspace-ready #app #tab-explorer .create-describe-foot > .create-d
 
 /* Opened from the Import/Draw path, the brief has no seed search: the map
    is the geography. Its foot is the way back to that path. */
-body.create-workspace-ready #app #tab-explorer[data-create-detour="true"] :is(.brief-reading-search, .create-describe-cost, #btn-roll-batch) {
+:where(body.create-workspace-ready) #tab-explorer[data-create-detour="true"] :is(.brief-reading-search, .create-describe-cost, #btn-roll-batch) {
   display: none;
 }
+}
+
 
 /* Laptop and tablet: the index runs across the top of the main area. */
 @media (max-width: 1099px) {
-  body.create-workspace-ready #app #tab-explorer .create-describe-grid {
+@layer workspaces {
+
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-grid {
     grid-template-rows: auto minmax(0, 1fr);
     row-gap: var(--space-3);
   }
 
   /* It wraps onto a second row rather than scrolling: scrolled, the tab at
      the edge was cut in half. */
-  body.create-workspace-ready #app #tab-explorer .brief-index {
+  :where(body.create-workspace-ready) #tab-explorer .brief-index {
     grid-column: 1 / calc(var(--create-main-cols) + 1);
     grid-row: 1;
     flex-direction: row;
     flex-wrap: wrap;
   }
 
-  body.create-workspace-ready #app #tab-explorer .brief-index-tab {
+  :where(body.create-workspace-ready) #tab-explorer .brief-index-tab {
     flex: 0 0 auto;
     width: auto;
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-describe-grid > .brief-panel {
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-grid > .brief-panel {
     grid-column: 1 / calc(var(--create-main-cols) + 1);
     grid-row: 2;
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-describe-grid > .brief-reading {
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-grid > .brief-reading {
     grid-row: 1 / span 2;
   }
+}
+
 }
 
 /* Compact: one column, the page scrolls; the index is a row that wraps,
    the section and then the summary under it. */
 @media (max-width: 899px) {
-  body.create-workspace-ready #app #tab-explorer .brief-index {
+@layer workspaces {
+
+  :where(body.create-workspace-ready) #tab-explorer .brief-index {
     flex: 0 0 auto;
     margin: 0 calc(-1 * var(--create-margin));
     padding: 0 var(--create-margin);
     scrollbar-width: none;
   }
 
-  body.create-workspace-ready #app #tab-explorer .brief-index-tab {
+  :where(body.create-workspace-ready) #tab-explorer .brief-index-tab {
     padding: 6px var(--space-3);
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-describe-grid > .brief-panel {
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-grid > .brief-panel {
     padding: 0;
   }
 
-  body.create-workspace-ready #app #tab-explorer :is(.brief-section-split, .brief-columns, .brief-languages-layout, #brief-section-tectonics .director-layout) {
+  :where(body.create-workspace-ready) #tab-explorer :is(.brief-section-split, .brief-columns, .brief-languages-layout, #brief-section-tectonics .director-layout) {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  body.create-workspace-ready #app #tab-explorer #brief-section-planet #brief-group-climate .brief-grid {
+  :where(body.create-workspace-ready) #tab-explorer #brief-section-planet #brief-group-climate .brief-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  body.create-workspace-ready #app #tab-explorer #create-tuning {
+  :where(body.create-workspace-ready) #tab-explorer #create-tuning {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-describe-grid > .brief-reading {
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-grid > .brief-reading {
     overflow: visible;
   }
 }
 
+}
+
 /* Phone: the bar keeps the search and its cost; depth is in the summary. */
 @media (max-width: 620px) {
-  body.create-workspace-ready #app #tab-explorer #preset-pills {
+@layer workspaces {
+
+  :where(body.create-workspace-ready) #tab-explorer #preset-pills {
     gap: 6px;
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-framed > .create-describe-foot {
+  :where(body.create-workspace-ready) #tab-explorer .create-framed > .create-describe-foot {
     flex-wrap: wrap;
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-describe-foot > #btn-roll-batch {
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-foot > #btn-roll-batch {
     flex: 1 1 100%;
     min-width: 0;
     justify-content: center;
   }
 
-  body.create-workspace-ready #app #tab-explorer .search-depth-choice {
+  :where(body.create-workspace-ready) #tab-explorer .search-depth-choice {
     min-height: 44px;
   }
 }
+
+}
+@layer workspaces {
+
 
 /* Step 2 · Candidates -----------------------------------------------------
    The grid of twelve (or 24 variations) in the main area, every card on
@@ -1391,25 +1435,25 @@ body.create-workspace-ready #app #tab-explorer[data-create-detour="true"] :is(.b
    the bar the way on. Tone, not frames: a card is a shade lighter than the
    sheet, the chosen one carries the brass outline. Nothing moves on hover
    or click. */
-body.create-workspace-ready #app #tab-explorer .candidate-stage-head > h2 {
+:where(body.create-workspace-ready) #tab-explorer .candidate-stage-head > h2 {
   flex: 0 1 auto;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-stage-head > .candidate-rail-count {
+:where(body.create-workspace-ready) #tab-explorer .candidate-stage-head > .candidate-rail-count {
   margin: 0;
   color: var(--ink-3);
   font: 400 var(--text-xs)/1.3 var(--mono);
   white-space: nowrap;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-stage-head > .candidate-rail-count:empty { display: none; }
+:where(body.create-workspace-ready) #tab-explorer .candidate-stage-head > .candidate-rail-count:empty { display: none; }
 
-body.create-workspace-ready #app #tab-explorer .candidate-head-tools {
+:where(body.create-workspace-ready) #tab-explorer .candidate-head-tools {
   margin-left: auto;
   gap: var(--space-2) var(--space-4);
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-head-field {
+:where(body.create-workspace-ready) #tab-explorer .candidate-head-field {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -1417,7 +1461,7 @@ body.create-workspace-ready #app #tab-explorer .candidate-head-field {
   font: 500 var(--text-xs)/1 var(--sans);
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-head-field select {
+:where(body.create-workspace-ready) #tab-explorer .candidate-head-field select {
   width: auto;
   height: var(--control-h-sm);
   min-height: var(--control-h-sm);
@@ -1425,9 +1469,9 @@ body.create-workspace-ready #app #tab-explorer .candidate-head-field select {
   font-size: var(--text-sm);
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-view-back,
-body.create-workspace-ready #app #tab-explorer .candidate-rail-action,
-body.create-workspace-ready #app #tab-explorer .candidate-compare-clear {
+:where(body.create-workspace-ready) #tab-explorer .candidate-view-back,
+:where(body.create-workspace-ready) #tab-explorer .candidate-rail-action,
+:where(body.create-workspace-ready) #tab-explorer .candidate-compare-clear {
   min-height: 24px;
   color: var(--ink-2);
   font: 500 var(--text-sm)/1.3 var(--sans);
@@ -1436,55 +1480,63 @@ body.create-workspace-ready #app #tab-explorer .candidate-compare-clear {
   text-underline-offset: 3px;
 }
 
-body.create-workspace-ready #app #tab-explorer :is(.candidate-view-back, .candidate-rail-action, .candidate-compare-clear):is(:hover, :focus-visible) {
+:where(body.create-workspace-ready) #tab-explorer :is(.candidate-view-back, .candidate-rail-action, .candidate-compare-clear):is(:hover, :focus-visible) {
   color: var(--ink);
   text-decoration-color: currentColor;
 }
+}
+
+@layer overrides {
+
 
 body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-stage-head, .create-choose) [hidden] {
   display: none !important;
 }
+}
+
+@layer workspaces {
+
 
 /* Before there are results the stage holds only the search's progress and
    its empty state, across the whole frame. */
-body.create-workspace-ready #app #tab-explorer:not([data-create-results="true"]) .candidate-main {
+:where(body.create-workspace-ready) #tab-explorer:not([data-create-results="true"]) .candidate-main {
   grid-column: 1 / -1;
 }
 
-body.create-workspace-ready #app #tab-explorer:not([data-create-results="true"]) .candidate-rail {
+:where(body.create-workspace-ready) #tab-explorer:not([data-create-results="true"]) .candidate-rail {
   display: none;
 }
 
-body.create-workspace-ready #app #tab-explorer:not([data-create-results="true"]) .candidate-head-tools {
+:where(body.create-workspace-ready) #tab-explorer:not([data-create-results="true"]) .candidate-head-tools {
   display: none;
 }
 
 /* The Import/Draw doors share this stage; while they hold it, it keeps
    its margins and scrolls as it did before the frame. */
-body.create-workspace-ready #app #tab-explorer:is([data-create-show-foundry="false"], [data-create-pending-path="import"], [data-create-pending-path="draw"], .create-doors-open) .candidate-stage.create-framed {
+:where(body.create-workspace-ready) #tab-explorer:is([data-create-show-foundry="false"], [data-create-pending-path="import"], [data-create-pending-path="draw"], .create-doors-open) .candidate-stage.create-framed {
   padding: var(--space-4) var(--create-margin) 0;
   overflow-y: auto;
 }
 
 /* The main pane: the grid, or the comparison, and the larger look. */
-body.create-workspace-ready #app #tab-explorer .candidate-main {
+:where(body.create-workspace-ready) #tab-explorer .candidate-main {
   position: relative;
   padding: var(--space-1);
 }
 
 /* Twelve fills every row at four, three or two across, and so do 24. */
-body.create-workspace-ready #app #tab-explorer .candidate-grid {
+:where(body.create-workspace-ready) #tab-explorer .candidate-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   align-content: start;
   gap: var(--space-3);
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-grid > :not(.candidate-card) {
+:where(body.create-workspace-ready) #tab-explorer .candidate-grid > :not(.candidate-card) {
   grid-column: 1 / -1;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-card {
+:where(body.create-workspace-ready) #tab-explorer .candidate-card {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -1499,23 +1551,23 @@ body.create-workspace-ready #app #tab-explorer .candidate-card {
   transition: background-color .12s ease;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-card:is(:hover, .is-spotlit) {
+:where(body.create-workspace-ready) #tab-explorer .candidate-card:is(:hover, .is-spotlit) {
   border: 0;
   background: var(--sheet-3);
   box-shadow: none;
   transform: none;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-card.is-selected {
+:where(body.create-workspace-ready) #tab-explorer .candidate-card.is-selected {
   outline: 2px solid var(--brass, var(--accent));
   outline-offset: 2px;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-card.candidate-rejected .card-media {
+:where(body.create-workspace-ready) #tab-explorer .candidate-card.candidate-rejected .card-media {
   opacity: .45;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-pick {
+:where(body.create-workspace-ready) #tab-explorer .candidate-pick {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
@@ -1536,7 +1588,7 @@ body.create-workspace-ready #app #tab-explorer .candidate-pick {
   cursor: pointer;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-pick .card-media {
+:where(body.create-workspace-ready) #tab-explorer .candidate-pick .card-media {
   grid-area: map;
   display: block;
   aspect-ratio: 2 / 1;
@@ -1545,14 +1597,14 @@ body.create-workspace-ready #app #tab-explorer .candidate-pick .card-media {
   cursor: inherit;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-pick .card-media img {
+:where(body.create-workspace-ready) #tab-explorer .candidate-pick .card-media img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   transform: none;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-name {
+:where(body.create-workspace-ready) #tab-explorer .candidate-name {
   grid-area: name;
   min-width: 0;
   padding-left: var(--space-2);
@@ -1562,7 +1614,7 @@ body.create-workspace-ready #app #tab-explorer .candidate-name {
   text-overflow: ellipsis;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-fit {
+:where(body.create-workspace-ready) #tab-explorer .candidate-fit {
   margin: 0;
   padding: 0;
   border: 0;
@@ -1572,16 +1624,16 @@ body.create-workspace-ready #app #tab-explorer .candidate-fit {
   white-space: nowrap;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-pick .candidate-fit {
+:where(body.create-workspace-ready) #tab-explorer .candidate-pick .candidate-fit {
   grid-area: fit;
   padding-right: var(--space-2);
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-fit.review { color: var(--warning); }
-body.create-workspace-ready #app #tab-explorer .candidate-fit.failed { color: var(--danger); }
+:where(body.create-workspace-ready) #tab-explorer .candidate-fit.review { color: var(--warning); }
+:where(body.create-workspace-ready) #tab-explorer .candidate-fit.failed { color: var(--danger); }
 
 /* Three numbers on one quiet line. */
-body.create-workspace-ready #app #tab-explorer .candidate-numbers {
+:where(body.create-workspace-ready) #tab-explorer .candidate-numbers {
   grid-area: numbers;
   display: flex;
   gap: 0 var(--space-2);
@@ -1593,24 +1645,28 @@ body.create-workspace-ready #app #tab-explorer .candidate-numbers {
   white-space: nowrap;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-numbers b {
+:where(body.create-workspace-ready) #tab-explorer .candidate-numbers b {
   color: var(--ink-2);
   font: 500 var(--text-xs)/1.35 var(--mono);
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-numbers i {
+:where(body.create-workspace-ready) #tab-explorer .candidate-numbers i {
   font-style: normal;
 }
 
 /* The card's first story hook, where the screen is tall enough to have
    room under the three rows (1440x900 left ~170px empty below the grid);
    on shorter screens the side panel's detail carries it. */
-body.create-workspace-ready #app #tab-explorer .candidate-hook {
+:where(body.create-workspace-ready) #tab-explorer .candidate-hook {
   display: none;
 }
+}
+
 
 @media (min-width: 1100px) and (min-height: 860px) {
-  body.create-workspace-ready #app #tab-explorer .candidate-pick {
+@layer workspaces {
+
+  :where(body.create-workspace-ready) #tab-explorer .candidate-pick {
     grid-template-areas:
       "map map"
       "name fit"
@@ -1618,7 +1674,7 @@ body.create-workspace-ready #app #tab-explorer .candidate-hook {
       "hook hook";
   }
 
-  body.create-workspace-ready #app #tab-explorer .candidate-hook {
+  :where(body.create-workspace-ready) #tab-explorer .candidate-hook {
     grid-area: hook;
     display: block;
     min-width: 0;
@@ -1628,19 +1684,27 @@ body.create-workspace-ready #app #tab-explorer .candidate-hook {
   }
 }
 
+}
+
 /* A card narrower than its three numbers' words shortens the words. */
 @container (max-width: 199px) {
-  body.create-workspace-ready #app #tab-explorer .candidate-numbers i[data-short] {
+@layer workspaces {
+
+  :where(body.create-workspace-ready) #tab-explorer .candidate-numbers i[data-short] {
     font-size: 0;
   }
 
-  body.create-workspace-ready #app #tab-explorer .candidate-numbers i[data-short]::after {
+  :where(body.create-workspace-ready) #tab-explorer .candidate-numbers i[data-short]::after {
     content: attr(data-short);
     font-size: var(--text-xs);
   }
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-card .card-fav {
+}
+@layer workspaces {
+
+
+:where(body.create-workspace-ready) #tab-explorer .candidate-card .card-fav {
   top: 6px;
   right: 6px;
 }
@@ -1648,7 +1712,7 @@ body.create-workspace-ready #app #tab-explorer .candidate-card .card-fav {
 /* The card's tools ride the top of its map beside the star, shown under
    the pointer or focus, and while the card is in the comparison or its
    menu is open; the star stays wherever it was set. */
-body.create-workspace-ready #app #tab-explorer .candidate-card-tools {
+:where(body.create-workspace-ready) #tab-explorer .candidate-card-tools {
   position: absolute;
   top: 0;
   right: 0;
@@ -1665,28 +1729,28 @@ body.create-workspace-ready #app #tab-explorer .candidate-card-tools {
   transition: opacity .12s ease;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-card-tools > * {
+:where(body.create-workspace-ready) #tab-explorer .candidate-card-tools > * {
   pointer-events: auto;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-card-tools > button,
-body.create-workspace-ready #app #tab-explorer .candidate-card-tools summary {
+:where(body.create-workspace-ready) #tab-explorer .candidate-card-tools > button,
+:where(body.create-workspace-ready) #tab-explorer .candidate-card-tools summary {
   --ink: var(--dock-ink);
   --ink-3: var(--dock-ink-2);
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-card:is(:hover, :focus-within, .selected-compare) .candidate-card-tools,
-body.create-workspace-ready #app #tab-explorer .candidate-card-tools:has(details[open]) {
+:where(body.create-workspace-ready) #tab-explorer .candidate-card:is(:hover, :focus-within, .selected-compare) .candidate-card-tools,
+:where(body.create-workspace-ready) #tab-explorer .candidate-card-tools:has(details[open]) {
   opacity: 1;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-card:not(:hover, :focus-within) .card-fav:not(.starred) {
+:where(body.create-workspace-ready) #tab-explorer .candidate-card:not(:hover, :focus-within) .card-fav:not(.starred) {
   opacity: 0;
 }
 
 /* A note or a rejection is a mark at the foot of the map; its words are
    on hover and whole in the side panel. */
-body.create-workspace-ready #app #tab-explorer .candidate-card :is(.candidate-note, .candidate-reason) {
+:where(body.create-workspace-ready) #tab-explorer .candidate-card :is(.candidate-note, .candidate-reason) {
   position: absolute;
   top: calc(50cqw - 22px);
   left: 6px;
@@ -1701,7 +1765,7 @@ body.create-workspace-ready #app #tab-explorer .candidate-card :is(.candidate-no
 
 /* The larger look at the card under the pointer or focus: twice its size,
    beside it, over the grid; it takes no clicks. */
-body.create-workspace-ready #app #tab-explorer .candidate-peek {
+:where(body.create-workspace-ready) #tab-explorer .candidate-peek {
   position: absolute;
   z-index: 30;
   display: grid;
@@ -1714,17 +1778,17 @@ body.create-workspace-ready #app #tab-explorer .candidate-peek {
   transition: opacity .12s ease;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-peek.is-open { opacity: 1; }
-body.create-workspace-ready #app #tab-explorer .candidate-peek.is-instant { transition: none; }
+:where(body.create-workspace-ready) #tab-explorer .candidate-peek.is-open { opacity: 1; }
+:where(body.create-workspace-ready) #tab-explorer .candidate-peek.is-instant { transition: none; }
 
-body.create-workspace-ready #app #tab-explorer .candidate-peek img {
+:where(body.create-workspace-ready) #tab-explorer .candidate-peek img {
   display: block;
   width: 100%;
   aspect-ratio: 2 / 1;
   object-fit: cover;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-peek-head {
+:where(body.create-workspace-ready) #tab-explorer .candidate-peek-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -1732,37 +1796,37 @@ body.create-workspace-ready #app #tab-explorer .candidate-peek-head {
   font: 600 var(--text-sm)/1.25 var(--sans);
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-peek-numbers {
+:where(body.create-workspace-ready) #tab-explorer .candidate-peek-numbers {
   color: var(--ink-2);
   font: 400 var(--text-xs)/1.4 var(--sans);
 }
 
 /* The side panel: the spread, the ways to more worlds, the chosen world
    (the part that scrolls when it is long), the shortlist at the foot. */
-body.create-workspace-ready #app #tab-explorer .candidate-rail {
+:where(body.create-workspace-ready) #tab-explorer .candidate-rail {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
   min-height: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-rail > :not(.candidate-detail) {
+:where(body.create-workspace-ready) #tab-explorer .candidate-rail > :not(.candidate-detail) {
   flex: none;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-spread {
+:where(body.create-workspace-ready) #tab-explorer .candidate-spread {
   display: grid;
   gap: var(--space-1);
   margin: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-spread-plot {
+:where(body.create-workspace-ready) #tab-explorer .candidate-spread-plot {
   position: relative;
   height: 92px;
   background: var(--sheet-2);
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-spread-dot {
+:where(body.create-workspace-ready) #tab-explorer .candidate-spread-dot {
   position: absolute;
   width: 10px;
   height: 10px;
@@ -1776,29 +1840,29 @@ body.create-workspace-ready #app #tab-explorer .candidate-spread-dot {
 }
 
 /* A larger target than the dot it draws. */
-body.create-workspace-ready #app #tab-explorer .candidate-spread-dot::before {
+:where(body.create-workspace-ready) #tab-explorer .candidate-spread-dot::before {
   content: '';
   position: absolute;
   inset: -5px;
   border-radius: 50%;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-spread-dot:is(:hover, .is-spotlit) {
+:where(body.create-workspace-ready) #tab-explorer .candidate-spread-dot:is(:hover, .is-spotlit) {
   background: var(--ink);
   box-shadow: 0 0 0 2px var(--sheet-2), 0 0 0 3px var(--ink-3);
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-spread-dot.is-selected {
+:where(body.create-workspace-ready) #tab-explorer .candidate-spread-dot.is-selected {
   z-index: 1;
   background: var(--brass, var(--accent));
   box-shadow: 0 0 0 2px var(--sheet-2), 0 0 0 3px var(--brass, var(--accent));
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-spread-dot.is-rejected:not(.is-selected) {
+:where(body.create-workspace-ready) #tab-explorer .candidate-spread-dot.is-rejected:not(.is-selected) {
   opacity: .35;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-spread-axes {
+:where(body.create-workspace-ready) #tab-explorer .candidate-spread-axes {
   display: flex;
   justify-content: space-between;
   gap: var(--space-2);
@@ -1806,58 +1870,58 @@ body.create-workspace-ready #app #tab-explorer .candidate-spread-axes {
   font: 400 var(--text-2xs)/1.3 var(--mono);
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-spread-y::before { content: '↑ '; }
-body.create-workspace-ready #app #tab-explorer .candidate-spread-x::after { content: ' →'; }
+:where(body.create-workspace-ready) #tab-explorer .candidate-spread-y::before { content: '↑ '; }
+:where(body.create-workspace-ready) #tab-explorer .candidate-spread-x::after { content: ' →'; }
 
-body.create-workspace-ready #app #tab-explorer .candidate-rail-actions {
+:where(body.create-workspace-ready) #tab-explorer .candidate-rail-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-4);
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-rail-actions > #btn-open-compare {
+:where(body.create-workspace-ready) #tab-explorer .candidate-rail-actions > #btn-open-compare {
   margin-left: auto;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-rail-action small {
+:where(body.create-workspace-ready) #tab-explorer .candidate-rail-action small {
   margin-left: 6px;
   color: var(--ink-3);
   font: 400 var(--text-xs)/1 var(--mono);
   text-decoration: none;
 }
 
-body.create-workspace-ready #app #tab-explorer #btn-roll-similar {
+:where(body.create-workspace-ready) #tab-explorer #btn-roll-similar {
   gap: 6px;
   min-width: 0;
   text-align: left;
 }
 
-body.create-workspace-ready #app #tab-explorer #btn-roll-similar .icon {
+:where(body.create-workspace-ready) #tab-explorer #btn-roll-similar .icon {
   flex: none;
   width: 14px;
   height: 14px;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-rail-action[aria-disabled="true"] {
+:where(body.create-workspace-ready) #tab-explorer .candidate-rail-action[aria-disabled="true"] {
   color: var(--ink-3);
   text-decoration: none;
   opacity: .6;
   cursor: not-allowed;
 }
 
-body.create-workspace-ready #app #tab-explorer #btn-open-compare .candidate-compare-count {
+:where(body.create-workspace-ready) #tab-explorer #btn-open-compare .candidate-compare-count {
   margin-left: 6px;
   color: var(--ink-3);
   font: 400 var(--text-xs)/1 var(--mono);
 }
 
-body.create-workspace-ready #app #tab-explorer #btn-open-compare.is-open {
+:where(body.create-workspace-ready) #tab-explorer #btn-open-compare.is-open {
   color: var(--ink);
 }
 
 /* The chosen world, whole -- or, before one is chosen, what the set spans. */
-body.create-workspace-ready #app #tab-explorer .candidate-detail {
+:where(body.create-workspace-ready) #tab-explorer .candidate-detail {
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
@@ -1865,49 +1929,49 @@ body.create-workspace-ready #app #tab-explorer .candidate-detail {
   min-height: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-detail > * {
+:where(body.create-workspace-ready) #tab-explorer .candidate-detail > * {
   flex: none;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-detail-map {
+:where(body.create-workspace-ready) #tab-explorer .candidate-detail-map {
   aspect-ratio: 2 / 1;
   background: var(--sheet-2);
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-detail[data-detail="set"] .candidate-detail-map {
+:where(body.create-workspace-ready) #tab-explorer .candidate-detail[data-detail="set"] .candidate-detail-map {
   display: none;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-detail-map img {
+:where(body.create-workspace-ready) #tab-explorer .candidate-detail-map img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-detail-head {
+:where(body.create-workspace-ready) #tab-explorer .candidate-detail-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-3);
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-detail-head > strong {
+:where(body.create-workspace-ready) #tab-explorer .candidate-detail-head > strong {
   min-width: 0;
   color: var(--ink);
   font: 500 var(--text-lg)/1.25 var(--display, var(--serif));
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-detail[data-detail="set"] .candidate-detail-head > strong {
+:where(body.create-workspace-ready) #tab-explorer .candidate-detail[data-detail="set"] .candidate-detail-head > strong {
   color: var(--ink-3);
   font: 500 var(--text-xs)/1.25 var(--sans);
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-controls {
+:where(body.create-workspace-ready) #tab-explorer .candidate-controls {
   display: contents;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-rail-field {
+:where(body.create-workspace-ready) #tab-explorer .candidate-rail-field {
   display: grid;
   gap: var(--space-1);
   width: 100%;
@@ -1915,12 +1979,12 @@ body.create-workspace-ready #app #tab-explorer .candidate-rail-field {
   font: 500 var(--text-xs)/1.2 var(--sans);
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-rail-field select {
+:where(body.create-workspace-ready) #tab-explorer .candidate-rail-field select {
   width: 100%;
   min-width: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-taste-summary {
+:where(body.create-workspace-ready) #tab-explorer .candidate-taste-summary {
   flex: 1 0 100%;
   min-width: 0;
   margin: 0;
@@ -1928,60 +1992,60 @@ body.create-workspace-ready #app #tab-explorer .candidate-taste-summary {
   font: 400 var(--text-xs)/1.35 var(--mono);
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-taste-summary:empty { display: none; }
+:where(body.create-workspace-ready) #tab-explorer .candidate-taste-summary:empty { display: none; }
 
 /* The way on: the one brass button on the step, named for the world. */
-body.create-workspace-ready #app #tab-explorer .candidate-stage .create-stage-foot > .candidate-continue {
+:where(body.create-workspace-ready) #tab-explorer .candidate-stage .create-stage-foot > .candidate-continue {
   margin-left: auto;
 }
 
 /* Compare: one column per candidate, the same facts in rows. A row where
    all of them agree steps back in tone. */
-body.create-workspace-ready #app #tab-explorer #compare-grid {
+:where(body.create-workspace-ready) #tab-explorer #compare-grid {
   display: block;
   overflow-x: auto;
 }
 
-body.create-workspace-ready #app #tab-explorer .compare-table {
+:where(body.create-workspace-ready) #tab-explorer .compare-table {
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
 }
 
-body.create-workspace-ready #app #tab-explorer .compare-table :is(th, td) {
+:where(body.create-workspace-ready) #tab-explorer .compare-table :is(th, td) {
   padding: 6px var(--space-3) 6px 0;
   vertical-align: top;
   text-align: left;
 }
 
-body.create-workspace-ready #app #tab-explorer .compare-table thead :is(th, td):first-child,
-body.create-workspace-ready #app #tab-explorer .compare-table tbody th {
+:where(body.create-workspace-ready) #tab-explorer .compare-table thead :is(th, td):first-child,
+:where(body.create-workspace-ready) #tab-explorer .compare-table tbody th {
   width: 136px;
 }
 
-body.create-workspace-ready #app #tab-explorer .compare-table tbody th {
+:where(body.create-workspace-ready) #tab-explorer .compare-table tbody th {
   color: var(--ink-3);
   font: 500 var(--text-xs)/1.35 var(--sans);
 }
 
-body.create-workspace-ready #app #tab-explorer .compare-table tbody td {
+:where(body.create-workspace-ready) #tab-explorer .compare-table tbody td {
   color: var(--ink);
   font: 400 var(--text-sm)/1.35 var(--mono);
 }
 
-body.create-workspace-ready #app #tab-explorer .compare-table tbody tr:nth-child(odd) {
+:where(body.create-workspace-ready) #tab-explorer .compare-table tbody tr:nth-child(odd) {
   background: color-mix(in srgb, var(--ink) 3%, transparent);
 }
 
-body.create-workspace-ready #app #tab-explorer .compare-table tbody tr.is-same td {
+:where(body.create-workspace-ready) #tab-explorer .compare-table tbody tr.is-same td {
   color: var(--ink-3);
 }
 
-body.create-workspace-ready #app #tab-explorer .compare-table tbody tr :is(th, td):first-child {
+:where(body.create-workspace-ready) #tab-explorer .compare-table tbody tr :is(th, td):first-child {
   padding-left: var(--space-2);
 }
 
-body.create-workspace-ready #app #tab-explorer .compare-table .story-affordances {
+:where(body.create-workspace-ready) #tab-explorer .compare-table .story-affordances {
   display: grid;
   gap: var(--space-1);
   margin: 0;
@@ -1990,16 +2054,16 @@ body.create-workspace-ready #app #tab-explorer .compare-table .story-affordances
   font: 400 var(--text-xs)/1.35 var(--sans);
 }
 
-body.create-workspace-ready #app #tab-explorer .compare-table :is(.compare-notes, .compare-actions) td {
+:where(body.create-workspace-ready) #tab-explorer .compare-table :is(.compare-notes, .compare-actions) td {
   font-family: var(--sans);
   font-size: var(--text-xs);
 }
 
-body.create-workspace-ready #app #tab-explorer .compare-table .compare-actions {
+:where(body.create-workspace-ready) #tab-explorer .compare-table .compare-actions {
   background: transparent;
 }
 
-body.create-workspace-ready #app #tab-explorer .compare-pick {
+:where(body.create-workspace-ready) #tab-explorer .compare-pick {
   display: grid;
   gap: 6px;
   width: 100%;
@@ -2012,24 +2076,24 @@ body.create-workspace-ready #app #tab-explorer .compare-pick {
   cursor: pointer;
 }
 
-body.create-workspace-ready #app #tab-explorer .compare-pick img {
+:where(body.create-workspace-ready) #tab-explorer .compare-pick img {
   display: block;
   width: 100%;
   aspect-ratio: 2 / 1;
   object-fit: cover;
 }
 
-body.create-workspace-ready #app #tab-explorer .compare-pick.is-selected img {
+:where(body.create-workspace-ready) #tab-explorer .compare-pick.is-selected img {
   outline: 2px solid var(--brass, var(--accent));
   outline-offset: 2px;
 }
 
-body.create-workspace-ready #app #tab-explorer .compare-remove {
+:where(body.create-workspace-ready) #tab-explorer .compare-remove {
   color: var(--ink-3);
   font: 500 var(--text-xs)/1.3 var(--sans);
 }
 
-body.create-workspace-ready #app #tab-explorer .candidate-compare-clear {
+:where(body.create-workspace-ready) #tab-explorer .candidate-compare-clear {
   margin-top: var(--space-3);
 }
 
@@ -2037,7 +2101,7 @@ body.create-workspace-ready #app #tab-explorer .candidate-compare-clear {
    The chosen world as large as the main area allows at 2:1, its neighbours
    beneath; beside it the seed, a globe of the same map, the numbers and
    the whole fit. The sharp map lands over the soft one in the same box. */
-body.create-workspace-ready #app #tab-explorer .create-choose-main {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-main {
   --choose-strip-h: 128px;
   display: flex;
   flex-direction: column;
@@ -2047,11 +2111,11 @@ body.create-workspace-ready #app #tab-explorer .create-choose-main {
   container-type: size;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-main:has(> .create-choose-neighbours[hidden]) {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-main:has(> .create-choose-neighbours[hidden]) {
   --choose-strip-h: 0px;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-map {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-map {
   position: relative;
   display: grid;
   place-items: center;
@@ -2063,7 +2127,7 @@ body.create-workspace-ready #app #tab-explorer .create-choose-map {
   background: var(--sheet-2);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-map img {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-map img {
   position: absolute;
   inset: 0;
   display: block;
@@ -2072,26 +2136,26 @@ body.create-workspace-ready #app #tab-explorer .create-choose-map img {
   object-fit: cover;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-sharp {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-sharp {
   opacity: 0;
   transition: opacity .24s ease;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-sharp.is-in { opacity: 1; }
-body.create-workspace-ready #app #tab-explorer .create-choose-sharp.is-instant { transition: none; }
+:where(body.create-workspace-ready) #tab-explorer .create-choose-sharp.is-in { opacity: 1; }
+:where(body.create-workspace-ready) #tab-explorer .create-choose-sharp.is-instant { transition: none; }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-empty {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-empty {
   grid-area: 1 / 1;
   color: var(--ink-3);
   font-size: var(--text-sm);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose[data-preview="loading"] .create-choose-empty {
+:where(body.create-workspace-ready) #tab-explorer .create-choose[data-preview="loading"] .create-choose-empty {
   visibility: hidden;
 }
 
 /* Sharpening, or why it could not: a quiet line in the map's corner. */
-body.create-workspace-ready #app #tab-explorer .create-choose-preview-state {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-preview-state {
   position: absolute;
   right: 8px;
   bottom: 8px;
@@ -2105,9 +2169,9 @@ body.create-workspace-ready #app #tab-explorer .create-choose-preview-state {
   font: 400 var(--text-xs)/1.4 var(--mono);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-preview-state:empty { display: none; }
+:where(body.create-workspace-ready) #tab-explorer .create-choose-preview-state:empty { display: none; }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-retry {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-retry {
   min-height: 0;
   padding: 0;
   color: var(--dock-ink);
@@ -2118,7 +2182,7 @@ body.create-workspace-ready #app #tab-explorer .create-choose-retry {
 
 /* The neighbours: the rest of the chosen world's set, one row that scrolls
    sideways when it is longer than the map is wide. */
-body.create-workspace-ready #app #tab-explorer .create-choose-neighbours {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-neighbours {
   display: grid;
   flex: none;
   gap: var(--space-1);
@@ -2126,13 +2190,13 @@ body.create-workspace-ready #app #tab-explorer .create-choose-neighbours {
   min-width: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-neighbours-title {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-neighbours-title {
   margin: 0;
   color: var(--ink-3);
   font: 500 var(--text-xs)/1.3 var(--sans);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-strip {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-strip {
   display: flex;
   gap: var(--space-3);
   padding: var(--space-1);
@@ -2141,7 +2205,7 @@ body.create-workspace-ready #app #tab-explorer .create-choose-strip {
   scrollbar-width: thin;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-neighbour {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-neighbour {
   display: grid;
   flex: 0 0 120px;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -2159,38 +2223,38 @@ body.create-workspace-ready #app #tab-explorer .create-choose-neighbour {
   cursor: pointer;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-neighbour-map {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-neighbour-map {
   grid-area: map;
   display: block;
   aspect-ratio: 2 / 1;
   background: var(--sheet-2);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-neighbour-map img {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-neighbour-map img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-neighbour:hover .create-choose-neighbour-map img {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-neighbour:hover .create-choose-neighbour-map img {
   filter: brightness(1.12);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-neighbour.is-selected {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-neighbour.is-selected {
   color: var(--ink);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-neighbour.is-selected .create-choose-neighbour-map {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-neighbour.is-selected .create-choose-neighbour-map {
   outline: 2px solid var(--brass, var(--accent));
   outline-offset: 2px;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-neighbour.is-rejected .create-choose-neighbour-map {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-neighbour.is-rejected .create-choose-neighbour-map {
   opacity: .45;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-neighbour-name {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-neighbour-name {
   grid-area: name;
   min-width: 0;
   overflow: hidden;
@@ -2199,23 +2263,23 @@ body.create-workspace-ready #app #tab-explorer .create-choose-neighbour-name {
   text-overflow: ellipsis;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-neighbour .candidate-fit {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-neighbour .candidate-fit {
   grid-area: fit;
   font-size: var(--text-2xs);
 }
 
 /* The side: the seed first, the globe, the numbers, the fit, the hooks. */
-body.create-workspace-ready #app #tab-explorer .create-choose-facts {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-facts {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-facts > * {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-facts > * {
   flex: none;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-globe {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-globe {
   position: relative;
   align-self: center;
   width: min(100%, 184px);
@@ -2224,81 +2288,81 @@ body.create-workspace-ready #app #tab-explorer .create-choose-globe {
 }
 
 /* The renderer sizes the canvas to the box; the box never to the canvas. */
-body.create-workspace-ready #app #tab-explorer .create-choose-globe canvas {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-globe canvas {
   position: absolute;
   inset: 0;
   display: block;
   cursor: grab;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-seed {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-seed {
   display: flex;
   align-items: flex-end;
   flex-wrap: wrap;
   gap: var(--space-3) var(--space-4);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-seed-field {
+:where(body.create-workspace-ready) #tab-explorer .create-seed-field {
   display: grid;
   gap: 6px;
   color: var(--ink-3);
   font-size: var(--text-sm);
 }
 
-body.create-workspace-ready #app #tab-explorer #header-seed-input {
+:where(body.create-workspace-ready) #tab-explorer #header-seed-input {
   font-family: var(--mono);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-chosen-seed {
+:where(body.create-workspace-ready) #tab-explorer .create-chosen-seed {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-3);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-chosen-seed > span {
+:where(body.create-workspace-ready) #tab-explorer .create-chosen-seed > span {
   color: var(--ink-3);
   font-size: var(--text-sm);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-chosen-seed-value {
+:where(body.create-workspace-ready) #tab-explorer .create-chosen-seed-value {
   color: var(--ink);
   font: 500 var(--text-xl)/1.1 var(--mono);
   letter-spacing: .02em;
   user-select: all;
 }
 
-body.create-workspace-ready #app #tab-explorer #btn-copy-chosen-seed {
+:where(body.create-workspace-ready) #tab-explorer #btn-copy-chosen-seed {
   min-width: 52px;
   color: var(--ink-2);
   font-weight: 500;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-figures {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-figures {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-3);
   margin: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-figures:empty,
-body.create-workspace-ready #app #tab-explorer .create-choose-checks:empty,
-body.create-workspace-ready #app #tab-explorer .create-choose-stories:empty {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-figures:empty,
+:where(body.create-workspace-ready) #tab-explorer .create-choose-checks:empty,
+:where(body.create-workspace-ready) #tab-explorer .create-choose-stories:empty {
   display: none;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-figures dt {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-figures dt {
   color: var(--ink-3);
   font: 500 var(--text-xs)/1.3 var(--sans);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-figures dd {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-figures dd {
   margin: 2px 0 0;
   color: var(--ink);
   font: 400 var(--text-base)/1.3 var(--mono);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-checks {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-checks {
   display: grid;
   gap: 6px;
   margin: 0;
@@ -2309,7 +2373,7 @@ body.create-workspace-ready #app #tab-explorer .create-choose-checks {
   line-height: 1.35;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-checks li {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-checks li {
   position: relative;
   margin: 0;
   padding: 0 0 0 18px;
@@ -2317,23 +2381,23 @@ body.create-workspace-ready #app #tab-explorer .create-choose-checks li {
   background: transparent;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-checks li > span {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-checks li > span {
   position: absolute;
   left: 0;
   font-family: var(--mono);
   color: var(--ok);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-checks li.miss > span { color: var(--danger); }
-body.create-workspace-ready #app #tab-explorer .create-choose-checks li.unscored > span { color: var(--ink-3); }
+:where(body.create-workspace-ready) #tab-explorer .create-choose-checks li.miss > span { color: var(--danger); }
+:where(body.create-workspace-ready) #tab-explorer .create-choose-checks li.unscored > span { color: var(--ink-3); }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-checks em {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-checks em {
   margin-left: 6px;
   color: var(--ink-3);
   font: normal 400 var(--text-xs)/1.35 var(--mono);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-stories {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-stories {
   display: grid;
   gap: var(--space-1);
   margin: 0;
@@ -2343,13 +2407,13 @@ body.create-workspace-ready #app #tab-explorer .create-choose-stories {
   line-height: 1.4;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-note {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-note {
   margin: 0;
   color: var(--ink-3);
   font-size: var(--text-sm);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-choose-actions small {
+:where(body.create-workspace-ready) #tab-explorer .create-choose-actions small {
   color: var(--ink-3);
   font-size: var(--text-xs);
   white-space: nowrap;
@@ -2360,7 +2424,7 @@ body.create-workspace-ready #app #tab-explorer .create-choose-actions small {
 }
 
 /* The known-seed path says what it is, in tone, not a box. */
-body.create-workspace-ready #app #tab-explorer .create-seed-path {
+:where(body.create-workspace-ready) #tab-explorer .create-seed-path {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
@@ -2370,14 +2434,14 @@ body.create-workspace-ready #app #tab-explorer .create-seed-path {
   background: var(--sheet-2);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-seed-path[hidden] { display: none; }
+:where(body.create-workspace-ready) #tab-explorer .create-seed-path[hidden] { display: none; }
 
-body.create-workspace-ready #app #tab-explorer .create-seed-path > strong {
+:where(body.create-workspace-ready) #tab-explorer .create-seed-path > strong {
   color: var(--ink);
   font: 500 var(--text-lg)/1.3 var(--serif);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-seed-path > .text-btn {
+:where(body.create-workspace-ready) #tab-explorer .create-seed-path > .text-btn {
   color: var(--ink-2);
   font-weight: 500;
   text-decoration: underline;
@@ -2386,113 +2450,133 @@ body.create-workspace-ready #app #tab-explorer .create-seed-path > .text-btn {
 }
 
 /* Choose's way on is a button, brass once building is what is left. */
-body.create-workspace-ready #app #tab-explorer .create-stage-foot > .btn:is(.create-stage-next, .candidate-continue) {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-foot > .btn:is(.create-stage-next, .candidate-continue) {
   min-height: var(--control-h-sm);
   padding: 0 var(--space-3);
   text-decoration: none;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-foot > .btn-primary:is(.create-stage-next, .candidate-continue) {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-foot > .btn-primary:is(.create-stage-next, .candidate-continue) {
   color: var(--ink-inverse);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-foot > .btn-ghost.create-stage-next {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-foot > .btn-ghost.create-stage-next {
   color: var(--ink-2);
 }
+}
+
 
 /* Laptop and tablet: three across. */
 @media (max-width: 1099px) {
-  body.create-workspace-ready #app #tab-explorer .candidate-grid {
+@layer workspaces {
+
+  :where(body.create-workspace-ready) #tab-explorer .candidate-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+
 }
 
 /* Compact: the frame is one column and the stage a page, so Choose's map
    takes the width instead of the height left over. */
 @media (max-width: 899px) {
-  body.create-workspace-ready #app #tab-explorer .candidate-main {
+@layer workspaces {
+
+  :where(body.create-workspace-ready) #tab-explorer .candidate-main {
     padding: 0;
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-choose-main {
+  :where(body.create-workspace-ready) #tab-explorer .create-choose-main {
     container-type: normal;
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-choose-map {
+  :where(body.create-workspace-ready) #tab-explorer .create-choose-map {
     width: 100%;
   }
 }
 
+}
+
 /* Phone: two across; a finger has no hover, so a card's tools stand. */
 @media (max-width: 760px) {
-  body.create-workspace-ready #app #tab-explorer .candidate-grid {
+@layer workspaces {
+
+  :where(body.create-workspace-ready) #tab-explorer .candidate-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-3) 10px;
   }
 
-  body.create-workspace-ready #app #tab-explorer .candidate-numbers {
+  :where(body.create-workspace-ready) #tab-explorer .candidate-numbers {
     gap: 0 6px;
   }
 
   /* The head's controls take their own lines under the title. */
-  body.create-workspace-ready #app #tab-explorer .candidate-head-tools {
+  :where(body.create-workspace-ready) #tab-explorer .candidate-head-tools {
     flex: 1 1 100%;
     margin-left: 0;
     white-space: normal;
   }
 
-  body.create-workspace-ready #app #tab-explorer .compare-table {
+  :where(body.create-workspace-ready) #tab-explorer .compare-table {
     width: max-content;
     min-width: 100%;
   }
 
-  body.create-workspace-ready #app #tab-explorer .compare-table :is(th, td) {
+  :where(body.create-workspace-ready) #tab-explorer .compare-table :is(th, td) {
     width: 150px;
   }
 
-  body.create-workspace-ready #app #tab-explorer .compare-table tbody th,
-  body.create-workspace-ready #app #tab-explorer .compare-table thead :is(th, td):first-child {
+  :where(body.create-workspace-ready) #tab-explorer .compare-table tbody th,
+  :where(body.create-workspace-ready) #tab-explorer .compare-table thead :is(th, td):first-child {
     width: 96px;
   }
 }
 
+}
+
 @media (hover: none) {
-  body.create-workspace-ready #app #tab-explorer .candidate-card-tools,
-  body.create-workspace-ready #app #tab-explorer .candidate-card:not(:hover, :focus-within) .card-fav:not(.starred) {
+@layer workspaces {
+
+  :where(body.create-workspace-ready) #tab-explorer .candidate-card-tools,
+  :where(body.create-workspace-ready) #tab-explorer .candidate-card:not(:hover, :focus-within) .card-fav:not(.starred) {
     opacity: 1;
   }
 
-  body.create-workspace-ready #app #tab-explorer .candidate-peek {
+  :where(body.create-workspace-ready) #tab-explorer .candidate-peek {
     display: none;
   }
 }
+
+}
+@layer workspaces {
+
 
 /* Step 4 · Build ------------------------------------------------------------
    In the shared frame: what to make (and for the atlas, its plates) in the
    main area; what it is built from, the brief, the cost of the choice, the
    options and the run in the side panel; Generate in the action bar. Tone,
    not lines; brass only for the choice made and Generate. */
-body.create-workspace-ready #app #tab-explorer #create-build-lead {
+:where(body.create-workspace-ready) #tab-explorer #create-build-lead {
   margin: 0;
   color: var(--ink);
   font: 500 var(--text-xl)/1.25 var(--display, var(--serif));
   letter-spacing: -.005em;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-build-main,
-body.create-workspace-ready #app #tab-explorer .create-build-side {
+:where(body.create-workspace-ready) #tab-explorer .create-build-main,
+:where(body.create-workspace-ready) #tab-explorer .create-build-side {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-build-side {
+:where(body.create-workspace-ready) #tab-explorer .create-build-side {
   gap: var(--space-4);
   padding: var(--space-4);
   background: var(--sheet-2);
 }
 
-body.create-workspace-ready #app #tab-explorer :is(.create-make > legend, .create-plates > legend, .create-build-facts dt, .create-atlas-options > .tier-choice > legend, .create-atlas-finish label > span) {
+:where(body.create-workspace-ready) #tab-explorer :is(.create-make > legend, .create-plates > legend, .create-build-facts dt, .create-atlas-options > .tier-choice > legend, .create-atlas-finish label > span) {
   padding: 0;
   color: var(--ink-3);
   font: 600 var(--text-xs)/1.4 var(--sans);
@@ -2503,8 +2587,8 @@ body.create-workspace-ready #app #tab-explorer :is(.create-make > legend, .creat
 
 /* What to make: four pictures of what each makes, one row; two by two on a
    phone. Each picture's box is reserved, so nothing moves as they load. */
-body.create-workspace-ready #app #tab-explorer .create-make,
-body.create-workspace-ready #app #tab-explorer .create-plates {
+:where(body.create-workspace-ready) #tab-explorer .create-make,
+:where(body.create-workspace-ready) #tab-explorer .create-plates {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-3);
@@ -2514,14 +2598,14 @@ body.create-workspace-ready #app #tab-explorer .create-plates {
   border: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer :is(.create-make, .create-plates) > legend {
+:where(body.create-workspace-ready) #tab-explorer :is(.create-make, .create-plates) > legend {
   float: left;
   grid-column: 1 / -1;
   width: 100%;
   margin: 0 0 var(--space-2);
 }
 
-body.create-workspace-ready #app #tab-explorer :is(.create-make-option, .create-plate) {
+:where(body.create-workspace-ready) #tab-explorer :is(.create-make-option, .create-plate) {
   position: relative;
   display: grid;
   align-content: start;
@@ -2535,12 +2619,12 @@ body.create-workspace-ready #app #tab-explorer :is(.create-make-option, .create-
   transition: background-color .12s ease;
 }
 
-body.create-workspace-ready #app #tab-explorer :is(.create-make-option, .create-plate):hover {
+:where(body.create-workspace-ready) #tab-explorer :is(.create-make-option, .create-plate):hover {
   background: var(--sheet-3);
 }
 
 /* The input is the whole card; its own mark would say the outline twice. */
-body.create-workspace-ready #app #tab-explorer :is(.create-make-option, .create-plate) > input {
+:where(body.create-workspace-ready) #tab-explorer :is(.create-make-option, .create-plate) > input {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -2549,17 +2633,17 @@ body.create-workspace-ready #app #tab-explorer :is(.create-make-option, .create-
   pointer-events: none;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-make-option.is-selected,
-body.create-workspace-ready #app #tab-explorer .create-plate:has(> input:checked) {
+:where(body.create-workspace-ready) #tab-explorer .create-make-option.is-selected,
+:where(body.create-workspace-ready) #tab-explorer .create-plate:has(> input:checked) {
   outline: 2px solid var(--brass, var(--accent));
   outline-offset: 2px;
 }
 
-body.create-workspace-ready #app #tab-explorer :is(.create-make-option, .create-plate):has(> input:focus-visible) {
+:where(body.create-workspace-ready) #tab-explorer :is(.create-make-option, .create-plate):has(> input:focus-visible) {
   box-shadow: 0 0 0 4px var(--accent-dim);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-make-art {
+:where(body.create-workspace-ready) #tab-explorer .create-make-art {
   display: block;
   margin: 0 0 6px;
   aspect-ratio: 2 / 1;
@@ -2567,7 +2651,7 @@ body.create-workspace-ready #app #tab-explorer .create-make-art {
   background: var(--sheet-3);
 }
 
-body.create-workspace-ready #app #tab-explorer :is(.create-make-art > img, .create-plate > img) {
+:where(body.create-workspace-ready) #tab-explorer :is(.create-make-art > img, .create-plate > img) {
   display: block;
   width: 100%;
   height: auto;
@@ -2577,16 +2661,16 @@ body.create-workspace-ready #app #tab-explorer :is(.create-make-art > img, .crea
 
 /* Each tier's picture in the theme's own ink: the biome map on dark, the
    parchment style on light. */
-body.create-workspace-ready #app #tab-explorer .create-make-art > img.is-light { display: none; }
-:root[data-app-theme="parchment-light"] body.create-workspace-ready #app #tab-explorer .create-make-art:has(> img.is-light) > img:not(.is-light) { display: none; }
-:root[data-app-theme="parchment-light"] body.create-workspace-ready #app #tab-explorer .create-make-art > img.is-light { display: block; }
+:where(body.create-workspace-ready) #tab-explorer .create-make-art > img.is-light { display: none; }
+:root[data-app-theme="parchment-light"] :where(body.create-workspace-ready) #tab-explorer .create-make-art:has(> img.is-light) > img:not(.is-light) { display: none; }
+:root[data-app-theme="parchment-light"] :where(body.create-workspace-ready) #tab-explorer .create-make-art > img.is-light { display: block; }
 
-body.create-workspace-ready #app #tab-explorer .create-make-option > :not(input, .create-make-art),
-body.create-workspace-ready #app #tab-explorer .create-plate > span {
+:where(body.create-workspace-ready) #tab-explorer .create-make-option > :not(input, .create-make-art),
+:where(body.create-workspace-ready) #tab-explorer .create-plate > span {
   padding: 0 var(--space-3);
 }
 
-body.create-workspace-ready #app #tab-explorer :is(.create-make-option > strong, .create-plate > span) {
+:where(body.create-workspace-ready) #tab-explorer :is(.create-make-option > strong, .create-plate > span) {
   overflow: hidden;
   color: var(--ink);
   font: 600 var(--text-base)/1.3 var(--sans);
@@ -2594,10 +2678,10 @@ body.create-workspace-ready #app #tab-explorer :is(.create-make-option > strong,
   text-overflow: ellipsis;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-plate > img { margin: 0 0 6px; }
-body.create-workspace-ready #app #tab-explorer .create-plate > span { font-weight: 500; font-size: var(--text-sm); }
+:where(body.create-workspace-ready) #tab-explorer .create-plate > img { margin: 0 0 6px; }
+:where(body.create-workspace-ready) #tab-explorer .create-plate > span { font-weight: 500; font-size: var(--text-sm); }
 
-body.create-workspace-ready #app #tab-explorer .create-make-option > span:not(.create-make-art) {
+:where(body.create-workspace-ready) #tab-explorer .create-make-option > span:not(.create-make-art) {
   overflow: hidden;
   color: var(--ink-3);
   font-size: var(--text-xs);
@@ -2606,17 +2690,17 @@ body.create-workspace-ready #app #tab-explorer .create-make-option > span:not(.c
   text-overflow: ellipsis;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-make-option > :is(.create-make-cost, .create-make-memory) {
+:where(body.create-workspace-ready) #tab-explorer .create-make-option > :is(.create-make-cost, .create-make-memory) {
   color: var(--ink-2);
   font: 500 var(--text-xs)/1.35 var(--mono);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-make-option > .create-make-cost { margin-top: var(--space-1); }
-body.create-workspace-ready #app #tab-explorer .create-make-option > .create-make-memory:empty { display: none; }
-body.create-workspace-ready #app #tab-explorer .create-make-option > .create-make-memory.is-warning { color: var(--warning); }
+:where(body.create-workspace-ready) #tab-explorer .create-make-option > .create-make-cost { margin-top: var(--space-1); }
+:where(body.create-workspace-ready) #tab-explorer .create-make-option > .create-make-memory:empty { display: none; }
+:where(body.create-workspace-ready) #tab-explorer .create-make-option > .create-make-memory.is-warning { color: var(--warning); }
 
 /* The atlas: its plates, then how they are finished, on one row. */
-body.create-workspace-ready #app #tab-explorer .create-atlas-options {
+:where(body.create-workspace-ready) #tab-explorer .create-atlas-options {
   position: relative;
   display: grid;
   gap: var(--space-4);
@@ -2626,10 +2710,10 @@ body.create-workspace-ready #app #tab-explorer .create-atlas-options {
   background: transparent;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-atlas-options[hidden] { display: none; }
+:where(body.create-workspace-ready) #tab-explorer .create-atlas-options[hidden] { display: none; }
 
 /* World detail sits level with the Plates legend, at its right. */
-body.create-workspace-ready #app #tab-explorer .create-atlas-options > .tier-choice {
+:where(body.create-workspace-ready) #tab-explorer .create-atlas-options > .tier-choice {
   position: absolute;
   top: 0;
   right: 0;
@@ -2642,12 +2726,12 @@ body.create-workspace-ready #app #tab-explorer .create-atlas-options > .tier-cho
   border: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-atlas-options > .tier-choice > legend {
+:where(body.create-workspace-ready) #tab-explorer .create-atlas-options > .tier-choice > legend {
   float: left;
   margin: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-atlas-options .tier-option {
+:where(body.create-workspace-ready) #tab-explorer .create-atlas-options .tier-option {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -2659,29 +2743,29 @@ body.create-workspace-ready #app #tab-explorer .create-atlas-options .tier-optio
   font-size: var(--text-sm);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-atlas-options .tier-option strong { font-weight: 500; }
+:where(body.create-workspace-ready) #tab-explorer .create-atlas-options .tier-option strong { font-weight: 500; }
 
-body.create-workspace-ready #app #tab-explorer .create-atlas-finish {
+:where(body.create-workspace-ready) #tab-explorer .create-atlas-finish {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: end;
   gap: var(--space-3);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-atlas-finish > label {
+:where(body.create-workspace-ready) #tab-explorer .create-atlas-finish > label {
   display: grid;
   gap: var(--space-1);
   min-width: 0;
   margin: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-atlas-finish select {
+:where(body.create-workspace-ready) #tab-explorer .create-atlas-finish select {
   width: 100%;
   min-width: 0;
 }
 
 /* The side panel: what it is built from, the brief, the cost. */
-body.create-workspace-ready #app #tab-explorer :is(.create-build-seed, .create-build-side .create-foundation-map) {
+:where(body.create-workspace-ready) #tab-explorer :is(.create-build-seed, .create-build-side .create-foundation-map) {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
@@ -2693,44 +2777,44 @@ body.create-workspace-ready #app #tab-explorer :is(.create-build-seed, .create-b
   background: transparent;
 }
 
-body.create-workspace-ready #app #tab-explorer :is(.create-build-seed, .create-build-side .create-foundation-map)[hidden] { display: none; }
+:where(body.create-workspace-ready) #tab-explorer :is(.create-build-seed, .create-build-side .create-foundation-map)[hidden] { display: none; }
 
-body.create-workspace-ready #app #tab-explorer :is(.create-build-seed, .create-foundation-map) > span {
+:where(body.create-workspace-ready) #tab-explorer :is(.create-build-seed, .create-foundation-map) > span {
   color: var(--ink-3);
   font-size: var(--text-sm);
 }
 
-body.create-workspace-ready #app #tab-explorer #create-build-seed {
+:where(body.create-workspace-ready) #tab-explorer #create-build-seed {
   color: var(--ink);
   font: 500 var(--text-lg)/1 var(--mono);
   letter-spacing: .02em;
   user-select: all;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-build-seed > .icon {
+:where(body.create-workspace-ready) #tab-explorer .create-build-seed > .icon {
   width: 12px;
   height: 12px;
   align-self: center;
   color: var(--ink-3);
 }
 
-body.create-workspace-ready #app #tab-explorer #create-foundation-name {
+:where(body.create-workspace-ready) #tab-explorer #create-foundation-name {
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--ink);
   font: 500 var(--text-base)/1.3 var(--mono);
 }
 
-body.create-workspace-ready #app #tab-explorer #create-foundation-state {
+:where(body.create-workspace-ready) #tab-explorer #create-foundation-state {
   color: var(--ink-3);
   font-size: var(--text-sm);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-foundation-map.needs-review #create-foundation-state {
+:where(body.create-workspace-ready) #tab-explorer .create-foundation-map.needs-review #create-foundation-state {
   color: var(--warning);
 }
 
-body.create-workspace-ready #app #tab-explorer :is(#btn-create-remove-map, #btn-create-edit-brief, #btn-create-run-details, #btn-create-run-open) {
+:where(body.create-workspace-ready) #tab-explorer :is(#btn-create-remove-map, #btn-create-edit-brief, #btn-create-run-details, #btn-create-run-open) {
   min-height: 24px;
   padding: 0;
   color: var(--ink-2);
@@ -2740,7 +2824,7 @@ body.create-workspace-ready #app #tab-explorer :is(#btn-create-remove-map, #btn-
   text-underline-offset: 3px;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-build-brief {
+:where(body.create-workspace-ready) #tab-explorer .create-build-brief {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
@@ -2751,22 +2835,22 @@ body.create-workspace-ready #app #tab-explorer .create-build-brief {
   line-height: 1.45;
 }
 
-body.create-workspace-ready #app #tab-explorer #create-contract-inputs { min-width: 0; }
+:where(body.create-workspace-ready) #tab-explorer #create-contract-inputs { min-width: 0; }
 
-body.create-workspace-ready #app #tab-explorer .create-build-facts {
+:where(body.create-workspace-ready) #tab-explorer .create-build-facts {
   display: grid;
   gap: var(--space-1);
   margin: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-build-facts > div {
+:where(body.create-workspace-ready) #tab-explorer .create-build-facts > div {
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr);
   align-items: baseline;
   gap: var(--space-2);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-build-facts dd {
+:where(body.create-workspace-ready) #tab-explorer .create-build-facts dd {
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
@@ -2774,12 +2858,12 @@ body.create-workspace-ready #app #tab-explorer .create-build-facts dd {
   font: 400 var(--text-sm)/1.4 var(--sans);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-build-facts :is(#create-build-time, #create-build-memory, #create-build-cost, #create-build-location) {
+:where(body.create-workspace-ready) #tab-explorer .create-build-facts :is(#create-build-time, #create-build-memory, #create-build-cost, #create-build-location) {
   font-family: var(--mono);
 }
 
 /* Run notices: one line each, the whole advice on hover. */
-body.create-workspace-ready #app #tab-explorer .create-run-notices {
+:where(body.create-workspace-ready) #tab-explorer .create-run-notices {
   position: static;
   display: grid;
   gap: 2px;
@@ -2787,9 +2871,9 @@ body.create-workspace-ready #app #tab-explorer .create-run-notices {
   pointer-events: auto;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-run-notices:empty { display: none; }
+:where(body.create-workspace-ready) #tab-explorer .create-run-notices:empty { display: none; }
 
-body.create-workspace-ready #app #tab-explorer .run-notice {
+:where(body.create-workspace-ready) #tab-explorer .run-notice {
   display: flex;
   align-items: baseline;
   gap: var(--space-3);
@@ -2807,7 +2891,7 @@ body.create-workspace-ready #app #tab-explorer .run-notice {
   pointer-events: auto;
 }
 
-body.create-workspace-ready #app #tab-explorer .run-notice-text {
+:where(body.create-workspace-ready) #tab-explorer .run-notice-text {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -2815,13 +2899,13 @@ body.create-workspace-ready #app #tab-explorer .run-notice-text {
   text-overflow: ellipsis;
 }
 
-body.create-workspace-ready #app #tab-explorer .run-notice strong {
+:where(body.create-workspace-ready) #tab-explorer .run-notice strong {
   margin-right: var(--space-1);
   color: var(--warning);
   font-weight: 600;
 }
 
-body.create-workspace-ready #app #tab-explorer .run-notice > .text-btn {
+:where(body.create-workspace-ready) #tab-explorer .run-notice > .text-btn {
   flex: 0 0 auto;
   min-height: 0;
   padding: 0;
@@ -2832,7 +2916,7 @@ body.create-workspace-ready #app #tab-explorer .run-notice > .text-btn {
 }
 
 /* Generation options and the run's details: folds that open in place. */
-body.create-workspace-ready #app #tab-explorer :is(.create-build-options, .create-stage-build .create-cost-details) {
+:where(body.create-workspace-ready) #tab-explorer :is(.create-build-options, .create-stage-build .create-cost-details) {
   display: block;
   position: static;
   flex: none;
@@ -2843,7 +2927,7 @@ body.create-workspace-ready #app #tab-explorer :is(.create-build-options, .creat
   background: transparent;
 }
 
-body.create-workspace-ready #app #tab-explorer :is(.create-build-options, .create-stage-build .create-cost-details) > summary {
+:where(body.create-workspace-ready) #tab-explorer :is(.create-build-options, .create-stage-build .create-cost-details) > summary {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -2859,25 +2943,25 @@ body.create-workspace-ready #app #tab-explorer :is(.create-build-options, .creat
   list-style: none;
 }
 
-body.create-workspace-ready #app #tab-explorer :is(.create-build-options, .create-stage-build .create-cost-details) > summary::before { display: none; }
-body.create-workspace-ready #app #tab-explorer .create-stage-build .create-cost-details > summary::-webkit-details-marker { display: none; }
+:where(body.create-workspace-ready) #tab-explorer :is(.create-build-options, .create-stage-build .create-cost-details) > summary::before { display: none; }
+:where(body.create-workspace-ready) #tab-explorer .create-stage-build .create-cost-details > summary::-webkit-details-marker { display: none; }
 
-body.create-workspace-ready #app #tab-explorer :is(.create-build-options, .create-stage-build .create-cost-details) > summary:hover,
-body.create-workspace-ready #app #tab-explorer :is(.create-build-options, .create-stage-build .create-cost-details)[open] > summary {
+:where(body.create-workspace-ready) #tab-explorer :is(.create-build-options, .create-stage-build .create-cost-details) > summary:hover,
+:where(body.create-workspace-ready) #tab-explorer :is(.create-build-options, .create-stage-build .create-cost-details)[open] > summary {
   background: transparent;
   color: var(--ink);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-build .create-cost-details > summary > .icon {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-build .create-cost-details > summary > .icon {
   width: 14px;
   height: 14px;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-build .create-cost-details[open] > summary > .icon {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-build .create-cost-details[open] > summary > .icon {
   transform: rotate(90deg);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-build-options > .popover {
+:where(body.create-workspace-ready) #tab-explorer .create-build-options > .popover {
   position: static;
   display: grid;
   gap: var(--space-3);
@@ -2893,9 +2977,9 @@ body.create-workspace-ready #app #tab-explorer .create-build-options > .popover 
   overflow: visible;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-build-options .create-make-mirror[hidden] { display: none; }
+:where(body.create-workspace-ready) #tab-explorer .create-build-options .create-make-mirror[hidden] { display: none; }
 
-body.create-workspace-ready #app #tab-explorer .create-build-options .atlas-generation-options {
+:where(body.create-workspace-ready) #tab-explorer .create-build-options .atlas-generation-options {
   margin: 0;
   padding: 0;
   border: 0;
@@ -2903,74 +2987,74 @@ body.create-workspace-ready #app #tab-explorer .create-build-options .atlas-gene
   background: transparent;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-build .create-cost-details > :not(summary) {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-build .create-cost-details > :not(summary) {
   margin: var(--space-2) 0 0;
   padding: 0;
   border: 0;
   background: transparent;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-build .preflight-facts {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-build .preflight-facts {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 /* The run's shape is a sentence; in the fold it wraps rather than cuts. */
-body.create-workspace-ready #app #tab-explorer .create-stage-build .preflight-shape {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-build .preflight-shape {
   grid-column: 1 / -1;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-build .preflight-shape strong {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-build .preflight-shape strong {
   overflow: visible;
   white-space: normal;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-stage-build .create-primary-note {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-build .create-primary-note {
   color: var(--ink-3);
   font-size: var(--text-sm);
 }
 
 /* The build under way, at the head of the side panel. */
-body.create-workspace-ready #app #tab-explorer .create-build-run {
+:where(body.create-workspace-ready) #tab-explorer .create-build-run {
   display: grid;
   gap: var(--space-2);
   min-width: 0;
   margin: 0 0 var(--space-1);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-build-run[hidden] { display: none; }
+:where(body.create-workspace-ready) #tab-explorer .create-build-run[hidden] { display: none; }
 
-body.create-workspace-ready #app #tab-explorer .create-run-head {
+:where(body.create-workspace-ready) #tab-explorer .create-run-head {
   display: grid;
   gap: 2px;
 }
 
-body.create-workspace-ready #app #tab-explorer #create-run-title {
+:where(body.create-workspace-ready) #tab-explorer #create-run-title {
   color: var(--ink);
   font: 600 var(--text-base)/1.3 var(--sans);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-run-clock {
+:where(body.create-workspace-ready) #tab-explorer .create-run-clock {
   color: var(--ink-3);
   font: 500 var(--text-xs)/1.3 var(--mono);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-run-progress {
+:where(body.create-workspace-ready) #tab-explorer .create-run-progress {
   height: 4px;
   overflow: hidden;
   background: var(--sheet-3);
 }
 
-body.create-workspace-ready #app #tab-explorer #create-run-bar {
+:where(body.create-workspace-ready) #tab-explorer #create-run-bar {
   width: 0;
   height: 100%;
   background: var(--accent);
   transition: width .4s ease;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-build-run[data-run-state="completed"] #create-run-bar { background: var(--ok); }
-body.create-workspace-ready #app #tab-explorer .create-build-run[data-run-state="failed"] #create-run-bar { background: var(--danger); }
+:where(body.create-workspace-ready) #tab-explorer .create-build-run[data-run-state="completed"] #create-run-bar { background: var(--ok); }
+:where(body.create-workspace-ready) #tab-explorer .create-build-run[data-run-state="failed"] #create-run-bar { background: var(--danger); }
 
-body.create-workspace-ready #app #tab-explorer .create-run-step {
+:where(body.create-workspace-ready) #tab-explorer .create-run-step {
   margin: 0;
   overflow-wrap: anywhere;
   color: var(--ink-2);
@@ -2978,44 +3062,56 @@ body.create-workspace-ready #app #tab-explorer .create-run-step {
   line-height: 1.45;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-run-actions {
+:where(body.create-workspace-ready) #tab-explorer .create-run-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-4);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-run-actions > [hidden] { display: none; }
+:where(body.create-workspace-ready) #tab-explorer .create-run-actions > [hidden] { display: none; }
 
 /* The sheet holds the run while it is on screen; the dock would say it
    twice, over the bar that holds Generate. */
 body:has(#tab-explorer.active[data-create-view="build"]) #generation-dock { display: none; }
 body.has-generation-dock:has(#tab-explorer.active[data-create-view="build"]) .main-content { padding-bottom: 0; }
 
-body.create-workspace-ready #app #tab-explorer .create-build-foot > #btn-generate-full {
+:where(body.create-workspace-ready) #tab-explorer .create-build-foot > #btn-generate-full {
   flex: 0 0 auto;
   min-width: 220px;
   min-height: var(--control-h);
   justify-content: center;
 }
+}
+
 
 @media (max-width: 1099px) {
-  body.create-workspace-ready #app #tab-explorer .create-stage-build {
+@layer workspaces {
+
+  :where(body.create-workspace-ready) #tab-explorer .create-stage-build {
     --create-main-cols: 7;
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-make,
-  body.create-workspace-ready #app #tab-explorer .create-plates,
-  body.create-workspace-ready #app #tab-explorer .create-atlas-finish {
+  :where(body.create-workspace-ready) #tab-explorer .create-make,
+  :where(body.create-workspace-ready) #tab-explorer .create-plates,
+  :where(body.create-workspace-ready) #tab-explorer .create-atlas-finish {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
+}
+
 @media (max-width: 760px) {
-  body.create-workspace-ready #app #tab-explorer .create-build-foot > #btn-generate-full {
+@layer workspaces {
+
+  :where(body.create-workspace-ready) #tab-explorer .create-build-foot > #btn-generate-full {
     flex: 1 1 auto;
     min-width: 0;
   }
 }
+
+}
+@layer overrides {
+
 
 /* The chooser stands in the reading's column while the brief stays live --
    Before a route is chosen there is nothing to read, so the two questions
@@ -3025,13 +3121,17 @@ body.create-workspace-ready #app #tab-explorer[data-create-route-state="asking"]
 body.create-workspace-ready #app #tab-explorer[data-create-route-state="asking"] > .create-workspace {
   display: flex !important;
 }
+}
 
-body.create-workspace-ready #app #tab-explorer[data-create-route-state="asking"] > .create-workspace {
+@layer workspaces {
+
+
+:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] > .create-workspace {
   filter: none;
 }
 
-body.create-workspace-ready #app #tab-explorer[data-create-route-state="asking"] > .create-start,
-body.create-workspace-ready #app #tab-explorer > .create-start {
+:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] > .create-start,
+:where(body.create-workspace-ready) #tab-explorer > .create-start {
   position: absolute;
   z-index: 25;
   /* exactly over "Your world so far", which create-workspace.js measures */
@@ -3053,41 +3153,53 @@ body.create-workspace-ready #app #tab-explorer > .create-start {
   place-self: auto;
 }
 
-body.create-workspace-ready #app #tab-explorer > .create-start.hidden { display: none; }
+:where(body.create-workspace-ready) #tab-explorer > .create-start.hidden { display: none; }
 
-body.create-workspace-ready #app #tab-explorer .create-start-head { margin-bottom: var(--space-3); }
-body.create-workspace-ready #app #tab-explorer .create-start-head h2 { font-size: var(--text-lg); }
-body.create-workspace-ready #app #tab-explorer .create-start-head .side-note { font-size: var(--text-sm); }
-body.create-workspace-ready #app #tab-explorer .create-start-choices {
+:where(body.create-workspace-ready) #tab-explorer .create-start-head { margin-bottom: var(--space-3); }
+:where(body.create-workspace-ready) #tab-explorer .create-start-head h2 { font-size: var(--text-lg); }
+:where(body.create-workspace-ready) #tab-explorer .create-start-head .side-note { font-size: var(--text-sm); }
+:where(body.create-workspace-ready) #tab-explorer .create-start-choices {
   max-width: none;
 }
-body.create-workspace-ready #app #tab-explorer .create-choice > em { display: none; }
-body.create-workspace-ready #app #tab-explorer .create-start-foot { margin-top: var(--space-3); }
+:where(body.create-workspace-ready) #tab-explorer .create-choice > em { display: none; }
+:where(body.create-workspace-ready) #tab-explorer .create-start-foot { margin-top: var(--space-3); }
 
 /* The reading has nothing to say until there is a route and a brief. */
-body.create-workspace-ready #app #tab-explorer[data-create-route-state="asking"] .brief-reading {
+:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] .brief-reading {
   visibility: hidden;
 }
 
 /* While the chooser is up the search waits for its answer; the brief does
    not. The foot keeps its own ground so nothing shows through it. */
-body.create-workspace-ready #app #tab-explorer[data-create-route-state="asking"] .create-stage:not(.create-stage-describe),
-body.create-workspace-ready #app #tab-explorer[data-create-route-state="asking"] .create-describe-foot > * {
+:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] .create-stage:not(.create-stage-describe),
+:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] .create-describe-foot > * {
   opacity: .35;
 }
 
-body.create-workspace-ready #app #tab-explorer[data-create-route-state="asking"] :is(.create-stage:not(.create-stage-describe), .create-describe-foot) {
+:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] :is(.create-stage:not(.create-stage-describe), .create-describe-foot) {
   pointer-events: none;
 }
+}
+
+@layer overrides {
+
 
 /* A segment is answering both questions itself: nothing flashes meanwhile. */
 body.create-workspace-ready #app #tab-explorer.create-route-switching > .create-start {
   display: none !important;
 }
+}
 
-body.create-workspace-ready #app #tab-explorer.create-route-switching :is(.create-stage, .create-describe-foot > *) {
+@layer workspaces {
+
+
+:where(body.create-workspace-ready) #tab-explorer.create-route-switching :is(.create-stage, .create-describe-foot > *) {
   opacity: 1;
 }
+}
+
+@layer overrides {
+
 
 /* Doors: the existing-map and blank-canvas cards, and the import workshop,
    at the head of the Candidates stage -- the Import/Draw path's own stage.
@@ -3096,20 +3208,28 @@ body.create-workspace-ready #app #tab-explorer.create-route-switching :is(.creat
 body.create-workspace-ready #app #tab-explorer[data-create-show-foundry="false"] > .create-workspace {
   display: flex !important;
 }
+}
+
+@layer workspaces {
+
 
 /* The doors own the stage while they are open — including when they were
    summoned over a route that does have a seed search, because summoning them
    is the author asking for them. */
-body.create-workspace-ready #app #tab-explorer[data-create-show-foundry="false"]
+:where(body.create-workspace-ready) #tab-explorer[data-create-show-foundry="false"]
   .candidate-stage > :not(#create-doors),
-body.create-workspace-ready #app #tab-explorer[data-create-pending-path="import"]
+:where(body.create-workspace-ready) #tab-explorer[data-create-pending-path="import"]
   .candidate-stage > :not(#create-doors),
-body.create-workspace-ready #app #tab-explorer[data-create-pending-path="draw"]
+:where(body.create-workspace-ready) #tab-explorer[data-create-pending-path="draw"]
   .candidate-stage > :not(#create-doors),
-body.create-workspace-ready #app #tab-explorer.create-doors-open
+:where(body.create-workspace-ready) #tab-explorer.create-doors-open
   .candidate-stage > :not(#create-doors) {
   display: none;
 }
+}
+
+@layer overrides {
+
 
 /* The same goes the other way: a route with a seed search keeps the stage. */
 body.create-workspace-ready #app #tab-explorer:is(
@@ -3118,14 +3238,18 @@ body.create-workspace-ready #app #tab-explorer:is(
 body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-workspace {
   display: flex !important;
 }
+}
 
-body.create-workspace-ready #app #tab-explorer #create-doors {
+@layer workspaces {
+
+
+:where(body.create-workspace-ready) #tab-explorer #create-doors {
   display: grid;
   gap: 14px;
   margin: 0 0 22px;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-doors-cards {
+:where(body.create-workspace-ready) #tab-explorer .create-doors-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
   gap: 14px;
@@ -3134,7 +3258,7 @@ body.create-workspace-ready #app #tab-explorer .create-doors-cards {
 /* Neither card is claimed. One segment opens the pair, and the card the
    author acts on is the route, so marking one of them beforehand would be
    answering the question they were brought here to answer. */
-body.create-workspace-ready #app #tab-explorer .create-door {
+:where(body.create-workspace-ready) #tab-explorer .create-door {
   margin: 0;
   padding: var(--space-4) 18px 18px;
   border: 0;
@@ -3142,7 +3266,7 @@ body.create-workspace-ready #app #tab-explorer .create-door {
   cursor: pointer;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-door:hover {
+:where(body.create-workspace-ready) #tab-explorer .create-door:hover {
   background: var(--sheet-3, var(--bg-hover));
 }
 
@@ -3150,10 +3274,10 @@ body.create-workspace-ready #app #tab-explorer .create-door:hover {
    it as quiet links. Matching local illustrations are framed at 11:5 so
    both cards line up. */
 .door-art { display: none; }
-body.create-workspace-ready #app #tab-explorer .create-door {
+:where(body.create-workspace-ready) #tab-explorer .create-door {
   align-content: start;
 }
-body.create-workspace-ready #app #tab-explorer .create-door .door-art {
+:where(body.create-workspace-ready) #tab-explorer .create-door .door-art {
   display: block;
   width: 100%;
   height: auto;
@@ -3162,9 +3286,9 @@ body.create-workspace-ready #app #tab-explorer .create-door .door-art {
   margin: 0 0 var(--space-1);
   border-radius: var(--r-sm);
 }
-body.create-workspace-ready #app #tab-explorer .create-door #btn-draw-world { min-height: var(--control-h); }
-body.create-workspace-ready #app #tab-explorer .create-door .heightfield-status:empty { display: none; }
-body.create-workspace-ready #app #tab-explorer .create-door .door-links {
+:where(body.create-workspace-ready) #tab-explorer .create-door #btn-draw-world { min-height: var(--control-h); }
+:where(body.create-workspace-ready) #tab-explorer .create-door .heightfield-status:empty { display: none; }
+:where(body.create-workspace-ready) #tab-explorer .create-door .door-links {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-4);
@@ -3177,14 +3301,14 @@ body.create-workspace-ready #app #tab-explorer .create-door .door-links {
    take the main area and the reading, the interview and the outcome choices
    the side panel, each scrolling inside itself; its confirmation row is the
    action bar. The candidate search steps aside while either is shown. */
-body.create-workspace-ready #app #tab-explorer[data-create-own-step] .candidate-stage,
-body.create-workspace-ready #app #tab-explorer.create-bench-open .candidate-stage {
+:where(body.create-workspace-ready) #tab-explorer[data-create-own-step] .candidate-stage,
+:where(body.create-workspace-ready) #tab-explorer.create-bench-open .candidate-stage {
   padding: 0;
   overflow: hidden;
 }
 
-body.create-workspace-ready #app #tab-explorer[data-create-own-step] #create-doors,
-body.create-workspace-ready #app #tab-explorer.create-bench-open #create-doors {
+:where(body.create-workspace-ready) #tab-explorer[data-create-own-step] #create-doors,
+:where(body.create-workspace-ready) #tab-explorer.create-bench-open #create-doors {
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
@@ -3194,19 +3318,19 @@ body.create-workspace-ready #app #tab-explorer.create-bench-open #create-doors {
   margin: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-doors-step {
+:where(body.create-workspace-ready) #tab-explorer .create-doors-step {
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer[data-create-own-step="review"] .create-doors-step,
-body.create-workspace-ready #app #tab-explorer.create-bench-open .create-doors-step {
+:where(body.create-workspace-ready) #tab-explorer[data-create-own-step="review"] .create-doors-step,
+:where(body.create-workspace-ready) #tab-explorer.create-bench-open .create-doors-step {
   display: none;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-doors-head {
+:where(body.create-workspace-ready) #tab-explorer .create-doors-head {
   flex: 0 0 auto;
   align-items: center;
   min-height: var(--create-head-h);
@@ -3214,7 +3338,7 @@ body.create-workspace-ready #app #tab-explorer .create-doors-head {
   padding: var(--space-3) var(--create-margin) 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-doors-step > .create-doors-cards {
+:where(body.create-workspace-ready) #tab-explorer .create-doors-step > .create-doors-cards {
   flex: 1 1 auto;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-content: start;
@@ -3225,8 +3349,8 @@ body.create-workspace-ready #app #tab-explorer .create-doors-step > .create-door
   overscroll-behavior: contain;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-doors-step > .create-stage-foot,
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop > .import-generation-actions {
+:where(body.create-workspace-ready) #tab-explorer .create-doors-step > .create-stage-foot,
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop > .import-generation-actions {
   position: sticky;
   top: auto;
   bottom: 0;
@@ -3236,7 +3360,7 @@ body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop 
   padding: var(--space-3) var(--create-margin) 14px;
 }
 
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop {
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop {
   position: static;
   display: flex;
   flex-direction: column;
@@ -3249,16 +3373,16 @@ body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop 
   overflow: hidden;
 }
 
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop.hidden { display: none; }
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop.hidden { display: none; }
 
 /* Step 1 with a map still attached: the doors, and the review waits on
    step 2 with its answers kept. */
-body.create-workspace-ready #app #tab-explorer[data-create-own-step="map"] #create-doors > #import-workshop {
+:where(body.create-workspace-ready) #tab-explorer[data-create-own-step="map"] #create-doors > #import-workshop {
   display: none;
 }
 
 /* The review's head is the step head. */
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop > :is(.import-workshop-head, .import-reading) {
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop > :is(.import-workshop-head, .import-reading) {
   flex: 0 0 auto;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-4);
@@ -3267,21 +3391,21 @@ body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop 
   padding: var(--space-3) var(--create-margin) 0;
 }
 
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-workshop-title .eyebrow { display: none; }
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-workshop-title .eyebrow { display: none; }
 
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-workshop-title h5 {
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-workshop-title h5 {
   margin: 0;
   color: var(--ink);
   font: 500 var(--text-xl)/1.25 var(--display, var(--serif));
 }
 
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop > .import-frame-choice {
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop > .import-frame-choice {
   flex: 0 0 auto;
   margin: var(--space-2) var(--create-margin) 0;
 }
 
 /* The body: the previews in the main columns, the options beside them. */
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop > .import-review-layout {
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop > .import-review-layout {
   flex: 1 1 auto;
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -3292,17 +3416,17 @@ body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop 
   padding: var(--space-3) var(--create-margin) var(--space-4);
 }
 
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-visuals {
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-visuals {
   grid-column: 1 / span var(--create-main-cols);
 }
 
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-controls {
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-controls {
   grid-column: calc(var(--create-main-cols) + 1) / -1;
   padding: var(--space-3) var(--space-4);
   background: var(--sheet-2);
 }
 
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop :is(.import-visuals, .import-controls) {
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop :is(.import-visuals, .import-controls) {
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
@@ -3313,34 +3437,34 @@ body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop 
 /* One preview large, or both side by side. */
 .import-preview-switch { display: none; }
 
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-preview-switch {
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-preview-switch {
   display: flex;
   gap: var(--space-1);
   margin: 0 0 var(--space-2);
 }
 
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-preview-switch > .pill-btn[aria-pressed="true"] {
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-preview-switch > .pill-btn[aria-pressed="true"] {
   box-shadow: inset 0 0 0 1px var(--brass, var(--accent));
   color: var(--ink);
 }
 
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-preview-pair {
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-preview-pair {
   margin-top: 0;
 }
 
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-preview-pair:is([data-show="placed"], [data-show="source"]) {
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-preview-pair:is([data-show="placed"], [data-show="source"]) {
   grid-template-columns: minmax(0, 1fr);
 }
 
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-preview-pair[data-show="placed"] > figure:first-child,
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-preview-pair[data-show="source"] > figure:nth-child(2) {
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-preview-pair[data-show="placed"] > figure:first-child,
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-preview-pair[data-show="source"] > figure:nth-child(2) {
   display: none;
 }
 
 /* The confirmation row is the step's action bar: Back, the line saying
    where the coastline stands, the confirmation (brass until it is given)
    and the way on once it is. */
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop > .import-generation-actions {
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop > .import-generation-actions {
   display: flex;
   align-items: center;
   gap: var(--space-2) var(--space-4);
@@ -3350,11 +3474,11 @@ body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop 
   box-shadow: 0 -10px 18px -14px color-mix(in srgb, var(--shadow-ink) 45%, transparent);
 }
 
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop > .import-generation-actions > .import-generation-copy {
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop > .import-generation-actions > .import-generation-copy {
   display: none;
 }
 
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop > .import-generation-actions > .import-uncommitted {
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop > .import-generation-actions > .import-uncommitted {
   flex: 1 1 auto;
   min-width: 0;
   padding: 0;
@@ -3369,80 +3493,92 @@ body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop 
   text-overflow: ellipsis;
 }
 
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-generation-buttons {
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-generation-buttons {
   flex: 0 0 auto;
   flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-4);
 }
 
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-generation-buttons > [hidden] { display: none; }
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-generation-buttons > [hidden] { display: none; }
 
-body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop [data-confirm-import] {
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop [data-confirm-import] {
   min-width: 200px;
   justify-content: center;
 }
+}
+
 
 @media (max-width: 1099px) {
-  body.create-workspace-ready #app #tab-explorer {
+@layer workspaces {
+
+  :where(body.create-workspace-ready) #tab-explorer {
     --create-main-cols: 7;
   }
 }
 
+}
+
 @media (max-width: 899px) {
+@layer workspaces {
+
   /* One scroller here: the page. Neither the workshop nor its columns are
      overflow boxes of their own, or the bar is trapped in a box that never
      scrolls. As specific as the doors' own scrolling stage (the framed
      candidate stage, above), which otherwise wins here and makes the stage
      a scroller as tall as its content: the bar then sticks to the foot of
      the whole review, out of sight. */
-  body.create-workspace-ready #app #tab-explorer[data-create-own-step] .candidate-stage.create-framed,
-  body.create-workspace-ready #app #tab-explorer.create-bench-open .candidate-stage.create-framed,
-  body.create-workspace-ready #app #tab-explorer[data-create-own-step] .candidate-stage,
-  body.create-workspace-ready #app #tab-explorer.create-bench-open .candidate-stage {
+  :where(body.create-workspace-ready) #tab-explorer[data-create-own-step] .candidate-stage.create-framed,
+  :where(body.create-workspace-ready) #tab-explorer.create-bench-open .candidate-stage.create-framed,
+  :where(body.create-workspace-ready) #tab-explorer[data-create-own-step] .candidate-stage,
+  :where(body.create-workspace-ready) #tab-explorer.create-bench-open .candidate-stage {
     overflow: visible;
   }
 
-  body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop {
+  :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop {
     display: block;
     overflow: visible;
   }
 
-  body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop > .import-review-layout {
+  :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop > .import-review-layout {
     display: flex;
     flex-direction: column;
     gap: var(--space-5);
   }
 
-  body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop :is(.import-visuals, .import-controls),
-  body.create-workspace-ready #app #tab-explorer .create-doors-step > .create-doors-cards {
+  :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop :is(.import-visuals, .import-controls),
+  :where(body.create-workspace-ready) #tab-explorer .create-doors-step > .create-doors-cards {
     max-height: none;
     overflow: visible;
     overscroll-behavior-y: auto;
     scrollbar-gutter: auto;
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-doors-step > .create-doors-cards {
+  :where(body.create-workspace-ready) #tab-explorer .create-doors-step > .create-doors-cards {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop > .import-generation-actions > .import-uncommitted {
+  :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop > .import-generation-actions > .import-uncommitted {
     display: none;
   }
 
-  body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop .import-generation-buttons {
+  :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-generation-buttons {
     flex: 1 1 auto;
     justify-content: flex-end;
   }
 
-  body.create-workspace-ready #app #tab-explorer #create-doors > #import-workshop [data-confirm-import] {
+  :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop [data-confirm-import] {
     flex: 1 1 auto;
     min-width: 0;
   }
 }
 
+}
+@layer workspaces {
+
+
 /* Deep Time: Simulate sits under the title, where the eye lands. */
-body.create-workspace-ready #app #tab-history .history-run-block {
+:where(body.create-workspace-ready) #tab-history .history-run-block {
   display: grid;
   gap: var(--space-2);
   margin: 0 0 18px;
@@ -3450,7 +3586,7 @@ body.create-workspace-ready #app #tab-history .history-run-block {
   border-bottom: 1px solid var(--rule, var(--line));
 }
 
-body.create-workspace-ready #app #tab-history .history-run-block > .history-run {
+:where(body.create-workspace-ready) #tab-history .history-run-block > .history-run {
   width: 100%;
 }
 
@@ -3467,7 +3603,7 @@ body.create-workspace-ready #app #tab-history .history-run-block > .history-run 
 }
 
 /* The setup guide is a card over the stage, not a band above the work. */
-body.create-workspace-ready #app #tab-explorer > #creation-checklist {
+:where(body.create-workspace-ready) #tab-explorer > #creation-checklist {
   position: absolute;
   z-index: 24;
   /* below the Describe head, so the control that opened it stays in reach */
@@ -3485,16 +3621,20 @@ body.create-workspace-ready #app #tab-explorer > #creation-checklist {
   box-shadow: 0 18px 44px color-mix(in srgb, var(--shadow-ink) 38%, transparent);
 }
 
-body.create-workspace-ready #app #tab-explorer > #creation-checklist.hidden { display: none; }
+:where(body.create-workspace-ready) #tab-explorer > #creation-checklist.hidden { display: none; }
+}
+
 
 /* Nothing beneath the card grows for it (a wider sheet's escape scroller
    would otherwise take over); on a phone the page keeps scrolling. */
 @media (min-width: 900px) {
-  body.create-workspace-ready #app #tab-explorer.active:has(#creation-checklist:not([hidden])) {
+@layer workspaces {
+
+  :where(body.create-workspace-ready) #tab-explorer.active:has(#creation-checklist:not([hidden])) {
     overflow: clip;
   }
 
-  body.create-workspace-ready #app #tab-explorer.active:has(#creation-checklist:not([hidden])) > .create-workspace {
+  :where(body.create-workspace-ready) #tab-explorer.active:has(#creation-checklist:not([hidden])) > .create-workspace {
     flex: 1 1 auto;
     height: auto;
     min-height: 0;
@@ -3502,11 +3642,15 @@ body.create-workspace-ready #app #tab-explorer > #creation-checklist.hidden { di
   }
 }
 
-body.create-workspace-ready #app #tab-explorer .create-guide-route {
+}
+@layer workspaces {
+
+
+:where(body.create-workspace-ready) #tab-explorer .create-guide-route {
   padding: 10px var(--space-4) 0;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-guide-route > .create-route-steps {
+:where(body.create-workspace-ready) #tab-explorer .create-guide-route > .create-route-steps {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 6px;
@@ -3515,12 +3659,12 @@ body.create-workspace-ready #app #tab-explorer .create-guide-route > .create-rou
 /* Both questions are lists. Five cards on a four-column grid left the
    fifth alone on a row of its own; rows of picture, name and line are
    balanced at every width, and they fit the column the chooser stands in. */
-body.create-workspace-ready #app #tab-explorer .create-start .create-start-choices {
+:where(body.create-workspace-ready) #tab-explorer .create-start .create-start-choices {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-start .create-choice {
+:where(body.create-workspace-ready) #tab-explorer .create-start .create-choice {
   display: grid;
   grid-template-columns: 72px minmax(0, 1fr);
   grid-template-rows: auto auto;
@@ -3531,7 +3675,7 @@ body.create-workspace-ready #app #tab-explorer .create-start .create-choice {
   text-align: left;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-start .create-choice::before {
+:where(body.create-workspace-ready) #tab-explorer .create-start .create-choice::before {
   grid-row: 1 / 3;
   width: 72px;
   height: 48px;
@@ -3540,13 +3684,13 @@ body.create-workspace-ready #app #tab-explorer .create-start .create-choice::bef
   aspect-ratio: auto;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-start .create-choice > strong {
+:where(body.create-workspace-ready) #tab-explorer .create-start .create-choice > strong {
   align-self: end;
   padding: 0;
   font-size: var(--text-base);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-start .create-choice > span {
+:where(body.create-workspace-ready) #tab-explorer .create-start .create-choice > span {
   align-self: start;
   padding: 0;
   font-size: var(--text-xs);
@@ -3585,67 +3729,75 @@ body.create-workspace-ready #app #tab-explorer .create-start .create-choice > sp
 #app .candidate-ghost:nth-child(4) .candidate-ghost-fit { --fit: 77%; }
 #app .candidate-ghost:nth-child(5) .candidate-ghost-fit { --fit: 46%; }
 #app .candidate-ghost:nth-child(6) .candidate-ghost-fit { --fit: 63%; }
+}
+
 @media (max-width: 760px) {
+@layer workspaces {
+
   #app .candidate-ghosts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
 }
 
 /* Compact: the header stacks, every stage is one column, and the tab
    scrolls as a page. Each stage's foot still pins to the screen's foot. */
 @media (max-width: 899px) {
+@layer workspaces {
+
   body.create-workspace-ready {
     --create-margin: var(--space-4);
     --create-gutter: var(--space-4);
   }
 
-  body.create-workspace-ready #app #tab-explorer.active {
+  :where(body.create-workspace-ready) #tab-explorer.active {
     display: block;
     overflow-y: auto;
   }
 
-  body.create-workspace-ready #app #tab-explorer > #create-contract.create-strip {
+  :where(body.create-workspace-ready) #tab-explorer > #create-contract.create-strip {
     position: relative;
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-strip-row {
+  :where(body.create-workspace-ready) #tab-explorer .create-strip-row {
     gap: var(--space-2) var(--space-3);
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-strip-routes {
+  :where(body.create-workspace-ready) #tab-explorer .create-strip-routes {
     flex: 1 1 100%;
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-route-segment {
+  :where(body.create-workspace-ready) #tab-explorer .create-route-segment {
     flex: 1 1 0;
     justify-content: center;
     padding: 0 6px;
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-steps {
+  :where(body.create-workspace-ready) #tab-explorer .create-steps {
     flex: 1 1 auto;
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-strip-route {
+  :where(body.create-workspace-ready) #tab-explorer .create-strip-route {
     margin-left: 0;
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-strip-route > #create-route-title {
+  :where(body.create-workspace-ready) #tab-explorer .create-strip-route > #create-route-title {
     max-width: 100%;
   }
 
-  body.create-workspace-ready #app #tab-explorer > .create-workspace { display: block; }
+  :where(body.create-workspace-ready) #tab-explorer > .create-workspace { display: block; }
 
-  body.create-workspace-ready #app #tab-explorer .create-stage {
+  :where(body.create-workspace-ready) #tab-explorer .create-stage {
     height: auto;
     overflow: visible;
     scrollbar-gutter: auto;
   }
 
   /* A map on the bench reads first on a phone. */
-  body.create-workspace-ready #app #tab-explorer.create-bench-open .candidate-stage { display: block; overflow: visible; }
-  body.create-workspace-ready #app #tab-explorer.create-bench-open #create-doors { display: block; }
+  :where(body.create-workspace-ready) #tab-explorer.create-bench-open .candidate-stage { display: block; overflow: visible; }
+  :where(body.create-workspace-ready) #tab-explorer.create-bench-open #create-doors { display: block; }
 
-  body.create-workspace-ready #app #tab-explorer[data-create-route-state="asking"] > .create-start,
-  body.create-workspace-ready #app #tab-explorer > .create-start {
+  :where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] > .create-start,
+  :where(body.create-workspace-ready) #tab-explorer > .create-start {
     position: relative;
     top: auto;
     right: auto;
@@ -3656,7 +3808,7 @@ body.create-workspace-ready #app #tab-explorer .create-start .create-choice > sp
     padding: var(--space-4) 14px;
   }
 
-  body.create-workspace-ready #app #tab-explorer > #creation-checklist {
+  :where(body.create-workspace-ready) #tab-explorer > #creation-checklist {
     position: relative;
     top: auto;
     right: auto;
@@ -3666,29 +3818,33 @@ body.create-workspace-ready #app #tab-explorer .create-start .create-choice > sp
   }
 }
 
+}
+
 /* Phone: the step bar keeps its numbers and names only the current step;
    the stages run the full width. Quiet, not small: a finger still needs the
    full target. */
 @media (max-width: 620px) {
-  body.create-workspace-ready #app #tab-explorer .create-steps {
+@layer workspaces {
+
+  :where(body.create-workspace-ready) #tab-explorer .create-steps {
     flex: 1 1 100%;
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-steps-list {
+  :where(body.create-workspace-ready) #tab-explorer .create-steps-list {
     flex-wrap: nowrap;
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-steps-list > li + li::before {
+  :where(body.create-workspace-ready) #tab-explorer .create-steps-list > li + li::before {
     width: 12px;
     margin: 0 2px;
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-step {
+  :where(body.create-workspace-ready) #tab-explorer .create-step {
     height: 44px;
     padding: 0 var(--space-2);
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-steps-list > li:not([data-step-state="current"]) .create-step-name {
+  :where(body.create-workspace-ready) #tab-explorer .create-steps-list > li:not([data-step-state="current"]) .create-step-name {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -3697,22 +3853,26 @@ body.create-workspace-ready #app #tab-explorer .create-start .create-choice > sp
     white-space: nowrap;
   }
 
-  body.create-workspace-ready #app #tab-explorer .create-stage-tools > .btn,
-  body.create-workspace-ready #app #tab-explorer :is(.create-stage-back, .create-stage-next, .create-seed-shortcut) {
+  :where(body.create-workspace-ready) #tab-explorer .create-stage-tools > .btn,
+  :where(body.create-workspace-ready) #tab-explorer :is(.create-stage-back, .create-stage-next, .create-seed-shortcut) {
     min-height: 44px;
   }
 }
 
+}
+@layer workspaces {
+
+
 /* The tools row carries Advanced settings at its own width, not the full
    width it takes on the settings sheet. */
-body.create-workspace-ready #app #tab-explorer .create-stage-tools > #btn-advanced-settings {
+:where(body.create-workspace-ready) #tab-explorer .create-stage-tools > #btn-advanced-settings {
   width: auto;
   height: auto;
   flex: 0 0 auto;
 }
 
 /* The seed is an ordinary field on Choose, not the composer's flattened one. */
-body.create-workspace-ready #app #tab-explorer .create-seed-field > #header-seed-input {
+:where(body.create-workspace-ready) #tab-explorer .create-seed-field > #header-seed-input {
   width: 180px;
   height: var(--control-h);
   padding: 0 10px;
@@ -3723,7 +3883,7 @@ body.create-workspace-ready #app #tab-explorer .create-seed-field > #header-seed
   font: 500 var(--text-md)/1 var(--mono);
 }
 
-body.create-workspace-ready #app #tab-explorer .create-seed-field > #header-seed-input:focus {
+:where(body.create-workspace-ready) #tab-explorer .create-seed-field > #header-seed-input:focus {
   border-color: var(--accent-line);
   box-shadow: 0 0 0 3px var(--accent-dim);
 }
@@ -3732,7 +3892,7 @@ body.create-workspace-ready #app #tab-explorer .create-seed-field > #header-seed
 /* Search again in the Candidates head is a button among buttons, like the
    Describe head's setup guide and Reset all: a tone and an icon, its cost
    beside the words. */
-body.create-workspace-ready #app #tab-explorer .candidate-head-tools #btn-search-again {
+:where(body.create-workspace-ready) #tab-explorer .candidate-head-tools #btn-search-again {
   display: inline-flex;
   align-items: baseline;
   gap: var(--space-2);
@@ -3744,6 +3904,204 @@ body.create-workspace-ready #app #tab-explorer .candidate-head-tools #btn-search
   font-size: var(--text-sm);
   text-decoration: none;
 }
-body.create-workspace-ready #app #tab-explorer .candidate-head-tools #btn-search-again:is(:hover, :focus-visible) {
+:where(body.create-workspace-ready) #tab-explorer .candidate-head-tools #btn-search-again:is(:hover, :focus-visible) {
   background: var(--bg-hover);
+}
+
+/* Desktop layout, owned by this feature. */
+
+:where(body.create-workspace-ready) #tab-explorer .create-describe-foot {
+  flex-wrap: wrap;
+}
+:where(body.create-workspace-ready) #tab-explorer .create-describe-foot > .create-actionbar-status:empty {
+  display: none;
+}
+:where(body.create-workspace-ready) #tab-explorer .create-describe-foot .create-search-options {
+  display: flex;
+  flex: 1 1 530px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  min-width: 0;
+}
+:where(body.create-workspace-ready) #tab-explorer .create-search-options > .search-budget {
+  flex: 1 1 210px;
+  min-width: 0;
+}
+:where(body.create-workspace-ready) #tab-explorer .create-search-options > .candidate-search-commit {
+  order: -1;
+  min-width: 0;
+}
+:where(body.create-workspace-ready) #tab-explorer .create-search-options .search-depth-name {
+  overflow-wrap: anywhere;
+}
+}
+
+
+@media (min-width: 900px) {
+@layer workspaces {
+
+
+  /* Create: one section row, one editor, one visual reading. Advanced gets
+     the same width as the brief, with just its own category list at left. */
+  :where(body.create-workspace-ready) #tab-explorer { --create-margin: 28px; --create-gutter: 24px; }
+  :where(body.create-workspace-ready) #tab-explorer .create-framed > .create-stage-head {
+    padding-top: var(--space-4);
+    min-height: 64px;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-stage-head h1 {
+    font-size: var(--text-5xl); letter-spacing: -.025em;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-foot {
+    padding-block: var(--space-2);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-foot .create-search-options > .search-budget {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    flex: 0 1 auto;
+    gap: var(--space-2);
+    width: auto;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-search-options .search-depth-choices {
+    grid-template-columns: repeat(3, max-content);
+    padding: 1px;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-search-options .search-depth-choice {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: var(--control-h-sm);
+    padding: 2px var(--space-2);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-foot .search-budget > .field-label {
+    margin: 0;
+    font-size: var(--text-xs);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(270px, 30%);
+    grid-template-rows: auto minmax(0, 1fr);
+    row-gap: var(--space-5);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-grid > .brief-index {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: var(--space-1);
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--rule);
+    align-self: stretch;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .brief-index-tab {
+    position: relative;
+    min-height: 48px;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--r);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .brief-index-tab[aria-selected="true"] {
+    background: var(--accent-dim);
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .brief-index-name { font-size: var(--text-md); }
+  :where(body.create-workspace-ready) #tab-explorer .brief-index-tab[data-brief-section="tectonics"] {
+    border-left: 1px solid var(--rule-2);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-grid > .brief-panel {
+    grid-column: 1;
+    grid-row: 2;
+    padding-right: var(--space-3);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-grid > .brief-reading {
+    grid-column: 2;
+    grid-row: 2;
+    padding: var(--space-4);
+    background: var(--sheet-2);
+    border-top: 2px solid var(--accent-line);
+    gap: var(--space-2);
+    overflow-y: auto;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .brief-reading-body { min-height: 100px; }
+  :where(body.create-workspace-ready) #tab-explorer .brief-reading-picture {
+    height: clamp(64px, 12vh, 100px);
+    aspect-ratio: auto;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .brief-section-head h2 { font-size: var(--text-2xl); }
+  :where(body.create-workspace-ready) #tab-explorer #brief-section-story #brief-thesis {
+    min-height: 160px;
+    height: clamp(160px, 25vh, 260px);
+    font-size: var(--text-md);
+    line-height: 1.65;
+  }
+}
+
+}
+@layer workspaces {
+
+
+/* A search has its own waiting view, with no contradictory idle message
+   or invented percentage. The quiet illustrations are placeholders. */
+.candidate-search-loading { grid-column: 1 / -1; width: 100%; min-width: 0; }
+.candidate-search-intro h3 { margin: 0 0 var(--space-3); font: 500 var(--text-3xl)/1.2 var(--serif); }
+.candidate-search-intro p { margin: 0; color: var(--ink-3); font-size: var(--text-sm); line-height: 1.6; max-width: 32ch; }
+.candidate-search-world { width: 200px; max-width: 100%; color: var(--accent); margin-bottom: var(--space-4); }
+.candidate-search-world g:first-child { stroke-opacity: .3; }
+.candidate-search-world .candidate-search-land { opacity: .22; }
+.candidate-search-world .candidate-search-orbit { stroke-opacity: .8; stroke-dasharray: 14 7; }
+.candidate-search-previews { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); }
+.candidate-search-placeholder { position: relative; min-width: 0; background: var(--sheet-2); border: 1px solid var(--rule); overflow: hidden; }
+.candidate-search-placeholder > span { position: absolute; top: 8px; left: 10px; font: var(--text-2xs)/1 var(--mono); color: var(--ink-3); }
+.candidate-search-placeholder svg { width: 100%; display: block; color: var(--ink-3); stroke: currentColor; stroke-opacity: .25; padding: var(--space-3) var(--space-1) var(--space-1); }
+}
+
+@media (min-width: 900px) {
+@layer workspaces {
+
+  :where(body.create-workspace-ready) #tab-explorer .candidate-grid:has(.candidate-search-loading) { display: flex; align-items: center; }
+  :where(body.create-workspace-ready) #tab-explorer .candidate-search-loading {
+    display: grid; grid-template-columns: minmax(220px, .8fr) minmax(0, 1.6fr);
+    align-items: center; gap: clamp(24px, 5vw, 72px); padding: var(--space-5) 40px;
+    min-height: 100%; background: radial-gradient(ellipse at 20% 45%, var(--accent-dim), transparent 55%);
+  }
+  :where(body.create-workspace-ready) #tab-explorer #seed-scan-status { margin-bottom: var(--space-3); border: 0; background: transparent; padding: var(--space-3) var(--space-4); }
+  :where(body.create-workspace-ready) #tab-explorer .create-doors .door-art { border-radius: 0; }
+}
+
+}
+/* Keep the collections and waiting tiles readable below desktop width. */
+@media (max-width: 899px) {
+@layer workspaces {
+
+  .candidate-search-previews { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+}
+@media (max-width: 620px) {
+@layer workspaces {
+
+  .candidate-search-previews { grid-template-columns: minmax(0, 1fr); }
+}
+
+}
+
+@media (prefers-reduced-motion: no-preference) {
+@layer workspaces {
+
+  html:not([data-motion="reduced"]) .candidate-search-orbit { animation: candidate-search-orbit 8s linear infinite; }
+  html:not([data-motion="reduced"]) .candidate-search-placeholder svg { animation: candidate-search-breathe 3s ease-in-out infinite; animation-delay: calc(var(--preview-order) * -.2s); }
+}
+
+}
+@layer workspaces {
+
+@keyframes candidate-search-orbit { to { stroke-dashoffset: -126; } }
+@keyframes candidate-search-breathe { 50% { opacity: .45; } }
+}
+
+@media (max-width: 899px) {
+@layer workspaces {
+ .candidate-search-intro { margin-bottom: var(--space-4); }
+}
+
 }

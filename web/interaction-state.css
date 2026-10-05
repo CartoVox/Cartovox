@@ -1,3 +1,6 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer components {
 /* One visual grammar for empty, working, unavailable, failed, deferred,
    retrying, and completed product states. */
 .interaction-state {
@@ -100,14 +103,22 @@
   border-radius: 0;
   background: var(--map-scrim-strong);
 }
+}
+
 
 @media (max-width: 820px) {
+@layer components {
+
   .interaction-notices {
     right: 10px;
     bottom: calc(72px + env(safe-area-inset-bottom, 0px));
     width: calc(100vw - 20px);
   }
 }
+
+}
+@layer components {
+
 
 /* Work in progress (InteractionState.track / activity). A busy control keeps
    its place and says it is working; it is not a control that stopped. */
@@ -150,8 +161,14 @@
 @keyframes busy-spin { to { transform: rotate(360deg); } }
 @keyframes busy-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .62; } }
 @keyframes activity-sweep { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+}
+
 @media (prefers-reduced-motion: reduce) {
+@layer components {
+
   .busy-spinner, .busy-region, .app-activity-bar.is-active::before { animation: none; }
   .busy-region { opacity: .7; }
   .app-activity-bar.is-active::before { width: 100%; transform: none; opacity: .6; }
+}
+
 }

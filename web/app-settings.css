@@ -1,3 +1,6 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer components {
 /* ==========================================================================
    App settings
 
@@ -29,6 +32,10 @@
   color: var(--ink);
 }
 .app-settings-launcher .icon { width: 15px; height: 15px; }
+}
+
+@layer overrides {
+
 
 /* Player-safe presentation shows a map to people who are not the author.
    The launcher leaves with the rest of the author-only chrome; app-settings.js
@@ -37,6 +44,10 @@
 body.campaign-player-presenting .app-settings-launcher,
 body.campaign-player-presenting .app-settings,
 body.campaign-player-presenting .app-settings-backdrop { display: none !important; }
+}
+
+@layer components {
+
 
 .app-settings-backdrop {
   position: fixed;
@@ -348,6 +359,10 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
   border-top: 1px solid var(--line);
 }
 .app-settings-status { color: var(--ink-3); font-size: var(--text-xs); }
+}
+
+@layer overrides {
+
 
 /* Reduced motion is a preference the interface must actually honour, not a
    value it merely stores. */
@@ -359,8 +374,12 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
   transition-duration: .001ms !important;
   scroll-behavior: auto !important;
 }
+}
+
 
 @media (max-width: 760px) {
+@layer components {
+
   /* A phone gets a full sheet, and the workspace bar steps out of its way. */
   .app-settings {
     top: 0;
@@ -401,4 +420,6 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
   .app-settings .icon-btn { min-width: 44px; }
   .app-settings .settings-option { padding: var(--space-2) 14px; }
   .app-settings-tab { padding: var(--space-3) var(--space-3); }
+}
+
 }

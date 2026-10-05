@@ -1,9 +1,7 @@
 """The shape of the stylesheet stack, which no screenshot can see.
 
-The visual baselines prove a refactor left the screens alone; these hold the
-decisions that let it: one chrome sheet instead of two, one rule for the
-hidden attribute instead of a patch per component, and cascade layers only
-where a layer is known not to reorder anything.
+Workspace layout tests hold geometry; these hold the explicit layer contract
+and prove that hidden elements survive stronger component and inline styling.
 """
 
 import re
@@ -16,11 +14,8 @@ STYLES = (WEB / "styles.css").read_text(encoding="utf-8")
 SURVEY = (WEB / "survey-sheet.css").read_text(encoding="utf-8")
 PAGES = sorted(WEB.glob("*.html"))
 
-#: Every cascade layer in the stack. An unlayered rule outranks every layer,
-#: so moving a sheet into one reorders it against every sheet still outside:
-#: rules it used to beat on specificity start losing. A new name here is a
-#: decision that needs its own pixel proof, not a tidy-up.
-LAYERS = ("reset",)
+# Normal rules follow this order; important reset rules run in reverse order.
+LAYERS = ("reset", "tokens", "base", "components", "workspaces", "theme", "overrides")
 
 
 def _without_comments(text):
@@ -69,15 +64,6 @@ class StylesheetStackTests(unittest.TestCase):
 
 
 class HiddenAttributeTests(unittest.TestCase):
-    def test_one_rule_hides_every_hidden_element(self):
-        """A component's own `display` used to beat the browser's [hidden]
-        rule, so each one needed a patch and any that lacked one showed a
-        control its script had hidden. The reset layer's !important outranks
-        every unlayered declaration, normal or !important."""
-        block = STYLES[STYLES.index("@layer reset {"):]
-        block = block[:block.index("\n}") + 2]
-        self.assertIn("[hidden] { display: none !important; }", block)
-
     def test_every_page_that_relies_on_it_loads_it(self):
         for page in PAGES:
             links = _links(page)
@@ -91,6 +77,30 @@ class HiddenAttributeTests(unittest.TestCase):
                 sheet = _without_comments((WEB / name).read_text(encoding="utf-8"))
                 self.assertRegex(sheet, r"\[hidden\]\s*\{\s*display:\s*none",
                                  f"{page.name} loads {name} without styles.css")
+
+
+def test_hidden_attribute_and_class_beat_later_layers_and_normal_inline_display(playwright_browser):
+    page = playwright_browser.new_page()
+    try:
+        page.set_content('<main id="app"><div id="hidden-proof" hidden>Hidden</div>'
+                         '<div id="class-proof" class="hidden">Hidden by class</div></main>')
+        page.add_style_tag(content=STYLES)
+        page.add_style_tag(content='''
+          @layer overrides { #app #hidden-proof { display: grid !important; } }
+          #app #hidden-proof, #app #class-proof { display: flex !important; }
+        ''')
+        page.evaluate("""() => {
+          document.getElementById('hidden-proof').style.display = 'block';
+          document.getElementById('class-proof').style.display = 'block';
+        }""")
+        assert page.locator('#hidden-proof').is_hidden()
+        assert page.locator('#class-proof').is_hidden()
+        page.locator('#hidden-proof').evaluate('el => el.hidden = false')
+        page.locator('#class-proof').evaluate("el => el.classList.remove('hidden')")
+        assert page.locator('#hidden-proof').is_visible()
+        assert page.locator('#class-proof').is_visible()
+    finally:
+        page.close()
 
 
 if __name__ == "__main__":

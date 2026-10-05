@@ -1,3 +1,6 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer components {
 /* The Compendium round trip: an edited Obsidian vault brought back
    (web/vault-sync.js) -- the review of every page it changed and the lines
    kept on CartoVox's pages -- and an imported record's type, aliases and
@@ -94,3 +97,4 @@ h2 .codex-edit-button { margin-left: 10px; vertical-align: middle; font-style: n
 .lore-scope-entries { display: grid; gap: 6px; }
 .lore-scope-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .lore-scope-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+}

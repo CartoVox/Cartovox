@@ -1,3 +1,6 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer workspaces {
 /* =====================================================================
    Library: resume first.
 
@@ -179,11 +182,19 @@
 }
 #app #tab-archive .page-head > div:first-child { min-width: 0; }
 #app #tab-archive .page-head .btn-row { flex-wrap: wrap; justify-content: flex-end; min-width: 0; max-width: 100%; }
+}
+
 @media (max-width: 620px) {
+@layer workspaces {
+
   #app #tab-archive .page-head { align-items: stretch; }
   #app #tab-archive .page-head .btn-row { flex-basis: 100%; justify-content: flex-start; }
   #app #tab-archive .page-head .btn-row .btn { flex: 1 1 auto; }
 }
+
+}
+@layer workspaces {
+
 /* A label longer than the narrowest screen wraps inside its button. */
 #app #tab-archive .page-head .btn-row .btn { max-width: 100%; white-space: normal; text-align: center; }
 
@@ -251,16 +262,24 @@
 #app .trash-section > .trash-head { padding: var(--space-3) 0 0; border: 0; align-items: center; }
 #app .trash-section > .trash-head::after { display: none; }
 #app .trash-section > .trash-head .side-note { margin-top: 0; }
+}
+
 
 /* --- mid widths: the figures fold under the name ------------------------------ */
 @media (max-width: 1280px) {
+@layer workspaces {
+
   #app .library-continue-body { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
   #app .library-continue-facts { grid-template-columns: repeat(2, auto minmax(0, 1fr)); }
   #app .library-continue-more .library-actions { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); max-width: 820px; }
 }
 
+}
+
 /* --- narrow ----------------------------------------------------------------- */
 @media (max-width: 820px) {
+@layer workspaces {
+
   #app .library-continue {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
@@ -274,9 +293,17 @@
   #app .library-continue-actions .btn { width: 100%; }
   #app .home-hero.is-compact { margin-top: 28px; }
 }
+
+}
 @media (max-width: 620px) {
+@layer workspaces {
+
   #app .library-continue-facts { grid-template-columns: auto minmax(0, 1fr); }
 }
+
+}
+@layer workspaces {
+
 
 /* Resume is the one brass action on a returning Library; each card opens
    with a quiet tone a step off the card's own. */
@@ -319,4 +346,56 @@
   font-family: var(--mono);
   font-size: var(--text-xs);
   color: var(--ink-3);
+}
+}
+
+
+/* Desktop layout, owned by this feature. */
+
+
+@media (min-width: 900px) {
+@layer workspaces {
+
+
+  /* Library: the resume plate and project shelf share the first screen. */
+  #app #tab-archive .page { padding: var(--space-5) 32px; }
+  #app .library-continue {
+    grid-template-columns: minmax(0, 1.2fr) minmax(380px, 1fr);
+    gap: 32px;
+    margin-bottom: var(--space-5);
+    padding-bottom: var(--space-5);
+  }
+  #app .library-continue-media { max-height: 300px; }
+  #app .library-continue-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+  #app .library-continue-lead { position: relative; padding-right: 56px; }
+  #app .library-continue-logo { position: absolute; right: 0; top: 0; width: 48px; height: 48px; }
+  #app .library-continue-body h2 { font-size: var(--text-6xl); }
+  #app .library-continue-side { gap: var(--space-3); }
+  #app .library-continue-facts {
+    grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 6px var(--space-3);
+  }
+  #app .library-continue-more .library-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  #app .library-continue-more .library-actions .btn {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    min-height: 36px;
+    padding: var(--space-2) 10px;
+    font-size: var(--text-sm);
+    gap: var(--space-2);
+    border: 1px solid var(--rule);
+    white-space: nowrap;
+  }
+  #app .library-continue-more .library-actions .btn::after { display: none; }
+  #app .world-card { box-shadow: none; border: 1px solid var(--rule); }
+}
+
 }
