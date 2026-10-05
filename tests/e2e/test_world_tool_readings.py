@@ -93,6 +93,11 @@ def test_map_library_and_hover_reading_survive_class_legend_changes(atlas_page):
         page.evaluate("view => selectMapView(view)", view_id)
         page.wait_for_function(
             "view => state.activeLayer === view", arg=view_id)
+        page.wait_for_function("""() => {
+          const image = document.getElementById('active-map-img');
+          return image?.complete && image.naturalWidth > 0
+            && !state.mapDetailPending;
+        }""")
         page.evaluate("""() => new Promise(resolve => requestAnimationFrame(
           () => requestAnimationFrame(resolve)))""")
 
