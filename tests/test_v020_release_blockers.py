@@ -61,6 +61,7 @@ class V020ReleaseBlockerTests(unittest.TestCase):
         world_id = "world_delete_race"
         handler = studio.StudioHandler.__new__(studio.StudioHandler)
         handler.path = f"/api/worlds/{world_id}"
+        handler.command = "DELETE"
         studio.JOBS[world_id] = jobs.new_job(
             world_id, 11, "balanced", "starting", "starting",
             cancellable=True)
