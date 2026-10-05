@@ -1,0 +1,10 @@
+HarfBuzz bundled in uharfbuzz 0.56.2
+https://raw.githubusercontent.com/harfbuzz/harfbuzz/863d3f7787c6df18d20e4535c5906bf3eb803bd5/COPYING
+
+python-bidi 0.6.11 (unmodified)
+https://github.com/MeirKriheli/python-bidi/tree/v0.6.11
+https://pypi.org/project/python-bidi/0.6.11/
+
+uharfbuzz 0.56.2 (unmodified)
+https://github.com/harfbuzz/uharfbuzz/tree/v0.56.2
+https://pypi.org/project/uharfbuzz/0.56.2/

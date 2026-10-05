@@ -10,6 +10,7 @@
     river:{label:'River',description:'Italic lettering kept upright and offset from a watercourse.',font:'italic',size:.78,spacing:.035,curve:0,path_shift:-.7},
     road:{label:'Road or sea lane',description:'Compact route lettering kept upright and clear of the line.',font:'serif',size:.72,spacing:.025,curve:0,path_shift:-.55},
   };
+  const CONTEXTUAL=/[\u0590-\u08ff\u0900-\u0fff\u1780-\u17ff\u200d\ufb1d-\ufdff\ufe70-\ufeff\u{1e800}-\u{1efff}]/u;
   function number(value,low,high,label){
     if(!['number','string'].includes(typeof value)||String(value).trim()===''||!Number.isFinite(Number(value))||Number(value)<low||Number(value)>high)throw Error(`Caption ${label} must be between ${low} and ${high}.`);
     return Number(value);
@@ -29,13 +30,13 @@
       const points=[];
       for(const p of item.path){if(!Array.isArray(p)||p.length!==2)throw Error('Caption path points must be coordinate pairs.');const pair=p.map(v=>number(v,-400,400,'path coordinate'));if(!points.length||pair.some((v,i)=>v!==points.at(-1)[i]))points.push(pair);}
       if(item.path.length&&points.length<2)throw Error('Caption path must have distinct points.');item.path=points;
-      if((item.angle||item.curve||item.spacing||item.path.length)&&/[\u0590-\u08ff\u0900-\u0fff\u1780-\u17ff\u200d\ufb1d-\ufdff\ufe70-\ufeff\u{1e800}-\u{1efff}]/u.test(item.text))throw Error('This script needs straight, unrotated captions with zero letter spacing; contextual shaping on curves is not supported.');
+      if(item.spacing&&CONTEXTUAL.test(item.text))throw Error('Contextual captions require zero letter spacing to preserve joining.');
       return item;
     });
   }
   function preset(value){
     const item={...DEFAULT,...value};const role=ROLES[item.role]||ROLES.caption;
-    return validate([{...item,font:role.font,size:role.size,spacing:role.spacing,
+    return validate([{...item,font:role.font,size:role.size,spacing:CONTEXTUAL.test(item.text)?0:role.spacing,
       curve:item.path?.length?0:role.curve,path_shift:item.path?.length?role.path_shift:0,upright:true}])[0];
   }
   function copyPath(object,catalog){
@@ -78,5 +79,5 @@
     if(value.path.length||value.angle||value.curve)return null;
     return ['text','size','font','spacing'].every(key=>extent[key]===value[key])?extent:null;
   }
-  return {DEFAULT,ROLES,ALIGNMENTS,SIDEWAYS,validate,preset,copyPath,alignTo,measured};
+  return {DEFAULT,ROLES,CONTEXTUAL,ALIGNMENTS,SIDEWAYS,validate,preset,copyPath,alignTo,measured};
 }));

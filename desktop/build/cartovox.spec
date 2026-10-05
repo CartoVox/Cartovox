@@ -37,7 +37,8 @@ ICON = ICON_DIR / (
 WINDOWS_VERSION = DESKTOP / ".build" / "windows_version_info.txt"
 MACOS_CODESIGN_IDENTITY = os.environ.get("ATLAS_MACOS_CODESIGN_IDENTITY") or None
 PLATFORM_IMPORTS = ["webview.platforms.qt"] if IS_LINUX else []
-PLATFORM_DATA = []
+PLATFORM_DATA = copy_metadata("uharfbuzz") + copy_metadata("python-bidi")
+PLATFORM_DATA.append((str(DESKTOP / "legal" / "contextual" / "*.txt"), "third-party-licenses/contextual"))
 # Optional bridge is a binary so PyInstaller signs it with the application.
 METAL_BRIDGE = ROOT / "native" / "atlas_metal" / "libcartovox_metal.dylib"
 PLATFORM_BINARIES = [(str(METAL_BRIDGE), "native/atlas_metal")] if IS_MAC and METAL_BRIDGE.is_file() else []
@@ -107,7 +108,7 @@ analysis = Analysis(
         (str(STAGE / "desktop" / "delta_access" / "service.json"),
          "desktop/delta_access"),
     ] + PLATFORM_DATA,
-    hiddenimports=(collect_submodules("world") + collect_submodules("pypdf")
+    hiddenimports=(collect_submodules("world") + collect_submodules("pypdf") + collect_submodules("uharfbuzz") + collect_submodules("bidi")
                    + PLATFORM_IMPORTS),
     hookspath=[],
     hooksconfig={},

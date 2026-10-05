@@ -89,7 +89,7 @@ def test_combining_marks_stay_with_their_letter():
     caption(path=[[0,0],[float('nan'),1]]),caption(path=[[0,0],[401,1]]),
     caption(path=[[i,0] for i in range(257)]),caption(path_offset=101),caption(path_shift=5),
     caption(role='ocean'),caption(source='../river'),caption(upright='yes'),
-    caption(text='<bad>\nname'),caption(text='مرحبا',curve=20),caption(text='नदी',angle=10),
+    caption(text='<bad>\nname'),caption(text='مرحبا',spacing=.1),caption(text='नदी',spacing=.1),
 ])
 def test_invalid_caption_geometry_is_rejected(value):
     with pytest.raises(ValueError):cartography.clean_appearance({'page_labels':[value]},rs.LAYER_IDS)
@@ -128,7 +128,7 @@ def test_browser_validation_and_copied_path_match_backend():
     script='''const api=require(process.argv[1]),catalog=JSON.parse(process.argv[2]),input=JSON.parse(process.argv[3]);
       const object={...catalog.object_defaults,kind:'path',points:[[-1,0],[0,-1],[1,0]],angle:90,flip:true,size:20,aspect:2};
       const before=JSON.stringify(object),path=api.copyPath(object,catalog);object.points[0][0]=0;
-      const rejected=[];for(const patch of [{angle:true},{curve:181},{path:[[0,0],[0,0]]},{path:[[false,0],[1,1]]},{text:'مرحبا',curve:20},{role:'ocean'},{source:'../river'},{upright:'yes'},{path_shift:5}]){try{api.validate([{...input[0],...patch}]);rejected.push(false);}catch(_){rejected.push(true);}}
+      const rejected=[];for(const patch of [{angle:true},{curve:181},{path:[[0,0],[0,0]]},{path:[[false,0],[1,1]]},{text:'مرحبا',spacing:.2},{role:'ocean'},{source:'../river'},{upright:'yes'},{path_shift:5}]){try{api.validate([{...input[0],...patch}]);rejected.push(false);}catch(_){rejected.push(true);}}
       const preset=api.preset({...input[1],role:'river'});
       process.stdout.write(JSON.stringify({captions:api.validate(input),path,rejected,preset}));'''
     result=subprocess.run([node,'-e',script,str(module),json.dumps(catalog),json.dumps(records)],text=True,capture_output=True,check=True)
@@ -137,3 +137,75 @@ def test_browser_validation_and_copied_path_match_backend():
     assert np.allclose(value['path'],[[0,20],[10,0],[0,-20]])
     assert all(value['rejected'])
     assert value['preset']['font']=='italic' and value['preset']['path_shift']==-.7
+
+
+@pytest.mark.parametrize('spec',[
+ {'text':'مرحبا بالعالم','curve':120},
+ {'text':'नदी और पर्वत','curve':-80,'angle':20},
+ {'text':'שלום עולם','path':[[-22,0],[0,-5],[22,0]],'path_shift':-.5},
+ {'text':'مرحبا River 123','angle':35},
+ {'text':'แม่น้ำ','curve':45},
+ {'text':'ទន្លេ','path':[[-20,0],[20,0]]},
+])
+def test_contextual_runs_preserve_joining_and_tile_parity(world,spec):
+    record=caption(x=50,y=50,size=3,**spec)
+    appearance={'page_labels':[record]}
+    plan=rs.plan(world,resolution=512,layers=['captions'],appearance=appearance)
+    source=rs.Source(world)
+    whole=rs.render_tile(source,plan,'captions',rs.tile_grid(512,512)[0])
+    stitched=np.zeros_like(whole);cache={}
+    for tile in rs.tile_grid(512,128):
+        pixels=rs.render_tile(source,plan,'captions',tile,cache=cache)
+        stitched[tile['y']:tile['y']+tile['height'],tile['x']:tile['x']+tile['width']]=pixels
+    assert np.array_equal(whole,stitched)
+    assert np.count_nonzero(whole[...,3])>30
+    assert cache['contextual_mask_bytes']<=lettering.GLYPH_CACHE_BYTES
+    root=ET.fromstring(lettering.svg_document(plan['appearance'],512,256))
+    ns={'s':'http://www.w3.org/2000/svg'}
+    assert not root.findall('.//s:tspan',ns)
+    if record['path'] or record['curve']:
+        texts=root.findall('.//s:textPath',ns)
+        assert len(texts)==2 and all(t.text==record['text'] for t in texts)
+        assert all(t.get('href').startswith('#caption-path-') for t in texts)
+
+
+def test_contextual_shaper_uses_joined_forms_and_keeps_latin_digits_in_order():
+    from world.contextual_lettering import shape,visual_runs
+    font=rs._font_for({},40,'serif')
+    joined=shape('لا',font,40)
+    isolated=[shape(c,font,40) for c in 'لا']
+    # This Noto family builds lam-alef from two joining forms rather than one glyph.
+    assert [g['id'] for g in joined['glyphs']] != [g['id'] for r in reversed(isolated) for g in r['glyphs']]
+    assert joined['length'] < sum(r['length'] for r in isolated)
+    assert all(g['id'] for g in joined['glyphs'])
+    runs=visual_runs('مرحبا River 123',font.path)
+    assert any('River 123' in r['text'] for r in runs)
+    assert all('ابحرم' not in r['text'] for r in runs)
+
+
+def test_contextual_role_presets_use_zero_tracking_and_curved_geometry():
+    module=Path(__file__).resolve().parents[1]/'web/render-lettering.js'
+    result=subprocess.run(['node','-e',
+      "const a=require(process.argv[1]);console.log(JSON.stringify(a.preset({text:'مرحبا',role:'region'})))",
+      str(module)],text=True,capture_output=True,check=True)
+    value=json.loads(result.stdout)
+    assert value['spacing']==0 and value['curve']==-18
+    assert lettering.clean_captions([value])==[value]
+
+
+def test_contextual_fonts_match_pinned_offline_sources():
+    from world.contextual_lettering import FONT_DIR,FALLBACKS
+    sources=json.loads((FONT_DIR/'contextual-sources.json').read_text())
+    assert len(sources['files'])==10
+    for row in sources['files']:
+        assert hashlib.sha256((FONT_DIR/row['file']).read_bytes()).hexdigest()==row['sha256']
+        assert row['source'].startswith('https://raw.githubusercontent.com/')
+    assert all(p.is_file() for p in FALLBACKS)
+
+
+def test_contextual_mask_bounds_long_high_resolution_captions():
+    from world.contextual_lettering import shape,mask,MAX_MASK_PIXELS
+    run=shape('مرحبا '*24,rs._font_for({},400,'serif'),400)
+    pixels,scale,_=mask(run,30)
+    assert pixels.nbytes<=MAX_MASK_PIXELS
+    assert 0<scale<1 and pixels.any()

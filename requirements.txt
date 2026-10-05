@@ -14,3 +14,7 @@ matplotlib>=3.11.2,<3.12
 # only core image operations and 5.x offers it nothing yet.
 opencv-python-headless==4.14.0.94
 pypdf>=6.19,<7
+
+# Offline contextual caption shaping, including mixed-direction text.
+uharfbuzz==0.56.2
+python-bidi==0.6.11

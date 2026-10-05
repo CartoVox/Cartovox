@@ -20,8 +20,7 @@ ROLE_COLORS = {'region': '#3d3328', 'terrain': '#44513a',
                'river': '#355f78', 'road': '#5b4635'}
 GLYPH_CACHE_BYTES = 16 * 1024 * 1024
 HALO_ALPHA = 210
-#: Scripts whose letters change shape with their neighbours. Curved captions
-#: place each cluster independently, so these are refused rather than broken.
+#: Scripts shaped as complete runs before a continuous mask follows the curve.
 CONTEXTUAL_SCRIPTS = re.compile(
     r'[\u0590-\u08ff\u0900-\u0fff\u1780-\u17ff\u200d\ufb1d-\ufdff\ufe70-\ufeff\U0001e800-\U0001efff]')
 
@@ -66,10 +65,8 @@ def clean_captions(value):
                 item['path'].append(point)
         if points and len(item['path']) < 2:
             raise ValueError('caption path must have distinct points')
-        shaped = item['curve'] or item['path'] or item['angle'] or item['spacing']
-        if shaped and CONTEXTUAL_SCRIPTS.search(item['text']):
-            raise ValueError('this script needs straight, unrotated captions with zero letter spacing; '
-                             'contextual shaping on curves is not supported')
+        if item['spacing'] and CONTEXTUAL_SCRIPTS.search(item['text']):
+            raise ValueError('contextual captions require zero letter spacing to preserve joining')
         result.append(item)
     return result
 
@@ -109,6 +106,10 @@ def layout(record, appearance, width, height, cache):
     size = max(9, round(width / 75 * record['size'] * spec.get('size', 1)))
     face = spec.get('font', 'display') if record['font'] == 'layer' else record['font']
     font = _font_for(cache, size, face)
+    contextual = None
+    if CONTEXTUAL_SCRIPTS.search(record['text']):
+        from .contextual_lettering import shape
+        contextual = shape(record['text'], font, size)
     chars = clusters(record['text'])
     spacing = record['spacing'] * size
     prefix = ''
@@ -117,6 +118,9 @@ def layout(record, appearance, width, height, cache):
         prefix += char
         centers.append(float(font.getlength(prefix)) - float(font.getlength(char)) / 2 + i * spacing)
     length = max(1, float(font.getlength(record['text'])) + max(0, len(chars) - 1) * spacing)
+    if contextual is not None:
+        length = contextual['length']
+        chars, centers = [record['text']], [length / 2]
     center = np.array([width * record['x'] / 100, height * record['y'] / 100])
     angle = math.radians(record['angle'])
     rotate = np.array([[math.cos(angle), -math.sin(angle)], [math.sin(angle), math.cos(angle)]])
@@ -155,7 +159,9 @@ def layout(record, appearance, width, height, cache):
             point = point @ rotate.T + center
         glyphs.append({'text': char, 'x': float(point[0]), 'y': float(point[1]), 'angle': rotation})
     return {'record': record, 'font': font, 'face': face, 'size': size, 'length': length, 'fit': fit,
-            'glyphs': glyphs, 'points': points, 'center': center, 'spec': spec}
+            'glyphs': glyphs, 'points': points, 'center': center, 'spec': spec,
+            'contextual': contextual, 'rotate': rotate, 'bend': bend,
+            'distances': distances, 'start': start}
 
 
 def _sprite(item, glyph, phase, cache):
@@ -212,6 +218,13 @@ def render(window, cache):
         record = item['record']
         spec = item['spec']
         size = item['size']
+        if item['contextual'] is not None:
+            from .contextual_lettering import render as render_contextual
+            for phase in ('halo', 'ink'):
+                if phase == 'halo' and spec.get('halo_width', 1) == 0:
+                    continue
+                image.alpha_composite(render_contextual(item, window, phase, cache))
+            continue
         if is_straight(record):
             role_ink = ImageColor.getrgb(
                 ROLE_COLORS.get(record['role'], '#282621')) + (255,)
@@ -261,7 +274,20 @@ def svg_document(appearance, width, height):
             'data-upright': str(record['upright']).lower(),
         })
         ET.SubElement(group, 'title').text = record['text']
-        font_name = item['font'].getname()[0]
+        font_name = ', '.join(item['contextual']['families']) if item['contextual'] else item['font'].getname()[0]
+        if item['contextual'] and (record['curve'] or record['path']):
+            if item['points'] is not None:
+                positions = []
+                for distance in np.linspace(0, item['length'] * item['fit'], 128):
+                    point, rotation = route_point(item['points'], item['distances'], item['start'] + distance)
+                    radians = math.radians(rotation)
+                    positions.append(point + np.array([-math.sin(radians), math.cos(radians)]) * item['size'] * record['path_shift'])
+            else:
+                radius = item['length'] / item['bend']
+                positions = [np.array([radius * math.sin(d / radius), radius * (1 - math.cos(d / radius))]) @ item['rotate'].T + item['center']
+                             for d in np.linspace(-item['length']/2, item['length']/2, 128)]
+            path_id = f'caption-path-{index + 1}'
+            ET.SubElement(group, 'path', {'id': path_id, 'd': 'M' + ' L'.join(f'{p[0]:.6f},{p[1]:.6f}' for p in positions), 'fill': 'none', 'stroke': 'none'})
         weight = halo_weight(item['size'], spec) * item['fit']
         # Halo and ink are separate text elements to retain the PNG halo opacity.
         for phase in ('halo', 'ink'):
@@ -276,7 +302,17 @@ def svg_document(appearance, width, height):
                 attrs.update({'stroke': spec.get('halo_color', '#ffffff'), 'stroke-width': str(weight * 2),
                               'stroke-linejoin': 'round', 'opacity': str(HALO_ALPHA / 255)})
             text = ET.SubElement(group, 'text', attrs)
-            if is_straight(record):
+            if item['contextual'] and (record['curve'] or record['path']):
+                text.set('direction', 'rtl' if next((unicodedata.bidirectional(c) for c in record['text'] if unicodedata.bidirectional(c) in ('L','R','AL')), 'L') in ('R','AL') else 'ltr')
+                text.set('unicode-bidi', 'plaintext')
+                path_text = ET.SubElement(text, 'textPath', {'href': '#' + path_id, 'startOffset': '50%', 'textLength': str(item['length'] * item['fit']), 'lengthAdjust': 'spacingAndGlyphs'})
+                path_text.text = record['text']
+            elif item['contextual']:
+                text.set('x', str(item['center'][0]))
+                text.set('y', str(item['center'][1]))
+                text.set('transform', f"rotate({record['angle']} {item['center'][0]} {item['center'][1]})")
+                text.text = record['text']
+            elif is_straight(record):
                 text.set('x', str(item['center'][0]))
                 text.set('y', str(item['center'][1]))
                 text.text = record['text']

@@ -32,6 +32,8 @@ relicense, or sublicense any of them.
 | Pillow | 12.3.0 or later within 12.x (12.3.0 in the build inputs) | MIT-CMU (HPND) | `_internal/PIL/` |
 | Matplotlib | 3.11.2 or later within 3.11 (3.11.2 in the build inputs) | Matplotlib licence (BSD-style, 1.3.0 and later) | `_internal/matplotlib/` |
 | opencv-python-headless | 4.14.0.94 (pinned) | Apache-2.0 | `_internal/cv2/` |
+| uharfbuzz (bundled HarfBuzz) | 0.56.2 (pinned) | Apache-2.0; HarfBuzz MIT-style copyright | `_internal/uharfbuzz*dist-info/licenses/`, `_internal/third-party-licenses/contextual/` |
+| python-bidi (unmodified library) | 0.6.11 (pinned) | LGPL-3.0-or-later; embedded Rust components retain their own notices | `_internal/python_bidi*dist-info/licenses/` |
 | pypdf | 6.19 or later within 6.x (6.19.0 in the build inputs) | BSD-3-Clause | `_internal/pypdf/` |
 | pywebview | 5.4–6.x (6.2.1 in the build inputs) | BSD-3-Clause | `_internal/webview/` |
 | pywinrt: winrt-runtime, winrt-Windows.Media.Ocr, winrt-Windows.Graphics.Imaging, winrt-Windows.Storage.Streams, winrt-Windows.Globalization, winrt-Windows.Foundation, winrt-Windows.Foundation.Collections | 3.2.1 (pinned), Windows builds only | MIT (Copyright (c) Microsoft Corporation; Copyright (c) 2021-2025 David Lechner) | `_internal/winrt/` |
@@ -336,3 +338,20 @@ the same licence identifiers as this file.
 
 See `docs/reference/licensing.md` for the maintainer checklist and the outstanding
 items that must be closed before CartoVox is sold.
+
+
+### Contextual lettering libraries and fonts
+
+Offline map captions use the unmodified uharfbuzz and python-bidi libraries.
+Their distribution metadata and full licence texts ship with the application;
+HarfBuzz's complete copyright notice and exact version/source references are
+retained in `third-party-licenses/contextual/`. The python-bidi source is at
+<https://github.com/MeirKriheli/python-bidi/tree/v0.6.11>. Its LGPL terms allow
+use, modification and replacement of that library; they do not replace the
+CartoVox licence for other code. The LGPL text and incorporated GPL text are
+both retained in the library's `dist-info/licenses` directory.
+
+Noto Sans Arabic, Devanagari, Hebrew, Thai and Khmer caption fallbacks are
+unmodified SIL OFL fonts. `web/vendor/fonts/contextual-sources.json` records
+the exact upstream files and hashes; family-specific full OFL texts are kept
+beside the fonts. These fonts do not replace the interface's existing faces.

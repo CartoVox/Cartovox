@@ -106,3 +106,20 @@ def test_curved_and_path_captions_roundtrip(atlas_page,tmp_path):
     from shutil import copyfile
     composite=path.parent/'composition.png'
     if composite.exists():copyfile(composite,artifact/'composition.png')
+
+
+def test_contextual_curve_preview_and_recipe_export(atlas_page,tmp_path):
+    page=_open_render(atlas_page)
+    page.locator('summary').filter(has_text='Titles and captions').click()
+    page.locator('#btn-render-add-caption').click()
+    field=page.get_by_label('Caption 1 caption',exact=True)
+    field.fill('مرحبا River 123');field.press('Tab')
+    page.get_by_label('Caption 1 path and fine tuning',exact=True).click()
+    field=page.get_by_label('Caption 1 curve (°)',exact=True)
+    field.fill('95');field.press('Tab')
+    assert page.get_by_label('Caption 1 letter spacing (em)',exact=True).is_disabled()
+    page.locator('#btn-render-preview').click()
+    page.locator('#render-preview-img').wait_for(state='visible')
+    with page.expect_download() as result:page.locator('#btn-render-export-recipe').click()
+    value=json.loads(Path(result.value.path()).read_text())['settings']['appearance']['page_labels'][0]
+    assert value['text']=='مرحبا River 123' and value['curve']==95 and value['spacing']==0

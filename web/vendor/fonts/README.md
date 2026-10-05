@@ -99,3 +99,14 @@ finished application or installer and checks these files explicitly.
 
 The separate `assets/fonts/` directory controls type drawn onto illustrated
 atlas plates. Those optional author-supplied fonts do not affect the dashboard.
+
+
+## Contextual map captions
+
+Noto Sans Arabic, Devanagari, Thai and Khmer variable TrueType fonts and the
+regular Noto Sans Hebrew face
+are bundled unchanged for offline caption shaping. Each has its own retained
+`OFL-NotoSans*.txt` licence; `contextual-sources.json` records the pinned
+Google Fonts commit, exact upstream URLs and SHA-256 digests. These faces are
+map-lettering fallbacks and do not change the interface font. Fonts without
+a covered glyph are refused rather than replaced by empty boxes.

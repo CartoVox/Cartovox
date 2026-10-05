@@ -578,7 +578,7 @@
         const advancedFields=doc.createElement('div');advancedFields.className='render-caption-fine-fields';
         for(const [key,name]of [['angle','Rotation (°)'],['curve','Curve (°)'],['spacing','Letter spacing (em)'],['path_offset','Along path (%)'],['path_shift','Distance from path (em)']]){
           const field=doc.createElement('label');field.textContent=name;const input=doc.createElement('input');input.type='number';input.required=true;input.step='any';input.dataset.captionIndex=index;input.dataset.captionKey=key;input.setAttribute('aria-label',`Caption ${index+1} ${name.toLowerCase()}`);
-          const limits={angle:[-180,180],curve:[-180,180],spacing:[0,1],path_offset:[0,100],path_shift:[-4,4]};[input.min,input.max]=limits[key];input.value=values[key];input.disabled=(key==='curve'&&!!values.path.length)||(['path_offset','path_shift'].includes(key)&&!values.path.length);field.append(input);advancedFields.append(field);
+          const limits={angle:[-180,180],curve:[-180,180],spacing:[0,1],path_offset:[0,100],path_shift:[-4,4]};[input.min,input.max]=limits[key];input.value=values[key];input.disabled=(key==='spacing'&&lettering.CONTEXTUAL.test(values.text))||(key==='curve'&&!!values.path.length)||(['path_offset','path_shift'].includes(key)&&!values.path.length);field.append(input);advancedFields.append(field);
         }
         const uprightLabel=doc.createElement('label');const upright=doc.createElement('input');upright.type='checkbox';upright.checked=values.upright;upright.dataset.captionIndex=index;upright.dataset.captionKey='upright';upright.setAttribute('aria-label',`Caption ${index+1} keep path lettering upright`);uprightLabel.append(upright,doc.createTextNode(' Keep path lettering upright automatically'));advancedFields.append(uprightLabel);advanced.append(advancedFields);
         const pathLabel=doc.createElement('label');pathLabel.textContent='Copy path from drawing';pathLabel.className='render-caption-path';
@@ -591,7 +591,7 @@
           button.setAttribute('aria-label',`Caption ${index+1} ${label.toLowerCase()}`);button.disabled=action==='attach'?!paths.length:!values.path.length;actions.append(button);
         }
         advanced.append(actions);
-        const status=doc.createElement('p');status.className='side-note render-caption-path';status.textContent=values.path.length?`Following a ${values.path.length}-point path${values.source?' from saved geography':''}. Distance moves the lettering beside the line; automatic upright orientation prevents upside-down names. Text shrinks only when the path is too short.`:'Positive curves arch upward; negative curves bend downward. Draw a path under Draw and arrange or use a saved feature above.';advanced.append(status);row.append(advanced);
+        const status=doc.createElement('p');status.className='side-note render-caption-path';status.textContent=values.path.length?`Following a ${values.path.length}-point path${values.source?' from saved geography':''}. Distance moves the lettering beside the line; automatic upright orientation prevents upside-down names. Text shrinks only when the path is too short.`:'Positive curves arch upward; negative curves bend downward. Draw a path under Draw and arrange or use a saved feature above.';if(lettering.CONTEXTUAL.test(values.text))status.textContent+=' Contextual lettering keeps joined characters together; letter spacing stays at zero.';advanced.append(status);row.append(advanced);
         const remove = doc.createElement('button'); remove.type = 'button'; remove.className = 'text-btn';
         remove.textContent = 'Remove caption'; remove.dataset.removeCaption = index;
         remove.setAttribute('aria-label', `Remove caption ${index+1}`); row.append(remove); host.append(row);
@@ -614,12 +614,13 @@
         const caption = studio.appearance.page_labels[Number(input.dataset.captionIndex)];
         const next=input.type==='number'?Number(input.value):input.type==='checkbox'?input.checked:input.value.trim();
         const value={...caption,[input.dataset.captionKey]:next};
+        if(input.dataset.captionKey==='text'&&lettering.CONTEXTUAL.test(value.text))value.spacing=0;
         try{const clean=lettering.validate([value])[0];rememberCaptions();Object.assign(caption,clean);captionsChanged('edit caption');}catch(error){input.value=({...lettering.DEFAULT,...caption})[input.dataset.captionKey];message(error.message);return;}
         if (input.dataset.captionKey === 'text') {
           const option = [...node('render-position-target').options].find(x => x.value === `caption:${input.dataset.captionIndex}`);
           if (option) option.textContent = `Place caption: ${caption.text}`;
         }
-        if(['role','upright'].includes(input.dataset.captionKey))renderCaptions();update();
+        if(['role','upright','text'].includes(input.dataset.captionKey))renderCaptions();update();
       });
       listen(node('render-captions'), 'click', e => {
         const style=e.target.closest('[data-caption-style]');

@@ -108,6 +108,16 @@ DEFAULT_SCRATCH = BUILD_ROOT / "verification"
 #: artifact that drops one renders in a substitute font on a machine with no
 #: network to fetch the real one, which is every machine CartoVox runs on.
 BUNDLED_FONTS = (
+    "NotoSansArabic-Variable.ttf",
+    "OFL-NotoSansArabic.txt",
+    "NotoSansDevanagari-Variable.ttf",
+    "OFL-NotoSansDevanagari.txt",
+    "NotoSansHebrew-Regular.ttf",
+    "OFL-NotoSansHebrew.txt",
+    "NotoSansThai-Variable.ttf",
+    "OFL-NotoSansThai.txt",
+    "NotoSansKhmer-Variable.ttf",
+    "OFL-NotoSansKhmer.txt",
     "Archivo-Variable.ttf",
     "Archivo-Italic-Variable.ttf",
     "DMMono-Regular.ttf",
