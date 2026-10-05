@@ -100,6 +100,7 @@ class DesktopApi:
         return {
             "data": data_root(),
             "worlds": worlds_root(),
+
             "logs": self._session.log_path.parent,
             "support": self._session.app_data_dir / "support",
         }
@@ -209,9 +210,23 @@ class DesktopApi:
             logging.getLogger(LOGGER_NAME).exception("Could not open the players' view")
             return {"ok": False, "error": f"The players' view did not open: {exc}"}
 
+    def choose_notes_inbox(self) -> dict:
+        """Grant read access only to a folder the author picked in a native dialog."""
+        try:
+            selected = self._folder_picker()
+            if selected is None: return {'ok': False, 'cancelled': True}
+            from world.notes_inbox import choose
+            return {'ok': True, **choose(selected)}
+        except (OSError, ValueError) as error:
+            return {'ok': False, 'error': str(error)}
+
     def open_folder(self, kind: str) -> dict:
         """Open a known CartoVox directory; arbitrary paths never cross the bridge."""
-        target = self._folders.get(str(kind))
+        try:
+            from world.notes_inbox import folder as inbox_folder
+            target = inbox_folder() if str(kind) == "inbox" else self._folders.get(str(kind))
+        except (OSError, ValueError) as error:
+            return {"ok": False, "error": str(error)}
         if target is None:
             return {"ok": False, "error": "Unknown CartoVox folder."}
         try:

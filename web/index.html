@@ -5776,6 +5776,19 @@
                   <p class="side-note" data-keep-note>Review visible Dropbox, iCloud or Syncthing copies before editing. Finish syncing before switching devices; offline writers cannot observe each other’s session markers.</p>
                   <div id="sync-safety-content"></div>
                 </details>
+                <details id="notes-inbox-panel" class="writing-transfer">
+                  <summary>Notes inbox from your phone</summary>
+                  <p class="side-note" data-keep-note>Sync a dedicated folder of Markdown or text notes to this device. Watching announces changes; each import is reviewed. Source notes are kept.</p>
+                  <p id="notes-inbox-path" class="side-note"></p>
+                  <div class="writing-transfer-row">
+                    <button type="button" id="notes-inbox-create" class="btn btn-ghost btn-sm">Create default inbox</button>
+                    <button type="button" id="notes-inbox-choose" class="btn btn-ghost btn-sm">Choose inbox folder</button>
+                    <button type="button" id="notes-inbox-open" class="btn btn-ghost btn-sm">Open inbox folder</button>
+                  </div>
+                  <label><input type="checkbox" id="notes-inbox-watch"> Watch this inbox for the open world</label>
+                  <div class="writing-transfer-row"><button type="button" id="notes-inbox-check" class="btn btn-ghost btn-sm">Check inbox</button><button type="button" id="notes-inbox-review" class="btn btn-ghost btn-sm">Review inbox notes</button></div>
+                  <p id="notes-inbox-status" class="side-note" role="status">Open a saved world to review captures.</p>
+                </details>
               </div>
             </div>
           </aside>
@@ -8110,6 +8123,7 @@
   <script src="codex-bulk-rename.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="lexicon.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="codex-bulk-describe.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="notes-inbox.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="sync-safety.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="vault-sync.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="codex-browser.js" defer></script>

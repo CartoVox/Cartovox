@@ -257,3 +257,18 @@ def test_players_view_opens_only_a_scene_page_on_this_server(tmp_path):
     for bad in [("https://example.com", "composition"), (scene, "../x"), (scene + "&x=1", "composition")]:
         assert api.open_players_view(*bad)["ok"] is False
     assert len(opened) == 1
+
+
+def test_notes_inbox_native_picker_grants_only_selected_folder(tmp_path,monkeypatch):
+    from world import notes_inbox
+    data=tmp_path/'data';data.mkdir()
+    monkeypatch.setattr(notes_inbox.paths,'data_root',lambda:data)
+    selected=tmp_path/'phone';selected.mkdir();(selected/'Capture.md').write_text('A captured note')
+    opened=[]
+    api=DesktopApi(make_session(tmp_path),folder_picker=lambda:selected,path_opener=opened.append)
+    result=api.choose_notes_inbox()
+    assert result['ok'] and result['path']==str(selected) and len(result['files'])==1
+    assert api.open_folder('inbox')['ok'] and opened==[selected]
+    assert api.open_folder(str(selected))['ok'] is False
+    cancelled=DesktopApi(make_session(tmp_path/'cancel'),folder_picker=lambda:None).choose_notes_inbox()
+    assert cancelled=={'ok':False,'cancelled':True}

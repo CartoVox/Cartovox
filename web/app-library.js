@@ -229,6 +229,7 @@
             actions.loadLoreOverrides();
             services.vaultSyncDomain.refresh();
             services.syncSafetyDomain.clear();
+            services.notesInboxDomain.clear();
             actions.loadAtlasPlates();
             if (fresh) {
               services.worldPanelDomain.closeAllWorldTools();

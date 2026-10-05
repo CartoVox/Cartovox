@@ -216,7 +216,7 @@
         await track(async () => {
           setStatus('Reading the vault…');
           picked = await source();
-          preview = await api({ action: 'preview', ...picked }, world);
+          preview = await api({ ...picked, action: picked.inbox ? 'inbox-preview' : 'preview' }, world);
         }, { control: [el('btn-vault-sync-zip'), el('btn-vault-sync-folder')], working: 'Reading…',
              notice: { title: 'Reading the vault', detail: 'Comparing every page with what was exported.' } });
       } catch (error) {
@@ -251,7 +251,7 @@
       const world = owner;
       try {
         const result = await track(() => api({
-          action: 'apply', ...upload, token: review.token, decisions: decisions(review, chosen),
+          ...upload, action: upload.inbox ? 'inbox-apply' : 'apply', token: review.token, decisions: decisions(review, chosen),
         }, world), { control: el('vault-sync-apply'), working: 'Bringing it back…', region: el('vault-sync-items'),
               notice: { title: 'Bringing the vault back', detail: 'Lore edits redraw the Compendium; a large world takes a while.' } });
         el('vault-sync-dialog').close?.();

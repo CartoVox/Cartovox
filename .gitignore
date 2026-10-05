@@ -1,5 +1,7 @@
 # Private author material and generated worlds
 worlds/
+/inbox/
+/.notes-inbox-location.json
 /scenes/
 /structure-library/
 /artwork-library/

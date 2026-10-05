@@ -123,6 +123,7 @@ Object.defineProperties(appServices, {
   codexRenameDomain: { get: () => codexRenameDomain },
   vaultSyncDomain: { get: () => vaultSyncDomain },
   syncSafetyDomain: { get: () => syncSafetyDomain },
+  notesInboxDomain: { get: () => notesInboxDomain },
   loreImportDomain: { get: () => loreImportDomain },
   codexBulkRenameDomain: { get: () => codexBulkRenameDomain },
   lexiconDomain: { get: () => lexiconDomain },
@@ -334,6 +335,8 @@ codexRenameDomain.init(elements.dossierContent);
 
 // An edited Obsidian vault brought back, reviewed before anything is written
 // (web/vault-sync.js). Its lore edits reach the editor and the Compendium at once.
+const notesInboxDomain = workspaceAssets.defer('world', () => appActions.composeNotesInboxDomain());
+workspaceAssets.register('world', () => { notesInboxDomain.mount(); });
 const syncSafetyDomain = workspaceAssets.defer('world', () => appActions.composeSyncSafetyDomain());
 workspaceAssets.register('world', () => { syncSafetyDomain.mount(); });
 const vaultSyncDomain = workspaceAssets.defer('world', () => appActions.composeVaultSyncDomain());

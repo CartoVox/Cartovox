@@ -2,14 +2,14 @@
 
 Changes for testers; final qualification pending. Heavy tools load on first use. Installer targets: Apple Silicon macOS/Linux x64; Windows checks remain pending.
 - **Explore offline starters.** Library offers seven saved genre worlds with editable copies and no build. Each uses Sketch detail (360 × 180); reopening
-  keeps your edits, and another copy is independent. Copy sizes are shown.
-- **Build with less memory.** Create offers a fixed 720 × 360 profile with
-  four seasons, standard map detail and illustrated plates deferred. Preflight
+  keeps your edits; independent copy sizes are shown.
+- **Build with less memory.** Create offers a fixed 720 × 360 profile with four seasons, standard map detail and illustrated plates deferred. Preflight
   recommends it on 8 GB machines; other output choices return to Standard.
 - Create's pending actions leave keyboard focus while you choose a route; route descriptions stay readable in dark mode.
 - Disclosure help uses its heading's hover/focus tip; help, toolbar movement and travel targets are easier to activate.
 - Compact Settings keeps its screen-reader name. Missing Compendium values have no unnamed links; status messages have a named region.
 
+- **Capture phone notes.** Watch a synced Markdown/text inbox, review captures through vault sync and undo imports without changing source notes.
 - **Share an offline reader.** Packets/backups include a free read-only HTML reader for saved PNG maps and text, with no account or connection.
 - **Review sync copies.** Compendium retains cloud conflict editions and blocks contested world writes; finish syncing before switching devices.
 ## Maps

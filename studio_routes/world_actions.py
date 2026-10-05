@@ -166,7 +166,13 @@ def post_vault_sync(_world_id: str, world_dir: str, body: Body,
     from world.manager import invalidate_search_index
     try:
         action = body.get('action')
-        if action == 'preview':
+        if action in ('inbox-status', 'inbox-create', 'inbox-preview', 'inbox-apply'):
+            from world import notes_inbox
+            if action == 'inbox-status': result = notes_inbox.status()
+            elif action == 'inbox-create': result = notes_inbox.create()
+            elif action == 'inbox-preview': result = notes_inbox.preview(world_dir)
+            else: result = notes_inbox.apply(world_dir, dict(body))
+        elif action == 'preview':
             result = vault_sync.prepare(world_dir, body)
         elif action == 'apply':
             result = vault_sync.apply(world_dir, body)
@@ -180,7 +186,7 @@ def post_vault_sync(_world_id: str, world_dir: str, body: Body,
             result = vault_sync.status(world_dir)
         else:
             raise ValueError('Unknown vault sync action')
-        if action in ('apply', 'undo', 'forget', 'unhide'):
+        if action in ('apply', 'undo', 'forget', 'unhide', 'inbox-apply'):
             invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
         return JsonResponse(result)
     except vault_sync.Conflict as error:

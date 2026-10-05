@@ -1504,6 +1504,9 @@ def _plan(world_dir: str, upload: Dict[str, Any]) -> Dict[str, Any]:
                                      f"use yours (the other is kept in the undo), or keep yours as {copy_to}."))
                 internal["replace"] = text
                 internal["copy"] = (copy_to, text)
+            if (manifest or {}).get("capture") == "notes-inbox" and status == "conflict":
+                item.update(options=["keep", "copy"], default="keep",
+                            summary=f"This imported capture was edited here. Keep it, or keep the incoming text as {copy_to}.")
             internal["current"] = now
         internal["now_sha"] = current_sha(path)
         items.append((item, internal))
