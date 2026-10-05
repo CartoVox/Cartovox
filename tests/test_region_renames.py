@@ -1,6 +1,9 @@
 """Natural regions can be renamed, and the rename survives like any other."""
 from __future__ import annotations
 
+from app_composition_probe import run_app_section
+
+
 import json
 from pathlib import Path
 
@@ -98,18 +101,21 @@ def test_regeneration_paths_reapply_region_renames():
 
 
 def test_the_editor_and_lands_pages_reach_every_named_thing():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    kinds = index.split('id="le-rename-kind"', 1)[1].split("</select>", 1)[0]
-    for kind in ("realm", "city", "town", "power", "culture", "religion",
-                 "continent", "ocean", "range", "river", "lake", "water",
-                 "desert", "region"):
+    index = (WEB / 'index.html').read_text(encoding='utf-8')
+    kinds = index.split('id="le-rename-kind"', 1)[1].split('</select>', 1)[0]
+    for kind in ('realm', 'city', 'town', 'power', 'culture', 'religion', 'continent',
+                 'ocean', 'range', 'river', 'lake', 'water', 'desert', 'region'):
         assert f'<option value="{kind}">' in kinds, kind
-    editor = (WEB / "lore-editor.js").read_text(encoding="utf-8")
+    editor = (WEB / 'lore-editor.js').read_text(encoding='utf-8')
     assert "town: 'cities'" in editor and "region: 'regions'" in editor
-    lands = (WEB / "lands-browser.js").read_text(encoding="utf-8")
-    assert "data-land-rename" in lands and "renameRegion(regionId, name)" in lands
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert "loreEditorDomain.rename('regions', regionId, name)" in app
+    lands = (WEB / 'lands-browser.js').read_text(encoding='utf-8')
+    assert 'data-land-rename' in lands and 'renameRegion(regionId, name)' in lands
+    result = run_app_section('compendium-content', """
+      let config;const calls=[];window.AtlasLandsBrowser={create:options=>{config=options;return {};}};
+      services.loreEditorDomain={rename:(...args)=>{calls.push(args);return 'saved';}};
+      section.composeLandsBrowserDomain();return {calls,value:await config.renameRegion('phys_1','Copper Coast')};
+    """)
+    assert result == {'calls': [['regions', 'phys_1', 'Copper Coast']], 'value': 'saved'}
 
 
 def test_every_clickable_chip_gets_the_hand_cursor_and_a_hover_lift():

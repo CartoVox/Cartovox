@@ -1,5 +1,8 @@
 """Behavior contracts for the weather year frontend domain."""
 
+from app_composition_probe import run_app_sections, run_workspace_boot_probe
+
+
 import json
 from pathlib import Path
 import shutil
@@ -269,19 +272,28 @@ def test_dispose_releases_every_listener_and_helpers_are_pure():
 
 
 def test_the_module_loads_before_the_app_and_is_registered_everywhere():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
+    index = (WEB / 'index.html').read_text(encoding='utf-8')
     assert index.index('src="weather-year.js"') < index.index('src="app.js"')
-    assert 'id="btn-weather-year"' in index
-    assert 'id="weather-year-panel"' in index
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert "window.AtlasWeatherYear.create({" in app
-    assert "weatherYearDomain.init();" in app
-    assert "weatherYearDomain.close();" in app
-    manager = (WEB / "world-panel-manager.js").read_text(encoding="utf-8")
+    assert 'id="btn-weather-year"' in index and 'id="weather-year-panel"' in index
+    result = run_app_sections({'labs': 'labs', 'world': 'world'}, """
+      const calls=[];let config;window.AtlasWeatherYear={create:options=>{config=options;return {close:()=>calls.push('close')};}};
+      actions.requestConfirmation=options=>{calls.push(options);return false;};
+      services.weatherYearDomain=labs.composeWeatherYearDomain();
+      document.body={dataset:{}};document.getElementById=()=>null;
+      elements.activeWorldTitle={};elements.activeWorldBadge={};
+      services.voxelViewer={close(){}};services.depositsDomain={reset(){}};
+      actions.setMapMeasureEnabled=()=>{};actions.discardWorldMapFocus=()=>{};actions.cancelCandidatePreview=()=>{};
+      world.setWorldUIState('empty');const confirmed=await config.requestConfirmation({title:'Forget sheet?'});
+      return {calls,confirmed,state:config.state===state};
+    """)
+    assert result == {'calls': ['close', {'title': 'Forget sheet?'}], 'confirmed': False, 'state': True}
+    boot = run_workspace_boot_probe('await boot();return calls;')
+    assert ['init', 'weatherYearDomain'] in boot
+    manager = (WEB / 'world-panel-manager.js').read_text(encoding='utf-8')
     assert "'weather-year-panel': 'btn-weather-year'" in manager
-    shell = (WEB / "dashboard-shell.js").read_text(encoding="utf-8")
+    shell = (WEB / 'dashboard-shell.js').read_text(encoding='utf-8')
     assert "'btn-weather-year': 'weather-year-panel'" in shell
-    palette = (WEB / "atlas-command.js").read_text(encoding="utf-8")
+    palette = (WEB / 'atlas-command.js').read_text(encoding='utf-8')
     assert "['btn-weather-year', 'Weather year', 'y']" in palette
 
 

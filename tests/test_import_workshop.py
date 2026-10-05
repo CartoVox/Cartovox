@@ -17,6 +17,9 @@ What these tests defend:
   cannot carry, rather than accepting them and inventing its own.
 """
 
+from app_composition_probe import run_app_section
+
+
 import io
 import os
 import tempfile
@@ -760,21 +763,22 @@ class GenerationIntegrationTests(unittest.TestCase):
             self.assertTrue(imported.report["mapping"]["world_completion"])
 
     def test_ui_confirms_the_preview_and_generation_uses_its_recipe(self):
-        app = (REPO / "web" / "app.js").read_text(
-            encoding="utf-8", errors="replace")
-        workshop = (REPO / "web" / "import-workshop.js").read_text(
-            encoding="utf-8", errors="replace")
-        server = (REPO / "studio_routes" / "jobs.py").read_text(
-            encoding="utf-8")
-        server += (REPO / "world" / "job_runners.py").read_text(
-            encoding="utf-8")
-        self.assertIn("data-confirm-import", workshop)
-        self.assertIn("interpretation.confirmed = true", workshop)
-        self.assertIn("terrainImportUpload.interpretation?.confirmed", workshop)
-        self.assertIn("window.AtlasImportWorkshop.create", app)
-        self.assertIn("prepare_generation(", server)
-        self.assertIn("terrain_import_recipe.json", server)
-        self.assertIn("source_map_original", server)
+        workshop = (REPO / 'web' / 'import-workshop.js').read_text(encoding='utf-8')
+        server = (REPO / 'studio_routes' / 'jobs.py').read_text(encoding='utf-8')
+        server += (REPO / 'world' / 'job_runners.py').read_text(encoding='utf-8')
+        self.assertIn('data-confirm-import', workshop)
+        self.assertIn('interpretation.confirmed = true', workshop)
+        self.assertIn('terrainImportUpload.interpretation?.confirmed', workshop)
+        result = run_app_section('create-drawing', """
+          let config;const calls=[];
+          window.AtlasImportWorkshop={create:options=>{config=options;return {};}};
+          actions.requestConfirmation=options=>{calls.push(options);return false;};
+          section.composeImportWorkshopDomain();
+          return {confirmed:await config.requestConfirmation({title:'Use this interpretation?'}),calls,state:config.state===state};
+        """)
+        self.assertEqual(result, {'confirmed': False, 'calls': [{'title': 'Use this interpretation?'}], 'state': True})
+        for contract in ('prepare_generation(', 'terrain_import_recipe.json', 'source_map_original'):
+            self.assertIn(contract, server)
 
 
 if __name__ == "__main__":

@@ -27,6 +27,7 @@ def run_app_sections(sections: dict[str, str], script: str):
     source = f"""
       global.window={{}};global.document={{}};
       const state={{}},elements={{}},services={{}},actions={{}};
+      const webModule=name=>require(require('path').join({json.dumps(str(ROOT / 'web'))},name));
       const environment={{state,elements,services,actions,Formatting:{{}},InteractionState:null}};
       {''.join(declarations)}
       (async()=>{{ {script} }})().then(value=>process.stdout.write(JSON.stringify(value)))

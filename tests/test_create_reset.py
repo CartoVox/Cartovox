@@ -1,5 +1,8 @@
 """The main Create surface owns a complete, non-destructive default reset."""
 
+from app_composition_probe import run_app_section
+
+
 from pathlib import Path
 
 
@@ -7,28 +10,38 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_reset_is_visible_outside_advanced_and_covers_every_pending_input():
-    html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
-    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
-    block = app[app.index("async function resetAllCreateInputs"):
-                app.index("async function loadSettingsSchema")]
-
-    # In Describe's step head, outside the Advanced section.
-    assert 'id="btn-reset-create-defaults"' in html
-    assert html.index('id="btn-reset-create-defaults"') < \
-        html.index('id="brief-section-advanced"')
-    for action in (
-        "createGenerationControlsDomain.resetPreferences()",
-        "syncPresetUI('balanced')",
-        "loadSettingsSchema({ reset: true })",
-        "applyStarterBrief('balanced', true)",
-        "planetClassificationDomain.reset()",
-        "nationBriefDomain.clear()",
-        "tectonicDirectorDomain.clearAll()",
-        "clearTerrainImport()",
-        "forgetSettingsDraft()",
-    ):
-        assert action in block
-    assert "Saved worlds and named recipes are not deleted" in block
+    html = (ROOT / 'web' / 'index.html').read_text(encoding='utf-8')
+    assert html.index('id="btn-reset-create-defaults"') < html.index('id="brief-section-advanced"')
+    result = run_app_section('create-settings', """
+      const calls=[],prompts=[],brief={theme:'next world'};let confirmed=false;
+      state.settingsValues={rain:2};state.settingsBaseline={rain:1};state.terrainImportUpload={id:'map'};
+      state.savedWorlds=[{id:'keep'}];state.activeBrief=brief;elements.headerSeedInput={value:'7'};
+      document.getElementById=()=>null;
+      Object.setPrototypeOf(actions,new Proxy({}, {get:(_target,name)=>(...args)=>calls.push([name,...args])}));
+      Object.setPrototypeOf(services,new Proxy({}, {get:(_target,name)=>new Proxy({}, {get:(_controller,method)=>(...args)=>{
+        calls.push([name,method,...args]);return Promise.resolve();
+      }})}));
+      services.nationBriefDomain={payload:()=>({realms:[{id:'r1'}]}),clear:()=>calls.push(['nations'])};
+      services.tectonicDirectorDomain={payload:()=>({id:'intent'}),clearAll:()=>calls.push(['intent'])};
+      actions.requestConfirmation=options=>{prompts.push(options);return confirmed;};actions.trackWork=work=>work();
+      const declined=await section.resetAllCreateInputs();const canceled=[...calls];
+      confirmed=true;const reset=await section.resetAllCreateInputs();
+      return {declined,reset,canceled,calls,prompts,seed:elements.headerSeedInput.value,saved:state.savedWorlds};
+    """)
+    assert result['declined'] is False and result['reset'] is True and result['canceled'] == []
+    assert result['seed'] == '60613' and result['saved'] == [{'id': 'keep'}]
+    assert result['calls'] == [
+        ['createGenerationControlsDomain', 'resetPreferences'], ['syncPresetUI', 'balanced'],
+        ['advancedSettingsDomain', 'loadSettingsSchema', {'reset': True}], ['celestialSettingsDomain', 'syncFromState'],
+        ['applyStarterBrief', 'balanced', True], ['planetClassificationDomain', 'reset'], ['nations'], ['intent'],
+        ['clearTerrainImport'], ['worldCanvasDomain', 'clearDraft'], ['clearDomesticationIntent'],
+        ['generationRecipesDomain', 'forgetSettingsDraft'],
+        ['generationRecipesDomain', 'setRecipeStatus', 'All pending Create inputs returned to built-in defaults.'],
+        ['renderCreateContractInputs'], ['loadCreationChecklist']]
+    for prompt in result['prompts']:
+        assert 'Saved worlds and named recipes are not deleted' in prompt['description']
+        assert '1 Advanced change' in prompt['description'] and '1 described nation' in prompt['description']
+        assert 'imported terrain' in prompt['description'] and 'tectonic intent' in prompt['description']
 
 
 def test_advanced_draft_status_is_visible_and_immediate_close_is_guarded():

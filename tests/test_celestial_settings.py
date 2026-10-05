@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from app_composition_probe import run_app_section
+
+
 import json
 import math
 from pathlib import Path
@@ -259,17 +262,22 @@ def test_browser_controller_owns_lifecycle_and_updates_shared_settings():
 
 
 def test_create_and_advanced_surfaces_share_one_state_and_explain_limits():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    module = (WEB / "celestial-settings.js").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    advanced = (WEB / "advanced-settings.js").read_text(encoding="utf-8")
-    assert index.index('src="advanced-settings.js"') < index.index(
-        'src="celestial-settings.js"') < index.index('src="app.js"')
-    assert "state.settingsValues[name] = value" in advanced
-    assert "state.settingsValues[name] = value" in module
-    assert "context.onSettingChange?.(name, value)" in advanced
-    assert "celestialSettingsDomain?.syncFromState()" in app
+    index = (WEB / 'index.html').read_text(encoding='utf-8')
+    module = (WEB / 'celestial-settings.js').read_text(encoding='utf-8')
+    advanced = (WEB / 'advanced-settings.js').read_text(encoding='utf-8')
+    assert index.index('src="advanced-settings.js"') < index.index('src="celestial-settings.js"') < index.index('src="app.js"')
+    assert 'state.settingsValues[name] = value' in advanced and 'state.settingsValues[name] = value' in module
+    assert 'context.onSettingChange?.(name, value)' in advanced
+    result = run_app_section('create-settings', """
+      let config;const calls=[];global.localStorage={};window.AtlasAdvancedSettings={create:options=>{config=options;return {};}};
+      services.celestialSettingsDomain={syncFromState:()=>calls.push(['celestial',state.settingsValues.moon])};
+      services.advancedSettingsDomain={loadSettingsSchema:async options=>{calls.push(['schema',options]);return 'loaded';},
+        renderSettings:()=>{calls.push(['advanced']);return 'rendered';}};
+      state.settingsValues={moon:2};section.composeAdvancedSettingsDomain();config.onSettingChange();
+      const loaded=await section.loadSettingsSchema({reset:true}),rendered=section.renderSettings();return {calls,loaded,rendered};
+    """)
+    assert result == {'calls': [['celestial', 2], ['schema', {'reset': True}], ['celestial', 2],
+                              ['advanced'], ['celestial', 2]], 'loaded': 'loaded', 'rendered': 'rendered'}
     assert "'/api/celestial-summary'" in module
-    for limit in ("stellar colour", "N-body", "one dominant moon", "tide tables"):
-        assert limit.lower() in (ROOT / "world" / "celestial.py").read_text(
-            encoding="utf-8").lower()
+    for limit in ('stellar colour', 'N-body', 'one dominant moon', 'tide tables'):
+        assert limit.lower() in (ROOT / 'world' / 'celestial.py').read_text(encoding='utf-8').lower()

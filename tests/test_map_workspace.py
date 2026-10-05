@@ -279,7 +279,7 @@ def test_the_shared_element_is_matched_on_a_resolved_url():
       section.updateGlobeTextureFrom(img,'/maps/world.png',{id:'frame'});return {calls,listeners};
     """)
     assert result == {'calls': [['/maps/world.png', 'decoded', {'id': 'frame'}]], 'listeners': []}
-    # The globe's own shared-image behavior has its adjacent executed browser probe.
+    # The globe also resolves relative URLs for its own shared-image consumer.
     globe = _uncommented(GLOBE)
     assert 'new URL(imageUrl, window.location.href).href' in globe
     assert 'source.currentSrc === imageUrl' not in globe

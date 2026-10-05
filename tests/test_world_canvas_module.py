@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from app_composition_probe import run_app_section
+
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
@@ -363,7 +365,6 @@ def test_the_workshop_reads_a_drawing_as_a_heightfield_at_sea_level_half():
 
 def test_the_canvas_loads_before_the_workshop_and_the_surface_exists():
     index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
     assert index.index('src="import-viewer.js"') < index.index('src="world-canvas.js"')
     assert index.index('src="world-canvas.js"') < index.index('src="import-workshop.js"')
     for identifier in ("btn-draw-world", "world-canvas", "world-canvas-stage",
@@ -383,11 +384,17 @@ def test_the_canvas_loads_before_the_workshop_and_the_surface_exists():
                        "world-canvas-label-save", "world-canvas-label-delete",
                        "world-canvas-label-cancel"):
         assert f'id="{identifier}"' in index, identifier
-    assert "window.AtlasWorldCanvas.create({" in app
-    assert "onApply: result => importWorkshopDomain.applyDrawing(result)," in app
-    assert "openCanvas: () => worldCanvasDomain.open()," in app
-    assert "worldCanvasDomain.clearDraft();" in app, \
-        "Create's reset-everything must clear the drawing too"
+    result = run_app_section('create-drawing', """
+      const calls=[];let canvas,workshop;global.localStorage={};
+      window.AtlasWorldCanvas={create:options=>{canvas=options;return {open:()=>calls.push(['open'])};}};
+      window.AtlasImportWorkshop={create:options=>{workshop=options;return {applyDrawing:result=>calls.push(['apply',result])};}};
+      services.worldCanvasDomain=section.composeWorldCanvasDomain();
+      services.importWorkshopDomain=section.composeImportWorkshopDomain();
+      workshop.openCanvas();canvas.onApply({id:'drawing'});return calls;
+    """)
+    assert result == [['open'], ['apply', {'id': 'drawing'}]]
+    # The complete Create-reset probe covers clearing the saved canvas draft.
+
 
 
 def test_a_drawn_river_carves_a_descending_valley_and_leaves_the_sea_alone():

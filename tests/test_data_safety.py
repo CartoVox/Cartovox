@@ -18,6 +18,9 @@ asserts the file, the seed or the atlas survives:
 
 from __future__ import annotations
 
+from app_composition_probe import run_app_sections
+
+
 import json
 import os
 import re
@@ -393,12 +396,14 @@ def test_the_three_destructive_actions_ask_before_acting():
     assert "editor.surface?.removeNote?.(id)" in delete_note
     assert delete_note.index("requestConfirmation") < delete_note.index("removeNote")
 
-    app = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
-    for factory in ("window.AtlasStorageManager.create({",
-                    "window.AtlasWeatherYear.create({"):
-        block = app[app.index(factory):]
-        block = block[:block.index("});")]
-        assert "requestConfirmation," in block, factory
+    calls = run_app_sections({'library': 'library', 'labs': 'labs'}, """
+      const configs=[],calls=[];actions.requestConfirmation=options=>{calls.push(options);return false;};
+      for(const name of ['AtlasStorageManager','AtlasWeatherYear'])window[name]={create:options=>{configs.push(options);return {};}};
+      library.composeStorageManagerDomain();labs.composeWeatherYearDomain();
+      for(const config of configs)if(await config.requestConfirmation({title:'Confirm?'}))throw Error('Cancellation ignored');
+      return calls;
+    """)
+    assert calls == [{'title': 'Confirm?'}, {'title': 'Confirm?'}]
 
 
 def test_manuscript_shortcuts_leave_form_fields_alone():
