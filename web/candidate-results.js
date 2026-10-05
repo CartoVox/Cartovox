@@ -39,6 +39,8 @@
       let initialized = false;
       let searchVersion = 0;
       let curationVersion = 0;
+      let activeSearch = null;
+      const pause = context.pause || (ms => new Promise(resolve => setTimeout(resolve, ms)));
 
       function init() {
         initialized = true;
@@ -50,6 +52,13 @@
         initialized = false;
         searchVersion += 1;
         curationVersion += 1;
+        if (activeSearch) {
+          request(activeSearch.endpoint, { method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ job_id: activeSearch.id, cancel: true }),
+          }).catch(logError);
+          activeSearch = null;
+        }
         state.isScanning = false;
         elements.seedScanStatus?.classList?.add('hidden');
         elements.seedGrid?.setAttribute?.('aria-busy', 'false');
@@ -165,7 +174,7 @@
               </g>
             </svg>
             <h3>Finding worlds for your story</h3>
-            <p>Your shortlist will appear here when the search finishes.</p>
+            <p>Good matches appear as they are found. You can inspect them while the search continues.</p>
           </div>
           <div class="candidate-search-previews" aria-hidden="true">${
             Array.from({ length: Math.min(24, Math.max(1, count)) }, (_, i) =>
@@ -204,6 +213,66 @@
             : `Building ${count} variations of seed ${baseSeed}…`;
         }
         searchingView(count);
+        const names = new Map();
+        const parent = baseSeed === null ? null : findCandidate(baseSeed);
+        const parentName = parent ? candidateName(parent) : 'Variation';
+        let receivedProgress = false;
+        let firstProgress = true;
+        function publish(data, progressing = false) {
+          let rows = data.results || [];
+          if (progressing || receivedProgress) {
+            const seeds = new Set(rows.map(row => Number(row.seed)));
+            // The final ranking may replace an early match. Preserve any world
+            // the author chose, compared or annotated during this search.
+            const kept = currentWorlds().filter(row => names.has(Number(row.seed))
+              && !seeds.has(Number(row.seed))
+              && (Number(state.candidateSelected) === Number(row.seed)
+                || state.compareSeeds.has(Number(row.seed))
+                || state.candidateCuration[String(row.seed)]));
+            rows = [...rows, ...kept].map(row => {
+              const seed = Number(row.seed);
+              if (!names.has(seed)) names.set(seed, baseSeed === null
+                ? (names.size < 26 ? matchName(names.size) : `World ${names.size + 1}`)
+                : `${parentName}·${names.size + 1}`);
+              return Object.assign({}, row, { label: names.get(seed) });
+            });
+          } else rows = nameResults(rows, baseSeed === null
+            ? matchName : index => `${parentName}·${index + 1}`);
+          if (baseSeed === null) {
+            state.searchResult = data;
+            state.candidateWorlds = rows;
+            state.candidateVariations = [];
+            state.candidateVariationParent = null;
+            state.candidateView = 'matches';
+          } else {
+            state.variationResult = { budget: data.budget,
+              pass_count: data.pass_count, parent_seed: data.parent_seed ?? baseSeed };
+            state.candidateVariations = rows;
+            state.candidateVariationParent = Number(baseSeed);
+            state.candidateView = 'variations';
+          }
+          pruneToPool();
+          saveWorkspace();
+          const focused = doc.activeElement;
+          const focusSeed = focused?.dataset?.seed;
+          const focusAction = focused?.dataset?.uiAction;
+          const focusHost = focused?.closest?.('#compare-grid')
+            || elements.seedGrid;
+          render();
+          renderCompare();
+          if (focusSeed) {
+            const controls = focusHost?.querySelectorAll?.('[data-seed]') || [];
+            [...controls].find(control => control.tagName === 'BUTTON'
+              && control.dataset.seed === focusSeed
+              && control.dataset.uiAction === focusAction)?.focus?.({ preventScroll: true });
+          } else if (firstProgress) reveal();
+          firstProgress = false;
+          if (progressing) {
+            const summary = doc.getElementById?.('candidate-search-summary');
+            if (summary) summary.textContent = `Search continuing · ${data.completed} of ${
+              data.budget} seeds checked · ${data.pass_count} passed`;
+          }
+        }
 
         try {
           const endpoint = baseSeed === null ? '/api/search' : '/api/variations';
@@ -213,11 +282,13 @@
               width: 240, height: 120,
               overrides: collectSettingsOverrides(),
               taste_profile: buildTasteProfile(),
+              progressive: true,
             }
             : {
               brief, count, parent_seed: baseSeed, width: 240, height: 120,
               overrides: collectSettingsOverrides(),
               taste_profile: buildTasteProfile(),
+              progressive: true,
             };
           const response = await request(endpoint, {
             method: 'POST',
@@ -227,32 +298,41 @@
           if (!response.ok) {
             throw new Error(`search returned ${response.status}`);
           }
-          const data = await response.json();
-          if (!initialized || version !== searchVersion) return null;
-          if (baseSeed === null) {
-            state.searchResult = data;
-            state.candidateWorlds = nameResults(data.results, matchName);
-            state.candidateVariations = [];
-            state.candidateVariationParent = null;
-            state.candidateView = 'matches';
-          } else {
-            const parent = findCandidate(baseSeed);
-            const parentName = parent ? candidateName(parent) : 'Variation';
-            state.variationResult = {
-              budget: data.budget, pass_count: data.pass_count,
-              parent_seed: data.parent_seed ?? baseSeed,
-            };
-            state.candidateVariations = nameResults(
-              data.results, index => `${parentName}·${index + 1}`);
-            state.candidateVariationParent = Number(baseSeed);
-            state.candidateView = 'variations';
+          let data = await response.json();
+          let lastCompleted = -1;
+          while (data.job_id && ['queued', 'running'].includes(data.status)) {
+            if (!initialized || version !== searchVersion) {
+              await request(endpoint, { method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ job_id: data.job_id, cancel: true }),
+              });
+              return null;
+            }
+            activeSearch = { endpoint, id: data.job_id };
+            if (data.results?.length && data.completed !== lastCompleted) {
+              receivedProgress = true;
+              publish(data, true);
+              lastCompleted = data.completed;
+            }
+            if (elements.scanStatusText) elements.scanStatusText.textContent =
+              data.status === 'queued' ? 'Waiting for the current build to finish…'
+                : `Checked ${data.completed} of ${data.budget || budget} seeds · ${
+                  data.pass_count || 0} passing. You can inspect the matches now.`;
+            await pause(500);
+            if (!initialized || version !== searchVersion) return null;
+            const polled = await request(endpoint, { method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ job_id: data.job_id }),
+            });
+            if (!polled.ok) throw new Error(`search returned ${polled.status}`);
+            data = await polled.json();
           }
+          if (['failed', 'cancelled'].includes(data.status)) {
+            throw new Error(data.error || 'Candidate search cancelled');
+          }
+          if (!initialized || version !== searchVersion) return null;
           state.candidateCompareOpen = false;
-          pruneToPool();
-          // Seed-keyed decisions deliberately survive a rerun.
-          saveWorkspace();
-          render();
-          reveal();
+          publish(data);
           const summary = doc.getElementById?.('candidate-search-summary');
           if (summary) summary.textContent = searchSummary(data);
           renderTaste();
@@ -286,7 +366,14 @@
         } catch (error) {
           if (!initialized || version !== searchVersion) return null;
           logError('Batch scan failed:', error);
-          renderProductState(elements.seedGrid, {
+          if (currentWorlds().length) {
+            if (baseSeed === null && state.searchResult?.status === 'running') {
+              state.searchResult.status = 'failed';
+              saveWorkspace();
+            }
+            announce('warning', 'Candidate search did not finish', error.message,
+              'The matches already found are saved. Search again to finish the shortlist.');
+          } else renderProductState(elements.seedGrid, {
             kind: 'failed',
             title: 'Candidate search did not finish',
             detail: error.message,
@@ -303,6 +390,7 @@
           return null;
         } finally {
           if (initialized && version === searchVersion) {
+            activeSearch = null;
             state.isScanning = false;
             elements.seedScanStatus?.classList?.add('hidden');
             elements.seedGrid?.setAttribute?.('aria-busy', 'false');

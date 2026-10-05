@@ -43,7 +43,8 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
     assert page.locator('#brief-budget-choices [aria-checked="true"]').inner_text().split() == ["Quick", "20", "s"]
     assert page.locator("#candidate-search-cost").count() == 0
     assert page.locator("#btn-roll-batch").inner_text().strip() == "Find 12 strong matches"
-    with page.expect_response(lambda response: response.url.endswith("/api/search"),
+    with page.expect_response(lambda response: response.url.endswith("/api/search")
+                              and response.json().get('status') == 'completed',
                               timeout=SEARCH_TIMEOUT) as pending:
         page.locator("#btn-roll-batch").click()
     data = pending.value.json()
@@ -126,7 +127,8 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
     assert _chosen(page).get_attribute("data-seed") == seed
 
     # 24 variations of the chosen one fill the same grid; back to the 12.
-    with page.expect_response(lambda response: response.url.endswith("/api/variations"),
+    with page.expect_response(lambda response: response.url.endswith("/api/variations")
+                              and response.json().get('status') == 'completed',
                               timeout=SEARCH_TIMEOUT) as pending:
         page.locator("#btn-roll-similar").click()
     variations = pending.value.json()

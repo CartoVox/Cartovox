@@ -7,6 +7,7 @@ import json
 import threading
 from collections import OrderedDict
 from typing import Any, Dict, List, Optional
+from collections.abc import Callable
 
 import numpy as np
 
@@ -89,6 +90,8 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
                       width: int = 240, height: int = 120,
                       expert_overrides: Optional[Dict[str, Any]] = None,
                       taste_profile: Optional[Dict[str, Any]] = None,
+                      on_progress: Callable[[Dict[str, Any]], None] | None = None,
+                      cancelled: Callable[[], bool] | None = None,
                       ) -> Dict[str, Any]:
     """Search a reproducible seed stream and return a diverse shortlist."""
     brief = normalize_brief(raw_brief)
@@ -116,6 +119,8 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
     # matches than for six at Quick depth, for pictures identical to these.
     pool: List[Dict[str, Any]] = []
     for seed in seeds:
+        if cancelled and cancelled():
+            raise InterruptedError("Candidate search cancelled")
         candidate = _cached_preview(seed, archetype, width, height, compiled,
                                     include_image=True)
         candidate["contract"] = evaluate_brief_contract(brief, candidate["metrics"])
@@ -125,6 +130,15 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
         candidate["taste"] = assess_candidate_taste(candidate, taste)
         candidate["quality_score"] = round(_quality(candidate), 2)
         pool.append(candidate)
+        if on_progress:
+            # Ranking annotates its winners. Copies keep intermediate choices
+            # from changing the final deterministic shortlist.
+            passing_now = [item for item in pool if item["contract"]["passed"]]
+            on_progress(copy.deepcopy({"brief": brief, "archetype": archetype,
+                         "search_seed": int(search_seed), "compiled_overrides": compiled,
+                         "search_contract": plan, "completed": len(pool), "budget": budget,
+                         "pass_count": len(passing_now),
+                         "results": _diverse_shortlist(copy.deepcopy(passing_now), count)}))
 
     passing = [item for item in pool if item["contract"]["passed"]]
     selected = _diverse_shortlist(passing, count)
@@ -158,6 +172,8 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
                           *, count: int = 24, width: int = 240, height: int = 120,
                           expert_overrides: Optional[Dict[str, Any]] = None,
                           taste_profile: Optional[Dict[str, Any]] = None,
+                          on_progress: Callable[[Dict[str, Any]], None] | None = None,
+                          cancelled: Callable[[], bool] | None = None,
                           ) -> Dict[str, Any]:
     """Search a deterministic local seed family and record its lineage."""
     # Every neighbour is useful when the author is deliberately exploring a
@@ -166,7 +182,8 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
                                search_seed=int(parent_seed) ^ 0x5F3759DF,
                                width=width, height=height,
                                expert_overrides=expert_overrides,
-                               taste_profile=taste_profile)
+                               taste_profile=taste_profile,
+                               on_progress=on_progress, cancelled=cancelled)
     result["parent_seed"] = int(parent_seed)
     for candidate in result["results"]:
         candidate["parent_seed"] = int(parent_seed)

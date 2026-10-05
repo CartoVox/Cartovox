@@ -61,6 +61,17 @@ def number_field(body: Body, name: str, default: Any, *,
 # Candidate search and previews
 # ---------------------------------------------------------------------------
 
+def progressive_search(body: Body, runner: Callable) -> JsonResponse | None:
+    """Opt-in progress on the existing endpoint; synchronous callers stay valid."""
+    from world.search_jobs import SEARCH_JOBS
+    if body.get("job_id"):
+        payload, status = SEARCH_JOBS.poll(body["job_id"], cancel=bool(body.get("cancel")))
+        return JsonResponse(payload, status)
+    if body.get("progressive"):
+        payload, status = SEARCH_JOBS.launch(runner)
+        return JsonResponse(payload, status)
+    return None
+
 def post_scan(body: Body, _params: Mapping[str, str],
               _context: Context) -> JsonResponse:
     from world.preview import scan_batch
@@ -79,6 +90,17 @@ def post_search(body: Body, _params: Mapping[str, str],
                 _context: Context) -> JsonResponse:
     from world.search import search_candidates
 
+    progressive = progressive_search(body, lambda progress, cancelled: search_candidates(
+        body.get("brief"), count=body.get("count", 12), budget=body.get("budget", 30),
+        search_seed=body.get("search_seed", 60613),
+        width=min(480, max(60, int(body.get("width", 240)))),
+        height=min(240, max(30, int(body.get("height", 120)))),
+        expert_overrides=body.get("overrides") or {},
+        taste_profile=body.get("taste_profile") or {},
+        on_progress=progress, cancelled=cancelled))
+    if progressive is not None:
+        return progressive
+
     return JsonResponse(search_candidates(
         body.get("brief"),
         count=body.get("count", 12),
@@ -95,9 +117,22 @@ def post_variations(body: Body, _params: Mapping[str, str],
                     _context: Context) -> JsonResponse:
     from world.search import controlled_variations
 
+    # Polls carry only the opaque search ID, never rerun the parent search.
+    if body.get("job_id"):
+        return progressive_search(body, lambda *_args: None)
+
     parent_seed, error = number_field(body, "parent_seed", 60613)
     if error is not None:
         return error
+    progressive = progressive_search(body, lambda progress, cancelled: controlled_variations(
+        parent_seed, body.get("brief"), count=body.get("count", 24),
+        width=min(480, max(60, int(body.get("width", 240)))),
+        height=min(240, max(30, int(body.get("height", 120)))),
+        expert_overrides=body.get("overrides") or {},
+        taste_profile=body.get("taste_profile") or {},
+        on_progress=progress, cancelled=cancelled))
+    if progressive is not None:
+        return progressive
     return JsonResponse(controlled_variations(
         parent_seed, body.get("brief"),
         count=body.get("count", 24),

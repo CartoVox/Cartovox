@@ -642,6 +642,12 @@ class MemoryGate:
             return [(registry, world_id)
                     for registry, world_id, _start in self._pending]
 
+    def cancel_pending(self, registry: str, world_id: str) -> None:
+        """Forget a cancelled queued request without disturbing its occupant."""
+        with self.lock:
+            self._pending = [entry for entry in self._pending
+                             if entry[:2] != (registry, world_id)]
+
 
 MEMORY_GATE = MemoryGate()
 

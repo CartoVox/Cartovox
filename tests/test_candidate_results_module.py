@@ -185,6 +185,7 @@ def test_search_uses_the_exact_contract_and_focuses_the_measured_answer():
         "overrides": {"rain": 2},
         "taste_profile": {
             "influence": "balanced", "liked": [], "rejected": []},
+        "progressive": True,
     }]]
     assert result["calls"]["saved"] == 1
     assert result["calls"]["announced"][0][1] == "Your shortlist is ready"
@@ -196,6 +197,44 @@ def test_search_uses_the_exact_contract_and_focuses_the_measured_answer():
     assert "Measured" in result["messages"]
     assert result["scanHidden"] is True
     assert result["scroll"] == result["focus"] == 1
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_progressive_results_keep_an_early_choice_and_names_at_completion():
+    a, b, c = _candidate(11, 80), _candidate(22, 90), _candidate(33, 95)
+    result = _run(f"""
+      const state={{candidateWorlds:[],candidateCuration:{{}},compareSeeds:new Set(),
+        candidateFilter:'all',candidateSort:'score',isScanning:false}};
+      const replies=[{{job_id:'j',status:'running',completed:1,budget:3,
+        pass_count:1,results:[{json.dumps(a)}]}},
+        {{job_id:'j',status:'running',completed:2,budget:3,pass_count:2,
+          results:[{json.dumps(b)},{json.dumps(a)}]}},
+        {{job_id:'j',status:'completed',completed:3,budget:3,pass_count:3,
+          results:[{json.dumps(c)},{json.dumps(b)}]}}];
+      const snapshots=[];let calls=0;
+      const controller=candidateResults.create({{document,state,elements,
+        fetch:async()=>({{ok:true,json:async()=>replies[calls++]}}),
+        generationSeedValue:()=>7,collectBrief:()=>({{}}),
+        pause:async()=>{{snapshots.push({{scanning:state.isScanning,
+          seeds:state.candidateWorlds.map(x=>x.seed)}});
+          state.candidateSelected=11;state.compareSeeds.add(11);
+          state.candidateCuration['11']={{note:'Keep this coast'}};}},
+        value:String,rounded:String,displayUnit:String,escapeHtml,
+        renderProductState:()=>{{}}}});
+      controller.init();controller.search(2).then(data=>
+        process.stdout.write(JSON.stringify({{snapshots,calls,data,
+          seeds:state.candidateWorlds.map(x=>x.seed),
+          names:state.candidateWorlds.map(x=>x.label),selected:state.candidateSelected,
+          compare:[...state.compareSeeds],focus:first.focusCount,
+          scanning:state.isScanning}})));
+    """)
+    assert result['snapshots'][0] == {'scanning': True, 'seeds': [11]}
+    assert result['snapshots'][1]['seeds'] == [22, 11]
+    assert result['seeds'] == [33, 22, 11]
+    assert result['names'] == ['World C', 'World B', 'World A']
+    assert result['selected'] == 11 and result['compare'] == [11]
+    assert result['calls'] == 3 and result['focus'] == 1
+    assert result['scanning'] is False
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

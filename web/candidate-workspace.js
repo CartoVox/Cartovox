@@ -50,6 +50,11 @@
       /* How many seeds met the brief, out of how many were tried. When fewer
          passed than the grid holds, the rest are near misses and say so. */
       function searchSummary(result) {
+        if (['queued', 'running', 'failed', 'cancelled'].includes(result?.status)) {
+          return `${state.isScanning ? 'Search continuing' : 'Partial shortlist'} · ${
+            Number(result.completed) || 0} of ${Number(result.budget) || 0} seeds checked · ${
+            Number(result.pass_count) || 0} passed`;
+        }
         const checked = Math.max(0, Number(result?.budget) || 0);
         const passed = Math.max(0, Number(result?.pass_count) || 0);
         const shown = Array.isArray(result?.results)
@@ -110,6 +115,8 @@
             result_count: state.candidateWorlds?.length || 0,
             parent_seed: state.searchResult.parent_seed,
             messages: state.searchResult.messages,
+            status: state.searchResult.status,
+            completed: state.searchResult.completed,
           } : null,
           // The 24 variations of one world, which world, and which set the
           // grid shows; the chosen world, so a reload lands on it again.

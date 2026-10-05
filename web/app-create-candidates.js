@@ -147,6 +147,7 @@
         // search" straight after a search with no edits.
         actions.collectBrief();
         const submittedBrief = services.createGenerationControlsDomain.briefSignature();
+        state.createCandidateBrief = submittedBrief;
         const result = await services.candidateResultsDomain.search(count, baseSeed);
         if (result) state.createCandidateBrief = submittedBrief;
         actions.syncGenerationAction();
