@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import json
 import os
-import heapq
 from functools import lru_cache
 
 import numpy as np
+
+from .graph_routes import shortest_paths
 
 HUMAN_VIEWS = {"human_migration", "stone_age", "bronze_age", "iron_age"}
 ROUTE_VIEWS = {"human_migration", "bird_migration", "whale_migration"}
@@ -148,23 +149,9 @@ def solve(passable, friction, seeds, radius_km):
     edge_cost = length[allowed] * (cost[a[allowed]] + cost[b[allowed]]) / 2
     for source, target, weight in zip(a[allowed], b[allowed], edge_cost):
         adjacency[int(source)].append((int(target), float(weight)))
-    distance = [float("inf")] * (h * w)
-    previous = [-9999] * (h * w)
-    queue = [(0., int(index)) for index in indices]
-    heapq.heapify(queue)
-    for _, node in queue:
-        distance[node] = 0.
-    while queue:
-        value, node = heapq.heappop(queue)
-        if value != distance[node]:
-            continue
-        for target, weight in adjacency[node]:
-            candidate = value + weight
-            if candidate < distance[target]:
-                distance[target] = candidate
-                previous[target] = node
-                heapq.heappush(queue, (candidate, target))
-    return np.asarray(distance).reshape(shape), np.asarray(previous).reshape(shape)
+    routes = shortest_paths(h * w, (int(index) for index in indices),
+                            lambda node: adjacency[node], missing_parent=-9999)
+    return routes.distance.reshape(shape), routes.previous.reshape(shape)
 
 
 def snap_seeds(passable, seeds, radius=2):

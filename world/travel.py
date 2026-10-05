@@ -9,13 +9,14 @@ pretending to be turn-by-turn navigation.
 
 from __future__ import annotations
 
-import heapq
 import json
 import math
 import os
 from typing import Any, Dict, Iterable, List, Mapping, Tuple
 
 import numpy as np
+
+from .graph_routes import shortest_paths
 
 from .biomes import BIOME_INDEX, BIOME_NAMES
 from .manifest import read_json
@@ -403,43 +404,29 @@ def _astar(passable: np.ndarray, cell_cost: np.ndarray, grid: Grid,
            current_u=None, current_v=None) -> Tuple[List[Tuple[int, int]], float]:
     h, w = passable.shape
     start_i, goal_i = start[0] * w + start[1], goal[0] * w + goal[1]
-    total = h * w
-    distance = np.full(total, np.inf, dtype=float)
-    parent = np.full(total, -1, dtype=np.int32)
-    distance[start_i] = 0.0
     goal_xyz = grid.xyz[goal]
 
-    def heuristic(row, col):
-        # Roads can reduce cost to 0.55 of raw distance, so 0.5 remains an
-        # admissible lower bound and keeps the search focused.
+    def heuristic(node):
+        row, col = divmod(node, w)
+        # Keep Travel's established heuristic and physical edge model.
         return 0.5 * float(grid.great_circle_km(grid.xyz[row, col], goal_xyz))
 
-    queue = [(heuristic(*start), 0.0, start_i)]
-    visited = np.zeros(total, dtype=bool)
     offsets = ((-1, -1), (-1, 0), (-1, 1), (0, -1),
                (0, 1), (1, -1), (1, 0), (1, 1))
-    while queue:
-        _priority, score, node = heapq.heappop(queue)
-        if visited[node]:
-            continue
-        visited[node] = True
-        if node == goal_i:
-            break
+
+    def neighbors(node):
         row, col = divmod(node, w)
         for dy, dx in offsets:
             rr, cc = row + dy, (col + dx) % w
             if rr < 0 or rr >= h or not passable[rr, cc]:
                 continue
-            neighbour = rr * w + cc
-            if visited[neighbour]:
-                continue
-            candidate = score + _edge_cost_km(
-                grid, (row, col), (rr, cc), cell_cost, current_u, current_v)
-            if candidate < distance[neighbour]:
-                distance[neighbour] = candidate
-                parent[neighbour] = node
-                heapq.heappush(
-                    queue, (candidate + heuristic(rr, cc), candidate, neighbour))
+            # The router skips settled targets before measuring an edge.
+            yield rr * w + cc, lambda start=(row, col), end=(rr, cc): _edge_cost_km(
+                grid, start, end, cell_cost, current_u, current_v)
+
+    routes = shortest_paths(h * w, [start_i], neighbors, goal=goal_i,
+                            heuristic=heuristic)
+    distance, parent = routes.distance, routes.previous
 
     if not np.isfinite(distance[goal_i]):
         raise ValueError("No route connects those places in this travel mode")
