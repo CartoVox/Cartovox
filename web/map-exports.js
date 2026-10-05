@@ -140,6 +140,10 @@
       const size = Number(sizeKm);
       if (!(size >= 1 && size <= 2000)) return { error: 'A hex must be 1 to 2,000 km across' };
       const b = bounds || { north: 90, south: -90, west: -180, east: 180 };
+      if (![b.north, b.south, b.west, b.east].every(Number.isFinite)
+        || !(b.south >= -90 && b.north <= 90 && b.south < b.north && b.east > b.west && b.east - b.west <= 360)) {
+        return {error:'Choose valid latitude bounds and at most 360° of longitude.'};
+      }
       const kmPerDegree = 2 * Math.PI * (Number(radiusKm) || 6371) / 360;
       const middle = (b.north + b.south) / 2 * Math.PI / 180;
       const widthKm = (b.east - b.west) * kmPerDegree * Math.max(Math.cos(middle), 0.05);
@@ -265,7 +269,7 @@
         listen(node('btn-dl-print-stl'), 'click', showPrintSetup);
         listen(node('btn-dl-hexcrawl'), 'click', showHexSetup);
         for (const id of ['hexcrawl-size', 'hexcrawl-region', 'hexcrawl-format', 'hexcrawl-pixels',
-          'hexcrawl-stamps', 'hexcrawl-names', 'hexcrawl-numbers', 'hexcrawl-borders', 'hexcrawl-compass']) {
+          'hexcrawl-stamps', 'hexcrawl-names', 'hexcrawl-numbers', 'hexcrawl-borders', 'hexcrawl-compass', 'hexcrawl-vtt-map']) {
           listen(node(id), 'input', renderHexPlan);
           listen(node(id), 'change', renderHexPlan);
         }
@@ -1021,15 +1025,19 @@
           const project = (state.regionalProjectData?.projects || []).find(row => `child:${row.id}` === choice);
           const [south, north, west, east] = project?.bounds || [];
           if (![south, north, west, east].every(Number.isFinite)) return null;
+          const start = ((west + 180) % 360 + 360) % 360 - 180;
           return { north: round(Math.min(90, north)), south: round(Math.max(-90, south)),
-                   west: round(Math.max(-180, west)), east: round(Math.min(180, east)) };
+                   west: round(start), east: round(start + east - west) };
         }
         if (choice !== 'view') return null;
         const bounds = context.visibleBounds?.();
-        // A view across the date line or off the sheet is not a region.
-        if (!bounds || !(bounds.west < bounds.east && bounds.south < bounds.north)) return null;
+        if (!bounds || ![bounds.north, bounds.south, bounds.west, bounds.east].every(Number.isFinite)
+          || !(bounds.south < bounds.north)) return null;
+        const span = bounds.east > bounds.west ? bounds.east - bounds.west : bounds.east + 360 - bounds.west;
+        if (!(span > 0 && span <= 360)) return null;
+        const start = ((bounds.west + 180) % 360 + 360) % 360 - 180;
         return { north: round(Math.min(90, bounds.north)), south: round(Math.max(-90, bounds.south)),
-                 west: round(Math.max(-180, bounds.west)), east: round(Math.min(180, bounds.east)) };
+                 west: round(start), east: round(start + span) };
       }
 
       /* The world's child maps join the region choices while the setup is open. */
@@ -1048,8 +1056,11 @@
       }
 
       function hexIllustrated() {
-        return node('hexcrawl-format')?.value === 'png';
+        return node('hexcrawl-format')?.value === 'png' || (hexVtt() && !hexReference());
       }
+
+      function hexVtt() { return ['dd2vtt', 'foundry'].includes(node('hexcrawl-format')?.value); }
+      function hexReference() { return hexVtt() && node('hexcrawl-vtt-map')?.value === 'reference'; }
 
       function renderHexPlan() {
         const world = state.activeWorldData || {};
@@ -1058,11 +1069,19 @@
           node('hexcrawl-size')?.value, region);
         const illustrated = hexIllustrated();
         const picture = illustrated && !plan.error
-          ? hexMapPlan(plan.columns, plan.rows, node('hexcrawl-pixels')?.value || 4096) : null;
+          ? hexMapPlan(plan.columns, plan.rows, node('hexcrawl-pixels')?.value || 4096,
+            node('hexcrawl-format')?.value === 'foundry' ? 50 : HEX_MAP_MIN_PX) : null;
+        if (hexVtt() && picture && (Number(node('hexcrawl-pixels')?.value || 4096) > 8192 || picture.width * picture.height > 32000000)) {
+          picture.ok = false; picture.reason = 'VTT bundles support at most 8K and 32 million pixels; choose a smaller picture.';
+        }
+        const reference = hexReference();
+        const child = node('hexcrawl-region')?.value?.startsWith('child:');
         const summary = node('hexcrawl-plan');
-        const ok = !plan.error && plan.within_limit && (!picture || picture.ok);
+        const ok = reference ? Boolean(child && region) : !plan.error && plan.within_limit && (!picture || picture.ok)
+          && !(node('hexcrawl-format')?.value === 'foundry' && plan.hexes > 3000);
         const options = node('hexcrawl-illustrated');
         if (options) options.hidden = !illustrated;
+        if (node('hexcrawl-vtt-source')) node('hexcrawl-vtt-source').hidden = !hexVtt();
         if (summary) {
           const regionText = region
             ? `${region.north}° to ${region.south}° latitude and ${region.west}° to ${region.east}° longitude.`
@@ -1077,30 +1096,33 @@
               ? ` Picture ${picture.width.toLocaleString('en-US')} × ${picture.height.toLocaleString('en-US')} px; set a VTT's hex grid to ${picture.hex_px} px (pointy-top, odd rows shifted east).`
               : ` ${picture.reason}`;
           }
+          if (node('hexcrawl-format')?.value === 'foundry' && plan.hexes > 3000 && !reference) text += ' Foundry supports at most 3,000 hex notes; use larger hexes or a smaller region.';
+          if (reference) text = child && region ? 'Saved child map reference: gridless, with geographic positions. No metric distances, walls or lights are assigned.' : 'Choose a saved child map under Region for its reference export.';
           summary.textContent = text;
           summary.classList?.toggle('is-error', !ok);
         }
         const button = node('btn-hexcrawl-export');
         if (button) {
-          button.disabled = !ok;
-          button.textContent = illustrated ? 'Download hex map' : 'Download hexcrawl';
+          button.disabled = !ok || hexDownloading;
+          button.textContent = hexVtt() ? 'Download VTT bundle' : illustrated ? 'Download hex map' : 'Download hexcrawl';
         }
         if (illustrated && ok) scheduleHexPreview();
         return { plan, region, picture };
       }
 
       /* The query both downloads and the preview send. */
-      function hexQuery(region) {
+      function hexQuery(region, preview = false) {
         const size = encodeURIComponent(node('hexcrawl-size').value);
         let query = `size_km=${size}`
           + (region ? `&north=${region.north}&south=${region.south}&west=${region.west}&east=${region.east}` : '');
         if (hexIllustrated()) {
           const flag = id => (node(id)?.checked ? '1' : '0');
-          query += `&format=png&px=${encodeURIComponent(node('hexcrawl-pixels')?.value || '4096')}`
+          query += `&format=${preview ? 'png' : node('hexcrawl-format')?.value || 'png'}&px=${encodeURIComponent(node('hexcrawl-pixels')?.value || '4096')}`
             + `&stamps=${encodeURIComponent(node('hexcrawl-stamps')?.value || 'drawn')}`
             + `&names=${flag('hexcrawl-names')}&numbers=${flag('hexcrawl-numbers')}`
             + `&borders=${flag('hexcrawl-borders')}&compass=${flag('hexcrawl-compass')}`;
         }
+        if (hexReference() && !preview) query += `&format=${node('hexcrawl-format').value}&reference=1&project=${encodeURIComponent(node('hexcrawl-region').value.slice(6))}`;
         return query;
       }
 
@@ -1127,7 +1149,7 @@
         figure?.classList?.add('is-working');
         if (note) note.textContent = 'Painting a preview…';
         try {
-          const response = await request(`/api/worlds/${worldId}/export/hexcrawl?${hexQuery(hexRegion())}&preview=1`);
+          const response = await request(`/api/worlds/${worldId}/export/hexcrawl?${hexQuery(hexRegion(), true)}&preview=1`);
           if (!response.ok) {
             let reason = '';
             try { reason = (await response.json())?.error || ''; } catch (_error) { reason = ''; }
@@ -1172,7 +1194,8 @@
         event?.preventDefault?.();
         const worldId = node('hexcrawl-modal')?.dataset?.worldId || state.activeWorldId;
         const { plan, region, picture } = renderHexPlan();
-        if (!worldId || plan.error || !plan.within_limit || (picture && !picture.ok)) return false;
+        if (!worldId || (!hexReference() && (plan.error || !plan.within_limit || (picture && !picture.ok)))) return false;
+        if (hexVtt()) return downloadVttMap(worldId, hexQuery(region));
         const url = `/api/worlds/${worldId}/export/hexcrawl?${hexQuery(region)}`;
         if (picture) {
           exportWork('the hex map', () => openExternal(url, '_blank'));
@@ -1184,6 +1207,44 @@
         }
         closeHexSetup();
         return true;
+      }
+
+      let hexDownloading = false;
+      async function downloadVttMap(worldId, query) {
+        if (hexDownloading || !request || (hexReference() && !node('hexcrawl-region')?.value?.startsWith('child:'))) return false;
+        hexDownloading = true;
+        const button = node('btn-hexcrawl-export');
+        if (button) button.disabled = true;
+        const format = node('hexcrawl-format').value;
+        let failure = '';
+        try {
+          return await exportWork('the VTT map', async () => {
+            if (context.flushDocuments && await context.flushDocuments() === false) {
+              announce('failed', 'VTT export paused', 'Save the pending map edits before exporting.'); return false;
+            }
+            const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/export/vtt-map?${query}`);
+            if (!response.ok) {
+              let reason = ''; try { reason = (await response.json()).error; } catch (_) { /* Transport fallback. */ }
+              throw Error(reason || `The server answered ${response.status}.`);
+            }
+            const url = urlApi.createObjectURL(await response.blob());
+            try { const link = doc.createElement('a'); link.href = url; link.download = `${worldId}_${format}_map.zip`; link.click(); }
+            finally { urlApi.revokeObjectURL(url); }
+            announce('completed', 'VTT map downloaded', 'Read the included installation and grid-calibration notes before using the map.');
+            if (node('hexcrawl-modal')?.dataset?.worldId === worldId) closeHexSetup();
+            return true;
+          });
+        } catch (error) {
+          failure = error.message;
+          announce('unavailable', 'VTT export could not finish', failure);
+          return false;
+        } finally {
+          hexDownloading = false; if (button) renderHexPlan();
+          if (failure && node('hexcrawl-modal')?.dataset?.worldId === worldId && node('hexcrawl-plan')) {
+            node('hexcrawl-plan').textContent = failure;
+            node('hexcrawl-plan').classList?.add('is-error');
+          }
+        }
       }
 
       function exportKml(event) {

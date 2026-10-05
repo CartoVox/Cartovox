@@ -343,7 +343,7 @@ class Reading:
         height, width = self.grid_shape
         lats, lons = np.asarray(lats, dtype=float), np.asarray(lons, dtype=float)
         rr = np.clip(((90.0 - lats) / 180.0 * height).astype(int), 0, height - 1)
-        cc = np.clip(((lons + 180.0) / 360.0 * width).astype(int), 0, width - 1)
+        cc = (((lons + 180.0) % 360 / 360.0 * width).astype(int)) % width
         return rr, cc
 
     def _spread(self, cells):
@@ -354,11 +354,11 @@ class Reading:
         dlat = np.concatenate([[0.0], -np.sin(angles)]) * radius_deg
         dlon = np.concatenate([[0.0], np.cos(angles)]) * radius_deg / self.squeeze
         return self._cells_of(np.clip(lat + dlat[None, :], -89.99, 89.99),
-                              np.clip(lon + dlon[None, :], -179.99, 179.99))
+                              lon + dlon[None, :])
 
     def hex_of(self, lat, lon):
         """The (column, row) of the hex holding each point, 0-based."""
-        x = (np.asarray(lon, dtype=float) - self.west) * self.km_per_degree * self.squeeze
+        x = ((np.asarray(lon, dtype=float) - self.west) % 360) * self.km_per_degree * self.squeeze
         y = (self.north - np.asarray(lat, dtype=float)) * self.km_per_degree
         return hexcrawl._hex_of(x, y, self.size_km)
 
@@ -389,7 +389,7 @@ class Reading:
                 continue
             rows.append((3, str(power["name"]), float(power["lat"]), float(power["lon"]), "tower"))
         for rank, name, lat, lon, kind in sorted(rows, key=lambda row: (row[0], row[1])):
-            if not (self.south <= lat <= self.north and self.west <= lon <= self.east):
+            if not (self.south <= lat <= self.north and (lon - self.west) % 360 <= self.east - self.west):
                 continue
             column, row = (int(v) for v in self.hex_of(lat, lon))
             if not self.inside(column, row) or (kind == "tower" and not self.land[row, column]):
@@ -464,7 +464,7 @@ class Reading:
             rr, cc = flat // width, flat % width
             lats = 90.0 - (rr + 0.5) * 180.0 / height
             lons = -180.0 + (cc + 0.5) * 360.0 / width
-            inside = (lats <= self.north) & (lats >= self.south) & (lons >= self.west) & (lons <= self.east)
+            inside = (lats <= self.north) & (lats >= self.south) & ((lons - self.west) % 360 <= self.east - self.west)
             columns, rows = self.hex_of(lats, lons)
             out: List[Optional[Tuple[int, int]]] = []
             for ok, column, row in zip(inside, columns, rows):

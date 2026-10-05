@@ -30,7 +30,9 @@ def _run(script):
       const ids=['btn-export-dropdown','export-dropdown-menu','btn-dl-mercator',
         'btn-dl-equal-earth','btn-dl-mollweide','btn-dl-robinson','btn-dl-gott',
         'btn-dl-tectonics','btn-dl-orbit','btn-dl-health','btn-dl-svg',
-        'btn-download-map-provenance',
+        'btn-download-map-provenance','hexcrawl-modal','hexcrawl-size','hexcrawl-region',
+        'hexcrawl-format','hexcrawl-vtt-map','hexcrawl-vtt-source','hexcrawl-plan',
+        'hexcrawl-pixels','hexcrawl-illustrated','btn-hexcrawl-export',
         'btn-dl-geojson','btn-dl-kml','btn-dl-gpkg','btn-dl-stl','btn-dl-obj','btn-dl-glb','btn-dl-atlas-pdf-quick','btn-dl-atlas-pdf',
         'atlas-pdf-modal','atlas-pdf-page','atlas-pdf-labels','atlas-pdf-edges','atlas-pdf-plan-title',
         'atlas-pdf-plan-summary','atlas-pdf-plan-sheets','atlas-pdf-plan-size',
@@ -64,23 +66,21 @@ def _run(script):
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_init_is_idempotent_and_dispose_removes_all_listeners():
     result = _run("""
-      const controller=exportsModule.create(base);controller.init();controller.init();
+      const controller=exportsModule.create(base);controller.init();
       const owned=[document,...ids.map(id=>nodes.get(id))];
+      const first=owned.reduce((n,node)=>n+[...node.listeners.values()].reduce((s,set)=>s+set.size,0),0);
+      controller.init();
       const before=owned.reduce((n,node)=>n+[...node.listeners.values()].reduce((s,set)=>s+set.size,0),0);
       const importButton=nodes.get('btn-import-project');
       importButton.disabled=true;importButton.textContent='Importing project…';
       controller.dispose();controller.dispose();
       const after=owned.reduce((n,node)=>n+[...node.listeners.values()].reduce((s,set)=>s+set.size,0),0);
-      process.stdout.write(JSON.stringify({before,after,calls,initialized:controller.isInitialized(),
+      process.stdout.write(JSON.stringify({first,before,after,calls,initialized:controller.isInitialized(),
         importDisabled:importButton.disabled,importLabel:importButton.textContent}));
     """)
+    assert result.pop('first') == result.pop('before') > 0
     assert result == {
-        # 27, then KML (1) and the print setup (1 + 5 fields x 2 + 3 buttons),
-        # then the atlas's page edges (1), then GeoPackage (1) and glTF (1),
-        # then the globe's shape, file and seven settings (9 x 2).
-        # Then the menu's keyboard: arrows on the button, keys inside the
-        # menu, Escape on the document (3).
-        "before": 66, "after": 0, "calls": [["catalog"]],
+        "after": 0, "calls": [["catalog"]],
         "initialized": False, "importDisabled": False,
         "importLabel": "Import project backup",
     }
@@ -141,6 +141,40 @@ def test_backup_failure_preserves_edits_and_does_not_start_download():
     """)
     assert result[0][:3] == ['announce', 'unavailable', 'Map changes could not be saved']
     assert all(row[0] != 'open' for row in result)
+
+
+@pytest.mark.skipif(not NODE, reason='node is required')
+def test_vtt_download_waits_for_save_and_keeps_its_requested_world():
+    result = _run("""
+      nodes.get('hexcrawl-format').value='foundry';nodes.get('hexcrawl-vtt-map').value='hex';
+      nodes.get('hexcrawl-region').value='world';nodes.get('hexcrawl-size').value='1500';
+      nodes.get('hexcrawl-pixels').value='2048';
+      let release;const pending=new Promise(resolve=>release=resolve);
+      const urls=[];
+      const controller=exportsModule.create({...base,setTimeout:()=>null,flushDocuments:()=>pending,
+        fetch:async url=>{urls.push(url);return {ok:true,blob:async()=>({})};}});
+      controller.showHexSetup();const operation=controller.startHexDownload();
+      const before=urls.length;state.activeWorldId='world-b';release(true);await operation;
+      process.stdout.write(JSON.stringify({before,urls,filename:created[0].download}));
+    """)
+    assert result['before'] == 0
+    assert result['urls'][0].startswith('/api/worlds/world-a/export/vtt-map?')
+    assert result['filename'] == 'world-a_foundry_map.zip'
+
+
+@pytest.mark.skipif(not NODE, reason='node is required')
+def test_vtt_failure_leaves_the_setup_open_and_reports_the_backend_reason():
+    result = _run("""
+      nodes.get('hexcrawl-format').value='foundry';nodes.get('hexcrawl-vtt-map').value='hex';
+      nodes.get('hexcrawl-region').value='world';nodes.get('hexcrawl-size').value='1500';
+      nodes.get('hexcrawl-pixels').value='2048';
+      const controller=exportsModule.create({...base,setTimeout:()=>null,
+        fetch:async()=>({ok:false,json:async()=>({error:'The saved refinement is stale'})})});
+      controller.showHexSetup();const result=await controller.startHexDownload();
+      process.stdout.write(JSON.stringify({result,open:!nodes.get('hexcrawl-modal').classes.has('hidden'),
+        text:nodes.get('hexcrawl-plan').textContent,created:created.length}));
+    """)
+    assert result == dict(result=False, open=True, text='The saved refinement is stale', created=0)
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

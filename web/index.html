@@ -6859,8 +6859,17 @@
               <select id="hexcrawl-format">
                 <option value="sheet" selected>Sheet: table, hex map and note (.zip)</option>
                 <option value="png">Illustrated hex map (PNG)</option>
+                <option value="dd2vtt">Universal VTT map bundle (.zip)</option>
+                <option value="foundry">Foundry map module (.zip)</option>
               </select>
             </label>
+          </div>
+          <div id="hexcrawl-vtt-source" class="atlas-pdf-fields" hidden>
+            <label><span>VTT map</span><select id="hexcrawl-vtt-map">
+              <option value="hex" selected>Illustrated hexcrawl</option>
+              <option value="reference">Saved child map reference (gridless)</option>
+            </select></label>
+            <p class="side-note" data-keep-note>Foundry targets native odd-row hex grids. Universal VTT needs grid calibration from the included metadata. Regional references stay gridless; terrain supplies no walls or lights.</p>
           </div>
           <div id="hexcrawl-illustrated" class="hexmap-options" hidden>
             <div class="atlas-pdf-fields">

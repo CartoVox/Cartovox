@@ -1,0 +1,74 @@
+"""The existing hexcrawl setup delivers portable hex and child-map editions."""
+import base64
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import zipfile
+
+from PIL import Image
+import pytest
+from playwright.sync_api import expect
+from axe_probe import audit
+
+pytestmark = pytest.mark.e2e
+
+
+@pytest.mark.parametrize('theme', ['dark', 'light'])
+def test_hexcrawl_and_regional_vtt_bundles(atlas_page, tmp_path, theme):
+    from world.regional_projects import save_regional_projects
+    root = atlas_page.server.world_dir
+    save_regional_projects(str(root), {'projects':[dict(id='east', title='Eastern reach',
+        center={'lat':0, 'lon':179}, radius_km=1800, pins=[dict(id='gate', title='Gate',
+            summary='GM secret', lat=0, lon=-179)])]})
+    before = hashlib.sha256((root / 'world_data.npz').read_bytes()).hexdigest()
+    page = atlas_page.page
+    atlas_page.set_theme(theme)
+    atlas_page.open_fixture_world()
+    outputs = []
+    for reference in (False, True):
+        for kind in ('dd2vtt', 'foundry'):
+            page.locator('#btn-export-dropdown').click()
+            page.locator('#btn-dl-hexcrawl').click()
+            expect(page.locator('#hexcrawl-modal')).to_be_visible()
+            page.locator('#hexcrawl-format').select_option(kind)
+            page.locator('#hexcrawl-vtt-map').select_option('reference' if reference else 'hex')
+            page.locator('#hexcrawl-region').select_option('child:east' if reference else 'world')
+            page.locator('#hexcrawl-size').fill('1500')
+            if not reference:
+                page.locator('#hexcrawl-pixels').select_option('2048')
+            expect(page.locator('#btn-hexcrawl-export')).to_be_enabled()
+            if kind == 'foundry':
+                reports = Path(os.environ.get('ATLAS_E2E_ARTIFACTS', '/tmp/cartovox-e07-browser'))
+                target = reports / (theme + '-' + atlas_page.viewport['name']) / ('reference' if reference else 'hex')
+                audit(page, target / 'axe.json')
+                page.screenshot(path=str(target / 'setup.png'))
+            with page.expect_download(timeout=30000) as event:
+                page.locator('#btn-hexcrawl-export').click()
+            path = tmp_path / f'{reference}-{kind}.zip'; event.value.save_as(str(path)); outputs.append(path)
+            expect(page.locator('#hexcrawl-modal')).to_be_hidden()
+            with zipfile.ZipFile(path) as archive:
+                assert archive.testzip() is None
+                if kind == 'dd2vtt':
+                    value = json.loads(archive.read('map.dd2vtt'))
+                    assert base64.b64decode(value['image'], validate=True) == archive.read('map.png')
+                    assert not value['line_of_sight'] and not value['lights']
+                    metadata = json.loads(archive.read('grid.json'))
+                else:
+                    prefix = next(n for n in archive.namelist() if n.endswith('/module.json')).split('/')[0]
+                    value = json.loads(archive.read(prefix + '/content.json'))
+                    metadata = json.loads(archive.read(prefix + '/grid.json'))
+                    scene = value['scenes'][0]['document']
+                    assert scene['grid']['type'] == (0 if reference else 2)
+                    assert scene['ownership'] == {'default':0}
+                    with Image.open(io.BytesIO(archive.read(prefix + '/map.png'))) as image:
+                        assert image.size == (scene['width'], scene['height'])
+                    assert scene['notes']
+                if reference:
+                    assert metadata['bounds'][3] > 180 and metadata['project_id'] == 'east'
+                else:
+                    assert metadata['hex_width_px'] >= 50 and metadata['size_km'] == 1500
+    assert len(outputs) == 4
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    assert hashlib.sha256((root / 'world_data.npz').read_bytes()).hexdigest() == before

@@ -616,6 +616,33 @@ def get_mbtiles(world_id: str, world_dir: str, query: Query,
                         content_type="application/x-sqlite3")
 
 
+def get_vtt_map(world_id: str, world_dir: str, query: Query,
+                _params: Mapping[str, str]) -> RouteResponse:
+    from world import vtt_maps
+    try:
+        keys = ('north', 'south', 'west', 'east')
+        values = [_query_value(query, key, '') for key in keys]
+        if any(values) and not all(values):
+            raise ValueError('Provide all four regional bounds')
+        bounds = dict(zip(keys, map(float, values))) if all(values) else None
+        kind = _query_value(query, 'format', 'dd2vtt')
+        options = dict(long_side=int(_query_value(query, 'px', '4096')),
+            stamp_style=_query_value(query, 'stamps', 'drawn'), names=query_flag(query, 'names', True),
+            borders=query_flag(query, 'borders', False), numbers=query_flag(query, 'numbers', True),
+            compass=query_flag(query, 'compass', True))
+        path, _meta = vtt_maps.export(world_dir, kind, float(_query_value(query, 'size_km', '100')), bounds,
+            project_id=_query_value(query, 'project', ''), reference=query_flag(query, 'reference', False), options=options)
+        return FileResponse(path, download_name=f'{world_id}_{kind}_map.zip', content_type='application/zip')
+    except vtt_maps.NotReady as exc:
+        return JsonResponse({'error': str(exc), 'reason':'vtt_not_ready'}, 409)
+    except MemoryError:
+        return JsonResponse({'error':'Choose a smaller VTT picture or region for the memory available.'}, 409)
+    except FileNotFoundError as exc:
+        return JsonResponse({'error': str(exc)}, 404)
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse({'error': str(exc)}, 400)
+
+
 def get_hexcrawl(world_id: str, world_dir: str, query: Query,
                  _params: Mapping[str, str]) -> RouteResponse:
     """A region as a hexcrawl sheet: a table, a hex map and a note, zipped.
@@ -863,6 +890,7 @@ def get_codex_zip(world_id: str, world_dir: str, _query: Query,
 
 
 WORLD_EXPORT_ROUTES = (
+    _world_route('/api/worlds/{world_id}/export/vtt-map', 'export/vtt-map', get_vtt_map),
     _world_route('/api/worlds/{world_id}/export/roll-table', 'export/roll-table', get_roll_table),
     _world_route('/api/worlds/{world_id}/export/foundry-module', 'export/foundry-module', get_foundry_module),
     _world_route("/api/worlds/{world_id}/export/stl", r"export/(?P<kind>stl)", get_mesh),

@@ -16,8 +16,8 @@ targets are Apple Silicon macOS and Linux x64; native Windows qualification is p
 ## Maps
 
 - Atlas collections and search previews use fewer columns in narrow windows; category counts highlight missing maps and announce completeness.
-- **Bring a world to Foundry.** Export saved world, regional, town and encounter maps, gazetteer journals and pins as an offline module.
-  GM import preserves existing edits; native Foundry checks remain pending.
+- **Bring a world to Foundry.** Export saved maps, gazetteer journals and pins as an offline module. GM import preserves existing edits; native Foundry checks remain pending.
+- **Take a regional map to the table.** Hexcrawl setup exports native Foundry hex-map modules or Universal VTT bundles with calibration metadata; child-map references stay gridless.
 - **Roll from the saved terrain.** Campaign offers editable biome/region encounter, foraging and hazard tables, with weighted rolls and Foundry JSON/module export.
 - **Read named rocks.** Rock types and rock families sit alongside separate
   surface deposits and present ice. Inspect a cell, author rock regions, or

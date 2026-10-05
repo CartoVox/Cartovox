@@ -177,7 +177,7 @@ Hooks.once('init', () => {
         content: '<p>__CARTOVOX_COUNTS__.</p><p>Import saved maps, gazetteer journals, roll tables and map pins for the GM. '
           + 'This may include story material and hotspot notes. Existing Foundry edits are preserved '
           + 'on retry. Player access stays under your control. Keep this module installed for its map images.</p>'
-          + '<p>World and town reference maps are gridless. Hotspot destinations refer back to CartoVox. '
+          + '<p>World and town reference maps are gridless; hexcrawl map bundles retain their native hex grid. Hotspot destinations refer back to CartoVox. '
           + 'Manuscripts and imported attachments are excluded. Native Foundry qualification is pending.</p>',
         buttons: [{ action: 'import', label: 'Import saved world', callback: async () => {
           try {

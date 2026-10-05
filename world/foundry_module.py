@@ -176,6 +176,45 @@ def _crop(data, bounds):
     return output.getvalue()
 
 
+def region_source_path(world_dir, view):
+    """Require geographic pixels, never a legacy printable plate fallback."""
+    root = Path(world_dir).absolute()
+    if view in ('relief', 'biomes'):
+        relative = 'projection_sources/' + ('01_relief.png' if view == 'relief' else '02_biomes.png')
+        if not (root / relative).is_file():
+            from .projection import render_saved_projection_source
+            render_saved_projection_source(str(root), view)
+    elif view == 'realms':
+        relative = 'styles/style_realms.png'
+        if not (root / relative).is_file():
+            from .styles import render_saved_derived_style
+            render_saved_derived_style(str(root), 'realms')
+    else:
+        raise ValueError('Choose a saved relief, biome or realm geographic source')
+    return str(root / relative)
+
+
+def region_image(world_dir, project, source_files=None):
+    """One saved child view on its exact geographic sheet, without simulation."""
+    from .regional_refinement import is_fresh, refinement_dir
+    root = Path(world_dir).absolute()
+    view = project['view']
+    if project.get('refinement'):
+        if not is_fresh(str(root), project):
+            raise NotReady(f"Refresh the saved refinement for {project['title']} before exporting")
+        folder = Path(refinement_dir(str(root), project['id'], project['refinement'].get('input_digest', '')))
+        return _read(root, (folder / f'{view}.png').relative_to(root).as_posix())
+    if view == 'precipitation':
+        from .dynamic_maps import render_dynamic_map
+        source = render_dynamic_map(str(root), 'precipitation', labels=False, graticule=False)
+    else:
+        path = (source_files or {}).get(view)
+        if not path:
+            path = Path(region_source_path(root, view)).relative_to(root).as_posix()
+        source = _read(root, path)
+    return _crop(source, project['bounds'])
+
+
 def build(world_dir):
     from .gazetteer import build_gazetteer_index, build_gazetteer_entry, bulk_world
     from .lore_scope import with_lore, catalog
@@ -191,7 +230,6 @@ def build(world_dir):
         render_saved_projection_source(str(root), 'relief')
     # Prepare missing presentation caches before capture. Subsequent reads
     # remain coherent with the author's saved regional view selection.
-    from .regions import _source_path
     preliminary = load_regional_projects(str(root), decorate=False)
     if preliminary.get('skipped_records'):
         raise ValueError('Repair damaged regional project records before exporting to Foundry')
@@ -199,7 +237,7 @@ def build(world_dir):
     for project in preliminary.get('projects') or []:
         view = project['view']
         if not project.get('refinement') and view != 'precipitation' and view not in source_files:
-            source_files[view] = Path(_source_path(str(root), view)).relative_to(root).as_posix()
+            source_files[view] = Path(region_source_path(root, view)).relative_to(root).as_posix()
     before = _world_stamp(root)
     manifest = _json(root, 'world.json', {})
     _ready(root, manifest)
@@ -263,25 +301,11 @@ def build(world_dir):
     projects = regional.get('projects') or []
     if projects != preliminary.get('projects', []):
         raise NotReady('The saved regional maps changed during export. Retry with their latest saved views.')
-    from .regional_refinement import is_fresh, refinement_dir
     for project in projects:
         key = 'region:' + project['id']
         bounds = project['bounds']
         view = project['view']
-        if project.get('refinement'):
-            if not is_fresh(str(root), project):
-                raise NotReady(f"Refresh the saved refinement for {project['title']} before exporting")
-            folder = Path(refinement_dir(str(root), project['id'], project['refinement'].get('input_digest', '')))
-            data = _read(root, (folder / f'{view}.png').relative_to(root).as_posix())
-        else:
-            if view == 'precipitation':
-                # The printable rainfall plate has axes and a colour bar;
-                # its border pixels are not geographic coordinates.
-                from .dynamic_maps import render_dynamic_map
-                source = render_dynamic_map(str(root), 'precipitation', labels=False, graticule=False)
-            else:
-                source = world_image if view == 'relief' else _read(root, source_files[view])
-            data = _crop(source, bounds)
+        data = region_image(root, project, source_files)
         add_map(key, project['title'], data, bounds)['view'] = view
         journals.append(_journal(key, project['title'], '<p>' + _text(project.get('description')) + '</p>'))
         journal_keys.add(key)

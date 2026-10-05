@@ -903,6 +903,7 @@
     "id:hexcrawl-region": "select",
     "id:hexcrawl-size": "input",
     "id:hexcrawl-stamps": "select",
+    "id:hexcrawl-vtt-map": "select",
     "id:history-adopt-plates": "button",
     "id:history-animation-export-download": "a",
     "id:history-animation-export-format": "select",

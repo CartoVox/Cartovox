@@ -38,8 +38,8 @@ def _bounds(bounds: Any) -> Tuple[float, float, float, float]:
         north, south, west, east = (float(bounds[key]) for key in ("north", "south", "west", "east"))
     except (KeyError, TypeError, ValueError):
         raise ValueError("A region needs north, south, west and east in degrees") from None
-    if not (-90 <= south < north <= 90 and -180 <= west < east <= 180):
-        raise ValueError("A region runs north above south and west before east, within the world")
+    if not (-90 <= south < north <= 90 and -180 <= west < 180 and west < east <= west + 360):
+        raise ValueError("A region runs north above south; longitude starts within -180 to 180 and spans at most 360 degrees")
     return north, south, west, east
 
 
@@ -111,9 +111,11 @@ def build(world_dir: str, size_km: float, bounds: Any = None) -> Dict[str, Any]:
     lats = 90.0 - (np.arange(height) + 0.5) * 180.0 / height
     lons = -180.0 + (np.arange(width) + 0.5) * 360.0 / width
     rows_in = np.nonzero((lats <= north) & (lats >= south))[0]
-    cols_in = np.nonzero((lons >= west) & (lons <= east))[0]
+    offsets = (lons - west) % 360
+    cols_in = np.nonzero(offsets <= east - west)[0]
+    cols_in = cols_in[np.argsort(offsets[cols_in])]
     grid_r, grid_c = np.meshgrid(rows_in, cols_in, indexing="ij")
-    x_km = (lons[grid_c] - west) * km_per_degree * squeeze
+    x_km = offsets[grid_c] * km_per_degree * squeeze
     y_km = (north - lats[grid_r]) * km_per_degree
     hex_c, hex_r = _hex_of(x_km, y_km, size_km)
 
@@ -124,9 +126,10 @@ def build(world_dir: str, size_km: float, bounds: Any = None) -> Dict[str, Any]:
         if entry.get("kind") != "cities" or entry.get("lat") is None:
             continue
         lat, lon = float(entry["lat"]), float(entry["lon"])
-        if not (south <= lat <= north and west <= lon <= east):
+        offset = (lon - west) % 360
+        if not (south <= lat <= north and offset <= east - west):
             continue
-        c, r = _hex_of(np.array((lon - west) * km_per_degree * squeeze), np.array((north - lat) * km_per_degree), size_km)
+        c, r = _hex_of(np.array(offset * km_per_degree * squeeze), np.array((north - lat) * km_per_degree), size_km)
         places.setdefault((int(c), int(r)), []).append(entry["name"])
 
     flat_key = hex_r.ravel() * 1_000_000 + hex_c.ravel()
@@ -173,11 +176,11 @@ def build(world_dir: str, size_km: float, bounds: Any = None) -> Dict[str, Any]:
             if members is None:
                 # A hex smaller than a cell reads the cell under its middle.
                 rr = np.array([min(height - 1, max(0, int((90.0 - lat) / 180.0 * height)))])
-                cc = np.array([min(width - 1, max(0, int((lon + 180.0) / 360.0 * width)))])
+                cc = np.array([int((lon + 180.0) % 360 / 360.0 * width) % width])
             else:
                 rr, cc = cells_r[members], cells_c[members]
             hexes.append({"hex": f"{column + 1:0{digits}d}{row + 1:0{digits}d}", "column": column + 1, "row": row + 1,
-                          "latitude": round(lat, 4), "longitude": round(lon, 4),
+                          "latitude": round(lat, 4), "longitude": round((lon + 180) % 360 - 180, 4),
                           **sample(rr, cc), "settlements": places.get((column, row), [])})
     return {"size_km": float(size_km), "radius_km": radius, "region": shape["region"],
             "middle_latitude": shape["middle_latitude"], "columns": shape["columns"], "rows": shape["rows"],
