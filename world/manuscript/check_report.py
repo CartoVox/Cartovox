@@ -49,7 +49,8 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
         return gz.build_gazetteer_index(world_dir)
 
     index, index_error = _read(index_input, {"entries": []})
-    entries = index["entries"]
+    # Dated settlements belong to this report, never the shared present-day index.
+    entries = list(index["entries"])
     world = CheckedWorld(world_dir)
     world_config, world_error = _read(lambda: world.config, {})
     calendar, calendar_error = _read(lambda: world.calendar, {})
@@ -203,7 +204,7 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
                 lambda family=family: links.scene_checks(world_dir, text, scenes, family=family, readings=readings),
                 blocked=text_error or blocked, default=[])
             missing_places = sum(bool(scene.get('location_id')) and scene['location_id'] not in
-                                 {entry['id'] for entry in entries} for scene in scenes)
+                                 known_ids for scene in scenes)
             if missing_places and family in ('climate', 'sky') and coverage.rows[-1]['status'] == 'checked':
                 coverage.rows[-1].update(status='unavailable', checked=max(0, eligible-missing_places),
                     reason='A scene’s linked place no longer exists in the world. Choose its replacement.')

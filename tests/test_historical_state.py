@@ -75,6 +75,21 @@ def book(world, *, year=60, branch='canon', text='Highport belongs to Kingdom of
                                  'details':{'year':year,'history_branch':branch,'day':150,'location_id':target}})
 
 
+def test_dated_continuity_keeps_present_day_gazetteer_unchanged(world):
+    from world.gazetteer import build_gazetteer_index
+
+    eras = saved_run(world)
+    eras['towns'][0]['id'] = 'historical-only'
+    save(world / 'history_eras.json', eras)
+    apply_to_chronicle(str(world))
+    book(world)
+    original = copy.deepcopy(build_gazetteer_index(str(world)))
+    assert 'cities:historical-only' not in {row['id'] for row in original['entries']}
+    report = continuity_report(str(world), 'History')
+    assert report['chapters'][0]['historical_context']
+    assert build_gazetteer_index(str(world)) == original
+
+
 def test_unknown_past_does_not_inherit_current_owners_routes_or_language(world):
     current = solve_travel_route(str(world),'C1','s1')
     dated = solve_travel_route(str(world),'C1','s1',year=60)

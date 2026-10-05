@@ -39,6 +39,11 @@ from __future__ import annotations
 
 PERSISTENT = "PERSISTENT"
 
+# Delta V6 review A-01: regenerate the public surface to include the six
+# existing drafting controls introduced before this review. The continuity
+# cache fix changes no UI identity or API shape; these additions repair the
+# stale inventory, and their current markup still determines their homes.
+
 
 # ---------------------------------------------------------------------------
 # World (#tab-studio) -- tests/test_world_surface_reachability.py

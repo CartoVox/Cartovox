@@ -398,6 +398,9 @@ This note grows as the work lands.
 
 ## Writing and checks
 
+- **Fixed:** checking dated scenes no longer adds historical-only towns to
+  present-day place search or scene context.
+
 - **Saved history remains readable when map targets need repair.** A damaged
   place, route or lore catalog now shows an explicit unavailable notice in
   the event editor, while the Chronicle retains its saved eras and events.
