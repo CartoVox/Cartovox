@@ -46,6 +46,8 @@ This note grows as the work lands.
   all 1,105 archive members. The three verified installers and their receipts
   are retained in the main workspace using checked APFS binary clones.
   Actual participant observations remain separate, pending evidence.
+  The final requirement audit maps each of the five authorized follow-ups to
+  its exact source, browser, measurement and packaged-runtime evidence.
 
 ## Maps
 
