@@ -122,6 +122,12 @@
         });
       }
 
+      function composeSyncSafetyDomain() {
+        return window.AtlasSyncSafety.create({document, state, fetch: (...args) => window.fetch(...args),
+          changed: async () => { await loadLoreOverrides(); await refreshWorldData(); },
+        });
+      }
+
       function composeVaultSyncDomain() {
         return window.AtlasVaultSync.create({
           document, state, escapeHtml: actions.escapeHtml, fetch: (...args) => window.fetch(...args),
@@ -227,6 +233,7 @@
         composeMarketEditorDomain,
         composeCodexRenameDomain,
         composeVaultSyncDomain,
+        composeSyncSafetyDomain,
         composeLoreImportDomain,
         composeCodexBulkRenameDomain,
         composeCodexBulkDescribeDomain,

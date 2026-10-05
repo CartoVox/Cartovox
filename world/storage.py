@@ -69,7 +69,7 @@ AUTHORED_FILES = frozenset({
     "custom_pois.json", "historical_maps.json", "notes.md", "world_hotspots.json",
     "lexicon.json", "history_pins.json", "historical_map.json",
 })
-AUTHORED_DIRS = frozenset({"tester_reports", "writing", "map_documents", "history_states"})
+AUTHORED_DIRS = frozenset({"tester_reports", "writing", "map_documents", "history_states", ".sync-preserved"})
 AUTHORED_PREFIXES = ("codex/",)
 EXPORT_FILES = frozenset({
     "realm_handbooks.zip", "vectors_bundle.zip", "scientific_data.zip",
@@ -570,6 +570,8 @@ def maybe_enforce_retention(worlds_root: str | None = None,
 def backup_excludes(relative: str, *, include_cache: bool = False) -> bool:
     """Whether a world file stays out of a portable project backup."""
 
+    if relative in {'.cartovox-edit-session.json', '.cartovox-documents.lock'}:
+        return True
     if include_cache:
         return False
     return classify_path(relative) == "derived_cache"

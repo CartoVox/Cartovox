@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import re
 
+from studio_routes.sync_safety import get_sync_safety
 from studio_routes.parsers import JsonResponse, RouteResponse
 from studio_routes.request import resolve_world_directory
 from studio_routes.world_climate_reads import (
@@ -124,6 +125,7 @@ def _world_route(pattern: str, suffix: str,
 
 
 WORLD_READ_ROUTES = (
+    _world_route('/api/worlds/{world_id}/sync-safety', 'sync-safety', get_sync_safety),
     _world_route("/api/worlds/{world_id}/geology", "geology", get_geology),
     _world_route("/api/worlds/{world_id}/deposits", "deposits", get_deposits),
     _world_route("/api/worlds/{world_id}/geosites", "geosites", get_geosites),

@@ -228,6 +228,7 @@
             actions.renderActiveCodexView();
             actions.loadLoreOverrides();
             services.vaultSyncDomain.refresh();
+            services.syncSafetyDomain.clear();
             actions.loadAtlasPlates();
             if (fresh) {
               services.worldPanelDomain.closeAllWorldTools();

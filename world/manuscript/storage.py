@@ -29,7 +29,8 @@ def locked_write(function):
         key = os.path.realpath(world_dir)
         with _WRITE_LOCKS_GUARD:
             lock = _WRITE_LOCKS.setdefault(key, threading.RLock())
-        with lock:
+        from ..document_lock import document_lock
+        with document_lock(world_dir), lock:
             return function(world_dir, *args, **kwargs)
     return write
 

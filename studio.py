@@ -258,6 +258,10 @@ def _launch_render_job(world_id: str, name: str, statement: str, runner, *,
         memory_estimate_bytes=memory_estimate_bytes)
 
 
+from world.document_lock import DocumentBusy as ProjectDocumentBusy
+from world.sync_conflicts import SyncConflict as ProjectSyncConflict
+
+
 class StudioHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         # Suppress noisy standard HTTP access logs
@@ -615,6 +619,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             return dispatch()
         except CLIENT_DISCONNECTS:
             return None
+        except (ProjectDocumentBusy, ProjectSyncConflict) as exc:
+            return self._send_json({'error': str(exc), 'reason': 'project_sync_conflict'}, 409)
         except (TypeError, ValueError, KeyError) as exc:
             return self._send_json({"error": str(exc)}, 400)
         except Exception as exc:
@@ -803,6 +809,31 @@ class StudioHandler(BaseHTTPRequestHandler):
         if not ok:
             return
 
+        return self._with_project_edit(path, body, lambda: self._post_adapters(path, body))
+
+    def _with_project_edit(self, path, body, callback):
+        if not path.startswith('/api/worlds/') or path.endswith('/sync-safety'):
+            return callback()
+        # These POST actions inspect existing lore and preserve no author changes.
+        reads = {'preview', 'list', 'aliases', 'catalog', 'read', 'originals', 'report',
+                 'relationship-preview', 'relationship-links-preview', 'merge-suggest',
+                 'merge-all-preview', 'duplicates'}
+        if self.command == 'POST':
+            from world.endpoint_contract import READ_COMPUTE_SUFFIXES
+            if path.endswith(READ_COMPUTE_SUFFIXES): return callback()
+            if path.endswith('/lore-import') and body.get('action') in reads: return callback()
+            if path.endswith('/codex/vault-sync') and body.get('action') in ('preview', 'status'): return callback()
+        world_id = path.split('/', 4)[3]
+        directory = self._resolve_world_dir(world_id, must_exist=False)
+        if directory is None: return
+        if not os.path.isdir(directory): return callback()
+        from world.document_lock import document_lock
+        from world.edit_session import claim
+        with document_lock(directory):
+            claim(directory)
+            return callback()
+
+    def _post_adapters(self, path, body):
         from studio_routes.scenes import dispatch_scene_route
         response = dispatch_scene_route('POST', path, body=body,
             context={'render_job': render_job_snapshot, 'launch_render': _launch_render_job})
@@ -857,6 +888,9 @@ class StudioHandler(BaseHTTPRequestHandler):
         if not ok:
             return
 
+        return self._with_project_edit(path, body, lambda: self._patch_adapters(path, body))
+
+    def _patch_adapters(self, path, body):
         response = dispatch_world_mutation_route(
             "PATCH", path, body=body, worlds_root=worlds_dir())
         if response is not None:
@@ -868,6 +902,9 @@ class StudioHandler(BaseHTTPRequestHandler):
             return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
+        return self._with_project_edit(path, {}, lambda: self._delete_adapters(path))
+
+    def _delete_adapters(self, path):
         response = dispatch_library_route(
             "DELETE", path, query={}, worlds_root=worlds_dir(),
             context={"delete_world": delete_world_if_idle})

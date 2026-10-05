@@ -11516,3 +11516,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
   .animation-export-options input, .animation-export-options select { width: 132px; max-width: 100%; }
   .animation-export [hidden] { display: none; }
 }
+
+#sync-safety-content { min-width: 0; overflow-wrap: anywhere; }
+#sync-safety-content article, #sync-safety-content section { margin-top: var(--space-2); }
+#sync-safety-content .btn { max-width: 100%; white-space: normal; }

@@ -37,9 +37,13 @@ class DocumentConflict(ValueError):
 
 
 def synchronized(function):
+    import inspect
+    first_parameter = next(iter(inspect.signature(function).parameters))
     @wraps(function)
     def run(*args, **kwargs):
-        with LOCK:
+        from .document_lock import document_lock
+        first = (args[0] if args else kwargs.get(first_parameter)) if first_parameter in ('world_dir', 'root', 'directory', 'scene_dir', 'scenes_dir') else None
+        with document_lock(first), LOCK:
             return function(*args, **kwargs)
     return run
 

@@ -211,7 +211,8 @@ def store_original(folder, data):
                          'Reduce it or simplify its texture, and import it again.')
     name = f'original-{hashlib.sha256(stored).hexdigest()}.png'
     folder = Path(folder)
-    with LOCK:
+    from .document_lock import document_lock
+    with document_lock(folder.parent), LOCK:
         if folder.is_symlink():
             raise ValueError('Map documents must be stored inside their project')
         folder.mkdir(parents=True, exist_ok=True)
@@ -413,7 +414,8 @@ def adopt_originals(payload, project):
     from .map_documents import LOCK, MAX_STORE_BYTES
     target = Path(project) / 'map_documents'
     copied = 0
-    with LOCK:
+    from .document_lock import document_lock
+    with document_lock(project), LOCK:
         if target.is_symlink():
             raise ValueError('Map documents must be stored inside their project')
         target.mkdir(parents=True, exist_ok=True)

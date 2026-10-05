@@ -267,6 +267,7 @@ SERVICE_OWNER_RULES = (
     ("/nation-brief", "world.nation_brief"),
     ("/names", "world.names"),
     ("/lore-import", "world.lore_import"),
+    ("/sync-safety", "world.sync_conflicts"),
     ("/lore", "world.lore"),
     ("/atlas/", "world.plates"),
     ("/annotations", "world.annotations"),
