@@ -10,6 +10,8 @@ reach the gazetteer, the cell route and the GeoJSON export.
 """
 from __future__ import annotations
 
+from world import geosite_caves, geosite_ground, geosite_naming, geosite_specs
+
 import json
 import math
 from pathlib import Path
@@ -166,12 +168,12 @@ def _of(records, kind):
 # ------------------------------------------------------------------ the rules
 
 def test_every_kind_has_a_family_a_colour_and_a_short_note():
-    assert len(geosites.KIND_IDS) == len(set(geosites.KIND_IDS)) == 23
-    for kind, family, label, colour, note in geosites.KINDS:
-        assert family in geosites.FAMILY_LABELS
+    assert len(geosite_specs.KIND_IDS) == len(set(geosite_specs.KIND_IDS)) == 23
+    for kind, family, label, colour, note in geosite_specs.KINDS:
+        assert family in geosite_specs.FAMILY_LABELS
         assert colour.startswith("#") and len(colour) == 7
         assert label and len(note.split()) <= 15, kind
-        assert kind in geosites._GENERICS
+        assert kind in geosite_naming._GENERICS
 
 
 def test_a_subduction_coast_gets_stratovolcanoes_on_the_land_not_in_the_trench():
@@ -182,7 +184,7 @@ def test_a_subduction_coast_gets_stratovolcanoes_on_the_land_not_in_the_trench()
         assert row["kind"] in ("stratovolcano", "caldera")
         assert 40 <= row["col"] <= 45, row
         assert row["elevation_m"] > 0
-    assert {row["status"] for row in arc} <= set(geosites.STATUSES)
+    assert {row["status"] for row in arc} <= set(geosite_specs.STATUSES)
     assert any(row["status"] == "active" for row in arc)
 
 
@@ -209,7 +211,7 @@ def test_without_saved_plumes_the_island_volcano_is_found_from_the_relief():
 
 def test_karst_potential_is_in_range_and_only_on_wet_limestone():
     fields = _fields()
-    karst = geosites.karst_fields(fields, radius_km=RADIUS)
+    karst = geosite_caves.karst_fields(fields, radius_km=RADIUS)
     land = fields["land"]
     carbonate = fields["bedrock_id"] == BEDROCK_INDEX["carbonate_platform"]
     for name in ("sinkhole_potential", "cave_potential"):
@@ -262,7 +264,7 @@ def test_plume_records_read_the_tectonics_without_changing_it():
     plate = SimpleNamespace(id=3, omega=1.0, euler=np.array([0.0, 0.0, 1.0]))
     hotspot = {"root": root.copy(), "plate": 3, "chain": [(root.copy(), 0.0), (link.copy(), 1.0)]}
     tec = SimpleNamespace(plates=[plate], hotspots=[hotspot])
-    rows = geosites.plume_records(tec)
+    rows = geosite_ground.plume_records(tec)
     assert len(rows) == 1 and rows[0]["plate"] == 3
     assert rows[0]["lat"] == pytest.approx(0.0) and rows[0]["lon"] == pytest.approx(0.0)
     ages = [link["age_myr"] for link in rows[0]["chain"]]
@@ -288,7 +290,7 @@ def test_build_names_every_site_in_the_realms_tongue(tmp_path):
 def test_sites_are_cached_by_fingerprint(tmp_path, monkeypatch):
     world = _world(tmp_path)
     first = geosites.world_geosites(str(world))
-    assert (world / geosites.CACHE_DIR / geosites.CACHE_FILE).is_file()
+    assert (world / geosite_specs.CACHE_DIR / geosite_specs.CACHE_FILE).is_file()
     geosites._MEMORY.clear()
     calls = []
     monkeypatch.setattr(geosites, "build", lambda path: calls.append(path) or {})

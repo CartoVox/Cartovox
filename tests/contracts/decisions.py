@@ -844,3 +844,5 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # unchanged; cache source hashing automatically includes the new modules.
 # D-06 refinement: parent reads/publication stay in the coordinator; calculation
 # and drawing owners preserve all thresholds, field contracts and HTTP reads.
+# D-06 geosites: family calculations, declarations and names have explicit
+# owners; assembled records, filters, source fields and transport stay the same.

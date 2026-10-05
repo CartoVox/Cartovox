@@ -275,7 +275,8 @@ def habitats_saved_world(world_dir: str) -> np.ndarray:
     zones where the sites cannot be read."""
     classes = classify_saved_world(world_dir)
     try:
-        from .geosites import _read_json, world_geosites
+        from world.geosite_inputs import _read_json
+        from world.geosites import world_geosites
         sites = [row for row in world_geosites(world_dir).get("sites") or []
                  if row.get("family") == "vent"]
         config = _read_json(os.path.join(world_dir, "world_config.json")) or {}

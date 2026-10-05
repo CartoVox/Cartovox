@@ -1192,7 +1192,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     # story pin, a name, the peoples or the written world, so it is measured
     # here, beside the world it describes.
     from .subcell import describe as _describe_detail
-    from .geosites import plume_records as _plume_records
+    from world.geosite_ground import plume_records as _plume_records
     published: Dict[str, Any] = {
         "aquifers": {key: value for key, value in aquifers.items()
                      if key not in ("aquifer_map", "depth_to_water_m",

@@ -686,7 +686,8 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
 
     # Volcanoes, caves and coastal landforms, each opening its dossier.
     try:
-        from .geosites import GAZETTEER_KIND, world_geosites
+        from world.geosite_specs import GAZETTEER_KIND
+        from world.geosites import world_geosites
         geosite_rows = world_geosites(world_dir, write_cache=False).get("sites") or []
     except (OSError, ValueError, KeyError, TypeError):
         geosite_rows = []

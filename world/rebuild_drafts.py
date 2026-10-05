@@ -74,7 +74,7 @@ def _viewing_cache(relative):
     (the geosites and the placed deposits), each keyed on the saved fields and
     measured again identically when missing or out of date."""
     from .deposits import CACHE_DIR as DEPOSITS
-    from .geosites import CACHE_DIR as GEOSITES
+    from world.geosite_specs import CACHE_DIR as GEOSITES
     return Path(relative).parts[0] in {GEOSITES, DEPOSITS}
 
 

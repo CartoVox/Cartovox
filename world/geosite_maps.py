@@ -24,10 +24,11 @@ import math
 import threading
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-import numpy as np
 from PIL import Image, ImageDraw
+import numpy as np
 
 from . import geosites
+from world import geosite_caves, geosite_inputs, geosite_specs
 
 #: view id -> the site families it draws
 VIEW_FAMILIES = {
@@ -39,12 +40,12 @@ VIEW_FAMILIES = {
 #: The kinds each categorical view offers as classes. Atolls are coastal
 #: landforms but sit on a hotspot track, so the volcano view draws them too.
 VIEW_KINDS = {
-    "volcanoes": geosites.VOLCANO_VIEW_KINDS,
-    "coastal_landforms": geosites.COAST_KINDS,
-    "karst": geosites.CAVE_KINDS,
+    "volcanoes": geosite_specs.VOLCANO_VIEW_KINDS,
+    "coastal_landforms": geosite_specs.COAST_KINDS,
+    "karst": geosite_specs.CAVE_KINDS,
     # The marine zones view marks the sea-floor vents as habitats.
-    "marine_zones": geosites.VENT_KINDS,
-    "landmark_sites": geosites.LANDMARK_KINDS,
+    "marine_zones": geosite_specs.VENT_KINDS,
+    "landmark_sites": geosite_specs.LANDMARK_KINDS,
 }
 STATE_NOTE = "Filled: active · pale: dormant · outline: extinct."
 
@@ -70,9 +71,9 @@ def categories(world_dir: str, view_id: str) -> List[Dict[str, Any]]:
     del world_dir
     rows = []
     for index, kind in enumerate(VIEW_KINDS[view_id], 1):
-        rows.append({"key": kind, "label": geosites.KIND_LABELS[kind],
-                     "color": geosites.KIND_COLOURS[kind], "value": index,
-                     "default": True, "description": geosites.KIND_NOTES[kind]})
+        rows.append({"key": kind, "label": geosite_specs.KIND_LABELS[kind],
+                     "color": geosite_specs.KIND_COLOURS[kind], "value": index,
+                     "default": True, "description": geosite_specs.KIND_NOTES[kind]})
     return rows
 
 
@@ -104,15 +105,15 @@ def paint_ground(rgb: np.ndarray, values: np.ndarray, categories_: Sequence[Mapp
 def karst_native(world_dir: str) -> Dict[str, np.ndarray]:
     """Sinkhole and cave-forming potential on the native grid."""
     import os
-    key = (world_dir, "karst:" + geosites.fingerprint(world_dir))
+    key = (world_dir, "karst:" + geosite_inputs.fingerprint(world_dir))
     with _LOCK:
         held = _GROUND.get(key)
     if held is not None:
         return held
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
-        fields = {name: data[name] for name in geosites.FIELDS if name in data.files}
-    config = geosites._read_json(os.path.join(world_dir, "world_config.json")) or {}
-    out = geosites.karst_fields(fields, radius_km=float(config.get("radius_km", 6100.0) or 6100.0))
+        fields = {name: data[name] for name in geosite_specs.FIELDS if name in data.files}
+    config = geosite_inputs._read_json(os.path.join(world_dir, "world_config.json")) or {}
+    out = geosite_caves.karst_fields(fields, radius_km=float(config.get("radius_km", 6100.0) or 6100.0))
     with _LOCK:
         _GROUND[key] = out
     return out
@@ -129,7 +130,7 @@ def _mix(a: Tuple[int, int, int], b: Tuple[int, int, int], t: float) -> Tuple[in
 def _symbol(draw: ImageDraw.ImageDraw, kind: str, status: Optional[str], x: float, y: float,
             r: float, width: int, *, temperature_class: Optional[str] = None,
             vent_type: Optional[str] = None) -> None:
-    colour = _rgb(geosites.KIND_COLOURS[kind])
+    colour = _rgb(geosite_specs.KIND_COLOURS[kind])
     if status == "active" or status is None:
         fill, outline = colour, _INK
     elif status == "dormant":
@@ -189,7 +190,7 @@ def _symbol(draw: ImageDraw.ImageDraw, kind: str, status: Optional[str], x: floa
             cx, cy, rr = x + dx * r, y + dy * r, s * r
             draw.ellipse((cx - rr, cy - rr, cx + rr, cy + rr), fill=colour, outline=_INK, width=1)
     elif kind in ("karst_cave", "lava_tube"):
-        ink = colour if kind == "karst_cave" else _rgb(geosites.KIND_COLOURS["lava_tube"])
+        ink = colour if kind == "karst_cave" else _rgb(geosite_specs.KIND_COLOURS["lava_tube"])
         draw.chord((x - r, y - r, x + r, y + r), 180, 360, fill=_mix(ink, _PAPER, 0.25), outline=_INK, width=1)
         draw.chord((x - 0.45 * r, y - 0.45 * r, x + 0.45 * r, y + 0.45 * r), 180, 360, fill=_INK)
         draw.line([(x - r, y), (x + r, y)], fill=_INK, width=1)

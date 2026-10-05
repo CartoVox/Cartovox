@@ -2932,7 +2932,7 @@ def _geosite_rows(world_dir: str) -> List[Tuple[str, Dict[str, Any]]]:
     """Every named volcano, cave and coastal landform with its gazetteer
     kind; none for a world whose fields cannot be read."""
     try:
-        from .geosites import world_geosites
+        from world.geosites import world_geosites
         # Read-only: the gazetteer writes nothing into the world folder, so
         # the sites are kept in memory here rather than cached on disk.
         sites = world_geosites(world_dir, write_cache=False).get("sites") or []
@@ -2968,7 +2968,7 @@ _STATE_WORDS = {
 
 
 def _geosite_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
-    from .geosites import KIND_NOTES
+    from world.geosite_specs import KIND_NOTES
     site = next((row for gk, row in _geosite_rows(world.dir)
                  if gk == kind and str(row["id"]) == fid), None)
     if site is None:

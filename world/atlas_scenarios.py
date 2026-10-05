@@ -314,7 +314,7 @@ def migration(view_id, f, radius_km, season):
 
 def biogeographic_regions(fields):
     """Modern barrier/habitat regions; shared ancestry is deliberately unknown."""
-    from .geosites import _components
+    from world.geosite_ground import _components
     land = np.asarray(fields["land"], bool)
     temp = np.asarray(fields["temp_annual"])
     aridity = np.asarray(fields["aridity"])

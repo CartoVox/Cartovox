@@ -13,6 +13,8 @@ habitats, the Landmarks overlay, the gazetteer and the GeoJSON export.
 """
 from __future__ import annotations
 
+from world import geosite_candidates, geosite_ground, geosite_specs, geosite_volcanic
+
 import json
 import math
 from pathlib import Path
@@ -110,18 +112,18 @@ def _of(records, kind, setting=None):
 
 
 def _km(a, b):
-    va, vb = geosites._unitv(a["lat"], a["lon"]), geosites._unitv(b["lat"], b["lon"])
+    va, vb = geosite_candidates._unitv(a["lat"], a["lon"]), geosite_candidates._unitv(b["lat"], b["lon"])
     return math.acos(max(-1.0, min(1.0, float(va @ vb)))) * RADIUS
 
 
 # ------------------------------------------------------------------ the rules
 
 def test_the_new_kinds_are_their_own_families():
-    assert geosites.SPRING_KINDS == ("hot_spring",)
-    assert geosites.VENT_KINDS == ("vent_field", "cold_seep")
+    assert geosite_specs.SPRING_KINDS == ("hot_spring",)
+    assert geosite_specs.VENT_KINDS == ("vent_field", "cold_seep")
     # The volcano view's old classes keep their values; the new ones follow.
-    assert geosites.VOLCANO_VIEW_KINDS[:9] == geosites.VOLCANO_KINDS + ("atoll",)
-    assert geosites.VOLCANO_VIEW_KINDS[9:] == ("hot_spring", "vent_field", "cold_seep")
+    assert geosite_specs.VOLCANO_VIEW_KINDS[:9] == geosite_specs.VOLCANO_KINDS + ("atoll",)
+    assert geosite_specs.VOLCANO_VIEW_KINDS[9:] == ("hot_spring", "vent_field", "cold_seep")
 
 
 def test_hot_springs_come_from_every_setting_not_only_volcanoes():
@@ -131,9 +133,9 @@ def test_hot_springs_come_from_every_setting_not_only_volcanoes():
     assert {"volcanic", "rift", "fault"} <= settings, settings
     for row in springs:
         assert row["elevation_m"] > 0
-        assert row["temperature_class"] in geosites.SPRING_CLASSES
-        assert row["temperature_class"] == geosites.spring_class(row["temperature_c"], row["elevation_m"])
-        assert row["temperature_c"] <= geosites._boiling_c(row["elevation_m"]) + 0.5
+        assert row["temperature_class"] in geosite_specs.SPRING_CLASSES
+        assert row["temperature_class"] == geosite_volcanic.spring_class(row["temperature_c"], row["elevation_m"])
+        assert row["temperature_c"] <= geosite_volcanic._boiling_c(row["elevation_m"]) + 0.5
         assert row["reason"]
     # Clear of every older site, so no symbol sits on another.
     others = [row for row in records if row["family"] in ("volcano", "cave", "coast")]
@@ -143,25 +145,25 @@ def test_hot_springs_come_from_every_setting_not_only_volcanoes():
 
 def test_small_world_spring_minimum_is_not_truncated(monkeypatch):
     shape = (24, 48)
-    ground = geosites._Ground({'land': np.ones(shape, bool),
+    ground = geosite_ground._Ground({'land': np.ones(shape, bool),
                               'elevation': np.full(shape, 1000.)}, radius_km=6100)
     ground.area = np.ones(shape)  # The smallest world's count would be two.
-    terms = {key: np.zeros(shape) for key in geosites._SPRING_SETTINGS}
-    for index, key in enumerate(geosites._SPRING_SETTINGS):
+    terms = {key: np.zeros(shape) for key in geosite_volcanic._SPRING_SETTINGS}
+    for index, key in enumerate(geosite_volcanic._SPRING_SETTINGS):
         terms[key][12, index * 8] = .9
-    monkeypatch.setattr(geosites, '_spring_heat', lambda *_: terms)
-    springs = geosites.hot_springs(ground, 42, [], [])
-    assert {row['setting'] for row in springs} == set(geosites._SPRING_SETTINGS)
-    assert len(springs) == len(geosites._SPRING_SETTINGS)
+    monkeypatch.setattr(geosite_volcanic, '_spring_heat', lambda *_: terms)
+    springs = geosite_volcanic.hot_springs(ground, 42, [], [])
+    assert {row['setting'] for row in springs} == set(geosite_volcanic._SPRING_SETTINGS)
+    assert len(springs) == len(geosite_volcanic._SPRING_SETTINGS)
 
 
 def test_the_temperature_class_is_a_rule_over_the_temperature():
-    assert geosites.spring_class(30.0) == "warm"
-    assert geosites.spring_class(60.0) == "hot"
-    assert geosites.spring_class(97.0) == "boiling"
+    assert geosite_volcanic.spring_class(30.0) == "warm"
+    assert geosite_volcanic.spring_class(60.0) == "hot"
+    assert geosite_volcanic.spring_class(97.0) == "boiling"
     # High up, water boils cooler: 92 C at 3,000 m is at the boil.
-    assert geosites.spring_class(92.0, 3000.0) == "boiling"
-    assert geosites.spring_class(92.0, 0.0) == "hot"
+    assert geosite_volcanic.spring_class(92.0, 3000.0) == "boiling"
+    assert geosite_volcanic.spring_class(92.0, 0.0) == "hot"
 
 
 def test_vents_sit_on_the_ridge_behind_the_arc_and_on_its_drowned_summits():
@@ -174,7 +176,7 @@ def test_vents_sit_on_the_ridge_behind_the_arc_and_on_its_drowned_summits():
     # Behind the arc, never out over the trench side.
     assert basin and all(row["col"] < TRENCH_COL - 4 for row in basin)
     for row in ridge + arc + basin:
-        assert row["vent_type"] == geosites._vent_type(row["temperature_c"])
+        assert row["vent_type"] == geosite_volcanic._vent_type(row["temperature_c"])
         assert 150 <= row["temperature_c"] <= 400
     seeps = _of(records, "cold_seep")
     assert seeps and all(140 <= row["col"] <= 146 and row["temperature_c"] <= 4 for row in seeps)
@@ -329,7 +331,7 @@ def test_listing_marine_zones_measures_no_geosites(tmp_path, monkeypatch):
         patched.setattr(geosites, "build", refuse)
         spec = dynamic_map_spec(str(world), "marine_zones")
     assert {"vents", "seeps"} <= {row["key"] for row in spec["categories"]}
-    assert not (world / geosites.CACHE_DIR).exists()
+    assert not (world / geosite_specs.CACHE_DIR).exists()
 
     habitats = marine.habitats_saved_world(str(world))
     drawn = drawn_spec(str(world), "marine_zones", spec)
@@ -349,7 +351,7 @@ def test_geojson_carries_the_temperature(tmp_path):
     springs = [f for f in features if f["properties"]["type"] == "Hot spring"]
     vents = [f for f in features if f["properties"]["type"] == "Sea-floor vent"]
     assert springs and vents
-    assert all(f["properties"]["temperature_class"] in geosites.SPRING_CLASSES for f in springs)
+    assert all(f["properties"]["temperature_class"] in geosite_specs.SPRING_CLASSES for f in springs)
     assert all(f["properties"]["vent_type"] for f in vents)
 
 

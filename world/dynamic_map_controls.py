@@ -676,7 +676,7 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     if view_id == "volcanoes":
         overlays.append({"key": "active_only", "label": "Active only",
                          "default": False})
-        from .geosites import _read_json
+        from world.geosite_inputs import _read_json
         summary = _read_json(os.path.join(world_dir, "world_summary.json")) or {}
         if summary.get("mantle_plumes"):
             overlays.append({"key": "tracks", "label": "Hotspot tracks",

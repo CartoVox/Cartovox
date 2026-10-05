@@ -1,4 +1,6 @@
 """Physical readings, availability and native-grid redraw invariants."""
+
+from world import geosite_coastal, geosite_ground
 import io
 import json
 
@@ -198,12 +200,12 @@ def test_landmarks_need_water_evidence_and_preserve_older_sites(world):
     f["discharge_mean_m3s"] = np.where(f["is_river"], 10., 0.)
     f["depth_to_water_m"][8, 40] = 3
     f["aridity"][8, 40] = .4
-    g = geosites._Ground(f, radius_km=30)
-    rows = geosites.landmarks(g, f, 42)
+    g = geosite_ground._Ground(f, radius_km=30)
+    rows = geosite_coastal.landmarks(g, f, 42)
     assert {row["kind"] for row in rows} == {"peak", "waterfall", "oasis"}
-    assert geosites.landmarks(g, f, 42) == rows
+    assert geosite_coastal.landmarks(g, f, 42) == rows
     without = {key: value for key, value in f.items() if key not in {"flow_receiver_a", "depth_to_water_m"}}
-    assert {row["kind"] for row in geosites.landmarks(g, without, 42)} == {"peak"}
+    assert {row["kind"] for row in geosite_coastal.landmarks(g, without, 42)} == {"peak"}
 
 
 def test_adding_landmarks_does_not_move_previous_geosite_families(world, monkeypatch):
@@ -259,7 +261,7 @@ def test_dune_and_oasis_candidates_exclude_steppe(world):
     dunes = em.calculate("dryland_landforms", f, str(directory))["dryland_landforms_class"]
     assert (dunes[:, :12] == 1).all()
     assert not dunes[:, 12:].any()
-    oases = geosites.landmarks(geosites._Ground(f), f, 42)
+    oases = geosite_coastal.landmarks(geosite_ground._Ground(f), f, 42)
     assert oases and all(row["kind"] == "oasis" and row["col"] < 12 for row in oases)
 
 
@@ -271,8 +273,8 @@ def test_waterfall_gradient_uses_receiver_distance(world):
     f["flow_receiver_a"] = np.full(f["land"].shape, -1, dtype=int)
     f["flow_receiver_a"][12, 30] = 13 * 48 + 30
     f["discharge_mean_m3s"] = np.where(f["is_river"], 10., 0.)
-    assert not geosites.landmarks(geosites._Ground(f), f, 42)
-    rows = geosites.landmarks(geosites._Ground(f, radius_km=30), f, 42)
+    assert not geosite_coastal.landmarks(geosite_ground._Ground(f), f, 42)
+    rows = geosite_coastal.landmarks(geosite_ground._Ground(f, radius_km=30), f, 42)
     falls = [row for row in rows if row["kind"] == "waterfall"]
     assert len(falls) == 1 and falls[0]["reach_gradient"] > .01
 

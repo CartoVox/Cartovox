@@ -22,6 +22,7 @@ from studio_routes.world_read_common import (
     _saved_report,
     unreadable_project_file,
 )
+from world import geosite_specs
 from world.manifest import UnreadableProjectFile, load_manifest, read_json
 
 
@@ -596,7 +597,7 @@ def get_geosites(_world_id: str, world_dir: str, query: Query,
                     and (radius is None or 0.0 < radius <= 5000.0)):
                 raise ValueError("lat, lon and radius_km must be finite map coordinates")
             return JsonResponse({
-                "schema_version": geosites.SCHEMA_VERSION,
+                "schema_version": geosite_specs.SCHEMA_VERSION,
                 "sites": geosites.near(world_dir, latitude, longitude,
                                        radius_km=radius, limit=8),
             })
