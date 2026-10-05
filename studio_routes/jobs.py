@@ -26,6 +26,7 @@ import numpy as np
 from PIL import Image
 
 from studio_routes.actions import number_field
+from studio_routes.animation_exports import post_animation
 from studio_routes.parsers import JsonResponse
 from studio_routes.request import resolve_world_directory
 from studio_routes.world_actions import render_studio_plan
@@ -1806,6 +1807,9 @@ WORLD_JOB_ROUTES = (
                  post_version_update),
 )
 GLOBAL_JOB_ROUTES = (
+    JobRoute("/api/animations", re.compile(r"^/api/animations$"),
+             lambda _world_id, _world_dir, body, context: post_animation(
+                 body, context), requires_world=False),
     JobRoute("/api/generate", re.compile(r"^/api/generate$"),
              lambda _world_id, _world_dir, body, context: post_generate(
                  body, context), requires_world=False),

@@ -40,6 +40,10 @@
       const clearTimeoutFn = context.clearTimeout || win.clearTimeout?.bind(win);
       const warn = context.warn || (() => {});
       const ownedListeners = [];
+      const Animations = typeof module !== 'undefined' && module.exports
+        ? require('./animation-exports.js') : globalThis.AtlasAnimationExports;
+      const animation = Animations.create({document: doc, window: win, fetch: request,
+        id: 'history-animation-export', source: () => ({kind: 'deep-time', history_id: state.activeGeologicHistory?.id || ''})});
       let initialized = false;
       let generatedRequest = 0;
       let generatedReloadTimer = null;
@@ -1384,11 +1388,13 @@
         if (initialized) return controller;
         initialized = true;
         setupGeologicHistory();
+        animation.init();
         return controller;
       }
 
       function dispose() {
         if (!initialized) return;
+        animation.dispose();
         generatedRequest += 1;
         if (generatedReloadTimer && clearTimeoutFn) {
           clearTimeoutFn(generatedReloadTimer);

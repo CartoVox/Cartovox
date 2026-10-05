@@ -37,6 +37,11 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# E-02: each source owns an Export animation disclosure in its existing
+# Deep Time playback, Weather Year or Chronicle surface. Options/Stop/downloads
+# inherit those homes. The global POST creates a derived artifact job; GET
+# only serves a verified local file. One session key remembers the latest
+# job per source control so export recovery never opens a synthetic world.
 # E-01: Plotlines is an Outline view, reached from the existing Book tools.
 # Its filters remain nested inside Outline; scene tags live in the Chapter
 # panel. New controls inherit those homes. Existing scene navigation and

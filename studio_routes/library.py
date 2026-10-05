@@ -9,8 +9,9 @@ import os
 import re
 from typing import Any, Literal
 
-from studio_routes.parsers import JsonResponse, query_flag, query_value
+from studio_routes.parsers import JsonResponse, RouteResponse, query_flag, query_value
 from studio_routes.request import resolve_world_directory
+from studio_routes.animation_exports import get_animation
 from world.manifest import load_manifest, read_json
 from world.manager import saved_world_seed
 
@@ -18,7 +19,7 @@ from world.manager import saved_world_seed
 Query = Mapping[str, Sequence[str]]
 Context = Mapping[str, Callable[..., Any]]
 RouteAdapter = Callable[
-    [str | None, str | None, Query, Mapping[str, str], Context], JsonResponse]
+    [str | None, str | None, Query, Mapping[str, str], Context], RouteResponse]
 
 
 @dataclass(frozen=True)
@@ -315,6 +316,7 @@ def delete_saved_world(world_id: str | None, _world_dir: str | None,
 
 
 LIBRARY_ROUTES = (
+    _exact("GET", "/api/animations/download", get_animation),
     _exact("GET", "/api/search", get_search),
     _world_route("GET", "/api/worlds/{world_id}/build-record",
                  "/build-record", get_build_record),
@@ -336,7 +338,7 @@ def dispatch_library_route(
     query: Query | None,
     worlds_root: str,
     context: Context | None = None,
-) -> JsonResponse | None:
+) -> RouteResponse | None:
     """Dispatch a registered Library route, or return None."""
 
     for route in LIBRARY_ROUTES:

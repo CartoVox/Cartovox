@@ -226,6 +226,7 @@
   ],
   "routes": {
     "DELETE /api/worlds/{world_id}": {"service": "world.manager", "side_effect": "recoverable-world-delete"},
+    "GET /api/animations/download": {"service": "world.animation_exports", "side_effect": "read-only"},
     "GET /api/app-info": {"service": "studio.application", "side_effect": "read-only"},
     "GET /api/app-state": {"service": "studio.application", "side_effect": "read-only"},
     "GET /api/artwork-library": {"service": "world.artwork_library", "side_effect": "read-only"},
@@ -420,6 +421,7 @@
     "PATCH /api/worlds/{world_id}/presentation": {"service": "world.manager", "side_effect": "local-project-mutation"},
     "PATCH /api/worlds/{world_id}/regional-projects": {"service": "world.regional_projects", "side_effect": "local-project-mutation"},
     "PATCH /api/worlds/{world_id}/weather-year/sheet": {"service": "world.weather_sheet", "side_effect": "local-project-mutation"},
+    "POST /api/animations": {"service": "world.animation_exports", "side_effect": "derived-artifact-write"},
     "POST /api/artwork-library": {"service": "world.artwork_library", "side_effect": "local-project-mutation"},
     "POST /api/brief/keyword-preview": {"service": "world.brief", "side_effect": "local-project-mutation"},
     "POST /api/brief/reading": {"service": "world.hover_reading", "side_effect": "read-only-computation"},

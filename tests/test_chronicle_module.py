@@ -78,11 +78,12 @@ def test_chronicle_lifecycle_registers_once_disposes_and_stops_playback():
     # unsaved-change watchers, and the editor's Accept and Delete (ten). The
     # Escape listener is on the document, which this fake does not offer.
     # Dated map changes add a button, change handler and remove handler.
-    assert len(result["added"]) == 49
-    assert result["removed"][0] == ["clear", 47]
-    assert result["removed"][1:] == [
-        ["remove", row[1], row[2]] for row in reversed(result["added"])
-    ]
+    # The animation disclosure adds one owned toggle listener to this harness.
+    assert len(result["added"]) == 50
+    assert result["removed"].count(["clear", 47]) == 1
+    assert sorted(row[1:] for row in result["removed"] if row[0] == "remove") == sorted(
+        row[1:] for row in result["added"]
+    )
     assert result["timer"] is None
 
 

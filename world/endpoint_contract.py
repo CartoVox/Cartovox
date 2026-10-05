@@ -185,6 +185,7 @@ def extract_server_routes(
 
 
 SERVICE_OWNER_RULES = (
+    ("/api/animations", "world.animation_exports"),
     ("/meaning", "world.world_meaning"),
     ("/settlement-catalog", "world.settlement_context"),
     ("/settlement-context", "world.settlement_context"),
@@ -410,6 +411,8 @@ def _side_effect(method: str, pattern: str) -> str:
         return "read-only-computation"
     if pattern == "/api/generate/cancel":
         return "job-control"
+    if pattern == "/api/animations":
+        return "derived-artifact-write"
     if pattern == "/api/storage/cleanup":
         return "local-cache-eviction"
     if pattern == "/api/storage/cleanup/preview":

@@ -1,0 +1,217 @@
+"""Real codecs, captured saved sources, publication guards and numerical neutrality."""
+from dataclasses import replace
+import json
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+import pytest
+
+from world import animation_exports as animations
+from world.jobs import GenerationCancelled, JobLaunch, JobRegistry, MemoryGate
+from world.manifest import atomic_write_json
+from studio_routes.jobs import dispatch_job_route
+from studio_routes.library import dispatch_library_route
+
+
+@pytest.fixture
+def sources(tmp_path):
+    from test_weather_year import build_world
+    root = tmp_path / "worlds"
+    world = root / "world_animated"
+    world.mkdir(parents=True)
+    build_world(str(world))
+    with np.load(world / "world_data.npz") as data:
+        arrays = {key: data[key] for key in data.files}
+    realm = np.where(arrays["land"], 0, -1)
+    realm[:, 65:] = np.where(arrays["land"][:, 65:], 1, -1)
+    arrays["realm"] = realm
+    arrays["realm_growth_km"] = np.where(arrays["land"], np.broadcast_to(np.arange(120), realm.shape) * 10., -1)
+    np.savez_compressed(world / "world_data.npz", **arrays)
+    atomic_write_json(str(world / "historical_map.json"), {"realm_growth": {
+        "enabled": True, "start_year": -40, "end_year": 40}})
+    history = root / ".geologic-history/history_demo"
+    (history / "frames").mkdir(parents=True)
+    rows = []
+    for index in range(5):
+        name = f"frames/era_{index}.png"
+        Image.new("RGB", (120, 60), (index * 45, 100, 130)).save(history / name)
+        rows.append({"age_myr": index * 10., "frame": name})
+    atomic_write_json(str(history / "history.json"), {
+        "kind": "geologic-cycle-history", "snapshots": rows})
+    np.savez_compressed(history / "history_data.npz", elevation=np.arange(12))
+    return root, world, history
+
+
+def spec(sources, kind="weather-year", fmt="gif", number=1, **options):
+    root, world, history = sources
+    return animations.prepare(history if kind == "deep-time" else world, root / ".animations",
+        "animation_" + f"{number:032x}", {"kind": kind, "format": fmt, "width": 640,
+        "frames": 4, "fps": 6, **options})
+
+
+@pytest.mark.parametrize("kind", animations.KINDS)
+@pytest.mark.parametrize("fmt", ["gif", "mp4"])
+def test_real_saved_animation_decodes_and_keeps_every_numerical_field(sources, kind, fmt):
+    current = spec(sources, kind, fmt)
+    archives = [sources[1] / "world_data.npz", sources[2] / "history_data.npz"]
+    before = [path.read_bytes() for path in archives]
+    progress = []
+    result = animations.export_animation(current, progress=lambda pct, _: progress.append(pct))
+    path = Path(current.output_root) / current.animation_id / f"animation.{fmt}"
+    assert path.stat().st_size > 100
+    assert "file=animation." + fmt in result["animation"]
+    assert progress == sorted(progress) and progress[-1] == .95
+    if fmt == "gif":
+        with Image.open(path) as image:
+            assert image.n_frames == 4 and image.info["loop"] == 0
+            assert image.size == (640, 368)
+            first = np.array(image.convert("RGB"))
+            image.seek(3)
+            assert not np.array_equal(first, np.array(image.convert("RGB")))
+    else:
+        import cv2
+        capture = cv2.VideoCapture(str(path))
+        assert capture.isOpened() and int(capture.get(cv2.CAP_PROP_FRAME_COUNT)) == 4
+        assert capture.read()[0]
+        capture.release()
+    assert [path.read_bytes() for path in archives] == before
+    metadata = json.loads((path.parent / "animation.json").read_text())
+    assert metadata["source_fingerprint"] == current.fingerprint
+    assert not list(Path(current.output_root).glob(".animation-*"))
+
+
+def test_deep_time_samples_across_the_entire_saved_span(sources):
+    current = spec(sources, "deep-time")
+    assert [row["age_myr"] for row in current.options["snapshots"]] == [0, 10, 20, 40]
+    current = animations.prepare(sources[2], sources[0] / ".animations", "limited",
+                                 {"kind": "deep-time", "frames": 96})
+    assert current.frames == 5 and current.options["saved_eras"] == 5
+
+
+@pytest.mark.parametrize("options", [
+    {"kind": "invented"}, {"format": "exe"}, {"width": 700}, {"fps": True},
+    {"fps": 0}, {"frames": 97}, {"frames": 2.5}, {"layer": "unknown"}, {"ice": "no"},
+])
+def test_invalid_options_are_rejected_before_launch(sources, options):
+    with pytest.raises(ValueError):
+        animations.prepare(sources[1], sources[0] / ".animations", "invalid",
+                           {"kind": "weather-year", **options})
+    assert not (sources[0] / ".animations").exists()
+
+
+def test_source_change_and_stop_keep_previous_exports_and_no_partial_files(sources):
+    saved = spec(sources)
+    animations.export_animation(saved)
+    original = (Path(saved.output_root) / saved.animation_id / "animation.gif").read_bytes()
+    changed = replace(saved, animation_id="animation_" + "2" * 32)
+    def mutate(pct, _):
+        if pct == .95:
+            (sources[1] / "world_config.json").write_text('{"year_length_days": 999}')
+    with pytest.raises(ValueError, match="source changed"):
+        animations.export_animation(changed, progress=mutate)
+    assert not (Path(saved.output_root) / changed.animation_id).exists()
+    stopped = spec(sources, number=3)
+    done = []
+    with pytest.raises(GenerationCancelled):
+        animations.export_animation(stopped, progress=lambda *_: done.append(1), stop=lambda: len(done) > 1)
+    assert (Path(saved.output_root) / saved.animation_id / "animation.gif").read_bytes() == original
+    assert not list(Path(saved.output_root).glob(".animation-*"))
+    assert not (Path(saved.output_root) / stopped.animation_id).exists()
+
+
+def test_missing_weather_and_growth_inputs_explain_the_problem(sources):
+    from test_weather_year import build_world
+    build_world(str(sources[1]), seasonal=False)
+    with pytest.raises(LookupError, match="seasonal frames"):
+        animations.export_animation(spec(sources))
+    with pytest.raises(ValueError, match="realm-growth fields"):
+        animations.export_animation(spec(sources, "realm-growth"))
+    with pytest.raises(ValueError, match="branch is unavailable"):
+        spec(sources, "realm-growth", branch="missing")
+
+
+def test_history_frame_escape_is_refused(sources):
+    manifest = sources[2] / "history.json"
+    data = json.loads(manifest.read_text())
+    data["snapshots"][0]["frame"] = "frames/../history.json"
+    manifest.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="valid saved frame"):
+        spec(sources, "deep-time")
+
+
+def test_routes_launch_the_actual_job_and_download_only_published_artifacts(sources):
+    import time
+    registry = JobRegistry()
+    context = {"worlds_root": lambda: str(sources[0]), "launch": registry.launch}
+    response = dispatch_job_route('/api/animations', worlds_root=str(sources[0]),
+        body={"kind": "weather-year", "world_id": "world_animated", "width": 640, "frames": 4}, context=context)
+    assert response.status == 200
+    job_id = response.body["world_id"]
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and registry.status_snapshot(job_id, "", 0)["status"] in ("running", "queued"):
+        time.sleep(.01)
+    job = registry.status_snapshot(job_id, "", 0)
+    assert job["status"] == "completed", job
+    download = dispatch_library_route('GET', '/api/animations/download', worlds_root=str(sources[0]),
+        query={"id": [job_id], "file": ["animation.gif"]}, context=context)
+    assert download.content_type == "image/gif" and Path(download.path).is_file()
+    bad = dispatch_library_route('GET', '/api/animations/download', worlds_root=str(sources[0]),
+        query={"id": ["../world_animated"], "file": ["world_data.npz"]}, context=context)
+    assert bad.status == 400
+
+
+@pytest.mark.parametrize('action', ['cancel', 'change'])
+def test_queued_export_can_stop_or_reject_later_source_edits(sources, action):
+    import threading
+    import time
+    done = threading.Event()
+    registry = JobRegistry(gate=MemoryGate())
+    def hold(handle):
+        done.wait(5)
+        handle.complete('Done')
+    registry.launch(JobLaunch('world_holder', None, '', 'holding', 'holding', hold))
+    context = {'worlds_root': lambda: str(sources[0]), 'launch': registry.launch}
+    try:
+        response = dispatch_job_route('/api/animations', worlds_root=str(sources[0]),
+            body={'kind': 'weather-year', 'world_id': 'world_animated', 'width': 640, 'frames': 4}, context=context)
+        job_id = response.body['world_id']
+        assert registry.status_snapshot(job_id, '', 0)['status'] == 'queued'
+        if action == 'cancel':
+            _, status = registry.request_cancel(job_id)
+            assert status == 200 and registry.status_snapshot(job_id, '', 0)['status'] == 'cancelled'
+        else:
+            (sources[1] / 'world_config.json').write_text('{"year_length_days":999}')
+            done.set()
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline and registry.status_snapshot(job_id, '', 0)['status'] in ('queued', 'running'):
+                time.sleep(.01)
+            job = registry.status_snapshot(job_id, '', 0)
+            assert job['status'] == 'failed' and 'source changed' in job['error']
+        assert not (sources[0] / '.animations').exists()
+    finally:
+        done.set()
+
+
+def test_encoder_unavailable_cleans_partial_output_and_explains_gif(sources, monkeypatch):
+    import cv2
+    class Unavailable:
+        def isOpened(self):
+            return False
+        def release(self):
+            pass
+    monkeypatch.setattr(cv2, 'VideoWriter', lambda *_: Unavailable())
+    current = spec(sources, fmt='mp4')
+    with pytest.raises(ValueError, match='Choose GIF'):
+        animations.export_animation(current)
+    assert not list(Path(current.output_root).iterdir())
+
+
+def test_download_refuses_an_output_folder_symlink_outside_library(sources, tmp_path):
+    external = tmp_path / 'external'
+    external.mkdir()
+    (sources[0] / '.animations').symlink_to(external, target_is_directory=True)
+    response = dispatch_library_route('GET', '/api/animations/download', worlds_root=str(sources[0]),
+        query={'id': ['animation_' + '1' * 32], 'file': ['animation.gif']},
+        context={'worlds_root': lambda: str(sources[0])})
+    assert response.status == 404

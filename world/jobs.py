@@ -42,6 +42,7 @@ FINISHED_JOBS_TO_KEEP = 12
 HIGH_MEMORY = "high"
 LIGHT_MEMORY = "light"
 RENDER_KINDS = frozenset({
+    "animation_export",
     "atlas_variants", "atlas_unlabelled", "atlas_deferred", "render_studio",
     "player_atlas", "atlas_pdf",
 })

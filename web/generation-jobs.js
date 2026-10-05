@@ -214,7 +214,7 @@
         const data = await response.json();
         if (token !== restoreToken) return;
         // Comparison drafts have a dedicated review lifecycle and no library world yet.
-        const running = (data.running || []).find(job => !['rebuild_draft','rebuild_accept'].includes(job.kind));
+        const running = (data.running || []).find(job => !['rebuild_draft','rebuild_accept','animation_export'].includes(job.kind));
         if (running) {
           state.isGenerating = true;
           state.activeJobId = running.world_id;
@@ -222,7 +222,7 @@
           context.reattach(running.world_id, { reattached: true, kind: running.kind });
           return;
         }
-        const finished = (data.finished || []).find(job => !['rebuild_draft','rebuild_accept'].includes(job.kind));
+        const finished = (data.finished || []).find(job => !['rebuild_draft','rebuild_accept','animation_export'].includes(job.kind));
         if (finished && finished.status === 'completed'
             && storage?.getItem('cartovox.lastJob') === finished.world_id) {
           render(finished);

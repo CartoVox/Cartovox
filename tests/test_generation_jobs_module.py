@@ -240,7 +240,8 @@ def test_draft_job_restores_through_its_review_panel_not_a_missing_library_world
         document: {getElementById: () => null}, state: {},
         fetch: async () => ({ok: true, json: async () => ({running: [
           {world_id: 'world_draft', status: 'running', kind: 'rebuild_draft'},
-          {world_id: 'world_names', status: 'running', kind: 'rebuild_accept'}
+          {world_id: 'world_names', status: 'running', kind: 'rebuild_accept'},
+          {world_id: 'animation_test', status: 'running', kind: 'animation_export'}
         ]})}),
         reattach() {attached = true;}
       });

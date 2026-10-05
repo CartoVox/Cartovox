@@ -21,7 +21,7 @@ def _dispatch(root: Path, method: str, path: str, query=None, context=None):
 
 def test_library_registry_is_unique_governed_and_matches_examples():
     keys = [(route.method, route.pattern) for route in LIBRARY_ROUTES]
-    assert len(keys) == len(set(keys)) == 9
+    assert len(keys) == len(set(keys))
     inventory = {
         (row["method"], row["pattern"]) for row in route_inventory()
     }

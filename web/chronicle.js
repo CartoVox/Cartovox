@@ -180,6 +180,10 @@
     const clearIntervalTimer = context.clearInterval
       || (timer => globalThis.clearInterval(timer));
     let initialized = false;
+    const Animations = typeof module !== 'undefined' && module.exports
+      ? require('./animation-exports.js') : globalThis.AtlasAnimationExports;
+    const animation = Animations.create({document, fetch: request,
+      id: 'realm-animation-export', source: () => ({kind: 'realm-growth', world_id: state.activeWorldId || '', branch: state.historicalMapData?.branch_id || 'canon'})});
     const ownedListeners = [];
     const trackWork = (task, options) => Helpers.trackWork(task, options, document);
     /* Living History (web/chronicle-history.js): the run panel, the political
@@ -1238,6 +1242,7 @@ async function addChronicleEra() {
 function setupChronicle() {
   if (initialized) return controller;
   initialized = true;
+  animation.init();
   const el = chronicleElements();
   listen(el.initialize, 'click', initializeChronicle);
   listen(el.emptyInitialize, 'click', initializeChronicle);
@@ -1590,6 +1595,7 @@ function setupChronicle() {
 
 
     function dispose() {
+      animation.dispose();
       stopChroniclePlayback();
       history?.dispose();
       while (ownedListeners.length) {

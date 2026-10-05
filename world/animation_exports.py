@@ -1,0 +1,299 @@
+"""Bounded, cancellable animations of saved evidence, without simulation writes."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+import os
+from pathlib import Path
+import shutil
+import tempfile
+from typing import Any, Mapping
+
+import numpy as np
+from PIL import Image, ImageColor, ImageDraw, ImageFont
+
+from .freshness import digest, file_hash
+from .jobs import GenerationCancelled
+from .manifest import atomic_write_json, read_json
+
+MAX_FRAMES = 96
+WIDTHS = (640, 960, 1280)
+KINDS = ("deep-time", "realm-growth", "weather-year")
+
+
+def integer(value, default, low, high, label):
+    value = default if value is None else value
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        number = math.nan
+    if isinstance(value, bool) or not math.isfinite(number) or int(number) != number or not low <= number <= high:
+        raise ValueError(f"{label} must be a whole number from {low} to {high}.")
+    return int(number)
+
+
+@dataclass(frozen=True)
+class AnimationSpec:
+    source_dir: str
+    output_root: str
+    animation_id: str
+    kind: str
+    format: str
+    width: int
+    fps: int
+    frames: int
+    options: Mapping[str, Any]
+    inputs: tuple[str, ...]
+    fingerprint: str
+
+
+def fingerprint(directory, inputs):
+    return digest([(name, file_hash(Path(directory) / name)) for name in inputs])
+
+
+def prepare(source_dir, output_root, animation_id, body) -> AnimationSpec:
+    kind = str(body.get("kind") or "")
+    fmt = str(body.get("format") or "gif")
+    if kind not in KINDS or fmt not in ("gif", "mp4"):
+        raise ValueError("Choose Deep Time, realm growth or weather year, and GIF or MP4.")
+    width = integer(body.get("width"), 960, 640, 1280, "Width")
+    if width not in WIDTHS:
+        raise ValueError("Choose 640, 960 or 1280 pixels wide.")
+    fps = integer(body.get("fps"), 6, 1, 12, "Frames per second")
+    frames = integer(body.get("frames"), 24 if kind == "weather-year" else 40, 4, MAX_FRAMES, "Frame count")
+    options = {}
+    core_inputs = ("history.json",) if kind == "deep-time" else ("world_data.npz", "world_config.json", "historical_map.json", "world_lore.json")
+    before = fingerprint(source_dir, core_inputs)
+    if kind == "deep-time":
+        data = read_json(os.path.join(source_dir, "history.json"), {})
+        rows = data.get("snapshots") or []
+        if data.get("kind") != "geologic-cycle-history" or len(rows) < 2:
+            raise ValueError("Keep a Deep Time history with at least two eras before exporting.")
+        names = []
+        ages = []
+        for row in rows:
+            name = str(row.get("frame") or "")
+            path = Path(source_dir) / name
+            if not name or Path(name).parent != Path("frames") or not path.resolve().is_relative_to(Path(source_dir).resolve()):
+                raise ValueError("This history has no valid saved frame for every era. Replay it before exporting.")
+            age = float(row.get("age_myr"))
+            if not math.isfinite(age):
+                raise ValueError("A saved Deep Time era has an invalid age.")
+            names.append(name)
+            ages.append(age)
+        if any(b <= a for a, b in zip(ages, ages[1:])):
+            raise ValueError("Saved Deep Time eras must be in increasing age order.")
+        frames = min(frames, len(rows))
+        selected = np.linspace(0, len(rows) - 1, frames, dtype=int).tolist()
+        options = {"snapshots": [rows[index] for index in selected], "saved_eras": len(rows)}
+        inputs = ("history.json", "history_data.npz", *names)
+    else:
+        if not os.path.isfile(os.path.join(source_dir, "world_data.npz")):
+            raise ValueError("This world has no saved numerical fields. Rebuild it before exporting.")
+        inputs = ("world_data.npz", "world_config.json")
+        if kind == "weather-year":
+            from .weather_year import LAYERS
+            layer = str(body.get("layer") or "rain")
+            if layer not in LAYERS:
+                raise ValueError("Choose a supported weather layer.")
+            frames = min(frames, 48)
+            if not isinstance(body.get("ice", True), bool):
+                raise ValueError("Ice edge must be on or off.")
+            options = {"layer": layer, "ice": body.get("ice", True)}
+        else:
+            from .historical_maps import load_historical_map
+            from .historical_state import branch_id
+            branch = branch_id(body.get("branch") or "canon")
+            data = load_historical_map(source_dir, branch=branch)
+            if data.get("branch_id") != branch:
+                raise ValueError("The selected history branch is unavailable.")
+            setting = data.get("realm_growth") or {}
+            start, end = setting.get("start_year"), setting.get("end_year")
+            if not setting.get("enabled") or not isinstance(start, (float, int)) or not isinstance(end, (float, int)) or not math.isfinite(start) or not math.isfinite(end) or end <= start:
+                raise ValueError("Enable realm growth in Chronicle and save its beginning and end years first.")
+            options = {"start_year": start, "end_year": end, "branch": branch}
+            inputs += ("historical_map.json", "world_lore.json")
+    if before != fingerprint(source_dir, core_inputs):
+        raise ValueError("The saved source changed while preparing the export. Retry from this view.")
+    return AnimationSpec(str(source_dir), str(output_root), animation_id, kind, fmt, width,
+                         fps, frames, options, inputs, fingerprint(source_dir, inputs))
+
+
+def assert_current(spec):
+    if fingerprint(spec.source_dir, spec.inputs) != spec.fingerprint:
+        raise ValueError("The saved source changed during export. Start a fresh export; no animation was published.")
+
+
+def caption(image, width, text):
+    """Fixed size preserves the full source aspect; the caption travels with it."""
+    height = round(width / 2)
+    canvas = Image.new("RGB", (width, height + 48), "#18202c")
+    image = image.convert("RGB")
+    image.thumbnail((width, height), Image.Resampling.LANCZOS)
+    canvas.paste(image, ((width - image.width) // 2, (height - image.height) // 2 + 48))
+    try:
+        font = ImageFont.truetype("DejaVuSans.ttf", 14 if width == 640 else 18)
+    except OSError:
+        font = ImageFont.load_default(size=14 if width == 640 else 18)
+    ImageDraw.Draw(canvas).text((12, 14), text, fill="#f2f2e6", font=font)
+    return canvas
+
+
+def source_frames(spec):
+    """Yield captured numerical reads or real saved frames, one frame at a time."""
+    if spec.kind == "deep-time":
+        for index, row in enumerate(spec.options["snapshots"]):
+            with Image.open(Path(spec.source_dir) / row["frame"]) as image:
+                yield caption(image, spec.width, f"Deep Time | {row['age_myr']:g} Myr | kept era {index + 1}/{spec.frames}")
+        return
+    if spec.kind == "weather-year":
+        from .weather_year import LAYERS, load_year, paint_frame, step_date
+        year = load_year(spec.source_dir)
+        layer = spec.options["layer"]
+        for index in range(spec.frames):
+            rgb = paint_frame(year, layer, index, spec.frames, ice=spec.options["ice"])
+            date = step_date(year, index, spec.frames)
+            yield caption(Image.fromarray(rgb), spec.width,
+                          f"{LAYERS[layer]['label']} | day {date['day_of_year'] + 1:g} | saved seasonal blend {index + 1}/{spec.frames}")
+        return
+    from .settlement import fit_reach
+    from .history_eras import realm_colour
+    with np.load(Path(spec.source_dir) / "world_data.npz", allow_pickle=False) as archive:
+        if not {"realm", "realm_growth_km", "elevation", "land"}.issubset(archive.files):
+            raise ValueError("This world has no saved realm-growth fields. Rebuild it before exporting.")
+        realm = np.asarray(archive["realm"], dtype=np.int32)
+        reach = fit_reach(np.asarray(archive["realm_growth_km"]), realm)
+        elevation = np.asarray(archive["elevation"], dtype=np.float32)
+        land = np.asarray(archive["land"], dtype=bool)
+    held = (realm >= 0) & (reach >= 0) & np.isfinite(reach)
+    if not held.any() or not np.isfinite(reach[held].max()) or reach[held].max() <= 0:
+        raise ValueError("This world has no dated realm expansion to replay.")
+    maximum = float(reach[held].max())
+    shade = np.clip(elevation, 0, None)
+    shade = shade / max(float(np.nanmax(shade)), 1.0)
+    base = np.empty((*realm.shape, 3), dtype=np.uint8)
+    base[:] = (24, 32, 44)
+    base[land] = (55 + shade[land, None] * np.array([70, 65, 55])).astype(np.uint8)
+    palette = {int(value): ImageColor.getrgb(realm_colour(int(value))) for value in np.unique(realm[held])}
+    start, end = spec.options["start_year"], spec.options["end_year"]
+    for index in range(spec.frames):
+        share = index / (spec.frames - 1)
+        # Same forty-step reveal and rounded kilometre threshold as Chronicle.
+        threshold = math.floor(share * 40) / 40 * maximum
+        threshold = math.floor(threshold + 0.5)
+        visible = held if index == spec.frames - 1 else held & (reach <= threshold)
+        rgb = base.copy()
+        for value, colour in palette.items():
+            rgb[visible & (realm == value)] = colour
+        when = start + share * (end - start)
+        yield caption(Image.fromarray(rgb), spec.width,
+                      f"Realm growth | year {when:g} | saved reach from seats {index + 1}/{spec.frames}")
+
+
+def encode_mp4(path, frames, fps, check):
+    import cv2
+    writer = None
+    codec = ""
+    count = 0
+    try:
+        for image in frames:
+            check()
+            rgb = np.asarray(image.convert("RGB"))
+            if writer is None:
+                height, width = rgb.shape[:2]
+                for codec in ("avc1", "mp4v"):
+                    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*codec), fps, (width, height))
+                    if writer.isOpened():
+                        break
+                    writer.release()
+                if not writer.isOpened():
+                    raise ValueError("The installed video encoder cannot write MP4. Choose GIF on this machine.")
+            writer.write(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
+            count += 1
+    finally:
+        if writer is not None:
+            writer.release()
+    capture = cv2.VideoCapture(str(path))
+    try:
+        decoded = 0
+        while True:
+            check()
+            ok, _ = capture.read()
+            if not ok:
+                break
+            decoded += 1
+        if decoded != count or decoded < 2:
+            raise ValueError("The MP4 could not be verified. Choose GIF or retry the export.")
+    finally:
+        capture.release()
+    return codec
+
+
+def export_animation(spec, *, progress=None, stop=None, protect=None):
+    progress = progress or (lambda fraction, label: None)
+    stop = stop or (lambda: False)
+
+    def check():
+        if stop():
+            raise GenerationCancelled("Animation export stopped; previous exports are kept.")
+
+    assert_current(spec)
+    root = Path(spec.output_root)
+    root.mkdir(parents=True, exist_ok=True)
+    temporary = Path(tempfile.mkdtemp(prefix=".animation-", dir=root))
+    target = root / spec.animation_id
+    filename = "animation." + spec.format
+    palette_frames = []
+    try:
+        def frames():
+            for index, image in enumerate(source_frames(spec)):
+                check()
+                progress((index + 1) / spec.frames * .8, f"Drawing frame {index + 1} of {spec.frames}")
+                yield image
+        codec = "gif"
+        if spec.format == "mp4":
+            codec = encode_mp4(temporary / filename, frames(), spec.fps, check)
+        else:
+            for image in frames():
+                palette_frames.append(image.quantize(colors=256))
+            check()
+            palette_frames[0].save(temporary / filename, format="GIF", save_all=True,
+                                  append_images=palette_frames[1:], duration=round(100 / spec.fps) * 10,
+                                  loop=0, disposal=2, optimize=False)
+            with Image.open(temporary / filename) as saved:
+                if saved.n_frames < 2:
+                    raise ValueError("The GIF contains fewer than two distinct frames.")
+                for index in range(saved.n_frames):
+                    check()
+                    saved.seek(index)
+                    saved.load()
+        progress(.95, "Checking the saved source before publication")
+        check()
+        assert_current(spec)
+        metadata = {"schema_version": 1, "kind": spec.kind, "format": spec.format,
+                    "frames": spec.frames, "fps": spec.fps, "width": spec.width,
+                    "codec": codec, "source_fingerprint": spec.fingerprint,
+                    "options": dict(spec.options), "filename": filename}
+        atomic_write_json(str(temporary / "animation.json"), metadata)
+        check()
+        if protect:
+            protect("Publishing the verified animation")
+        os.rename(temporary, target)
+        return {"animation": f"/api/animations/download?id={spec.animation_id}&file={filename}",
+                "animation_info": f"/api/animations/download?id={spec.animation_id}&file=animation.json",
+                "frames": spec.frames, "codec": codec}
+    finally:
+        for image in palette_frames:
+            image.close()
+        shutil.rmtree(temporary, ignore_errors=True)
+
+
+def run_animation(handle, spec):
+    try:
+        result = export_animation(spec, progress=handle.progress, stop=handle.stop_requested,
+                                  protect=handle.protect)
+        handle.complete("Animation ready to download", outputs=result)
+    except GenerationCancelled as error:
+        handle.cancelled(error, "Animation export stopped", str(error))
+    except Exception as error:
+        handle.fail(error, f"Animation export failed: {error}")

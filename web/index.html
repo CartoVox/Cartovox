@@ -2460,6 +2460,23 @@
                 <label class="history-loop"><input id="history-play-loop" type="checkbox" checked> Loop</label>
                 <span id="history-play-position">Era 1 of 1</span>
               </div>
+              <details id="history-animation-export" class="animation-export">
+                <summary>Export animation</summary>
+                <p class="side-note">Replay the kept Deep Time eras. If fewer eras exist than requested frames, every kept era is used. Large histories sample across the full span.</p>
+                <div class="animation-export-options">
+                  <label>Format <select id="history-animation-export-format" data-animation-format><option value="gif">GIF loop</option><option value="mp4">MP4 video</option></select></label>
+                  <label>Width <select id="history-animation-export-width" data-animation-width><option value="640">640 px</option><option value="960" selected>960 px</option><option value="1280">1280 px</option></select></label>
+                  <label>Frames <input id="history-animation-export-frames" data-animation-frames type="number" min="4" max="96" value="24" step="1"></label>
+                  <label>Frames / second <input id="history-animation-export-fps" data-animation-fps type="number" min="1" max="12" value="6" step="1"></label>
+                </div>
+                <div class="animation-export-actions">
+                  <button id="history-animation-export-start" data-animation-start type="button" class="btn btn-ghost btn-sm">Export saved frames</button>
+                  <button id="history-animation-export-stop" data-animation-stop type="button" class="btn btn-ghost btn-sm" hidden>Stop export</button>
+                  <a id="history-animation-export-download" data-animation-download class="btn btn-ghost btn-sm" download hidden>Download animation</a>
+                  <a id="history-animation-export-info" data-animation-info class="btn btn-ghost btn-sm" download hidden>Export details</a>
+                </div>
+                <p data-animation-status class="side-note" role="status" aria-live="polite">Choose settings, then export the saved frames.</p>
+              </details>
               <p id="history-play-narration" class="history-play-narration" aria-live="polite"></p>
               <div class="history-timeline">
                 <div class="history-timeline-labels">
@@ -4324,6 +4341,23 @@
                       <option value="400">Fast</option>
                     </select>
                   </div>
+                  <details id="weather-animation-export" class="animation-export">
+                <summary>Export animation</summary>
+                <p class="side-note">Loop the selected layer and ice edge through the saved seasons. Weather frames are seasonal blends; wind particles and individual storms are outside this loop.</p>
+                <div class="animation-export-options">
+                  <label>Format <select id="weather-animation-export-format" data-animation-format><option value="gif">GIF loop</option><option value="mp4">MP4 video</option></select></label>
+                  <label>Width <select id="weather-animation-export-width" data-animation-width><option value="640">640 px</option><option value="960" selected>960 px</option><option value="1280">1280 px</option></select></label>
+                  <label>Frames <input id="weather-animation-export-frames" data-animation-frames type="number" min="4" max="48" value="24" step="1"></label>
+                  <label>Frames / second <input id="weather-animation-export-fps" data-animation-fps type="number" min="1" max="12" value="6" step="1"></label>
+                </div>
+                <div class="animation-export-actions">
+                  <button id="weather-animation-export-start" data-animation-start type="button" class="btn btn-ghost btn-sm">Export saved frames</button>
+                  <button id="weather-animation-export-stop" data-animation-stop type="button" class="btn btn-ghost btn-sm" hidden>Stop export</button>
+                  <a id="weather-animation-export-download" data-animation-download class="btn btn-ghost btn-sm" download hidden>Download animation</a>
+                  <a id="weather-animation-export-info" data-animation-info class="btn btn-ghost btn-sm" download hidden>Export details</a>
+                </div>
+                <p data-animation-status class="side-note" role="status" aria-live="polite">Choose settings, then export the saved frames.</p>
+              </details>
                   <div id="weather-year-date" class="weather-year-date" role="status"
                        aria-live="polite"></div>
                   <div id="weather-year-legend" class="weather-year-legend"></div>
@@ -5482,6 +5516,23 @@
                        aria-label="The year the realms reached their borders"></label>
                 <p id="chronicle-growth-note" class="side-note hidden" role="status"></p>
               </div>
+              <details id="realm-animation-export" class="animation-export">
+                <summary>Export animation</summary>
+                <p class="side-note">Replay the recorded expansion from realm seats over Chronicle’s saved growth years. This shows the growth guide, rather than authored conquests or alternate-history borders.</p>
+                <div class="animation-export-options">
+                  <label>Format <select id="realm-animation-export-format" data-animation-format><option value="gif">GIF loop</option><option value="mp4">MP4 video</option></select></label>
+                  <label>Width <select id="realm-animation-export-width" data-animation-width><option value="640">640 px</option><option value="960" selected>960 px</option><option value="1280">1280 px</option></select></label>
+                  <label>Frames <input id="realm-animation-export-frames" data-animation-frames type="number" min="4" max="96" value="24" step="1"></label>
+                  <label>Frames / second <input id="realm-animation-export-fps" data-animation-fps type="number" min="1" max="12" value="6" step="1"></label>
+                </div>
+                <div class="animation-export-actions">
+                  <button id="realm-animation-export-start" data-animation-start type="button" class="btn btn-ghost btn-sm">Export saved frames</button>
+                  <button id="realm-animation-export-stop" data-animation-stop type="button" class="btn btn-ghost btn-sm" hidden>Stop export</button>
+                  <a id="realm-animation-export-download" data-animation-download class="btn btn-ghost btn-sm" download hidden>Download animation</a>
+                  <a id="realm-animation-export-info" data-animation-info class="btn btn-ghost btn-sm" download hidden>Export details</a>
+                </div>
+                <p data-animation-status class="side-note" role="status" aria-live="polite">Choose settings, then export the saved frames.</p>
+              </details>
               <p id="chronicle-history-hint" class="side-note chronicle-history-hint hidden">Click a border to ask why it is there.</p>
             </div>
             <div class="chronicle-lower">
@@ -7899,6 +7950,7 @@
 
 
   <script src="shared-helpers.js" defer></script>
+  <script src="animation-exports.js" defer></script>
   <script src="workspace-assets.js" defer></script>
   <script src="diagnostics.js" defer></script>
   <script src="release-notes.js" defer></script>

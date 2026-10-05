@@ -83,6 +83,10 @@ excludes Windows pending native qualification.
 
 ## Atlas
 
+- **Export moving worlds.** Deep Time, Chronicle’s realm-growth guide and
+  Weather Year offer GIF loops and MP4 videos from saved frames, with size,
+  frame-count and speed controls. Stop keeps previous exports; returning to
+  the source recovers its download. Changed source data stops publication.
 - **Review an edition before binding.** The PDF review distinguishes current,
   older and unverified saved sheets. Choose current labelled sheets, an
   unlettered edition, or deliberately bind older sheets with their warnings.

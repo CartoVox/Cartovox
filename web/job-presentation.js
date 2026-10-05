@@ -19,6 +19,7 @@
     render_studio: ['Rendering a map', 'Map render ready', 'Map rendering failed', 'Map rendering stopped'],
     living_history: ['Running history', 'History written', 'History run failed', 'History run stopped'],
     atlas_pdf: ['Binding the atlas PDF', 'Atlas PDF ready', 'Atlas export failed', 'Atlas export stopped'],
+    animation_export: ['Exporting saved frames', 'Animation ready', 'Animation export failed', 'Animation export stopped'],
   });
   const ATLAS = ['Rendering the atlas', 'Atlas ready', 'Atlas rendering failed', 'Atlas rendering stopped'];
 
@@ -71,7 +72,8 @@
           : job.kind === 'living_history'
             ? 'Scrub the Chronicle\'s years to watch the borders move.'
             : 'Saved.',
-      recovery: job.kind === 'atlas_pdf' ? 'The previous PDF is kept. Review freshness and retry from Export.' : sheets
+      recovery: job.kind === 'animation_export' ? 'Previous animations are kept. Retry from the source’s Export animation controls.'
+        : job.kind === 'atlas_pdf' ? 'The previous PDF is kept. Review freshness and retry from Export.' : sheets
         ? 'Completed sheets remain saved.'
         : 'Your recipe is kept.',
       openLabel: atlas || job.kind === 'city_plans' ? 'View in Atlas' : 'Open in studio',

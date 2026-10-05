@@ -149,6 +149,10 @@
       };
       const ownedListeners = [];
       let initialized = false;
+      const Animations = typeof module !== 'undefined' && module.exports
+        ? require('./animation-exports.js') : globalThis.AtlasAnimationExports;
+      const animation = Animations.create({document: doc, window: win, fetch: request,
+        id: 'weather-animation-export', source: () => ({kind: 'weather-year', world_id: state.activeWorldId || '', layer: year.layer, ice: iceEnabled()})});
       let loadVersion = 0;
       let eventsVersion = 0;
 
@@ -992,6 +996,7 @@
         const toggle = node('btn-weather-year');
         if (!panel || !toggle) return controller;
         initialized = true;
+        animation.init();
         listen(toggle, 'click', () => {
           if (panel.classList.contains('hidden')) open(); else close();
         });
@@ -1040,6 +1045,7 @@
         pause();
         stopAnimation();
         initialized = false;
+        animation.dispose();
         loadVersion += 1;
         year.index = null;
         year.events = null;
