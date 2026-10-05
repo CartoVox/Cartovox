@@ -324,7 +324,7 @@
         const field = this.committed;
         if (span) {
           for (let i = span[0] * grid.w; i < (span[1] + 1) * grid.w; i += 1) {
-            if (weights[i] * params.strength >= WOODLAND_MIN_REACH && field[i] >= 0) {
+            if (weights[i] * params.strength >= WOODLAND_MIN_REACH && field[i] > 0) {
               area += grid.cellAreaKm2[Math.floor(i / grid.w)];
             }
           }
@@ -347,7 +347,7 @@
       let strokeLand = 0;
       if (this.woodland || stroke) {
         for (let i = 0; i < grid.size; i += 1) {
-          if (!(field[i] >= 0)) continue;
+          if (!(field[i] > 0)) continue;
           const share = this.woodlandShare(i);
           const area = grid.cellAreaKm2[Math.floor(i / grid.w)];
           if (share >= WOODLAND_MIN_REACH) { forestCells += 1; forestArea += area; }
@@ -572,7 +572,7 @@
               else { colour[o] = 64; colour[o + 1] = 178; colour[o + 2] = 224; }
               colour[o + 3] = 60 + 170 * t;
             }
-            if (woodland && value >= 0) this.hatchWoodland(colour, o, i, r, c, period, band, true);
+            if (woodland && value > 0) this.hatchWoodland(colour, o, i, r, c, period, band, true);
             continue;
           }
           const east = field[r * w + (c + 1) % w];
@@ -586,7 +586,8 @@
           let shade = Math.sin(SUN_ALTITUDE) * Math.cos(slope)
             + Math.cos(SUN_ALTITUDE) * Math.sin(slope) * Math.cos(SUN_AZIMUTH - aspect);
           shade = shade < 0 ? 0 : shade > 1 ? 1 : shade;
-          const land = value >= 0;
+          // The rebuild and saved maps define land strictly above sea level.
+          const land = value > 0;
           const ramp = land ? LAND_RAMP : SEA_RAMP;
           const k = rampIndex(ramp, value);
           let factor = land ? (shade - 0.5) * 0.75 + 1 : (shade - 0.5) * 0.35 + 1;
@@ -594,7 +595,7 @@
           let red = ramp.table[k] * factor;
           let green = ramp.table[k + 1] * factor;
           let blue = ramp.table[k + 2] * factor;
-          if (land && (east < 0 || west < 0 || south < 0 || north < 0)) {
+          if (land && (east <= 0 || west <= 0 || south <= 0 || north <= 0)) {
             red = red * 0.65 + 14; green = green * 0.65 + 10.5; blue = blue * 0.65 + 7;
           }
           colour[o] = red; colour[o + 1] = green; colour[o + 2] = blue; colour[o + 3] = 255;

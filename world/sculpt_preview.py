@@ -154,8 +154,9 @@ def _summary(grid: Grid, elevation: np.ndarray, delta: np.ndarray) -> Dict[str, 
     raised = delta > CHANGE_EPSILON_M
     lowered = delta < -CHANGE_EPSILON_M
     result = elevation + delta
-    sea_to_land = (elevation < 0.0) & (result >= 0.0)
-    land_to_sea = (elevation >= 0.0) & (result < 0.0)
+    # Match the rebuild's land = elevation > 0: the datum itself is water.
+    sea_to_land = (elevation <= 0.0) & (result > 0.0)
+    land_to_sea = (elevation > 0.0) & (result <= 0.0)
     changed = delta[affected]
     return {
         "affected_cells": int(np.count_nonzero(affected)),
@@ -229,7 +230,7 @@ def _terrain_preview_data_url(grid: Grid, elevation: np.ndarray,
         preview_grid = Grid(width, height, grid.radius_km)
 
     image = render_fast_relief(
-        preview_grid, preview_elevation, preview_elevation >= 0.0)
+        preview_grid, preview_elevation, preview_elevation > 0.0)
     return _png_data_url(_present_image(image, projection))
 
 

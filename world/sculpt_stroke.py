@@ -550,9 +550,9 @@ def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any]) -> None:
     base = band.copy()
     selected = weights > 0.0
     if params["affect"] == "land":
-        selected &= base >= 0.0
+        selected &= base > 0.0
     elif params["affect"] == "sea":
-        selected &= base < 0.0
+        selected &= base <= 0.0
     if not selected.any():
         return
     w = weights[selected]
@@ -611,7 +611,7 @@ def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any]) -> None:
             new = h + (0.25 + 0.75 * texture) * abs(delta) * w * strength
 
     if params["keep_coast"]:
-        new = np.where(h >= 0.0, np.maximum(new, KEEP_COAST_MARGIN_M),
+        new = np.where(h > 0.0, np.maximum(new, KEEP_COAST_MARGIN_M),
                        np.minimum(new, -KEEP_COAST_MARGIN_M))
     band[selected] = new
     out[first:last + 1] = band

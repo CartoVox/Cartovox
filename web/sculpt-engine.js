@@ -635,8 +635,8 @@
   function strokeCell(grid, params, base, weight, index, soft, noise, freq, offset) {
     if (weight <= 0) return NaN;
     if (WOODLAND_TOOLS.includes(params.tool)) return NaN;
-    if (params.affect === 'land' && !(base >= 0)) return NaN;
-    if (params.affect === 'sea' && !(base < 0)) return NaN;
+    if (params.affect === 'land' && !(base > 0)) return NaN;
+    if (params.affect === 'sea' && !(base <= 0)) return NaN;
     const { tool, strength } = params;
     const amount = Math.abs(params.deltaM);
     let next;
@@ -678,7 +678,7 @@
       }
     }
     if (params.keepCoast) {
-      next = base >= 0 ? Math.max(next, KEEP_COAST_MARGIN_M)
+      next = base > 0 ? Math.max(next, KEEP_COAST_MARGIN_M)
         : Math.min(next, -KEEP_COAST_MARGIN_M);
     }
     return next;
@@ -1432,8 +1432,8 @@
       }
       if (delta > epsilon) raised += 1;
       if (delta < -epsilon) lowered += 1;
-      if (before[i] < 0 && after[i] >= 0) seaToLand += 1;
-      if (before[i] >= 0 && after[i] < 0) landToSea += 1;
+      if (before[i] <= 0 && after[i] > 0) seaToLand += 1;
+      if (before[i] > 0 && after[i] <= 0) landToSea += 1;
     }
     return {
       affected_cells: affected,
