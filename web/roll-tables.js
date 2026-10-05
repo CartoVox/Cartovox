@@ -22,10 +22,10 @@
     let panel, world = null, data = null, selected = '', busy = false, serial = 0;
     const drafts = new Map();
     const draftKey = 'cartovox.rollTableDrafts.v1';
-    let storage = null, recovered = false;
+    let sessionStorage = null, recovered = false;
     try {
-      storage = doc.defaultView?.sessionStorage;
-      const value = JSON.parse(storage?.getItem(draftKey) || '[]');
+      sessionStorage = doc.defaultView?.sessionStorage;
+      const value = JSON.parse(sessionStorage?.getItem(draftKey) || '[]');
       if (Array.isArray(value) && value.length <= 100) value.forEach(row => {
         const draft = row?.[1];
         if (typeof row?.[0] === 'string' && typeof draft?.id === 'string' && typeof draft.title === 'string'
@@ -41,11 +41,11 @@
     const current = () => data?.tables.find(row => row.id === selected);
     const dirty = () => Boolean(drafts.get(key(selected)));
     function keepDrafts() {
-      if (!storage) return;
+      if (!sessionStorage) return;
       try {
         const value = JSON.stringify(Array.from(drafts));
         if (value.length > 2_000_000) throw Error('Draft recovery storage is full.');
-        storage.setItem(draftKey, value);
+        sessionStorage.setItem(draftKey, value);
       } catch (_) { message('Draft kept in this tab, but browser recovery storage is unavailable. Save the table to keep it with the world.'); }
     }
 
@@ -56,7 +56,7 @@
       panel.innerHTML = `<summary>Roll tables</summary>
         <p class="side-note" data-keep-note>Encounters, foraging and hazards for the GM. Story suggestions, not simulated events. Review and edit for your campaign.</p>
         <label>Biome or region <select id="roll-table-scope" aria-label="Roll table biome or region"></select></label>
-        <label>Kind <select id="roll-table-kind" aria-label="Roll table kind"><option value="encounters">Encounters</option><option value="foraging">Foraging</option><option value="hazards">Hazards</option></select></label>
+        <label>Kind <select id="roll-table-kind" aria-label="Roll table kind"><option value="encounters" data-i18n="Encounters">Encounters</option><option value="foraging" data-i18n="Foraging">Foraging</option><option value="hazards" data-i18n="Hazards">Hazards</option></select></label>
         <div class="btn-row"><button type="button" id="roll-table-generate" class="btn btn-ghost btn-sm">Create suggested table</button>
           <button type="button" id="roll-table-reload" class="btn btn-ghost btn-sm">Reload tables</button></div>
         <label>Saved table <select id="roll-table-select" aria-label="Saved roll table"></select></label>
@@ -122,7 +122,7 @@
         }).join('')}</div>
         <div class="btn-row"><button type="button" id="roll-table-add" class="btn btn-ghost btn-sm"${draft.entries.length >= 100 ? ' disabled' : ''}>Add result</button>
           <button type="button" id="roll-table-save" class="btn btn-ghost btn-sm">Save table</button>
-          <button type="button" id="roll-table-roll" class="btn btn-ghost btn-sm">Roll</button>
+          <button type="button" id="roll-table-roll" class="btn btn-ghost btn-sm" data-i18n="Roll">Roll</button>
           <button type="button" id="roll-table-export" class="btn btn-ghost btn-sm">Foundry RollTable JSON</button>
           <button type="button" id="roll-table-reset" class="btn btn-ghost btn-sm">Restore saved edition</button>
           <button type="button" id="roll-table-delete" class="btn btn-ghost btn-sm">Delete table</button></div>`;

@@ -209,7 +209,7 @@
             zones.map((zone, index) => `<li><span>${escapeHtml(
               zoneText(zone).replace(/^./, first => first.toUpperCase()))}</span>
               <button type="button" class="text-btn" data-remove-zone="${index}"
-                aria-label="Remove ${escapeHtml(zoneText(zone))}">Remove</button></li>`)
+                aria-label="Remove ${escapeHtml(zoneText(zone))}" data-i18n="Remove">Remove</button></li>`)
               .join('')}</ul>`
           : '';
       }
@@ -723,7 +723,7 @@
         return `
           <div class="thesis-keyword-head">
             <strong>“${escapeHtml(evidence || data.phrases?.[0] || '')}” reads as ${escapeHtml(data.reads_as || '')}</strong>
-            <button type="button" class="text-btn" data-keyword-close>Close</button>
+            <button type="button" class="text-btn" data-keyword-close data-i18n="Close">Close</button>
           </div>
           ${data.changes_shape ? `<div class="thesis-keyword-pair">
             ${figure(data.before, 'Default world')}
@@ -760,7 +760,7 @@
           if (version !== keywordVersion) return;
           card.innerHTML = `<p class="brief-message error" role="alert">${
             escapeHtml(error.message || 'could not build the preview')}</p>
-            <button type="button" class="text-btn" data-keyword-close>Close</button>`;
+            <button type="button" class="text-btn" data-keyword-close data-i18n="Close">Close</button>`;
         } finally {
           card.removeAttribute('aria-busy');
         }

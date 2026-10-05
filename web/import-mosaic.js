@@ -303,7 +303,7 @@
                     <option value="columns">Down, then across</option>
                   </select></label>
                   <label title="Pixels each file shares with its neighbour">Overlap <input type="number" min="0" max="5000" value="0" data-mosaic-grid-overlap> px</label>
-                  <button type="button" class="btn btn-ghost btn-sm" data-mosaic-grid-apply>Arrange</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-mosaic-grid-apply data-i18n="Arrange">Arrange</button>
                 </div>
               </details>
               <button type="button" class="btn btn-ghost btn-sm" data-mosaic-coordinates disabled>Place by latitude and longitude</button>
@@ -344,7 +344,7 @@
               <label class="import-mosaic-check">
                 <input type="checkbox" data-mosaic-trim checked> Ignore plain black or white margins</label>
               <span class="import-mosaic-foot-actions">
-                <button type="button" class="btn btn-ghost" data-mosaic-cancel>Cancel</button>
+                <button type="button" class="btn btn-ghost" data-mosaic-cancel data-i18n="Cancel">Cancel</button>
                 <button type="button" class="btn btn-primary" data-mosaic-build>Combine and read the coastline</button>
               </span>
             </div>

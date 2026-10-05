@@ -37,6 +37,7 @@
      index.html necessarily restates these — it runs before this file loads —
      so a test compares the two and fails if they drift apart. */
   const THEMES = Object.freeze(['cartovox-dark', 'parchment-light', 'system']);
+  const LANGUAGES = Object.freeze(['en', 'de', 'fr', 'es', 'pt', 'pl']);
   const DENSITIES = Object.freeze(['comfortable', 'compact']);
   const TEXT_SCALES = Object.freeze([1, 1.1, 1.25]);
   const MOTIONS = Object.freeze(['system', 'reduced']);
@@ -67,6 +68,7 @@
     version: SCHEMA_VERSION,
     appearance: Object.freeze({
       theme: 'cartovox-dark',
+      language: 'en',
       density: 'comfortable',
       textScale: 1,
       motion: 'system',
@@ -82,6 +84,7 @@
 
   const FIELDS = Object.freeze({
     'appearance.theme': THEMES,
+    'appearance.language': LANGUAGES,
     'appearance.density': DENSITIES,
     'appearance.textScale': TEXT_SCALES,
     'appearance.motion': MOTIONS,
@@ -624,7 +627,7 @@
          accessibility defaults" a button that did nothing. */
       resetSection(name) {
         const OWNS = {
-          appearance: { appearance: ['theme', 'density', 'units'] },
+          appearance: { appearance: ['theme', 'density', 'units', 'language'] },
           accessibility: { appearance: ['textScale', 'motion'] },
           workspace: { workspace: ['startup', 'rememberWorkspaceTabs',
                                    'surface'] },
@@ -1183,6 +1186,8 @@
         if (input) input.checked = true;
       };
       set('app-theme', prefs.appearance.theme);
+      const language=doc.getElementById('interface-language');
+      if(language) language.value=prefs.appearance.language;
       set('ui-density', prefs.appearance.density);
       set('text-scale', String(prefs.appearance.textScale));
       set('ui-motion', prefs.appearance.motion);
@@ -1540,6 +1545,7 @@
 
       const changes = {
         'app-theme': () => ({ appearance: { theme: input.value } }),
+        'interface-language': () => ({ appearance: { language: input.value } }),
         'ui-density': () => ({ appearance: { density: input.value } }),
         'text-scale': () => ({ appearance: { textScale: Number(input.value) } }),
         'ui-motion': () => ({ appearance: { motion: input.value } }),
@@ -1620,6 +1626,7 @@
     CHANGE_EVENT,
     EXPLANATIONS,
     THEMES,
+    LANGUAGES,
     DENSITIES,
     TEXT_SCALES,
     MOTIONS,

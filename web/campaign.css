@@ -13,7 +13,7 @@
 }
 /* GM table authoring stays in the campaign sidebar, outside the map image. */
 #campaign-roll-tables > :not(summary) { margin: 0 10px 10px; }
-#campaign-roll-tables label { display: grid; gap: 4px; min-width: 0; }
+#campaign-roll-tables label { display: grid; gap: var(--space-1); min-width: 0; }
 #campaign-roll-tables input,
 #campaign-roll-tables select,
 #campaign-roll-tables textarea { width: 100%; min-width: 0; max-width: 100%; }

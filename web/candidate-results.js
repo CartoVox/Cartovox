@@ -544,7 +544,7 @@
               <button class="compare-choice" type="button"
                       aria-pressed="${checked ? 'true' : 'false'}"
                       aria-label="Compare ${name}"
-                      data-ui-action="candidate-compare" data-seed="${seed}">Compare</button>
+                      data-ui-action="candidate-compare" data-seed="${seed}" data-i18n="Compare">Compare</button>
               <details class="candidate-more">
                 <summary aria-label="More for ${name}"><svg
                   class="icon" aria-hidden="true"><use href="#i-more"/></svg></summary><div>
@@ -562,7 +562,7 @@
               ? `<p class="candidate-reason"${decision.reason
                 ? ` data-tip="${escapeHtml(decision.reason)}"` : ''}>Rejected</p>`
               : decision.note
-                ? `<p class="candidate-note" data-tip="${escapeHtml(decision.note)}">Note</p>` : ''}
+                ? `<p class="candidate-note" data-tip="${escapeHtml(decision.note)}" data-i18n="Note">Note</p>` : ''}
           </article>`;
       }
 
@@ -822,7 +822,7 @@
         body.push(`<tr class="compare-actions"><th scope="row"></th>${
           selected.map(item => `<td><button type="button" class="text-btn compare-remove"
             data-ui-action="candidate-compare" data-seed="${escapeHtml(item.seed)}"
-            aria-label="Remove ${escapeHtml(candidateName(item))} from the comparison">Remove</button></td>`).join('')}</tr>`);
+            aria-label="Remove ${escapeHtml(candidateName(item))} from the comparison" data-i18n="Remove">Remove</button></td>`).join('')}</tr>`);
         container.innerHTML = `<table class="compare-table"><thead><tr><td></td>${selected.map(item => {
           const seed = escapeHtml(item.seed);
           const chosen = isSelected(item);

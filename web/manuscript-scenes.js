@@ -334,7 +334,7 @@
         return;
       }
       if (context.busy) { setHtml(box, '<p class="ms-world-note">Asking the world…</p>'); return; }
-      if (context.error) { setHtml(box, `<p class="ms-world-note is-error">${escapeHtml(context.error)} <button type="button" class="btn btn-ghost btn-sm" data-world-refresh>Retry</button></p>`); return; }
+      if (context.error) { setHtml(box, `<p class="ms-world-note is-error">${escapeHtml(context.error)} <button type="button" class="btn btn-ghost btn-sm" data-world-refresh data-i18n="Retry">Retry</button></p>`); return; }
       const data = context.data;
       if (!data) { setHtml(box, ''); return; }
       const parts = [];
@@ -349,11 +349,11 @@
       parts.push(`<div class="ms-world-head"><strong>${escapeHtml(data.entry.name)}</strong><span>${escapeHtml(data.entry.kind_label || '')}</span>
         <span class="ms-world-tools">
           <button type="button" class="btn btn-ghost btn-sm" data-world-open="${escapeHtml(data.entry.id)}">Dossier</button>
-          ${data.entry.lat !== null && typeof focusMap === 'function' ? `<button type="button" class="btn btn-ghost btn-sm" data-world-map="${escapeHtml(data.entry.id)}">Map</button>` : ''}
-          ${data.entry.lat !== null && view.chapter ? `<button type="button" class="btn btn-ghost btn-sm" data-world-figure="${escapeHtml(data.entry.id)}" title="Crop the relief map around this place and place it in the chapter">Insert map</button>` : ''}
+          ${data.entry.lat !== null && typeof focusMap === 'function' ? `<button type="button" class="btn btn-ghost btn-sm" data-world-map="${escapeHtml(data.entry.id)}" data-i18n="Map">Map</button>` : ''}
+          ${data.entry.lat !== null && view.chapter ? `<button type="button" class="btn btn-ghost btn-sm" data-world-figure="${escapeHtml(data.entry.id)}" title="Crop the relief map around this place and place it in the chapter" data-i18n="Insert map">Insert map</button>` : ''}
         </span></div>`);
       if (data.date) {
-        parts.push(`<div class="ms-world-group"><h5>Date</h5>${fact('Day', data.date.label)}${fact('Season here', data.date.local_season)}${fact('Moon', data.date.moon)}</div>`);
+        parts.push(`<div class="ms-world-group"><h5 data-i18n="Date">Date</h5>${fact('Day', data.date.label)}${fact('Season here', data.date.local_season)}${fact('Moon', data.date.moon)}</div>`);
       }
       if (data.history?.year !== null && data.history?.year !== undefined) {
         const h = data.history;
@@ -364,7 +364,7 @@
       }
       if (data.weather) {
         const next = (data.weather.next || []).map(row => `<li>Day ${row.day}: ${escapeHtml(row.sky)}, ${escapeHtml(row.water)}, ${row.temperature_c} °C</li>`).join('');
-        parts.push(`<div class="ms-world-group"><h5>Weather</h5>${fact('Sky', `${data.weather.sky}, ${data.weather.water}`)}${fact('Temperature', `${data.weather.temperature_c} °C`)}${fact('Wind', `${data.weather.wind} from the ${data.weather.wind_from}`)}
+        parts.push(`<div class="ms-world-group"><h5 data-i18n="Weather">Weather</h5>${fact('Sky', `${data.weather.sky}, ${data.weather.water}`)}${fact('Temperature', `${data.weather.temperature_c} °C`)}${fact('Wind', `${data.weather.wind} from the ${data.weather.wind_from}`)}
           ${(data.weather.storms || []).map(storm => fact('Storm', `${storm.name || storm.kind} ${storm.distance_km} km away, winds ${storm.wind} m/s`)).join('')}
           ${next ? `<ul class="ms-world-next">${next}</ul>` : ''}${data.weather.source === 'seasons' ? '<p class="ms-world-note">From the four saved seasons, not day by day.</p>' : ''}</div>`);
       }

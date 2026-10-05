@@ -354,7 +354,7 @@
         // comes first, then when it was last touched, then these.
         const details = [
           w.seed === null || w.seed === undefined ? ''
-            : `<span title="Seed">#${escapeHtml(w.seed)}</span>`,
+            : `<span title="Seed" data-i18n-attrs="title">#${escapeHtml(w.seed)}</span>`,
           stats.continent_count != null && Number.isFinite(continents)
             ? `<span>${escapeHtml(context.value(stats.continent_count))} ${continents === 1 ? 'continent' : 'continents'}</span>` : '',
           stats.total_land_mkm2 != null
@@ -391,7 +391,7 @@
               ${details.length ? `<p class="card-details">${details.join('<span aria-hidden="true"> · </span>')}</p>` : ''}
               <div class="card-actions">
                 ${pending ? '<button class="btn btn-primary" disabled>Unavailable until committed</button>'
-                  : `<button class="btn btn-ghost" data-ui-action="open-world" data-world-id="${worldId}">Open</button>`}
+                  : `<button class="btn btn-ghost" data-ui-action="open-world" data-world-id="${worldId}" data-i18n="Open">Open</button>`}
                 ${w.legacy && !pending ? `<button class="btn btn-ghost" data-ui-action="migrate-world" data-world-id="${worldId}">Adopt safely</button>` : ''}
                 ${updateOffered ? `<button class="btn btn-ghost" data-ui-action="update-world-version" data-world-id="${worldId}"${!w.version_update.available ? ` disabled data-disabled-reason="${escapeHtml(w.version_update.reason)}"` : updates.current ? ' disabled data-disabled-reason="Another world is updating."' : ''}>Update</button>` : ''}
                 ${w.project_status === 'generating'
@@ -471,7 +471,7 @@
             <span>${escapeHtml(trashKind(entry.project_status))} · ${formatBytes(entry.size_bytes)} · ${escapeHtml(formatExpiry(entry))}</span>
           </div>
           <div class="btn-row">
-            <button type="button" class="btn btn-ghost btn-sm" data-trash-restore="${escapeHtml(entry.entry_id)}">Restore</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-trash-restore="${escapeHtml(entry.entry_id)}" data-i18n="Restore">Restore</button>
             <button type="button" class="btn btn-ghost btn-sm" data-trash-delete="${escapeHtml(entry.entry_id)}">Delete permanently</button>
           </div>
         </div>`).join('');

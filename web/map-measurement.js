@@ -728,9 +728,9 @@
             + `aria-pressed="${!item.hidden}" aria-label="${item.hidden ? 'Show' : 'Hide'} ${name}">`
             + `${item.hidden ? 'Show' : 'Hide'}</button>`
             + `<button class="map-measure-row-btn" type="button" data-measure-action="rename" `
-            + `aria-label="Rename ${name}">Rename</button>`
+            + `aria-label="Rename ${name}" data-i18n="Rename">Rename</button>`
             + `<button class="map-measure-row-btn is-delete" type="button" data-measure-action="delete" `
-            + `aria-label="Delete ${name}">Delete</button></li>`;
+            + `aria-label="Delete ${name}" data-i18n="Delete">Delete</button></li>`;
         }).join('');
         // Rebuilt only when it reads differently, so a focused row button
         // survives the pointer moving over the map.

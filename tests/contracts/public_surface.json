@@ -992,6 +992,7 @@
     "id:import-viewer-zoom-fit": "button",
     "id:import-viewer-zoom-in": "button",
     "id:import-viewer-zoom-out": "button",
+    "id:interface-language": "select",
     "id:layer-scroll-next": "button",
     "id:layer-scroll-prev": "button",
     "id:le-apply-event": "button",

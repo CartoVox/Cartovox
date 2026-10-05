@@ -1114,7 +1114,7 @@
       el.results.innerHTML = `
         ${result.history?.year !== null && result.history?.year !== undefined ? `<article class="travel-analysis" data-travel-history><div><span class="eyebrow">Year ${escapeHtml(result.history.year)} · ${escapeHtml(result.history.branch_title)} · ${escapeHtml(result.history.status)}</span><p>${escapeHtml(result.history.note)}</p><p class="side-note">${escapeHtml(result.history.physical_basis)}</p></div></article>` : ''}
         <div class="travel-metrics">
-          <article><span>Distance</span><strong>${escapeHtml(displayUnit('distance-km', result.distance_km, 0))}</strong></article>
+          <article><span data-i18n="Distance">Distance</span><strong>${escapeHtml(displayUnit('distance-km', result.distance_km, 0))}</strong></article>
           <article><span>Estimated time</span><strong>${result.travel_days.toLocaleString()} days</strong></article>
           ${routeMetrics}
         </div>

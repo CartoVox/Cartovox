@@ -307,3 +307,20 @@ book. Each pane's lenses read its own chapter: the active pane the worker's
 measurement, the pane beside one taken once per text it holds. In
 the write shell the pane beside sits in the desk before the page, so the
 status line still follows the page and the desk's grid places it right.
+
+## Interface languages
+
+`interface-language.js` reads `appearance.language` through App Settings. Only
+explicit `data-i18n` text and `data-i18n-attrs` accessible labels, titles and
+placeholders are translated; values, editable content, manuscript/reader roots,
+code and `data-i18n-ignore` subtrees are preserved. Messages use inert text nodes
+and attributes. Lazy local catalogues validate placeholder parity and bounds;
+generation tokens discard superseded requests. Dynamic controls retain English
+keys across language switches and busy-label restoration.
+
+Edit `tools/localisation/messages.tsv`, then run
+`python3 tools/update_interface_languages.py`; `--check` verifies reproducibility.
+`--mark` is an explicit, reviewed source migration for known literal messages.
+Review its diff and run JavaScript syntax checks before committing; it must not
+mark interpolated authored content. Localization metadata is excluded from
+public control identity, so translating a label cannot change action dispatch.

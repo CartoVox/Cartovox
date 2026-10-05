@@ -10,12 +10,12 @@
       let live = true, busy = false, proposal = null, imageUrl = null, requestId = null;
       const owned = () => live && host.isConnected && context.state.activeWorldId === worldId;
       const candidate = ['limestone','reef_limestone','dolostone','chalk','marble','basalt'].includes(reading?.rock_key);
-      host.innerHTML = `<details class="rock-editor cave-generator"><summary>Create a cave or dungeon</summary>
+      host.innerHTML = `<details class="rock-editor cave-generator"><summary data-i18n="Create a cave or dungeon">Create a cave or dungeon</summary>
         <p class="cell-grid-note">${escape(reading?.rock || 'Unknown rock')} · ${escape(reading?.rock_source || 'No reading')}. Seeded fictional plans use limestone and other carbonate rocks for karst, or basalt for lava tubes. They do not establish a real cave or its stability.</p>
         ${candidate ? `<form data-cave-form class="rock-region-form">
-          <div class="rock-editor-field"><label for="cave-name">Scene name</label><input id="cave-name" name="name" aria-label="Scene name" maxlength="80" placeholder="Optional name"></div>
+          <div class="rock-editor-field"><label for="cave-name" data-i18n="Scene name">Scene name</label><input id="cave-name" name="name" aria-label="Scene name" maxlength="80" placeholder="Optional name" data-i18n-attrs="aria-label"></div>
           ${[['seed','Seed',1,0,2147483647],['rooms','Chambers',10,6,24],['size_m','Map width (m)',80,40,200],['ruins','Ruined chambers',0,0,6]].map(([key,label,value,min,max]) => `<div class="rock-editor-field"><label for="cave-${key}">${label}</label><input id="cave-${key}" name="${key}" aria-label="${label}" type="number" value="${value}" min="${min}" max="${max}" step="1" required></div>`).join('')}
-          <div class="rock-editor-actions"><button type="submit" class="btn btn-ghost btn-sm">Preview cave</button><button type="button" class="btn btn-primary btn-sm" data-cave-create disabled>Create editable scene</button></div></form>` : '<p class="cell-grid-note">Inspect a land cell with carbonate rock or basalt. Authored rock regions also work.</p>'}
+          <div class="rock-editor-actions"><button type="submit" class="btn btn-ghost btn-sm" data-i18n="Preview cave">Preview cave</button><button type="button" class="btn btn-primary btn-sm" data-cave-create disabled data-i18n="Create editable scene">Create editable scene</button></div></form>` : '<p class="cell-grid-note">Inspect a land cell with carbonate rock or basalt. Authored rock regions also work.</p>'}
         <p data-cave-status role="status" aria-live="polite"></p><figure data-cave-preview hidden></figure><p data-cave-open></p></details>`;
       const status=host.querySelector('[data-cave-status]'), figure=host.querySelector('[data-cave-preview]');
       const save=host.querySelector('[data-cave-create]');

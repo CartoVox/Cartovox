@@ -255,6 +255,7 @@ def _every_identity_today() -> set[str]:
     found |= set(current["storage_keys"]) | set(current["desktop_bridge_methods"])
     found |= {row["identity"] for row in current["api_routes"]}
     found |= {row["identity"] for row in current["cli_flags"]}
+    found |= {row["identity"] for row in current["persistence"]["schema_constants"]}
     world = committed_manifest("world")["controls"]
     found |= set(world) | {f"id:{key}" for key in world}
     for table in committed_manifest("create")["tabs"].values():

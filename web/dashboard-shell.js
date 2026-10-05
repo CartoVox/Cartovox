@@ -1110,7 +1110,7 @@
       button.setAttribute('aria-controls', 'layout-drawer');
       button.setAttribute('aria-expanded', 'false');
       button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-panel"></use></svg>'
-        + (label ? '<span>Layout</span>' : '')
+        + (label ? '<span data-i18n="Layout">Layout</span>' : '')
         + '<span class="layout-hidden-count" data-layout-hidden-count hidden></span>';
       return button;
     };
@@ -1149,14 +1149,14 @@
       </button>`).join('');
     drawer.innerHTML = `
       <header class="layout-drawer-head">
-        <div><span class="eyebrow">Your workspace</span><h2 id="layout-title">Layout</h2></div>
+        <div><span class="eyebrow">Your workspace</span><h2 id="layout-title" data-i18n="Layout">Layout</h2></div>
         <button type="button" class="icon-btn" data-layout-close data-panel-close
                 aria-label="Close layout">&times;</button>
       </header>
       <section id="layout-tools-shown" class="layout-preset-picker layout-tools-shown"
                aria-labelledby="layout-tools-shown-title">
         <div class="layout-preset-head">
-          <div><span class="eyebrow">Tools shown</span>
+          <div><span class="eyebrow" data-i18n="Tools shown">Tools shown</span>
             <strong id="layout-tools-shown-title">How much of CartoVox to show</strong></div>
         </div>
         <div class="layout-preset-options" role="radiogroup"
@@ -1168,7 +1168,7 @@
       <section id="layout-preset-picker" class="layout-preset-picker"
                aria-labelledby="layout-preset-title">
         <div class="layout-preset-head">
-          <div><span class="eyebrow">Panel arrangement</span>
+          <div><span class="eyebrow" data-i18n="Panel arrangement">Panel arrangement</span>
             <strong id="layout-preset-title">Which panels stay prominent</strong></div>
           <small id="layout-preset-current">Current: Custom</small>
         </div>
@@ -1191,7 +1191,7 @@
       </section>
       <div class="layout-drawer-intro">
         <p id="layout-summary">Every panel is visible</p>
-        <button type="button" class="btn btn-ghost btn-sm" data-layout-reset>Show all panels</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-layout-reset data-i18n="Show all panels">Show all panels</button>
       </div>
       <label class="layout-search-field">
         <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
@@ -1205,7 +1205,7 @@
       <footer class="layout-drawer-foot">
         <span id="layout-status" class="layout-status" role="status"
               aria-live="polite" data-panel-status></span>
-        <button type="button" class="text-btn" data-open-app-settings>App settings</button>
+        <button type="button" class="text-btn" data-open-app-settings data-i18n="App settings">App settings</button>
         <span><kbd>${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} ⇧ L</kbd></span>
       </footer>`;
     const headerActions = document.querySelector('.header-actions');

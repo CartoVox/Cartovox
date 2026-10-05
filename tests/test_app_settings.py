@@ -207,6 +207,8 @@ PREFIXED_STATE_OWNERSHIP = {
 
 #: Deliberately session-scoped: gone on restart, so a reset need not touch it.
 SESSION_STATE_OWNERSHIP = {
+    "cartovox.rollTableDrafts.v1": ("roll-tables.js", "session only",
+                                  "unsaved author tables recover in this tab"),
     "cartovox.lastJob": ("generation-runner.js", "session only", ""),
     "cartovox.jobDockCollapsed": ("generation-jobs.js", "session only", ""),
     "cartovox.mapView": ("map-catalog.js", "session only",
@@ -338,6 +340,7 @@ class PreferenceSchemaTests(unittest.TestCase):
         record = {
             "version": 1,
             "appearance": {"theme": "system", "density": "compact",
+                           "language": "de",
                            "textScale": 1.25, "motion": "reduced",
                            "units": "imperial", "explanations": "always"},
             "workspace": {"startup": "create", "rememberWorkspaceTabs": False,
@@ -369,6 +372,7 @@ class PreferenceSchemaTests(unittest.TestCase):
             }).appearance));
         """)
         self.assertEqual(result, {"theme": "cartovox-dark", "density": "compact",
+                                  "language": "en",
                                   "textScale": 1.25, "motion": "reduced",
                                   "units": "metric", "explanations": "folded"})
 
@@ -631,7 +635,7 @@ class SettingsSurfaceTests(unittest.TestCase):
     def test_it_names_its_scope_without_an_essay(self):
         # The eyebrow says whose settings these are; the standing paragraph
         # that repeated it on every section was cut (user, 2026-10-02).
-        self.assertIn('<span class="eyebrow">This installation</span>', self.dialog)
+        self.assertRegex(self.dialog, r'<span\b[^>]*class="eyebrow"[^>]*>This installation</span>')
         self.assertNotIn('id="app-settings-scope"', self.dialog)
 
     def test_it_is_not_a_workspace(self):
@@ -649,7 +653,7 @@ class SettingsSurfaceTests(unittest.TestCase):
         for name in ("app-theme", "ui-density", "text-scale", "ui-motion",
                      "unit-system"):
             self.assertIn(f'name="{name}"', self.dialog)
-        self.assertGreaterEqual(self.dialog.count("<legend>"), 4)
+        self.assertGreaterEqual(len(re.findall(r"<legend\b[^>]*>", self.dialog)), 4)
         self.assertGreaterEqual(self.dialog.count('type="radio"'), 9)
 
     def test_focus_is_trapped_moved_in_and_given_back(self):
@@ -764,7 +768,7 @@ class WorkspaceAndCreationDefaultsTests(unittest.TestCase):
         self.assertIn("accessibility: { appearance: ['textScale', 'motion'] }",
                       block)
         self.assertIn(
-            "appearance: { appearance: ['theme', 'density', 'units'] }", block)
+            "appearance: { appearance: ['theme', 'density', 'units', 'language'] }", block)
 
     def test_resume_reads_the_destination_before_anything_navigates(self):
         # The shell's first sync sets `home`, so reading the remembered

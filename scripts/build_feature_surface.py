@@ -147,7 +147,7 @@ class _ControlParser(HTMLParser):
             "data": {
                 name: value if value is not None else ""
                 for name, value in sorted(values.items())
-                if name.startswith("data-")
+                if name.startswith("data-") and not name.startswith("data-i18n")
             },
             "_text": [],
         }

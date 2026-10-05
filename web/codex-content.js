@@ -307,7 +307,7 @@ function openInlineAnswer(question, slug) {
     </label>
     <div class="author-answer-actions">
       <a class="btn btn-primary btn-sm" href="#atlas-answer-save-${id}">Save answer</a>
-      <a class="btn btn-ghost btn-sm" href="#atlas-answer-cancel-${id}">Cancel</a>
+      <a class="btn btn-ghost btn-sm" href="#atlas-answer-cancel-${id}" data-i18n="Cancel">Cancel</a>
       <a class="author-question-action" href="#atlas-answer-full-${id}">Open the full editor</a>
       <span class="side-note" role="status" aria-live="polite" data-author-answer-status>${existing ? 'Answered before; editing that answer.' : ''}</span>
     </div>`;

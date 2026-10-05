@@ -500,8 +500,8 @@
               </div>
               <div class="map-filter-actions">
                 ${classesCollapsed ? '' : `
-                  <button type="button" data-map-filter-action="all">All</button>
-                  <button type="button" data-map-filter-action="none">None</button>
+                  <button type="button" data-map-filter-action="all" data-i18n="All">All</button>
+                  <button type="button" data-map-filter-action="none" data-i18n="None">None</button>
                   ${categories.length > 12 ? `
                     <button type="button" data-map-filter-action="expand"
                             aria-expanded="${filter.expanded}">

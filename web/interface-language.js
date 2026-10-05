@@ -1,0 +1,110 @@
+/* Offline UI messages. Only explicitly marked UI text is translated. */
+(function(root,factory){
+  'use strict';const api=factory();
+  if(typeof module==='object' && module.exports) module.exports=api;
+  if(root) {root.AtlasInterfaceLanguage=api;if(root.document) api.install(root);}
+}(typeof globalThis==='undefined'?null:globalThis,function(){
+  'use strict';
+  const LANGUAGES=Object.freeze(['en','de','fr','es','pt','pl']);
+  const normalize=value=>LANGUAGES.includes(value)?value:'en';
+  const tokens=value=>[...value.matchAll(/\{([A-Za-z][A-Za-z0-9_]*)\}/g)].map(row=>row[1]).sort().join(',');
+  function catalog(value,language) {
+    if(!value || value.locale!==language || !value.messages || typeof value.messages!=='object' || Array.isArray(value.messages)) throw Error('Unsupported interface language catalog');
+    const messages=Object.create(null),entries=Object.entries(value.messages);
+    if(entries.length>5000) throw Error('Interface language catalog is too large');
+    for(const [key,text] of entries) {
+      if(typeof text!=='string' || !key || key.length>2000 || text.length>4000 || /[<>\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text) || tokens(key)!==tokens(text)) throw Error('Invalid interface message');
+      messages[key]=text;
+    }
+    return Object.freeze(messages);
+  }
+  function message(messages,key,values={}) {
+    const text=Object.hasOwn(messages,key)?messages[key]:key;
+    return text.replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g,(match,name)=>Object.hasOwn(values,name)?String(values[name]):match);
+  }
+  function install(win) {
+    if(win.__atlasInterfaceLanguage) return win.__atlasInterfaceLanguage;
+    const doc=win.document,settings=win.AtlasAppSettings,KEY=settings.STORAGE_KEY;
+    const cache=new Map(),records=new WeakMap(),history=new Map();
+    let language='en',desired='en',messages=Object.freeze(Object.create(null)),generation=0;
+    const read=()=>{try{return normalize(settings.read(win.localStorage).appearance.language);}catch(_){return 'en';}};
+    const translated=key=>message(messages,key);
+    function text(element) {
+      // Hints and icons appended by other UI helpers keep their own nodes.
+      const nodes=[...element.childNodes].filter(node=>node.nodeType===3);
+      if(!nodes.length) return;
+      const current=nodes.map(node=>node.nodeValue).join(''),trimmed=current.trim();
+      let record=records.get(element);if(!record) {record={attrs:new Map()};records.set(element,record);}
+      const original=element.getAttribute('data-i18n') || trimmed;
+      let key=record.text?.key || original;
+      if(record.text && current!==record.text.applied && trimmed!==key) {
+        if(Object.hasOwn(messages,trimmed)) key=trimmed;
+        else if([...history.values()].some(values=>values[original]===trimmed)) key=original;
+        else return; // Never replace a new author/data value.
+      }
+      const result=translated(key);
+      const next=current.slice(0,current.length-current.trimStart().length)+result+current.slice(current.trimEnd().length);
+      if(current!==next) {nodes[0].nodeValue=next;nodes.slice(1).forEach(node=>{node.nodeValue='';});}
+      record.text={key,applied:next};element.lang=Object.hasOwn(messages,key)?language:'en';
+    }
+    function attributes(element) {
+      let record=records.get(element);if(!record) {record={attrs:new Map()};records.set(element,record);}
+      for(const name of (element.getAttribute('data-i18n-attrs')||'').split(' ')) {
+        if(!['aria-label','title','placeholder'].includes(name) || !element.hasAttribute(name)) continue;
+        const current=element.getAttribute(name),saved=record.attrs.get(name);
+        const legacy=saved && [...history.values()].some(values=>values[saved.key]===current);
+        const key=saved && (current===saved.applied || legacy)?saved.key:current;
+        const result=translated(key);if(current!==result) element.setAttribute(name,result);
+        record.attrs.set(name,{key,applied:result});
+        if(Object.hasOwn(messages,key)) element.lang=language;
+      }
+    }
+    function apply(element) {
+      if(element.nodeType!==1 || element.closest('[data-i18n-ignore], [contenteditable]:not([contenteditable="false"]), pre, code')) return;
+      if(element.hasAttribute('data-i18n')) text(element);
+      if(element.hasAttribute('data-i18n-attrs')) attributes(element);
+    }
+    function scan(node) {
+      if(node.nodeType===1) apply(node);
+      node.querySelectorAll?.('[data-i18n], [data-i18n-attrs]').forEach(apply);
+    }
+    async function set(value) {
+      const chosen=normalize(value),ticket=++generation;
+      desired=chosen;
+      let loaded=Object.freeze(Object.create(null)),failed=false;
+      if(chosen!=='en') {
+        if(!cache.has(chosen)) cache.set(chosen,(async()=>{
+          const response=await win.fetch('/locales/'+chosen+'.json');
+          if(!response.ok) throw Error('Interface language could not load');
+          const source=await response.text();if(source.length>512*1024) throw Error('Interface catalog is too large');
+          return catalog(JSON.parse(source),chosen);
+        })());
+        try{loaded=await cache.get(chosen);}catch(_){cache.delete(chosen);failed=true;}
+      }
+      if(ticket!==generation) return;
+      if(!failed && chosen!=='en') history.set(chosen,loaded);
+      language=chosen;messages=loaded;doc.documentElement.lang=language;
+      // Untranslated UI/legal prose keeps English pronunciation; marked
+      // messages override this. Authored content is never traversed for text.
+      doc.body.setAttribute('lang','en');scan(doc);
+      const note=doc.getElementById('interface-language-status');
+      if(note) note.textContent=failed?'Language could not load. English remains available.':translated('Some specialist explanations remain in English. Your authored text stays unchanged.');
+      win.dispatchEvent(new win.CustomEvent('atlas:interface-language-changed',{detail:{language,failed}}));
+    }
+    const pending=new Set();let scheduled=false;
+    const observer=new win.MutationObserver(changes=>{
+      if(language==='en') return;
+      for(const change of changes) {
+        if(change.type==='childList') change.addedNodes.forEach(node=>pending.add(node));
+        pending.add(change.target.nodeType===3?change.target.parentElement:change.target);
+      }
+      if(!scheduled) {scheduled=true;win.queueMicrotask(()=>{scheduled=false;const work=[...pending];pending.clear();work.forEach(node=>{if(node?.isConnected) scan(node);});});}
+    });
+    observer.observe(doc.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','title','placeholder']});
+    win.addEventListener('atlas:preferences-changed',event=>{const chosen=normalize(event.detail?.preferences?.appearance?.language);if(chosen!==desired) void set(chosen);});
+    win.addEventListener('storage',event=>{if(event.key===KEY || event.key===null) void set(read());});
+    const api=Object.freeze({set,t:(key,values)=>message(messages,key,values),language:()=>language});
+    win.__atlasInterfaceLanguage=api;void set(read());return api;
+  }
+  return Object.freeze({LANGUAGES,normalize,catalog,message,install});
+}));

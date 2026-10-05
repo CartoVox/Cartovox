@@ -599,7 +599,7 @@
       }
       const undo = view.checksUndo;
       if (undo && undo.book === book.id) {
-        parts.push(`<p class="manuscript-checks-status" role="status">${escapeHtml(undo.text)} <button type="button" class="ms-check-action" data-check-undo>Undo</button></p>`);
+        parts.push(`<p class="manuscript-checks-status" role="status">${escapeHtml(undo.text)} <button type="button" class="ms-check-action" data-check-undo data-i18n="Undo">Undo</button></p>`);
       }
       for (const chapter of report.chapters || []) {
         const visible = (chapter.scene_issues || []).filter(issue => showLow || issue.confidence !== 'low');
@@ -638,7 +638,7 @@
         parts.push(`<details class="manuscript-checks-kept"><summary>${plural(accepted.length, 'finding')} you accepted</summary>`
           + accepted.map(({ chapter, issue }) => `<div class="manuscript-checks-item ms-check-accepted" data-finding="${escapeHtml(issue.id)}">
               <p class="ms-check-message">${sceneLabel(chapter, issue)} ${escapeHtml(issue.message)}</p>
-              <p class="ms-check-actions"><button type="button" class="ms-check-action" data-check-restore="${escapeHtml(issue.id)}" title="Report this finding again">Restore</button></p>
+              <p class="ms-check-actions"><button type="button" class="ms-check-action" data-check-restore="${escapeHtml(issue.id)}" title="Report this finding again" data-i18n="Restore">Restore</button></p>
             </div>`).join('')
           + '</details>');
       }

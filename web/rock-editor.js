@@ -61,7 +61,7 @@
           ${catalogue.regions.length ? '<ol class="rock-region-list">' + catalogue.regions.map(region => {
             const rock = catalogue.rocks.find(row => row.key === region.rock);
             return `<li><span><strong>${escape(region.name)}</strong><small>${escape(rock?.name || region.rock)} · ${escape(region.radius_km)} km · ${Number(region.lat).toFixed(2)}°, ${Number(region.lon).toFixed(2)}°</small></span>
-              <button type="button" class="btn btn-ghost btn-sm" data-rock-delete="${escape(region.id)}" aria-label="Remove ${escape(region.name)}">Remove</button></li>`;
+              <button type="button" class="btn btn-ghost btn-sm" data-rock-delete="${escape(region.id)}" aria-label="Remove ${escape(region.name)}" data-i18n="Remove">Remove</button></li>`;
           }).join('') + '</ol>' : '<p class="cell-grid-note">No authored regions. Bedrock follows the model.</p>'}`;
       }
       function renderForm() {

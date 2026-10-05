@@ -87,11 +87,11 @@
 <script src="embedded-page.js"></script>
 <script src="render-lighting.js"></script>
 </head><body class="scene-page"><main>
-<header class="scene-header studio-head"><div><h1>Scenes and encounter maps</h1></div>
-<div class="btn-row"><a class="btn btn-ghost" id="scene-back-world" hidden>Back to the world</a><a class="btn btn-ghost" href="/" id="scene-world-library">World Library</a></div></header>
+<header class="scene-header studio-head"><div><h1 data-i18n="Scenes and encounter maps">Scenes and encounter maps</h1></div>
+<div class="btn-row"><a class="btn btn-ghost" id="scene-back-world" hidden>Back to the world</a><a class="btn btn-ghost" href="/" id="scene-world-library" data-i18n="World Library">World Library</a></div></header>
 <p id="scene-status" role="status" class="side-note">Opening scene library…</p>
 <p id="scene-filter" hidden><span></span> <a href="/scene-studio.html">Show all scenes</a> <a id="scene-filter-back" href="/">Back to where you were</a></p>
-<section id="scene-library" aria-label="Scene library">
+<section id="scene-library" aria-label="Scene library" data-i18n-attrs="aria-label">
 <div class="scene-starters" aria-label="Start a scene">
 <article class="scene-starter">
 <img src="assets/studio/scene-canvas.svg" alt="" width="420" height="180">
@@ -117,12 +117,12 @@
 <h2 id="scene-blank-setup-title">New blank scene</h2>
 <form id="scene-create" class="scene-create"><label>Scene name<input id="scene-name" maxlength="80" value="My scene" required></label>
 <label>Canvas<select id="scene-canvas"><option value="square">Square 1:1</option><option value="wide">Wide 2:1</option><option value="landscape">Landscape 3:2</option><option value="portrait">Portrait 2:3</option><option value="tall">Tall 1:2</option></select></label>
-<button type="submit" id="scene-create-submit" class="btn btn-primary" disabled>Create scene</button></form>
+<button type="submit" id="scene-create-submit" class="btn btn-primary" disabled data-i18n="Create scene">Create scene</button></form>
 </section>
 <header class="scene-library-head"><h2>Your scenes</h2></header>
 <div id="scene-list" class="scene-list"></div><details><summary>Scene trash</summary><div id="scene-trash" class="scene-list"></div></details>
 </section>
-<section id="scene-editor" hidden><header class="scene-header"><h2 id="scene-title"></h2><div class="btn-row"><button id="scene-back" class="btn btn-ghost">Scene library</button><button id="scene-backup" class="btn btn-ghost">Export scene backup</button><button id="scene-tree-backup" class="btn btn-ghost">Export scene tree</button></div></header>
+<section id="scene-editor" hidden><header class="scene-header"><h2 id="scene-title"></h2><div class="btn-row"><button id="scene-back" class="btn btn-ghost" data-i18n="Scene library">Scene library</button><button id="scene-backup" class="btn btn-ghost" data-i18n="Export scene backup">Export scene backup</button><button id="scene-tree-backup" class="btn btn-ghost" data-i18n="Export scene tree">Export scene tree</button></div></header>
 <p><a id="scene-settlement-source" class="btn btn-ghost" hidden>Original settlement SVG and geometry</a></p>
 <p id="scene-transfer-status" role="status"></p>
 <details id="scene-vtt"><summary>Export for a virtual tabletop</summary>
@@ -168,7 +168,7 @@
 <div class="btn-row scene-context-actions"><button id="scene-link-refresh" class="btn btn-ghost" type="button">Refresh map and place choices</button><a id="scene-region-create" class="btn btn-ghost" hidden>Create a regional map</a></div>
 <div class="btn-row scene-context-actions"><button id="scene-link-reload" class="btn btn-ghost" type="button">Reload saved link</button><a id="scene-link-open" class="btn btn-ghost" hidden>Open linked world</a></div></details>
 <div id="scene-editor-host"></div><img id="scene-output" hidden alt="Finished scene composition"></section>
-<dialog id="scene-confirm"><form method="dialog"><h2></h2><p></p><div class="btn-row"><button value="cancel" class="btn btn-ghost">Cancel</button><button value="confirm" class="btn btn-primary">Continue</button></div></form></dialog>
+<dialog id="scene-confirm"><form method="dialog"><h2></h2><p></p><div class="btn-row"><button value="cancel" class="btn btn-ghost" data-i18n="Cancel">Cancel</button><button value="confirm" class="btn btn-primary" data-i18n="Continue">Continue</button></div></form></dialog>
 </main>
 <script src="shared-helpers.js"></script><script src="interaction-state.js"></script><script src="select-picker.js"></script><script src="persistent-undo.js"></script><script src="render-command-history.js"></script><script src="render-scenes.js"></script><script src="render-art.js"></script><script src="render-paint.js"></script><script src="render-curves.js"></script><script src="render-sight.js"></script><script src="render-reference-warp.js"></script><script src="render-reference.js"></script><script src="render-groups.js"></script><script src="render-transforms.js"></script><script src="render-object-style.js"></script><script src="render-clips.js"></script><script src="render-layer-tree.js"></script><script src="render-reference-snap.js"></script><script src="render-painting.js"></script><script src="render-structure-links.js"></script><script src="render-spatial.js"></script><script src="render-retained.js"></script><script src="render-objects.js"></script><script src="render-structures.js"></script><script src="render-structure-library.js"></script><script src="render-style-library.js"></script><script src="render-artwork-library.js"></script><script src="render-place-labels.js"></script><script src="render-lettering.js"></script><script src="render-feature-lettering.js"></script><script src="render-art-directions.js"></script><script src="render-showcase-review.js"></script><script src="render-ramp.js"></script><script src="render-recipes.js"></script><script src="map-documents.js"></script><script src="render-studio.js"></script><script src="scene-hotspots.js"></script><script src="scene-fog-paint.js"></script><script src="scene-fog.js"></script><script src="scene-workspace.js"></script><script src="scene-iso-kit.js"></script><script src="scene-iso.js"></script><script src="scene-iso-view.js"></script><script src="scene-views.js"></script><script src="scene-studio.js"></script>
-</body></html>
+<script src="app-settings.js"></script><script src="interface-language.js"></script></body></html>

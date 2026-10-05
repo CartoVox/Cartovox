@@ -719,7 +719,7 @@
             <div class="import-guide-buttons">
               <button type="button" class="btn btn-ghost btn-sm" data-import-guide-choose="${kind}">${
                 chosen ? 'Replace' : 'Add'}</button>
-              ${chosen ? `<button type="button" class="btn btn-ghost btn-sm" data-import-guide-remove="${kind}">Remove</button>` : ''}
+              ${chosen ? `<button type="button" class="btn btn-ghost btn-sm" data-import-guide-remove="${kind}" data-i18n="Remove">Remove</button>` : ''}
             </div>
             ${status}
           </div>`;
@@ -819,7 +819,7 @@
           <div class="import-visuals">
           <!-- On Create's step 2 the main area shows one preview large, or
                both side by side; the settings sheet shows both. -->
-          <div class="import-preview-switch" role="group" aria-label="Preview">
+          <div class="import-preview-switch" role="group" aria-label="Preview" data-i18n-attrs="aria-label">
             <button type="button" class="pill-btn" data-import-preview-show="placed">Coastline</button>
             <button type="button" class="pill-btn" data-import-preview-show="source">${
               upload?.drawn ? 'Your drawing' : 'Your map'}</button>
@@ -1031,7 +1031,7 @@
             <span class="import-uncommitted" role="status">Not generated</span>
             <div class="import-generation-buttons">
               <button type="button" class="btn btn-ghost" data-confirm-import>Use this coastline</button>
-              <button type="button" class="text-btn" data-import-continue hidden disabled>Continue to Build →</button>
+              <button type="button" class="text-btn" data-import-continue hidden disabled data-i18n="Continue to Build →">Continue to Build →</button>
             </div>
           </div>`;
         showPreview(panel);

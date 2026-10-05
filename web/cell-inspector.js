@@ -590,7 +590,7 @@
                     data-cell-name-entity="${escapeHtml(entityId)}"
                     data-cell-current-name="${escapeHtml(name)}"
                     title="Rename this canonical feature everywhere">
-                    <span>${escapeHtml(name)}</span><small>Rename</small>
+                    <span>${escapeHtml(name)}</span><small data-i18n="Rename">Rename</small>
                   </button>`;
         };
         const naturalRegionName = nr.name || nr.label;
@@ -671,7 +671,7 @@
             ['Precious metals', cellValue(gr.potentials?.precious_metals == null ? null : gr.potentials.precious_metals * 100, '%', 0)],
             ['Salt / evaporites', cellValue(gr.potentials?.evaporites == null ? null : gr.potentials.evaporites * 100, '%', 0)],
           ])}<p class="cell-grid-note">Prospectivity estimates favourable geology; it is not a proven reserve.</p>${typeof context.depositsNear === 'function' ? '<div class="cell-deposits" data-cell-deposits><p class="cell-grid-note">Looking for named deposits nearby…</p></div>' : ''}</section>
-          <section id="cell-section-water" tabindex="-1"><h4>Water</h4>${cellRows([
+          <section id="cell-section-water" tabindex="-1"><h4 data-i18n="Water">Water</h4>${cellRows([
             ['Drainage area', cellMeasurement('area-km2', h.drainage_km2, 0)],
             ['Watershed', cellValue(h.drainage_basin_id == null ? null : `#${h.drainage_basin_id}`)],
             ['Feature', cellValue([h.river && 'River', h.delta && 'Delta plain', h.lake && 'Lake', h.salt_pan && 'Salt pan'].filter(Boolean).join(', ') || 'None')],

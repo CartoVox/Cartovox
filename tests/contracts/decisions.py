@@ -340,6 +340,9 @@ CREATE = {
 #: `id:<id>` are the same control. Renaming the visible label of a control
 #: with no id changes its identity (`label:<tag>:<text>`), so it lands here.
 RENAMED: dict[str, tuple[str, str]] = {
+    "world.dynamic_maps:DYNAMIC_MAP_SCHEMA_VERSION": (
+        "world.dynamic_map_types:DYNAMIC_MAP_SCHEMA_VERSION",
+        "D-02 moves the shared dynamic-map schema constant to its focused type owner without changing its version"),
     'label:summary:Dated map state changes': (
         'label:summary:Map changes by date',
         'Delta V6 C-08: clearer wording for the same dated-change disclosure.'),

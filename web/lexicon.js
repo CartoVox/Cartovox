@@ -174,7 +174,7 @@
               <option value="suffix">Ends a name</option></select></label>
             <div class="brief-actions">
               <button type="button" class="btn btn-primary btn-sm" data-lexicon-action="add"${ui.busy ? ' disabled' : ''}>Add root</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="cancel-add">Cancel</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="cancel-add" data-i18n="Cancel">Cancel</button>
             </div>
             ${statusLine()}
           </aside>`;
@@ -197,7 +197,7 @@
           <div class="lexicon-inline">
             <label>Meaning <input type="text" data-lexicon-field="meaning" value="${escapeHtml(row.meaning)}"
               maxlength="${ui.data?.limits?.meaning || 80}"${locked ? ' disabled' : ''}></label>
-            <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="meaning"${locked || ui.busy ? ' disabled' : ''}>Save</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="meaning"${locked || ui.busy ? ' disabled' : ''} data-i18n="Save">Save</button>
           </div>
           ${row.reglossed && !row.added ? `<button type="button" class="text-btn" data-lexicon-action="restore"${locked ? ' disabled' : ''}>Restore “${escapeHtml(row.generated_meaning)}”</button>` : ''}
           <div class="lexicon-inline">
@@ -212,7 +212,7 @@
             <div class="brief-actions">
               <button type="button" class="btn btn-primary btn-sm" data-lexicon-action="respell"${ui.busy ? ' disabled' : ''}>${applying
                 ? `Respell and rename ${applying} name${applying === 1 ? '' : 's'}` : 'Respell the root'}</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="cancel-preview">Cancel</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="cancel-preview" data-i18n="Cancel">Cancel</button>
             </div>` : ''}
           <div class="brief-actions">
             <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="${locked ? 'unlock' : 'lock'}"${ui.busy ? ' disabled' : ''}
@@ -241,7 +241,7 @@
           <div data-lexicon-family-rules></div>
           <div class="brief-actions">
             <button type="button" class="btn btn-primary btn-sm" data-lexicon-action="rules-apply"${changed && !ui.busy ? '' : ' disabled'}>Rename the world</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="rules-reset"${changed ? '' : ' disabled'}>Undo</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="rules-reset"${changed ? '' : ' disabled'} data-i18n="Undo">Undo</button>
           </div>
           <p class="side-note" data-lexicon-price>${escapeHtml(changed ? priceText(ui.rulesPrice) : '')}</p>
         </details>`;

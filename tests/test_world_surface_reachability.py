@@ -216,8 +216,12 @@ def test_the_dock_ramp_is_not_scoped_to_a_width():
     # Every brace before the rule, balanced: an odd one open means a @media
     # wraps it. Counting beats a fixed window, which the last comment
     # outgrew.
-    assert source[:start].count("{") - source[:start].count("}") == 1, (
-        "the dock ramp must not sit inside a @media block")
+    scopes=[]
+    for token in re.finditer(r'([^{}]+)\{|}',source[:start]):
+        if token.group(1) is not None:scopes.append(token.group(1).rsplit(';',1)[-1].strip())
+        elif scopes:scopes.pop()
+    assert not any(scope.startswith('@media') for scope in scopes), (
+        "the dock ramp must not sit inside a @media block; @layer is allowed")
 
 def test_a_tool_the_author_opened_comes_above_the_ambient_chrome():
     """Order, low to high: map, ambient chrome, docked tools, modes, head.
@@ -356,7 +360,7 @@ def test_the_sculptor_groups_tools_and_settings_inside_its_narrow_panel():
     # paint with a brush, place a shape, draw along a line, guard ground,
     # and the story tools.
     for group in ("Look", "Paint", "Shape", "Draw", "Guard", "Story"):
-        assert f"<span>{group}</span>" in WORLD
+        assert re.search(rf'<span\b[^>]*>{group}</span>',WORLD)
     assert "grid-template-columns: 56px minmax(0, 1fr)" in STYLES
     assert ".sculpt-tool-group .tool-group { flex-wrap: wrap" in STYLES
 

@@ -158,10 +158,10 @@
           ${why}
           ${budget}
           <label class="atlas-deferred-lettering" for="deferred-atlas-label-output">
-            <span>Atlas lettering</span>
+            <span data-i18n="Atlas lettering">Atlas lettering</span>
             <select id="deferred-atlas-label-output">
-              <option value="named" ${labelOutput === 'named' ? 'selected' : ''}>Labeled only</option>
-              <option value="unlabelled" ${labelOutput === 'unlabelled' ? 'selected' : ''}>No labels</option>
+              <option value="named" ${labelOutput === 'named' ? 'selected' : ''} data-i18n="Labeled only">Labeled only</option>
+              <option value="unlabelled" ${labelOutput === 'unlabelled' ? 'selected' : ''} data-i18n="No labels">No labels</option>
               <option value="both" ${labelOutput === 'both' ? 'selected' : ''}>Both versions</option>
             </select>
             <small>Both versions is recommended.</small>

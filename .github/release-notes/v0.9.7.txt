@@ -1,6 +1,6 @@
 # CartoVox 0.9.7 — Delta V6 (in development)
-
 Changes for testers; final qualification pending. Heavy tools load on first use. Installer targets: Apple Silicon macOS/Linux x64; Windows checks remain pending.
+- **Choose your interface language.** Common navigation, settings and authoring actions offer German, French, Spanish, Portuguese and Polish; authored text stays unchanged and specialist prose can remain English.
 - **Explore offline starters.** Library offers seven saved genre worlds with editable copies and no build. Each uses Sketch detail (360 × 180); reopening
   keeps your edits; independent copy sizes are shown.
 - **Build with less memory.** Create offers a fixed 720 × 360 profile with four seasons, standard map detail and illustrated plates deferred. Preflight

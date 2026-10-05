@@ -333,7 +333,7 @@
       setHtml(list, rows.length ? rows.map(row => `<li class="ms-note${row.orphan ? ' orphan' : ''}">
           <button type="button" class="ms-note-anchor" data-note-go="${escapeHtml(row.id)}" title="Go to the noted words">${escapeHtml(row.orphan ? 'The noted words were removed' : (row.text.slice(0, 90) + (row.text.length > 90 ? '…' : '')))}</button>
           <textarea data-note-text="${escapeHtml(row.id)}" rows="2" maxlength="2000" placeholder="Why this matters, what to fix…">${escapeHtml(row.body)}</textarea>
-          <button type="button" class="btn btn-ghost btn-sm" data-note-delete="${escapeHtml(row.id)}" title="Remove the note and its anchor">Remove</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-note-delete="${escapeHtml(row.id)}" title="Remove the note and its anchor" data-i18n="Remove">Remove</button>
         </li>`).join('') : '<li class="manuscript-scene-empty">No notes yet.</li>');
     }
 
@@ -349,8 +349,8 @@
           <span class="ms-version-stamp">${escapeHtml(formatStamp(row.stamp))} · ${Number(row.bytes).toLocaleString()} bytes</span>
           <input type="text" maxlength="160" data-version-name="${escapeHtml(row.stamp)}" value="${escapeHtml(row.name || '')}" placeholder="Name this version">
           <span class="ms-version-tools">
-            <button type="button" class="btn btn-ghost btn-sm" data-version-compare="${escapeHtml(row.stamp)}">Compare</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-version-restore="${escapeHtml(row.stamp)}">Restore</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-version-compare="${escapeHtml(row.stamp)}" data-i18n="Compare">Compare</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-version-restore="${escapeHtml(row.stamp)}" data-i18n="Restore">Restore</button>
           </span>
         </li>`).join('') : '<li class="manuscript-scene-empty">No earlier versions yet.</li>');
     }

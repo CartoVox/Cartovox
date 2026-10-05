@@ -194,7 +194,7 @@ function renderCampaignSnapshots(campaign) {
       <p class="side-note">${revealed} revealed · ${hidden} hidden annotation${hidden === 1 ? '' : 's'}</p>
       <div class="campaign-snapshot-actions">
         <button type="button" class="btn btn-ghost btn-sm" data-snapshot-diff="${escapeHtml(row.id)}">Changes since</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-snapshot-restore="${escapeHtml(row.id)}">Restore</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-snapshot-restore="${escapeHtml(row.id)}" data-i18n="Restore">Restore</button>
         <button type="button" class="icon-btn" data-snapshot-delete="${escapeHtml(row.id)}" aria-label="Delete ${escapeHtml(row.label || 'snapshot')}">×</button>
       </div>
     </div>`;
