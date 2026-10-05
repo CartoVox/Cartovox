@@ -276,6 +276,28 @@ def test_dateline_owner_and_unclaimed_are_known_only_in_the_drawn_area(world):
     assert known[18,0] and owners[18,0] == -1
 
 
+@pytest.mark.parametrize(('points', 'count'), [
+    ([[-180, 70], [180, 70], [180, 90], [-180, 90]], 288),
+    ([[-170, 70], [170, 70], [170, 90], [-170, 90]], 272),
+    ([[-135, 70], [-45, 70], [45, 70], [135, 70]], 288),
+    ([[-135, -70], [-45, -70], [45, -70], [135, -70]], 288),
+    ([[170, 20], [-170, 20], [-170, -20], [170, -20]], 32),
+    ([[-170, 20], [-60, 20], [60, 20], [170, 20],
+      [170, -20], [60, -20], [-60, -20], [-170, -20]], 544),
+])
+def test_owner_polygons_cover_wide_bands_poles_and_dateline(world, points, count):
+    event(world, 'owner', 10, realm='C2', geometry={'type': 'area', 'coordinates': points})
+    owners, known = HistoricalState(str(world), 10).realm_grid(36, 72)
+    assert known.sum() == count
+    assert np.all(owners[known] == 1)
+    from world.historical_state import _polygon
+    for offset in range(len(points)):
+        rotated = points[offset:] + points[:offset]
+        np.testing.assert_array_equal(_polygon(rotated, 36, 72), known)
+        np.testing.assert_array_equal(_polygon(rotated[::-1], 36, 72), known)
+        np.testing.assert_array_equal(_polygon(rotated + rotated[:1], 36, 72), known)
+
+
 def test_legacy_rename_chain_and_ending_use_the_same_date_boundaries_as_context(world):
     era = update_historical_map(str(world), {'action':'add_era','era':{'title':'Changes','start_year':0}})['active_era_id']
     for year,old,new in [(20,'Before','Highport'),(40,'Highport','Latest')]:

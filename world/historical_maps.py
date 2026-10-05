@@ -81,6 +81,13 @@ def _geometry(value: Mapping[str, Any] | None,
         try:
             points = anno.vertices(raw, minimum=anno.MINIMUM_POINTS[kind],
                                    label=f"{event_type} {kind}")
+            if kind == anno.AREA:
+                # +180 and -180 are one meridian but distinct endpoints of
+                # an explicitly full-width area. Do not collapse its width.
+                valid = (item for item in raw if _point(item) is not None)
+                for point, original in zip(points, valid):
+                    if float(original[0]) == 180:
+                        point[0] = 180.0
         except ValueError:
             points = []
     return {"type": kind, "coordinates": points}

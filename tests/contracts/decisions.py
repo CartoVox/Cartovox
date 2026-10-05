@@ -46,6 +46,9 @@ PERSISTENT = "PERSISTENT"
 # A-02: canonical freshness excludes atlas rendering/binding bookkeeping.
 # Endpoint and control identities stay unchanged; cached image revisions now
 # track canonical summary content rather than every summary-file rewrite.
+# A-03: historical area coordinates preserve an explicit +180 endpoint;
+# full-width and polar regions now rasterize without collapsing at the seam.
+# The event payload shape and controls are unchanged.
 
 
 # ---------------------------------------------------------------------------

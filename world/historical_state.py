@@ -550,15 +550,42 @@ class HistoricalState:
 
 
 def _polygon(points, height, width):
-    """Ray crossing in an unwrapped longitude frame, including the dateline."""
-    anchor = float(points[0][0])
-    poly = [(anchor + ((float(x) - anchor + 180) % 360 - 180), float(y)) for x, y in points]
-    x = anchor + (((np.arange(width) + .5) / width * 360 - 180 - anchor + 180) % 360 - 180)
+    """Ray crossing with progressive longitude unwrapping and polar closure.
+
+    Ordinary edges follow the shorter seam crossing. Explicit full-turn edges
+    and rectangles reaching a pole retain their stated longitude width. A ring
+    with a net turn closes through the pole in its hemisphere rather than
+    folding its last edge back across the entire map.
+    """
+    points = [(float(x), float(y)) for x, y in points]
+    if len(points) > 1 and points[-1] == points[0]:
+        points = points[:-1]
+    if len(points) < 3:
+        return np.zeros((height, width), bool)
+    polar_rectangle = (len(points) == 4 and len({x for x, _ in points}) == 2
+                       and len({y for _, y in points}) == 2
+                       and any(abs(y) == 90 for _, y in points))
+    poly = [points[0]]
+    for previous, point in zip(points, points[1:] + points[:1]):
+        delta = point[0] - previous[0]
+        if not polar_rectangle and not np.isclose(abs(delta), 360):
+            delta = (delta + 180) % 360 - 180
+        poly.append((poly[-1][0] + delta, point[1]))
+    winding = poly[-1][0] - poly[0][0]
+    if abs(winding) >= 359.999:
+        pole = 90.0 if np.mean([y for _, y in points]) >= 0 else -90.0
+        poly.extend([(poly[-1][0], pole), (poly[0][0], pole), poly[0]])
+    x = (np.arange(width) + .5) / width * 360 - 180
     y = 90 - (np.arange(height) + .5) / height * 180
     xx, yy = np.meshgrid(x, y)
     mask = np.zeros((height, width), bool)
-    for (x0, y0), (x1, y1) in zip(poly, poly[1:] + poly[:1]):
-        if y0 == y1:
-            continue
-        mask ^= ((y0 > yy) != (y1 > yy)) & (xx < (x1 - x0) * (yy - y0) / (y1 - y0) + x0)
+    lo, hi = min(x for x, _ in poly), max(x for x, _ in poly)
+    for shift in range(int(np.floor((lo - 180) / 360)), int(np.ceil((hi + 180) / 360)) + 1):
+        inside = np.zeros_like(mask)
+        shifted = xx + 360 * shift
+        for (x0, y0), (x1, y1) in zip(poly, poly[1:]):
+            if y0 == y1:
+                continue
+            inside ^= ((y0 > yy) != (y1 > yy)) & (shifted < (x1 - x0) * (yy - y0) / (y1 - y0) + x0)
+        mask |= inside
     return mask

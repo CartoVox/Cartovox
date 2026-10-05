@@ -256,6 +256,9 @@ This note grows as the work lands.
 
 ## Fixes
 
+- **Fixed:** dated ownership areas now cover wide bands and either pole,
+  while areas crossing the date line retain their intended extent.
+
 - **Fixed:** redrawing or binding atlas sheets keeps refined child maps
   current and preserves cached pictures of unrelated map layers.
 
