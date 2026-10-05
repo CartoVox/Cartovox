@@ -37,6 +37,10 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# D-07: WCAG audits use the real surfaces without rule waivers. The Create
+# chooser makes pending actions inert; disclosure help belongs on the summary
+# itself, and missing Compendium targets become readable missing values.
+# Existing public identities and destinations are retained.
 # D-02: CSS layers and feature-owned composition preserve all controls and
 # routes. Hidden/collapse guards and fixed World dock order are behavioural;
 # no new public identities or options are introduced by the style split.

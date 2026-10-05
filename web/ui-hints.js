@@ -69,7 +69,7 @@
   /* A control cannot hold a mark (a button inside a button is not HTML), so
      a note whose only label is the control itself becomes that control's
      own tooltip instead. */
-  const CONTROL_ANCHOR_SELECTOR = 'button, a, .btn';
+  const CONTROL_ANCHOR_SELECTOR = 'button, a, .btn, summary';
   const TIP_DELAY_MS = 220;
 
   /* Explanations live on hover (Delta V5: "trust people to understand
@@ -402,8 +402,9 @@
       if (note.hintMark || note.hintControl) return;
       const anchor = findAnchor(note);
       if (!anchor) return;
-      if (anchor.matches(CONTROL_ANCHOR_SELECTOR)) {
-        note.hintControl = anchor;
+      const control = anchor.closest('summary') || anchor;
+      if (control.matches(CONTROL_ANCHOR_SELECTOR)) {
+        note.hintControl = control;
         note.classList.add('hint-collapsed');
         syncControl(note);
         return;
@@ -426,22 +427,6 @@
         mark.setAttribute('aria-label', 'Explain');
         mark.hintSources = [];
         mark.addEventListener('click', event => {
-          /* In a fold's header the mark explains the fold, so a click on it
-             still opens the fold: with every note folded by default, a mark
-             under the pointer must not swallow the header's own click. */
-          const summary = mark.closest('summary');
-          const fold = summary?.parentElement;
-          if (fold?.matches('details') && fold.querySelector(':scope > summary') === summary) {
-            /* A button is interactive content, and a click on interactive
-               content inside a summary does not toggle its details -- the
-               browser leaves that to the button. So the fold is toggled
-               here, and the event is left to bubble so the header's own
-               listeners still see it. */
-            event.preventDefault();
-            fold.open = !fold.open;
-            return;
-          }
-          if (summary) return;
           event.preventDefault();
           event.stopPropagation();
         });

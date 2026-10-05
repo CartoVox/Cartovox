@@ -42,6 +42,24 @@ process.stdout.write(JSON.stringify(result));
 
 
 class InteractionStateModuleTests(unittest.TestCase):
+    def test_notice_region_is_named_and_rows_keep_their_announcement_roles(self):
+        result = run_node("""
+          const nodes = new Map();
+          const makeNode = () => ({attrs:{}, children:[],
+            setAttribute(name,value){this.attrs[name]=value;},
+            appendChild(child){this.children.push(child); if(child.id)nodes.set(child.id,child);},
+            querySelector(){return null;}});
+          const doc={body:makeNode(), createElement:makeNode,
+            getElementById:id=>nodes.get(id)};
+          states.notify(doc,{kind:'completed',title:'Saved'},{duration:0});
+          states.notify(doc,{kind:'failed',title:'Failed'},{duration:0});
+          return {hosts:doc.body.children.length, attrs:doc.body.children[0].attrs,
+            roles:doc.body.children[0].children.map(row=>row.attrs.role)};
+        """)
+        self.assertEqual(result, {'hosts': 1,
+            'attrs': {'role': 'region', 'aria-label': 'CartoVox status messages'},
+            'roles': ['status', 'alert']})
+
     def test_all_deliberate_states_share_one_contract(self):
         kinds = run_node("return states.KINDS;")
         self.assertEqual(

@@ -253,6 +253,11 @@
       function syncSegments() {
         const current = tab()?.dataset.createPath || '';
         const state = tab()?.dataset.createRouteState || '';
+        const foot = doc.querySelector?.('#tab-explorer .create-describe-foot');
+        if (foot) {
+          foot.inert = state === 'asking';
+          foot.setAttribute('aria-hidden', String(foot.inert));
+        }
         // A newly chosen route forgets a door that was summoned on the last
         // one; a map on the bench keeps the doors on screen regardless.
         if (current && current !== lastPath) doorsSummoned = null;

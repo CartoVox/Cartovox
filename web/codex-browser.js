@@ -295,6 +295,7 @@
     function parseWikiLinks(markdownText, wikiTargets = []) {
       if (!markdownText) return '';
       return markdownText.replace(/\[\[(.*?)\]\]/g, (match, title) => {
+        if (!String(title).trim()) return '—';
         const index = wikiTargets.push(String(title)) - 1;
         return `<a href="${MARKDOWN_WIKI_LINK_PREFIX}${index}">${
           escapeHtml(title)}</a>`;

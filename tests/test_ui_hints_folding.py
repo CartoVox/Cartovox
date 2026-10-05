@@ -236,27 +236,24 @@ def test_a_note_that_is_the_only_caption_in_its_label_folds_once_and_stays(page)
         "markInsideNote": False, "markBesideNote": True}
 
 
-def test_a_mark_in_a_fold_header_opens_the_fold(page):
-    """`<summary>Custom art library <button class="hint-mark">`.
-
-    A note at the top of a fold is explained by a mark in the fold's header.
-    A button is interactive content, and a click on interactive content in a
-    summary does not toggle its details -- so with every note folded by
-    default, a click that happened to land on the mark (at 1280x720 it sits
-    at the header's centre) left the fold shut: the release gate's custom
-    art journeys waited on a status line inside a closed fold. The mark
-    toggles the fold itself.
-    """
-    result = page.evaluate("""() => {
-      const fold = document.querySelector('details.render-art-library');
-      const mark = fold.querySelector(':scope > summary .hint-mark');
-      if (!mark) return null;
-      const states = [fold.open];
-      mark.click(); states.push(fold.open);
-      mark.click(); states.push(fold.open);
-      return states;
-    }""")
-    assert result == [False, True, False]
+def test_fold_header_explains_itself_without_nested_controls(page):
+    # The fixture loads every shipped fold; move this one out of closed
+    # ancestor disclosures so pointer and keyboard activation are possible.
+    page.locator('details.render-art-library').evaluate('el=>document.body.prepend(el)')
+    summary = page.locator('details.render-art-library > summary')
+    assert summary.get_attribute('data-tip')
+    assert summary.locator('button, a, input').count() == 0
+    fold = page.locator('details.render-art-library')
+    assert not fold.evaluate('el => el.open')
+    summary.click()
+    assert fold.evaluate('el => el.open')
+    summary.focus()
+    summary.press('Enter')
+    assert not fold.evaluate('el => el.open')
+    page.keyboard.press('Tab')
+    page.keyboard.press('Shift+Tab')
+    page.wait_for_timeout(SETTLE_MS)
+    assert speaking(page)['hint'] == summary.get_attribute('data-tip')
 
 
 def _page_with(browser, choice=None):

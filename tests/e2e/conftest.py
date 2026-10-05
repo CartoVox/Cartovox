@@ -500,6 +500,7 @@ def atlas_page(
         timezone_id="UTC",
         locale="en-GB")
     context.add_init_script("""
+        performance.setResourceTimingBufferSize(3000);
         if (!sessionStorage.getItem('cartovox.e2eInitialized')) {
           localStorage.clear();
           localStorage.setItem('cartovox.capabilityTourDismissed.v1', 'true');

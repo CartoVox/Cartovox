@@ -423,12 +423,12 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 /* The grip: a small tab on the bar's top edge. Drag it to move the bar;
    double-click, or Home, sends it back. Arrow keys nudge it. */
 #tab-studio #map-viewport .map-dock-grip {
-  position: absolute; top: -12px; left: 50%; transform: translateX(-50%);
-  width: 40px; height: 12px; min-height: 0; padding: 0; border: 0; border-radius: 6px 6px 0 0;
+  position: absolute; top: -24px; left: 50%; transform: translateX(-50%);
+  width: 40px; height: 24px; min-height: 24px; padding: 0; border: 0; border-radius: 6px 6px 0 0;
   background: var(--dock-surface); color: var(--dock-ink-3); cursor: grab; touch-action: none;
 }
 #tab-studio #map-viewport .map-dock-grip::before {
-  content: ''; position: absolute; left: 13px; right: 13px; top: 4px; height: 4px;
+  content: ''; position: absolute; left: 13px; right: 13px; top: 10px; height: 4px;
   border-top: 1px solid currentColor; border-bottom: 1px solid currentColor; box-sizing: border-box;
 }
 #tab-studio #map-viewport .map-dock-grip:hover { color: var(--dock-ink); }

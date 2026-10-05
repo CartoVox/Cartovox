@@ -1653,3 +1653,22 @@ def test_arriving_on_candidates_focuses_the_chosen_card(browser):
         assert page.script_errors == []
     finally:
         page.close()
+
+
+def test_route_chooser_removes_unavailable_actions_from_keyboard_focus(page):
+    foot = page.locator('#tab-explorer .create-describe-foot')
+    action = page.locator('#btn-roll-batch')
+    assert not foot.evaluate('el=>el.inert')
+    page.locator('#create-route-change').click()
+    _frames(page, 2)
+    assert foot.evaluate('el=>el.inert')
+    assert foot.get_attribute('aria-hidden') == 'true'
+    action.evaluate('el=>el.focus()')
+    assert not action.evaluate('el=>document.activeElement === el')
+    page.locator('[data-route-choice="generate"]').click()
+    page.locator('[data-route-choice="writing"]').click()
+    _frames(page, 2)
+    assert not foot.evaluate('el=>el.inert')
+    assert foot.get_attribute('aria-hidden') == 'false'
+    action.focus()
+    assert action.evaluate('el=>document.activeElement === el')

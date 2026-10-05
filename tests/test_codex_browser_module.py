@@ -318,3 +318,14 @@ def test_a_link_to_an_imported_pages_other_name_opens_that_page():
     assert result["events"] == [["page", "lore-a", "1"], ["gazetteer", "realms:C1"], ["page", "lore-a", "1"]]
     # A name two pages share is searched for, not guessed.
     assert result["searched"] == "twin"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_blank_wiki_targets_have_a_missing_value_instead_of_empty_links():
+    result = _run("""
+      const controller = codex.create({document:{}, escapeHtml:value=>String(value)});
+      const targets=[];
+      return {markdown:controller.parseWikiLinks('[[]] / [[   ]] / [[North]]',targets), targets};
+    """)
+    assert result == {"markdown": '— / — / <a href="#atlas-wikilink-0">North</a>',
+                      "targets": ["North"]}

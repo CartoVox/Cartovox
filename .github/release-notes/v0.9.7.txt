@@ -6,6 +6,13 @@ Changing display units in Library keeps unopened World tools unloaded.
 Installer targets are Apple Silicon macOS and Linux x64; this candidate
 excludes Windows pending native qualification.
 
+- Create's pending actions leave keyboard focus while you choose a route.
+  Route descriptions stay readable in dark mode.
+- Help beside disclosure headings uses the heading's own hover/focus tip;
+  help, toolbar movement and travel picker targets are easier to activate.
+- Compact Settings keeps its screen-reader name. Compendium missing values
+  no longer appear as unnamed links; status messages have a named region.
+
 ## Maps
 
 - Atlas collections and search previews use fewer columns in narrow windows.
