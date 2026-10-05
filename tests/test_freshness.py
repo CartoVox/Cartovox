@@ -64,3 +64,29 @@ def test_shared_digest_preserves_portable_serialization_conventions():
         assert digest(value, ensure_ascii=ensure_ascii) == old
     with pytest.raises(ValueError):
         digest({'bad': float('nan')}, allow_nan=False)
+
+
+@pytest.mark.parametrize('name', ['world_summary.json', 'world_data.npz'])
+def test_symlinked_input_identity_tracks_retargeting_and_damage(tmp_path, name):
+    from world.freshness import input_stamp
+    first, second = tmp_path / 'first', tmp_path / 'second'
+    first.mkdir(); second.mkdir()
+    content = '{"names":{"world":"North"}}' if name.endswith('.json') else 'first fields'
+    (first / name).write_text(content)
+    (second / name).write_text(content.replace('North', 'South').replace('first', 'other'))
+    alias = tmp_path / 'alias'
+    try:
+        alias.symlink_to(first, target_is_directory=True)
+    except OSError as error:
+        pytest.skip(f'Test host cannot create directory symlinks: {error}')
+    original = input_stamp(alias, [name])
+    assert original == input_stamp(first, [name])
+    assert file_hash(alias / name) == file_hash(first / name)
+    alias.unlink(); alias.symlink_to(second, target_is_directory=True)
+    assert input_stamp(alias, [name]) != original
+    assert file_hash(alias / name) == file_hash(second / name)
+    if name.endswith('.json'):
+        (second / name).write_text('{broken')
+        assert source_record(alias, name)['unreadable']
+    (second / name).unlink()
+    assert source_record(alias, name)['missing']

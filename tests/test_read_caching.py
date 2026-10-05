@@ -253,3 +253,31 @@ def test_binding_proof_ignores_bookkeeping_but_detects_replaced_plate(tmp_path):
     os.utime(replacement, ns=(info.st_atime_ns, info.st_mtime_ns))
     os.replace(replacement, path)
     assert not proof.check(plate_sequence(root))
+
+
+def test_dated_cache_aliases_share_reads_and_retarget_without_stale_places(world, tmp_path, monkeypatch):
+    import shutil
+    event(world, 'rename', 15, target='cities:C1', name='First Harbour')
+    other = tmp_path / 'another-world'
+    shutil.copytree(world, other)
+    event(other, 'rename', 15, target='cities:C1', name='Other Harbour')
+    alias = tmp_path / 'linked-world'
+    try:
+        alias.symlink_to(world, target_is_directory=True)
+    except OSError as error:
+        pytest.skip(f'Test host cannot create directory symlinks: {error}')
+    loads = []
+    original = HistoricalState._load
+    def load(state):
+        loads.append(state.year)
+        return original(state)
+    monkeypatch.setattr(HistoricalState, '_load', load)
+    historical_cache.STATES.clear()
+    assert historical_cache.state_at(str(world), 20).place('C1')['name'] == 'First Harbour'
+    aliased = historical_cache.state_at(str(alias), 20)
+    assert aliased.place('C1')['name'] == 'First Harbour' and loads == [20]
+    aliased.places['C1']['name'] = 'Private edit'
+    assert historical_cache.state_at(str(world), 20).place('C1')['name'] == 'First Harbour'
+    alias.unlink(); alias.symlink_to(other, target_is_directory=True)
+    assert historical_cache.state_at(str(alias), 20).place('C1')['name'] == 'Other Harbour'
+    assert loads == [20, 20]

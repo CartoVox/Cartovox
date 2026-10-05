@@ -213,3 +213,24 @@ def test_arrows_do_not_draw_a_false_route_across_the_middle_of_the_map():
     image = Image.new("RGB", (720, 360), "black")
     scenarios.draw_routes(image, [[(0, 179), (0, -179)]], 1)
     assert not np.asarray(image)[:, 100:600].any()
+
+
+@pytest.mark.parametrize('shape', [(1, 1), (1, 2), (2, 1)])
+@pytest.mark.parametrize('passable', [False, True])
+def test_single_row_column_and_cell_graphs_remain_bounded(shape, passable):
+    ground = np.full(shape, passable, dtype=bool)
+    seed = np.zeros(shape, dtype=bool)
+    seed[0, 0] = True
+    reduced, rows, cols = scenarios.graph_fields({'land': ground})
+    np.testing.assert_array_equal(reduced['land'], ground)
+    assert len(rows) == shape[0] and len(cols) == shape[1]
+    distance, previous = scenarios.solve(ground, np.ones(shape), seed, 6371)
+    assert distance.shape == previous.shape == shape
+    if passable:
+        assert np.isfinite(distance).all() and distance[0, 0] == 0
+        for destination in np.ndindex(shape):
+            route = scenarios.path_to(previous, destination)
+            assert route[0] == (0, 0) and route[-1] == destination
+            assert len(route) <= ground.size
+    else:
+        assert np.isinf(distance).all() and (previous == -9999).all()
