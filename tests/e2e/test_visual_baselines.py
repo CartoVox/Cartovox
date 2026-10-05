@@ -252,6 +252,10 @@ def _photograph_and_compare(atlas_page, screen, theme=None):
         .forEach(node => { if (node.scrollTop) node.scrollTop = 0; });
     }""")
     page.wait_for_timeout(200)
+    if name in ('world-map', 'world-sculptor', 'world-render'):
+        # These views now sharpen asynchronously. Compare the completed
+        # viewport drawing rather than a scheduling-dependent base preview.
+        page.wait_for_function('() => !state.mapDetailPending && state.mapViewportDrawing')
     # The publication and storage notices intentionally remove themselves
     # after a short reading interval.  A screen captured while that timer is
     # expiring compares browser scheduling rather than the persistent layout;
