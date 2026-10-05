@@ -129,6 +129,8 @@ excludes Windows pending native qualification.
 
 ## Library
 
+- Reloading during a version update restores progress and Stop; queued updates
+  already on the server can also be stopped.
 - Update progress announces phase changes and completion to screen readers,
   keeping repeated percentage changes quiet.
 

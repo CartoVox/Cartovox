@@ -540,6 +540,7 @@
         elements.archiveGrid?.removeAttribute?.('aria-busy');
         elements.archiveGrid?.classList?.remove?.('busy-region');
       }
+      await restoreUpdates();
       const trash = await loadTrash();
       // Undo histories kept for a world that is neither in the library nor
       // in its trash belong to nothing any more (persistent-undo.js). Only
@@ -764,6 +765,34 @@
       done: 0, stopping: false, progress: 0, step: '', note: '',
     };
 
+    let restoringUpdates = false;
+
+    async function restoreUpdates() {
+      if (updates.current || restoringUpdates) return;
+      restoringUpdates = true;
+      try {
+        const response = await request('/api/generate/active');
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Update status unavailable');
+        if (updates.current) return; // A local update started during this read.
+        const jobs = (data.running || []).filter(job => job.world_id
+          && job.kind === 'version_update' && ['running', 'queued'].includes(job.status));
+        jobs.sort((a, b) => Number(b.status === 'running') - Number(a.status === 'running'));
+        if (!jobs.length) return;
+        const worlds = jobs.map(job => ({
+          id: job.world_id,
+          name: (state.savedWorlds || []).find(world => world.id === job.world_id)?.name || job.world_id,
+          alreadyStarted: true, progress: job.progress, step: job.current_step,
+        }));
+        // Observe the jobs the server already owns; never submit them again.
+        enqueue(worlds).catch(error => context.logError?.('Update observer stopped:', error));
+      } catch (error) {
+        context.logError?.('Could not reconnect to updates:', error);
+      } finally {
+        restoringUpdates = false;
+      }
+    }
+
     const eligible = () => (state.savedWorlds || []).filter(w =>
       w.version_update?.available && !w.kept_version && !isPending(w));
 
@@ -883,11 +912,11 @@
         const world = updates.queue.shift();
         updates.current = world.id;
         updates.currentName = world.name || world.id;
-        updates.progress = 0;
-        updates.step = '';
+        updates.progress = Number(world.progress) || 0;
+        updates.step = String(world.step || '');
         renderUpdateStrip();
         try {
-          await startUpdate(world.id);
+          if (!world.alreadyStarted) await startUpdate(world.id);
         } catch (error) {
           ending = `${updates.currentName} did not start: ${error.message}`;
           break;
@@ -1002,9 +1031,19 @@
     async function stopWorldUpdates() {
       if (!updates.current || updates.stopping) return;
       updates.stopping = true;
+      const queued = updates.queue.filter(world => world.alreadyStarted).map(world => world.id);
       updates.queue = [];
       renderUpdateStrip();
       try {
+        // Restored queued jobs already belong to the server. Removing their
+        // cards alone would leave them scheduled after the current one stops.
+        for (const worldId of queued) {
+          const response = await request('/api/generate/cancel', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ world_id: worldId }),
+          });
+          if (!response.ok) context.logError?.(`Queued update could not stop: ${worldId}`);
+        }
         const response = await request('/api/generate/cancel', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ world_id: updates.current }),

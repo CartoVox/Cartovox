@@ -37,6 +37,9 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# C-02: Library reattaches to version_update jobs from the existing
+# /api/generate/active route; Stop also cancels restored queued jobs.
+# No new API identity or control home.
 # C-01: Library percentages render outside the phase-only live announcer.
 # Existing actions and control homes remain unchanged.
 
