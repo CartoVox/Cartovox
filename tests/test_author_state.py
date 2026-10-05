@@ -225,7 +225,7 @@ MECHANISMS = {
         "reason": "the author record is read back from the saved world",
     },
     TRANSIENT: {
-        "source": APP,
+        "source": (ROOT / "web" / "app-state.js").read_text(encoding="utf-8"),
         "evidence": ("dynamicMapFilters", "mapDetailSelections"),
         "reason": (
             "map filters select a temporary rendering and do not alter a "

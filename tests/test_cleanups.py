@@ -246,7 +246,7 @@ class PlayerModePersistenceTests(unittest.TestCase):
         self.assertIn('id="campaign-unavailable-exit"', self.index)
         styles = (REPO / "web" / "styles.css").read_text(encoding="utf-8")
         self.assertIn("body.campaign-player-blocked .campaign-stage", styles)
-        self.assertIn(".campaign-author-tools { display: none !important; }",
+        self.assertIn("body.campaign-player-blocked .campaign-author-tools { display: none; }",
                       styles)
 
     def test_a_region_link_cannot_leave_the_presentation(self):

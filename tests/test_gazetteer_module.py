@@ -208,7 +208,8 @@ def test_codex_view_searches_opens_navigates_and_hands_over_to_the_manuscript():
 
 
 def test_markup_loads_the_module_before_its_consumers_and_lists_the_view():
-    assert '<script src="gazetteer.js" defer></script>' in INDEX
+    assert ('<script src="gazetteer.js" defer type="application/x-cartovox-workspace" '
+            'data-workspace-asset="world"></script>') in INDEX
     assert INDEX.index('src="gazetteer.js"') < INDEX.index('src="manuscript.js"')
     assert INDEX.index('src="gazetteer.js"') < INDEX.index('src="codex-browser.js"')
     assert 'class="codex-nav-link" data-view="gazetteer">Gazetteer</a>' in INDEX

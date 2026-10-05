@@ -5,6 +5,18 @@ from __future__ import annotations
 import re
 
 
+def english_markup(source):
+    """Inspect English structure independently of inert translation markers.
+
+    Keep every functional/accessible attribute and the text itself. This only
+    removes the three explicit localisation annotations from trusted markup.
+    """
+    return re.sub(
+        r'''\sdata-i18n(?:-attrs|-ignore)?(?=\s|=|>|$)(?:=(?:"[^"]*"|'[^']*'))?''',
+        '', source,
+    )
+
+
 def strip_comments(source):
     """JavaScript or CSS with ``/* … */`` and ``// …`` removed."""
     source = re.sub(r"/\*.*?\*/", "", source, flags=re.S)

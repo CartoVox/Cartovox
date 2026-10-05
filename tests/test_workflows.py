@@ -304,7 +304,9 @@ class ClientTests(unittest.TestCase):
     """Client behaviour the Python side cannot exercise directly."""
 
     def setUp(self):
-        self.source = (WEB / "app.js").read_text(encoding="utf-8")
+        # The actual owners retain these contracts after D-06's extraction.
+        self.source = '\n'.join((WEB / name).read_text(encoding="utf-8") for name in (
+            'app-help.js', 'app-create-settings.js', 'app-world-exploration.js'))
         self.route_source = (WEB / "create-routing.js").read_text(
             encoding="utf-8")
         self.brief_source = (WEB / "world-brief.js").read_text(

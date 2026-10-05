@@ -315,7 +315,7 @@ class RecipeTransferTests(unittest.TestCase):
         payload = payload[payload.index("return {"):]
         self.assertEqual(
             sorted(re.findall(r"^\s*(\w+):", payload, re.M)),
-            ["atlas", "atlas_options", "brief", "kind", "nation_brief", "notes",
+            ["atlas", "atlas_options", "brief", "kind", "memory_profile", "nation_brief", "notes",
              "overrides", "preset", "schema_version", "seed", "tectonic_intent",
              "terrain_import", "tier", "world_name"])
         self.assertNotIn("settingsValues", payload)

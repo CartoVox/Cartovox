@@ -16,6 +16,8 @@ what is asserted is what a reader would see.
 """
 from __future__ import annotations
 
+from source_helpers import english_markup
+
 import re
 from pathlib import Path
 
@@ -23,8 +25,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
-INDEX = (WEB / "index.html").read_text(encoding="utf-8")
-SHELL = (WEB / "dashboard-shell.js").read_text(encoding="utf-8")
+INDEX = english_markup((WEB / "index.html").read_text(encoding="utf-8"))
+SHELL = english_markup((WEB / "dashboard-shell.js").read_text(encoding="utf-8"))
 SHEET = (WEB / "survey-sheet.css").read_text(encoding="utf-8")
 
 

@@ -1,6 +1,7 @@
 """Display-unit preference and conversion contract."""
 
 from app_composition_probe import run_app_section
+from source_helpers import english_markup
 
 
 import json
@@ -108,7 +109,7 @@ class UnitConversionTests(unittest.TestCase):
 
 class UnitIntegrationTests(unittest.TestCase):
     def setUp(self):
-        self.index = (WEB / "index.html").read_text(encoding="utf-8")
+        self.index = english_markup((WEB / "index.html").read_text(encoding="utf-8"))
         self.app = (WEB / "app.js").read_text(encoding="utf-8")
         self.world_dashboard = (
             WEB / "world-dashboard.js").read_text(encoding="utf-8")

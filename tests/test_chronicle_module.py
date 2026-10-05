@@ -7,6 +7,7 @@ import textwrap
 from pathlib import Path
 
 import pytest
+from source_helpers import english_markup
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -182,7 +183,7 @@ def test_the_chronicle_panel_reads_first_and_editing_controls_live_in_edit():
     Every control kept its id when it moved."""
     import re
 
-    index = (WEB / "index.html").read_text(encoding="utf-8")
+    index = english_markup((WEB / "index.html").read_text(encoding="utf-8"))
     start = index.index('<aside id="chronicle-panel"')
     panel = index[start:index.index("</aside>", start)]
 

@@ -151,6 +151,7 @@ def test_post_adapter_coerces_identifiers_but_preserves_authored_values(
         "width": 720,
         "height": 360,
         "storage_path": "/atlas/worlds",
+        "memory_profile": "standard",
     }
 
 

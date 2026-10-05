@@ -42,8 +42,9 @@ class FeedbackFeatureTests(unittest.TestCase):
             r"const CELL_RESPONSE_SCHEMA_VERSION = (\d+);", source)
         self.assertIsNotNone(match)
         self.assertEqual(int(match.group(1)), CELL_RESPONSE_SCHEMA_VERSION)
+        composition = (root / "web" / "app-world-inspection.js").read_text(encoding="utf-8")
         self.assertIn(
-            "cellResponseSchemaVersion: CELL_RESPONSE_SCHEMA_VERSION", source)
+            "cellResponseSchemaVersion: CELL_RESPONSE_SCHEMA_VERSION", composition)
         self.assertIn(
             "Number(data.schema_version || 0) > schemaVersion",
             inspector,

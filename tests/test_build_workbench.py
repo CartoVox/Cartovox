@@ -14,6 +14,7 @@ Three promises, each held here:
 
 from __future__ import annotations
 
+import ast
 import dataclasses
 import json
 import os
@@ -146,7 +147,9 @@ def test_the_fields_go_when_the_build_ends_and_the_pictures_stay(tmp_path):
 
 def test_every_way_a_generation_ends_discards_the_fields():
     source = (ROOT / "world" / "job_runners.py").read_text(encoding="utf-8")
-    body = source[source.index("def run_generation("):source.index("def run_restore(")]
+    runner = next(node for node in ast.parse(source).body
+                  if isinstance(node, ast.FunctionDef) and node.name == "run_generation")
+    body = ast.get_source_segment(source, runner)
     completed = body.index('update_manifest(out_dir, {"project_status": "completed"})')
     cancelled = body.index("except GenerationCancelled")
     failed = body.index("except Exception as exc:", cancelled)

@@ -147,15 +147,21 @@ class StudioQualityGuardTests(unittest.TestCase):
                       javascript)
 
     def test_opening_world_does_not_load_its_recipe_as_pending_overrides(self):
-        root = os.path.dirname(os.path.dirname(__file__))
-        with open(os.path.join(root, "web", "app.js"), encoding="utf-8") as handle:
-            javascript = handle.read()
-        start = javascript.index("async function loadWorldIntoStudio")
-        end = javascript.index("async function toggleFavorite", start)
-        loader = javascript[start:end]
-        self.assertIn("loadSettingsSchema({ reset: true })", loader)
-        self.assertNotIn("resolved_config", loader)
-        self.assertIn("SIMULATION_HEALTH_SCHEMA_VERSION = 3", javascript)
+        from app_composition_probe import run_world_open_probe
+        result = run_world_open_probe("""
+          world.resolved_config={width:120,height:60,moisture_iterations:2};
+          world.overrides={n_plates:99};
+          const brief={theme:'Keep the next world'};state.activeBrief=brief;
+          await openWorld();
+          return {sameBrief:state.activeBrief===brief,
+            loads:calls.filter(call=>call[0]==='loadSettingsSchema'),
+            savedConfig:state.activeWorldData.resolved_config};
+        """)
+        self.assertTrue(result['sameBrief'])
+        self.assertEqual(result['loads'], [['loadSettingsSchema', {'reset': True}]])
+        self.assertEqual(result['savedConfig'],
+                         {'width': 120, 'height': 60, 'moisture_iterations': 2})
+
 
 
 class ManifestTests(unittest.TestCase):
