@@ -44,6 +44,7 @@
       const ownedListeners = [];
       let initialized = false;
       let manualReturnFocus = null;
+      let navigationIntent = 0;
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
@@ -92,9 +93,18 @@
         });
       }
 
-      function activatePrimaryTab(btn) {
+      function activatePrimaryTab(btn, prepared = false) {
+        if (!prepared) {
+          const intent = ++navigationIntent;
+          state.primaryNavigationRevision = (state.primaryNavigationRevision || 0) + 1;
+          const pending = context.prepareTab?.(btn.dataset.tab);
+          if (pending?.then) {
+            return pending.then(() => {
+              if (intent === navigationIntent) activatePrimaryTab(btn, true);
+            }).catch(error => context.onLoadError?.(error));
+          }
+        }
         const tabId = btn.dataset.tab;
-        state.primaryNavigationRevision = (state.primaryNavigationRevision || 0) + 1;
         closeCompactWorldPanels(tabId);
         elements.tabs.forEach(tab => tab.classList.remove('active'));
         elements.tabViews.forEach(view => view.classList.remove('active'));
@@ -144,6 +154,8 @@
           schedule(renderCapabilityTour, 0);
           return;
         }
+        ++navigationIntent;
+        state.primaryNavigationRevision = (state.primaryNavigationRevision || 0) + 1;
         closeCompactWorldPanels(tabId);
         // Regional Projects, Settlement Studio and the gallery are child
         // workspaces, not primary lifecycle tabs, but preserve their parent
@@ -233,6 +245,7 @@
 
       function dispose() {
         if (!initialized) return;
+        ++navigationIntent;
         while (ownedListeners.length) {
           const listener = ownedListeners.pop();
           listener.target.removeEventListener?.(

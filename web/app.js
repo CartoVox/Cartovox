@@ -346,6 +346,10 @@ const elements = {
   btnPromoteEra: document.getElementById('btn-promote-era'),
 };
 
+const workspaceAssets = window.AtlasWorkspaceAssets.create({
+  document, tabGroups: {manuscript: 'manuscript', chronicle: 'chronicle'},
+});
+
 const dialogsDomain = window.AtlasDialogs.create({
   document,
   elements,
@@ -442,7 +446,7 @@ const campaignTableDomain = window.AtlasCampaignTable.create({
   requestConfirmation,
 });
 
-const chronicleDomain = window.AtlasChronicle.create({
+const chronicleDomain = workspaceAssets.defer('chronicle', () => window.AtlasChronicle.create({
   document,
   annotations: window.AtlasMapAnnotations,
   state,
@@ -455,9 +459,9 @@ const chronicleDomain = window.AtlasChronicle.create({
   skippedRecordNote,
   setInterval: (...args) => window.setInterval(...args),
   clearInterval: timer => window.clearInterval(timer),
-});
+}), {stopPlayback: () => {}});
 
-const manuscriptDomain = window.AtlasManuscript.create({
+const manuscriptDomain = workspaceAssets.defer('manuscript', () => window.AtlasManuscript.create({
   document,
   window,
   state,
@@ -487,7 +491,7 @@ const manuscriptDomain = window.AtlasManuscript.create({
   FileReader,
   setTimeout: (callback, delay) => window.setTimeout(callback, delay),
   clearTimeout: timer => window.clearTimeout(timer),
-});
+}), {view: {returnSource: null}, flush: () => Promise.resolve(true)});
 
 const regionalProjectsDomain = window.AtlasRegionalProjects.create({
   document,
@@ -998,6 +1002,13 @@ const workspaceNavigationDomain = window.AtlasWorkspaceNavigation.create({
   loadGallery: () => galleryDomain.load(),
   loadWorldIntoStudio,
   loadRegionalProjects,
+  prepareTab: tabId => {
+    const pending = workspaceAssets.prepareTab(tabId);
+    if (!pending) return null;
+    const end = InteractionState?.activity?.(document);
+    return pending.finally(() => end?.());
+  },
+  onLoadError: error => announceInteraction('failed', 'Workspace could not open', error.message, 'Open it again to retry.'),
   onTabShown: tabId => {
     embeddedPagesDomain.tabShown(tabId);
     // Opening a saved world writes its seed into Create's field; on the way
@@ -1358,7 +1369,7 @@ const erosionLabDomain = window.AtlasErosionLab.create({
   clearInterval: timer => window.clearInterval(timer),
 });
 
-const renderStudioDomain = window.AtlasRenderStudio.create({
+const renderStudioDomain = workspaceAssets.defer('render', () => window.AtlasRenderStudio.create({
   storage: localStorage,
   document,
   state,
@@ -1370,7 +1381,7 @@ const renderStudioDomain = window.AtlasRenderStudio.create({
   URL: window.URL,
   setInterval: (...args) => window.setInterval(...args),
   clearInterval: timer => window.clearInterval(timer),
-});
+}), {flush: () => Promise.resolve(true)});
 
 const testerReportsDomain = window.AtlasTesterReports.create({
   document,
@@ -5578,7 +5589,17 @@ async function writeClimateReview() {
    --------------------------------------------------------------------------- */
 
 function setupRenderStudio() {
-  return renderStudioDomain.init();
+  renderStudioDomain.init();
+  const panel = document.getElementById('render-studio');
+  panel?.addEventListener('toggle', async () => {
+    if (!panel.open || workspaceAssets.isLoaded('render')) return;
+    try {
+      await renderStudioDomain.ensure();
+      if (panel.open) await renderStudioDomain.open();
+    } catch (error) {
+      announceInteraction('failed', 'Render Studio could not open', error.message, 'Close and open it again to retry.');
+    }
+  });
 }
 
 function renderStudioPayload() {

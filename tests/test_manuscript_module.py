@@ -536,8 +536,6 @@ def test_manuscript_markup_carries_every_controller_id_and_a_live_status():
     assert 'data-workspace="write" data-tab="manuscript"' in INDEX
     assert 'data-collapse-icon-only="true"' in INDEX
     assert 'id="manuscript-focus"' not in INDEX
-    assert '<script src="manuscript.js" defer></script>' in INDEX
-    assert INDEX.index('<script src=\"manuscript.js\" defer>') < INDEX.index('<script src=\"app.js\" defer>')
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -693,8 +691,6 @@ def test_phase_two_markup_carries_the_editor_mount_menu_and_panel():
         "manuscript-import-file", "manuscript-import-status",
     ):
         assert f'id="{control}"' in INDEX, control
-    assert '<script src="vendor/atlas-editor.min.js" defer></script>' in INDEX
-    assert INDEX.index('vendor/atlas-editor.min.js') < INDEX.index('<script src=\"manuscript.js\" defer>')
     for name in ("bold", "italic", "heading", "quote", "list", "break", "link", "undo", "redo"):
         assert f'data-format="{name}"' in INDEX, name
     bundle = (WEB / "vendor" / "atlas-editor.min.js").read_text(encoding="utf-8")
@@ -1556,8 +1552,6 @@ def test_split_markup_carries_both_panes_and_loads_its_part_before_the_controlle
         "manuscript-main-head", "manuscript-main-pick", "manuscript-main-words", "manuscript-main-status",
     ):
         assert f'id="{control}"' in INDEX, control
-    assert '<script src="manuscript-split.js" defer></script>' in INDEX
-    assert INDEX.index('<script src="manuscript-split.js" defer>') < INDEX.index('<script src="manuscript.js" defer>')
     # The pane beside precedes the page, so the desk's status line still follows the page.
     assert INDEX.index('id="manuscript-beside-pane"') < INDEX.index('id="manuscript-editor-pane"')
     assert 'class="manuscript-editor-pane"' in INDEX and INDEX.count('class="manuscript-editor-pane"') == 1

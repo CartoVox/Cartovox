@@ -37,6 +37,9 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# D-01 first pass: ordered first-use assets for Manuscript, Chronicle and
+# Render Studio preserve existing controls/routes. Deferred controller
+# creation and retry do not introduce another public control identity.
 # C-09: five hidden Write toolbar duplicates retire through the current
 # ledger. The single panel disclosure and its seven tabs preserve reachability;
 # removed listeners/IDs and hiding rules need no compatibility shim.
