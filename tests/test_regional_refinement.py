@@ -269,6 +269,23 @@ def test_a_refinement_refuses_what_it_cannot_do(parent):
     update_regional_projects(str(world), {"action": "delete", "project_id": project["id"]})
 
 
+def test_atlas_bookkeeping_keeps_refined_child_current(parent):
+    import json
+    from world.regional_projects import load_regional_projects, update_regional_projects
+
+    world, _fields, town = parent
+    project = _project(world, town['lat'], town['lon'], 600)
+    update_regional_projects(str(world), {'action': 'refine', 'project_id': project['id'], 'factor': 2})
+    path = world / 'world_summary.json'
+    summary = json.loads(path.read_text())
+    summary.update(atlas_render={'completed_count': 4}, atlas_edition={'page': 'a4'},
+                   atlas_plates=[{'path': 'plates/00-world.png'}])
+    path.write_text(json.dumps(summary))
+    child = load_regional_projects(str(world))['projects'][0]
+    assert child['refinement']['stale'] is False
+    assert any(row.get('refined_site') for row in child['inherited_features'])
+
+
 def test_a_child_map_too_large_even_at_twice_is_refused():
     """The cell budget holds at every factor: a child map that is several
     times over it at 2x was once simulated anyway (1.8 GB, synchronously)."""

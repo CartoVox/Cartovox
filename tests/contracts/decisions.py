@@ -43,6 +43,9 @@ PERSISTENT = "PERSISTENT"
 # existing drafting controls introduced before this review. The continuity
 # cache fix changes no UI identity or API shape; these additions repair the
 # stale inventory, and their current markup still determines their homes.
+# A-02: canonical freshness excludes atlas rendering/binding bookkeeping.
+# Endpoint and control identities stay unchanged; cached image revisions now
+# track canonical summary content rather than every summary-file rewrite.
 
 
 # ---------------------------------------------------------------------------

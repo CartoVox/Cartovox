@@ -1376,6 +1376,7 @@ def _scaled_output_path(world_dir: str, source_key: str, scale: int,
 
 def _scaled_dependency_records(world_dir: str,
                                source_key: str | None = None) -> list[dict]:
+    from .freshness import source_record
     records = []
     filenames = list(SCALED_SOURCE_DEPENDENCIES)
     if source_key:
@@ -1392,17 +1393,7 @@ def _scaled_dependency_records(world_dir: str,
             records.append({"file": filename, "map_style": map_style,
                             "shallows": shallows})
             continue
-        path = os.path.join(world_dir, filename)
-        try:
-            stat = os.stat(path)
-        except FileNotFoundError:
-            records.append({"file": filename, "missing": True})
-        else:
-            records.append({
-                "file": filename,
-                "size": int(stat.st_size),
-                "mtime_ns": int(stat.st_mtime_ns),
-            })
+        records.append(source_record(world_dir, filename))
     return records
 
 

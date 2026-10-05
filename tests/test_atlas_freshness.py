@@ -201,6 +201,16 @@ def test_cancelled_pdf_runner_reaches_a_terminal_state(tmp_path):
     assert handle.outcome[0] == 'cancelled' and 'previous PDF' in handle.outcome[1]
 
 
+def test_binding_preserves_unrelated_view_freshness(tmp_path):
+    from world.regional_refinement import overlay_stamp
+    from world.render_cache import view_revision
+
+    world = _world(tmp_path)
+    before = (overlay_stamp(world), view_revision(world, 'relief'))
+    export_pdf_atlas(world)
+    assert (overlay_stamp(world), view_revision(world, 'relief')) == before
+
+
 def test_provenance_publication_failure_restores_previous_edition(tmp_path, monkeypatch):
     from world import pdf_atlas
     world = _world(tmp_path)

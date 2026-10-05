@@ -247,11 +247,8 @@ def region_mask(grid, region):
 
 
 def _stamp(path):
-    try:
-        value = path.stat()
-        return value.st_mtime_ns, value.st_ctime_ns, value.st_size, value.st_ino
-    except FileNotFoundError:
-        return None
+    from .freshness import stat_stamp
+    return stat_stamp(path)
 
 
 def _base(world_dir, fields):

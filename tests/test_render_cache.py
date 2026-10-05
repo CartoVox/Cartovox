@@ -11,6 +11,7 @@ time of presentation.json.
 from __future__ import annotations
 
 import os
+import json
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
@@ -110,7 +111,9 @@ def test_a_changed_world_is_drawn_again(world):
     before = dynamic_maps.render_dynamic_map(str(world), "biomes")
     revision = render_cache.view_revision(str(world), "biomes")
     summary = world / "world_summary.json"
-    summary.write_text(summary.read_text() + " ")
+    changed = json.loads(summary.read_text())
+    changed['names'] = {'world': 'Changed canonical world name'}
+    summary.write_text(json.dumps(changed))
     os.utime(summary, ns=(1, 1))
     assert render_cache.view_revision(str(world), "biomes") != revision
     with patch.object(dynamic_maps, "_render", return_value=b"redrawn") as render:

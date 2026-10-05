@@ -288,11 +288,6 @@ def clear(world_dir: str) -> dict:
     return {"removed_files": removed_files, "removed_bytes": removed_bytes}
 
 
-def is_cache_path(relative_path: str) -> bool:
-    relative = str(relative_path or "").replace("\\", "/")
-    return relative == DIRNAME or relative.startswith(DIRNAME + "/")
-
-
 # ---------------------------------------------------------------------------
 # Revisions: what a picture is drawn from, without the look.
 
@@ -317,8 +312,9 @@ def view_files(view_id: str) -> tuple[str, ...]:
 
 
 def view_records(world_dir: str, view_id: str) -> list:
+    from .freshness import source_record
     from .upsample import SCALED_VIEW_REGISTRY
-    rows = [[name, *_stamp(os.path.join(world_dir, name))] for name in view_files(view_id)]
+    rows = [source_record(world_dir, name) for name in view_files(view_id)]
     recipe = (SCALED_VIEW_REGISTRY.get(view_id) or {}).get("recipe_version")
     if recipe is not None:
         rows.append(["recipe_version", int(recipe)])

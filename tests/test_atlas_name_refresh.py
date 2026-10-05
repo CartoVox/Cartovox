@@ -28,6 +28,25 @@ class Handle:
         raise exc
 
 
+def test_atlas_redraw_preserves_unrelated_view_and_overlay_freshness(tmp_path):
+    from world.regional_refinement import overlay_stamp
+    from world.render_cache import view_revision
+    from world.upsample import scaled_source_cache_key
+
+    root = build_professionalization_world(tmp_path)
+    world = str(root)
+    stamp_atlas(world)
+    before = (overlay_stamp(world), view_revision(world, 'relief'),
+              scaled_source_cache_key(world, 'relief', 1))
+    fields = (root / 'world_data.npz').read_bytes()
+    handle = Handle()
+    run_atlas_variants(handle, AtlasVariantsSpec(world, 'named', False, True, 'draft'))
+    assert handle.completed
+    assert (root / 'world_data.npz').read_bytes() == fields
+    assert (overlay_stamp(world), view_revision(world, 'relief'),
+            scaled_source_cache_key(world, 'relief', 1)) == before
+
+
 def test_world_and_language_renames_redraw_saved_ink_without_simulation(tmp_path):
     root = build_professionalization_world(tmp_path)
     world = str(root)

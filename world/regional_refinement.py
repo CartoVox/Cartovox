@@ -2016,15 +2016,11 @@ def parent_stamp(world_dir: str) -> list:
 
 def overlay_stamp(world_dir: str) -> list:
     """Inputs that can move inherited towns, realms or authored transport."""
-    out = []
-    for name in ("world_summary.json", "world_lore.json", "world_features.geojson", "overrides.json",
-                 "terrain_import_recipe.json", "terrain_import.json"):
-        try:
-            stat = os.stat(os.path.join(world_dir, name))
-            out.append([name, stat.st_size, stat.st_mtime_ns])
-        except FileNotFoundError:
-            out.append([name, None, None])
-    return out
+    from .freshness import source_record
+
+    return [source_record(world_dir, name) for name in (
+        "world_summary.json", "world_lore.json", "world_features.geojson", "overrides.json",
+        "terrain_import_recipe.json", "terrain_import.json")]
 
 
 def _parent_fields(world_dir: str):

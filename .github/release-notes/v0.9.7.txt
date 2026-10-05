@@ -256,6 +256,9 @@ This note grows as the work lands.
 
 ## Fixes
 
+- **Fixed:** redrawing or binding atlas sheets keeps refined child maps
+  current and preserves cached pictures of unrelated map layers.
+
 - **Library resume is clearer.** Removed the redundant Continue label above
   the recent world's name; the Resume button remains its action.
 

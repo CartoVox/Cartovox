@@ -6,13 +6,12 @@ portable across backups, copies and a restored previous world.
 """
 from __future__ import annotations
 
-from functools import lru_cache
-import hashlib
 import json
 import os
 from datetime import datetime, timezone
 
 from .manifest import atomic_write_json
+from .freshness import canonical_json, digest as _hash, file_hash
 
 PROVENANCE_FILE = 'atlas-provenance.json'
 
@@ -34,30 +33,6 @@ def _json(world_dir, name):
         return {}
     except (OSError, ValueError):
         return {'unreadable': True}
-
-
-def _hash(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':'),
-                                     ensure_ascii=False).encode()).hexdigest()
-
-
-@lru_cache(maxsize=128)
-def _file_hash(path, size, mtime, ctime, inode):
-    digest = hashlib.sha256()
-    with open(path, 'rb') as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b''):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def file_hash(path):
-    try:
-        stat = os.stat(path)
-        return _file_hash(path, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino)
-    except FileNotFoundError:
-        return 'missing'
-    except OSError:
-        return 'unreadable'
 
 
 def _ground(value):
@@ -86,8 +61,7 @@ def binding_fingerprint(world_dir, plates):
     """Every saved input read by front matter, the key, index or plates."""
     manifest = _json(world_dir, 'world.json')
     summary = _json(world_dir, 'world_summary.json')
-    summary = {key: value for key, value in summary.items()
-               if key not in ('build_timings', 'atlas_edition')}
+    summary = canonical_json('world_summary.json', summary)
     return _hash({
         'source': sources(world_dir), 'summary': summary,
         'manifest': {key: manifest.get(key) for key in ('name', 'seed', 'preset', 'brief')},
