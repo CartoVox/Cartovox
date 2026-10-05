@@ -128,8 +128,7 @@ def test_the_marks_a_writer_uses_stay_out_of_the_menu(page):
             f'#manuscript-format > [data-format="{name}"]').count() == 1, name
     # The rest of the formatting is one popover away in Format, not gone.
     more = page.locator("#write-more .write-menu-body")
-    for control in ("manuscript-link-edit", "manuscript-shortcuts-open",
-                    "manuscript-figure"):
+    for control in ("manuscript-link-edit", "manuscript-figure"):
         assert more.locator(f"#{control}").count() == 1, control
     for name in ("heading1", "heading3", "paragraph", "numbered", "break",
                  "align-left", "pagebreak", "indent", "style-verse"):
@@ -139,7 +138,7 @@ def test_the_marks_a_writer_uses_stay_out_of_the_menu(page):
     # so it may leave the format row's delegated listener.
     chapter = page.locator("#write-chapter-menu .write-menu-body")
     for control in ("manuscript-note-add-toolbar", "manuscript-sprint-toggle",
-                    "manuscript-lens-menu"):
+                    "manuscript-shortcuts-open"):
         assert chapter.locator(f"#{control}").count() == 1, control
         assert more.locator(f"#{control}").count() == 0, control
     surface = (WEB / "manuscript-surface.js").read_text(encoding="utf-8")
@@ -415,10 +414,10 @@ def test_a_menu_closes_when_it_is_used(page):
     assert not page.locator("#write-more").evaluate("el => el.open")
     page.locator("#manuscript-title").click()
     assert not page.locator("#write-book-menu").evaluate("el => el.open")
-    # A nested menu inside a menu is a choice being made, not a choice made.
+    # Lenses is a direct reading menu; opening it closes Chapter tools.
     page.locator("#write-chapter-menu > summary").click()
     page.locator("#manuscript-lens-menu > summary").click()
-    assert page.locator("#write-chapter-menu").evaluate("el => el.open")
+    assert not page.locator("#write-chapter-menu").evaluate("el => el.open")
     page.evaluate("""() => document.dispatchEvent(
       new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))""")
     assert not page.locator("#write-chapter-menu").evaluate("el => el.open")
@@ -437,38 +436,22 @@ def test_a_menu_closes_when_it_is_used(page):
 
 
 @pytest.mark.parametrize("width,height", [(1440, 900), (1280, 720), (390, 844), (390, 480)])
-def test_lenses_expand_inline_and_reveal_their_options(page, width, height):
+def test_lenses_open_directly_above_the_status_line(page, width, height):
     page.set_viewport_size({"width": width, "height": height})
     _write_state(page, "writing")
-    page.locator("#write-chapter-menu > summary").click()
     page.locator("#manuscript-lens-menu > summary").click()
     _settle(page)
-    body = _rect(page, "#write-chapter-menu .write-menu-body")
-    lenses = _rect(page, "#manuscript-lens-menu")
-    first = _rect(page, "#manuscript-lens-menu label:first-child")
-    last = _rect(page, "#manuscript-lens-menu label:last-child")
-    trash = _rect(page, "#manuscript-delete-chapter")
-    # The options take up space in the menu and push trash below them.
-    assert lenses["y"] <= first["y"]
-    assert last["y"] + last["height"] <= lenses["y"] + lenses["height"] + 1
-    assert trash["y"] >= last["y"] + last["height"]
-    assert first["x"] >= body["x"]
-    assert last["x"] + last["width"] <= body["x"] + body["width"]
-    # Opening reveals the list without a second user scroll. On a very short
-    # screen its start stays visible and the rest uses the same menu scroll.
-    assert lenses["y"] >= body["y"]
-    assert first["y"] + first["height"] <= body["y"] + body["height"]
-    if lenses["height"] <= body["height"] - 24:
-        assert last["y"] + last["height"] <= body["y"] + body["height"]
-    assert body["y"] >= 0 and body["y"] + body["height"] <= height + 1
+    body = _rect(page, "#manuscript-lens-menu > div")
+    handle = _rect(page, "#manuscript-lens-menu > summary")
+    assert body["y"] >= 0 and body["y"] + body["height"] <= handle["y"] + 1
+    assert body["x"] >= 0 and body["x"] + body["width"] <= width
     page.locator("#manuscript-lens-passive").check()
     assert page.locator("#manuscript-lens-passive").is_checked()
-    assert page.locator("#write-chapter-menu").evaluate("el => el.open")
     assert page.locator("#manuscript-lens-menu").evaluate("el => el.open")
+    assert not page.locator("#write-chapter-menu").evaluate("el => el.open")
     page.locator("#manuscript-lens-menu > summary").click()
     _settle(page)
     assert not page.locator("#manuscript-lens-passive").is_visible()
-    assert page.locator("#manuscript-delete-chapter").is_visible()
 
 
 def test_every_menu_stays_on_screen_at_every_width(page):
@@ -516,3 +499,48 @@ def test_panel_toggle_has_a_visible_label_and_respects_density(page, width):
         assert page.locator('#manuscript-side').is_visible()
         toggle.click()
         assert not page.locator('#manuscript-side').is_visible()
+
+
+def test_lenses_are_reachable_directly_and_menu_shortcuts_are_visible(page):
+    _write_state(page, 'writing')
+    assert page.locator('#write-status #manuscript-lens-menu').count() == 1
+    assert page.locator('#manuscript-lens-menu > summary').is_visible()
+    page.locator('#write-chapter-menu > summary').click()
+    for control in ('manuscript-note-add-toolbar', 'manuscript-darling-keep-toolbar',
+                    'manuscript-placeholder-toolbar'):
+        assert page.locator(f'#{control} kbd').count() == 1, page.locator(f'#{control}').evaluate('el => el.outerHTML')
+        assert 'Ctrl/Cmd' in page.locator(f'#{control} kbd').inner_text()
+    assert page.locator('#write-chapter-menu #manuscript-shortcuts-open').is_visible()
+
+
+@pytest.mark.parametrize('width', [390, 1440])
+def test_question_mark_opens_shortcuts_without_capturing_prose_or_fields(page, width):
+    page.set_viewport_size({'width': width, 'height': 900})
+    for name in ('manuscript-design.js', 'prose-analysis.js', 'manuscript-text.js',
+                 'shared-helpers.js', 'manuscript-tools.js'):
+        page.add_script_tag(path=str(WEB / name))
+    page.evaluate("""() => {
+      const tools = AtlasManuscriptTools.create({view:{chapter:{}}, editor:{}, hub:{},
+        ids:{shortcutsOpen:'manuscript-shortcuts-open', shortcutsClose:'manuscript-shortcuts-close',
+             shortcutsDialog:'manuscript-shortcuts-dialog'},
+        deps:{document,escapeHtml:String}, el:id => document.getElementById(id),
+        listen:(node,event,fn) => node?.addEventListener(event,fn), setHtml() {},
+      });
+      tools.bindTools();
+    }""")
+    page.locator('#manuscript-title').click()
+    page.keyboard.press('?')
+    dialog = page.locator('#manuscript-shortcuts-dialog')
+    assert dialog.is_visible()
+    assert 'Shift + D' in dialog.inner_text() and 'Shift + X' in dialog.inner_text()
+    assert dialog.evaluate('el => el.scrollWidth <= el.clientWidth')
+    page.locator('#manuscript-shortcuts-close').click()
+    page.evaluate("""() => {
+      const field = document.createElement('input'); field.id = 'shortcut-field-probe';
+      const prose = document.createElement('div'); prose.id = 'shortcut-prose-probe'; prose.contentEditable = 'true';
+      document.body.append(field, prose);
+    }""")
+    for selector in ('#shortcut-field-probe', '#shortcut-prose-probe'):
+        page.locator(selector).evaluate("el => el.focus()")
+        page.keyboard.press('?')
+        assert not dialog.is_visible()

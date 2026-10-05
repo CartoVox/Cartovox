@@ -37,6 +37,10 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# C-08: Lenses opens directly from Write's status line. Keyboard help is
+# in Chapter tools and opens with ? outside fields/prose; menu actions name
+# their keys. Saved passages/Unresolved details replace jargon headings.
+# Existing controls, input values and disclosure identities are retained.
 # C-07: Atlas collections and search placeholders adapt to narrow widths;
 # existing tabs, actions and homes remain unchanged.
 # C-06: category tabs name completeness for every group; visible fractions
@@ -295,6 +299,9 @@ CREATE = {
 #: `id:<id>` are the same control. Renaming the visible label of a control
 #: with no id changes its identity (`label:<tag>:<text>`), so it lands here.
 RENAMED: dict[str, tuple[str, str]] = {
+    'label:summary:Dated map state changes': (
+        'label:summary:Map changes by date',
+        'Delta V6 C-08: clearer wording for the same dated-change disclosure.'),
     "btn-advanced-settings": (
         "brief-tab-advanced",
         "Advanced settings in Describe (2026-10-02): the step head's link opened "

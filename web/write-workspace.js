@@ -60,13 +60,13 @@
     ]);
     /* Chapter tools, second half: what is used on the chapter while it is
        being written -- a note on the selected words, a timed sprint, the
-       reading lenses. They sat among the marks in the old More popover,
+       shortcuts sheet. They sat among the marks in the old More popover,
        where a writer looking for formatting had to read past them. Each is
        bound by id, never through the format row's delegated listener. */
     const CHAPTER_WRITING_TOOLS = Object.freeze([
       'manuscript-note-add-toolbar', 'manuscript-sprint-toggle',
       'manuscript-darling-keep-toolbar', 'manuscript-placeholder-toolbar',
-      'manuscript-lens-menu',
+      'manuscript-shortcuts-open',
     ]);
     /* The column's Book group: what makes and manages books. With a book
        open they sit behind the group's Manage menu so the chapter list
@@ -162,7 +162,7 @@
         }
       }
 
-      const MENUS = '#write-strip .write-menu, #write-rail-book .write-menu';
+      const MENUS = '#write-strip .write-menu, #write-rail-book .write-menu, #write-status #manuscript-lens-menu';
 
       function closeMenus(except) {
         for (const details of doc.querySelectorAll?.(MENUS) || []) {
@@ -242,29 +242,20 @@
         chapterBody.appendChild(writing);
         adopt(chapterBody, CHAPTER_WRITING_TOOLS);
         adopt(chapterBody, ['manuscript-delete-chapter']);
-        // Reveal an expanded lens list within the menu itself. Keep the
-        // disclosure visible when the list is taller than the available
-        // space, so short windows can scroll through it or collapse it.
-        const lenses = chapterBody.querySelector('#manuscript-lens-menu');
-        listen(chapter, 'toggle', () => {
-          if (!chapter.open && lenses) lenses.open = false;
-        });
-        listen(lenses, 'toggle', () => {
-          if (!lenses.open || !chapter.open) return;
-          const bounds = chapterBody.getBoundingClientRect();
-          const list = lenses.getBoundingClientRect();
-          const style = win.getComputedStyle(chapterBody);
-          const top = bounds.top + chapterBody.clientTop + parseFloat(style.paddingTop);
-          const bottom = bounds.top + chapterBody.clientTop + chapterBody.clientHeight
-            - parseFloat(style.paddingBottom);
-          if (list.height > bottom - top || list.top < top) {
-            chapterBody.scrollTop += list.top - top;
-          } else if (list.bottom > bottom) {
-            chapterBody.scrollTop += list.bottom - bottom;
-          }
-        });
         strip.appendChild(chapter);
-
+        // Keyboard commands belong beside their actions for touch users too.
+        for (const id of CHAPTER_WRITING_TOOLS) {
+          const control = chapterBody.querySelector?.(`#${id}`);
+          const keys = id === 'manuscript-shortcuts-open' ? '?'
+            : control?.title?.match(/Ctrl\/Cmd[^)]*/)?.[0];
+          if (!control || !keys) continue;
+          if (id === 'manuscript-shortcuts-open') control.textContent = 'Keyboard shortcuts';
+          control.setAttribute('aria-label', control.textContent);
+          control.classList.add('write-shortcut-action');
+          const hint = element('kbd', 'write-shortcut-keys', keys);
+          hint.setAttribute('aria-hidden', 'true');
+          control.appendChild(hint);
+        }
         /* Format: the format row itself becomes the marks area, and the
            Format menu lives inside it. Every `[data-format]` control is
            handled by one delegated listener on this container — including
@@ -279,7 +270,7 @@
         const leaving = new Set(CHAPTER_WRITING_TOOLS);
         for (const child of [...format.children]) {
           if (child.classList?.contains('manuscript-format-gap')) { child.remove(); continue; }
-          if (keep.has(child.dataset?.format)) continue;
+          if (keep.has(child.dataset?.format) || child.id === 'manuscript-lens-menu') continue;
           if (leaving.has(child.id)) continue;
           moreBody.appendChild(child);
         }
@@ -358,6 +349,8 @@
         }
         status.appendChild(counts);
         const views = element('div', 'write-status-views');
+        const lenses = node('manuscript-lens-menu');
+        if (lenses) views.appendChild(lenses);
         const focus = node('manuscript-focus-toggle');
         if (focus) views.appendChild(focus);
         /* Text width stays in the Style panel. Every `[data-style-key]`
@@ -524,10 +517,16 @@
         }
         // One menu at a time, and none of them outlive a click elsewhere.
         listen(doc, 'click', event => {
-          closeMenus(event.target?.closest?.('#write-strip .write-menu') || null);
+          closeMenus(event.target?.closest?.(MENUS) || null);
         }, true);
         listen(doc, 'keydown', event => {
           if (event.key === 'Escape') closeMenus();
+          if (event.key !== '?' || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey
+              || doc.body?.dataset.activeWorkspace !== 'write') return;
+          // A question mark in prose or any form field remains text.
+          if (event.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+          const help = node('manuscript-shortcuts-open');
+          if (help) { event.preventDefault(); help.click(); }
         });
         return controller;
       }

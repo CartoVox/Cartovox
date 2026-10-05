@@ -115,13 +115,15 @@ excludes Windows pending native qualification.
   retain scene markers, viewpoints, dates and journey choices. Different-world
   place links remain unresolved until you choose their intended destinations.
   Private notes stay outside reader and writing-transfer exports.
-- **Keep cut prose.** Draft's Darlings stores selected formatted passages
+- **Keep cut prose.** Draft's Saved passages stores selected formatted passages
   before removal. Restore original returns them where their position is clear;
   Insert at cursor moves them into the current chapter or split pane. Private
   notes and scene cards follow the passage, and recovery copies stay on disk.
 - **Track unfinished details.** Placeholder adds a portable [TODO: detail]
-  marker. Draft's Revisit list locates those details across the book; replacing
-  a marker resolves it. Read and exports keep unresolved markers visible.
+  marker. Draft's Unresolved details list locates those details across the book;
+  replacing a marker resolves it. Read and exports keep unresolved markers visible.
+- **Find writing tools.** Lenses opens beside Focus. Chapter tools shows keyboard
+  commands; press ? outside prose and fields for the complete shortcuts sheet.
 - **Keep history readable.** Chronicle retains saved eras and events even
   when a place, route or lore catalog needs repair. Its editor explains which
   evidence is unavailable.
@@ -132,7 +134,7 @@ excludes Windows pending native qualification.
 - **Fixed:** coverage works through symlinked folders; another book's edits
   do not stale the selected book's report.
 - **Fixed:** unfinished-detail navigation selects the requested marker even
-  when an empty marker comes earlier. Closing Chapter tools closes its lenses.
+  when an empty marker comes earlier. Escape closes open writing menus and lenses.
 - **Fixed:** simultaneous scene creation and chapter saving preserve writing
   and return a conflict to the stale draft.
 

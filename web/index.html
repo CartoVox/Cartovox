@@ -4216,7 +4216,7 @@
                   <p id="erosion-balance" class="erosion-balance" aria-live="polite"></p>
                   <div id="erosion-approximation" class="erosion-approximation"></div>
                   <div class="brief-actions">
-                    <button type="button" id="btn-erosion-accept" class="btn btn-primary btn-sm">Accept and re-simulate</button>
+                    <button type="button" id="btn-erosion-accept" class="btn btn-primary btn-sm">Apply erosion and rebuild</button>
                   </div>
                   <p id="erosion-status" class="side-note" role="status" aria-live="polite" data-panel-status></p>
                 </div>
@@ -4938,6 +4938,7 @@
               <button type="button" id="atlas-collection-styles" role="tab" aria-selected="false" aria-controls="atlas-collection-panel-styles" tabindex="-1" data-atlas-collection="styles">Map styles</button>
               <button type="button" id="atlas-collection-desks" role="tab" aria-selected="false" aria-controls="atlas-collection-panel-desks" tabindex="-1" data-atlas-collection="desks">Reading desks</button>
             </div>
+            <p class="side-note">Reading desks collect maps by topic, such as climate or travel.</p>
             <div id="atlas-collection-panel-plates" class="atlas-collection-panel" role="tabpanel" aria-labelledby="atlas-collection-plates">
             <div id="atlas-sheet-bar" class="atlas-sheet-bar" hidden>
               <div id="atlas-sheet-kinds" class="atlas-sheet-kinds" role="group" aria-label="Show sheets"></div>
@@ -5375,7 +5376,7 @@
                          placeholder="a town it sacks, a bridge it breaks"></label>
                   <label class="travel-field"><span>Names it changes · comma separated</span><input id="chronicle-event-renames" maxlength="800"
                          placeholder="Westhaven → Saltmere"></label>
-                  <details class="chronicle-state-changes"><summary>Dated map state changes</summary>
+                  <details class="chronicle-state-changes"><summary>Map changes by date</summary>
                     <p class="side-note">Record a foundation, ending, name, route opening or closure, or territory owner. These changes apply from Year through Until (exclusive); a blank Until continues. Territory uses the drawn area. Route openings can use a saved route or the drawn line.</p>
                     <div id="chronicle-state-changes"></div>
                     <button type="button" id="chronicle-add-state-change" class="btn btn-ghost btn-sm">Add map change</button>
@@ -5914,12 +5915,12 @@
                   </div>
                   <div id="manuscript-side-draft" class="hidden ms-drafting">
                     <section aria-labelledby="manuscript-darlings-title">
-                      <div class="manuscript-scenes-head"><h3 id="manuscript-darlings-title">Darlings</h3><button type="button" id="manuscript-darling-keep" class="btn btn-ghost btn-sm">Keep passage</button></div>
+                      <div class="manuscript-scenes-head"><h3 id="manuscript-darlings-title">Saved passages</h3><button type="button" id="manuscript-darling-keep" class="btn btn-ghost btn-sm">Keep passage</button></div>
                       <p class="manuscript-side-lead">Keep selected prose out of the draft without losing it. Restore to its original place, or insert at the cursor. Saved passages stay with the book and its backups.</p>
                       <ol id="manuscript-darlings-list" class="ms-draft-list"></ol>
                     </section>
                     <section aria-labelledby="manuscript-placeholders-title">
-                      <div class="manuscript-scenes-head"><h3 id="manuscript-placeholders-title">Revisit</h3><button type="button" id="manuscript-placeholder-add" class="btn btn-ghost btn-sm">＋ Placeholder</button></div>
+                      <div class="manuscript-scenes-head"><h3 id="manuscript-placeholders-title">Unresolved details</h3><button type="button" id="manuscript-placeholder-add" class="btn btn-ghost btn-sm">＋ Placeholder</button></div>
                       <p class="manuscript-side-lead">Mark a missing name, fact or date as <code>[TODO: detail]</code>. Click a detail below to replace it with prose. These visible markers remain in exports until you resolve them.</p>
                       <p id="manuscript-placeholder-count" class="manuscript-side-lead"></p>
                       <ol id="manuscript-placeholders-list" class="ms-draft-list"></ol>
@@ -6540,7 +6541,8 @@
             <p id="atlas-pdf-freshness" class="side-note"></p>
             <details><summary>Saved sheets and editions</summary><p id="atlas-pdf-provenance" class="side-note" style="white-space:pre-line"></p></details>
           </section>
-          <label><input type="checkbox" id="atlas-pdf-older"> Bind the saved sheets deliberately, without a current gazetteer or measured legend if their provenance is older or unverified.</label>
+          <label><input type="checkbox" id="atlas-pdf-older" aria-describedby="atlas-pdf-older-help"> Use older saved sheets</label>
+          <p id="atlas-pdf-older-help" class="side-note">Older or unverified sheets may omit the current gazetteer and measured legend. They keep their original provenance.</p>
           <p id="atlas-pdf-status" class="atlas-pdf-status" role="status"
              aria-live="polite" data-panel-status></p>
         </div>

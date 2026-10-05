@@ -284,17 +284,30 @@ body.write-workspace-ready #app #tab-manuscript .write-chapter .write-menu-body 
   grid-column: 1 / -1;
 }
 
-/* Lenses expand in the chapter menu's flow and share its scroll area. */
-body.write-workspace-ready #app #tab-manuscript .write-chapter .write-menu-body > #manuscript-lens-menu {
-  grid-column: 1 / -1;
+/* One click from the status line, above the page edge in short windows. */
+body.write-workspace-ready #app #tab-manuscript #manuscript-lens-menu > div {
+  top: auto;
+  bottom: 100%;
+  left: 0;
+  width: min(260px, calc(100vw - 32px));
+  min-width: 0;
+  max-height: min(320px, calc(100dvh - 120px));
+  overflow-y: auto;
+  padding: var(--space-2);
 }
 
-body.write-workspace-ready #app #tab-manuscript #manuscript-lens-menu > div {
-  position: static;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
+body.write-workspace-ready #app #tab-manuscript .write-shortcut-action {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-shortcut-keys {
+  font: var(--text-sm)/1.4 var(--mono);
+  color: var(--ink-3);
+  white-space: normal;
 }
 
 body.write-workspace-ready #app #tab-manuscript #manuscript-lens-menu label {
