@@ -242,6 +242,24 @@
         chapterBody.appendChild(writing);
         adopt(chapterBody, CHAPTER_WRITING_TOOLS);
         adopt(chapterBody, ['manuscript-delete-chapter']);
+        // Reveal an expanded lens list within the menu itself. Keep the
+        // disclosure visible when the list is taller than the available
+        // space, so short windows can scroll through it or collapse it.
+        const lenses = chapterBody.querySelector('#manuscript-lens-menu');
+        listen(lenses, 'toggle', () => {
+          if (!lenses.open || !chapter.open) return;
+          const bounds = chapterBody.getBoundingClientRect();
+          const list = lenses.getBoundingClientRect();
+          const style = win.getComputedStyle(chapterBody);
+          const top = bounds.top + chapterBody.clientTop + parseFloat(style.paddingTop);
+          const bottom = bounds.top + chapterBody.clientTop + chapterBody.clientHeight
+            - parseFloat(style.paddingBottom);
+          if (list.height > bottom - top || list.top < top) {
+            chapterBody.scrollTop += list.top - top;
+          } else if (list.bottom > bottom) {
+            chapterBody.scrollTop += list.bottom - bottom;
+          }
+        });
         strip.appendChild(chapter);
 
         /* Format: the format row itself becomes the marks area, and the

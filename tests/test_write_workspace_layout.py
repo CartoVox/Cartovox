@@ -432,6 +432,41 @@ def test_a_menu_closes_when_it_is_used(page):
     assert not page.locator("#write-rail-book-menu").evaluate("el => el.open")
 
 
+@pytest.mark.parametrize("width,height", [(1440, 900), (1280, 720), (390, 844), (390, 480)])
+def test_lenses_expand_inline_and_reveal_their_options(page, width, height):
+    page.set_viewport_size({"width": width, "height": height})
+    _write_state(page, "writing")
+    page.locator("#write-chapter-menu > summary").click()
+    page.locator("#manuscript-lens-menu > summary").click()
+    _settle(page)
+    body = _rect(page, "#write-chapter-menu .write-menu-body")
+    lenses = _rect(page, "#manuscript-lens-menu")
+    first = _rect(page, "#manuscript-lens-menu label:first-child")
+    last = _rect(page, "#manuscript-lens-menu label:last-child")
+    trash = _rect(page, "#manuscript-delete-chapter")
+    # The options take up space in the menu and push trash below them.
+    assert lenses["y"] <= first["y"]
+    assert last["y"] + last["height"] <= lenses["y"] + lenses["height"] + 1
+    assert trash["y"] >= last["y"] + last["height"]
+    assert first["x"] >= body["x"]
+    assert last["x"] + last["width"] <= body["x"] + body["width"]
+    # Opening reveals the list without a second user scroll. On a very short
+    # screen its start stays visible and the rest uses the same menu scroll.
+    assert lenses["y"] >= body["y"]
+    assert first["y"] + first["height"] <= body["y"] + body["height"]
+    if lenses["height"] <= body["height"] - 24:
+        assert last["y"] + last["height"] <= body["y"] + body["height"]
+    assert body["y"] >= 0 and body["y"] + body["height"] <= height + 1
+    page.locator("#manuscript-lens-passive").check()
+    assert page.locator("#manuscript-lens-passive").is_checked()
+    assert page.locator("#write-chapter-menu").evaluate("el => el.open")
+    assert page.locator("#manuscript-lens-menu").evaluate("el => el.open")
+    page.locator("#manuscript-lens-menu > summary").click()
+    _settle(page)
+    assert not page.locator("#manuscript-lens-passive").is_visible()
+    assert page.locator("#manuscript-delete-chapter").is_visible()
+
+
 def test_every_menu_stays_on_screen_at_every_width(page):
     for width, height in ((1440, 900), (1280, 720), (390, 844)):
         page.set_viewport_size({"width": width, "height": height})

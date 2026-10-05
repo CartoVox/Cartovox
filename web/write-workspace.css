@@ -284,9 +284,26 @@ body.write-workspace-ready #app #tab-manuscript .write-chapter .write-menu-body 
   grid-column: 1 / -1;
 }
 
-/* The lenses are a list of their own under the two writing tools. */
+/* Lenses expand in the chapter menu's flow and share its scroll area. */
 body.write-workspace-ready #app #tab-manuscript .write-chapter .write-menu-body > #manuscript-lens-menu {
   grid-column: 1 / -1;
+}
+
+body.write-workspace-ready #app #tab-manuscript #manuscript-lens-menu > div {
+  position: static;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+body.write-workspace-ready #app #tab-manuscript #manuscript-lens-menu label {
+  white-space: normal;
+}
+
+body.write-workspace-ready #app #tab-manuscript #manuscript-lens-menu input {
+  flex: none;
+  margin-right: 0;
 }
 
 body.write-workspace-ready #app #tab-manuscript .write-chapter .write-menu-body > #manuscript-delete-chapter {
