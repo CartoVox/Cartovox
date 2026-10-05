@@ -848,3 +848,6 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # owners; assembled records, filters, source fields and transport stay the same.
 # D-06 Travel: inputs, physical routing, settings and narrative readings have
 # explicit owners; journey replies and dated-state reuse stay unchanged.
+# D-06 canvas: numerical and per-editor UI owners load before the composition
+# root. Public exports, DOM/ARIA contracts and the import handoff stay unchanged;
+# the history module now owns the persisted draft key.

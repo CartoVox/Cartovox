@@ -1,0 +1,195 @@
+/* Per-editor controls actions for the blank canvas. */
+(function attach(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasWorldCanvasControls = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function controlsModule() {
+    'use strict';
+    const { fieldSummary } = typeof module !== 'undefined' && module.exports
+      ? require('./world-canvas-paint.js') : globalThis.AtlasWorldCanvasPaint;
+    const {
+      CANVAS_SIZES, COVER_TOOL_IDS, LAND_LEVEL, MAX_LAND_SHARE, MIN_LAND_SHARE, PAINT_TOOLS,
+      RAIL_GROUPS, RELIEF_TOOLS, SEA_LEVEL, TOOLS, TOOL_IDS,
+    } = typeof module !== 'undefined' && module.exports
+      ? require('./world-canvas-settings.js') : globalThis.AtlasWorldCanvasSettings;
+    const {
+      canvasToGeo, radiusFromSlider, sliderFromRadius,
+    } = typeof module !== 'undefined' && module.exports
+      ? require('./world-canvas-math.js') : globalThis.AtlasWorldCanvasMath;
+    function create(environment) {
+      const { actions, node, state } = environment;
+
+
+      function syncControls() {
+        actions.scheduleGeography();
+        const zoomLabel = node('world-canvas-zoom-label');
+        if (zoomLabel) zoomLabel.textContent = `${Math.round(state.view.zoom * 100)}%`;
+        const riversSelect = node('world-canvas-rivers-mode');
+        if (riversSelect) riversSelect.value = actions.riversMode();
+        for (const tool of [...TOOL_IDS, 'pan']) {
+          const button = node(`world-canvas-tool-${tool}`);
+          if (!button) continue;
+          button.classList?.toggle('active', state.tool === tool);
+          button.setAttribute?.('aria-pressed', String(state.tool === tool));
+        }
+        for (const group of RAIL_GROUPS) {
+          const active = state.group === group;
+          const rail = node(`world-canvas-rail-${group}`);
+          rail?.classList?.toggle('is-active', active);
+          rail?.setAttribute?.('aria-pressed', String(active));
+          node(`world-canvas-strip-${group}`)?.classList?.toggle('is-active', active);
+        }
+        const brush = node('world-canvas-brush');
+        if (brush) {
+          const brushed = PAINT_TOOLS.includes(state.tool) || COVER_TOOL_IDS.includes(state.tool)
+            || state.tool === 'islands' || state.tool === 'range';
+          brush.classList?.toggle('is-active', brushed);
+          brush.classList?.toggle('is-relief', RELIEF_TOOLS.includes(state.tool));
+          // Islands fray their coasts with the same Rough edge as the brushes.
+          brush.classList?.toggle('is-paint', PAINT_TOOLS.includes(state.tool) || state.tool === 'islands');
+        }
+        const bake = node('world-canvas-bake-ranges');
+        if (bake) bake.disabled = !state.ranges.length;
+        const radiusLabel = node('world-canvas-radius-label');
+        if (radiusLabel) radiusLabel.textContent = String(Math.round(state.radius));
+        const radius = node('world-canvas-radius');
+        if (radius) {
+          // Leave the thumb exactly where the hand put it as long as it still
+          // means this radius: several positions round to the same small
+          // brush, and snapping to the canonical one mid-drag is a stutter.
+          const wanted = String(sliderFromRadius(state.radius, state.height));
+          if (radius.value !== wanted
+              && radiusFromSlider(radius.value, state.height) !== state.radius) {
+            radius.value = wanted;
+          }
+          // The slider's own value is a position on a ratio scale, so it is
+          // not the number to read out. The radius is.
+          radius.setAttribute?.('aria-valuetext', `${Math.round(state.radius)} px`);
+        }
+        const undoButton = node('world-canvas-undo');
+        if (undoButton) undoButton.disabled = !state.history.length;
+        const redoButton = node('world-canvas-redo');
+        if (redoButton) redoButton.disabled = !state.future.length;
+        const summary = state.field ? fieldSummary(actions.shownField()) : { land_share: 0 };
+        const usable = summary.land_share >= MIN_LAND_SHARE
+          && summary.land_share <= MAX_LAND_SHARE;
+        const apply = node('world-canvas-apply');
+        if (apply) {
+          apply.disabled = !usable;
+          apply.textContent = usable
+            ? `Use this drawing (${(summary.land_share * 100).toFixed(1)}% land)`
+            : summary.land_share < MIN_LAND_SHARE
+              ? 'Raise some land first' : 'Leave some ocean first';
+        }
+        const download = node('world-canvas-download');
+        if (download) download.disabled = !state.field;
+        if (state.notice && Date.now() > state.notice.until) state.notice = null;
+        const hdButton = node('world-canvas-hd');
+        if (hdButton) {
+          hdButton.setAttribute?.('aria-pressed', String(Boolean(state.hd)));
+          hdButton.textContent = state.hd ? 'Fold back' : 'HD region';
+          hdButton.classList?.toggle('active', Boolean(state.hd));
+        }
+        const banner = node('world-canvas-hd-banner');
+        if (banner) banner.hidden = !state.hd;
+        const bannerText = node('world-canvas-hd-text');
+        if (bannerText && state.hd) {
+          bannerText.textContent = `${state.hd.factor}× · ${state.hd.w} × ${state.hd.h} cells of the world, now ${state.width} × ${state.height}. Sculpt as normal; fold back when done.`;
+        }
+        const status = node('world-canvas-status');
+        if (status && state.notice) {
+          status.textContent = state.notice.text;
+        } else if (status) {
+          status.textContent = `${(summary.land_share * 100).toFixed(1)}% land · ${
+            state.strokes} stroke${state.strokes === 1 ? '' : 's'}${
+            state.rivers.length ? ` · ${state.rivers.length} river${state.rivers.length === 1 ? '' : 's'}` : ''}${
+            state.labels.length ? ` · ${state.labels.length} label${state.labels.length === 1 ? '' : 's'}` : ''}${
+            state.realms.length ? ` · ${state.realms.length} realm${state.realms.length === 1 ? '' : 's'}` : ''}${
+            state.cities.length ? ` · ${state.cities.length} cit${state.cities.length === 1 ? 'y' : 'ies'}` : ''} · ${
+            state.width}×${state.height}`;
+        }
+        const hint = node('world-canvas-hint');
+        if (hint) {
+          const paused = state.activeOutline ? ['outline', 'Outline'] : state.activeRiver ? ['river', 'River']
+            : state.activeRange ? ['range', 'Range'] : state.activeRealm ? ['realm border', 'Realm border']
+              : state.activeRoad ? ['road', 'Road'] : state.activeRegion ? ['region', 'Region'] : null;
+          const editing = actions.editableSelection();
+          hint.textContent = editing
+            ? `${editing.row.points.length} points · Delete removes it`
+            : state.tool === 'pan'
+            ? (paused
+              ? `${paused[1]} paused · Esc discards`
+              : '')
+            : PAINT_TOOLS.includes(state.tool) || COVER_TOOL_IDS.includes(state.tool) || state.tool === 'islands' || state.tool === 'range'
+              ? (TOOLS[state.tool].hint || '[ ] brush size')
+              : TOOLS[state.tool].hint;
+        }
+        const sizeSelect = node('world-canvas-size');
+        if (sizeSelect) {
+          const key = state.hd ? `${state.hd.parent.width}x${state.hd.parent.height}` : `${state.width}x${state.height}`;
+          if (CANVAS_SIZES[key] && sizeSelect.value !== key) sizeSelect.value = key;
+          sizeSelect.disabled = Boolean(state.hd);
+        }
+        const readout = node('world-canvas-readout');
+        if (readout) {
+          if (state.pointer && state.field) {
+            const [lon, lat] = state.hd
+              ? canvasToGeo(state.pointer[0] / state.hd.factor + state.hd.x0,
+                state.pointer[1] / state.hd.factor + state.hd.y0,
+                state.hd.parent.width, state.hd.parent.height)
+              : canvasToGeo(state.pointer[0], state.pointer[1], state.width, state.height);
+            const h = actions.sampleHeight(state.pointer[0], state.pointer[1]);
+            const kind = h < SEA_LEVEL - 0.12 ? 'deep sea' : h < SEA_LEVEL ? 'shelf'
+              : h < LAND_LEVEL + 0.04 ? 'lowland' : h < LAND_LEVEL + 0.16 ? 'hills'
+              : h < LAND_LEVEL + 0.3 ? 'mountains' : 'high peaks';
+            readout.textContent = `${Math.abs(lat).toFixed(1)}°${lat < 0 ? 'S' : 'N'} ${Math.abs(lon).toFixed(1)}°${lon < 0 ? 'W' : 'E'} · ${kind} · h ${h.toFixed(2)}`;
+          } else {
+            readout.textContent = '';
+          }
+        }
+        const grid = node('world-canvas-grid');
+        if (grid) grid.checked = state.showGrid;
+      }
+
+
+      /* ---- HD region ------------------------------------------------------ */
+
+      function notice(text, ms = 7000) {
+        state.notice = { text, until: Date.now() + ms };
+        actions.requestDraw();
+      }
+
+
+      function syncOutlineControls() {
+        const count = state.outlines.length + (state.activeOutline ? 1 : 0);
+        const fillLand = node('world-canvas-fill-land');
+        const fillWater = node('world-canvas-fill-water');
+        const clearButton = node('world-canvas-outline-clear');
+        const badge = node('world-canvas-outline-count');
+        if (fillLand) fillLand.disabled = count === 0;
+        if (fillWater) fillWater.disabled = count === 0;
+        if (clearButton) clearButton.disabled = count === 0;
+        if (badge) {
+          badge.textContent = count ? String(count) : '';
+          badge.hidden = count === 0;
+        }
+        const traceClear = node('world-canvas-trace-clear');
+        if (traceClear) traceClear.disabled = !state.trace;
+        const regionBadge = node('world-canvas-region-count');
+        if (regionBadge) {
+          regionBadge.textContent = state.regions.length ? String(state.regions.length) : '';
+          regionBadge.hidden = state.regions.length === 0;
+        }
+        const rangeBadge = node('world-canvas-range-count');
+        if (rangeBadge) {
+          rangeBadge.textContent = state.ranges.length ? String(state.ranges.length) : '';
+          rangeBadge.hidden = state.ranges.length === 0;
+        }
+        const regionCover = node('world-canvas-region-cover');
+        if (regionCover && regionCover.value !== state.regionCover) regionCover.value = state.regionCover;
+      }
+      return { syncControls, notice, syncOutlineControls };
+    }
+    return { create };
+}));

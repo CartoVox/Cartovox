@@ -1,0 +1,285 @@
+/* Per-editor lifecycle actions for the blank canvas. */
+(function attach(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasWorldCanvasLifecycle = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function lifecycleModule() {
+    'use strict';
+    const { BRUSH_SLIDER_STEPS, RAIL_GROUPS, TOOL_IDS } = typeof module !== 'undefined' && module.exports
+      ? require('./world-canvas-settings.js') : globalThis.AtlasWorldCanvasSettings;
+    const { clamp01, radiusFromSlider } = typeof module !== 'undefined' && module.exports
+      ? require('./world-canvas-math.js') : globalThis.AtlasWorldCanvasMath;
+    function create(environment) {
+      const { actions, cancel, doc, listen, node, removeListeners, session, state, win } = environment;
+
+
+      /* ---- lifecycle ----------------------------------------------------- */
+
+      function open() {
+        const modal = node('world-canvas');
+        if (!modal) return false;
+        init();
+        actions.restoreDraft();
+        actions.ensureField();
+        modal.classList.remove('hidden');
+        state.open = true;
+        state.drag = null;
+        state.activeRiver = null;
+        state.selected = null;
+        actions.closeLabelEditor();
+        actions.rebuildSurface();
+        const seedInput = node('world-canvas-seed');
+        if (seedInput && state.starterSeed !== null) {
+          seedInput.value = String(state.starterSeed);
+        }
+        actions.setTool(state.tool);
+        actions.fit();
+        node('world-canvas-stage')?.focus?.();
+        return true;
+      }
+
+
+      function close() {
+        const modal = node('world-canvas');
+        modal?.classList.add('hidden');
+        state.open = false;
+        state.drag = null;
+        state.pointer = null;
+        state.activeRiver = null;
+        actions.closeLabelEditor();
+        if (state.draftTimer) {
+          cancel(state.draftTimer);
+          state.draftTimer = null;
+          actions.saveDraft();
+        }
+        return true;
+      }
+
+
+      function init() {
+        if (session.initialized) return true;
+        const modal = node('world-canvas');
+        const stage = node('world-canvas-stage');
+        if (!modal || !stage) return false;
+        session.initialized = true;
+        listen(stage, 'pointerdown', actions.onPointerDown);
+        listen(stage, 'pointermove', actions.onPointerMove);
+        listen(stage, 'pointerup', actions.onPointerUp);
+        listen(stage, 'pointercancel', actions.onPointerUp);
+        listen(stage, 'pointerleave', actions.onPointerLeave);
+        listen(stage, 'wheel', actions.onWheel, { passive: false });
+        listen(stage, 'dblclick', actions.onDoubleClick);
+        listen(stage, 'contextmenu', event => event.preventDefault?.());
+        const minimap = node('world-canvas-minimap');
+        listen(minimap, 'pointerdown', actions.onMinimapPointerDown);
+        listen(minimap, 'pointermove', actions.onMinimapPointerMove);
+        listen(minimap, 'pointerup', actions.onMinimapPointerUp);
+        listen(minimap, 'pointercancel', actions.onMinimapPointerUp);
+        listen(minimap, 'wheel', event => event.stopPropagation?.());
+        listen(minimap, 'dblclick', event => event.stopPropagation?.());
+        listen(doc, 'keydown', actions.onKeyDown);
+        listen(doc, 'keyup', actions.onKeyUp);
+        // A window that loses focus never hears its held keys come up.
+        listen(win, 'blur', () => {
+          if (!state.altHeld && !state.spaceHeld) return;
+          state.altHeld = false;
+          state.spaceHeld = false;
+          actions.requestDraw();
+        });
+        listen(node('world-canvas-close'), 'click', close);
+        listen(node('world-canvas-zoom-in'), 'click', () => actions.setZoom(1.25));
+        listen(node('world-canvas-zoom-out'), 'click', () => actions.setZoom(1 / 1.25));
+        listen(node('world-canvas-zoom-fit'), 'click', actions.fit);
+        listen(node('world-canvas-hd'), 'click', actions.toggleHd);
+        listen(node('world-canvas-hd-leave'), 'click', actions.leaveHd);
+        listen(node('world-canvas-undo'), 'click', actions.undo);
+        listen(node('world-canvas-redo'), 'click', actions.redo);
+        listen(node('world-canvas-clear'), 'click', () => {
+          const kept = [
+            state.strokes ? `${state.strokes} stroke${state.strokes === 1 ? '' : 's'}` : '',
+            state.rivers.length ? `${state.rivers.length} river${state.rivers.length === 1 ? '' : 's'}` : '',
+            state.ranges.length ? `${state.ranges.length} range${state.ranges.length === 1 ? '' : 's'}` : '',
+            state.labels.length ? `${state.labels.length} label${state.labels.length === 1 ? '' : 's'}` : '',
+            state.realms.length ? `${state.realms.length} realm${state.realms.length === 1 ? '' : 's'}` : '',
+            state.cities.length ? `${state.cities.length} cit${state.cities.length === 1 ? 'y' : 'ies'}` : '',
+            state.regions.length ? `${state.regions.length} cover region${state.regions.length === 1 ? '' : 's'}` : '',
+          ].filter(Boolean);
+          actions.confirmThen({
+            eyebrow: 'Draw your world',
+            title: 'Return the whole canvas to open ocean?',
+            description: `${kept.length ? `${kept.join(', ')} go` : 'Everything drawn goes'}. Undo brings the drawing back.`,
+            confirmLabel: 'Clear the canvas',
+          }, actions.clear);
+        });
+        listen(node('world-canvas-apply'), 'click', actions.apply);
+        listen(node('world-canvas-download'), 'click', actions.download);
+        listen(node('world-canvas-starter'), 'click', () => {
+          const raw = String(node('world-canvas-seed')?.value ?? '').trim();
+          actions.scatterContinents(/^-?\d+$/.test(raw) ? Number(raw) : null);
+        });
+        listen(node('world-canvas-open'), 'click', () => {
+          node('world-canvas-file')?.click?.();
+        });
+        listen(node('world-canvas-check'), 'click', () => actions.toggleGeography());
+        listen(node('world-canvas-checks'), 'click', event => {
+          const show = event.target?.closest?.('[data-geo-show]');
+          if (show) actions.showGeographyNote(show.dataset.geoShow);
+          if (event.target?.closest?.('[data-geo-close]')) actions.toggleGeography(false);
+        });
+        listen(node('world-canvas-file'), 'change', (event) => {
+          const file = event.target?.files?.[0];
+          actions.openDrawingFile(file);
+          if (event.target) event.target.value = '';
+        });
+        for (const tool of [...TOOL_IDS, 'pan']) {
+          listen(node(`world-canvas-tool-${tool}`), 'click', () => actions.setTool(tool));
+        }
+        for (const group of RAIL_GROUPS) {
+          listen(node(`world-canvas-rail-${group}`), 'click', () => actions.setGroup(group));
+        }
+        listen(node('world-canvas-close-head'), 'click', close);
+        listen(node('world-canvas-fill-land'), 'click', () => actions.applyOutlines('land'));
+        listen(node('world-canvas-fill-water'), 'click', () => actions.applyOutlines('water'));
+        listen(node('world-canvas-outline-clear'), 'click', () => {
+          const count = state.outlines.length + (state.activeOutline ? 1 : 0);
+          if (!count) return;
+          actions.confirmThen({
+            eyebrow: 'Draw your world',
+            title: `Discard ${count} outline${count === 1 ? '' : 's'}?`,
+            description: 'The outlines go without filling anything. Undo brings them back.',
+            confirmLabel: 'Discard outlines',
+          }, actions.clearOutlines);
+        });
+        listen(node('world-canvas-roughen'), 'click', actions.roughen);
+        listen(node('world-canvas-weather'), 'click', actions.weather);
+        listen(node('world-canvas-size'), 'change', event => actions.resizeCanvas(event.target?.value));
+        listen(node('world-canvas-rivers-mode'), 'change', event => {
+          state.riversMode = event.target?.value === 'generated'
+            ? 'generated' : 'author';
+          // The valleys are part of the surface, so the answer changes what
+          // is on the canvas, not only what is sent: redraw it all and let
+          // the author see the ground they are actually exporting.
+          actions.rebuildSurface(null);
+          actions.requestDraw();
+          actions.scheduleDraft();
+          actions.syncControls();
+        });
+        listen(node('world-canvas-trace-file'), 'change', event => {
+          const file = event.target?.files?.[0];
+          if (file) actions.openTraceFile(file);
+          if (event.target) event.target.value = '';
+        });
+        listen(node('world-canvas-trace-opacity'), 'input', event => {
+          state.traceOpacity = clamp01(Number(event.target?.value) || 0);
+          actions.requestDraw();
+        });
+        listen(node('world-canvas-trace-clear'), 'click', () => actions.confirmThen({
+          eyebrow: 'Draw your world',
+          title: 'Remove the reference picture?',
+          description: 'The picture is only a guide under the canvas; nothing drawn changes. Choose it again to bring it back.',
+          confirmLabel: 'Remove picture',
+        }, () => {
+          session.traceLoadId += 1;
+          state.trace = null; state.traceEdges = null;
+          session.coastline?.setReference(null);
+          actions.requestDraw();
+        }));
+        // A picture dropped on the canvas becomes the reference to trace over.
+        listen(node('world-canvas-stage'), 'dragover', event => {
+          if ([...(event.dataTransfer?.types || [])].includes('Files')) event.preventDefault?.();
+        });
+        listen(node('world-canvas-stage'), 'drop', event => {
+          const file = event.dataTransfer?.files?.[0];
+          if (!file || !String(file.type || '').startsWith('image/')) return;
+          event.preventDefault?.();
+          actions.openTraceFile(file);
+          actions.notice('Reference image laid over the canvas. Lower its opacity in Reference.');
+        });
+        listen(node('world-canvas-label-editor'), 'submit', (event) => {
+          event.preventDefault?.();
+          actions.saveLabel();
+        });
+        listen(node('world-canvas-label-save'), 'click', actions.saveLabel);
+        listen(node('world-canvas-label-cancel'), 'click', () => {
+          actions.closeLabelEditor();
+          actions.requestDraw();
+        });
+        listen(node('world-canvas-label-delete'), 'click', () => {
+          if (state.labelEditor?.index === undefined) return;
+          const kind = state.labelEditor.kind || 'label';
+          const rows = kind === 'city' ? state.cities : kind === 'realm' ? state.realms
+            : kind === 'road' ? state.roads : state.labels;
+          const row = rows[state.labelEditor.index];
+          const name = row?.text || row?.name || '';
+          const what = { city: 'this city', realm: 'this realm', road: 'this road' }[kind] || 'this label';
+          actions.confirmThen({
+            eyebrow: 'Draw your world',
+            title: `Delete ${what}${name ? ` “${name}”` : ''}?`,
+            description: 'Undo brings it back.',
+            confirmLabel: 'Delete',
+          }, () => {
+            if (state.labelEditor?.index === undefined) return;
+            state.selected = { kind, index: state.labelEditor.index };
+            actions.deleteSelected();
+          });
+        });
+        const radiusSlider = node('world-canvas-radius');
+        if (radiusSlider) {
+          // The mapping lives here, so the element carries the position range
+          // rather than a radius range that would have to be kept in step.
+          radiusSlider.min = '0';
+          radiusSlider.max = String(BRUSH_SLIDER_STEPS);
+          radiusSlider.step = '1';
+        }
+        listen(radiusSlider, 'input', event => actions.setRadius(
+          radiusFromSlider(event.target.value, state.height)));
+        listen(node('world-canvas-strength'), 'input', (event) => {
+          state.strength = clamp01(Number(event.target.value) || 0.05);
+          actions.reshapeSelectedRange();
+        });
+        listen(node('world-canvas-region-cover'), 'change', (event) => {
+          actions.setRegionCover(event.target?.value);
+        });
+        listen(node('world-canvas-hardness'), 'input', (event) => {
+          state.hardness = clamp01(Number(event.target.value) || 0);
+        });
+        listen(node('world-canvas-rough'), 'input', (event) => {
+          state.rough = clamp01(Number(event.target.value) || 0);
+          actions.requestDraw();
+        });
+        listen(node('world-canvas-affect'), 'change', (event) => {
+          const value = event.target?.value;
+          state.affect = ['land', 'water'].includes(value) ? value : 'all';
+          actions.requestDraw();
+        });
+        listen(node('world-canvas-keep-coast'), 'change', (event) => {
+          state.keepCoast = Boolean(event.target?.checked);
+        });
+        listen(node('world-canvas-wrap'), 'change', (event) => {
+          state.wrapEdges = Boolean(event.target?.checked);
+          actions.requestDraw();
+        });
+        listen(node('world-canvas-bake-ranges'), 'click', actions.bakeRanges);
+        listen(node('world-canvas-grid'), 'change', (event) => {
+          state.showGrid = Boolean(event.target.checked);
+          actions.requestDraw();
+        });
+        listen(win, 'resize', () => { if (state.open) actions.requestDraw(); });
+        return true;
+      }
+
+
+      function dispose() {
+        session.traceLoadId += 1;
+        session.coastline?.dispose();
+        removeListeners.splice(0).forEach(remove => remove());
+        if (state.draftTimer) cancel(state.draftTimer);
+        state.draftTimer = null;
+        state.open = false;
+        session.initialized = false;
+      }
+      return { open, close, init, dispose };
+    }
+    return { create };
+}));

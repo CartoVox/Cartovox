@@ -1400,3 +1400,30 @@ def test_removing_land_removes_the_cover_painted_on_it():
     assert result["after"]["painted"] < result["before"]["painted"] * 0.2, "the sea keeps no forest"
     assert result["after"]["shown"] == result["after"]["painted"]
     assert result["undone"]["painted"] == result["before"]["painted"], "undo brings the forest back"
+
+
+def test_classic_script_dependencies_match_commonjs_and_keep_editors_independent():
+    result = _run("""
+      const fs=require('fs'),vm=require('vm');
+      const folder=require('path').dirname(require.resolve('./web/world-canvas.js'));
+      const html=fs.readFileSync(folder+'/index.html','utf8');
+      const files=[...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map(m=>m[1])
+        .filter(name=>name==='shared-helpers.js'||/^world-canvas(?:-.*)?\\.js$/.test(name));
+      const sandbox=vm.createContext({setTimeout,clearTimeout,console,btoa,atob});
+      for(const file of files)vm.runInContext(fs.readFileSync(folder+'/'+file,'utf8'),sandbox,{filename:file});
+      const classic=sandbox.AtlasWorldCanvas;
+      const a=classic.create(base),b=classic.create(base);
+      a.open();flush();a.scatterContinents(7);flush();
+      const initial=classic.serializeDraft(a.state.field,a.state.width,a.state.height);
+      a.clear();a.undo();flush();
+      const restored=classic.serializeDraft(a.state.field,a.state.width,a.state.height);
+      b.open();flush();
+      const separate=a.state!==b.state && a.state.field!==b.state.field;
+      a.dispose();b.dispose();
+      process.stdout.write(JSON.stringify({keys:Object.keys(classic),
+        commonKeys:Object.keys(canvasModule),separate,restored:restored===initial,
+        closed:!a.state.open&&!b.state.open,files:files.length}));
+    """)
+    assert result["keys"] == result["commonKeys"]
+    assert result["separate"] and result["restored"] and result["closed"]
+    assert result["files"] > 2

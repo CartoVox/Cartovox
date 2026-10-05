@@ -1,0 +1,351 @@
+/* Per-editor history actions for the blank canvas. */
+(function attach(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasWorldCanvasHistory = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function historyModule() {
+    'use strict';
+    const { DRAFT_DELAY_MS, HISTORY_LIMIT } = typeof module !== 'undefined' && module.exports
+      ? require('./world-canvas-settings.js') : globalThis.AtlasWorldCanvasSettings;
+    const { createField } = typeof module !== 'undefined' && module.exports
+      ? require('./world-canvas-math.js') : globalThis.AtlasWorldCanvasMath;
+    const { templateField } = typeof module !== 'undefined' && module.exports
+      ? require('./world-canvas-terrain.js') : globalThis.AtlasWorldCanvasTerrain;
+    const { deserializeDraft, serializeDraft } = typeof module !== 'undefined' && module.exports
+      ? require('./world-canvas-draft-codec.js') : globalThis.AtlasWorldCanvasDraftCodec;
+    const { fieldSummary } = typeof module !== 'undefined' && module.exports
+      ? require('./world-canvas-paint.js') : globalThis.AtlasWorldCanvasPaint;
+    const DRAFT_KEY = 'cartovox.worldCanvasDraft';
+
+    function create(environment) {
+      const { actions, cancel, context, node, schedule, state, storage } = environment;
+
+
+      /* A history entry is the surface plus the starter seed it was built
+         on, so undoing a scattered shape also withdraws the seed claim. */
+      function cloneVectors(rows) {
+        return JSON.parse(JSON.stringify(rows));
+      }
+
+
+      function snapshot() {
+        actions.ensureField();
+        return {
+          field: Float32Array.from(state.field),
+          width: state.width,
+          height: state.height,
+          starterSeed: state.starterSeed,
+          rivers: cloneVectors(state.rivers),
+          labels: cloneVectors(state.labels),
+          outlines: cloneVectors(state.outlines),
+          realms: state.realms.map(realm => ({ ...realm, points: realm.points.map(p => [p[0], p[1]]) })),
+          cities: state.cities.map(city => ({ ...city })),
+          roads: cloneVectors(state.roads),
+          ranges: cloneVectors(state.ranges),
+          regions: cloneVectors(state.regions),
+          cover: state.cover ? Uint8Array.from(state.cover) : null,
+        };
+      }
+
+
+      function restore(entry) {
+        state.field = entry.field;
+        if (entry.width && entry.height && (entry.width !== state.width || entry.height !== state.height)) {
+          state.width = entry.width;
+          state.height = entry.height;
+          state.surface = null;
+          state.surfaceImage = null;
+        }
+        state.starterSeed = entry.starterSeed;
+        state.activeRange = null;
+        state.rivers = cloneVectors(entry.rivers || []);
+        state.labels = cloneVectors(entry.labels || []);
+        state.outlines = cloneVectors(entry.outlines || []);
+        state.realms = (entry.realms || []).map(realm => ({ ...realm, points: realm.points.map(p => [p[0], p[1]]) }));
+        state.cities = (entry.cities || []).map(city => ({ ...city }));
+        state.roads = cloneVectors(entry.roads || []);
+        state.ranges = cloneVectors(entry.ranges || []);
+        state.regions = cloneVectors(entry.regions || []);
+        state.cover = entry.cover ? Uint8Array.from(entry.cover) : null;
+        state.coverSurface = null;
+        state.selected = null;
+        state.activeRiver = null;
+        state.activeOutline = null;
+        state.activeRealm = null;
+        state.activeRoad = null;
+        state.activeRegion = null;
+        actions.closeLabelEditor();
+        actions.rebuildRangeLayer();
+        actions.rebuildRegionMask();
+        actions.rebuildSurface();
+        actions.rebuildCover();
+        actions.requestDraw();
+        scheduleDraft();
+      }
+
+
+      function pushHistory() {
+        state.history.push(snapshot());
+        if (state.history.length > HISTORY_LIMIT) state.history.shift();
+        state.future = [];
+      }
+
+
+      function undo() {
+        if (!state.history.length) return false;
+        state.future.push(snapshot());
+        restore(state.history.pop());
+        return true;
+      }
+
+
+      function redo() {
+        if (!state.future.length) return false;
+        state.history.push(snapshot());
+        restore(state.future.pop());
+        return true;
+      }
+
+
+      function clear() {
+        if (state.hd) actions.leaveHd();
+        pushHistory();
+        state.field = createField(state.width, state.height);
+        state.starterSeed = null;
+        state.rivers = [];
+        state.labels = [];
+        state.realms = [];
+        state.cities = [];
+        state.roads = [];
+        state.ranges = [];
+        state.rangeLayer = null;
+        state.regions = [];
+        state.regionMask = null;
+        state.cover = null;
+        state.coverSurface = null;
+        state.coverShown = null;
+        state.selected = null;
+        state.activeRiver = null;
+        state.activeRealm = null;
+        state.activeRoad = null;
+        state.activeRegion = null;
+        actions.closeLabelEditor();
+        actions.rebuildSurface();
+        actions.requestDraw();
+        scheduleDraft();
+      }
+
+
+      function scatterContinents(seed) {
+        const resolved = Number.isInteger(seed)
+          ? seed : Math.floor(Math.random() * 1e6);
+        const kind = node('world-canvas-template')?.value || 'scatter';
+        if (state.hd) actions.leaveHd();
+        pushHistory();
+        actions.replaceField(
+          templateField(kind, state.width, state.height, resolved),
+          { starterSeed: resolved });
+        const seedInput = node('world-canvas-seed');
+        if (seedInput) seedInput.value = String(resolved);
+        return resolved;
+      }
+
+
+      /* ---- undo kept between sessions ---------------------------------- */
+
+      /* The history is kept beside the draft and names the draft it leads
+         to, so a draft another window wrote since, or one cleared, never
+         gets it back. Surfaces are kept as the cells each step changed
+         against the step after it, the newest against the present. Inside
+         an HD region the steps are the region's own; what is kept is what
+         folding it back would leave: the world's steps and the region as one. */
+      const undoTools = globalThis.AtlasPersistentUndo || null;
+
+      const keptHistory = context.keptHistory !== undefined ? context.keptHistory
+        : (undoTools?.store?.() || null);
+
+      const KEPT_HISTORY_KEY = 'world-canvas:draft';
+
+
+      function encodeKeptSteps(tip, rows) {
+        const fields = undoTools.encodeChain(tip.field, rows.map(row => row.field));
+        const covers = undoTools.encodeChain(tip.cover, rows.map(row => row.cover || null));
+        return rows.map((row, index) => ({ ...row, field: fields[index], cover: covers[index] }));
+      }
+
+
+      function decodeKeptSteps(tip, rows) {
+        const fields = undoTools.decodeChain(tip.field, rows.map(row => row.field));
+        const covers = undoTools.decodeChain(tip.cover || null, rows.map(row => row.cover || null));
+        return rows.map((row, index) => ({ ...row, field: fields[index], cover: covers[index] }));
+      }
+
+
+      function keepHistory(text, whole) {
+        if (!keptHistory || !undoTools) return;
+        const parent = state.hd?.parent;
+        const undo = parent ? [...parent.history, parent.snapshot] : state.history;
+        const redo = parent ? [] : state.future;
+        if (!undo.length && !redo.length) {
+          keptHistory.later(KEPT_HISTORY_KEY, () => null, 0);
+          return;
+        }
+        // Encoded now: the surface under the brush changes in place.
+        const tip = { field: Float32Array.from(whole.field), cover: state.cover ? Uint8Array.from(state.cover) : null };
+        const plan = {
+          description: { editor: 'world-canvas', scope: 'app', base: undoTools.hashText(text) },
+          stacks: { undo: encodeKeptSteps(tip, undo), redo: encodeKeptSteps(tip, redo), extra: tip },
+          limits: { steps: HISTORY_LIMIT },
+        };
+        keptHistory.later(KEPT_HISTORY_KEY, () => plan, 0);
+      }
+
+
+      async function restoreKeptHistory(text) {
+        if (!keptHistory || !undoTools) return;
+        const kept = await keptHistory.take(KEPT_HISTORY_KEY, undoTools.hashText(text));
+        // Only onto the draft as it was read, with nothing drawn since.
+        if (state.history.length || state.future.length || state.hd || !state.field) return;
+        if (kept.status === 'stale') {
+          actions.notice('Undo steps from an earlier session were set aside: this drawing was changed elsewhere since they were kept.');
+          return;
+        }
+        if (kept.status !== 'ok' || !kept.extra?.field) return;
+        try {
+          state.history = decodeKeptSteps(kept.extra, kept.undo);
+          state.future = decodeKeptSteps(kept.extra, kept.redo);
+        } catch (_error) {
+          state.history = [];
+          state.future = [];
+        }
+        if (state.open) actions.syncControls();
+      }
+
+
+      /* ---- drafts ------------------------------------------------------ */
+
+      function saveDraft() {
+        if (!storage?.setItem || !state.field) return false;
+        try {
+          const whole = state.hd ? actions.foldCurrent() : state;
+          const text = serializeDraft(
+            whole.field, whole.width, whole.height, {
+              strokes: state.strokes,
+              tools: [...state.tools],
+              starterSeed: state.starterSeed,
+              rivers: whole.rivers,
+              riversMode: actions.riversMode(),
+              labels: whole.labels,
+              outlines: whole.outlines,
+              realms: state.realms,
+              cities: state.cities,
+              roads: state.roads,
+              ranges: whole.ranges,
+              regions: state.regions,
+              cover: state.cover,
+            });
+          storage.setItem(DRAFT_KEY, text);
+          keepHistory(text, whole);
+          return true;
+        } catch (_error) {
+          return false;
+        }
+      }
+
+
+      function scheduleDraft() {
+        if (state.draftTimer) cancel(state.draftTimer);
+        state.draftTimer = schedule(() => {
+          state.draftTimer = null;
+          saveDraft();
+        }, DRAFT_DELAY_MS);
+      }
+
+
+      function restoreDraft() {
+        if (state.draftLoaded) return Boolean(state.field);
+        state.draftLoaded = true;
+        if (!storage?.getItem) return false;
+        let draft = null;
+        let text = '';
+        try {
+          text = storage.getItem(DRAFT_KEY) || '';
+          draft = deserializeDraft(text);
+        } catch (_error) {
+          draft = null;
+        }
+        if (!draft) return false;
+        restoreKeptHistory(text);
+        state.width = draft.width;
+        state.height = draft.height;
+        state.field = draft.field;
+        state.strokes = draft.strokes;
+        state.tools = new Set(draft.tools);
+        state.starterSeed = draft.starterSeed;
+        state.rivers = draft.rivers;
+        state.riversMode = draft.riversMode || 'author';
+        state.labels = draft.labels;
+        state.outlines = draft.outlines || [];
+        state.realms = draft.realms || [];
+        state.cities = draft.cities || [];
+        state.roads = draft.roads || [];
+        state.ranges = draft.ranges || [];
+        state.regions = draft.regions || [];
+        state.cover = draft.cover || null;
+        state.coverSurface = null;
+        state.surface = null;
+        state.surfaceImage = null;
+        state.shown = null;
+        actions.rebuildRangeLayer();
+        actions.rebuildRegionMask();
+        return true;
+      }
+
+
+      function clearDraft() {
+        if (state.draftTimer) cancel(state.draftTimer);
+        state.draftTimer = null;
+        state.field = null;
+        state.surface = null;
+        state.surfaceImage = null;
+        state.history = [];
+        state.future = [];
+        state.strokes = 0;
+        state.tools = new Set();
+        state.starterSeed = null;
+        state.rivers = [];
+        state.labels = [];
+        state.selected = null;
+        state.activeRiver = null;
+        state.draftLoaded = false;
+        keptHistory?.remove?.(KEPT_HISTORY_KEY);
+        try {
+          storage?.removeItem?.(DRAFT_KEY);
+        } catch (_error) {
+          /* a draft that cannot be removed is only a stale cache */
+        }
+        if (state.open) {
+          actions.rebuildSurface();
+          actions.requestDraw();
+        }
+        return true;
+      }
+
+
+      function hasDraft() {
+        if (state.field) return fieldSummary(actions.shownField()).land_share > 0;
+        try {
+          return Boolean(storage?.getItem?.(DRAFT_KEY));
+        } catch (_error) {
+          return false;
+        }
+      }
+      return {
+        cloneVectors, snapshot, restore, pushHistory, undo, redo, clear, scatterContinents,
+        encodeKeptSteps, decodeKeptSteps, keepHistory, restoreKeptHistory, saveDraft,
+        scheduleDraft, restoreDraft, clearDraft, hasDraft,
+      };
+    }
+    return { create, DRAFT_KEY };
+}));

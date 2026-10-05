@@ -1,0 +1,229 @@
+/* Per-editor files actions for the blank canvas. */
+(function attach(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasWorldCanvasFiles = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function filesModule() {
+    'use strict';
+    const {
+      COVER_TOOLS, LAND_LEVEL, MAX_LAND_SHARE, MIN_LAND_SHARE, OCEAN_LEVEL, ROAD_RANKS,
+    } = typeof module !== 'undefined' && module.exports
+      ? require('./world-canvas-settings.js') : globalThis.AtlasWorldCanvasSettings;
+    const {
+      coverDataUrl, coverSummary, fieldFromPixels, fieldSummary, heightfieldDataUrl,
+    } = typeof module !== 'undefined' && module.exports
+      ? require('./world-canvas-paint.js') : globalThis.AtlasWorldCanvasPaint;
+    const { canvasToGeo } = typeof module !== 'undefined' && module.exports
+      ? require('./world-canvas-math.js') : globalThis.AtlasWorldCanvasMath;
+    function create(environment) {
+      const {
+        FileReaderClass, ImageClass, actions, context, createCanvas, doc, node, onApply, session,
+        state, trackWork, win,
+      } = environment;
+
+
+      function openTraceFile(file) {
+        if (!file || typeof win?.FileReader !== 'function') return;
+        if (file.size > 32 * 1024 * 1024) { actions.notice('Choose a reference image smaller than 32 MB.'); return; }
+        const loadId = ++session.traceLoadId;
+        const reader = new win.FileReader();
+        reader.onerror = () => actions.notice('That reference image could not be read.');
+        reader.onload = () => {
+          const image = new win.Image();
+          image.onerror = () => actions.notice('That reference image could not be decoded.');
+          image.onload = () => {
+            if (loadId !== session.traceLoadId) return;
+            if (state.hd) actions.leaveHd();
+            state.trace = image;
+            state.traceEdges = context.tracing?.imageEdges(image, createCanvas);
+            actions.setGroup('reference');
+            session.coastline?.setReference(String(reader.result || ''));
+            actions.requestDraw();
+          };
+          image.src = String(reader.result || '');
+        };
+        reader.readAsDataURL(file);
+      }
+
+
+      function applyDetectedCoastline(image, result) {
+        if (state.hd || result.width !== state.width || result.height !== state.height) return false;
+        actions.ensureField();
+        const scratch = createCanvas();
+        scratch.width = state.width; scratch.height = state.height;
+        const ctx = scratch.getContext('2d');
+        ctx.drawImage(image, 0, 0, state.width, state.height);
+        const pixels = ctx.getImageData(0, 0, state.width, state.height).data;
+        actions.pushHistory();
+        for (let i = 0; i < state.field.length; i += 1) {
+          state.field[i] = pixels[i * 4] >= 128
+            ? Math.max(state.field[i], LAND_LEVEL) : Math.min(state.field[i], OCEAN_LEVEL);
+        }
+        state.strokes += 1; state.tools.add('detect-coast'); state.starterSeed = null;
+        actions.rebuildSurface(); actions.requestDraw(); actions.scheduleDraft();
+        return true;
+      }
+
+
+      /* ---- files ---------------------------------------------------------- */
+
+      /* Painted cover with the regions over it, or nothing when neither
+         holds a class. */
+      function coverForExport() {
+        const cover = state.coverShown || actions.rebuildCoverShown();
+        return cover && coverSummary(cover).painted_share > 0 ? cover : null;
+      }
+
+
+      function drawingResult() {
+        actions.ensureField();
+        const summary = fieldSummary(actions.shownField());
+        return {
+          name: 'drawn-world.png',
+          data_url: heightfieldDataUrl(
+            actions.shownField(), state.width, state.height, createCanvas),
+          width: state.width,
+          height: state.height,
+          land_share: summary.land_share,
+          highest: summary.highest,
+          strokes: state.strokes,
+          tools: [...state.tools],
+          starter_seed: state.starterSeed,
+          rivers: state.rivers.map(river => ({
+            points: river.points.map(point => [point[0], point[1]]),
+            geo: river.points.map(point => canvasToGeo(point[0], point[1], state.width, state.height)),
+          })),
+          // Whose rivers this world gets. The surface above already agrees:
+          // it carries the drawn valleys only when the answer is "mine".
+          rivers_mode: actions.riversMode(),
+          labels: state.labels.map((label) => {
+            const [lon, lat] = canvasToGeo(label.x, label.y, state.width, state.height);
+            return { text: label.text, kind: label.kind, x: label.x, y: label.y, lon, lat };
+          }),
+          realms: state.realms.map(realm => ({
+            name: realm.name, colour: realm.colour,
+            points: realm.points.map(point => [point[0], point[1]]),
+            geo: realm.points.map(point => canvasToGeo(point[0], point[1], state.width, state.height)),
+          })),
+          cities: state.cities.map((city) => {
+            const [lon, lat] = canvasToGeo(city.x, city.y, state.width, state.height);
+            return { name: city.name, kind: city.kind, realm: city.realm, x: city.x, y: city.y, lon, lat };
+          }),
+          // Roads and sea lanes drawn with the Road tool, each with the name
+          // and rank the author gave it (a sea lane has no road rank).
+          ...Object.fromEntries([['roads', false], ['sea_lanes', true]].map(([key, sea]) => [key,
+            state.roads.filter(road => (road.road_class === 'sea_lane') === sea).map(road => ({
+              points: road.points.map(point => [point[0], point[1]]),
+              geo: road.points.map(point => canvasToGeo(point[0], point[1], state.width, state.height)),
+              ...(road.name ? { name: road.name } : {}),
+              ...(sea ? {} : { road_class: ROAD_RANKS.includes(road.road_class) ? road.road_class : 'spur' }),
+            }))])),
+          cover: coverForExport() ? {
+            data_url: coverDataUrl(coverForExport(), state.width, state.height, createCanvas),
+            classes: [...COVER_TOOLS],
+            summary: coverSummary(coverForExport()),
+          } : null,
+        };
+      }
+
+
+      function apply() {
+        if (state.hd) actions.leaveHd();
+        actions.ensureField();
+        const summary = fieldSummary(actions.shownField());
+        if (summary.land_share < MIN_LAND_SHARE
+            || summary.land_share > MAX_LAND_SHARE) {
+          return false;
+        }
+        const result = drawingResult();
+        if (!result.data_url) return false;
+        actions.saveDraft();
+        actions.close();
+        if (onApply) onApply(result);
+        return true;
+      }
+
+
+      async function download() {
+        if (state.hd) actions.leaveHd();
+        let result = drawingResult();
+        if (!result.data_url) return false;
+        const format = node('world-canvas-save-format')?.value || 'png';
+        if (format !== 'png') {
+          const button = node('world-canvas-download');
+          try {
+            const fetch = context.fetch || win.fetch.bind(win);
+            // The server builds the mesh or tile set from the drawing; the
+            // button shows it is working and waits for it.
+            const { response, data } = await trackWork(async () => {
+              const answer = await fetch('/api/world-canvas/export', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ format, data_url: result.data_url }),
+              });
+              return { response: answer, data: await answer.json() };
+            }, { control: button, working: 'Saving…',
+              notice: { title: 'Still saving the drawing',
+                detail: `The ${format.toUpperCase()} is being built from the drawing on the server.` } });
+            if (!response.ok) throw new Error(data.error || 'Could not save this drawing.');
+            result = data;
+          } catch (error) {
+            const status = node('world-canvas-status');
+            if (status) status.textContent = error.message;
+            return false;
+          }
+        }
+        if (typeof context.download === 'function') {
+          context.download(result.name, result.data_url);
+          return true;
+        }
+        const link = doc.createElement?.('a');
+        if (!link) return false;
+        link.href = result.data_url;
+        link.download = result.name;
+        link.click?.();
+        return true;
+      }
+
+
+      function loadImage(dataUrl) {
+        return new Promise((resolve) => {
+          if (!dataUrl || !ImageClass) { resolve(null); return; }
+          const image = new ImageClass();
+          image.onload = () => resolve(image);
+          image.onerror = () => resolve(null);
+          image.src = dataUrl;
+        });
+      }
+
+
+      async function openDrawingFile(file) {
+        if (state.hd) actions.leaveHd();
+        if (!file || !FileReaderClass) return false;
+        const dataUrl = await new Promise((resolve) => {
+          const reader = new FileReaderClass();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => resolve(null);
+          reader.readAsDataURL(file);
+        });
+        const image = await loadImage(dataUrl);
+        if (!image) return false;
+        const scratch = createCanvas();
+        if (!scratch) return false;
+        scratch.width = state.width;
+        scratch.height = state.height;
+        const ctx = scratch.getContext('2d');
+        ctx.drawImage(image, 0, 0, state.width, state.height);
+        const pixels = ctx.getImageData(0, 0, state.width, state.height).data;
+        actions.pushHistory();
+        actions.replaceField(fieldFromPixels(pixels, state.width, state.height),
+          { starterSeed: null });
+        return true;
+      }
+      return {
+        openTraceFile, applyDetectedCoastline, coverForExport, drawingResult, apply, download,
+        loadImage, openDrawingFile,
+      };
+    }
+    return { create };
+}));

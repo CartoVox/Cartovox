@@ -111,3 +111,19 @@ def test_failed_workspace_asset_can_be_retried_from_its_tab(page):
     page.evaluate("switchTab('manuscript')")
     page.wait_for_selector('#tab-manuscript.active')
     assert page.evaluate('typeof AtlasManuscript.create') == 'function'
+
+
+def test_canvas_modules_draw_and_restore_in_the_actual_browser(page):
+    result = page.evaluate("""() => {
+      const editor=worldCanvasDomain;
+      editor.open();editor.scatterContinents(7);
+      const original=AtlasWorldCanvas.serializeDraft(editor.state.field,
+        editor.state.width,editor.state.height);
+      editor.clear();editor.undo();
+      const restored=AtlasWorldCanvas.serializeDraft(editor.state.field,
+        editor.state.width,editor.state.height);
+      const ready=editor.state.surface?.width===editor.state.width;
+      editor.close();
+      return {ready,restored:original===restored,closed:!editor.state.open};
+    }""")
+    assert result == {"ready": True, "restored": True, "closed": True}

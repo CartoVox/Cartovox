@@ -155,7 +155,7 @@ STATE_OWNERSHIP = {
     "fantasymap.worldBrief": (
         "world-brief.js", RETAIN, "the author's brief text"),
     "cartovox.worldCanvasDraft": (
-        "world-canvas.js", RETAIN,
+        "world-canvas-history.js", RETAIN,
         "the blank-canvas drawing in progress: continents an author raised "
         "by hand are authored work, and Create's own reset clears them "
         "explicitly"),
