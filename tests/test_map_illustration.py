@@ -122,10 +122,10 @@ def test_stamps_are_smooth_original_sprites():
     assert np.array_equal(np.asarray(again), capped)
 
 
-def test_snow_and_prominence_follow_the_saved_fields():
+def test_snow_and_local_relief_follow_the_saved_fields():
     elevation = np.zeros((16, 32), dtype=np.float32)
     elevation[8, 16] = 3000.0
-    rise = art.prominence(elevation)
+    rise = art.local_relief(elevation)
     assert rise[8, 16] > 2000.0 and rise[0, 0] < 1.0
     biome = np.full(elevation.shape, art.BIOME_INDEX["tropical_rain"], dtype=np.int16)
     assert art.snow_cover(elevation, biome)[8, 16] == 0.0

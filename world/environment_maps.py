@@ -40,7 +40,7 @@ def _view(key, title, group, fields, description, evidence, limitation,
     primary = variants[0]["field"] if variants else key + "_class"
     spec = dict(output=f"__scaled_{key}.png", renderer="dynamic",
                 required_fields=BASE + tuple(fields), primary_field=primary,
-                dynamic_filter=True, computed="environment", recipe_version=1)
+                dynamic_filter=True, computed="environment", recipe_version=2)
     if variants:
         spec.update(dynamic_mode="variants", variants=variants)
     if required_files:
@@ -52,8 +52,8 @@ def _view(key, title, group, fields, description, evidence, limitation,
 
 
 SEAFLOOR_CLASSES = (
-    ("shelf", "Continental shelf", "#80c7bf"),
-    ("slope", "Continental slope", "#4799b6"),
+    ("shelf", "Shallow shelf (≤ 200 m)", "#80c7bf"),
+    ("slope", "Slope / intermediate-depth floor", "#4799b6"),
     ("rise", "Continental rise candidate", "#54759d"),
     ("abyssal", "Abyssal floor", "#293d6a"),
     ("ridge", "Oceanic ridge", "#cb8e65"),
@@ -76,7 +76,7 @@ VIEWS = (
           (_variant("depth", "Seabed depth", "ocean_depth_m", "m below sea level", 0, 11000, "Blues", mask_land=True),)),
     _view("seafloor", "Seafloor landforms", "water_air", ("continental_crust", "boundary_type"),
           "Shelf, slope, rise, abyssal floor, ridges, trenches and interpreted submarine canyons and fans.", "heuristic",
-          "Depth, continental crust, relief and plate seams at grid scale. Rise, canyon and fan candidates do not simulate sediment transport.",
+          "Shelf ≤ 200 m, intermediate floor 200–3000 m, abyssal floor ≥ 3000 m; margin relief and plate seams refine these grid-scale classes. Rise, canyon and fan candidates do not simulate sediment transport.",
           categories=SEAFLOOR_CLASSES),
     _view("ocean_crust_age", "Ocean crust ages", "terrain", ("geologic_crust_age_myr", "continental_crust"),
           "Saved deep-time ages of oceanic crust; continental crust is excluded even where submerged.", "simulated_field",
@@ -99,7 +99,7 @@ VIEWS = (
     _view("dryland_landforms", "Drylands, canyons & mesas", "terrain",
           ("aridity", "salt_pan", "is_river", "boundary_type"),
           "Dune habitat potential, dry salt pans, coastal sabkha candidates, incised rivers, mesas and rift valleys.", "heuristic",
-          "Interprets saved relief and aridity; dune sand supply, individual mesas, canyon walls and historical lake levels are not simulated. Viewing this map does not sculpt terrain.",
+          "Dune candidates require desert aridity (< 0.5), excluding steppe. Interprets saved relief; sand supply, individual mesas, canyon walls and historical lake levels are not simulated. Viewing this map does not sculpt terrain.",
           categories=DRYLAND_CLASSES),
     _view("endorheic_basins", "Endorheic drainage basins", "water_air", ("drainage_basin_id",),
           "Whole catchments draining inland, distinguished from catchments with an ocean terminus.", "deterministic_derivative",
@@ -260,17 +260,12 @@ def calculate(view_id, fields, world_dir=None, radius_km=6371., *, origin=None, 
         return {"ocean_age_myr": np.where(oceanic, age, np.nan)}
     if view_id == "annual_insolation":
         from .config import load_saved_config
-        from .orbit import fixed_orbital_state, daily_mean_insolation, orbital_time_weights, stellar_flux_wm2
+        from .orbit import fixed_orbital_state, annual_insolation_by_latitude
         with open(os.path.join(world_dir, "world_config.json"), encoding="utf-8") as handle:
             cfg, _ = load_saved_config(json.load(handle))
         orbit = fixed_orbital_state(cfg, saved_orbit(fields))
-        phases = np.arange(360) / 360.
-        weights = orbital_time_weights(orbit, phases)
         lat = np.deg2rad(90 - (np.arange(land.shape[0]) + .5) * 180 / land.shape[0])
-        flux = np.zeros(lat.shape)
-        for phase, weight in zip(phases, weights):
-            decl = -np.deg2rad(orbit.obliquity_deg) * np.cos(2 * np.pi * phase)
-            flux += weight * daily_mean_insolation(lat, decl, float(stellar_flux_wm2(orbit, phase)))
+        flux = annual_insolation_by_latitude(lat, orbit, samples=360)
         return {"annual_insolation_wm2": np.broadcast_to(flux[:, None], land.shape)}
     if view_id == "isotherms":
         return {"isotherm_temperature_c": np.asarray(fields["temp_annual"], dtype=float)}
@@ -329,22 +324,22 @@ def calculate(view_id, fields, world_dir=None, radius_km=6371., *, origin=None, 
         margin_distance = distance_km(continental | land, radius_km)
         continental_margin = margin_distance < 350
         classes = np.full(land.shape, 4, dtype=np.int16)
-        classes[(depth > 200) & (depth < 3000) & continental_margin] = 2
+        classes[(depth > 200) & (depth < 3000)] = 2
         classes[(depth >= 3000) & (depth < 4500) & continental_margin & (slope < .02)] = 3
-        classes[(depth <= 200) & continental] = 1
+        classes[depth <= 200] = 1
         # Depressed rough reaches on the margin; sediment fans are only
         # candidates downstream of those reaches, never observed deposits.
         depression = elevation < sum(neighbours(elevation)) / 9 - 150
         canyon = (classes == 2) & depression & (relief > 500)
         classes[(classes == 3) & np.maximum.reduce(neighbours(canyon))] = 8
         classes[canyon] = 7
-        classes[(btype == RIDGE) & ~continental] = 5
+        classes[(btype == RIDGE) & ~continental & (depth > 200)] = 5
         classes[depth >= 6500] = 6
         classes[land] = 0
         return {"seafloor_class": classes}
     if view_id == "dryland_landforms":
         from .deposits import distance_km
-        arid = np.asarray(fields["aridity"], dtype=float) < 1
+        arid = np.asarray(fields["aridity"], dtype=float) < .5
         pan = np.asarray(fields["salt_pan"], dtype=bool)
         river = np.asarray(fields["is_river"], dtype=bool)
         classes = np.zeros(land.shape, dtype=np.int16)

@@ -133,7 +133,8 @@ class Climate:
 
     def declination(self, phase):
         """Solar declination, radians. phase 0 = northern midwinter."""
-        return -np.deg2rad(self.orbit.obliquity_deg) * np.cos(2.0 * np.pi * phase)
+        from .orbit import solar_declination
+        return solar_declination(self.orbit.obliquity_deg, phase)
 
     def insolation(self, decl, phase=0.0):
         """Daily-mean top-of-atmosphere flux, W/m^2. Handles polar day/night."""

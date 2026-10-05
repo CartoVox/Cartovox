@@ -430,7 +430,7 @@ def _block_size(columns: int) -> int:
     return max(2, int(columns) // 160)
 
 
-def prominence(elevation: np.ndarray) -> np.ndarray:
+def local_relief(elevation: np.ndarray) -> np.ndarray:
     """Height of each cell above the smoothed local base level, in metres.
 
     A peak on a plateau is drawn by how far it stands above its surroundings,
@@ -515,7 +515,7 @@ def fields(source, cache: Dict[str, Any]) -> Dict[str, np.ndarray]:
         "streak": streak,
         "gap": crack_gap(source.seed, (rows, columns)),
         "snow": snow_cover(source.elevation, source.biome_id),
-        "prominence": prominence(source.elevation),
+        "local_relief": local_relief(source.elevation),
         "high": np.clip(high * 1.4, 0.0, 1.0),
         "volcanic": volcanic_ground(source),
     }
@@ -648,7 +648,7 @@ def relief_placements(source, plan, cache: Dict[str, Any]) -> Dict[str, np.ndarr
     row, col = _grid_index(source, fx, fy)
     grid = fields(source, cache)
     elevation = source.elevation[row, col]
-    rise = grid["prominence"][row, col]
+    rise = grid["local_relief"][row, col]
     snow = grid["snow"][row, col]
     water = (elevation <= 0.0) | source.lake[row, col] | source.salt_pan[row, col]
     biome = np.clip(np.asarray(source.biome_id, dtype=np.int64)[row, col], 0, len(BIOMES) - 1)
@@ -1272,7 +1272,7 @@ def availability(source, report: Dict[str, Dict[str, Any]]) -> None:
         report["forests"].update(available=False, reason="no saved canopy is dense enough for trees")
     else:
         report["forests"]["source"] = "tree stamps placed by saved canopy density and biome"
-    rise = fields(source, scratch)["prominence"]
+    rise = fields(source, scratch)["local_relief"]
     if not bool(np.any(land & (rise > 60.0))):
         report["mountains"].update(available=False, reason="no land stands above its surroundings")
     else:

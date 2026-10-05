@@ -162,10 +162,17 @@ This note grows as the work lands.
   potential join the Map library. Each explains its saved data and limits.
   Crust ages require a deep-time world; candidate landforms and habitat
   envelopes are identified as interpretations rather than surveyed features.
-- **Peaks, waterfalls and oases have their own marks.** Prominent grid summits,
-  steep routed river reaches and dry ground above shallow groundwater can
+- **Peaks, waterfalls and oases have their own marks.** Local grid summits,
+  river reaches with over 1% gradient and desert ground above shallow groundwater can
   have names, symbols and dossiers. A waterfall mark describes a drop across
   simulation cells; an oasis mark does not establish drinking-water quality.
+- **Fixed:** shallow seafloor uses depth to recognise shelves on either crust
+  type, and dune and oasis candidates exclude steppe. Summit relief describes
+  nearby grid cells rather than topographic prominence.
+- **Fixed:** annual sunlight, seasonal climate and Weather year's convergence
+  belt share exact axial-tilt geometry, including high-tilt planets. New builds
+  may change climate and its downstream terrain, water, ecology and settlements;
+  opening an existing world leaves its saved fields intact.
 - **Follow the ITCZ through the year.** Weather year's new convergence-belt
   layer follows the climate model's seasonal solar shift and land influence.
 - **More life and materials.** Species & varieties adds 39 habitat envelopes,

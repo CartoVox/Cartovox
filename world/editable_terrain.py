@@ -240,7 +240,7 @@ def generate(world_dir: str | Path, *, mode: str, amount: str,
                        - sum(item["id"] in existing for item in selected)),
         "kind_counts": dict(sorted(counts.items())),
         "disable_layers": wanted_layers,
-        "source": ("Saved elevation and prominence, volcanic boundaries and provinces, "
+        "source": ("Saved elevation and local relief, volcanic boundaries and provinces, "
                    "biome, canopy, wetlands, snowline and the world seed"),
     }
 

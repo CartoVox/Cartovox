@@ -21,7 +21,7 @@ def test_saved_relief_and_biomes_create_varied_editable_vectors(world):
             "forests": {"size": 1.0, "density": 1.0},
         }})
 
-    assert result["source"].startswith("Saved elevation and prominence")
+    assert result["source"].startswith("Saved elevation and local relief")
     assert 20 < len(result["objects"]) <= editable_terrain.AMOUNTS["balanced"]
     assert result["target"] == len(result["objects"])
     assert result["layer"]["name"] == "Editable terrain"

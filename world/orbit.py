@@ -191,13 +191,23 @@ def daily_mean_insolation(lat_rad: np.ndarray, declination_rad: float,
     return np.maximum(q, 0.0)
 
 
+def solar_declination(obliquity_deg: float, orbital_phase):
+    """Exact axial-tilt geometry; phase zero is northern midwinter.
+
+    sin(declination) = sin(obliquity) * sin(solar longitude).
+    The solar longitude here is 2*pi*phase - pi/2.
+    """
+    return np.arcsin(np.clip(-np.sin(np.deg2rad(obliquity_deg))
+                             * np.cos(2 * np.pi * np.asarray(orbital_phase)), -1, 1))
+
+
 def annual_insolation_by_latitude(lat_rad: np.ndarray, state: OrbitalState,
                                   samples: int = 48) -> np.ndarray:
     phases = np.linspace(0.0, 1.0, samples, endpoint=False)
     weights = orbital_time_weights(state, phases)
     fields = []
     for phase in phases:
-        decl = -np.deg2rad(state.obliquity_deg) * np.cos(2.0 * np.pi * phase)
+        decl = solar_declination(state.obliquity_deg, phase)
         fields.append(daily_mean_insolation(
             lat_rad, decl, float(stellar_flux_wm2(state, phase))))
     return np.tensordot(weights, np.stack(fields), axes=(0, 0))

@@ -504,7 +504,8 @@ def scalar_field(year: YearData, layer: str, step: int, steps: int
     if layer == "storm":
         return storm_index(year, blended_field(year, "temperature", phase))
     if layer == "itcz":
-        declination = -year.obliquity_deg * np.cos(2 * np.pi * phase)
+        from .orbit import solar_declination
+        declination = np.rad2deg(solar_declination(year.obliquity_deg, phase))
         shift = declination / max(year.obliquity_deg, 1e-6) * year.itcz_shift_deg
         pull = year.itcz_land_pull if year.itcz_land_pull is not None else np.zeros(year.shape)
         centre = shift * (1 + year.itcz_land_boost * pull)

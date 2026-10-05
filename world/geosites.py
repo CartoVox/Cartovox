@@ -104,7 +104,7 @@ import numpy as np
 
 SCHEMA_VERSION = 1
 #: Bump when any rule, count or name changes, so cached files are rebuilt.
-RULES_VERSION = 4
+RULES_VERSION = 5
 CACHE_DIR = ".geosites-cache"
 CACHE_FILE = "geosites.json"
 
@@ -161,11 +161,11 @@ KINDS = (
     ("cold_seep", "vent", "Cold seep", "#9fd8c6",
      "Methane and brine seeping from the sea floor, feeding mussel and tube-worm beds."),
     ("peak", "landmark", "Mountain peak", "#886d58",
-     "Prominent local summit resolved on the saved terrain grid."),
+     "Local summit with over 200 m of relief within two grid cells; not topographic prominence."),
     ("waterfall", "landmark", "Waterfall candidate", "#50a9d1",
-     "Steep river reach; individual falls cannot be resolved at world-grid scale."),
+     "Routed river reach with over 1% gradient; individual falls cannot be resolved at world-grid scale."),
     ("oasis", "landmark", "Oasis candidate", "#5d9959",
-     "Shallow groundwater in dry ground; salinity and drinking-water quality are unknown."),
+     "Shallow groundwater in desert ground (aridity < 0.5); salinity and drinking-water quality are unknown."),
 )
 KIND_IDS = tuple(row[0] for row in KINDS)
 KIND_FAMILY = {row[0]: row[1] for row in KINDS}
@@ -1579,10 +1579,11 @@ def landmarks(g: _Ground, fields: Mapping[str, Any], seed: int) -> List[Dict[str
     their placement and names stable. Missing hydrology never invents falls.
     """
     low = _window_min(g.elevation, 2)
-    prominence = np.maximum(g.elevation - low, 0)
-    peak = g.ground & g.peak2 & (g.elevation > 700) & (prominence > 200)
-    rows = [_record(g, "peak", r, c, reason="a prominent local summit on the saved terrain grid")
-            for r, c, _ in _pick(g, prominence, peak, 160, 180, _rng(seed, "landmark-peaks"))]
+    local_relief = np.maximum(g.elevation - low, 0)
+    peak = g.ground & g.peak2 & (g.elevation > 700) & (local_relief > 200)
+    rows = [_record(g, "peak", r, c, local_relief_m=round(float(local_relief[r, c]), 1),
+                    reason="a local summit with over 200 m of relief within two cells; not topographic prominence")
+            for r, c, _ in _pick(g, local_relief, peak, 160, 180, _rng(seed, "landmark-peaks"))]
     if {"is_river", "flow_receiver_a", "discharge_mean_m3s"} <= set(fields):
         receiver = np.asarray(fields["flow_receiver_a"], dtype=int)
         flat = g.elevation.reshape(-1)
@@ -1591,13 +1592,21 @@ def landmarks(g: _Ground, fields: Mapping[str, Any], seed: int) -> List[Dict[str
         drop = np.maximum(g.elevation - flat[target], 0)
         river = np.asarray(fields["is_river"], dtype=bool)
         flow = np.asarray(fields["discharge_mean_m3s"], dtype=float)
-        falls = g.ground & river & valid & g.ground.reshape(-1)[target] & (drop > 80) & (flow > 1)
+        xyz = g.grid.xyz.reshape(-1, 3)
+        routed = np.flatnonzero(g.ground & river & valid & (flow > 1))
+        distance_m = np.arccos(np.clip(np.sum(xyz[routed] * xyz[target.reshape(-1)[routed]], axis=1), -1, 1))
+        distance_m *= g.radius_km * 1000
+        gradient = np.zeros(g.shape)
+        gradient.reshape(-1)[routed] = np.divide(drop.reshape(-1)[routed], distance_m,
+            out=np.zeros(routed.size), where=distance_m > 0)
+        falls = g.ground & river & valid & g.ground.reshape(-1)[target] & (gradient > .01) & (flow > 1)
         for r, c, _ in _pick(g, drop * np.sqrt(np.maximum(flow, 0)), falls, 80, 140, _rng(seed, "landmark-falls")):
             rows.append(_record(g, "waterfall", r, c, drop_across_cell_m=round(float(drop[r, c]), 1),
-                                reason="a steep routed river reach; the drop spans a simulation cell, not a measured waterfall"))
+                                reach_gradient=round(float(gradient[r, c]), 5),
+                                reason="a routed river reach with over 1% gradient; not a measured waterfall"))
     if {"aridity", "depth_to_water_m", "salt_pan"} <= set(fields):
         depth = np.asarray(fields["depth_to_water_m"], dtype=float)
-        dry = np.asarray(fields["aridity"], dtype=float) < 1
+        dry = np.asarray(fields["aridity"], dtype=float) < .5
         pan = np.asarray(fields["salt_pan"], dtype=bool)
         oasis = g.ground & dry & ~pan & np.isfinite(depth) & (depth >= 0) & (depth < 12)
         for r, c, _ in _pick(g, 12 - depth, oasis, 80, 140, _rng(seed, "landmark-oases")):

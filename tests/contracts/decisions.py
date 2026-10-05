@@ -58,6 +58,9 @@ PERSISTENT = "PERSISTENT"
 # A-09: Chapter tools closes its nested lens disclosure on dismissal.
 # Existing controls remain reachable; manuscript and travel payload shapes
 # stay unchanged while coverage, note anchors and local railway data are fixed.
+# A-10: derived seafloor/landmark descriptions name computed depth, local
+# relief, desert aridity and routed gradient. Exact orbital geometry changes
+# future simulations intentionally; existing saved fields stay read-only.
 
 
 # ---------------------------------------------------------------------------

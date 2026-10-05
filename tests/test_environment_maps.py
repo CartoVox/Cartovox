@@ -195,7 +195,8 @@ def test_landmarks_need_water_evidence_and_preserve_older_sites(world):
     f["flow_receiver_a"][10, 32] = 9 * 48 + 32
     f["discharge_mean_m3s"] = np.where(f["is_river"], 10., 0.)
     f["depth_to_water_m"][8, 40] = 3
-    g = geosites._Ground(f)
+    f["aridity"][8, 40] = .4
+    g = geosites._Ground(f, radius_km=30)
     rows = geosites.landmarks(g, f, 42)
     assert {row["kind"] for row in rows} == {"peak", "waterfall", "oasis"}
     assert geosites.landmarks(g, f, 42) == rows
@@ -233,3 +234,58 @@ def test_added_species_stay_on_their_side_of_the_coast(world):
         assert np.isfinite(fit).all() and fit.min() >= 0 and fit.max() <= 1
         wrong = f["land"] if species_ranges.is_sea_species(row) else ~f["land"]
         assert not fit[wrong].any(), row["id"]
+
+
+@pytest.mark.parametrize("crust", [False, True])
+def test_shallow_seafloor_is_a_shelf_regardless_of_crust(world, crust):
+    directory, f = world
+    f["continental_crust"][:] = crust
+    f["elevation"][:] = -100
+    f["land"][:] = False
+    f["boundary_type"][:] = 0
+    assert (em.calculate("seafloor", f, str(directory))["seafloor_class"] == 1).all()
+
+
+def test_dune_and_oasis_candidates_exclude_steppe(world):
+    directory, f = world
+    f["elevation"][:] = 100
+    f["land"][:] = True
+    f["boundary_type"][:] = 0
+    f["aridity"][:] = .5
+    f["aridity"][:, :12] = .49
+    f["depth_to_water_m"][:] = 3
+    dunes = em.calculate("dryland_landforms", f, str(directory))["dryland_landforms_class"]
+    assert (dunes[:, :12] == 1).all()
+    assert not dunes[:, 12:].any()
+    oases = geosites.landmarks(geosites._Ground(f), f, 42)
+    assert oases and all(row["kind"] == "oasis" and row["col"] < 12 for row in oases)
+
+
+def test_waterfall_gradient_uses_receiver_distance(world):
+    directory, f = world
+    f["elevation"][:] = 1000
+    f["is_river"][12, 30] = True
+    f["elevation"][13, 30] = 900
+    f["flow_receiver_a"] = np.full(f["land"].shape, -1, dtype=int)
+    f["flow_receiver_a"][12, 30] = 13 * 48 + 30
+    f["discharge_mean_m3s"] = np.where(f["is_river"], 10., 0.)
+    assert not geosites.landmarks(geosites._Ground(f), f, 42)
+    rows = geosites.landmarks(geosites._Ground(f, radius_km=30), f, 42)
+    falls = [row for row in rows if row["kind"] == "waterfall"]
+    assert len(falls) == 1 and falls[0]["reach_gradient"] > .01
+
+
+def test_high_tilt_insolation_uses_exact_declination(world):
+    from world.orbit import fixed_orbital_state, daily_mean_insolation, orbital_time_weights, stellar_flux_wm2
+    from world.config import PlanetConfig
+    directory, f = world
+    f["orbital_obliquity_deg"] = np.array([60.])
+    state = fixed_orbital_state(PlanetConfig(), {"obliquity_deg": 60.})
+    phases = np.arange(360) / 360
+    lat = np.deg2rad(90 - (np.arange(24) + .5) * 180 / 24)
+    expected = sum(weight * daily_mean_insolation(lat,
+        np.arcsin(-np.sin(np.deg2rad(60)) * np.cos(2 * np.pi * phase)),
+        float(stellar_flux_wm2(state, phase)))
+        for phase, weight in zip(phases, orbital_time_weights(state, phases)))
+    actual = em.calculate("annual_insolation", f, str(directory))["annual_insolation_wm2"]
+    np.testing.assert_allclose(actual[:, 0], expected, rtol=1e-12)

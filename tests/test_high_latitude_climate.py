@@ -85,6 +85,16 @@ def test_ease_latitude_leaves_everything_below_the_ease_alone():
     assert abs(float(ease_latitude(np.array([just_above]), lim)[0]) - just_above) < 1e-6
 
 
+def test_climate_declination_uses_exact_geometry_at_high_tilt():
+    cfg = PlanetConfig(axial_tilt_deg=60)
+    grid = Grid(48, 24, cfg.radius_km)
+    elevation = np.zeros((24, 48))
+    climate = Climate(grid, cfg, elevation, elevation > 0)
+    assert np.rad2deg(climate.declination(.125)) == pytest.approx(-37.761243907)
+    assert np.rad2deg(climate.declination(0)) == pytest.approx(-60)
+    assert np.rad2deg(climate.declination(.25)) == pytest.approx(0)
+
+
 def test_a_narrow_limit_still_fits_its_ease():
     # The equatorial belt asks for 22°: the ease is half of that.
     lim = np.deg2rad(22.0)
