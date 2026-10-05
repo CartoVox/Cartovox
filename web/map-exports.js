@@ -257,6 +257,7 @@
         listen(node('btn-dl-kml'), 'click', exportKml);
         listen(node('btn-dl-gpkg'), 'click', exportGeoPackage);
         listen(node('btn-dl-interactive'), 'click', exportInteractive);
+        listen(node('btn-dl-foundry-module'), 'click', exportFoundryModule);
         listen(node('btn-dl-mbtiles'), 'click', exportTiles);
         listen(node('btn-dl-stl'), 'click', event => exportTerrainMesh(event, 'stl'));
         listen(node('btn-dl-obj'), 'click', event => exportTerrainMesh(event, 'obj'));
@@ -1205,6 +1206,36 @@
         if (worldId) {
           exportWork('the GeoPackage', () => openExternal(`/api/worlds/${worldId}/export/gpkg`, '_blank'));
         }
+      }
+
+      async function exportFoundryModule(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld('Foundry export needs a saved world',
+          'Open a committed world before exporting its saved maps and gazetteer.');
+        if (worldId) await exportWork('the Foundry world module', async () => {
+          if (context.flushDocuments && !await context.flushDocuments()) {
+            announce('unavailable', 'Map changes could not be saved',
+              'Return to Render Studio to retry saving before exporting the Foundry module.');
+            return;
+          }
+          const response = await request(`/api/worlds/${worldId}/export/foundry-module`);
+          if (!response.ok) {
+            let message = 'The Foundry module could not be created';
+            try { message = (await response.json()).error || message; } catch (_) {}
+            throw new Error(message);
+          }
+          const blob = await response.blob();
+          const href = urlApi.createObjectURL(blob);
+          try {
+            const link = doc.createElement?.('a');
+            if (!link) throw new Error('The browser could not create the download');
+            link.href = href;
+            link.download = `${worldId}_foundry_module.zip`;
+            link.click?.();
+            announce('completed', 'Foundry module downloaded',
+              'Extract the module into Foundry Data/modules, enable it and import as the active GM.');
+          } finally { urlApi.revokeObjectURL?.(href); }
+        });
       }
 
       function exportInteractive(event) {

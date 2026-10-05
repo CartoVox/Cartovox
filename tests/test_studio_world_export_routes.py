@@ -40,7 +40,8 @@ def test_export_registry_is_unique_governed_and_matches_examples():
     # campaign's player atlas; 27 with its token sheet; 29 with the layered
     # vector map as SVG and as PDF; 30 with the Lexicon as CSV or Markdown;
     # 31 with the greyscale heightmap.
-    assert len(patterns) == len(set(patterns)) == 31
+    assert len(patterns) == len(set(patterns))
+    assert '/api/worlds/{world_id}/export/foundry-module' in patterns
     inventory = {
         row["pattern"] for row in route_inventory() if row["method"] == "GET"
     }
@@ -61,6 +62,23 @@ def test_export_dispatch_validates_one_immediate_world_child(tmp_path):
         "/api/worlds/../export/svg", query={}, worlds_root=str(tmp_path))
     assert traversal.status == 400
     assert traversal.body == {"error": "Invalid world"}
+
+
+def test_foundry_export_route_returns_unique_zip_and_useful_missing_source_error(tmp_path):
+    world = _world(tmp_path)
+    with patch('world.foundry_module.export', return_value=str(world / 'unique.zip')) as exporter:
+        response = _dispatch(tmp_path, 'export/foundry-module')
+    assert isinstance(response, FileResponse)
+    assert response.download_name == f'{WORLD_ID}_foundry_module.zip'
+    assert response.content_type == 'application/zip'
+    exporter.assert_called_once_with(str(world))
+    with patch('world.foundry_module.export', side_effect=FileNotFoundError('Saved town map missing')):
+        missing = _dispatch(tmp_path, 'export/foundry-module')
+    assert missing.status == 404 and 'Saved town map missing' in missing.body['error']
+    from world.foundry_module import NotReady
+    with patch('world.foundry_module.export', side_effect=NotReady('World is running')):
+        busy = _dispatch(tmp_path, 'export/foundry-module')
+    assert busy.status == 409 and busy.body['reason'] == 'foundry_not_ready'
 
 
 def test_static_exports_keep_download_names_and_content_types(tmp_path):

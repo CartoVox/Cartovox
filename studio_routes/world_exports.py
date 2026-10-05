@@ -328,6 +328,20 @@ def get_geopackage(world_id: str, world_dir: str, _query: Query,
                         content_type="application/geopackage+sqlite3")
 
 
+def get_foundry_module(world_id: str, world_dir: str, _query: Query,
+                       _params: Mapping[str, str]) -> RouteResponse:
+    from world.foundry_module import NotReady, export
+    try:
+        path = export(world_dir)
+    except NotReady as exc:
+        return JsonResponse({'error': str(exc), 'reason': 'foundry_not_ready'}, 409)
+    except FileNotFoundError as exc:
+        return JsonResponse({'error': f'A saved Foundry source is unavailable: {exc}'}, 404)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        return JsonResponse({'error': f'Could not export the Foundry module: {error_text(exc)}'}, 400)
+    return FileResponse(path, download_name=f'{world_id}_foundry_module.zip', content_type='application/zip')
+
+
 def get_reader_packet(world_id: str, world_dir: str, query: Query,
                       _params: Mapping[str, str]) -> RouteResponse:
     """A reader's companion: the entries the author chose, the map, the names and the history."""
@@ -836,6 +850,7 @@ def get_codex_zip(world_id: str, world_dir: str, _query: Query,
 
 
 WORLD_EXPORT_ROUTES = (
+    _world_route('/api/worlds/{world_id}/export/foundry-module', 'export/foundry-module', get_foundry_module),
     _world_route("/api/worlds/{world_id}/export/stl", r"export/(?P<kind>stl)", get_mesh),
     _world_route("/api/worlds/{world_id}/export/obj", r"export/(?P<kind>obj)", get_mesh),
     _world_route("/api/worlds/{world_id}/export/glb", r"export/(?P<kind>glb)", get_mesh),

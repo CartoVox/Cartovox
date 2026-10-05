@@ -9,16 +9,16 @@ targets are Apple Silicon macOS and Linux x64; native Windows qualification is p
 - **Build with less memory.** Create offers a fixed 720 × 360 profile with
   four seasons, standard map detail and illustrated plates deferred. Preflight
   recommends it on 8 GB machines; other output choices return to Standard.
-- Create's pending actions leave keyboard focus while you choose a route.
-  Route descriptions stay readable in dark mode.
+- Create's pending actions leave keyboard focus while you choose a route; route descriptions stay readable in dark mode.
 - Disclosure help uses its heading's hover/focus tip; help, toolbar movement and travel targets are easier to activate.
 - Compact Settings keeps its screen-reader name. Missing Compendium values have no unnamed links; status messages have a named region.
 
 ## Maps
 
-- Atlas collections and search previews use fewer columns in narrow windows.
-- Category counts draw attention to missing maps; screen readers still hear
-  completeness for every category.
+- Atlas collections and search previews use fewer columns in narrow windows; category counts highlight missing maps and announce completeness.
+- **Bring a world to Foundry.** Export saved world, region and town maps,
+  linked encounter maps, gazetteer journals and pins as an offline module.
+  GM import preserves existing edits; native Foundry checks remain pending.
 - **Read named rocks.** Rock types and rock families sit alongside separate
   surface deposits and present ice. Inspect a cell, author rock regions, or
   carry the geological readings into geological, GeoJSON and SVG exports.

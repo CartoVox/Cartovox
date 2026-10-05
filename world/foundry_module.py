@@ -1,0 +1,468 @@
+"""An offline, system-independent Foundry module from saved author sources.
+
+The importer uses Foundry's document API, rather than pretending JSON files
+are LevelDB compendium packs. No world is changed when the module is enabled.
+"""
+from __future__ import annotations
+
+import hashlib
+import html
+import io
+import json
+import math
+from pathlib import Path
+import tempfile
+import zipfile
+
+from PIL import Image
+
+MAX_ENTRIES = 3000
+MAX_MAPS = 200
+MAX_BYTES = 256 * 1024 * 1024
+SOURCES = ('city_plans', 'projection_sources', 'styles', 'codex')
+
+
+class NotReady(ValueError):
+    """A saved world is busy, incomplete or changed during capture."""
+
+
+def _ready(root, manifest):
+    from .jobs import REGISTRY
+    if not manifest.get('active_revision') or manifest.get('project_status', 'completed') != 'completed':
+        raise NotReady('Complete and save the world before exporting to Foundry')
+    if REGISTRY.status_snapshot(manifest.get('id') or root.name, '', 0).get('status') in ('running', 'queued'):
+        raise NotReady('Wait for this world’s running job to finish before exporting to Foundry')
+
+
+def _stamp(root, names):
+    result = []
+    for name in names:
+        path = root / name
+        if path.is_symlink():
+            raise ValueError('Foundry sources must stay inside their project')
+        paths = sorted(path.rglob('*')) if path.is_dir() else [path]
+        for item in paths:
+            if item.is_symlink():
+                raise ValueError('Foundry sources must not be symbolic links')
+            if item.is_file():
+                info = item.stat()
+                result.append((item.relative_to(root).as_posix(), info.st_size,
+                               info.st_mtime_ns, info.st_ino))
+    return result
+
+
+def _read(root, relative):
+    if Path(relative).is_absolute() or '..' in Path(relative).parts:
+        raise ValueError('Foundry asset resolved outside its project')
+    path = root / relative
+    if not path.resolve().is_relative_to(root.resolve()):
+        raise ValueError('Foundry asset resolved outside its project')
+    current = path
+    while current != root.parent:
+        if current.is_symlink():
+            raise ValueError('Foundry sources must not be symbolic links')
+        current = current.parent
+    if path.stat().st_size > MAX_BYTES:
+        raise ValueError('One Foundry asset exceeds 256 MiB')
+    return path.read_bytes()
+
+
+def _json(root, relative, default):
+    return json.loads(_read(root, relative)) if (root / relative).exists() else default
+
+
+def _text(value):
+    return html.escape(str(value or ''), quote=True)
+
+
+def _world_stamp(root):
+    from .regional_refinement_settings import CACHE_DIR
+    names = tuple(sorted(set(SOURCES) | {CACHE_DIR} | {path.name for path in root.iterdir()
+                  if path.is_file() and not path.name.startswith('.')}))
+    return _stamp(root, names)
+
+
+def _journal(key, name, content):
+    return dict(key=key, name=str(name), pages=[dict(name=str(name), type='text',
+                text=dict(format=1, content=content))], ownership={'default': 0})
+
+
+def _dossier_html(dossier):
+    pieces = [f"<h1>{_text(dossier.get('name'))}</h1>"]
+    if dossier.get('subtitle'):
+        pieces.append('<p>' + _text(dossier['subtitle']) + '</p>')
+    pronunciation = dossier.get('pronunciation') or {}
+    if pronunciation.get('say'):
+        pieces.append('<p>Said ' + _text(pronunciation['say']) +
+                      ('; means ' + _text(pronunciation['gloss']) if pronunciation.get('gloss') else '') + '</p>')
+    for section in dossier.get('sections') or []:
+        if section.get('id') in ('books', 'imported', 'lore'):
+            continue
+        pieces.append(f"<h2>{_text(section.get('title'))}</h2>"
+                      + ('<p>' + _text(section['status']) + '</p>' if section.get('status') else '') + '<dl>')
+        for fact in section.get('facts') or []:
+            pieces.append(f"<dt>{_text(fact.get('label'))}</dt><dd>{_text(fact.get('value'))}"
+                          f" <small>({_text(fact.get('status'))})</small>"
+                          + ('<p>' + _text(fact['note']) + '</p>' if fact.get('note') else '') + '</dd>')
+        pieces.append('</dl>')
+        for paragraph in section.get('paragraphs') or []:
+            pieces.append('<p>' + _text(paragraph) + '</p>')
+        for item in section.get('items') or []:
+            if isinstance(item, dict):
+                pieces.append('<p><strong>' + _text(item.get('title') or item.get('name')) +
+                              '</strong> ' + _text(item.get('text') or item.get('description')) + '</p>')
+            else:
+                pieces.append('<p>' + _text(item) + '</p>')
+    if dossier.get('seasons'):
+        pieces.append('<h2>A year here</h2><ul>')
+        for season in dossier['seasons']:
+            details = [str(season.get('label') or '')]
+            for key, unit in (('temperature_c', ' °C'), ('rain_mm', ' mm rain'), ('daylight_hours', ' h daylight')):
+                if season.get(key) is not None:
+                    details.append(str(season[key]) + unit)
+            if season.get('wind_from'):
+                details.append('wind from ' + str(season['wind_from']))
+            details.extend(season.get('notes') or [])
+            pieces.append('<li>' + _text(' · '.join(details)) + '</li>')
+        pieces.append('</ul>')
+    for sense, rows in (dossier.get('senses') or {}).items():
+        pieces.append('<h2>' + _text(sense.capitalize()) + '</h2>')
+        pieces.extend('<p>' + _text(row) + '</p>' for row in rows)
+    for title, rows in (('Related', dossier.get('related') or []), ('Roads out', dossier.get('neighbours') or [])):
+        if rows:
+            pieces.append('<h2>' + title + '</h2><ul>')
+            for row in rows:
+                description = row.get('name') or row.get('id') or ''
+                if row.get('distance_km') is not None:
+                    description += f" — {row['distance_km']} km {row.get('bearing') or ''}"
+                pieces.append('<li>' + _text(description) + '</li>')
+            pieces.append('</ul>')
+    pieces.extend('<p><em>' + _text(caveat) + '</em></p>' for caveat in dossier.get('caveats') or [])
+    return ''.join(pieces)
+
+
+def point(lat, lon, bounds, width, height):
+    """Geographic position on a wrap-aware sheet; off-sheet points omitted."""
+    if type(lat) not in (int, float) or type(lon) not in (int, float):
+        return None
+    if not math.isfinite(lat) or not math.isfinite(lon):
+        return None
+    south, north, west, east = bounds
+    x = (lon - west) % 360
+    span = east - west
+    if not south <= lat <= north or x > span:
+        return None
+    return (min(width - 1, x / span * width),
+            min(height - 1, (north - lat) / (north - south) * height))
+
+
+def _crop(data, bounds):
+    """Resample at exact pixel-centre bounds, including the date line."""
+    import numpy as np
+    south, north, west, east = bounds
+    with Image.open(io.BytesIO(data)) as image:
+        image.load()
+        array = np.asarray(image.convert('RGB'))
+    width = min(1800, max(360, round(array.shape[1] * (east - west) / 360)))
+    height = max(2, round(width * (north - south) / (east - west)))
+    if width * height > 16_000_000:
+        raise ValueError('This regional map is too tall for a Foundry sheet')
+    lat = north - (np.arange(height) + .5) / height * (north - south)
+    lon = west + (np.arange(width) + .5) / width * (east - west)
+    rows = np.clip(((90 - lat) / 180 * array.shape[0]).astype(int), 0, array.shape[0] - 1)
+    cols = ((lon + 180) / 360 * array.shape[1]).astype(int) % array.shape[1]
+    output = io.BytesIO()
+    Image.fromarray(array[rows][:, cols]).save(output, format='PNG')
+    return output.getvalue()
+
+
+def build(world_dir):
+    from .gazetteer import build_gazetteer_index, build_gazetteer_entry, bulk_world
+    from .lore_scope import with_lore, catalog
+    from .regional_projects import load_regional_projects
+    from .world_hotspots import read_file
+    from .paths import resource_path
+
+    root = Path(world_dir).absolute()
+    _world_stamp(root)
+    _ready(root, _json(root, 'world.json', {}))
+    if not (root / 'projection_sources/01_relief.png').is_file():
+        from .projection import render_saved_projection_source
+        render_saved_projection_source(str(root), 'relief')
+    # Prepare missing presentation caches before capture. Subsequent reads
+    # remain coherent with the author's saved regional view selection.
+    from .regions import _source_path
+    preliminary = load_regional_projects(str(root), decorate=False)
+    if preliminary.get('skipped_records'):
+        raise ValueError('Repair damaged regional project records before exporting to Foundry')
+    source_files = {'relief': 'projection_sources/01_relief.png'}
+    for project in preliminary.get('projects') or []:
+        view = project['view']
+        if not project.get('refinement') and view != 'precipitation' and view not in source_files:
+            source_files[view] = Path(_source_path(str(root), view)).relative_to(root).as_posix()
+    before = _world_stamp(root)
+    manifest = _json(root, 'world.json', {})
+    _ready(root, manifest)
+    identity = [manifest.get('id') or root.name, manifest.get('created_at')]
+    module_id = 'cartovox-world-' + hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:16]
+    entries = with_lore(build_gazetteer_index(str(root)), str(root)).get('entries') or []
+    if len(entries) > MAX_ENTRIES:
+        raise ValueError('Foundry modules support up to 3,000 gazetteer entries')
+    name = manifest.get('name') or next((row['name'] for row in entries if row['kind'] == 'world'), root.name)
+    journals, scenes, assets, warnings = [], [], {}, []
+    authored = {row['id']: row for row in catalog(str(root), text=True)['entries']}
+    with bulk_world(str(root)) as world:
+        for entry in entries:
+            if entry['id'] in authored:
+                row = authored[entry['id']]
+                # Export the complete accepted/written note, not the six-paragraph
+                # gazetteer preview. Treat its source as text, never executable HTML.
+                body = '<h1>' + _text(row['title']) + '</h1><p>' + _text(
+                    row['category_label'] + ' · ' + row['scope']['label']) + '</p>'
+                body += '<p>' + _text('Imported note' if row['source'] == 'imported' else 'Your note') + '</p>'
+                body += '<pre style="white-space:pre-wrap">' + _text(row.get('text') or '') + '</pre>'
+                journals.append(_journal(entry['id'], entry['name'], body))
+                continue
+            journals.append(_journal(entry['id'], entry['name'], _dossier_html(
+                build_gazetteer_entry(str(root), entry['id'], world=world))))
+    journal_keys = {row['key'] for row in journals}
+
+    def add_map(key, title, data, bounds=None, scene=None):
+        if len(scenes) >= MAX_MAPS:
+            raise ValueError('Foundry modules support up to 200 maps')
+        with Image.open(io.BytesIO(data)) as image:
+            if image.width * image.height > 32_000_000:
+                raise ValueError('Foundry map images support up to 32 million pixels')
+            image.load()
+            width, height = image.size
+        filename = hashlib.sha256(key.encode()).hexdigest()[:20] + '.png'
+        assets['maps/' + filename] = data
+        if sum(map(len, assets.values())) > MAX_BYTES:
+            raise ValueError('Foundry module exceeds 256 MiB; reduce the number of saved maps')
+        document = dict(name=title, width=width, height=height, padding=0,
+                        grid={'type': 0, 'size': 100, 'distance': 100, 'units': 'px'},
+                        tokenVision=False, navigation=False, active=False,
+                        ownership={'default': 0}, fog={'exploration': False})
+        if scene:
+            document.update(scene)
+        elif bounds:
+            document['grid'].update(distance=(bounds[3] - bounds[2]) / width * 100, units='degrees')
+        document['_id'] = hashlib.sha256((module_id + ':' + key).encode()).hexdigest()[:16]
+        document['background'] = {'src': f'modules/{module_id}/maps/{filename}'}
+        document['notes'] = []
+        scenes.append(dict(key=key, document=document, bounds=bounds))
+        return scenes[-1]
+
+    # Only uncaptained projection sheets have geographic pixels all the way
+    # to their edges. Never place geographic pins on a decorated atlas plate.
+    world_image = _read(root, 'projection_sources/01_relief.png')
+    add_map('world', name, world_image, [-90, 90, -180, 180])['journal'] = 'world:world'
+    regional = load_regional_projects(str(root), decorate=False)
+    if regional.get('skipped_records'):
+        raise ValueError('Repair damaged regional project records before exporting to Foundry')
+    projects = regional.get('projects') or []
+    if projects != preliminary.get('projects', []):
+        raise NotReady('The saved regional maps changed during export. Retry with their latest saved views.')
+    from .regional_refinement import is_fresh, refinement_dir
+    for project in projects:
+        key = 'region:' + project['id']
+        bounds = project['bounds']
+        view = project['view']
+        if project.get('refinement'):
+            if not is_fresh(str(root), project):
+                raise NotReady(f"Refresh the saved refinement for {project['title']} before exporting")
+            folder = Path(refinement_dir(str(root), project['id'], project['refinement'].get('input_digest', '')))
+            data = _read(root, (folder / f'{view}.png').relative_to(root).as_posix())
+        else:
+            if view == 'precipitation':
+                # The printable rainfall plate has axes and a colour bar;
+                # its border pixels are not geographic coordinates.
+                from .dynamic_maps import render_dynamic_map
+                source = render_dynamic_map(str(root), 'precipitation', labels=False, graticule=False)
+            else:
+                source = world_image if view == 'relief' else _read(root, source_files[view])
+            data = _crop(source, bounds)
+        add_map(key, project['title'], data, bounds)['view'] = view
+        journals.append(_journal(key, project['title'], '<p>' + _text(project.get('description')) + '</p>'))
+        journal_keys.add(key)
+        for pin in project['pins']:
+            pin_key = key + ':pin:' + pin['id']
+            journals.append(_journal(pin_key, pin['title'], '<p>' + _text(pin['summary']) + '</p>'))
+            journal_keys.add(pin_key)
+            document = scenes[-1]['document']
+            pixel = point(pin['lat'], pin['lon'], bounds, document['width'], document['height'])
+            if pixel:
+                document['notes'].append(dict(key=pin_key, journal=pin_key, x=pixel[0], y=pixel[1],
+                    text=pin['title'], texture={'src': 'icons/svg/book.svg'}, iconSize=32))
+    for town in _json(root, 'city_plans/city_plans.json', {}).get('plans') or []:
+        key = 'town:' + town['key']
+        add_map(key, town['name'], _read(root, town['path']))
+        journals.append(_journal(key, town['name'], '<p>' + _text(town.get('why')) +
+                                 '</p><p>Saved town reference plan; gridless, without encounter walls.</p>'))
+        journal_keys.add(key)
+
+    # Saved linked encounter maps retain their own grid, authored geometry
+    # and pins. Render only the saved composition; never run terrain or
+    # refinement simulation as a side effect of an export.
+    from . import map_documents, render_studio, scene_projects
+    from .scene_hotspots import read_folder
+    from .vtt_export import foundry_scene, scene_features
+    scene_stamps = []
+    linked = scene_projects.listing(world_id=identity[0])['scenes']
+    for item in linked:
+        link = item['link']
+        if link['world_created_at'] != manifest.get('created_at') or link['world_revision'] != manifest.get('active_revision'):
+            raise NotReady(f"Reconnect the saved world link for {item['name']} before exporting")
+        folder = scene_projects.resolve(item['id'])
+        names = ('scene.json', 'hotspots.json', 'map_documents')
+        stamp = _stamp(folder, names)
+        settings = map_documents.read_document(folder, 'composition')['settings']
+        appearance = settings['appearance']
+        geojson, extent, grid, lights = scene_features(appearance)
+        columns = float(appearance['scene']['columns'])
+        pixels = max(20, min(100, 2 * math.ceil(512 / columns)))
+        document = foundry_scene(geojson, name=item['name'], grid=grid,
+                                 pixels_per_grid=pixels, extent=extent, lights_m=lights)
+        original_unit_m = .3048 if document['grid']['units'] == 'ft' else 1.0
+        target_unit_m = .3048 if appearance['scene']['unit'] == 'ft' else 1.0
+        for lamp in document.get('lights') or []:
+            for field in ('bright', 'dim'):
+                lamp['config'][field] *= original_unit_m / target_unit_m
+        document['grid'].update(distance=appearance['scene']['cell_size'], units=appearance['scene']['unit'])
+        if appearance['scene']['grid'] != 'square':
+            document['grid']['type'] = 0
+            if appearance['scene']['grid'] == 'hex':
+                warnings.append(f"{item['name']}: the drawn hex grid is retained; Foundry's interactive grid is disabled")
+        with tempfile.TemporaryDirectory(prefix='cartovox-foundry-scene-') as scratch:
+            target = Path(scratch) / 'scene.png'
+            options = {key: value for key, value in settings.items() if key != 'resolution'}
+            render_studio.preview(str(folder), str(target), width=document['width'], **options)
+            data = target.read_bytes()
+        with Image.open(io.BytesIO(data)) as image:
+            document['width'], document['height'] = image.size
+        key = 'scene:' + item['id']
+        exported = add_map(key, item['name'], data, scene=document)
+        journals.append(_journal(key, item['name'], '<p>Saved encounter map from CartoVox.</p>'))
+        journal_keys.add(key)
+        for pin in read_folder(folder)['pins']:
+            if pin['document'] != 'composition':
+                warnings.append(f"{item['name']}: hotspot {pin['label']} belongs to another saved sheet")
+                continue
+            pin_key = key + ':hotspot:' + pin['id']
+            destination = pin.get('destination') or pin.get('target') or pin.get('source_target') or {}
+            journals.append(_journal(pin_key, pin['label'], '<p>CartoVox destination: ' +
+                _text(destination.get('name') or destination.get('kind') or 'unavailable') + '</p>'))
+            reference = pin.get('target') or pin.get('source_target')
+            match = next((row for row in linked if reference and row['id'] == reference['id']
+                          and row['created_at'] == reference['created_at']), None)
+            if match:
+                journals[-1]['sceneLinks'] = ['scene:' + match['id']]
+            journal_keys.add(pin_key)
+            exported['document']['notes'].append(dict(key=pin_key, journal=pin_key,
+                x=min(document['width'] - 1, pin['x'] / 100 * document['width']),
+                y=min(document['height'] - 1, pin['y'] / 100 * document['height']),
+                text=pin['label'], texture={'src': 'icons/svg/book.svg'}, iconSize=32))
+        scene_stamps.append((folder, names, stamp))
+
+    # World and child-map pins use real latitude and longitude, and ordinary
+    # gazetteer places are pins too. A hotspot's destination is recorded as
+    # text; manuscripts and imported attachments are not copied into the ZIP.
+    hotspots = read_file(str(root))['pins']
+    for pin in hotspots:
+        key = 'hotspot:' + pin['id']
+        target = pin['target']
+        summary = target.get('name') or target.get('title') or target.get('kind')
+        journals.append(_journal(key, pin['label'], '<p>' + _text(pin.get('note')) +
+                                 '</p><p>CartoVox destination: ' + _text(summary) +
+                                 '. Open the original in CartoVox.</p>'))
+        if target['kind'] in ('scene', 'view'):
+            reference = target if target['kind'] == 'scene' else target['scene']
+            match = next((row for row in linked if row['id'] == reference['id'] and
+                          row['created_at'] == reference['created_at']), None)
+            if match:
+                journals[-1]['sceneLinks'] = ['scene:' + match['id']]
+        journal_keys.add(key)
+    for scene in scenes:
+        if not scene['bounds']:
+            continue
+        document = scene['document']
+        places = [(row['id'], row['name'], row.get('lat'), row.get('lon')) for row in entries]
+        places += [('hotspot:' + row['id'], row['label'], row['lat'], row['lon']) for row in hotspots
+                   if not row.get('map') or scene['key'] == 'region:' + row['map']]
+        for key, label, lat, lon in places:
+            pixel = point(lat, lon, scene['bounds'], document['width'], document['height'])
+            if pixel and key in journal_keys:
+                document['notes'].append(dict(key=key, journal=key, x=pixel[0], y=pixel[1],
+                    text=label, texture={'src': 'icons/svg/book.svg'}, iconSize=32))
+    journal_rows = {row['key']: row for row in journals}
+    for scene in scenes:
+        key = scene['key']
+        journal = journal_rows.get(scene.get('journal') or key)
+        if journal:
+            journal.setdefault('sceneLinks', []).append(key)
+        if key.startswith('town:'):
+            place = journal_rows.get('cities:' + key.removeprefix('town:'))
+            if place:
+                place.setdefault('sceneLinks', []).append(key)
+    after = _world_stamp(root)
+    current_linked = scene_projects.listing(world_id=identity[0])['scenes']
+    if before != after or linked != current_linked or any(
+            stamp != _stamp(folder, names) for folder, names, stamp in scene_stamps):
+        raise NotReady('The saved world changed during export. Retry with the latest saved revision.')
+    _ready(root, manifest)
+    content = dict(schema=1, module=module_id, name=name, journals=journals, scenes=scenes,
+                   warnings=warnings, source_revision=manifest.get('active_revision'))
+    content['fingerprint'] = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
+    assets['content.json'] = json.dumps(content, ensure_ascii=False, allow_nan=False).encode()
+    assets['importer.js'] = Path(resource_path('assets/foundry/importer.js')).read_bytes().replace(
+        b'__CARTOVOX_MODULE_ID__', module_id.encode()).replace(b'__CARTOVOX_COUNTS__',
+        (f"{len(scenes)} maps, {len(journals)} journals and "
+         f"{sum(len(row['document']['notes']) for row in scenes)} pins").encode())
+    assets['module.json'] = json.dumps(dict(id=module_id, title='CartoVox: ' + name,
+        description='Saved maps, gazetteer and pins. Import from Module Settings as GM.',
+        version='1.0.0', compatibility={'minimum': '13', 'maximum': '14'},
+        authors=[{'name': 'CartoVox'}], esmodules=['importer.js'])).encode()
+    assets['README.txt'] = (f'CartoVox: {name}\n\nExtract {module_id} into Foundry Data/modules/. '
+        'Restart Foundry, enable this module in your game, then Configure Settings > Module Settings '
+        '> Import CartoVox world. Only a GM can import. Enabling never imports automatically.\n\n'
+        'All imported scenes and journals are GM-only. Grant player access in Foundry when ready. '
+        'Gazetteer story material, Your lore (including accepted imported note text) and hotspot notes may contain spoilers. Manuscripts, books and '
+        'imported attachments are excluded. Hotspot destinations remain CartoVox references.\n\n'
+        'Repeated import preserves existing documents and adds missing documents/pins after failure. '
+        'Re-exporting the same world does not overwrite Foundry edits. For a replacement edition, '
+        'delete the imported documents first, or use an independent world copy. Keep the module '
+        'installed: its maps are backgrounds for the imported scenes.\n\n'
+        'World/region/town reference maps are gridless (geographic maps in degrees, town images '
+        'in pixels); linked encounter maps retain their saved '
+        'grid, walls, doors, lights and units. Native journal links open included town and scene '
+        'maps; other destinations remain CartoVox references. Only composition-sheet scene pins are included. '
+        'Inspect content.json warnings for other saved-sheet pins. Foundry 13/14 API targets; native Foundry '
+        'qualification is pending. No verified-version claim or remote manifest URL is supplied.\n').encode()
+    if sum(map(len, assets.values())) > MAX_BYTES:
+        raise ValueError('Foundry module exceeds 256 MiB; reduce the number of saved maps')
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
+        for relative, data in assets.items():
+            archive.writestr(f'{module_id}/{relative}', data)
+    return dict(zip=buffer.getvalue(), module=module_id, scenes=len(scenes),
+                journals=len(journals), pins=sum(len(row['document']['notes']) for row in scenes))
+
+
+def export(world_dir):
+    """Unique, atomic derived artifact; concurrent responses never share files."""
+    built = build(world_dir)
+    root = Path(world_dir)
+    directory = root / 'exports'
+    if directory.is_symlink():
+        raise ValueError('Exports must stay inside their world')
+    directory.mkdir(exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(prefix='.foundry-', suffix='.tmp', dir=directory)
+    import os
+    target = Path(temporary).with_suffix('.zip')
+    try:
+        with os.fdopen(descriptor, 'wb') as stream:
+            stream.write(built['zip'])
+        os.replace(temporary, target)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+    return str(target)

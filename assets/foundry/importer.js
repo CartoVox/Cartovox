@@ -1,0 +1,170 @@
+/* Offline CartoVox content importer. Foundry document API, versions 13–14. */
+const MODULE = '__CARTOVOX_MODULE_ID__';
+let importing = null;
+
+function gm() {
+  if (!game.user?.isGM) throw Error('Only a GM can import CartoVox content.');
+  if (game.users.activeGM?.id !== game.user.id) throw Error('The active GM must run this import.');
+}
+
+function source(document) { return document.getFlag(MODULE, 'source'); }
+function flags(key) { return { [MODULE]: { source: key } }; }
+function existing(collection, key) {
+  const matches = collection.contents.filter(document => source(document) === key);
+  if (matches.length > 1) throw Error(`Duplicate CartoVox source ${key}; resolve the duplicate before retrying.`);
+  return matches[0];
+}
+
+async function content() {
+  const response = await fetch(`modules/${MODULE}/content.json`);
+  if (!response.ok) throw Error('Could not read the installed CartoVox content.');
+  const data = await response.json();
+  if (data.schema !== 1 || data.module !== MODULE || !Array.isArray(data.journals)
+      || !Array.isArray(data.scenes)) throw Error('Unsupported CartoVox module content.');
+  const keys = new Set();
+  for (const row of data.journals) {
+    if (!row.key || keys.has(row.key) || !Array.isArray(row.pages)) throw Error('Invalid journal identity.');
+    keys.add(row.key);
+  }
+  const scenes = new Set();
+  for (const row of data.scenes) {
+    const doc = row.document;
+    if (!row.key || scenes.has(row.key) || !doc || !/^[a-zA-Z0-9]{16}$/.test(doc._id) || !Array.isArray(doc.notes)
+        || !(doc.width > 0 && doc.height > 0)) throw Error('Invalid scene identity or dimensions.');
+    scenes.add(row.key);
+    const pins = new Set();
+    for (const pin of doc.notes) {
+      if (!keys.has(pin.journal) || !pin.key || pins.has(pin.key)
+          || !Number.isFinite(pin.x) || !Number.isFinite(pin.y)
+          || pin.x < 0 || pin.y < 0 || pin.x >= doc.width || pin.y >= doc.height) {
+        throw Error('Invalid or unavailable journal pin.');
+      }
+      pins.add(pin.key);
+    }
+  }
+  for (const row of data.journals) {
+    if (row.sceneLinks && (!Array.isArray(row.sceneLinks) || row.sceneLinks.some(key => !scenes.has(key)))) {
+      throw Error('A journal refers to an unavailable scene.');
+    }
+  }
+  return data;
+}
+
+async function folder(type, name) {
+  const key = `folder:${type}`;
+  let value = existing(game.folders, key);
+  if (!value) value = await foundry.documents.Folder.create({ name, type, flags: flags(key) });
+  if (value.type !== type) throw Error('The imported folder changed document type.');
+  return value.id;
+}
+
+async function perform(data) {
+  gm();
+  const sceneIds = new Map();
+  for (const row of data.scenes) {
+    const saved = existing(game.scenes, row.key);
+    const collision = game.scenes.contents.find(document => document.id === row.document._id);
+    if (collision && source(collision) !== row.key) throw Error('A Foundry scene ID is already in use by other content.');
+    sceneIds.set(row.key, saved?.id || row.document._id);
+  }
+  const sceneNames = new Map(data.scenes.map(row => [row.key, row.document.name]));
+  function journalPages(row) {
+    const pages = structuredClone(row.pages);
+    if (pages[0]?.type === 'text' && row.sceneLinks?.length) {
+      const escape = value => String(value).replace(/[&<>"'{}\[\]]/g,
+        char => `&#${char.charCodeAt(0)};`);
+      pages[0].text.content += '<h2>Maps</h2><p>' + row.sceneLinks.map(key =>
+        `@UUID[Scene.${sceneIds.get(key)}]{${escape(sceneNames.get(key))}}`).join(' · ') + '</p>';
+    }
+    return pages;
+  }
+  const journalFolder = await folder('JournalEntry', data.name);
+  const sceneFolder = await folder('Scene', data.name);
+  const journals = new Map();
+  const missing = [];
+  let created = 0, kept = 0, pins = 0;
+  for (const row of data.journals) {
+    gm();
+    let value = existing(game.journal, row.key);
+    if (!value) missing.push(row);
+    else { kept++; journals.set(row.key, value); }
+  }
+  // Small document batches avoid one database/UI round trip per place while
+  // keeping interruption recovery bounded. Never update existing journals.
+  for (let offset = 0; offset < missing.length; offset += 25) {
+    gm();
+    const batch = missing.slice(offset, offset + 25);
+    const added = await foundry.documents.JournalEntry.createDocuments(batch.map(row => ({
+      name: row.name, pages: journalPages(row), ownership: { default: 0 },
+      folder: journalFolder, flags: flags(row.key),
+    })));
+    for (const entry of added) journals.set(source(entry), entry);
+    created += added.length;
+    if (added.length !== batch.length) throw Error('Some journals were not created; retry to finish.');
+  }
+  for (const row of data.scenes) {
+    gm();
+    let scene = existing(game.scenes, row.key);
+    if (!scene) {
+      const { notes, ...document } = row.document;
+      [scene] = await foundry.documents.Scene.createDocuments([{
+        ...document, ownership: { default: 0 }, active: false, navigation: false,
+        journal: journals.get(row.journal || row.key)?.id || null,
+        folder: sceneFolder, flags: flags(row.key),
+      }], { keepId: true });
+      created++;
+    } else kept++;
+    // Notes have their own durable source keys. A failure after creating the
+    // scene can be retried without overwriting the GM's scene or journal edits.
+    const additions = [];
+    for (const pin of row.document.notes) {
+      if (existing(scene.notes, pin.key)) continue;
+      const { key, journal, ...note } = pin;
+      const entry = journals.get(journal);
+      additions.push({ ...note, entryId: entry.id,
+        pageId: entry.pages.contents[0]?.id || null, flags: flags(key) });
+    }
+    if (additions.length) {
+      await scene.createEmbeddedDocuments('Note', additions);
+      pins += additions.length;
+    }
+  }
+  return { created, kept, pins };
+}
+
+async function importWorld() {
+  gm();
+  if (importing) return importing;
+  importing = (async () => perform(await content()))();
+  try { return await importing; } finally { importing = null; }
+}
+
+Hooks.once('init', () => {
+  class ImportMenu extends foundry.applications.api.DialogV2 {
+    constructor() {
+      super({ window: { title: 'Import CartoVox world' },
+        content: '<p>__CARTOVOX_COUNTS__.</p><p>Import saved maps, gazetteer journals and map pins for the GM. '
+          + 'This may include story material and hotspot notes. Existing Foundry edits are preserved '
+          + 'on retry. Player access stays under your control. Keep this module installed for its map images.</p>'
+          + '<p>World and town reference maps are gridless. Hotspot destinations refer back to CartoVox. '
+          + 'Manuscripts and imported attachments are excluded. Native Foundry qualification is pending.</p>',
+        buttons: [{ action: 'import', label: 'Import saved world', callback: async () => {
+          try {
+            const result = await importWorld();
+            ui.notifications.info(`CartoVox: ${result.created} documents created, ${result.kept} preserved, ${result.pins} pins added.`);
+            return result;
+          } catch (error) {
+            ui.notifications.error(`CartoVox: ${error.message} Retry to finish a partial import.`);
+            throw error;
+          }
+        } }, { action: 'cancel', label: 'Cancel', default: true }],
+      });
+    }
+  }
+  game.settings.registerMenu(MODULE, 'import', {
+    name: 'Import CartoVox world', label: 'Review / import',
+    hint: 'Maps, gazetteer journals and pins. GM only; preserves existing edits.',
+    icon: 'fas fa-atlas', type: ImportMenu, restricted: true,
+  });
+  game.modules.get(MODULE).api = Object.freeze({ importWorld });
+});

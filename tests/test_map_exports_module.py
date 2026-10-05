@@ -87,6 +87,40 @@ def test_init_is_idempotent_and_dispose_removes_all_listeners():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required")
+def test_foundry_export_control_has_one_owned_listener_and_requires_a_world():
+    result = _run("""
+      const button=control('btn-dl-foundry-module');nodes.set(button.id,button);
+      const fetching=[];const controller=exportsModule.create({...base,
+        fetch:async url=>{fetching.push(url);return base.fetch(url);}});controller.init();controller.init();
+      const listener=[...button.listeners.get('click')][0];
+      await listener({preventDefault(){}});
+      state.activeWorldId=null;await listener({preventDefault(){}});
+      const count=button.listeners.get('click').size;controller.dispose();
+      process.stdout.write(JSON.stringify({fetching,count,after:button.listeners.get('click').size,
+        downloaded:created[0].download,clicked:created[0].clicked}));
+    """)
+    assert result == {'fetching': ['/api/worlds/world-a/export/foundry-module'],
+                      'count': 1, 'after': 0, 'downloaded': 'world-a_foundry_module.zip', 'clicked': True}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_foundry_export_waits_for_saved_map_and_captures_requested_world():
+    result = _run("""
+      const button=control('btn-dl-foundry-module');nodes.set(button.id,button);
+      let release;const pending=new Promise(resolve=>release=resolve);
+      const fetching=[];const controller=exportsModule.create({...base,flushDocuments:()=>pending,
+        fetch:async url=>{fetching.push(url);return base.fetch(url);}});controller.init();
+      const listener=[...button.listeners.get('click')][0];
+      const downloading=listener({preventDefault(){}});const before=calls.length;
+      state.activeWorldId='world-b';release(true);await downloading;
+      controller.dispose();
+      process.stdout.write(JSON.stringify({before,fetching,download:created[0].download}));
+    """)
+    assert result == {'before': 1, 'fetching': ['/api/worlds/world-a/export/foundry-module'],
+                      'download': 'world-a_foundry_module.zip'}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
 def test_backup_waits_for_document_save_and_keeps_original_requested_world():
     result = _run("""
       let release;const pending=new Promise(resolve=>release=resolve);
