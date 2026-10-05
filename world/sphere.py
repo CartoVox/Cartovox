@@ -17,6 +17,10 @@ class Grid:
         self.w = width
         self.h = height
         self.radius_km = radius_km
+        # A running model keeps its processor choice when machine settings
+        # change; newly constructed generation/render grids read the new choice.
+        from .gpu_acceleration import choice
+        self.gpu_backend = choice()
 
         # Cell centres, not edges: avoids singular rows exactly at the poles.
         lat_deg = 90.0 - (np.arange(height) + 0.5) * (180.0 / height)
@@ -122,6 +126,11 @@ class Grid:
         return due + dvn / np.maximum(cl, 1e-3)
 
     def smooth(self, field, passes=1, weight=0.5):
+        from .gpu_acceleration import smooth
+        accelerated = smooth(self, field, passes, weight)
+        return accelerated if accelerated is not None else self._smooth_cpu(field, passes, weight)
+
+    def _smooth_cpu(self, field, passes=1, weight=0.5):
         """Cheap diffusive smoothing that respects sphere topology.
 
         Written into five scratch planes rather than the two dozen temporaries

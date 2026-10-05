@@ -423,3 +423,9 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
 }
 
 }
+
+@layer overrides {
+  /* Survey Sheet's generic #app hint colour must not dim text on the
+     highlighted callout background in either Settings section. */
+  #app .app-settings-callout.settings-hint { color: var(--ink); }
+}

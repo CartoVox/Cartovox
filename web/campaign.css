@@ -12,6 +12,7 @@
 #app .campaign-map-canvas > #campaign-table-layer:is(.is-armed, .is-dragging) { pointer-events: all; }
 }
 /* GM table authoring stays in the campaign sidebar, outside the map image. */
+@layer components {
 #campaign-roll-tables > :not(summary) { margin: 0 10px 10px; }
 #campaign-roll-tables label { display: grid; gap: var(--space-1); min-width: 0; }
 #campaign-roll-tables input,
@@ -20,3 +21,4 @@
 #campaign-roll-tables .campaign-table-row > label { grid-template-columns: auto minmax(64px, 100px); align-items: center; }
 #campaign-roll-tables .btn-row { flex-wrap: wrap; }
 #roll-table-result { white-space: pre-wrap; overflow-wrap: anywhere; }
+}

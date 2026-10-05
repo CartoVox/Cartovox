@@ -324,3 +324,19 @@ Edit `tools/localisation/messages.tsv`, then run
 Review its diff and run JavaScript syntax checks before committing; it must not
 mark interpolated authored content. Localization metadata is excluded from
 public control identity, so translating a label cannot change action dispatch.
+
+## Optional machine GPU setting
+
+`memory-allowance.js` also owns the GPU selector in Creation defaults.
+`/api/performance` persists `gpu_backend` in the machine record while preserving
+the atlas memory allowance; unsupported Metal selections are refused. Session
+overrides disable that choice with a visible explanation. Source fields and
+browser preference ownership are unchanged. `world/gpu_acceleration.py` keeps
+CPU as default, bounds per-shape measured decisions and calls the optional
+Metal bridge only for checked finite large fields. Native device availability
+is distinct from actually selecting or passing a GPU kernel.
+
+Each spherical grid captures its processor choice at construction; changing
+machine preferences cannot switch a running model halfway through its solver.
+New generation/render grids read the current machine record, including after
+a data-location change.

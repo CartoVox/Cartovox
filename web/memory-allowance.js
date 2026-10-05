@@ -11,6 +11,9 @@
     const note = document.getElementById('settings-memory-note');
     if (!select || !note) return;
     let saved = null;
+    const gpuSelect=document.getElementById('settings-gpu-backend');
+    const gpuNote=document.getElementById('settings-gpu-note');
+    let savedGpu='cpu';
     const describe = value => {
       const machine = value.installed_gb
         ? `${Math.round(value.installed_gb)} GB installed, ${Math.round(value.available_gb || 0)} GB free, ${value.processors} processors.`
@@ -29,6 +32,14 @@
         ...steps.sort((a, b) => a - b).map(step => new Option(`${step} GB`, String(step))));
       select.value = saved ? String(saved) : '';
       describe(value);
+      if(gpuSelect && gpuNote) {
+        const gpu=value.gpu || {};savedGpu=value.gpu_backend || 'cpu';
+        gpuSelect.value=gpu.environment_override ? gpu.requested : savedGpu;gpuSelect.disabled=Boolean(gpu.environment_override);
+        gpuSelect.querySelector('[value="metal"]').disabled=!gpu.available;
+        gpuNote.textContent=gpu.environment_override ? 'Acceleration was set for this session.' : gpu.available
+          ? `${gpu.device}: experimental float32 smoothing and map shading. Each shape is checked against CPU precision and speed; slower or failed kernels use CPU. Low memory builds use CPU.`
+          : 'GPU acceleration is unavailable on this computer. CPU remains available.';
+      }
     }
     async function load() {
       select.disabled = true;
@@ -56,6 +67,14 @@
         select.value = saved ? String(saved) : '';
         note.textContent = error.message;
       } finally {select.disabled = false;}
+    });
+    gpuSelect?.addEventListener('change',async()=>{
+      gpuSelect.disabled=true;gpuNote.textContent='Saving acceleration…';
+      try {
+        const response=await fetch('/api/performance',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({gpu_backend:gpuSelect.value})});
+        const value=await response.json();if(!response.ok)throw Error(value.error || 'Acceleration was not saved');
+        fill(value);gpuNote.textContent+=' Saved; new generation and rendering use this choice.';
+      } catch(error){gpuSelect.value=savedGpu;gpuSelect.disabled=false;gpuNote.textContent=error.message;}
     });
     load();
   }

@@ -3,6 +3,7 @@ Changes for testers; final qualification pending. Heavy tools load on first use.
 - **Choose your interface language.** Common navigation, settings and authoring actions offer German, French, Spanish, Portuguese and Polish; authored text stays unchanged and specialist prose can remain English.
 - **Explore offline starters.** Library offers seven saved genre worlds with editable copies and no build. Each uses Sketch detail (360 × 180); reopening
   keeps your edits; independent copy sizes are shown.
+- **Try GPU acceleration on Mac.** Optional experimental Metal kernels speed selected large smoothing/shading work after local precision and speed checks. CPU remains the default; Low memory generation uses CPU.
 - **Build with less memory.** Create offers a fixed 720 × 360 profile with four seasons, standard map detail and illustrated plates deferred. Preflight
   recommends it on 8 GB machines; other output choices return to Standard.
 - Create's pending actions leave keyboard focus while you choose a route; route descriptions stay readable in dark mode.
@@ -12,7 +13,6 @@ Changes for testers; final qualification pending. Heavy tools load on first use.
 - **Share an offline reader.** Packets/backups include a free read-only HTML reader for saved PNG maps and text, with no account or connection.
 - **Review sync copies.** Compendium retains cloud conflict editions and blocks contested world writes; finish syncing before switching devices.
 ## Maps
-
 - **Build beneath the rock.** Preview seeded karst or lava-tube plans from a saved rock cell, then edit floors, walls and ruined chambers in Scene Studio. Layouts are fictional.
 - Atlas collections and search previews use fewer columns in narrow windows; category counts highlight missing maps and announce completeness.
 - **Bring a world to Foundry.** Export saved maps, gazetteer journals and pins as an offline module. GM import preserves existing edits; native Foundry checks remain pending.

@@ -836,11 +836,20 @@
 
             <fieldset class="settings-field">
               <legend data-i18n="Atlas lettering">Atlas lettering</legend>
-              <select name="gen-atlas-label-output">
+              <select name="gen-atlas-label-output" aria-label="Atlas lettering" data-i18n-attrs="aria-label">
                 <option value="named" data-i18n="Labeled only">Labeled only</option>
                 <option value="unlabelled" data-i18n="No labels">No labels</option>
                 <option value="both" data-i18n="Both versions · recommended">Both versions · recommended</option>
               </select>
+            </fieldset>
+
+            <fieldset class="settings-field" id="settings-gpu">
+              <legend data-i18n="GPU acceleration">GPU acceleration</legend>
+              <select id="settings-gpu-backend" aria-label="GPU acceleration" data-i18n-attrs="aria-label" aria-describedby="settings-gpu-note" disabled>
+                <option value="cpu" data-i18n="CPU · reproducible default">CPU · reproducible default</option>
+                <option value="metal" data-i18n="Metal · experimental">Metal · experimental</option>
+              </select>
+              <p class="settings-hint" id="settings-gpu-note" data-keep-note>CPU is the default. Checking this computer's acceleration…</p>
             </fieldset>
 
             <fieldset class="settings-field" id="settings-memory">

@@ -2069,6 +2069,12 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     # without it a saved world cannot be reproduced or diagnosed. A new
     # world's config points at the copies kept beside it.
     stats["build_timings"] = build_timings(cfg.width, cfg.height)
+    from .gpu_acceleration import world_provenance
+    acceleration = (dict(previous_summary["acceleration"])
+                    if resumed and isinstance(previous_summary.get("acceleration"), dict)
+                    else world_provenance(grid) if not resumed else None)
+    if acceleration is not None:
+        stats["acceleration"] = acceleration
     if cfg.save_json:
         atomic_write_json(f"{o}/world_summary.json", stats)
     write_world_config(o, cfg, **(ctx.local_paths or {}))

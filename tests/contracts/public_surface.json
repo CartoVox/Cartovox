@@ -1468,6 +1468,7 @@
     "id:sculpt-view-change": "button",
     "id:sculpt-view-off": "button",
     "id:sculpt-view-terrain": "button",
+    "id:settings-gpu-backend": "select",
     "id:settings-group-select": "select",
     "id:settings-link-year": "input",
     "id:settings-memory-allowance": "select",

@@ -45,7 +45,9 @@ def read() -> dict:
     path = _path()
     try:
         raw = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-        return {"memory_allowance_gb": _clean(raw.get("memory_allowance_gb"))}
+        result={"memory_allowance_gb": _clean(raw.get("memory_allowance_gb"))}
+        if "gpu_backend" in raw:result["gpu_backend"]=raw["gpu_backend"] if raw["gpu_backend"] in ("cpu","metal") else "cpu"
+        return result
     except (OSError, ValueError, TypeError, AttributeError):
         return {"memory_allowance_gb": None}
 
@@ -54,16 +56,25 @@ def describe() -> dict:
     """The setting, and what this machine has, for the Settings panel."""
     from .plate_memory import machine_memory
     available, total = machine_memory()
-    return {**read(), "installed_gb": round(total / GB, 1) if total else None,
+    from .gpu_acceleration import status
+    return {**read(), "gpu": status(), "installed_gb": round(total / GB, 1) if total else None,
             "available_gb": round(available / GB, 1) if available else None,
             "processors": os.cpu_count() or 1,
             "plate_workers": plate_workers(), "min_gb": MIN_GB}
 
 
 def save(body) -> dict:
-    if not isinstance(body, dict) or set(body) - {"memory_allowance_gb"}:
+    if not isinstance(body, dict) or set(body) - {"memory_allowance_gb", "gpu_backend"}:
         raise ValueError("Send memory_allowance_gb")
-    value = _clean(body.get("memory_allowance_gb"))
+    saved=read()
+    value = _clean(body.get("memory_allowance_gb", saved["memory_allowance_gb"]))
+    if "gpu_backend" in body:
+        from .gpu_acceleration import status
+        gpu=body["gpu_backend"]
+        if gpu not in ("cpu","metal"):raise ValueError("Choose CPU or experimental Metal acceleration.")
+        if status()["environment_override"]:raise ValueError("Acceleration was set for this session.")
+        if gpu=="metal" and not status()["available"]:raise ValueError("GPU acceleration is unavailable; CPU remains available.")
+        saved["gpu_backend"]=gpu
     from .plate_memory import machine_memory
     _available, total = machine_memory()
     if value is not None and total and value * GB > total:
@@ -71,7 +82,11 @@ def save(body) -> dict:
     from .manifest import atomic_write_json
     path = _path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_json(str(path), {"memory_allowance_gb": value})
+    saved["memory_allowance_gb"]=value
+    atomic_write_json(str(path), saved)
+    if "gpu_backend" in body:
+        from .gpu_acceleration import configure
+        configure(saved["gpu_backend"])
     return describe()
 
 

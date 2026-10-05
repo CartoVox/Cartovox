@@ -369,3 +369,6 @@ Map layers	Kartenebenen	Calques de la carte	Capas del mapa	Camadas do mapa	Warst
 Appearance and overlays	Darstellung und Überlagerungen	Apparence et superpositions	Apariencia y superposiciones	Aparência e sobreposições	Wygląd i nakładki
 Show panel	Bereich anzeigen	Afficher le panneau	Mostrar panel	Mostrar painel	Pokaż panel
 Hide panel	Bereich ausblenden	Masquer le panneau	Ocultar panel	Ocultar painel	Ukryj panel
+GPU acceleration	GPU-Beschleunigung	Accélération GPU	Aceleración GPU	Aceleração GPU	Przyspieszenie GPU
+CPU · reproducible default	CPU · reproduzierbarer Standard	Processeur · choix reproductible	CPU · opción reproducible	CPU · padrão reproduzível	CPU · powtarzalny wybór domyślny
+Metal · experimental	Metal · experimentell	Metal · expérimental	Metal · experimental	Metal · experimental	Metal · eksperymentalnie

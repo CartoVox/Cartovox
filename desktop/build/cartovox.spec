@@ -38,6 +38,9 @@ WINDOWS_VERSION = DESKTOP / ".build" / "windows_version_info.txt"
 MACOS_CODESIGN_IDENTITY = os.environ.get("ATLAS_MACOS_CODESIGN_IDENTITY") or None
 PLATFORM_IMPORTS = ["webview.platforms.qt"] if IS_LINUX else []
 PLATFORM_DATA = []
+# Optional bridge is a binary so PyInstaller signs it with the application.
+METAL_BRIDGE = ROOT / "native" / "atlas_metal" / "libcartovox_metal.dylib"
+PLATFORM_BINARIES = [(str(METAL_BRIDGE), "native/atlas_metal")] if IS_MAC and METAL_BRIDGE.is_file() else []
 if IS_LINUX:
     # PyInstaller's Qt hooks collect the binding and shared libraries. Keep
     # the distribution metadata plus the reviewed full LGPL/GPL texts; every
@@ -72,7 +75,7 @@ EXECUTABLE_ICON = (
 analysis = Analysis(
     [str(STAGE / "desktop" / "launcher.py")],
     pathex=[str(STAGE)],
-    binaries=[],
+    binaries=PLATFORM_BINARIES,
     datas=[
         # The interface, comment-stripped and sealed (world/web_assets.py);
         # only the third-party libraries and fonts stay loose.

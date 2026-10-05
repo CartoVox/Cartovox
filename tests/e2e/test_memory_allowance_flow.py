@@ -14,12 +14,16 @@ def test_the_memory_allowance_is_chosen_saved_and_put_back(atlas_page, tmp_path)
     note = page.locator('#settings-memory-note')
     note.get_by_text('Automatic: one plate at a time', exact=False).wait_for()
     assert select.evaluate("node=>[...node.options].map(o=>o.value)")[:2] == ['', '8']
+    stored = atlas_page.server.data_root / 'performance.json'
+    expected=json.loads(stored.read_text()) if stored.exists() else {}
     select.select_option('8')
     note.get_by_text('Saved; it applies from the next atlas drawn.', exact=False).wait_for()
     stored = atlas_page.server.data_root / 'performance.json'
-    assert json.loads(stored.read_text()) == {'memory_allowance_gb': 8}
+    expected['memory_allowance_gb']=8
+    assert json.loads(stored.read_text()) == expected
     assert 'fits in 8 GB together' in note.inner_text()
     page.locator('#settings-memory').screenshot(path=str(tmp_path / 'memory-allowance.png'))
     select.select_option('')
     note.get_by_text('Automatic: one plate at a time', exact=False).wait_for()
-    assert json.loads(stored.read_text()) == {'memory_allowance_gb': None}
+    expected['memory_allowance_gb']=None
+    assert json.loads(stored.read_text()) == expected

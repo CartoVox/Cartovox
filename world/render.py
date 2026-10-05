@@ -67,6 +67,13 @@ PRECIPITATION_LEGACY_FILENAME = "07_precipitation_annual.png"
 # ---------------------------------------------------------------------------
 
 def hillshade(grid, elev, vert_exag=5.0, azimuth_deg=315.0, altitude_deg=42.0):
+    from .gpu_acceleration import hillshade as accelerated_hillshade
+    cpu = lambda: _hillshade_cpu(grid, elev, vert_exag, azimuth_deg, altitude_deg)
+    accelerated = accelerated_hillshade(grid, elev, vert_exag, azimuth_deg, altitude_deg, cpu)
+    return accelerated if accelerated is not None else cpu()
+
+
+def _hillshade_cpu(grid, elev, vert_exag=5.0, azimuth_deg=315.0, altitude_deg=42.0):
     slopes = getattr(grid, "terrain_slopes", None)
     if slopes is None:
         dzdx = (np.roll(elev, -1, 1) - np.roll(elev, 1, 1)) / (2 * grid.dlon_km * 1000.0)
