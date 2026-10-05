@@ -1063,7 +1063,7 @@
           context.updateMapDrawingActions?.(view, held);
         }
         setMapFiltering(image, Boolean(view.dynamic) && !pictures.has(shownUrl));
-        image.addEventListener('error', () => {
+        image.addEventListener('error', async () => {
           if (state.activeWorldId !== worldId
               || state.activeLayer !== view.id
               || image.getAttribute('src') !== shownUrl) return;
@@ -1071,6 +1071,20 @@
           if (elements.activeMapViewDescription) {
             elements.activeMapViewDescription.textContent =
               'The map file could not be reached. Restart CartoVox if needed, then select this layer again.';
+            if (view.dynamic && request) {
+              try {
+                const response = await request(shownUrl);
+                if (!response.ok) {
+                  const result = JSON.parse(await response.text());
+                  if (typeof result.error === 'string'
+                      && state.activeWorldId === worldId
+                      && state.activeLayer === view.id
+                      && image.getAttribute('src') === shownUrl) {
+                    elements.activeMapViewDescription.textContent = result.error;
+                  }
+                }
+              } catch (_error) { /* The connection failure message remains readable. */ }
+            }
           }
         }, { once: true });
         image.addEventListener('load', () => {

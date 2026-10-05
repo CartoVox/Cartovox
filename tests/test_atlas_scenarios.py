@@ -61,6 +61,51 @@ def test_graph_reduction_preserves_thin_land_and_water_barriers():
     assert rows.shape == (240,) and cols.shape == (480,)
 
 
+@pytest.mark.parametrize('view', ['human_migration', 'stone_age'])
+def test_coastal_origins_snap_to_nearby_passable_land(saved, view):
+    directory, small = saved
+    fields = {key: np.repeat(np.repeat(value, 10, axis=0), 10, axis=1)
+              for key, value in small.items()}
+    fields['land'][:, 240] = False
+    summary = {'cradles': [{'lat': 0, 'lon': 1.125}], 'names': {'cities': {'C1': 'Port'}}}
+    (directory / 'world_summary.json').write_text(json.dumps(summary))
+    result = scenarios.calculate(view, fields, str(directory), 6371, 'C1')
+    assert np.isfinite(result[view + '_index']).any()
+    assert np.isnan(result[view + '_index'][~fields['land']]).all()
+
+
+def test_tiny_realm_still_seeds_influence_on_its_continent(saved):
+    directory, small = saved
+    fields = {key: np.repeat(np.repeat(value, 15, axis=0), 15, axis=1)
+              for key, value in small.items()}
+    fields['realm'][:] = -1
+    fields['realm'][179:182, 400:403] = 7
+    result = scenarios.calculate('spheres_of_influence', fields, str(directory), 6371, '7')
+    assert np.isfinite(result['spheres_of_influence_index']).any()
+
+
+def test_origin_with_no_passable_land_nearby_has_readable_failure(saved):
+    directory, fields = saved
+    (directory / 'world_summary.json').write_text(json.dumps({'cradles': [{'lat': 0, 'lon': -90}]}))
+    with pytest.raises(ValueError, match='Origin unreachable.*nearby land'):
+        scenarios.calculate('human_migration', fields, str(directory), 6371, 'C1')
+    from studio_routes.world_read import get_dynamic_map
+    response = get_dynamic_map('scenario', str(directory), {'view': ['human_migration'], 'origin': ['C1']}, {})
+    assert response.status == 400
+    assert 'Origin unreachable' in response.body['error']
+
+
+def test_seed_snapping_wraps_longitude_and_has_a_bounded_radius():
+    land = np.zeros((12, 24), bool)
+    land[0, -1] = True
+    seeds = np.zeros_like(land)
+    seeds[0, 0] = True
+    assert scenarios.snap_seeds(land, seeds)[0, -1]
+    seeds[:] = False
+    seeds[-1, 0] = True
+    assert not scenarios.snap_seeds(land, seeds).any()
+
+
 def test_origin_controls_use_names_and_change_reach_without_changing_canon(saved):
     directory, fields = saved
     before = {name: path.read_bytes() for name, path in

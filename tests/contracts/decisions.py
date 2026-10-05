@@ -49,6 +49,9 @@ PERSISTENT = "PERSISTENT"
 # A-03: historical area coordinates preserve an explicit +180 endpoint;
 # full-width and polar regions now rasterize without collapsing at the seam.
 # The event payload shape and controls are unchanged.
+# A-04: scenario origins snap within two coarse cells without changing
+# passability. An unreachable origin uses the existing 400/error response
+# instead of publishing an empty map; no new endpoint or control identity.
 
 
 # ---------------------------------------------------------------------------

@@ -97,6 +97,7 @@ def graph_fields(fields, limit=120):
         sizes = np.diff(rr)[:, None] * np.diff(cc)[None, :]
         reduced[key] = sums / sizes
     fraction = reduced["land"]
+    reduced["land_fraction"] = fraction
     reduced["all_land"] = fraction == 1
     reduced["all_ocean"] = fraction == 0
     reduced["land"] = fraction >= .5
@@ -140,7 +141,7 @@ def solve(passable, friction, seeds, radius_km):
         allowed[offset:offset + n] &= mask[x] & mask[y]
         offset += n
     cost = friction.ravel()
-    indices = np.flatnonzero(np.asarray(seeds, bool).ravel() & mask)
+    indices = np.flatnonzero(snap_seeds(passable, seeds).ravel())
     if not indices.size:
         return np.full(shape, np.inf), np.full(shape, -9999, int)
     adjacency = [[] for _ in range(h * w)]
@@ -164,6 +165,33 @@ def solve(passable, friction, seeds, radius_km):
                 previous[target] = node
                 heapq.heappush(queue, (candidate, target))
     return np.asarray(distance).reshape(shape), np.asarray(previous).reshape(shape)
+
+
+def snap_seeds(passable, seeds, radius=2):
+    """Move blocked origins to nearby graph cells without opening barriers.
+
+    The search is bounded to two coarse cells in each direction. Longitude
+    wraps, latitude stops at the poles, and spherical distance chooses the
+    nearest candidate with a stable row/column tie break.
+    """
+    passable = np.asarray(passable, bool)
+    seeds = np.asarray(seeds, bool)
+    result = seeds & passable
+    h, w = passable.shape
+    for r, c in np.argwhere(seeds & ~passable):
+        rr = np.arange(max(0, r - radius), min(h, r + radius + 1))
+        cc = (np.arange(c - radius, c + radius + 1) % w)
+        candidates = np.argwhere(passable[rr[:, None], cc[None, :]])
+        if not len(candidates):
+            continue
+        cr, cl = rr[candidates[:, 0]], cc[candidates[:, 1]]
+        lat = np.deg2rad(90 - (r + .5) * 180 / h)
+        other = np.deg2rad(90 - (cr + .5) * 180 / h)
+        hav = (np.sin((other - lat) / 2) ** 2
+               + np.cos(lat) * np.cos(other) * np.sin(np.pi * (cl - c) / w) ** 2)
+        nearest = np.lexsort((cl, cr, hav))[0]
+        result[cr[nearest], cl[nearest]] = True
+    return result
 
 
 def path_to(previous, target):
@@ -198,9 +226,11 @@ def calculate(view_id, fields, world_dir, radius_km, origin=None, season="spring
         if selected:
             seeds[cells(selected["lat"], selected["lon"], shape)] = True
         distance, previous = solve(land, friction, seeds, radius_km)
+        if not np.isfinite(distance).any():
+            raise ValueError('Origin unreachable: no passable nearby land. Choose a settlement farther inland.')
         if view_id == "human_migration":
             value = np.where(np.isfinite(distance), distance, np.nan)
-            if selected and seeds.any() and np.isfinite(distance[seeds]).any():
+            if selected:
                 routes.append([(selected["lat"], selected["lon"])])
             # Routes radiate towards actual named settlements on this landmass.
             seen = set()
@@ -233,11 +263,13 @@ def calculate(view_id, fields, world_dir, radius_km, origin=None, season="spring
             value = np.where(land & np.isfinite(distance), value, np.nan)
     elif view_id == "spheres_of_influence":
         realm_native = np.asarray(fields["realm"], int)
-        # Seed every complete cell of the selected authored/current realm.
+        # Even a realm smaller than a coarse block has an origin.
         chosen = int(origin or 0)
         source_native = native_land & (realm_native == chosen)
         source, _, _ = graph_fields({"land": source_native, "elevation": fields["elevation"]})
-        distance, _ = solve(land, friction, source["all_land"], radius_km)
+        distance, _ = solve(land, friction, source["land_fraction"] > 0, radius_km)
+        if not np.isfinite(distance).any():
+            raise ValueError('Origin unreachable: this realm has no passable nearby land. Choose another realm.')
         value = np.where(land & np.isfinite(distance), np.exp(-distance / 1500), np.nan)
     else:
         value, routes = migration(view_id, f, radius_km, season)

@@ -220,6 +220,30 @@ def test_dynamic_map_url_is_stable_and_keeps_variants_and_overlays():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize('switched', [False, True])
+def test_failed_scenario_shows_server_reason_without_overwriting_a_new_view(switched):
+    result = _run("""
+      const state={...baseState,activeLayer:'human_migration'};
+      const view={id:'human_migration',title:'Migration',available:true,
+        url:'/dynamic?view=human_migration',dynamic:{endpoint:'/dynamic?view=human_migration'}};
+      let resolve;
+      const controller=mapCatalog.create({document,window:windowTarget,state,elements,URL,
+        origin:'http://localhost:8125',fetch:()=>new Promise(r=>resolve=r)});
+      controller.displayMapView(view);
+      const handler=[...image.listeners.get('error')].at(-1);
+      const work=handler();
+      if (""" + json.dumps(switched) + """) {
+        state.activeLayer='relief'; image.src='/relief.png'; description.textContent='Relief';
+      }
+      resolve({ok:false,status:400,text:async()=>JSON.stringify({
+        error:'Origin unreachable: no passable nearby land. Choose another start.'})});
+      Promise.resolve(work).then(()=>process.stdout.write(JSON.stringify({text:description.textContent})));
+    """)
+    assert result['text'] == ('Relief' if switched else
+        'Origin unreachable: no passable nearby land. Choose another start.')
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_numbered_markers_follow_their_dynamic_overlay_and_explain_the_action():
     result = _run("""
       const rendered=[];
