@@ -319,6 +319,27 @@ body.write-workspace-ready #app #tab-manuscript #manuscript-save {
   flex: none;
 }
 
+/* This labelled disclosure belongs to Write, including density and narrow
+   widths. It does not inherit the other workspaces' icon-only handle. */
+body.write-workspace-ready #app #tab-manuscript .write-panel-toggle {
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  padding: 0 var(--space-2);
+  gap: var(--space-1);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-panel-toggle:hover {
+  background: var(--bg-hover);
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-panel-toggle[aria-pressed="true"] .icon {
+  transform: rotate(180deg);
+}
+
 /* The desk: the page, with a status line under it ----------------------- */
 body.write-workspace-ready #app #tab-manuscript .write-desk {
   display: flex;

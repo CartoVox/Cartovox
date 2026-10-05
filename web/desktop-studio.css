@@ -135,8 +135,7 @@ body.create-workspace-ready #app #tab-explorer .create-search-options .search-de
 #app .manuscript-empty-action[hidden] { display: none; }
 /* Panel disclosures share one compact arrow in every workspace and viewport.
    A zero-height handle sits beside the heading rather than adding a row. */
-#app .panel-collapse-toggle,
-body.write-workspace-ready #app #tab-manuscript .write-panel-toggle {
+#app .panel-collapse-toggle {
   width: 32px;
   min-width: 32px;
   max-width: 32px;
@@ -154,8 +153,7 @@ body.write-workspace-ready #app #tab-manuscript .write-panel-toggle {
   outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: -2px;
 }
-#app .panel-collapse-toggle > span,
-body.write-workspace-ready #app #tab-manuscript .write-panel-toggle > span { display: none; }
+#app .panel-collapse-toggle > span { display: none; }
 #app .panel-collapse-toggle[aria-expanded="false"] .icon { transform: none; }
 #app .panel-collapse-toggle[aria-expanded="true"] .icon { transform: rotate(180deg); }
 #app .collapsible-side[data-collapse-icon-only="true"]:not(.is-panel-collapsed) > .panel-collapse-bar {

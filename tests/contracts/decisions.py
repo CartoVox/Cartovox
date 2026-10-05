@@ -37,6 +37,9 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# C-03: Write owns its labelled panel disclosure in write-workspace.css;
+# comfortable/compact sizing and narrow Panel text are now effective.
+# Control identity, accessible name and home stay unchanged.
 # C-02: Library reattaches to version_update jobs from the existing
 # /api/generate/active route; Stop also cancels restored queued jobs.
 # No new API identity or control home.

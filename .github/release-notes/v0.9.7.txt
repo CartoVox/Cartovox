@@ -87,6 +87,9 @@ excludes Windows pending native qualification.
 
 ## Write
 
+- The panel button keeps a visible label in narrow windows and follows your
+  Comfortable or Compact control sizing.
+
 - **Write a scene here.** Start from a durable world place, choose an existing
   book and chapter or create them, and review its date, viewpoint and journey.
 - **Keep the whole journey.** Scene cards retain Travel's mode, preference,

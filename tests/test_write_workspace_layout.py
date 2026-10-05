@@ -384,10 +384,10 @@ def test_the_panel_is_switched_in_one_place(page):
     assert tabs.count() == 7
     toggle = page.locator("#write-panel-toggle")
     assert toggle.text_content() == "Chapter panel"
-    assert toggle.inner_text() == ''
+    assert toggle.inner_text().lower() == 'panel'
     assert toggle.get_attribute('aria-label') == 'Chapter panel'
     assert toggle.locator('use').get_attribute('href') == '#i-chevron'
-    assert toggle.bounding_box()['width'] == 32
+    assert toggle.bounding_box()['width'] > 32
     assert toggle.get_attribute("aria-pressed") == "false"
     toggle.click()
     assert page.locator("#manuscript-side").is_visible()
@@ -497,3 +497,22 @@ def test_workspace_assets_load_after_the_controller_they_rehome():
     # The strip presses the panel's own controls rather than storing state.
     assert "node('manuscript-side-close')?.click()" in shell
     assert "[data-side-tab=" in shell
+
+
+@pytest.mark.parametrize('width', [720, 1024, 1440, 1920])
+def test_panel_toggle_has_a_visible_label_and_respects_density(page, width):
+    page.set_viewport_size({'width': width, 'height': 900})
+    toggle = page.locator('#write-panel-toggle')
+    for density, expected_height in [('comfortable', 32), ('compact', 28)]:
+        page.evaluate('value => {document.documentElement.dataset.uiDensity = value;}', density)
+        _settle(page)
+        assert 'panel' in toggle.inner_text().lower()
+        if width > 1520:
+            assert 'Chapter' in toggle.inner_text()
+        rect = toggle.bounding_box()
+        assert rect['height'] == expected_height
+        assert 0 <= rect['x'] and rect['x'] + rect['width'] <= width
+        toggle.click()
+        assert page.locator('#manuscript-side').is_visible()
+        toggle.click()
+        assert not page.locator('#manuscript-side').is_visible()
