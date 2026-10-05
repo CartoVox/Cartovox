@@ -25,6 +25,8 @@ from world.deferred_atlas import (render_deferred_atlas,
                                   render_unlabelled_world_plate,
                                   write_atlas_source)
 from world.names import Language
+from world.map_catalog import build_map_catalog
+from world.styles import render_saved_derived_style
 
 
 FIXTURE_ROOT = Path(__file__).parent / "fixtures" / "product_finishing"
@@ -50,6 +52,20 @@ def test_updated_review_seed_runs_the_compact_current_pipeline(tmp_path):
 
     for relative in spec["required_files"]:
         assert (tmp_path / relative).is_file(), relative
+    deferred = spec["deferred_styles"]
+    catalog = {view['id']: view for view in build_map_catalog(spec['id'], str(tmp_path))['views']}
+    for key in deferred:
+        assert not (tmp_path / 'styles' / f'style_{key}.png').exists()
+        assert catalog[f'style_{key}']['available']
+        assert catalog[f'style_{key}']['render_state'] == 'deferred'
+    fields_before = (tmp_path / 'world_data.npz').read_bytes()
+    output = render_saved_derived_style(str(tmp_path), 'realms', 256)
+    assert Path(output).is_file()
+    assert (tmp_path / 'world_data.npz').read_bytes() == fields_before
+    rendered = {view['id']: view for view in build_map_catalog(spec['id'], str(tmp_path))['views']}
+    assert rendered['style_realms']['render_state'] == 'ready'
+    assert all(rendered[f'style_{key}']['render_state'] == 'deferred'
+               for key in deferred if key != 'realms')
     saved_config = json.loads(
         (tmp_path / "world_config.json").read_text(encoding="utf-8"))
     summary = json.loads(

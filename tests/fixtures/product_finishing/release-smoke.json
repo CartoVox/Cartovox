@@ -23,9 +23,9 @@
       "simulation_health.json",
       "WORLDBOOK.md",
       "codex/_generated/Tongues.md",
-      "styles/style_realms.png",
       "vectors/world_map.svg"
-    ]
+    ],
+    "deferred_styles": ["tolkien", "nautical", "modern", "political", "realms", "ink", "grimdark", "imhof"]
   },
   "golden_anchor": {
     "seed": 60613,
