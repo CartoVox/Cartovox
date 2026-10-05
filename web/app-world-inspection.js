@@ -1,0 +1,248 @@
+/* Application world-inspection composition and UI entry points. Dependencies are per app. */
+(function attach(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasAppWorldInspection = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    'use strict';
+    function create(environment) {
+      const { CELL_RESPONSE_SCHEMA_VERSION, actions, elements, services, state } = environment;
+
+      function composeMapMeasurementDomain() {
+        return window.AtlasMapMeasurement.create({
+          document,
+          state,
+          elements: {
+            btnMapMeasure: elements.btnMapMeasure,
+            btnMeasureUndo: elements.btnMeasureUndo,
+            btnMeasureClear: elements.btnMeasureClear,
+            measureMapOverlay: elements.measureMapOverlay,
+            activeMapImg: elements.activeMapImg,
+            mapMeasurePanel: elements.mapMeasurePanel,
+            mapMeasureTotal: elements.mapMeasureTotal,
+            mapMeasureDetail: elements.mapMeasureDetail,
+            mapMouseCoords: elements.mapMouseCoords,
+            cellInspector: elements.cellInspector,
+          },
+          mapGeometry: window.AtlasMapGeometry,
+          displayUnit: actions.displayUnit,
+          currentMapView: actions.currentMapView,
+          currentGeoFrame: actions.currentGeoFrame,
+          setRegionLensArmed: actions.setRegionLensArmed,
+          setClimateExplainArmed: actions.setClimateExplainArmed,
+          selectMapView: actions.selectMapView,
+          mapEditor: () => window.mapEditor,
+          // Finished measurements are kept per world (cartovox.mapMeasurements.v1.*).
+          storage: localStorage,
+          requestConfirmation: actions.requestConfirmation,
+          requestTextInput: actions.requestTextInput,
+        });
+      }
+
+      function composeRockEditorDomain() {
+        return window.AtlasRockEditor.create({
+          state,
+          fetch: (...args) => window.fetch(...args),
+          escapeHtml: actions.escapeHtml,
+          announce: actions.announceInteraction,
+          onChanged: async worldId => {
+            if (state.activeWorldId === worldId && !await actions.loadMapCatalog()) {
+              throw new Error("Map catalogue is temporarily unavailable");
+            }
+          },
+        });
+      }
+
+      function composeCellInspectorDomain() {
+        return window.AtlasCellInspector.create({
+          mountRockEditor: (...args) => services.rockEditorDomain.mount(...args),
+          disposeRockEditor: () => services.rockEditorDomain.dispose(),
+          document,
+          state,
+          elements: {
+            cellInspector: elements.cellInspector,
+            cellInspectorTitle: elements.cellInspectorTitle,
+            cellInspectorBody: elements.cellInspectorBody,
+          },
+          fetch: (...args) => window.fetch(...args),
+          escapeHtml: actions.escapeHtml,
+          displayUnit: actions.displayUnit,
+          displayUnitRange: actions.displayUnitRange,
+          displayMetricUnit: actions.displayMetricUnit,
+          currentUnits: () => window.AtlasUnits?.current() || 'metric',
+          cellResponseSchemaVersion: CELL_RESPONSE_SCHEMA_VERSION,
+          // Named mineral and gem deposits near the inspected cell (deposits-layer.js).
+          depositsNear: (lat, lon) => services.depositsDomain.near(lat, lon),
+          openDeposit: id => services.depositsDomain.reveal(id),
+          // Volcanoes, caves and coastal landforms near the inspected cell.
+          geositesNear: async (lat, lon) => {
+            const worldId = state.activeWorldId;
+            if (!worldId) return [];
+            const response = await window.fetch(
+              `/api/worlds/${encodeURIComponent(worldId)}/geosites?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
+            const body = await response.json();
+            if (!response.ok) throw new Error(body.error || 'Could not read landforms');
+            return state.activeWorldId === worldId ? (body.sites || []) : [];
+          },
+          openCanon: place => {
+            state.canonPlace = place;
+            actions.openCodexView('notes');
+          },
+          claimWorldPanel: actions.claimWorldPanel,
+          showLandRegionPage: actions.showLandRegionPage,
+          openGazetteer: id => services.gazetteerDomain.show(id),
+          renameCanonicalName: actions.renameCanonicalNameFromMap,
+          selectMapView: actions.selectMapView,
+          requestTextInput: actions.requestTextInput,
+          announce: actions.announceInteraction,
+          onLoreChanged: saved => {
+            state.loreOverrides = saved.overrides || state.loreOverrides;
+            if (state.activeWorldData && saved.lore) {
+              state.activeWorldData.lore = saved.lore;
+            }
+            actions.renderActiveCodexView();
+          },
+        });
+      }
+
+      function composeMapInteractionsDomain() {
+        return window.AtlasMapInteractions.create({
+          document,
+          window,
+          state,
+          mapWrap: services.mapWrapDomain,
+          elements: {
+            mapContainer: elements.mapContainer,
+            activeMapImg: elements.activeMapImg,
+            mapMouseCoords: elements.mapMouseCoords,
+            btnZoomIn: elements.btnZoomIn,
+            btnZoomOut: elements.btnZoomOut,
+            btnZoomReset: elements.btnZoomReset,
+            btnCloseCellInspector: elements.btnCloseCellInspector,
+            cellInspector: elements.cellInspector,
+            measureMapOverlay: elements.measureMapOverlay,
+            loreMapOverlay: elements.loreMapOverlay,
+            mapPointOverlay: elements.mapPointOverlay,
+          },
+          mapGeometry: window.AtlasMapGeometry,
+          mapWorkspace: window.AtlasMapWorkspace,
+          // A control that cannot act says why through the one channel that speaks
+          // for blocked controls, rather than a title ui-hints would swallow.
+          interactionState: window.AtlasInteractionState,
+          escapeHtml: actions.escapeHtml,
+          ResizeObserver: window.ResizeObserver,
+          requestAnimationFrame: callback => window.requestAnimationFrame(callback),
+          currentMapCanMeasure: actions.currentMapCanMeasure,
+          defaultMapMouseHint: actions.defaultMapMouseHint,
+          setMapMeasureHover: actions.setMapMeasureHover,
+          addMapMeasurePoint: actions.addMapMeasurePoint,
+          setRegionLensArmed: actions.setRegionLensArmed,
+          setClimateExplainArmed: actions.setClimateExplainArmed,
+          hotspotsArmed: () => services.worldHotspotsDomain.isArmed() && services.worldHotspotsDomain.armedFor() === null,
+          placeHotspot: (lat, lon) => services.worldHotspotsDomain.placeAt(lat, lon),
+          loadRegionAt: actions.loadRegionAt,
+          inspectMapCell,
+          syncMapOverlays: actions.syncMapOverlays,
+          updateMapResolutionBadge: actions.updateMapResolutionBadge,
+          scheduleAutoMapDetail: actions.scheduleAutoMapDetail,
+          switchTab: actions.switchTab,
+          selectMapView: actions.selectMapView,
+          mapEditor: () => window.mapEditor,
+        });
+      }
+
+      function closeCompactWorldPanelsAfterNavigation(nextTabId) {
+        return services.worldPanelDomain.closeCompactWorldPanelsAfterNavigation(nextTabId);
+      }
+
+      function setupWorkbenchToggles() {
+        return services.worldPanelDomain.setupWorkbenchToggles();
+      }
+
+      function setupPlanetToggle() {
+        return services.worldPanelDomain.setupPlanetToggle();
+      }
+
+      function setupPanZoom() {
+        return services.mapInteractionsDomain.init();
+      }
+
+      function setupCellInspector() {
+        return services.cellInspectorDomain.init();
+      }
+
+      function cellValue(value, suffix = '', digits = null) {
+        return services.cellInspectorDomain.cellValue(value, suffix, digits);
+      }
+
+      function cellMeasurement(kind, value, digits = null) {
+        return services.cellInspectorDomain.cellMeasurement(kind, value, digits);
+      }
+
+      function cellMeasurementRange(kind, values, digits = null) {
+        return services.cellInspectorDomain.cellMeasurementRange(kind, values, digits);
+      }
+
+      function cellRows(rows) {
+        return services.cellInspectorDomain.cellRows(rows);
+      }
+
+      async function inspectMapCell(lat, lon, options = {}) {
+        return services.cellInspectorDomain.inspect(lat, lon, options);
+      }
+
+      function renderClimateWhy(target, data) {
+        return services.cellInspectorDomain.renderClimateWhy(target, data);
+      }
+
+      function renderClimateContext(target, path, profile) {
+        return services.cellInspectorDomain.renderClimateContext(target, path, profile);
+      }
+
+      async function explainCellClimate(lat, lon) {
+        return services.cellInspectorDomain.explainClimate(lat, lon);
+      }
+
+      function clampPan(...args) {
+        return services.mapInteractionsDomain.clampPan(...args);
+      }
+
+      function renderMapInteractionPoints(view) {
+        return services.mapInteractionsDomain.renderMapInteractionPoints(view);
+      }
+
+      function updateMapTransform(...args) {
+        return services.mapInteractionsDomain.updateTransform(...args);
+      }
+
+      function focusWorldMapCoordinate(...args) {
+        return services.mapInteractionsDomain.focusCoordinate(...args);
+      }
+
+      return {
+        composeMapMeasurementDomain,
+        composeRockEditorDomain,
+        composeCellInspectorDomain,
+        composeMapInteractionsDomain,
+        closeCompactWorldPanelsAfterNavigation,
+        setupWorkbenchToggles,
+        setupPlanetToggle,
+        setupPanZoom,
+        setupCellInspector,
+        cellValue,
+        cellMeasurement,
+        cellMeasurementRange,
+        cellRows,
+        inspectMapCell,
+        renderClimateWhy,
+        renderClimateContext,
+        explainCellClimate,
+        clampPan,
+        renderMapInteractionPoints,
+        updateMapTransform,
+        focusWorldMapCoordinate,
+      };
+    }
+    return { create };
+}));

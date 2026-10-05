@@ -1,0 +1,448 @@
+/* Application shell composition and UI entry points. Dependencies are per app. */
+(function attach(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasAppShell = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    'use strict';
+    function create(environment) {
+      const { Formatting, InteractionState, actions, elements, services, state } = environment;
+
+      function composeWorkspaceAssets() {
+        return window.AtlasWorkspaceAssets.create({
+          document, tabGroups: {manuscript: 'manuscript', chronicle: 'chronicle'},
+        });
+      }
+
+      function composeDialogsDomain() {
+        return window.AtlasDialogs.create({
+          document,
+          elements,
+          requestAnimationFrame: callback => window.requestAnimationFrame(callback),
+        });
+      }
+
+      function composeWorkspaceNavigationDomain() {
+        return window.AtlasWorkspaceNavigation.create({
+          document,
+          state,
+          elements,
+          storage: localStorage,
+          HTMLElement: window.HTMLElement,
+          requestAnimationFrame: callback => window.requestAnimationFrame(callback),
+          setTimeout: (callback, delay) => window.setTimeout(callback, delay),
+          onPlanetResize: () => window.planetGlobe?.onResize(),
+          syncLoreOverlay: actions.syncLoreOverlay,
+          closeCompactWorldPanelsAfterNavigation: actions.closeCompactWorldPanelsAfterNavigation,
+          renderCapabilityTour: actions.renderCapabilityTour,
+          syncMapOverlays: actions.syncMapOverlays,
+          loadAtlasPlates: actions.loadAtlasPlates,
+          fitAtlasPlate: actions.fitAtlasPlate,
+          loadTravelLab: actions.loadTravelLab,
+          loadCampaigns: actions.loadCampaigns,
+          loadHistoricalMap: actions.loadHistoricalMap,
+          loadManuscript: actions.loadManuscript,
+          flushManuscript: actions.flushManuscript,
+          restoreSettingsDraft: actions.restoreSettingsDraft,
+          renderActiveCodexView: actions.renderActiveCodexView,
+          loadSettingsSchema: actions.loadSettingsSchema,
+          loadArchive: actions.loadArchive,
+          loadGallery: () => services.galleryDomain.load(),
+          loadWorldIntoStudio: actions.loadWorldIntoStudio,
+          loadRegionalProjects: actions.loadRegionalProjects,
+          prepareTab: tabId => {
+            const pending = services.workspaceAssets.prepareTab(tabId);
+            if (!pending) return null;
+            const end = InteractionState?.activity?.(document);
+            return pending.finally(() => end?.());
+          },
+          onLoadError: error => announceInteraction('failed', 'Workspace could not open', error.message, 'Open it again to retry.'),
+          onTabShown: tabId => {
+            services.embeddedPagesDomain.tabShown(tabId);
+            // Opening a saved world writes its seed into Create's field; on the way
+            // back the chosen candidate takes it again.
+            if (tabId === 'explorer') actions.syncGenerationAction();
+          },
+        });
+      }
+
+      function composeEmbeddedPagesDomain() {
+        return window.AtlasEmbeddedPages.create({
+          document,
+          window,
+          origin: window.location.origin,
+          switchTab,
+          activeWorldId: () => state.activeWorldId,
+          followWorldLink: params => actions.followSceneLink(params),
+          notify: notice => InteractionState?.notify?.(document, notice),
+        }).init();
+      }
+
+      function composeFirstRunTourDomain() {
+        return window.CartoVoxFirstRunTour.create({
+          document,
+          window,
+          storage: localStorage,
+          /* "Start my own world" on the last panel: the brief is where that begins. */
+          onOwnWorld: () => switchTab('explorer'),
+          /* The last panel offers Tools shown once; it is the preferences record's
+             setting, the same one Layout and App settings carry. */
+          toolsShown: () => window.atlasAppSettings?.get?.()?.workspace?.surface || 'everything',
+          chooseToolsShown: surface => window.atlasAppSettings?.set?.({ workspace: { surface } }),
+        });
+      }
+
+      function composeDesktopIntegrationDomain() {
+        return window.AtlasDesktopIntegration.create({
+          document,
+          window,
+          state,
+          elements,
+          storage: localStorage,
+          offerTour: version => services.firstRunTourDomain.offer(version),
+          CustomEvent: window.CustomEvent,
+          logError: (...args) => console.error(...args),
+        });
+      }
+
+      function setupWorkspaceNavigation() {
+        return services.workspaceNavigationDomain.init();
+      }
+
+      function setWorldPanelCollapsed(collapsed, options = {}) {
+        return services.workspaceNavigationDomain.setWorldPanelCollapsed(collapsed, options);
+      }
+
+      function setupWorldPanel() {
+        return services.workspaceNavigationDomain.setupWorldPanel();
+      }
+
+      function setupTabs() {
+        return services.workspaceNavigationDomain.setupTabs();
+      }
+
+      function switchTab(tabId, options = {}) {
+        return services.workspaceNavigationDomain.switchTab(tabId, options);
+      }
+
+      function setManualOpen(open) {
+        return services.workspaceNavigationDomain.openManual(open);
+      }
+
+      function setupManual() {
+        return services.workspaceNavigationDomain.setupManual();
+      }
+
+      function desktopBridge() {
+        return services.desktopIntegrationDomain.bridge();
+      }
+
+      function setDesktopSupportStatus(message, isError = false) {
+        return services.desktopIntegrationDomain.setSupportStatus(message, isError);
+      }
+
+      async function callDesktop(method, ...args) {
+        return services.desktopIntegrationDomain.call(method, ...args);
+      }
+
+      function renderDesktopInfo(info) {
+        return services.desktopIntegrationDomain.render(info);
+      }
+
+      function setDesktopUpdateSummary(message, isError = false) {
+        return services.desktopIntegrationDomain.setUpdateSummary(message, isError);
+      }
+
+      async function initializeDesktopIntegration() {
+        return services.desktopIntegrationDomain.initialize();
+      }
+
+      function setupDesktopIntegration() {
+        return services.desktopIntegrationDomain.init();
+      }
+
+      async function offerFirstRunTour() {
+        services.firstRunTourDomain.init();
+        try {
+          const response = await fetch('/api/app-info');
+          if (!response.ok) return;
+          const info = await response.json();
+          services.firstRunTourDomain.offer(info.version || 'unknown');
+        } catch (_error) {
+          /* No version, no tour: showing it every launch would be worse than
+             never showing it. */
+        }
+      }
+
+      function escapeHtml(value) {
+        return Formatting.escapeHtml(value);
+      }
+
+      function renderProductState(host, config) {
+        if (InteractionState?.render) return InteractionState.render(host, config);
+        if (host) host.innerHTML = `<div class="empty-state"><p>${escapeHtml(
+          config?.detail || config?.title || '')}</p></div>`;
+        return host?.firstElementChild || null;
+      }
+
+      async function openAppFile(url, target) {
+        const address = String(url || '');
+        if (!address.startsWith('/api/') || target === '_self') return window.open(address, target);
+        let filename = decodeURIComponent(address.split('?')[0].split('/').pop() || 'download');
+        // Held until the file is saved: the shared notice would leave after 7 s,
+        // long before a large export is ready.
+        const working = InteractionState?.notify?.(document, {
+          kind: 'loading', title: 'Preparing your export…',
+          detail: 'A large world can take a minute. It saves as soon as it is ready; you can keep working.',
+        }, { duration: 0 });
+        try {
+          const response = await fetch(address, { credentials: 'same-origin' });
+          if (!response.ok) {
+            let reason = '';
+            try { reason = (await response.json())?.error || ''; } catch (_error) { reason = ''; }
+            throw new Error(reason || `The server answered ${response.status}.`);
+          }
+          const disposition = response.headers?.get?.('Content-Disposition') || '';
+          const named = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
+          if (named) filename = decodeURIComponent(named[1]);
+          const href = URL.createObjectURL(await response.blob());
+          const link = document.createElement('a');
+          link.href = href;
+          link.download = filename;
+          link.rel = 'noopener';
+          link.hidden = true;
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          // Revoked later: the save may still be reading it after click returns.
+          setTimeout(() => URL.revokeObjectURL(href), 60000);
+          working?.remove?.();
+          announceInteraction('completed', `Saved ${filename}`,
+            'It is in your Downloads folder, or wherever your system saves downloads.');
+          return true;
+        } catch (error) {
+          working?.remove?.();
+          announceInteraction('failed', `Could not export ${filename}`,
+            error?.message || String(error), 'Try again; if it keeps failing, report it from Help.');
+          return false;
+        }
+      }
+
+      function announceInteraction(kind, title, detail = '', recovery = '') {
+        return InteractionState?.notify?.(document, { kind, title, detail, recovery });
+      }
+
+      function trackWork(task, options = {}) {
+        return window.AtlasHelpers.trackWork(task, options);
+      }
+
+      function setupDelegatedActions() {
+        const activate = (event) => {
+          const control = event.target?.closest?.('[data-ui-action]');
+          if (!control || control.disabled) return;
+          const action = control.dataset.uiAction;
+          if (control.tagName === 'A' || control.dataset.preventDefault === 'true') {
+            event.preventDefault();
+          }
+          switch (action) {
+            case 'close-comparison':
+              services.candidateChoiceDomain.closeCompare();
+              break;
+            case 'candidate-inspect':
+              actions.selectAndInspectWorld(control.dataset.seed);
+              break;
+            case 'candidate-generate':
+              actions.triggerFullGeneration(control.dataset.seed, control.dataset.preset);
+              break;
+            case 'candidate-compare':
+              actions.toggleCompare(control.dataset.seed);
+              break;
+            case 'clear-comparison':
+              actions.clearCandidateComparison();
+              break;
+            case 'candidate-curate':
+              actions.curateCandidate(control.dataset.seed, control.dataset.curationAction);
+              break;
+            case 'reset-candidate-filter': {
+              actions.resetCandidateFilter();
+              break;
+            }
+            case 'retry-lands':
+              actions.retryLandGazetteer();
+              break;
+            case 'create-checkpoint':
+              actions.createCheckpoint();
+              break;
+            case 'create-publication-atlas':
+              switchTab('atlas');
+              actions.loadAtlasPlates();
+              break;
+            case 'use-best-quality-maps':
+              actions.toggleBestQualityMaps();
+              break;
+            case 'upgrade-simulation-resolution':
+              actions.upgradeSimulationResolution();
+              break;
+            case 'update-world-version':
+              // The overview follows its world in the build window; the Library
+              // updates in its own strip without leaving the shelf.
+              if (control.dataset.worldId) services.libraryDomain.updateWorldVersion(control.dataset.worldId);
+              else services.worldDashboardDomain.updateVersion();
+              break;
+            case 'put-back-world-version':
+              services.worldDashboardDomain.putBackVersion();
+              break;
+            case 'update-all-worlds':
+              services.libraryDomain.updateAllWorlds();
+              break;
+            case 'stop-world-updates':
+              services.libraryDomain.stopWorldUpdates();
+              break;
+            case 'refresh-atlas-labels':
+              actions.refreshAtlasLabels();
+              break;
+            case 'reuse-world-recipe':
+              actions.reuseWorldRecipe();
+              break;
+            case 'replicate-world':
+              services.worldRecipeDomain.replicateWorld(state.activeWorldId, { control });
+              break;
+            case 'reseed-world':
+              services.worldDashboardDomain.reseedWorld();
+              break;
+            case 'export-world-recipe':
+              services.worldRecipeDomain.exportWorld(state.activeWorldId, { control });
+              break;
+            case 'restore-revision':
+              actions.restoreRevision(control.dataset.revisionId);
+              break;
+            case 'open-geologic-history':
+              switchTab('history');
+              services.geologicHistoryDomain.open(control.dataset.historyId).catch(error =>
+                announceInteraction?.('unavailable', error.message));
+              break;
+            case 'health-focus':
+              actions.focusHealthFinding(
+                Number(control.dataset.latitude), Number(control.dataset.longitude),
+                control.dataset.layer || 'relief');
+              break;
+            case 'health-repair':
+              actions.prepareHealthRepair(encodeURIComponent(control.dataset.checkId || ''));
+              break;
+            case 'open-codex-view':
+              actions.openCodexView(control.dataset.view);
+              break;
+            case 'open-land-region':
+              actions.showLandRegionPage(control.dataset.landRegion);
+              break;
+            case 'land-show-map': {
+              const latitude = Number(control.dataset.latitude);
+              const longitude = Number(control.dataset.longitude);
+              if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+                actions.focusWorldMapCoordinate(
+                  latitude, longitude, 'natural_regions', false);
+              }
+              break;
+            }
+            case 'land-open-lens': {
+              const latitude = Number(control.dataset.latitude);
+              const longitude = Number(control.dataset.longitude);
+              if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+                actions.focusWorldMapCoordinate(
+                  latitude, longitude, 'natural_regions', false);
+                actions.loadRegionAt(latitude, longitude);
+              }
+              break;
+            }
+            case 'lock-name':
+              actions.lockName(
+                control.dataset.entityId,
+                control.hasAttribute('data-name-suggestion')
+                  ? control.dataset.nameSuggestion : undefined);
+              break;
+            case 'name-meaning':
+              services.codexContentDomain.editNameMeaning(control.dataset.entityId);
+              break;
+            case 'name-by-meaning':
+              services.nameByMeaningDomain.show(control.dataset.entityId);
+              break;
+            case 'apply-name-batch':
+              actions.applySuggestedNameBatch();
+              break;
+            case 'restore-name':
+              services.codexContentDomain.restoreReleasedName(
+                control.dataset.nameSuggestion, control.dataset.entityId);
+              break;
+            case 'restore-entry':
+              services.codexContentDomain.restoreReleasedEntry(control.dataset.entityId);
+              break;
+            case 'open-world':
+              actions.loadWorldIntoStudio(control.dataset.worldId, { control, fresh: true });
+              break;
+            case 'favorite-world':
+              actions.toggleFavorite(
+                control.dataset.worldId, control.dataset.favorite === 'true');
+              break;
+            case 'migrate-world':
+              actions.migrateLegacyWorld(control.dataset.worldId);
+              break;
+            case 'delete-world':
+              actions.deleteArchivedWorld(control.dataset.worldId);
+              break;
+            default:
+              break;
+          }
+        };
+        document.addEventListener('click', activate);
+        document.addEventListener('keydown', event => {
+          if (!['Enter', ' '].includes(event.key)) return;
+          const control = event.target?.closest?.('[data-ui-action]');
+          if (!control || ['BUTTON', 'A'].includes(control.tagName)) return;
+          event.preventDefault();
+          control.click();
+        });
+      }
+
+      function requestConfirmation(options) {
+        return services.dialogsDomain.confirm(options);
+      }
+
+      function requestTextInput(options) {
+        return services.dialogsDomain.text(options);
+      }
+
+      return {
+        composeWorkspaceAssets,
+        composeDialogsDomain,
+        composeWorkspaceNavigationDomain,
+        composeEmbeddedPagesDomain,
+        composeFirstRunTourDomain,
+        composeDesktopIntegrationDomain,
+        setupWorkspaceNavigation,
+        setWorldPanelCollapsed,
+        setupWorldPanel,
+        setupTabs,
+        switchTab,
+        setManualOpen,
+        setupManual,
+        desktopBridge,
+        setDesktopSupportStatus,
+        callDesktop,
+        renderDesktopInfo,
+        setDesktopUpdateSummary,
+        initializeDesktopIntegration,
+        setupDesktopIntegration,
+        offerFirstRunTour,
+        escapeHtml,
+        renderProductState,
+        openAppFile,
+        announceInteraction,
+        trackWork,
+        setupDelegatedActions,
+        requestConfirmation,
+        requestTextInput,
+      };
+    }
+    return { create };
+}));

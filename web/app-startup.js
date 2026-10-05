@@ -1,0 +1,252 @@
+/* Application Startup initialization. */
+(function attach(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasAppStartup = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+  function create(environment) {
+    const { InteractionState, actions, elements, services, state } = environment;
+    function installWorkspaceBoot() {
+      document.addEventListener('DOMContentLoaded', async () => {
+        document.addEventListener('click', async event => {
+          const link = event.target.closest?.('a[href^="/scene-studio.html"], a[href^="/settlement-import.html"]');
+          if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.button) return;
+          event.preventDefault();
+          // The studio opens in its tab; this window, and everything open in it,
+          // stays where it is. Nothing is left, so nothing has to be saved first.
+          await actions.trackWork(() => services.embeddedPagesDomain.open(link.href),
+            { control: link, notice: false });
+        });
+        actions.setWorldUIState('empty');
+        InteractionState?.setupDisabledExplanations(document);
+        actions.restoreCandidateWorkspace();
+        actions.restoreGenerationPreferences();
+        actions.setupDelegatedActions();
+        actions.setupWorkspaceNavigation();
+        actions.setupPlanetClassification();
+        actions.setupClimateLab();
+        services.weatherYearDomain.init();
+        actions.setupErosionLab();
+        actions.setupRenderStudio();
+        actions.setupTesterReports();
+        actions.setupTectonicDirector();
+        actions.setupNationBrief();
+        actions.setupTravelLab();
+        actions.setupCampaignStudio();
+        actions.setupRegionalProjects();
+        actions.setupChronicle();
+        actions.setupManuscript();
+        actions.setupWorldExploration();
+        services.politicalLayersDomain.init();
+        services.depositsDomain.init();
+        actions.setupMapMeasurement();
+        actions.setupCellInspector();
+        services.dialogsDomain.init();
+        actions.setupDesktopIntegration();
+        actions.offerFirstRunTour();
+        actions.setupPanZoom();
+        actions.setupPlanetToggle();
+        actions.setupWorkbenchToggles();
+        actions.setupRightEdgeExclusion();
+        actions.setupWorldPanelManager();
+        actions.setupMapDetail();
+        actions.setupLayerSwitcher();
+        actions.setupLandsBrowser();
+        actions.setupCodexContent();
+        actions.setupCodexBrowser();
+        services.gazetteerDomain.init();
+        actions.setupTrash();
+        actions.setupCreatePresets();
+        actions.setupCelestialSettings();
+        actions.setupGenerationRunner();
+        actions.setupWorldDashboard();
+        actions.setupActions();
+        actions.setupImportWorkshop();
+        services.worldRecipeDomain.init();
+        actions.setupLoreEditor();
+        actions.setupAtlasViewer();
+        actions.setupBriefComposer();
+        actions.setupCandidateWorkspace();
+        actions.setupCandidateResults();
+        services.candidateViewDomain.init();
+        services.candidateChoiceDomain.init();
+        actions.setupCandidatePreview();
+        actions.setupGeologicHistory();
+
+        // The Library is the first screen and stays blank until its list is read,
+        // so the list is asked for first rather than after Create's presets.
+        const archiveLoaded = actions.loadArchive();
+        await actions.loadPresets();
+        await actions.loadBriefStarters();
+        await archiveLoaded;
+        await actions.loadSettingsSchema();
+        await actions.restoreLatestGeologicHistory();
+
+        /* Don't burn a dozen tectonics scans on every page load.
+
+           Measured on a fast Apple Silicon Mac against this sandbox: a Quick search
+           is 19.1s and a Thorough one 44-46s. So the last result set is restored
+           instead, which makes every visit after the first open on real candidates
+           at no cost. Only a genuinely first run is empty, and it cannot honestly be
+           filled: sample pictures are not candidates -- they carry no seed to build
+           and no score against this author's brief -- and spending 45s unasked is
+           the thing this comment already refused. */
+        if (elements.seedGrid && state.candidateWorlds.length) {
+          actions.renderSeedGrid(state.candidateWorlds);
+          actions.renderCompareGrid();
+        } else if (elements.seedGrid) {
+          /* What the old copy said was "choose your starting conditions, then find
+             six strong matches" — instructions for controls already on screen, 40px
+             above. It never said why the space was empty, what filling it costs, or
+             that the answer is kept.
+
+             It carries no action of its own. It used to offer a second "Find
+             strong matches" under the real one, and with variations and filters
+             beside them that was four next steps for an empty box (design audit,
+             2026-10-02). Before there are results the search above is the one
+             action here; variations and filters arrive with the results. */
+          const emptyGrid = actions.renderProductState(elements.seedGrid, {
+            kind: 'empty',
+            title: 'No worlds yet',
+            // The cost stands beside the search button, per depth; this says only
+            // the one thing that button cannot: that the answer is kept.
+            detail: 'Results stay here between visits.',
+          });
+          /* The shape of what a search returns -- twelve worlds, each with a map
+             and a fit against the brief -- drawn as empty slots rather than sample
+             pictures, which would be candidates that are not candidates. */
+          emptyGrid?.insertAdjacentHTML?.('afterbegin',
+            '<div class="candidate-ghosts" aria-hidden="true">'
+            + Array.from({ length: 12 }, (_, i) => i + 1).map(n => '<span class="candidate-ghost">'
+              + `<span class="candidate-ghost-map"><b>${String(n).padStart(2, '0')}</b></span>`
+              + '<span class="candidate-ghost-fit"></span></span>').join('')
+            + '</div>');
+        }
+
+        const sceneNavigation = new URLSearchParams(location.search);
+        const sceneWorld = sceneNavigation.get('scene_world');
+        const priorWorldId = sceneWorld || localStorage.getItem('fantasymap.activeWorldId');
+        if (priorWorldId && state.savedWorlds.some(world =>
+          world.id === priorWorldId && (world.ready || world.legacy))) {
+          await actions.loadWorldIntoStudio(priorWorldId, { restoreTab: false, fresh: true });
+        }
+
+        // Last, deliberately: opening a prior world resets the sheet, so anything
+        // restored before this point would be silently thrown away again.
+        await actions.restoreSettingsDraft();
+        if (sceneWorld && state.activeWorldId === sceneWorld) {
+          await actions.followSceneLink(sceneNavigation);
+          for (const key of ['scene_world', 'scene_feature', 'scene_article', 'scene_page', 'scene_region', 'scene_create_region']) sceneNavigation.delete(key);
+          history.replaceState(null, '', location.pathname + (sceneNavigation.size ? '?' + sceneNavigation : '') + location.hash);
+        }
+        window.dispatchEvent(new Event('atlas:ready'));
+      });
+    }
+
+    function installAdvancedSettingsActions() {
+      document.addEventListener('DOMContentLoaded', () => {
+        const btnReset = document.getElementById('btn-settings-reset');
+        const btnSaveRecipe = document.getElementById('btn-settings-save-recipe');
+        const btnGen = document.getElementById('btn-settings-generate');
+        document.getElementById('btn-reset-create-defaults')
+          ?.addEventListener('click', actions.resetAllCreateInputs);
+        if (btnReset) {
+          btnReset.addEventListener('click', async () => {
+            // Tuning 288 inputs is half an hour of work and this throws all of it
+            // away, so it asks first — and says how much there is to lose, because
+            // "are you sure" without a number is a dialog people learn to dismiss.
+            const count = Object.keys(actions.collectSettingsOverrides()).length;
+            if (count && !await actions.requestConfirmation({
+              eyebrow: 'Advanced settings',
+              title: `Discard ${count} changed setting${count === 1 ? '' : 's'}?`,
+              description: 'Everything returns to what the selected preset asks for. '
+                + 'Save these as a recipe first if you want them back later.',
+              confirmLabel: 'Discard changes',
+            })) return;
+            // Undo can bring the values back; an imported map it cannot, so a
+            // reset that drops one starts the sheet's history afresh instead.
+            if (!state.terrainImportUpload) services.advancedSettingsDomain.noteChange('returning to the preset');
+            state.settingsValues = Object.assign({}, state.settingsBaseline);
+            actions.clearTerrainImport();
+            actions.renderSettings();
+            actions.setRecipeStatus(count ? 'Back to the preset defaults.' : '');
+          });
+        }
+        if (btnSaveRecipe) {
+          btnSaveRecipe.addEventListener('click', () => actions.saveCurrentRecipe());
+        }
+        const btnExport = document.getElementById('btn-settings-export-recipe');
+        if (btnExport) btnExport.addEventListener('click', () => actions.exportCurrentRecipe());
+        const recipeFile = document.getElementById('settings-recipe-file');
+        document.getElementById('btn-settings-import-recipe')
+          ?.addEventListener('click', () => recipeFile?.click());
+        if (recipeFile) {
+          recipeFile.addEventListener('change', event => {
+            const file = event.target.files && event.target.files[0];
+            event.target.value = '';
+            if (!file) return;
+            if (file.size > services.generationRecipesDomain.maxRecipeBytes) {
+              actions.setRecipeStatus(`That file is larger than the ${
+                Math.round(services.generationRecipesDomain.maxRecipeBytes / 1024 / 1024)
+              } MB a recipe may be.`);
+              return;
+            }
+            const reader = new FileReader();
+            reader.onerror = () => actions.setRecipeStatus('That file could not be read.');
+            reader.onload = async () => {
+              // Parsed as data, then confirmed, inside the recipe domain: a world
+              // recipe and an older settings-only file take different roads to
+              // the same list. Choosing a file never changes the sheet on its own.
+              await services.generationRecipesDomain.importRecipeText(
+                String(reader.result), file.name);
+            };
+            reader.readAsText(file);
+          });
+        }
+        const btnDeleteRecipe = document.getElementById('btn-settings-delete-recipe');
+        if (btnDeleteRecipe) {
+          btnDeleteRecipe.addEventListener('click', async () => {
+            const recipe = actions.currentRecipe();
+            if (!recipe) return;
+            if (!await actions.requestConfirmation({
+              eyebrow: 'Saved recipe',
+              title: `Delete "${recipe.name}"?`,
+              description: 'The settings stay on the sheet; only the saved recipe '
+                + 'goes. No world is affected.',
+              confirmLabel: 'Delete recipe',
+            })) return;
+            actions.writeRecipes(actions.readRecipes().filter(entry => entry.id !== recipe.id));
+            actions.renderPresetOptions();
+            // Fall back to the shape the deleted recipe was built on, through the
+            // one owner of that state rather than past it.
+            actions.syncPresetUI(recipe.preset);
+            actions.syncRecipeControls();
+            actions.setRecipeStatus(`Deleted "${recipe.name}". Its settings are still here.`);
+          });
+        }
+        if (btnGen) {
+          btnGen.addEventListener('click', () => {
+            const seed = parseInt(elements.headerSeedInput.value, 10) || 60613;
+            const preset = elements.headerPresetSelect.value;
+            actions.triggerFullGeneration(seed, preset);
+          });
+        }
+      });
+    }
+
+    function installCreateBoot() {
+      document.addEventListener('DOMContentLoaded', () => {
+        actions.setupCreateRoute();
+        actions.setupCapabilityTour();
+        actions.loadCreateRoute();
+        actions.setupCreationChecklist();
+        actions.setupGenerationDock();
+        actions.setupMapResolutionBadge();
+      });
+    }
+    return { installWorkspaceBoot, installAdvancedSettingsActions, installCreateBoot };
+  }
+  return { create };
+}));

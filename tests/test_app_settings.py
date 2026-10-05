@@ -74,7 +74,7 @@ STATE_OWNERSHIP = {
         "create-generation-controls.js", CLEAR, ""),
     "cartovox.creationChecklist": ("creation-checklist.js", CLEAR, ""),
     "cartovox.createRoute": ("create-routing.js", CLEAR, ""),
-    "cartovox.capabilityTourDismissed.v1": ("app.js", CLEAR, ""),
+    "cartovox.capabilityTourDismissed.v1": ("app-help.js", CLEAR, ""),
     "cartovox.untriedTools.v1": (
         "untried-tools.js", CLEAR,
         "which capability-tour tools this author has used, every control name "
@@ -160,7 +160,7 @@ STATE_OWNERSHIP = {
         "by hand are authored work, and Create's own reset clears them "
         "explicitly"),
     "fantasymap.activeWorldId": (
-        "app.js", RETAIN, "which world is open, not how the app looks"),
+        "app-startup.js", RETAIN, "which world is open, not how the app looks"),
     "fantasymap.candidateWorkspace": (
         "candidate-workspace.js", RETAIN,
         "an in-progress shortlist, not a preference"),

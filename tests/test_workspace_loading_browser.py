@@ -36,6 +36,7 @@ def server_url(tmp_path_factory):
 def page(playwright_browser, server_url):
     from desktop.version import APP_VERSION
     context = playwright_browser.new_context(viewport={'width':1440,'height':900})
+    context.add_init_script('performance.setResourceTimingBufferSize(3000);')
     context.add_init_script(f"localStorage.setItem('cartovox.desktopWelcomeVersion', '{APP_VERSION}');")
     page = context.new_page()
     errors = []

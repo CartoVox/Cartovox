@@ -1,0 +1,409 @@
+/* Application create-brief composition and UI entry points. Dependencies are per app. */
+(function attach(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasAppCreateBrief = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    'use strict';
+    function create(environment) {
+      const { actions, elements, services, state } = environment;
+
+      function composePlanetClassificationDomain() {
+        return window.AtlasPlanetClassification.create({
+          document,
+          state,
+          fetch: (...args) => window.fetch(...args),
+          escapeHtml: actions.escapeHtml,
+          // The strip's world shape names both decisions, so it repaints when the
+          // planet half changes — from the pills, a thesis cue or a legacy preset id.
+          onProfileChange: () => {
+            services.createPresetsDomain?.renderComposedName?.();
+            // The contract line names the planet too, so it repaints with the strip.
+            actions.renderCreateContractInputs();
+          },
+          onGeographyReset: geography => services.createPresetsDomain?.sync?.(geography),
+        });
+      }
+
+      function composeCreatePresetsDomain() {
+        return window.AtlasCreatePresets.create({
+          document,
+          state,
+          elements: {
+            headerPresetSelect: elements.headerPresetSelect,
+            presetPills: elements.presetPills,
+          },
+          fetch: (...args) => window.fetch(...args),
+          renderContract: actions.renderCreateContractInputs,
+          readRecipes: actions.readRecipes,
+          loadPlanetTaxonomy,
+          geographyIds: () => services.planetClassificationDomain.geographyIds(),
+          // Both halves of the composed world-shape name, and the way to set the
+          // planet half from a legacy preset id.
+          currentPlanetProfile: () => services.planetClassificationDomain.currentProfile(),
+          planetProfileName: profileId => services.planetClassificationDomain.profileName(profileId),
+          planetProfileForPreset: presetId =>
+            services.planetClassificationDomain.profileForPreset(presetId),
+          selectPlanetProfile: profileId =>
+            services.planetClassificationDomain.select(profileId),
+          switchTab: actions.switchTab,
+          confirmPresetChange: actions.confirmPresetChange,
+          applyStarterBrief,
+          loadSettingsSchema: actions.loadSettingsSchema,
+          resolvePlanetComposition,
+          applyRecipe: actions.applyRecipe,
+          syncRecipeControls: actions.syncRecipeControls,
+          setRecipeStatus: actions.setRecipeStatus,
+          logError: (...args) => console.error(...args),
+        });
+      }
+
+      function composeNationBriefDomain() {
+        return window.AtlasNationBrief.create({
+          homelandMap: () => {
+            if (state.activeWorldId) return {
+              url: `/api/worlds/${encodeURIComponent(state.activeWorldId)}/file/01_relief.png?projection=equirectangular&caption=0`,
+              radius: state.activeWorldData?.planet_radius_km,
+              note: 'Showing the open world. Click or tap the land where this realm should begin.',
+            };
+            const upload = state.terrainImportUpload;
+            if (upload?.placement_data_url) return {
+              url: upload.placement_data_url, radius: state.settingsValues?.radius_km,
+              note: 'Showing your imported coastline positioned within the whole world. Unfilled surroundings have no terrain yet.',
+            };
+            if (state.activeWorldData?.thumbnail) return {
+              url: state.activeWorldData.thumbnail, radius: state.settingsValues?.radius_km,
+              note: 'Showing the candidate preview. Small coast details may change when the world is generated.',
+            };
+            return { radius: state.settingsValues?.radius_km };
+          },
+          document,
+          state,
+          storage: localStorage,
+          fetch: (...args) => window.fetch(...args),
+          escapeHtml: actions.escapeHtml,
+          requestConfirmation: actions.requestConfirmation,
+        });
+      }
+
+      function composeBriefFamilyRulesDomain() {
+        return window.AtlasFamilyRules.create({
+          host: () => document.getElementById('brief-family-rules'),
+          name: 'brief',
+          ...window.AtlasFamilyRules.selectFields(
+            document, 'brief-family-allowed', 'brief-family-forbidden'),
+        });
+      }
+
+      function renderBriefFamilyRules() {
+        services.briefFamilyRulesDomain.init();
+        services.briefFamilyRulesDomain.render();
+      }
+
+      function composeTonguesDomain() {
+        return window.AtlasTongues.create({
+          document,
+          state,
+          fetch: (...args) => window.fetch(...args),
+          escapeHtml: actions.escapeHtml,
+          logError: (...args) => console.error(...args),
+          requestConfirmation: actions.requestConfirmation,
+          onFamilyOptions: () => renderBriefFamilyRules(),
+          // A tongue changed: the brief is saved with it, and the realm rows offer it.
+          onChange: () => {
+            if (typeof saveBrief === 'function') saveBrief();
+            if (services.nationBriefDomain.isInitialized()) services.nationBriefDomain.render();
+          },
+        });
+      }
+
+      function composeWorldBriefDomain() {
+        return window.AtlasWorldBrief.create({
+          document,
+          state,
+          storage: localStorage,
+          fetch: (...args) => window.fetch(...args),
+          prepareOptions: () => services.tonguesDomain.render(),
+          onFilled: () => {
+            if (services.nationBriefDomain.isInitialized()) services.nationBriefDomain.render();
+            renderBriefFamilyRules();
+          },
+          renderContract: actions.renderCreateContractInputs,
+          reconcileDomestication: actions.reconcileDomesticationIntent,
+          updateOverrideCount: actions.updateOverrideCount,
+          loadCreationChecklist: () => {
+            if (typeof actions.loadCreationChecklist === 'function') actions.loadCreationChecklist();
+          },
+          switchTab: actions.switchTab,
+          adjustGeneratedRecipe: actions.adjustGeneratedRecipe,
+          logError: (...args) => console.error(...args),
+          escapeHtml: actions.escapeHtml,
+          /* Applying a silhouette from the thesis reading is the same act as
+             clicking its pill, so it takes the same four steps — including asking
+             before Advanced changes are discarded, and reloading the settings
+             baseline for the new preset. It used to do only the first two, which
+             left `state.settingsPreset` naming the old preset: the next time
+             Advanced Settings opened, it noticed the mismatch and quietly wiped
+             every value the author had changed. */
+          applyArchetype: async (archetype) => {
+            if (!archetype || archetype === state.activePreset) return true;
+            const label = (state.presets || []).find(preset => preset.id === archetype)
+              ?.name || 'That shape';
+            if (!await actions.confirmPresetChange(label)) return false;
+            // syncPresetUI already rebuilds this control's own option and selects
+            // it; the list no longer carries every shape, so writing the value past
+            // it would set an option that is not there.
+            syncPresetUI(archetype);
+            applyStarterBrief(archetype, false);
+            await actions.loadSettingsSchema({ reset: true });
+            await resolvePlanetComposition();
+            return true;
+          },
+          // A thesis cue can name a whole planet or a group of Advanced fields.
+          // Both are applied through the control that owns them, so the override
+          // count, the recipe and Reset all see them like any other change.
+          settingsOverrides: () => actions.collectSettingsOverrides(),
+          planetProfile: () => services.planetClassificationDomain.currentProfile(),
+          applyPlanetProfile: profile => services.planetClassificationDomain.select(profile),
+          applySettings: values => services.advancedSettingsDomain.applyValues(values),
+          requestConfirmation: actions.requestConfirmation,
+          setTimeout: (callback, delay) => window.setTimeout(callback, delay),
+          clearTimeout: timer => window.clearTimeout(timer),
+        });
+      }
+
+      function syncPresetUI(preset) {
+        return services.createPresetsDomain.sync(preset);
+      }
+
+      function setupCreatePresets() {
+        return services.createPresetsDomain.init();
+      }
+
+      async function loadPresets() {
+        return services.createPresetsDomain.load();
+      }
+
+      async function loadBriefStarters() {
+        return services.worldBriefDomain.load();
+      }
+
+      function applyStarterBrief(archetype, overwriteCreativeFields = true) {
+        return services.worldBriefDomain.applyStarter(archetype, overwriteCreativeFields);
+      }
+
+      function fillBriefForm(brief) {
+        return services.worldBriefDomain.fill(brief);
+      }
+
+      function syncBriefFamilyRange() {
+        return services.worldBriefDomain.syncFamilyRange();
+      }
+
+      function collectBrief() {
+        return services.worldBriefDomain.collect();
+      }
+
+      function collectWorldRecipe() {
+        const seed = Number(elements.headerSeedInput?.value);
+        const atlasNode = document.getElementById('header-atlas');
+        const upload = state.terrainImportUpload;
+        return {
+          kind: 'cartovox-world-recipe',
+          schema_version: 1,
+          seed: Number.isInteger(seed) && seed >= 0 ? seed : null,
+          preset: state.activePreset || 'balanced',
+          overrides: actions.collectSettingsOverrides(),
+          brief: collectBrief() || null,
+          nation_brief: services.nationBriefDomain.payload(),
+          tectonic_intent: services.tectonicDirectorDomain.payload(),
+          tier: (() => {
+            const chosen = document.querySelector('input[name="header-tier"]:checked');
+            return ['sketch', 'quick', 'full'].includes(chosen?.value)
+              ? chosen.value : 'full';
+          })(),
+          atlas: atlasNode ? Boolean(atlasNode.checked) : true,
+          atlas_options: services.createGenerationControlsDomain.atlasOptions(),
+          terrain_import: upload ? {
+            name: upload.name,
+            size: upload.size,
+            data_url: upload.data_url,
+            interpretation: { ...(upload.interpretation || {}), confirmed: false },
+            ...(upload.drawn ? { drawn: upload.drawn } : {}),
+            ...(upload.traced ? { traced: upload.traced } : {}),
+            ...(upload.guides ? { guides: upload.guides } : {}),
+            ...(upload.mosaic ? { mosaic: upload.mosaic } : {}),
+          } : null,
+        };
+      }
+
+      function saveBrief() {
+        return services.worldBriefDomain.save();
+      }
+
+      function setupBriefComposer() {
+        const controller = services.worldBriefDomain.init();
+        services.tonguesDomain.init();
+        return controller;
+      }
+
+      function setupCandidateWorkspace() {
+        return services.candidateWorkspaceDomain.init();
+      }
+
+      function saveCandidateWorkspace() {
+        return services.candidateWorkspaceDomain.save();
+      }
+
+      function restoreCandidateWorkspace() {
+        return services.candidateWorkspaceDomain.restore();
+      }
+
+      function candidateSearchSummary(result) {
+        return services.candidateWorkspaceDomain.searchSummary(result);
+      }
+
+      function candidateTasteExample(candidate) {
+        return services.candidateWorkspaceDomain.tasteExample(candidate);
+      }
+
+      function buildTasteProfile() {
+        return services.candidateWorkspaceDomain.tasteProfile();
+      }
+
+      function updateTasteSummary() {
+        return services.candidateWorkspaceDomain.renderTaste();
+      }
+
+      function setupCandidateResults() {
+        return services.candidateResultsDomain.init();
+      }
+
+      function revealCandidateResults() {
+        return services.candidateResultsDomain.reveal();
+      }
+
+      async function loadNationBriefReport(worldId) {
+        if (!worldId) { state.nationBriefReport = null; return; }
+        try {
+          const response = await fetch(
+            `/api/worlds/${encodeURIComponent(worldId)}/nation-brief`);
+          const data = await response.json();
+          state.nationBriefReport = response.ok ? data.report : null;
+        } catch (error) {
+          state.nationBriefReport = null;
+        }
+      }
+
+      async function loadClimatePlausibility(worldId) {
+        if (!worldId) { state.climatePlausibility = null; return; }
+        try {
+          const response = await fetch(
+            `/api/worlds/${encodeURIComponent(worldId)}/climate-plausibility`);
+          const data = await response.json();
+          state.climatePlausibility = response.ok ? data : null;
+        } catch (error) {
+          state.climatePlausibility = null;
+        }
+      }
+
+      function setupNationBrief() {
+        return services.nationBriefDomain.init();
+      }
+
+      function nationBriefPayload() {
+        return services.nationBriefDomain.payload();
+      }
+
+      function renderNationBriefRealms() {
+        return services.nationBriefDomain.render();
+      }
+
+      function renderNationVerdicts(report) {
+        return services.nationBriefDomain.renderVerdicts(report);
+      }
+
+      async function checkNationBrief() {
+        return services.nationBriefDomain.check();
+      }
+
+      async function refreshNationBriefVocabulary(worldId) {
+        return services.nationBriefDomain.refresh(worldId);
+      }
+
+      function setupPlanetClassification() {
+        return services.planetClassificationDomain.init();
+      }
+
+      async function loadPlanetTaxonomy() {
+        return services.planetClassificationDomain.load();
+      }
+
+      function planetProfileForPreset(presetId) {
+        return services.planetClassificationDomain.profileForPreset(presetId);
+      }
+
+      function renderPlanetPills() {
+        return services.planetClassificationDomain.render();
+      }
+
+      async function resolvePlanetComposition() {
+        return services.planetClassificationDomain.resolve();
+      }
+
+      function renderPlanetClassCard(data) {
+        return services.planetClassificationDomain.renderCard(data);
+      }
+
+      function planetOverrides() {
+        return services.planetClassificationDomain.overrides();
+      }
+
+      return {
+        composePlanetClassificationDomain,
+        composeCreatePresetsDomain,
+        composeNationBriefDomain,
+        composeBriefFamilyRulesDomain,
+        renderBriefFamilyRules,
+        composeTonguesDomain,
+        composeWorldBriefDomain,
+        syncPresetUI,
+        setupCreatePresets,
+        loadPresets,
+        loadBriefStarters,
+        applyStarterBrief,
+        fillBriefForm,
+        syncBriefFamilyRange,
+        collectBrief,
+        collectWorldRecipe,
+        saveBrief,
+        setupBriefComposer,
+        setupCandidateWorkspace,
+        saveCandidateWorkspace,
+        restoreCandidateWorkspace,
+        candidateSearchSummary,
+        candidateTasteExample,
+        buildTasteProfile,
+        updateTasteSummary,
+        setupCandidateResults,
+        revealCandidateResults,
+        loadNationBriefReport,
+        loadClimatePlausibility,
+        setupNationBrief,
+        nationBriefPayload,
+        renderNationBriefRealms,
+        renderNationVerdicts,
+        checkNationBrief,
+        refreshNationBriefVocabulary,
+        setupPlanetClassification,
+        loadPlanetTaxonomy,
+        planetProfileForPreset,
+        renderPlanetPills,
+        resolvePlanetComposition,
+        renderPlanetClassCard,
+        planetOverrides,
+      };
+    }
+    return { create };
+}));

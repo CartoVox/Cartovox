@@ -1,0 +1,222 @@
+/* Application create-candidates composition and UI entry points. Dependencies are per app. */
+(function attach(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasAppCreateCandidates = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    'use strict';
+    function create(environment) {
+      const { InteractionState, actions, elements, services, state } = environment;
+
+      function composeCandidateWorkspaceDomain() {
+        return window.AtlasCandidateWorkspace.create({
+          document,
+          state,
+          storage: localStorage,
+          compareCount: elements.compareCount,
+          escapeHtml: actions.escapeHtml,
+          requestConfirmation: actions.requestConfirmation,
+          renderCandidates: worlds => renderSeedGrid(worlds),
+          renderComparison: () => renderCompareGrid(),
+        });
+      }
+
+      function composeCandidateResultsDomain() {
+        return window.AtlasCandidateResults.create({
+          document,
+          state,
+          elements: {
+            headerSeedInput: elements.headerSeedInput,
+            seedScanStatus: elements.seedScanStatus,
+            scanStatusText: elements.scanStatusText,
+            seedGrid: elements.seedGrid,
+            compareCount: elements.compareCount,
+          },
+          fetch: (...args) => window.fetch(...args),
+          escapeHtml: actions.escapeHtml,
+          renderProductState: actions.renderProductState,
+          collectBrief: actions.collectBrief,
+          generationSeedValue: actions.generationSeedValue,
+          renderCreateContract: actions.renderCreateContractInputs,
+          collectSettingsOverrides: actions.collectSettingsOverrides,
+          buildTasteProfile: actions.buildTasteProfile,
+          saveWorkspace: actions.saveCandidateWorkspace,
+          renderTaste: actions.updateTasteSummary,
+          searchSummary: actions.candidateSearchSummary,
+          tasteExample: actions.candidateTasteExample,
+          announce: actions.announceInteraction,
+          requestTextInput: actions.requestTextInput,
+          value: actions.num,
+          rounded: actions.rounded,
+          displayUnit: actions.displayUnit,
+          interactionState: InteractionState,
+          logError: (...args) => console.error(...args),
+          onChange: () => services.candidateChoiceDomain.sync(),
+        });
+      }
+
+      function composeCandidateViewDomain() {
+        return window.AtlasCandidateView.create({
+          document,
+          window,
+          Image: window.Image,
+          state,
+          elements: { seedGrid: elements.seedGrid },
+          results: services.candidateResultsDomain,
+          escapeHtml: actions.escapeHtml,
+          fetch: (...args) => window.fetch(...args),
+          Globe: typeof PlanetGlobe === 'function' ? PlanetGlobe : null,
+          select: seed => services.candidateChoiceDomain.select(seed),
+          collectBrief: actions.collectBrief,
+          collectSettingsOverrides: actions.collectSettingsOverrides,
+          briefSignature: () => services.createGenerationControlsDomain.briefSignature(),
+          seedValue: actions.generationSeedValue,
+          onSharp: () => services.candidateChoiceDomain.renderChoose(),
+          onChooseShown: () => services.candidateChoiceDomain.sync(),
+        });
+      }
+
+      function composeCandidateChoiceDomain() {
+        return window.AtlasCandidateChoice.create({
+          document,
+          window,
+          state,
+          elements: {
+            headerSeedInput: elements.headerSeedInput,
+            seedGrid: elements.seedGrid,
+          },
+          results: services.candidateResultsDomain,
+          escapeHtml: actions.escapeHtml,
+          interactionState: InteractionState,
+          saveWorkspace: actions.saveCandidateWorkspace,
+          syncPresetUI: actions.syncPresetUI,
+          syncGenerationAction: actions.syncGenerationAction,
+          chosenSeed: () => services.createGenerationControlsDomain.chosenSeed(),
+          briefSignature: () => services.createGenerationControlsDomain.briefSignature(),
+          searchSummary: actions.candidateSearchSummary,
+          seedValue: actions.generationSeedValue,
+          copyText: text => navigator.clipboard.writeText(text),
+          view: services.candidateViewDomain,
+          setStepStatus: (step, text) =>
+            window.AtlasCreateWorkspaceController?.setStepStatus?.(step, text),
+        });
+      }
+
+      function composeCandidatePreviewDomain() {
+        return window.AtlasCandidatePreview.create({
+          document,
+          window,
+          Image: window.Image,
+          state,
+          elements: {
+            headerSeedInput: elements.headerSeedInput,
+            mapLoadingState: elements.mapLoadingState,
+            mapMouseCoords: elements.mapMouseCoords,
+            activeWorldTitle: elements.activeWorldTitle,
+            activeWorldBadge: elements.activeWorldBadge,
+            cellInspector: elements.cellInspector,
+            regionExplorer: elements.regionExplorer,
+            loreOverlayPanel: elements.loreOverlayPanel,
+            activeMapImg: elements.activeMapImg,
+          },
+          fetch: (...args) => window.fetch(...args),
+          setWorldUIState: actions.setWorldUIState,
+          resetTravelLab: actions.resetTravelLab,
+          clearMapCatalog: actions.clearMapCatalog,
+          closeLoreFeature: actions.closeLoreFeature,
+          renderWorldDashboard: actions.renderWorldDashboard,
+          renderStatsStrip: actions.renderStatsStrip,
+          renderActiveCodexView: actions.renderActiveCodexView,
+          collectBrief: actions.collectBrief,
+          collectSettingsOverrides: actions.collectSettingsOverrides,
+          generationAction: actions.currentGenerationActionModel,
+          syncPresetUI: actions.syncPresetUI,
+          switchTab: actions.switchTab,
+          announce: actions.announceInteraction,
+          logError: (...args) => console.error(...args),
+          onPreview: () => services.candidateChoiceDomain.sync(),
+        });
+      }
+
+      async function rollBatch(count = 12, baseSeed = null) {
+        // Sign the brief exactly as the search will read it. Signed before the
+        // search's own collect, a brief the sheet had not collected yet differed
+        // from the one searched, and Continue said "The brief changed since this
+        // search" straight after a search with no edits.
+        actions.collectBrief();
+        const submittedBrief = services.createGenerationControlsDomain.briefSignature();
+        const result = await services.candidateResultsDomain.search(count, baseSeed);
+        if (result) state.createCandidateBrief = submittedBrief;
+        actions.syncGenerationAction();
+        return result;
+      }
+
+      function candidateCardMarkup(world) {
+        return services.candidateResultsDomain.cardMarkup(world);
+      }
+
+      function renderSeedGrid(worlds) {
+        return services.candidateResultsDomain.render(worlds);
+      }
+
+      function toggleCompare(seed) {
+        return services.candidateResultsDomain.toggleCompare(seed);
+      }
+
+      async function curateCandidate(seed, action) {
+        return services.candidateResultsDomain.curate(seed, action);
+      }
+
+      function renderCompareGrid() {
+        return services.candidateResultsDomain.renderCompare();
+      }
+
+      function clearCandidateComparison() {
+        return services.candidateResultsDomain.clearComparison();
+      }
+
+      function resetCandidateFilter() {
+        return services.candidateResultsDomain.resetFilter();
+      }
+
+      function setupCandidatePreview() {
+        return services.candidatePreviewDomain.init();
+      }
+
+      function selectAndInspectWorld(seed) {
+        const result = services.candidatePreviewDomain.inspect(seed);
+        actions.syncGenerationAction();
+        return result;
+      }
+
+      function previewSeed(seed, preset) {
+        return services.candidatePreviewDomain.preview(seed, preset);
+      }
+
+      function cancelCandidatePreview(options = {}) {
+        return services.candidatePreviewDomain.cancel(options);
+      }
+
+      return {
+        composeCandidateWorkspaceDomain,
+        composeCandidateResultsDomain,
+        composeCandidateViewDomain,
+        composeCandidateChoiceDomain,
+        composeCandidatePreviewDomain,
+        rollBatch,
+        candidateCardMarkup,
+        renderSeedGrid,
+        toggleCompare,
+        curateCandidate,
+        renderCompareGrid,
+        clearCandidateComparison,
+        resetCandidateFilter,
+        setupCandidatePreview,
+        selectAndInspectWorld,
+        previewSeed,
+        cancelCandidatePreview,
+      };
+    }
+    return { create };
+}));

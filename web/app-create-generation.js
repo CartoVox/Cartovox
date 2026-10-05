@@ -1,0 +1,361 @@
+/* Application create-generation composition and UI entry points. Dependencies are per app. */
+(function attach(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasAppCreateGeneration = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    'use strict';
+    function create(environment) {
+      const { Formatting, InteractionState, actions, elements, services, state } = environment;
+
+      function composeGenerationJobsDomain() {
+        return window.AtlasGenerationJobs.create({
+          document,
+          body: document.body,
+          state,
+          fetch: (...args) => window.fetch(...args),
+          sessionStorage,
+          interactionState: InteractionState,
+          generationModal: elements.generationModal,
+          reattach: (worldId, options) => pollGenerationLogs(worldId, options),
+          presentJob: job => services.generationRunnerDomain.presentJob(job),
+          openWorld: worldId => actions.loadWorldIntoStudio(worldId, { fresh: true }),
+          switchTab: actions.switchTab,
+          // Create's Build step shows the same job on its own sheet.
+          onRender: view => services.createGenerationControlsDomain.renderRun(view),
+        });
+      }
+
+      function composeCreationChecklistDomain() {
+        return window.AtlasCreationChecklist.create({
+          document,
+          state,
+          storage: localStorage,
+          route: services.createRoutingDomain.route,
+          skipped: services.createRoutingDomain.skipped,
+          fetch: (...args) => window.fetch(...args),
+          escapeHtml: actions.escapeHtml,
+          cssId: actions.cssId,
+          Event: window.Event,
+          setTimeout: (callback, delay) => window.setTimeout(callback, delay),
+          clearTimeout: timer => window.clearTimeout(timer),
+          collectSettingsOverrides: actions.collectSettingsOverrides,
+          collectAtlasOptions,
+          renderSettingChoiceOptions: actions.renderSettingChoiceOptions,
+          saveGenerationPreferences,
+          onSettingChange: actions.onSettingChange,
+          renderSettings: actions.renderSettings,
+          switchTab: actions.switchTab,
+          openAdvancedSettings: () => actions.openAdvancedSettings(),
+          revealControl: actions.revealControl,
+          openCreateRouteChooser: actions.openCreateRouteChooser,
+          skipCreateRoute: actions.skipCreateRoute,
+          // The build step's details read the same preflight as the cost strip.
+          onGenerationPreflight: () => {
+            services.createGenerationControlsDomain?.syncPrimaryAction?.();
+            services.advancedPreviewDomain?.renderCost();
+          },
+        });
+      }
+
+      function composeCreateGenerationControlsDomain() {
+        return window.AtlasCreateGenerationControls.create({
+            document,
+            state,
+            storage: localStorage,
+            workflow: window.AtlasCreateWorkflow,
+            interactionState: InteractionState,
+            elements: {
+              headerSeedInput: elements.headerSeedInput,
+              headerPresetSelect: elements.headerPresetSelect,
+              btnQuickPreview: elements.btnQuickPreview,
+              btnGenerateFull: elements.btnGenerateFull,
+              btnRollBatch: elements.btnRollBatch,
+              btnRollSimilar: elements.btnRollSimilar,
+              btnCloseModal: elements.btnCloseModal,
+              generationModal: elements.generationModal,
+              btnCancelGeneration: elements.btnCancelGeneration,
+              generationStepText: elements.generationStepText,
+              btnViewGeneratedWorld: elements.btnViewGeneratedWorld,
+              btnExportMarkdown: elements.btnExportMarkdown,
+            },
+            fetch: (...args) => window.fetch(...args),
+            // The other half of the world shape, for the contract line.
+            planetProfileName: () => services.planetClassificationDomain.profileName(),
+            previewSeed: actions.previewSeed,
+            switchTab: actions.switchTab,
+            openWorld: worldId => actions.loadWorldIntoStudio(worldId, { fresh: true }),
+            rollBatch: actions.rollBatch,
+            triggerFullGeneration,
+            // The foundation map row beside Generate: where it goes, and how it is
+            // dropped without leaving Create.
+            reviewImportMap: () => services.importWorkshopDomain.reviewMap(),
+            removeImportMap: () => services.importWorkshopDomain.requestRemoveMap(),
+            openExternal: actions.openAppFile,
+            onSelectionDropped: () => services.candidateChoiceDomain.selectionDropped(),
+            // The Build sheet names the world it builds by the name Choose gave it.
+            chosenName: seed => {
+              const world = services.candidateResultsDomain.findCandidate(seed);
+              return world ? services.candidateResultsDomain.candidateName(world) : '';
+            },
+          });
+      }
+
+      function composeGenerationRunnerDomain() {
+        return window.AtlasGenerationRunner.create({
+          document,
+          state,
+          sessionStorage,
+          interactionState: InteractionState,
+          elements: {
+            headerSeedInput: elements.headerSeedInput,
+            generationModal: elements.generationModal,
+            generationProgressBar: elements.generationProgressBar,
+            generationStepText: elements.generationStepText,
+            generationLogTerminal: elements.generationLogTerminal,
+            generationSubtitle: elements.generationSubtitle,
+            generationClock: elements.generationClock,
+            btnViewGeneratedWorld: elements.btnViewGeneratedWorld,
+            btnCancelGeneration: elements.btnCancelGeneration,
+          },
+          fetch: (...args) => window.fetch(...args),
+          formatDuration: seconds => Formatting.duration(seconds),
+          seedValue: value => window.AtlasCreateWorkflow.seedValue(value),
+          switchTab: actions.switchTab,
+          syncPresetUI: actions.syncPresetUI,
+          planetOverrides: actions.planetOverrides,
+          collectSettingsOverrides: actions.collectSettingsOverrides,
+          rememberGenerationRecipe: actions.rememberGenerationRecipe,
+          setGenerationRecipeNote: actions.setGenerationRecipeNote,
+          collectAtlasOptions,
+          collectBrief: actions.collectBrief,
+          nationBriefPayload: actions.nationBriefPayload,
+          directorPayload: actions.directorPayload,
+          resetDockDismissal: () => services.generationJobsDomain.resetDismissal(),
+          showDock: job => services.generationJobsDomain.render(job),
+          // A run blocked by an unchecked foundation map offers to drop it rather
+          // than dumping the author in Advanced settings with no way out.
+          requestConfirmation: actions.requestConfirmation,
+          clearTerrainImport: actions.clearTerrainImport,
+          reviewImportMap: () => services.importWorkshopDomain.reviewMap(),
+          loadArchive: actions.loadArchive,
+          loadWorldIntoStudio: actions.loadWorldIntoStudio,
+          setInterval: (...args) => window.setInterval(...args),
+          clearInterval: timer => window.clearInterval(timer),
+          logError: (...args) => console.error(...args),
+        });
+      }
+
+      function currentGenerationActionModel() {
+        return services.createGenerationControlsDomain.actionModel();
+      }
+
+      function syncGenerationAction() {
+        return services.createGenerationControlsDomain.syncAction();
+      }
+
+      function generationSeedValue() {
+        return services.createGenerationControlsDomain.seedValue();
+      }
+
+      function renderCreateContractInputs() {
+        const contract = services.createGenerationControlsDomain.renderContract();
+        services.createGenerationControlsDomain.syncPrimaryAction();
+        return contract;
+      }
+
+      function focusInvalidGenerationSeed() {
+        return services.createGenerationControlsDomain.focusInvalidSeed();
+      }
+
+      function saveGenerationPreferences() {
+        return services.createGenerationControlsDomain.savePreferences();
+      }
+
+      function restoreGenerationPreferences() {
+        return services.createGenerationControlsDomain.restorePreferences();
+      }
+
+      function collectAtlasOptions() {
+        return services.createGenerationControlsDomain.atlasOptions();
+      }
+
+      function setupActions() {
+        return services.createGenerationControlsDomain.init();
+      }
+
+      function setupGenerationRunner() {
+        return services.generationRunnerDomain.init();
+      }
+
+      function formatDuration(seconds) {
+        return services.generationRunnerDomain.formatDuration(seconds);
+      }
+
+      function appendLogLines(lines) {
+        return services.generationRunnerDomain.appendLogLines(lines);
+      }
+
+      function dockElements() {
+        return services.generationJobsDomain.elements();
+      }
+
+      function hideDock() {
+        return services.generationJobsDomain.hide();
+      }
+
+      function showDock(job) {
+        return services.generationJobsDomain.render(job);
+      }
+
+      function updateGenerationConflicts(running) {
+        return services.generationJobsDomain.updateConflicts(running);
+      }
+
+      async function restoreGenerationState() {
+        return services.generationJobsDomain.restore();
+      }
+
+      function setupGenerationDock() {
+        return services.generationJobsDomain.init();
+      }
+
+      function setGenerationClock(pct, elapsed, eta) {
+        return services.generationRunnerDomain.setClock(pct, elapsed, eta);
+      }
+
+      function setGenerationCancellationAvailable(available, atlasPhase = false) {
+        return services.generationRunnerDomain.setCancellationAvailable(
+          available, atlasPhase);
+      }
+
+      async function triggerFullGeneration(seed, preset, options) {
+        return services.generationRunnerDomain.start(seed, preset, options);
+      }
+
+      async function pollGenerationLogs(worldId, opts) {
+        return services.generationRunnerDomain.poll(worldId, opts);
+      }
+
+      function readChecklistState() {
+        return services.creationChecklistDomain.readChecklistState();
+      }
+
+      function saveChecklistState() {
+        return services.creationChecklistDomain.saveChecklistState();
+      }
+
+      async function loadCreationChecklist() {
+        return services.creationChecklistDomain.loadCreationChecklist();
+      }
+
+      function renderCreationChecklist() {
+        return services.creationChecklistDomain.renderCreationChecklist();
+      }
+
+      function dismissPreflightNotice(notice) {
+        return services.creationChecklistDomain.dismissPreflightNotice(notice);
+      }
+
+      function armPreflightNotice(notice) {
+        return services.creationChecklistDomain.armPreflightNotice(notice);
+      }
+
+      function showPreflightNotices(warnings) {
+        return services.creationChecklistDomain.showPreflightNotices(warnings);
+      }
+
+      function renderGenerationPreflight(preflight) {
+        return services.creationChecklistDomain.renderGenerationPreflight(preflight);
+      }
+
+      function renderChecklistStep(step) {
+        return services.creationChecklistDomain.renderChecklistStep(step);
+      }
+
+      function renderChecklistBody(step) {
+        return services.creationChecklistDomain.renderChecklistBody(step);
+      }
+
+      function renderChecklistSettings(step) {
+        return services.creationChecklistDomain.renderChecklistSettings(step);
+      }
+
+      function renderChecklistField(field) {
+        return services.creationChecklistDomain.renderChecklistField(field);
+      }
+
+      function renderChecklistReview() {
+        return services.creationChecklistDomain.renderChecklistReview();
+      }
+
+      function wireChecklistStep(list) {
+        return services.creationChecklistDomain.wireChecklistStep(list);
+      }
+
+      function scheduleChecklistRefresh() {
+        return services.creationChecklistDomain.scheduleChecklistRefresh();
+      }
+
+      function setChecklistOpen(open) {
+        return services.creationChecklistDomain.setChecklistOpen(open);
+      }
+
+      function syncChecklistChip() {
+        return services.creationChecklistDomain.syncChecklistChip();
+      }
+
+      function setupCreationChecklist() {
+        return services.creationChecklistDomain.setupCreationChecklist();
+      }
+
+      return {
+        composeGenerationJobsDomain,
+        composeCreationChecklistDomain,
+        composeCreateGenerationControlsDomain,
+        composeGenerationRunnerDomain,
+        currentGenerationActionModel,
+        syncGenerationAction,
+        generationSeedValue,
+        renderCreateContractInputs,
+        focusInvalidGenerationSeed,
+        saveGenerationPreferences,
+        restoreGenerationPreferences,
+        collectAtlasOptions,
+        setupActions,
+        setupGenerationRunner,
+        formatDuration,
+        appendLogLines,
+        dockElements,
+        hideDock,
+        showDock,
+        updateGenerationConflicts,
+        restoreGenerationState,
+        setupGenerationDock,
+        setGenerationClock,
+        setGenerationCancellationAvailable,
+        triggerFullGeneration,
+        pollGenerationLogs,
+        readChecklistState,
+        saveChecklistState,
+        loadCreationChecklist,
+        renderCreationChecklist,
+        dismissPreflightNotice,
+        armPreflightNotice,
+        showPreflightNotices,
+        renderGenerationPreflight,
+        renderChecklistStep,
+        renderChecklistBody,
+        renderChecklistSettings,
+        renderChecklistField,
+        renderChecklistReview,
+        wireChecklistStep,
+        scheduleChecklistRefresh,
+        setChecklistOpen,
+        syncChecklistChip,
+        setupCreationChecklist,
+      };
+    }
+    return { create };
+}));

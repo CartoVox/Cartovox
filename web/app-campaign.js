@@ -1,0 +1,207 @@
+/* Application campaign composition and UI entry points. Dependencies are per app. */
+(function attach(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasAppCampaign = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    'use strict';
+    function create(environment) {
+      const { Formatting, actions, services, state } = environment;
+
+      function composeTravelDomain() {
+        return window.AtlasTravel.create({
+          writeScene:(place, journey) => services.manuscriptHandoffDomain.open(place, journey),
+          document,
+          state,
+          fetch: (...args) => window.fetch(...args),
+          displayUnit: actions.displayUnit,
+          saveToCampaign: () => saveTravelRouteToCampaign(),
+        });
+      }
+
+      function composeCampaignDomain() {
+        return window.AtlasCampaign.create({
+          document,
+          annotations: window.AtlasMapAnnotations,
+          state,
+          fetch: (...args) => window.fetch(...args),
+          storage: localStorage,
+          dateStamp: value => Formatting.dateStamp(value),
+          escapeHtml: actions.escapeHtml,
+          mapViewUrl: actions.mapViewUrl,
+          travelSvgGeometry: coordinates => services.travelDomain.svgGeometry(coordinates),
+          displayUnit: actions.displayUnit,
+          requestTextInput: actions.requestTextInput,
+          requestConfirmation: actions.requestConfirmation,
+          switchTab: actions.switchTab,
+          loadRegionAt: actions.loadRegionAt,
+          regionImageUrl: actions.regionImageUrl,
+          // The player atlas is drawn as a background job, followed like the atlas.
+          startJob: (worldId, options) => services.generationRunnerDomain.attach(worldId, options),
+        });
+      }
+
+      function composeCampaignTableDomain() {
+        return window.AtlasCampaignTable.create({
+          document,
+          state,
+          annotations: window.AtlasMapAnnotations,
+          campaign: services.campaignDomain,
+          escapeHtml: actions.escapeHtml,
+          requestConfirmation: actions.requestConfirmation,
+        });
+      }
+
+      function composeRegionalProjectsDomain() {
+        return window.AtlasRegionalProjects.create({
+          document,
+          annotations: window.AtlasMapAnnotations,
+          state,
+          fetch: (...args) => window.fetch(...args),
+          storage: localStorage,
+          escapeHtml: actions.escapeHtml,
+          skippedRecordNote,
+          requestTextInput: actions.requestTextInput,
+          requestConfirmation: actions.requestConfirmation,
+          switchTab: actions.switchTab,
+          openLoreFeature: actions.openLoreFeature,
+          // Regional maps place and show hotspots through the World map's module.
+          hotspots: () => services.worldHotspotsDomain,
+        });
+      }
+
+      function travelElements() {
+        return services.travelDomain.elements();
+      }
+
+      function resetTravelLab() {
+        return services.travelDomain.reset();
+      }
+
+      function placeOption(place) {
+        return services.travelDomain.placeOption(place);
+      }
+
+      function refreshTravelModes() {
+        return services.travelDomain.refreshModes();
+      }
+
+      async function loadTravelLab(options = {}) {
+        return services.travelDomain.load(options);
+      }
+
+      function travelSvgGeometry(coordinates) {
+        return services.travelDomain.svgGeometry(coordinates);
+      }
+
+      function renderTravelRouteGeometry(route, colour = null) {
+        return services.travelDomain.renderGeometry(route, colour);
+      }
+
+      function travelElevationChart(profile) {
+        return services.travelDomain.elevationChart(profile);
+      }
+
+      async function showTravelRouteChoice(index) {
+        return services.travelDomain.showRouteChoice(index);
+      }
+
+      function renderTravelRoute(result) {
+        return services.travelDomain.render(result);
+      }
+
+      async function solveTravelRoute() {
+        return services.travelDomain.solve();
+      }
+
+      function setupTravelLab() {
+        return services.travelDomain.init();
+      }
+
+      function skippedRecordNote(payload) {
+        return services.campaignDomain.skippedRecordNote(payload);
+      }
+
+      function activeCampaign() {
+        return services.campaignDomain.active();
+      }
+
+      async function loadCampaigns(options = {}) {
+        return services.campaignDomain.load(options);
+      }
+
+      function renderCampaignLinks(campaign) {
+        return services.campaignDomain.renderLinks(campaign);
+      }
+
+      function setCampaignPlayerMode(enabled, options = {}) {
+        return services.campaignDomain.setPlayerMode(enabled, options);
+      }
+
+      function restorePlayerMode() {
+        return services.campaignDomain.restorePlayerMode();
+      }
+
+      async function saveTravelRouteToCampaign() {
+        return services.campaignDomain.saveTravelRoute();
+      }
+
+      async function saveActiveRegionToCampaign() {
+        return services.campaignDomain.saveActiveRegion();
+      }
+
+      function setupCampaignStudio() {
+        return services.campaignDomain.init();
+      }
+
+      function activeRegionalProject() {
+        return services.regionalProjectsDomain.active();
+      }
+
+      async function loadRegionalProjects(options = {}) {
+        return services.regionalProjectsDomain.load(options);
+      }
+
+      async function createRegionalProjectFromLens() {
+        return services.regionalProjectsDomain.createFromLens();
+      }
+
+      function setupRegionalProjects() {
+        return services.regionalProjectsDomain.init();
+      }
+
+      return {
+        composeTravelDomain,
+        composeCampaignDomain,
+        composeCampaignTableDomain,
+        composeRegionalProjectsDomain,
+        travelElements,
+        resetTravelLab,
+        placeOption,
+        refreshTravelModes,
+        loadTravelLab,
+        travelSvgGeometry,
+        renderTravelRouteGeometry,
+        travelElevationChart,
+        showTravelRouteChoice,
+        renderTravelRoute,
+        solveTravelRoute,
+        setupTravelLab,
+        skippedRecordNote,
+        activeCampaign,
+        loadCampaigns,
+        renderCampaignLinks,
+        setCampaignPlayerMode,
+        restorePlayerMode,
+        saveTravelRouteToCampaign,
+        saveActiveRegionToCampaign,
+        setupCampaignStudio,
+        activeRegionalProject,
+        loadRegionalProjects,
+        createRegionalProjectFromLens,
+        setupRegionalProjects,
+      };
+    }
+    return { create };
+}));

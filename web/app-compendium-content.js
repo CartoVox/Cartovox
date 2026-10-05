@@ -1,0 +1,349 @@
+/* Application compendium-content composition and UI entry points. Dependencies are per app. */
+(function attach(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasAppCompendiumContent = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    'use strict';
+    function create(environment) {
+      const { actions, elements, services, state } = environment;
+
+      function composeRelationsGraphDomain() {
+        return window.AtlasRelationsGraph.create({
+          document,
+          state,
+          fetch: (...args) => window.fetch(...args),
+          escapeHtml: actions.escapeHtml,
+          host: () => elements.dossierContent,
+          openEntry: id => openGazetteerEntry(id),
+        });
+      }
+
+      function composeLandsBrowserDomain() {
+        return window.AtlasLandsBrowser.create({
+          document,
+          state,
+          elements: {
+            dossierContent: elements.dossierContent,
+          },
+          fetch: (...args) => window.fetch(...args),
+          displayUnit: actions.displayUnit,
+          displayUnitRange: actions.displayUnitRange,
+          renderProductState: actions.renderProductState,
+          switchTab: actions.switchTab,
+          renameRegion: (regionId, name) => services.loreEditorDomain.rename('regions', regionId, name),
+        });
+      }
+
+      function composeCodexContentDomain() {
+        return window.AtlasCodexContent.create({
+          document,
+          state,
+          fetch: (...args) => window.fetch(...args),
+          escapeHtml: actions.escapeHtml,
+          displayUnit: actions.displayUnit,
+          loadWorldExploration: actions.loadWorldExploration,
+          setLoreOverlayEnabled: actions.setLoreOverlayEnabled,
+          focusWorldMapCoordinate: actions.focusWorldMapCoordinate,
+          openLoreFeature: actions.openLoreFeature,
+          refreshWorldData: actions.refreshWorldData,
+          saveNote: (slug, text) => services.loreEditorDomain.saveNote(slug, text),
+          authoredLore: () => services.loreCatalogDomain.current(),
+          renderActiveCodexView,
+          renderWorldDashboard: actions.renderWorldDashboard,
+          announceInteraction: actions.announceInteraction,
+          requestTextInput: actions.requestTextInput,
+          requestConfirmation: actions.requestConfirmation,
+          requestAnimationFrame: callback => window.requestAnimationFrame(callback),
+        });
+      }
+
+      function composeLexiconDomain() {
+        return window.AtlasLexicon.create({
+          document,
+          state,
+          escapeHtml: actions.escapeHtml,
+          fetch: (...args) => window.fetch(...args),
+          host: () => elements.dossierContent,
+          announceInteraction: actions.announceInteraction,
+          refreshWorldData: () => actions.refreshWorldData(),
+          openGazetteer: id => services.gazetteerDomain.show(id),
+          followJob: () => actions.restoreGenerationState(),
+          openExternal: actions.openAppFile,
+        });
+      }
+
+      function composeLoreCatalogDomain() {
+        return window.AtlasLoreCatalog.create({
+          document,
+          state,
+          fetch: (...args) => window.fetch(...args),
+          host: () => elements.dossierContent,
+          announce: actions.announceInteraction,
+          rerender: () => {
+            if (['lore', 'overview', 'realms', 'cultures', 'timeline', 'religions', 'places_of_power']
+              .includes(state.activeCodexView)
+              && document.getElementById('tab-dossier')?.classList.contains('active')) renderActiveCodexView();
+          },
+          openView: view => services.codexBrowserDomain.openView(view),
+          openImported: (batch, page) => services.loreImportDomain.openMappedNote(batch, page),
+          openGazetteer: id => openGazetteerEntry(id),
+          importChanged: () => { services.codexBrowserDomain.aliasesChanged(); state.loreMapData = null; },
+          refreshWorldData: () => actions.refreshWorldData(),
+        });
+      }
+
+      function composeCodexBrowserDomain() {
+        return window.AtlasCodexBrowser.create({
+          document,
+          state,
+          elements: {
+            dossierContent: elements.dossierContent,
+            codexSearchInput: elements.codexSearchInput,
+            btnExportObsidianZip: elements.btnExportObsidianZip,
+            btnExportScrivener: elements.btnExportScrivener,
+            btnExportEllipsus: elements.btnExportEllipsus,
+            btnImportWriting: elements.btnImportWriting,
+            writingImportSource: elements.writingImportSource,
+            writingImportFile: elements.writingImportFile,
+            writingImportStatus: elements.writingImportStatus,
+          },
+          fetch: (...args) => window.fetch(...args),
+          FileReader: window.FileReader,
+          marked: window.marked,
+          DOMParser: window.DOMParser,
+          escapeHtml: actions.escapeHtml,
+          decorateRenames: host => services.codexRenameDomain.decorate(host),
+          decorateEdits: (host, view) => services.codexEditDomain.decorate(host, view),
+          renderLoreCatalog: () => { services.loreCatalogDomain.init(); services.loreCatalogDomain.render(); },
+          openLore: options => services.loreCatalogDomain.show(options),
+          navigated: view => { if (view === 'descriptions') services.codexBulkDescribeDomain.reset(); },
+          renderers: {
+            overview: services.codexContentDomain.overview,
+            questions: services.codexContentDomain.questions,
+            notes: services.codexContentDomain.notes,
+            realms: services.codexContentDomain.realms,
+            cultures: services.codexContentDomain.cultures,
+            timeline: services.codexContentDomain.timeline,
+            religions: services.codexContentDomain.religions,
+            trade: services.codexContentDomain.trade,
+            places_of_power: services.codexContentDomain.places,
+            story_hooks: services.codexContentDomain.hooks,
+            names: (_lore, world) => services.codexContentDomain.namesDocument(world),
+          },
+          renderLoreImport: () => services.loreImportDomain.render(),
+          renderBulkRename: () => { services.codexBulkRenameDomain.init(); services.codexBulkRenameDomain.render(); },
+          renderLexicon: () => { services.lexiconDomain.init(); services.lexiconDomain.render(); },
+          renderBulkDescribe: () => { services.codexBulkDescribeDomain.init(); services.codexBulkDescribeDomain.render(); },
+          renderLands: renderLandsView,
+          renderGazetteer: () => services.gazetteerDomain.render(),
+          renderRelationsGraph: () => services.relationsGraphDomain.render(),
+          renderReaderPacket: () => services.readerPacketDomain.render(),
+          renderNarrativeImpact: () => { services.narrativeImpactDomain.reset(); services.narrativeImpactDomain.render(); },
+          primeGazetteer: () => services.gazetteerDomain.prime(),
+          resolveGazetteer: title => services.gazetteerDomain.resolveName(title),
+          openGazetteer: id => services.gazetteerDomain.show(id),
+          openImportedPage: (batch, page) => services.loreImportDomain.openMappedNote(batch, page),
+          showAuthorQuestionOnMap: services.codexContentDomain.showQuestionOnMap,
+          openAuthorQuestionEditor: services.codexContentDomain.openQuestionEditor,
+          handleInlineAnswer: (action, id) => services.codexContentDomain.handleInlineAnswer(action, id),
+          openCanonPlace: () => {
+            const place = state.canonPlace;
+            if (!place || place.worldId !== state.activeWorldId) return;
+            actions.focusWorldMapCoordinate(place.latitude, place.longitude, 'relief', false);
+            actions.inspectMapCell(place.latitude, place.longitude, { focusSection: 'cell-section-why-here' });
+          },
+          announce: actions.announceInteraction,
+          openExternal: actions.openAppFile,
+          switchTab: actions.switchTab,
+        });
+      }
+
+      function composeGazetteerDomain() {
+        return window.AtlasGazetteer.create({
+          document,
+          state,
+          elements: { dossierContent: elements.dossierContent },
+          fetch: (...args) => window.fetch(...args),
+          escapeHtml: actions.escapeHtml,
+          selectView: view => services.codexBrowserDomain.openView(view),
+          focusMap: (latitude, longitude, marker) =>
+            actions.focusWorldMapCoordinate(latitude, longitude, 'relief', true, marker),
+          copyText: text => navigator.clipboard.writeText(text),
+          announce: actions.announceInteraction,
+          renderMarkdown: (target, markdown) => services.codexBrowserDomain.renderMarkdown(target, markdown),
+          openInManuscript: id => {
+            actions.switchTab('manuscript');
+            return services.manuscriptDomain.openGazetteerEntry(id, { reveal: true });
+          },
+          openChildMap: (id, name, control) => services.regionalProjectsDomain.openRegion(id, name, control),
+          editEntry: (edit, dossier) => {
+            if (edit.lore) services.loreCatalogDomain.show({ entry: edit.lore, edit: true });
+            else if (edit.lore_new) services.loreCatalogDomain.show({ compose: { scope: edit.lore_new } });
+            else actions.openDescribeSheet({ bucket: edit.bucket, id: edit.id,
+                                     from: { view: 'gazetteer', label: dossier?.name || 'the dossier' } });
+          },
+        });
+      }
+
+      function openGazetteerEntry(id) {
+        return services.gazetteerDomain.show(id);
+      }
+
+      function setupCodexBrowser() {
+        return services.codexBrowserDomain.init();
+      }
+
+      function renderActiveCodexView() {
+        return services.codexBrowserDomain.render();
+      }
+
+      function openCodexArticle(title) {
+        return services.codexBrowserDomain.openArticle(title);
+      }
+
+      function openCodexView(view) {
+        return services.codexBrowserDomain.openView(view);
+      }
+
+      function setupLandsBrowser() {
+        return services.landsBrowserDomain.init();
+      }
+
+      function retryLandGazetteer() {
+        return services.landsBrowserDomain.retry();
+      }
+
+      async function loadLandGazetteer(force = false) {
+        return services.landsBrowserDomain.load(force);
+      }
+
+      async function loadLandRegionDetail(regionId) {
+        return services.landsBrowserDomain.loadRegion(regionId);
+      }
+
+      function openLandRegion(regionId) {
+        return services.landsBrowserDomain.openRegion(regionId);
+      }
+
+      function showLandRegionPage(regionId) {
+        return services.landsBrowserDomain.showRegionPage(regionId);
+      }
+
+      function renderLandsView() {
+        return services.landsBrowserDomain.render();
+      }
+
+      function setupCodexContent() {
+        return services.codexContentDomain.init();
+      }
+
+      function generateOverviewMarkdown(lore) {
+        return services.codexContentDomain.overview(lore);
+      }
+
+      function generateAuthorQuestionsMarkdown(lore) {
+        return services.codexContentDomain.questions(lore);
+      }
+
+      function generateRealmsMarkdown(lore) {
+        return services.codexContentDomain.realms(lore);
+      }
+
+      function generateCulturesMarkdown(lore) {
+        return services.codexContentDomain.cultures(lore);
+      }
+
+      function generateTimelineMarkdown(lore) {
+        return services.codexContentDomain.timeline(lore);
+      }
+
+      function generateReligionsMarkdown(lore) {
+        return services.codexContentDomain.religions(lore);
+      }
+
+      function generateTradeMarkdown(lore) {
+        return services.codexContentDomain.trade(lore);
+      }
+
+      function generatePlacesMarkdown(lore) {
+        return services.codexContentDomain.places(lore);
+      }
+
+      function generateHooksMarkdown(lore) {
+        return services.codexContentDomain.hooks(lore);
+      }
+
+      function generateNamingStudio(world) {
+        return services.codexContentDomain.names(world);
+      }
+
+      async function showAuthorQuestionOnMap(questionId) {
+        return services.codexContentDomain.showQuestionOnMap(questionId);
+      }
+
+      function openAuthorQuestionEditor(questionId) {
+        return services.codexContentDomain.openQuestionEditor(questionId);
+      }
+
+      async function applySuggestedNameBatch() {
+        return services.codexContentDomain.applySuggestedNameBatch();
+      }
+
+      async function lockName(entityId, suggested) {
+        return services.codexContentDomain.lockName(entityId, suggested);
+      }
+
+      async function renameCanonicalNameFromMap(entityId, currentName) {
+        const selected = await services.codexContentDomain.lockName(
+          entityId, undefined, {
+            title: `Rename ${currentName || 'feature'}`,
+            description: 'This becomes the canonical name in maps, lore, search, handbooks and exports. Labelled raster maps are marked for refresh.',
+            initial: currentName || '',
+            confirmLabel: 'Rename everywhere',
+          });
+        if (selected && actions.currentMapView()?.dynamic) actions.refreshActiveDynamicMap();
+        return selected;
+      }
+
+      return {
+        composeRelationsGraphDomain,
+        composeLandsBrowserDomain,
+        composeCodexContentDomain,
+        composeLexiconDomain,
+        composeLoreCatalogDomain,
+        composeCodexBrowserDomain,
+        composeGazetteerDomain,
+        openGazetteerEntry,
+        setupCodexBrowser,
+        renderActiveCodexView,
+        openCodexArticle,
+        openCodexView,
+        setupLandsBrowser,
+        retryLandGazetteer,
+        loadLandGazetteer,
+        loadLandRegionDetail,
+        openLandRegion,
+        showLandRegionPage,
+        renderLandsView,
+        setupCodexContent,
+        generateOverviewMarkdown,
+        generateAuthorQuestionsMarkdown,
+        generateRealmsMarkdown,
+        generateCulturesMarkdown,
+        generateTimelineMarkdown,
+        generateReligionsMarkdown,
+        generateTradeMarkdown,
+        generatePlacesMarkdown,
+        generateHooksMarkdown,
+        generateNamingStudio,
+        showAuthorQuestionOnMap,
+        openAuthorQuestionEditor,
+        applySuggestedNameBatch,
+        lockName,
+        renameCanonicalNameFromMap,
+      };
+    }
+    return { create };
+}));

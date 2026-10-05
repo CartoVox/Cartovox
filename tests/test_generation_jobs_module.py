@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from app_composition_probe import run_app_section
+
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
@@ -140,21 +142,34 @@ def test_running_job_render_preserves_progress_copy_and_narrow_conflicts():
     }, None]
 
 
-def test_generation_jobs_load_before_app_and_keep_private_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert index.index('src="generation-jobs.js"') < index.index('src="app.js"')
-    assert "const generationJobsDomain = window.AtlasGenerationJobs.create({" in app
-    for name, owner in (
-        ("dockElements", "elements"),
-        ("hideDock", "hide"),
-        ("showDock", "render"),
-        ("updateGenerationConflicts", "updateConflicts"),
-        ("restoreGenerationState", "restore"),
-        ("setupGenerationDock", "init"),
-    ):
-        assert f"function {name}" in app
-        assert f"generationJobsDomain.{owner}" in app
+def test_generation_job_composition_forwards_callbacks_and_dock_commands():
+    result = run_app_section("create-generation", """
+      let context;window.AtlasGenerationJobs={create:next=>{context=next;return {};}};
+      global.sessionStorage={};document.body={};
+      const calls=[];services.generationRunnerDomain={presentJob:job=>calls.push(['present',job]),
+        poll:(...args)=>calls.push(['reattach',...args])};
+      services.createGenerationControlsDomain={renderRun:view=>calls.push(['view',view])};
+      actions.pollGenerationLogs=(...args)=>calls.push(['reattach',...args]);
+      section.composeGenerationJobsDomain();
+      context.reattach('world-a',{kind:'update'});context.presentJob({id:'job'});context.onRender({percent:42});
+      const forwarded=[];services.generationJobsDomain=new Proxy({}, {get:(_target,name)=>(...args)=>{
+        forwarded.push([name,...args]);return name;
+      }});
+      for(const [name,args] of [['dockElements',[]],['hideDock',[]],['showDock',[{id:'job'}]],
+        ['updateGenerationConflicts',[true]],['restoreGenerationState',[]],['setupGenerationDock',[]]]){
+        await section[name](...args);
+      }
+      return {sameState:context.state===state,calls,forwarded};
+    """)
+    assert result["sameState"]
+    assert result["calls"] == [
+        ["reattach", "world-a", {"kind": "update"}],
+        ["present", {"id": "job"}], ["view", {"percent": 42}],
+    ]
+    assert result["forwarded"] == [
+        ["elements"], ["hide"], ["render", {"id": "job"}],
+        ["updateConflicts", True], ["restore"], ["init"],
+    ]
 
 
 def test_generation_job_module_owns_reattachment_and_exact_conflicts():

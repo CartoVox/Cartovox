@@ -1,0 +1,309 @@
+/* Application library composition and UI entry points. Dependencies are per app. */
+(function attach(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasAppLibrary = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    'use strict';
+    function create(environment) {
+      const { Formatting, actions, elements, services, state } = environment;
+
+      function composeLibraryDomain() {
+        return window.AtlasLibrary.create({
+          document,
+          state,
+          elements: {
+            archiveGrid: elements.archiveGrid,
+            archiveCount: elements.archiveCount,
+          },
+          fetch: (...args) => window.fetch(...args),
+          requestConfirmation: actions.requestConfirmation,
+          announce: actions.announceInteraction,
+          openWorld: worldId => loadWorldIntoStudio(worldId, { fresh: true }),
+          figure: actions.figure,
+          value: actions.num,
+          displayUnit: actions.displayUnit,
+          logError: (...args) => console.error(...args),
+          clearActiveWorld: () => {
+            state.activeWorldId = null;
+            state.activeWorldData = null;
+            localStorage.removeItem('fantasymap.activeWorldId');
+            window.mapEditor?.activateWorld(null);
+            actions.setWorldUIState('empty');
+            actions.resetTravelLab();
+            actions.clearMapCatalog('No world open');
+            actions.renderActiveCodexView();
+          },
+        });
+      }
+
+      function composeGalleryDomain() {
+        return window.AtlasGallery.create({
+          document,
+          state,
+          fetch: (...args) => window.fetch(...args),
+          escapeHtml: actions.escapeHtml,
+          openWorld: (worldId, options) => loadWorldIntoStudio(worldId, { fresh: true, ...options }),
+          switchTab: actions.switchTab,
+          formatDate: seconds => Formatting.dateStamp(seconds),
+          logError: (...args) => console.error(...args),
+        });
+      }
+
+      function composeExampleWorldDomain() {
+        return window.CartoVoxExampleWorld.create({
+          document,
+          fetch: (...args) => window.fetch(...args),
+          openWorld: worldId => loadWorldIntoStudio(worldId, { fresh: true }),
+          startJob: (worldId, options) => services.generationRunnerDomain.attach(worldId, options),
+          reviewUnusable: () => {
+            actions.switchTab('archive');
+            loadArchive();
+          },
+          setTimeout: (...args) => window.setTimeout(...args),
+          clearTimeout: (...args) => window.clearTimeout(...args),
+        });
+      }
+
+      function composeStorageManagerDomain() {
+        return window.AtlasStorageManager.create({
+          document,
+          request: (url, options) => fetch(url, options),
+          formatting: Formatting,
+          requestConfirmation: actions.requestConfirmation,
+          logError: (...args) => console.error(...args),
+        });
+      }
+
+      function renderQuickstartCard() {
+        return services.libraryDomain.renderQuickstartCard();
+      }
+
+      async function loadArchive() {
+        return services.libraryDomain.loadArchive();
+      }
+
+      function trashElements() {
+        return services.libraryDomain.trashElements();
+      }
+
+      function formatBytes(bytes) {
+        return services.libraryDomain.formatBytes(bytes);
+      }
+
+      function formatExpiry(entry) {
+        return services.libraryDomain.formatExpiry(entry);
+      }
+
+      function renderTrash(data) {
+        return services.libraryDomain.renderTrash(data);
+      }
+
+      async function loadTrash() {
+        return services.libraryDomain.loadTrash();
+      }
+
+      async function trashCommand(action, body = {}) {
+        return services.libraryDomain.trashCommand(action, body);
+      }
+
+      function setupTrash() {
+        return services.libraryDomain.init();
+      }
+
+      function renderArchiveGrid(worlds) {
+        return services.libraryDomain.renderArchiveGrid(worlds);
+      }
+
+      async function migrateLegacyWorld(worldId) {
+        return services.libraryDomain.migrateLegacyWorld(worldId);
+      }
+
+      async function loadWorldIntoStudio(worldId, options = {}) {
+        // Opening a world is the detail request plus every panel that follows it,
+        // and a big world's panels take a while: the Open button that started it
+        // says so until the whole of it lands. A thumbnail button has no text, so
+        // it shows the spinner alone. Callers with no control (startup, the
+        // command palette, a rebuilt draft) still dim the dashboard.
+        const control = options.control || null;
+        const openingNavigationRevision = state.primaryNavigationRevision || 0;
+        const name = state.savedWorlds.find(world => world.id === worldId)?.name;
+        let opened = false;
+        return actions.trackWork(async () => {
+          try {
+            // A range input can still be inside the short draft debounce when the
+            // author opens or imports a world. Commit that pending sheet before the
+            // saved-world preset is allowed to touch the shared controls.
+            actions.flushSettingsDraft();
+            const res = await fetch(`/api/worlds/${worldId}`);
+            const world = await res.json();
+            if (!res.ok) throw new Error(world.error || 'Could not open that world');
+            if (world.ready === false && !world.legacy) {
+              throw new Error(world.project_status === 'generating'
+                ? 'This world is still generating. It can be opened after its first save completes.'
+                : 'This world has no completed save and cannot be opened safely.');
+            }
+            actions.cancelCandidatePreview({ hide: true });
+            const changedWorld = state.activeWorldId !== world.id;
+            // An author opening a world (the Library, Resume, the switcher, the
+            // gallery, app start) gets it as it is: its home map, no tool panel,
+            // no overlay. A reload of the open world (an adopted rebuild draft)
+            // keeps where they were.
+            const fresh = options.fresh ?? changedWorld;
+            if (changedWorld) actions.discardWorldMapFocus();
+            state.activeWorldId = world.id;
+            opened = true;
+            actions.setWorldUIState('saved');
+            state.activeSeed = world.seed;
+            state.activeWorldData = world;
+            services.voxelViewer.syncWorld();
+            actions.refreshNationBriefVocabulary(world.id);
+            if (changedWorld) actions.setMapMeasureEnabled(false);
+            else actions.refreshMapMeasurementVisibility();
+            state.previewReturnWorldId = null;
+            localStorage.setItem('fantasymap.activeWorldId', world.id);
+            window.mapEditor?.activateWorld(world.id);
+
+            elements.headerSeedInput.value = world.seed;
+            actions.syncPresetUI(world.preset);
+            // `world.brief` remains available through activeWorldData for the saved
+            // world's dashboard. It must not replace activeBrief: that object and its
+            // localStorage record are the draft for the *next* world in Create.
+            // Opening a world is inspection, not an implicit "clone this recipe"
+            // action. Loading its resolved config here used to contaminate the next
+            // generation (including preview-sized grids and solver budgets).
+            await actions.loadSettingsSchema({ reset: true });
+            elements.activeWorldTitle.textContent = world.name;
+            updateActiveWorldBadge(world);
+            if (changedWorld) {
+              state.loreMapData = null;
+              state.regionCatalog = null;
+              state.activeRegion = null;
+              state.landGazetteer = null;
+              state.landGazetteerLoadingWorldId = null;
+              state.activeLandRegionId = null;
+              state.landRegionDetails = new Map();
+              state.landRegionLoading = new Set();
+              state.campaignData = null;
+              state.regionalProjectData = null;
+              state.regionalRouteDraft = [];
+              state.historicalMapData = null;
+              state.historicalEraIndex = 0;
+              actions.stopChroniclePlayback();
+              // Leave the presentation, but keep the saved state. On a page load the
+              // world is "switched" from nothing to the open world, and clearing here
+              // wiped the very record restorePlayerMode() needs.
+              actions.setCampaignPlayerMode(false, { persist: false });
+              state.cartographerPacks = null;
+              state.activeLoreFeatureId = null;
+              elements.regionExplorer?.classList.add('hidden');
+              actions.closeLoreFeature();
+            }
+            if (fresh) {
+              // Its home view, or the catalogue's default when it names none --
+              // never the layer the last world was left on.
+              services.mapCatalogDomain.forgetView?.(world.id);
+              state.activeLayer = null;
+            }
+            await actions.loadMapCatalog();
+            await actions.loadTravelLab({ force: true });
+            await actions.loadWorldExploration({ force: changedWorld });
+            // A rebuilt world places its deposits again from the new rock.
+            services.depositsDomain.reset();
+            await actions.loadCampaigns({ force: true });
+            await actions.loadRegionalProjects({ force: true });
+            await actions.loadHistoricalMap({ force: true });
+            // Startup restores the last world asynchronously. An author can reach
+            // Manuscript before that request completes; its first load then correctly
+            // sees no world, but without this handoff it stays empty after the world
+            // arrives. Refresh only when that desk is actually open.
+            if (document.getElementById('tab-manuscript')?.classList.contains('active')) {
+              await actions.loadManuscript({ force: true });
+            }
+            actions.renderStatsStrip(world.stats || world.summary && world.summary.planet || {});
+            actions.renderWorldDashboard(world);
+            actions.loadSimulationHealth(world);
+            actions.renderActiveCodexView();
+            actions.loadLoreOverrides();
+            services.vaultSyncDomain.refresh();
+            actions.loadAtlasPlates();
+            if (fresh) {
+              services.worldPanelDomain.closeAllWorldTools();
+              actions.setMapMeasureEnabled(false);
+              // The overlay choice stays saved for when the author turns it on
+              // again; it just does not greet them on open.
+              state.loreOverlayEnabled = false;
+              actions.renderLoreOverlay();
+            } else {
+              actions.restoreWorldPanelArrangement();
+            }
+
+            if (options.restoreTab !== false
+                && (state.primaryNavigationRevision || 0) === openingNavigationRevision) {
+              actions.switchTab('studio');
+            }
+            actions.renderCapabilityTour();
+          } catch (err) {
+            console.error('Failed to load world into studio:', err);
+            // Say so where the author is looking. The world switcher and the
+            // command palette close as they call this, so a refusal ("still
+            // generating") used to leave the author where they were with no word.
+            const label = name || (opened && state.activeWorldData?.name) || worldId;
+            actions.announceInteraction('failed',
+              opened ? `${label} opened, but not all of it loaded` : `Could not open ${label}`,
+              err?.message || String(err),
+              opened ? 'Open it again from the Library; if it keeps failing, report it from Help.'
+                : 'The Library shows its state; nothing was changed.');
+          }
+        }, {
+          control,
+          working: control?.textContent?.trim() ? 'Opening…' : undefined,
+          region: elements.worldDashboard,
+          notice: {
+            title: name ? `Still opening ${name}` : 'Still opening this world',
+            detail: 'A large world has many panels to fill. It is opening; nothing else is needed.',
+          },
+        });
+      }
+
+      function updateActiveWorldBadge(world) {
+        services.voxelViewer.syncWorld(world);
+        if (!world || !elements.activeWorldBadge) return;
+        elements.activeWorldBadge.hidden = !world.legacy;
+        elements.activeWorldBadge.textContent = world.legacy ? 'Legacy world' : '';
+        elements.activeWorldBadge.style.color = 'var(--accent)';
+      }
+
+      async function toggleFavorite(worldId, isFavorite) {
+        return services.libraryDomain.toggleFavorite(worldId, isFavorite);
+      }
+
+      async function deleteArchivedWorld(worldId) {
+        return services.libraryDomain.deleteArchivedWorld(worldId);
+      }
+
+      return {
+        composeLibraryDomain,
+        composeGalleryDomain,
+        composeExampleWorldDomain,
+        composeStorageManagerDomain,
+        renderQuickstartCard,
+        loadArchive,
+        trashElements,
+        formatBytes,
+        formatExpiry,
+        renderTrash,
+        loadTrash,
+        trashCommand,
+        setupTrash,
+        renderArchiveGrid,
+        migrateLegacyWorld,
+        loadWorldIntoStudio,
+        updateActiveWorldBadge,
+        toggleFavorite,
+        deleteArchivedWorld,
+      };
+    }
+    return { create };
+}));

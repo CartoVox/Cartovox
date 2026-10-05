@@ -1,0 +1,242 @@
+/* Application compendium-editing composition and UI entry points. Dependencies are per app. */
+(function attach(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasAppCompendiumEditing = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    'use strict';
+    function create(environment) {
+      const { actions, elements, services, state } = environment;
+
+      function composeLoreEditorDomain() {
+        return window.AtlasLoreEditor.create({
+          document,
+          state,
+          elements,
+          fetch: (...args) => window.fetch(...args),
+          escapeHtml: actions.escapeHtml,
+          updateActiveWorldBadge: actions.updateActiveWorldBadge,
+          renderActiveCodexView: actions.renderActiveCodexView,
+          renderWorldDashboard: actions.renderWorldDashboard,
+          announceInteraction: actions.announceInteraction,
+          followJob: () => actions.restoreGenerationState(),
+          refreshAtlasLabels: () => services.atlasPlateBrowserDomain.refreshLabels({ background: true }),
+          openExternal: actions.openAppFile,
+          setTimeout: (callback, delay) => window.setTimeout(callback, delay),
+          // Natural regions are the Lands browser's; the editor borrows its
+          // gazetteer, grouping and labels rather than keeping a second copy.
+          landRegions: () => state.landGazetteer?.report?.regions || [],
+          groupLandRegions: regions => services.landsBrowserDomain.groupRegions(regions),
+          landformLabel: key => services.landsBrowserDomain.landformLabel(key),
+          loadLandGazetteer: () => services.landsBrowserDomain.load(),
+          invalidateLands: () => {
+            state.landGazetteer = null;
+            state.landGazetteerLoadingWorldId = null;
+            state.landRegionDetails = new Map();
+            state.landRegionLoading = new Set();
+          },
+        });
+      }
+
+      function composeArmsEditorDomain() {
+        return window.AtlasArmsEditor.create({
+          document,
+          state,
+          fetch: (...args) => window.fetch(...args),
+          escapeHtml: actions.escapeHtml,
+          save: label => services.loreEditorDomain.save(label),
+        });
+      }
+
+      function composeDiplomacyEditorDomain() {
+        return window.AtlasDiplomacyEditor.create({
+          document,
+          state,
+          escapeHtml: actions.escapeHtml,
+          save: label => services.loreEditorDomain.save(label),
+        });
+      }
+
+      function composeProvinceEditorDomain() {
+        return window.AtlasProvinceEditor.create({
+          document,
+          state,
+          escapeHtml: actions.escapeHtml,
+          save: label => services.loreEditorDomain.save(label),
+          fetch: (...args) => window.fetch(...args),
+          openChildMap: (id, name, control) => services.regionalProjectsDomain.openRegion(id, name, control),
+          changed: () => { state.loreMapData = null; actions.renderLoreOverlay(); actions.loadWorldExploration({ force: true }); },
+        });
+      }
+
+      function composeRegimentEditorDomain() {
+        return window.AtlasRegimentEditor.create({
+          document,
+          state,
+          escapeHtml: actions.escapeHtml,
+          save: label => services.loreEditorDomain.save(label),
+          changed: () => { state.loreMapData = null; actions.renderLoreOverlay(); actions.loadWorldExploration({ force: true }); },
+        });
+      }
+
+      function composePlaceCanonDomain() {
+        return window.AtlasPlaceCanon.create({
+          document,
+          state,
+          escapeHtml: actions.escapeHtml,
+          fields: window.AtlasCodexBulkDescribe.FIELDS,
+          save: label => services.loreEditorDomain.save(label),
+          load: () => services.loreEditorDomain.load(),
+          openDossier: id => actions.openGazetteerEntry(id),
+          nameByMeaning: id => services.nameByMeaningDomain.show(id),
+        });
+      }
+
+      function composeNameByMeaningDomain() {
+        return window.AtlasNameByMeaning.create({
+          document,
+          state,
+          escapeHtml: actions.escapeHtml,
+          fetch: (...args) => window.fetch(...args),
+          choose: (entityId, name, meaning) => services.codexContentDomain.lockName(entityId, name, { meaning }),
+        });
+      }
+
+      function composeMarketEditorDomain() {
+        return window.AtlasMarketEditor.create({
+          document,
+          state,
+          escapeHtml: actions.escapeHtml,
+          save: label => services.loreEditorDomain.save(label),
+          changed: () => { state.loreMapData = null; actions.renderLoreOverlay(); actions.loadWorldExploration({ force: true }); },
+        });
+      }
+
+      function composeCodexRenameDomain() {
+        return window.AtlasCodexRename.create({
+          document,
+          state,
+          renameEntity: (bucket, target, name, currentName) =>
+            services.loreEditorDomain.rename(bucket, target, name, currentName),
+        });
+      }
+
+      function composeVaultSyncDomain() {
+        return window.AtlasVaultSync.create({
+          document, state, escapeHtml: actions.escapeHtml, fetch: (...args) => window.fetch(...args),
+          changed: async () => { await loadLoreOverrides(); await refreshWorldData(); },
+        });
+      }
+
+      function composeLoreImportDomain() {
+        return window.AtlasLoreImport.create({
+          document, state, fetch: (...args) => window.fetch(...args),
+          openCodexArticle: title => services.codexBrowserDomain.openArticle(title),
+          aliasesChanged: () => { services.codexBrowserDomain.aliasesChanged(); services.loreCatalogDomain.invalidate(); },
+          openImportView: () => services.codexBrowserDomain.openView('lore_import'),
+          loadScopeTargets: () => services.loreCatalogDomain.loadTargets(),
+          locationsChanged: () => { state.loreMapData=null; elements.loreFeatureCard?.classList.add('hidden'); actions.renderLoreOverlay(); actions.loadWorldExploration({force:true}); },
+          showNoteMap: async (point, featureId) => {
+            const world=state.activeWorldId;
+            await actions.loadWorldExploration({force:true});
+            if(state.activeWorldId!==world)return;
+            state.loreOverlayCategories.add('imported_notes');
+            actions.setLoreOverlayEnabled(true);
+            actions.focusWorldMapCoordinate(point.lat,point.lon,'relief',false);
+            actions.openLoreFeature(featureId);
+          },
+          // Imported pages may embed their batch's image attachments, restored as
+          // trusted figures from this world's own files.
+          renderMarkdown: (host, text, actions, figures) =>
+            services.codexBrowserDomain.renderMarkdown(host, text, actions, figures),
+        });
+      }
+
+      function composeCodexBulkRenameDomain() {
+        return window.AtlasCodexBulkRename.create({
+          document,
+          state,
+          escapeHtml: actions.escapeHtml,
+          fetch: (...args) => window.fetch(...args),
+          host: () => elements.dossierContent,
+          announceInteraction: actions.announceInteraction,
+          refreshWorldData: () => refreshWorldData(),
+        });
+      }
+
+      function composeCodexBulkDescribeDomain() {
+        return window.AtlasCodexBulkDescribe.create({
+          document,
+          state,
+          escapeHtml: actions.escapeHtml,
+          fetch: (...args) => window.fetch(...args),
+          host: () => elements.dossierContent,
+          announceInteraction: actions.announceInteraction,
+          refreshWorldData: () => refreshWorldData(),
+          openView: view => services.codexBrowserDomain.openView(view),
+        });
+      }
+
+      function composeCodexEditDomain() {
+        return window.AtlasCodexEdit.create({
+          document,
+          state,
+          describe: window.AtlasCodexBulkDescribe,
+          openDescribe: target => openDescribeSheet(target),
+          openLore: options => services.loreCatalogDomain.show(options),
+          openLoreEditor: fieldId => openLoreEditorAt(fieldId),
+        });
+      }
+
+      function openDescribeSheet({ bucket, id = '', from = null } = {}) {
+        services.codexBrowserDomain.openView('descriptions');
+        services.codexBulkDescribeDomain.init();
+        services.codexBulkDescribeDomain.focus({ bucket, id, from });
+      }
+
+      function openLoreEditorAt(fieldId) {
+        const editor = document.getElementById('lore-editor');
+        if (!editor) return;
+        editor.open = true;
+        const field = document.getElementById(fieldId);
+        field?.scrollIntoView({ block: 'center' });
+        field?.focus();
+      }
+
+      async function loadLoreOverrides() {
+        return services.loreEditorDomain.load();
+      }
+
+      async function refreshWorldData() {
+        return services.loreEditorDomain.refreshWorldData();
+      }
+
+      function setupLoreEditor() {
+        return services.loreEditorDomain.init();
+      }
+
+      return {
+        composeLoreEditorDomain,
+        composeArmsEditorDomain,
+        composeDiplomacyEditorDomain,
+        composeProvinceEditorDomain,
+        composeRegimentEditorDomain,
+        composePlaceCanonDomain,
+        composeNameByMeaningDomain,
+        composeMarketEditorDomain,
+        composeCodexRenameDomain,
+        composeVaultSyncDomain,
+        composeLoreImportDomain,
+        composeCodexBulkRenameDomain,
+        composeCodexBulkDescribeDomain,
+        composeCodexEditDomain,
+        openDescribeSheet,
+        openLoreEditorAt,
+        loadLoreOverrides,
+        refreshWorldData,
+        setupLoreEditor,
+      };
+    }
+    return { create };
+}));

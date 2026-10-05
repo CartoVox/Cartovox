@@ -1,0 +1,447 @@
+/* Application create-settings composition and UI entry points. Dependencies are per app. */
+(function attach(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasAppCreateSettings = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    'use strict';
+    function create(environment) {
+      const { actions, elements, services, state } = environment;
+
+      function composeAdvancedSettingsDomain() {
+        return window.AtlasAdvancedSettings.create({
+          document,
+          state,
+          storage: localStorage,
+          elements: {
+            headerPresetSelect: elements.headerPresetSelect,
+          },
+          fetch: (...args) => window.fetch(...args),
+          escapeHtml: actions.escapeHtml,
+          CSS: window.CSS,
+          setTimeout: (callback, delay) => window.setTimeout(callback, delay),
+          clearTimeout: timer => window.clearTimeout(timer),
+          collectSettingsOverrides,
+          readRecipes,
+          queueSettingsDraft,
+          renderCreateContractInputs: actions.renderCreateContractInputs,
+          onSettingChange: () => services.celestialSettingsDomain?.syncFromState(),
+          // What the settings do, beside them, follows every change.
+          onOverridesChanged: () => services.advancedPreviewDomain?.settingsChanged(),
+        });
+      }
+
+      async function openAdvancedSettings(options = {}) {
+        actions.switchTab('explorer');
+        const shell = window.AtlasCreateWorkspaceController;
+        const named = Boolean(options.group || options.setting);
+        shell?.openAdvanced?.({ focus: !named });
+        if (options.settings || !state.settingsSchema?.length) {
+          await loadSettingsSchema(options.settings || {});
+        }
+        if (options.setting) {
+          services.advancedSettingsDomain.revealSetting(options.setting, { clearSearch: true });
+        } else if (options.group) {
+          services.advancedSettingsDomain.showGroup(options.group, { focus: true });
+        }
+        return true;
+      }
+
+      function composeGenerationRecipesDomain() {
+        return window.AtlasGenerationRecipes.create({
+          document,
+          window,
+          state,
+          storage: localStorage,
+          elements: {
+            headerPresetSelect: elements.headerPresetSelect,
+            generationModal: elements.generationModal,
+          },
+          Blob: window.Blob,
+          URL: window.URL,
+          setTimeout: (callback, delay) => window.setTimeout(callback, delay),
+          clearTimeout: timer => window.clearTimeout(timer),
+          collectSettingsOverrides,
+          requestTextInput: actions.requestTextInput,
+          renderPresetOptions,
+          syncPresetUI: actions.syncPresetUI,
+          loadSettingsSchema,
+          switchTab: actions.switchTab,
+          openAdvancedSettings: () => openAdvancedSettings(),
+          requestConfirmation: actions.requestConfirmation,
+          collectWorldRecipe: actions.collectWorldRecipe,
+          applyWorldRecipe: (recipe, options) => services.worldRecipeDomain.apply(recipe, options),
+          importWorldRecipe: (raw, options) => services.worldRecipeDomain.importRaw(raw, options),
+        });
+      }
+
+      function composeWorldRecipeDomain() {
+        return window.AtlasWorldRecipe.create({
+          document,
+          state,
+          fetch: (...args) => window.fetch(...args),
+          Blob: window.Blob,
+          URL: window.URL,
+          FileReader: window.FileReader,
+          requestConfirmation: actions.requestConfirmation,
+          announce: actions.announceInteraction,
+          setStatus: message => setRecipeStatus(message),
+          hooks: {
+            switchTab: actions.switchTab,
+            syncPresetUI: actions.syncPresetUI,
+            loadSettingsSchema,
+            setSeed: (seed) => {
+              if (!elements.headerSeedInput) return;
+              elements.headerSeedInput.value = String(seed);
+              elements.headerSeedInput.dispatchEvent(new Event('input', { bubbles: true }));
+            },
+            fillBrief: (brief) => {
+              state.activeBrief = brief;
+              actions.fillBriefForm(brief);
+              actions.collectBrief();
+            },
+            applyNationBrief: document => services.nationBriefDomain.replace(document),
+            applyTectonicIntent: intent => services.tectonicDirectorDomain.replace(intent),
+            restoreTerrainUpload: upload => services.importWorkshopDomain.restoreUpload(upload),
+            clearTerrainImport: actions.clearTerrainImport,
+            applyGenerationOptions: options => services.createGenerationControlsDomain.applyOptions(options),
+            updateOverrideCount,
+            renderCreateContractInputs: actions.renderCreateContractInputs,
+            loadCreationChecklist: () => {
+              if (typeof actions.loadCreationChecklist === 'function') actions.loadCreationChecklist();
+            },
+          },
+        });
+      }
+
+      function orderRecipes(list) {
+        return services.generationRecipesDomain.orderRecipes(list);
+      }
+
+      function authoredRecipes() {
+        return services.generationRecipesDomain.authoredRecipes();
+      }
+
+      function cleanRecipeName(value) {
+        return services.generationRecipesDomain.cleanRecipeName(value);
+      }
+
+      function readRecipes() {
+        return services.generationRecipesDomain.readRecipes();
+      }
+
+      function writeRecipes(recipes) {
+        return services.generationRecipesDomain.writeRecipes(recipes);
+      }
+
+      function newRecipeId(existing) {
+        return services.generationRecipesDomain.newRecipeId(existing);
+      }
+
+      function currentRecipe() {
+        return services.generationRecipesDomain.currentRecipe();
+      }
+
+      function syncRecipeControls() {
+        return services.generationRecipesDomain.syncRecipeControls();
+      }
+
+      function validateRecipe(raw, existing) {
+        return services.generationRecipesDomain.validateRecipe(raw, existing);
+      }
+
+      function exportCurrentRecipe() {
+        return services.generationRecipesDomain.exportCurrentRecipe();
+      }
+
+      function setRecipeStatus(message) {
+        return services.generationRecipesDomain.setRecipeStatus(message);
+      }
+
+      async function saveCurrentRecipe() {
+        return services.generationRecipesDomain.saveCurrentRecipe();
+      }
+
+      function rememberGenerationRecipe(preset) {
+        return services.generationRecipesDomain.rememberGenerationRecipe(preset);
+      }
+
+      function writeSettingsDraft() {
+        return services.generationRecipesDomain.writeSettingsDraft();
+      }
+
+      function queueSettingsDraft() {
+        return services.generationRecipesDomain.queueSettingsDraft();
+      }
+
+      function flushSettingsDraft() {
+        return services.generationRecipesDomain.flushSettingsDraft();
+      }
+
+      function readSettingsDraft() {
+        return services.generationRecipesDomain.readSettingsDraft();
+      }
+
+      function forgetSettingsDraft() {
+        return services.generationRecipesDomain.forgetSettingsDraft();
+      }
+
+      async function restoreSettingsDraft() {
+        return services.generationRecipesDomain.restoreSettingsDraft();
+      }
+
+      function setGenerationRecipeNote(record) {
+        return services.generationRecipesDomain.setGenerationRecipeNote(record);
+      }
+
+      async function adjustGeneratedRecipe() {
+        return services.generationRecipesDomain.adjustGeneratedRecipe();
+      }
+
+      function overridesAreSaved(preset, overrides) {
+        return services.generationRecipesDomain.overridesAreSaved(preset, overrides);
+      }
+
+      async function confirmPresetChange(label) {
+        return services.generationRecipesDomain.confirmPresetChange(label);
+      }
+
+      function renderPresetOptions() {
+        return services.createPresetsDomain.renderOptions();
+      }
+
+      function restorePresetSelection(select, selected) {
+        return services.createPresetsDomain.restoreSelection(select, selected);
+      }
+
+      async function applyRecipe(recipeId) {
+        return services.generationRecipesDomain.applyRecipe(recipeId);
+      }
+
+      function collectSettingsOverrides() {
+        const out = {};
+        for (const [k, v] of Object.entries(state.settingsValues || {})) {
+          if (state.settingsBaseline[k] === undefined) continue;
+          if (String(v) !== String(state.settingsBaseline[k])) out[k] = v;
+        }
+        // This causal choice deliberately stays out of the 288-field settings
+        // sheet. Absence—not false—is the compatibility contract for old worlds.
+        if (document.getElementById('brief-domestication-hearths')?.checked) {
+          out.use_domestication_hearths = true;
+        }
+        return out;
+      }
+
+      async function resetAllCreateInputs() {
+        const count = Object.keys(collectSettingsOverrides()).length;
+        const hasImport = Boolean(state.terrainImportUpload);
+        const nationCount = services.nationBriefDomain.payload()?.realms?.length || 0;
+        const hasTectonicIntent = Boolean(services.tectonicDirectorDomain.payload());
+        const confirmed = await actions.requestConfirmation({
+          eyebrow: 'Create',
+          title: 'Return every Create input to default?',
+          description: [
+            'This resets world shape, seed, Quick/atlas output choices, World Brief,',
+            'Advanced changes, imported or drawn terrain, described nations, and applied',
+            'tectonic intent. Saved worlds and named recipes are not deleted.',
+            (count || hasImport || nationCount || hasTectonicIntent)
+              ? ` Pending work found: ${count} Advanced change${count === 1 ? '' : 's'}`
+                + `${hasImport ? ', imported terrain' : ''}`
+                + `${nationCount ? `, ${nationCount} described nation${nationCount === 1 ? '' : 's'}` : ''}`
+                + `${hasTectonicIntent ? ', tectonic intent' : ''}.`
+              : '',
+          ].filter(Boolean).join(' '),
+          confirmLabel: 'Reset Create inputs',
+        });
+        if (!confirmed) return false;
+
+        // The preset's schema and the planet's composition come back from the
+        // server, so the button says so rather than sitting still under the
+        // closed dialog. Quick by nature; no held notice.
+        await actions.trackWork(async () => {
+          if (elements.headerSeedInput) elements.headerSeedInput.value = '60613';
+          services.createGenerationControlsDomain.resetPreferences();
+          actions.syncPresetUI('balanced');
+          await loadSettingsSchema({ reset: true });
+          actions.applyStarterBrief('balanced', true);
+          await services.planetClassificationDomain.reset();
+          services.nationBriefDomain.clear();
+          services.tectonicDirectorDomain.clearAll();
+          actions.clearTerrainImport();
+          services.worldCanvasDomain.clearDraft();
+          actions.clearDomesticationIntent();
+          forgetSettingsDraft();
+          setRecipeStatus('All pending Create inputs returned to built-in defaults.');
+          actions.renderCreateContractInputs();
+          actions.loadCreationChecklist();
+        }, {
+          control: document.getElementById('btn-reset-create-defaults'),
+          working: 'Resetting…',
+          notice: false,
+        });
+        return true;
+      }
+
+      async function loadSettingsSchema(options = {}) {
+        const result = await services.advancedSettingsDomain.loadSettingsSchema(options);
+        services.celestialSettingsDomain?.syncFromState();
+        return result;
+      }
+
+      async function loadSettingsHelp(options = {}) {
+        return services.advancedSettingsDomain.loadSettingsHelp(options);
+      }
+
+      function renderSettings() {
+        const result = services.advancedSettingsDomain.renderSettings();
+        services.celestialSettingsDomain?.syncFromState();
+        return result;
+      }
+
+      function setupCelestialSettings() {
+        return services.celestialSettingsDomain?.init();
+      }
+
+      function cssId(value) {
+        return services.advancedSettingsDomain.cssId(value);
+      }
+
+      function renderSettingChoiceOptions(choices, selectedValue) {
+        return services.advancedSettingsDomain.renderSettingChoiceOptions(
+          choices, selectedValue);
+      }
+
+      function fallbackSettingLabel(name) {
+        return services.advancedSettingsDomain.fallbackSettingLabel(name);
+      }
+
+      function renderSettingField(field) {
+        return services.advancedSettingsDomain.renderSettingField(field);
+      }
+
+      function renderSettingCostBadge(help) {
+        return services.advancedSettingsDomain.renderSettingCostBadge(help);
+      }
+
+      function renderSettingHelp(field, help) {
+        return services.advancedSettingsDomain.renderSettingHelp(field, help);
+      }
+
+      function renderSettingDemoSlot(field) {
+        return services.advancedSettingsDomain.renderSettingDemoSlot(field);
+      }
+
+      async function showSettingDemo(name) {
+        return services.advancedSettingsDomain.showSettingDemo(name);
+      }
+
+      function renderSettingChart(data) {
+        return services.advancedSettingsDomain.renderSettingChart(data);
+      }
+
+      function renderSettingWarnings(help) {
+        return services.advancedSettingsDomain.renderSettingWarnings(help);
+      }
+
+      function renderSettingProvenance(help) {
+        return services.advancedSettingsDomain.renderSettingProvenance(help);
+      }
+
+      function settingProvenanceText(help) {
+        return services.advancedSettingsDomain.settingProvenanceText(help);
+      }
+
+      function refreshSettingHelpBlocks() {
+        return services.advancedSettingsDomain.refreshSettingHelpBlocks();
+      }
+
+      function clampSetting(input) {
+        return services.advancedSettingsDomain.clampSetting(input);
+      }
+
+      function onSettingChange(event) {
+        return services.advancedSettingsDomain.onSettingChange(event);
+      }
+
+      function refreshSettingRowHelp(name) {
+        return services.advancedSettingsDomain.refreshSettingRowHelp(name);
+      }
+
+      function isSettingsGate(name) {
+        return services.advancedSettingsDomain.isSettingsGate(name);
+      }
+
+      function scheduleSettingsHelpRefresh() {
+        return services.advancedSettingsDomain.scheduleSettingsHelpRefresh();
+      }
+
+      function updateOverrideCount() {
+        return services.advancedSettingsDomain.updateOverrideCount();
+      }
+
+      function renderResolvedSettings() {
+        return services.advancedSettingsDomain.renderResolvedSettings();
+      }
+
+      return {
+        composeAdvancedSettingsDomain,
+        openAdvancedSettings,
+        composeGenerationRecipesDomain,
+        composeWorldRecipeDomain,
+        orderRecipes,
+        authoredRecipes,
+        cleanRecipeName,
+        readRecipes,
+        writeRecipes,
+        newRecipeId,
+        currentRecipe,
+        syncRecipeControls,
+        validateRecipe,
+        exportCurrentRecipe,
+        setRecipeStatus,
+        saveCurrentRecipe,
+        rememberGenerationRecipe,
+        writeSettingsDraft,
+        queueSettingsDraft,
+        flushSettingsDraft,
+        readSettingsDraft,
+        forgetSettingsDraft,
+        restoreSettingsDraft,
+        setGenerationRecipeNote,
+        adjustGeneratedRecipe,
+        overridesAreSaved,
+        confirmPresetChange,
+        renderPresetOptions,
+        restorePresetSelection,
+        applyRecipe,
+        collectSettingsOverrides,
+        resetAllCreateInputs,
+        loadSettingsSchema,
+        loadSettingsHelp,
+        renderSettings,
+        setupCelestialSettings,
+        cssId,
+        renderSettingChoiceOptions,
+        fallbackSettingLabel,
+        renderSettingField,
+        renderSettingCostBadge,
+        renderSettingHelp,
+        renderSettingDemoSlot,
+        showSettingDemo,
+        renderSettingChart,
+        renderSettingWarnings,
+        renderSettingProvenance,
+        settingProvenanceText,
+        refreshSettingHelpBlocks,
+        clampSetting,
+        onSettingChange,
+        refreshSettingRowHelp,
+        isSettingsGate,
+        scheduleSettingsHelpRefresh,
+        updateOverrideCount,
+        renderResolvedSettings,
+      };
+    }
+    return { create };
+}));

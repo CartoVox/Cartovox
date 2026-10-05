@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from app_composition_probe import run_app_section
+
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
@@ -115,17 +117,39 @@ def test_library_render_keeps_identity_status_and_unknown_seed_contracts():
     assert 'title="Seed"' not in result["html"]
 
 
-def test_library_loads_before_app_and_app_keeps_private_shims():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert index.index('src="library.js"') < index.index('src="app.js"')
-    assert "const libraryDomain = window.AtlasLibrary.create({" in app
-    for name in (
-        "loadArchive", "loadTrash", "renderArchiveGrid",
-        "migrateLegacyWorld", "toggleFavorite", "deleteArchivedWorld",
-    ):
-        assert f"function {name}" in app
-        assert f"libraryDomain.{name}" in app
+def test_library_composition_passes_dependencies_and_forwards_commands():
+    result = run_app_section("library", """
+      let context;window.AtlasLibrary={create:next=>{context=next;return {owner:'library'};}};
+      const calls=[];global.localStorage={removeItem:key=>calls.push(['remove',key])};
+      actions.setWorldUIState=mode=>calls.push(['state',mode]);
+      actions.resetTravelLab=()=>calls.push(['travel']);
+      actions.clearMapCatalog=text=>calls.push(['maps',text]);
+      actions.renderActiveCodexView=()=>calls.push(['codex']);
+      state.activeWorldId='world-a';state.activeWorldData={id:'world-a'};
+      actions.requestConfirmation=()=>true;actions.announceInteraction=()=>{};
+      section.composeLibraryDomain();context.clearActiveWorld();
+      const forwarded=[];services.libraryDomain=new Proxy({}, {get:(_target,name)=>(...args)=>{
+        forwarded.push([name,...args]);return name;
+      }});
+      const replies=[];
+      for(const [name,args] of [['loadArchive',[]],['loadTrash',[]],
+        ['renderArchiveGrid',[['world-a']]],['migrateLegacyWorld',['world-a']],
+        ['toggleFavorite',['world-a',true]],['deleteArchivedWorld',['world-b']]]){
+        replies.push(await section[name](...args));
+      }
+      return {sameState:context.state===state,sameGrid:context.elements.archiveGrid===elements.archiveGrid,
+        cleared:state.activeWorldId===null&&state.activeWorldData===null,calls,forwarded,replies};
+    """)
+    assert result["sameState"] and result["sameGrid"]
+    assert result["cleared"]
+    assert result["calls"] == [["remove", "fantasymap.activeWorldId"], ["state", "empty"],
+                               ["travel"], ["maps", "No world open"], ["codex"]]
+    assert result["forwarded"] == [
+        ["loadArchive"], ["loadTrash"], ["renderArchiveGrid", ["world-a"]],
+        ["migrateLegacyWorld", "world-a"], ["toggleFavorite", "world-a", True],
+        ["deleteArchivedWorld", "world-b"],
+    ]
+    assert result["replies"] == [row[0] for row in result["forwarded"]]
 
 
 def test_library_module_owns_routes_rendering_and_listener_cleanup():
@@ -293,9 +317,7 @@ def test_the_library_ships_blank_until_its_worlds_are_read():
             ':not(.library-loading) { visibility: hidden; }') in index[:index.index('</head>')]
     # A render-blocking stylesheet, so the rule holds for the first paint.
     assert '<link rel="stylesheet" href="/library-workspace.css">' in index[:index.index('</head>')]
-    # The list is asked for before Create's presets, not after them.
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert app.index("const archiveLoaded = loadArchive();") < app.index("await loadPresets();")
+
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -386,3 +408,21 @@ def test_a_world_an_older_build_made_offers_update_and_a_kept_copy_does_not():
     assert text[0] == "About 8 minutes."
     assert "· Delta V5: Basins keep their shape." in text
     assert text[-1] == "The world as it is now stays in your Library as “Old (Delta V4)”."
+
+
+def test_workspace_boot_starts_the_library_before_create_requests():
+    calls = run_app_section("startup", """
+      const listeners={},calls=[];
+      document.addEventListener=(name,callback)=>listeners[name]=callback;
+      document.getElementById=()=>null;window.dispatchEvent=()=>{};
+      global.localStorage={getItem:()=>null};global.location={search:'',pathname:'/',hash:''};
+      state.savedWorlds=[];state.candidateWorlds=[];
+      Object.setPrototypeOf(actions,new Proxy({}, {get:(_target,name)=>(..._args)=>{
+        calls.push(name);return Promise.resolve();
+      }}));
+      Object.setPrototypeOf(services,new Proxy({}, {get:()=>({init(){}})}));
+      section.installWorkspaceBoot();await listeners.DOMContentLoaded();return calls;
+    """)
+    assert calls.index("loadArchive") < calls.index("loadPresets")
+    assert calls.index("loadPresets") < calls.index("loadBriefStarters")
+    assert "loadSettingsSchema" in calls

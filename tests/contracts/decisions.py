@@ -851,3 +851,6 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # D-06 canvas: numerical and per-editor UI owners load before the composition
 # root. Public exports, DOM/ARIA contracts and the import handoff stay unchanged;
 # the history module now owns the persisted draft key.
+# D-06 app: workspace composition receives explicit per-app services and
+# callbacks; initial state/DOM collection and boot handlers have separate owners.
+# Public entry points, editor bridge, request routes and DOM contracts are unchanged.

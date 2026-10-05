@@ -1,0 +1,317 @@
+/* Application help composition and UI entry points. Dependencies are per app. */
+(function attach(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasAppHelp = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    'use strict';
+    const CAPABILITY_TOUR_KEY = 'cartovox.capabilityTourDismissed.v1';
+
+    function create(environment) {
+      const { InteractionState, actions, services, state } = environment;
+
+      function revealControl(elementId) {
+        if (!elementId) return;
+        // Deferred: the tab has only just been switched, so nothing in it has been
+        // laid out yet and every box would measure zero — which sent the walk below
+        // all the way up to the section and scrolled nowhere useful.
+        //
+        // A timeout rather than requestAnimationFrame, because rAF does not run at
+        // all while the window is hidden. In a minimised desktop shell or a
+        // background tab the step would have done nothing until the author came
+        // back, which is worse than doing it a millisecond late.
+        window.setTimeout(() => {
+          const target = document.getElementById(elementId);
+          if (!target) return;
+
+          // Create shows one step's stage at a time; open the one holding it.
+          window.AtlasCreateWorkspaceController?.revealStageOf?.(target);
+
+          // Advanced settings shows one group at a time, Recipes being one of
+          // them. Revealing a control means showing the group it is in; otherwise
+          // the walk below measures a display:none box and gives up.
+          if (document.getElementById('settings-recipes')?.contains(target)) {
+            services.advancedSettingsDomain.showGroup('recipes');
+          } else {
+            const group = target.closest?.('#settings-body [data-settings-group]');
+            if (group) services.advancedSettingsDomain.showGroup(group.dataset.settingsGroup);
+          }
+
+          // Open every collapsed disclosure between here and the page.
+          for (let node = target.parentElement; node; node = node.parentElement) {
+            if (node.tagName === 'DETAILS' && !node.open) node.open = true;
+            if (node.tagName === 'MAIN' || node.id === 'app') break;
+          }
+
+          // Walk out to the first ancestor that actually occupies space.
+          let visible = target;
+          while (visible && visible.getBoundingClientRect().height === 0
+                 && visible.parentElement && visible.tagName !== 'SECTION') {
+            visible = visible.parentElement;
+          }
+          if (!visible || visible.tagName === 'SECTION') return;
+
+          visible.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          visible.classList.add('route-highlight');
+          setTimeout(() => visible.classList.remove('route-highlight'), 2200);
+          const focusable = (typeof target.focus === 'function'
+                             && target.getBoundingClientRect().height > 0)
+            ? target
+            : visible.querySelector('input:not([type=file]), select, textarea, button')
+              || visible;
+          if (focusable && typeof focusable.focus === 'function') {
+            focusable.focus({ preventScroll: true });
+          }
+        }, 0);
+      }
+
+      function capabilityTourTasks() {
+        const tasks = services.createRoute.catalog?.capability_tour || [];
+        // A guided step that lands on a control the author has chosen not to see
+        // is a dead end with a "Show me" button on it. At Essentials the tour is
+        // a tour of what is actually there.
+        return tasks.filter(task => !services.surfaceDepthDomain?.hidesTool?.(task.element)
+          && !services.surfaceDepthDomain?.hidesCodexView?.(task.codex_view));
+      }
+
+      function capabilityTourIsSuppressed() {
+        const create = document.getElementById('tab-explorer');
+        // Two pieces of onboarding at once is one too many. The welcome explains
+        // what CartoVox is; this card only says where a control lives, and it can
+        // wait until the reader has finished reading.
+        if (services.firstRunTourDomain?.isOpen()) return true;
+        return Boolean(create?.classList.contains('active')
+          && ['loading', 'asking'].includes(create.dataset.createRouteState));
+      }
+
+      function renderCapabilityTourCard() {
+        const panel = document.getElementById('capability-tour');
+        const tasks = capabilityTourTasks();
+        if (!panel) return;
+        const visible = services.capabilityTour.requested && tasks.length
+          && !capabilityTourIsSuppressed();
+        panel.classList.toggle('hidden', !visible);
+        panel.setAttribute('aria-hidden', String(!visible));
+        if (!visible) return;
+
+        services.capabilityTour.index = Math.max(0, Math.min(
+          services.capabilityTour.index, tasks.length - 1));
+        const task = tasks[services.capabilityTour.index];
+        document.getElementById('capability-tour-progress').textContent =
+          `${services.capabilityTour.index + 1} of ${tasks.length}`;
+        document.getElementById('capability-tour-task').textContent = task.label;
+        const needsWorld = Boolean(task.requires_world && !state.activeWorldId);
+        document.getElementById('capability-tour-summary').textContent = task.summary;
+        const back = document.getElementById('capability-tour-back');
+        const go = document.getElementById('capability-tour-go');
+        const next = document.getElementById('capability-tour-next');
+        InteractionState?.setDisabled(
+          back, services.capabilityTour.index === 0,
+          'You are already at the first task in this guide.');
+        if (go) go.textContent = needsWorld
+          ? (state.savedWorlds.length ? 'Open a world first' : 'Create a world first')
+          : 'Show me';
+        if (next) next.textContent = services.capabilityTour.index === tasks.length - 1
+          ? 'Done' : 'Next';
+        placeCapabilityTour(task.element);
+      }
+
+      function composeUntriedToolsDomain() {
+        return window.AtlasUntriedTools?.create({
+          window,
+          document,
+          storage: (() => { try { return window.localStorage; } catch (_error) { return null; } })(),
+          tasks: () => capabilityTourTasks(),
+          go: taskId => goToCapabilityTask(taskId),
+          nameFor: target => window.AtlasUsage?.nameFor?.(target) || null,
+          hasWorld: () => Boolean(state.activeWorldId),
+          suppressed: () => Boolean(services.firstRunTourDomain?.isOpen()
+            || !document.getElementById('capability-tour')?.classList.contains('hidden')),
+        });
+      }
+
+      function renderCapabilityTour() {
+        renderCapabilityTourCard();
+        services.untriedToolsDomain?.render();
+      }
+
+      function dismissCapabilityTour() {
+        services.capabilityTour.requested = false;
+        try { localStorage.setItem(CAPABILITY_TOUR_KEY, 'true'); }
+        catch (_error) { /* dismissal is only a convenience */ }
+        renderCapabilityTour();
+      }
+
+      function prepareCapabilityTask(task) {
+        if (task.prepare === 'map_views') {
+          // Selecting the view put the map on screen but left the author in front
+          // of a map with no idea where it had come from. These steps name seven
+          // and nine maps each; the answer to "where are those" is the library
+          // they are listed in, so open it and land there.
+          actions.setMapLibraryOpen(true, { persist: false });
+          const viewId = (task.map_views || []).find(id =>
+            state.mapCatalog.some(view => view.id === id && view.available));
+          if (viewId) actions.selectMapView(viewId);
+        }
+        if (task.prepare === 'tools_menu') {
+          const menu = document.getElementById('map-tools-menu');
+          if (menu) menu.open = true;
+        }
+        if (task.prepare === 'codex_view') {
+          // Routing to the workspace is not the same as arriving at the page. The
+          // tour landed on the Dossier's Overview and left the author to find Lands
+          // themselves, which is the discoverability problem it exists to solve.
+          actions.openCodexView(task.codex_view || 'overview');
+        }
+        if (task.prepare === 'export_menu') {
+          document.getElementById('export-dropdown-menu')?.classList.remove('hidden');
+        }
+        if (task.prepare === 'render_studio') {
+          const studio = document.getElementById('render-studio');
+          if (studio) studio.open = true;
+        }
+      }
+
+      function goToCapabilityPrerequisite() {
+        actions.switchTab('archive');
+        window.setTimeout(() => {
+          const target = document.querySelector(
+            '#archive-grid [data-ui-action="open-world"]')
+            || document.querySelector('#tab-archive [data-open-tab="explorer"]');
+          if (!target) return;
+          target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          target.classList.add('route-highlight');
+          setTimeout(() => target.classList.remove('route-highlight'), 2200);
+          target.focus({ preventScroll: true });
+        }, 0);
+      }
+
+      function placeCapabilityTour(elementId) {
+        const panel = document.getElementById('capability-tour');
+        if (!panel || panel.classList.contains('hidden')) return;
+        const placement = window.AtlasGuidePlacement;
+        const target = elementId && document.getElementById(elementId);
+        const rect = target?.getBoundingClientRect?.();
+        if (!placement || !rect || (!rect.width && !rect.height)) {
+          panel.dataset.corner = 'bottom-right';
+          panel.classList.remove('is-stood-aside');
+          return;
+        }
+        const card = panel.getBoundingClientRect();
+        // The map dock is always in the bottom-right corner this card used to be
+        // pinned to, so it is kept clear on every step, not only the ones that
+        // point at it.
+        const dock = document.querySelector('.map-hud')?.getBoundingClientRect();
+        const chosen = placement.bestCorner(
+          { width: card.width, height: card.height }, [rect, dock],
+          { width: window.innerWidth, height: window.innerHeight });
+        panel.dataset.corner = chosen.corner;
+        // A target as big as the workspace -- the map itself, an open library --
+        // cannot be dodged by moving a card around inside it. Thin the card out
+        // instead of pretending it is out of the way; hovering restores it.
+        panel.classList.toggle('is-stood-aside', !chosen.clear);
+      }
+
+      function goToCapabilityTask(taskId) {
+        const task = capabilityTourTasks().find(row => row.id === taskId);
+        if (!task) return;
+        if (task.requires_world && !state.activeWorldId) {
+          goToCapabilityPrerequisite();
+          return;
+        }
+        // A shell that hosts this control on its own sheet takes the author there
+        // instead. The Create workspace moved the existing-map door and the blank
+        // canvas out of Advanced settings, so the tab the task was catalogued
+        // under is no longer where the author would find them.
+        if (window.AtlasCreateWorkspaceController?.claimCapabilityTask?.(task)
+            === true) {
+          return;
+        }
+        actions.switchTab(task.tab);
+        // Let tab navigation and its document-level click handlers settle first;
+        // otherwise the Export menu is immediately closed by the click that asked
+        // to open it.
+        window.setTimeout(() => {
+          prepareCapabilityTask(task);
+          revealControl(task.element);
+          // Once, so the card moves with the step, and again after the reveal has
+          // finished scrolling, when the target is finally where it will stay.
+          placeCapabilityTour(task.element);
+          window.setTimeout(() => placeCapabilityTour(task.element), 520);
+        }, 0);
+      }
+
+      function setupCapabilityTour() {
+        // The guided tour is summoned from Help, never floated over a first
+        // session: the welcome sheet explains what CartoVox is, and a second card
+        // in the corner was the most generic thing on the screen. The dismissal
+        // key keeps its meaning (a tour the reader closed stays closed).
+        services.capabilityTour.requested = false;
+        services.untriedToolsDomain?.init();
+
+        document.getElementById('capability-tour-dismiss')
+          ?.addEventListener('click', dismissCapabilityTour);
+        // A corner chosen for one window size is the wrong corner in another.
+        window.addEventListener('resize', () => {
+          const task = capabilityTourTasks()[services.capabilityTour.index];
+          if (task) placeCapabilityTour(task.element);
+        });
+        document.getElementById('capability-tour-go')?.addEventListener('click', () => {
+          const task = capabilityTourTasks()[services.capabilityTour.index];
+          if (task) goToCapabilityTask(task.id);
+        });
+        document.getElementById('capability-tour-back')?.addEventListener('click', () => {
+          services.capabilityTour.index -= 1;
+          renderCapabilityTour();
+        });
+        document.getElementById('capability-tour-next')?.addEventListener('click', () => {
+          if (services.capabilityTour.index >= capabilityTourTasks().length - 1) {
+            dismissCapabilityTour();
+            return;
+          }
+          services.capabilityTour.index += 1;
+          renderCapabilityTour();
+        });
+        document.addEventListener('click', event => {
+          const jump = event.target.closest('[data-capability-task]');
+          if (!jump) return;
+          event.preventDefault();
+          goToCapabilityTask(jump.dataset.capabilityTask);
+        });
+        document.querySelectorAll('[data-start-capability-tour]').forEach(control => {
+          control.addEventListener('click', () => {
+            services.capabilityTour.index = 0;
+            services.capabilityTour.requested = true;
+            try { localStorage.removeItem(CAPABILITY_TOUR_KEY); }
+            catch (_error) { /* restart still works for this session */ }
+            actions.setManualOpen(false);
+            renderCapabilityTour();
+          });
+        });
+        // The styled chooser hides its file input inside a label. Make the tour's
+        // keyboard destination activate the same picker as a pointer click.
+        document.getElementById('heightfield-drop')?.addEventListener('keydown', event => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          document.getElementById('terrain-heightfield-file')?.click();
+        });
+      }
+
+      return {
+        revealControl,
+        capabilityTourTasks,
+        capabilityTourIsSuppressed,
+        renderCapabilityTourCard,
+        composeUntriedToolsDomain,
+        renderCapabilityTour,
+        dismissCapabilityTour,
+        prepareCapabilityTask,
+        goToCapabilityPrerequisite,
+        placeCapabilityTour,
+        goToCapabilityTask,
+        setupCapabilityTour,
+      };
+    }
+    return { create };
+}));
