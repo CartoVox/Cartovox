@@ -2,7 +2,8 @@
 
 Every adapter here answers synchronously with the same status semantics the
 compatibility dispatcher used, and delegates the long-running body to
-``world.job_runners`` through a :class:`world.jobs.JobLaunch`.  The registry
+the generation, saved-world and atlas runners through
+:class:`world.jobs.JobLaunch`. The registry
 decides whether the job starts now or waits behind conflicting high-memory
 work; the adapter never touches a thread.
 """
@@ -28,6 +29,7 @@ from studio_routes.actions import number_field
 from studio_routes.parsers import JsonResponse
 from studio_routes.request import resolve_world_directory
 from studio_routes.world_actions import render_studio_plan
+from world import atlas_job_runners, render_job_runner, world_update_job_runners
 from world import job_runners
 from world.config import SETTING_CHOICES
 from world.generation_quality import normalise_tier
@@ -131,32 +133,39 @@ def post_pdf_atlas(world_id: str, world_dir: str, body: Body,
     from world.pdf_atlas import atlas_plan, DEFAULT_PAGE, DEFAULT_EDGES
     from world.atlas_freshness import AtlasNeedsReview
     try:
-        page = str(body.get('page') or DEFAULT_PAGE)
-        edges = str(body.get('edges') or DEFAULT_EDGES)
-        labelled = body.get('labels', 'named') != 'unlabelled'
-        refresh, older = bool(body.get('refresh')), bool(body.get('allow_older'))
+        page = str(body.get("page") or DEFAULT_PAGE)
+        edges = str(body.get("edges") or DEFAULT_EDGES)
+        labelled = body.get("labels", "named") != "unlabelled"
+        refresh, older = bool(body.get("refresh")), bool(body.get("allow_older"))
         if refresh and older:
-            raise ValueError('Choose refresh or saved sheets, not both.')
-        plan = atlas_plan(world_dir, page=page, labelled=labelled, edges=edges, allow_older=older)
-        if not plan['ready'] and not refresh:
-            raise AtlasNeedsReview(plan['freshness']['message'])
-        if refresh and not os.path.isfile(os.path.join(world_dir, 'atlas_source.json')):
+            raise ValueError("Choose refresh or saved sheets, not both.")
+        plan = atlas_plan(
+            world_dir, page=page, labelled=labelled, edges=edges,
+            allow_older=older)
+        if not plan["ready"] and not refresh:
+            raise AtlasNeedsReview(plan["freshness"]["message"])
+        if refresh and not os.path.isfile(os.path.join(world_dir, "atlas_source.json")):
             return JsonResponse(atlas_source_missing_response(world_dir), 409)
-        fingerprint = str(body.get('source_fingerprint') or '')
-        if fingerprint and fingerprint != plan['source_fingerprint']:
-            return JsonResponse({'error': 'The saved world changed after review. Read the plan again and retry.'}, 409)
+        fingerprint = str(body.get("source_fingerprint") or "")
+        if fingerprint and fingerprint != plan["source_fingerprint"]:
+            return JsonResponse({"error": (
+                "The saved world changed after review. "
+                "Read the plan again and retry.")}, 409)
     except AtlasNeedsReview as exc:
-        return JsonResponse({'error': str(exc), 'reason': 'atlas_needs_review'}, 409)
+        return JsonResponse({"error": str(exc), "reason": "atlas_needs_review"}, 409)
     except (OSError, ValueError) as exc:
-        return JsonResponse({'error': str(exc)}, 400)
+        return JsonResponse({"error": str(exc)}, 400)
     manifest = load_manifest(world_dir) or {}
-    spec = job_runners.PdfAtlasSpec(world_dir, page, labelled, edges, refresh, older, fingerprint)
+    spec = atlas_job_runners.PdfAtlasSpec(
+        world_dir, page, labelled, edges, refresh, older, fingerprint)
     return _launch(context, JobLaunch(
-        world_id=world_id, seed=manifest.get('seed'), preset=str(manifest.get('preset') or 'balanced'),
-        first_line='Preparing the reviewed atlas edition', first_step='Reading atlas freshness…',
-        runner=lambda handle: job_runners.run_pdf_atlas(handle, spec),
-        kind='atlas_pdf', cancellable=True, world_dir=world_dir,
-        memory_estimate_bytes=atlas_memory_estimate(world_dir) if refresh else max(512 * 1024**2, plan['source_bytes'] * 4)))
+        world_id=world_id, seed=manifest.get("seed"),
+        preset=str(manifest.get("preset") or "balanced"),
+        first_line="Preparing the reviewed atlas edition", first_step="Reading atlas freshness…",
+        runner=lambda handle: atlas_job_runners.run_pdf_atlas(handle, spec),
+        kind="atlas_pdf", cancellable=True, world_dir=world_dir,
+        memory_estimate_bytes=(atlas_memory_estimate(world_dir) if refresh
+                               else max(512 * 1024**2, plan["source_bytes"] * 4))))
 
 def _atlas_preconditions(world_dir: str
                          ) -> tuple[int | None, str | None, JsonResponse | None]:
@@ -183,13 +192,13 @@ def post_atlas_render_variants(world_id: str, world_dir: str, body: Body,
     missing_only = bool(body.get("missing_only")) and not refresh_labels
     retry_quality = ("draft" if str(
         body.get("quality") or "").lower() == "draft" else "")
-    spec = job_runners.AtlasVariantsSpec(
+    spec = atlas_job_runners.AtlasVariantsSpec(
         world_dir, label_output, missing_only, refresh_labels, retry_quality)
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] redrawing atlas variants for {world_id}",
         first_step="Loading the saved atlas source…",
-        runner=lambda handle: job_runners.run_atlas_variants(handle, spec),
+        runner=lambda handle: atlas_job_runners.run_atlas_variants(handle, spec),
         kind="atlas_variants", cancellable=True, world_dir=world_dir,
         memory_estimate_bytes=atlas_memory_estimate(world_dir)))
 
@@ -210,12 +219,12 @@ def post_player_atlas_render(world_id: str, world_dir: str, body: Body,
     from world.player_atlas import current_record
     if current_record(world_dir, campaign)["state"] == "complete":
         return JsonResponse({"status": "ready", "world_id": world_id, "campaign": campaign["id"]})
-    spec = job_runners.PlayerAtlasSpec(world_dir, str(campaign["id"]))
+    spec = atlas_job_runners.PlayerAtlasSpec(world_dir, str(campaign["id"]))
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] drawing the player atlas for {world_id}",
         first_step="Reading what the players know…",
-        runner=lambda handle: job_runners.run_player_atlas(handle, spec),
+        runner=lambda handle: atlas_job_runners.run_player_atlas(handle, spec),
         kind="player_atlas", cancellable=True, world_dir=world_dir,
         memory_estimate_bytes=atlas_memory_estimate(world_dir)))
 
@@ -225,13 +234,13 @@ def post_atlas_render_unlabelled(world_id: str, world_dir: str, _body: Body,
     seed, preset, error = _atlas_preconditions(world_dir)
     if error is not None:
         return error
-    spec = job_runners.UnlabelledPlateSpec(world_dir)
+    spec = atlas_job_runners.UnlabelledPlateSpec(world_dir)
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=(f"[   0.0s] creating the no-label world plate for "
                     f"{world_id}"),
         first_step="Loading the saved atlas source…",
-        runner=lambda handle: job_runners.run_unlabelled_plate(handle, spec),
+        runner=lambda handle: atlas_job_runners.run_unlabelled_plate(handle, spec),
         kind="atlas_unlabelled", cancellable=False, world_dir=world_dir,
         memory_estimate_bytes=atlas_memory_estimate(world_dir)))
 
@@ -253,14 +262,14 @@ def post_atlas_render_deferred(world_id: str, world_dir: str, body: Body,
     region_plates = str(body.get("region_plates") or "").strip().lower()
     if region_plates and region_plates not in ("mine", "hearths"):
         return JsonResponse({"error": "region_plates must be mine or hearths"}, 400)
-    spec = job_runners.DeferredAtlasSpec(world_dir, retry_quality, label_output,
+    spec = atlas_job_runners.DeferredAtlasSpec(world_dir, retry_quality, label_output,
                                          region_plates)
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=(f"[   0.0s] resuming deferred atlas plates for {world_id}"
                     + (" at draft quality" if retry_quality else "")),
         first_step="Loading the saved atlas source…",
-        runner=lambda handle: job_runners.run_deferred_atlas(handle, spec),
+        runner=lambda handle: atlas_job_runners.run_deferred_atlas(handle, spec),
         kind="atlas_deferred", cancellable=True, world_dir=world_dir,
         memory_estimate_bytes=atlas_memory_estimate(world_dir)))
 
@@ -278,13 +287,13 @@ def post_city_plans_render(world_id: str, world_dir: str, _body: Body,
     if seed is None:
         return JsonResponse(dict(NO_SEED_ERROR), 409)
     manifest = load_manifest(world_dir) or {}
-    spec = job_runners.CityPlansSpec(world_dir)
+    spec = atlas_job_runners.CityPlansSpec(world_dir)
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed,
         preset=str(manifest.get("preset") or "balanced"),
         first_line=f"[   0.0s] drawing city plans for {world_id}",
         first_step="Reading the saved fields around each city…",
-        runner=lambda handle: job_runners.run_city_plans(handle, spec),
+        runner=lambda handle: atlas_job_runners.run_city_plans(handle, spec),
         kind="city_plans", cancellable=True, world_dir=world_dir,
         memory_class=LIGHT_MEMORY))
 
@@ -310,13 +319,13 @@ def post_living_history(world_id: str, world_dir: str, body: Body,
     if seed is None:
         return JsonResponse(dict(NO_SEED_ERROR), 409)
     manifest = load_manifest(world_dir) or {}
-    spec = job_runners.LivingHistorySpec(world_dir, params.as_dict())
+    spec = atlas_job_runners.LivingHistorySpec(world_dir, params.as_dict())
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed,
         preset=str(manifest.get("preset") or "balanced"),
         first_line=f"[   0.0s] running {params.span} years of history for {world_id}",
         first_step="Reading the saved world…",
-        runner=lambda handle: job_runners.run_living_history(handle, spec),
+        runner=lambda handle: atlas_job_runners.run_living_history(handle, spec),
         kind="living_history", cancellable=True, world_dir=world_dir,
         memory_class=LIGHT_MEMORY))
 
@@ -340,10 +349,10 @@ def post_render_studio_render(world_id: str, world_dir: str, body: Body,
         out_dir = render_studio_mod.resolve_render(world_dir, name)
     except ValueError as exc:
         return JsonResponse({"error": str(exc)}, 400)
-    spec = job_runners.RenderStudioSpec(world_dir, out_dir, render_plan)
+    spec = render_job_runner.RenderStudioSpec(world_dir, out_dir, render_plan)
     payload, status = _context(context, "launch_render")(
         world_id, name, render_plan["honesty"]["statement"],
-        job_runners.render_studio_runner(spec),
+        render_job_runner.render_studio_runner(spec),
         memory_estimate_bytes=int(render_plan.get("uncompressed_bytes") or 0))
     if status >= 400:
         return JsonResponse(payload, status)
@@ -1060,13 +1069,13 @@ def post_revision_restore(world_id: str, world_dir: str, _body: Body,
             "reason": "no_seed",
         }, 409)
     preset = manifest.get("preset") or "balanced"
-    spec = job_runners.RestoreSpec(world_id, world_dir, seed, preset,
+    spec = world_update_job_runners.RestoreSpec(world_id, world_dir, seed, preset,
                                    revision_id)
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] restoring {revision_id} into {world_id}",
         first_step="Checkpointing the current canon…",
-        runner=lambda handle: job_runners.run_restore(handle, spec),
+        runner=lambda handle: world_update_job_runners.run_restore(handle, spec),
         kind="restore", cancellable=False, world_dir=world_dir,
         world_conflict=_project_conflict(world_id),
         started_response={"revision": revision_id}))
@@ -1100,7 +1109,7 @@ def post_erosion_accept(world_id: str, world_dir: str, body: Body,
     label = revision_label(settings)
     updated = dict(saved)
     updated.update(overrides_for(settings))
-    spec = job_runners.ErosionAcceptSpec(
+    spec = world_update_job_runners.ErosionAcceptSpec(
         world_id, world_dir, seed, preset, label, settings, updated)
     # The worker merges the settings into the saved config before it
     # re-simulates, so a refused launch never rewrites the recipe.
@@ -1108,7 +1117,7 @@ def post_erosion_accept(world_id: str, world_dir: str, body: Body,
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] re-simulating {world_id} — {label}",
         first_step=label,
-        runner=lambda handle: job_runners.run_erosion_accept(handle, spec),
+        runner=lambda handle: world_update_job_runners.run_erosion_accept(handle, spec),
         kind="erosion", cancellable=False, world_dir=world_dir,
         world_conflict=_project_conflict(world_id),
         started_response={"label": label,
@@ -1151,14 +1160,14 @@ def post_generated_lore(world_id: str, world_dir: str, body: Body,
              else "Generated lore suggested again")
     updated = dict(saved)
     updated["generated_lore"] = mode
-    spec = job_runners.ErosionAcceptSpec(
+    spec = world_update_job_runners.ErosionAcceptSpec(
         world_id, world_dir, seed, preset, label, {"generated_lore": mode},
         updated, revision_kind="generated_lore", subject="generated_lore")
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] rebuilding the story of {world_id} — {label}",
         first_step=label,
-        runner=lambda handle: job_runners.run_erosion_accept(handle, spec),
+        runner=lambda handle: world_update_job_runners.run_erosion_accept(handle, spec),
         kind="lore", cancellable=False, world_dir=world_dir,
         world_conflict=_project_conflict(world_id),
         started_response={"label": label, "mode": mode}))
@@ -1393,14 +1402,14 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
     updated = dict(saved)
     updated.update(wanted)
     changed = {key: value for key, value in wanted.items() if current[key] != value}
-    spec = job_runners.ErosionAcceptSpec(
+    spec = world_update_job_runners.ErosionAcceptSpec(
         world_id, world_dir, seed, preset, label, changed, updated,
         revision_kind="civilisation", subject="civilisation")
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] rebuilding the peoples of {world_id} — {label}",
         first_step=label,
-        runner=lambda handle: job_runners.run_erosion_accept(handle, spec),
+        runner=lambda handle: world_update_job_runners.run_erosion_accept(handle, spec),
         kind="civilisation", cancellable=False, world_dir=world_dir,
         world_conflict=_project_conflict(world_id),
         started_response={"label": label, "civilisation": wanted["civilisation"],
@@ -1483,7 +1492,7 @@ def post_naming_families(world_id: str, world_dir: str, body: Body,
     label = "Language families: " + ("; ".join(said) if said else "any family")
     updated = dict(saved)
     updated.update(name_allowed_families=allowed, name_forbidden_families=forbidden)
-    spec = job_runners.ErosionAcceptSpec(
+    spec = world_update_job_runners.ErosionAcceptSpec(
         world_id, world_dir, seed, preset, label, wanted, updated,
         revision_kind="naming", subject="naming",
         brief_updates={"naming": {"allowed_families": allowed,
@@ -1492,7 +1501,7 @@ def post_naming_families(world_id: str, world_dir: str, body: Body,
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] renaming {world_id} — {label}",
         first_step=label,
-        runner=lambda handle: job_runners.run_erosion_accept(handle, spec),
+        runner=lambda handle: world_update_job_runners.run_erosion_accept(handle, spec),
         kind="naming", cancellable=False, world_dir=world_dir,
         world_conflict=_project_conflict(world_id),
         started_response={"label": label, **wanted, "price": price}))
@@ -1523,7 +1532,7 @@ def post_upgrade_resolution(source_world_id: str, source_dir: str, body: Body,
     # than being treated as a rendering cache.
     target_world_id = create_world_identity(worlds_root)
     target_dir = os.path.join(worlds_root, target_world_id)
-    spec = job_runners.ResolutionUpgradeSpec(
+    spec = world_update_job_runners.ResolutionUpgradeSpec(
         source_world_id, source_dir, target_world_id, target_dir, seed, preset,
         target_tier)
     return _launch(context, JobLaunch(
@@ -1531,7 +1540,7 @@ def post_upgrade_resolution(source_world_id: str, source_dir: str, body: Body,
         first_line=(f"[   0.0s] rebuilding {source_world_id} at "
                     f"{target_tier} simulation resolution"),
         first_step="Copying the saved world recipe…",
-        runner=lambda handle: job_runners.run_resolution_upgrade(handle, spec),
+        runner=lambda handle: world_update_job_runners.run_resolution_upgrade(handle, spec),
         kind="resolution_upgrade", cancellable=True, world_dir=target_dir,
         exclusive=True, exclusive_conflict=_generation_conflict,
         started_response={"source_world_id": source_world_id, "seed": seed,
@@ -1610,7 +1619,7 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
                 "reason": "seed_mismatch",
                 "requested_seed": requested, "seed": seed,
             }, 409)
-    spec = job_runners.ResimulateSpec(
+    spec = world_update_job_runners.ResimulateSpec(
         world_id, world_dir, seed, preset, overrides, override_strategy)
     # Two re-simulations of one world write the same directory. The registry
     # refuses the second rather than letting them interleave.
@@ -1618,7 +1627,7 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] re-simulating {world_id} with your edits",
         first_step="Applying sculpt edits…",
-        runner=lambda handle: job_runners.run_resimulate(handle, spec),
+        runner=lambda handle: world_update_job_runners.run_resimulate(handle, spec),
         # Cancellable while it is only simulating; the worker withdraws the
         # offer itself once it starts rewriting the world's files.
         kind="resimulate", cancellable=True, world_dir=world_dir,
@@ -1681,7 +1690,7 @@ def post_version_update(world_id: str, world_dir: str, body: Body,
     preset = str(manifest.get("preset") or "balanced")
     keep_id = create_world_identity(worlds_root)
     keep_dir = os.path.join(worlds_root, keep_id)
-    spec = job_runners.VersionUpdateSpec(
+    spec = world_update_job_runners.VersionUpdateSpec(
         world_id, world_dir, seed, preset, keep_id, keep_dir,
         planned["keep"]["name"])
     return _launch(context, JobLaunch(
@@ -1689,7 +1698,7 @@ def post_version_update(world_id: str, world_dir: str, body: Body,
         first_line=(f"[   0.0s] updating {world_id} from "
                     f"{planned['made_with']} to {planned['running']}"),
         first_step=f"Keeping a copy as {planned['keep']['name']}…",
-        runner=lambda handle: job_runners.run_version_update(handle, spec),
+        runner=lambda handle: world_update_job_runners.run_version_update(handle, spec),
         # Cancellable while it copies and simulates; the worker withdraws
         # the offer once it starts rewriting the world's files.
         kind="version_update", cancellable=True, world_dir=world_dir,

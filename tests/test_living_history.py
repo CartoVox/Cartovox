@@ -473,7 +473,7 @@ def test_the_history_routes_read_save_and_launch(tmp_path):
 
 
 def test_a_stopped_job_is_reported_cancelled_and_resumable(tmp_path):
-    from world.job_runners import LivingHistorySpec, run_living_history
+    from world.atlas_job_runners import LivingHistorySpec, run_living_history
     from world.jobs import _resume_action
 
     world = _routed_world(tmp_path)

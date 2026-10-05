@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from world.job_runners import PdfAtlasSpec, run_pdf_atlas
+from world.atlas_job_runners import PdfAtlasSpec, run_pdf_atlas
 
 
 class Handle:

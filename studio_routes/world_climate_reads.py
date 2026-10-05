@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+import os
+
 from studio_routes.parsers import (
     BinaryResponse,
     FileResponse,
@@ -9,8 +12,6 @@ from studio_routes.parsers import (
     RouteResponse,
     query_value,
 )
-from collections.abc import Mapping
-import os
 from studio_routes.world_map_reads import (
     _projected,
 )

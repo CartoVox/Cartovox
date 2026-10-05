@@ -289,7 +289,7 @@ def test_a_plate_that_runs_out_of_memory_is_deferred_and_tried_again_smaller(wor
 
 
 def test_when_every_plate_is_set_aside_for_memory_the_book_says_why(world, monkeypatch):
-    from world.job_runners import PlayerAtlasSpec, run_player_atlas
+    from world.atlas_job_runners import PlayerAtlasSpec, run_player_atlas
     from studio_routes.world_exports import get_player_atlas
     tmp_path, _offered = world
     _write(tmp_path, _campaign())
@@ -350,7 +350,7 @@ class _Handle:
 
 
 def test_the_job_reports_each_plate_then_binds_and_the_route_serves_it(world):
-    from world.job_runners import PlayerAtlasSpec, run_player_atlas
+    from world.atlas_job_runners import PlayerAtlasSpec, run_player_atlas
     from studio_routes.world_exports import get_player_atlas
     tmp_path, _offered = world
     _write(tmp_path, _campaign())
@@ -373,7 +373,7 @@ def test_the_job_reports_each_plate_then_binds_and_the_route_serves_it(world):
 
 
 def test_a_stopped_job_keeps_its_plates(world):
-    from world.job_runners import PlayerAtlasSpec, run_player_atlas
+    from world.atlas_job_runners import PlayerAtlasSpec, run_player_atlas
     tmp_path, _offered = world
     _write(tmp_path, _campaign())
     handle = _Handle(stop_after=1)

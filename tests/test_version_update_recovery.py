@@ -68,7 +68,7 @@ def test_cancel_before_update_commit_preserves_checkpoint(tmp_path, monkeypatch)
     from test_version_update import _Handle
     from world import override
     from world.jobs import GenerationCancelled
-    from world.job_runners import VersionUpdateSpec, run_version_update
+    from world.world_update_job_runners import VersionUpdateSpec, run_version_update
 
     _, worlds, source = _library(tmp_path, monkeypatch)
     cache = source / '.stage-cache'
@@ -93,7 +93,7 @@ def test_restart_after_process_exit_publishes_the_complete_old_world(tmp_path, m
     worker.write_text('''import os
 from pathlib import Path
 from world import override
-from world.job_runners import VersionUpdateSpec, run_version_update
+from world.world_update_job_runners import VersionUpdateSpec, run_version_update
 from world.paths import worlds_root
 class Handle:
     def progress(self, *args, **kwargs): pass

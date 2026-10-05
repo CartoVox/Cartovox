@@ -7,7 +7,7 @@ from professionalization_world import build_professionalization_world
 from studio_routes.world_mutations import patch_lore_overrides, patch_names_batch
 from studio_routes.world_map_reads import get_plates
 from world import atlas
-from world.job_runners import AtlasVariantsSpec, run_atlas_variants
+from world.atlas_job_runners import AtlasVariantsSpec, run_atlas_variants
 from world.manifest import read_json
 
 

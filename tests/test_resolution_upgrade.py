@@ -17,6 +17,7 @@ from unittest.mock import patch
 import pytest
 import studio
 
+from world import world_update_job_runners
 from world.config import CONFIG
 from world.manifest import ensure_manifest, load_manifest
 from world.resolution_upgrade import (prepare_resolution_upgrade,
@@ -30,7 +31,7 @@ WORLD_DASHBOARD = (ROOT / "web" / "world-dashboard.js").read_text(
 GENERATION_RUNNER = (ROOT / "web" / "generation-runner.js").read_text(
     encoding="utf-8")
 SERVER = (ROOT / "studio_routes" / "jobs.py").read_text(encoding="utf-8")
-RUNNERS = (ROOT / "world" / "job_runners.py").read_text(encoding="utf-8")
+RUNNERS = (ROOT / "world" / "world_update_job_runners.py").read_text(encoding="utf-8")
 
 
 def _quick_world(directory: Path, *, width: int = 720, height: int = 360):
@@ -232,7 +233,6 @@ def test_the_copied_records_say_which_grid_they_were_counted_on(tmp_path):
 
 
 def test_the_upgrade_carries_names_and_records_its_build(tmp_path):
-    from world import job_runners
     calls = {}
 
     def fake_resimulate(*args, **kwargs):
@@ -245,7 +245,7 @@ def test_the_upgrade_carries_names_and_records_its_build(tmp_path):
     source = tmp_path / "world_quick"
     _quick_world(source)
     target = tmp_path / "world_full_copy"
-    spec = job_runners.ResolutionUpgradeSpec(
+    spec = world_update_job_runners.ResolutionUpgradeSpec(
         "world_quick", str(source), "world_full_copy", str(target), 7319, "balanced", "full")
     handle = SimpleNamespace(checkpoint=SimpleNamespace(world_dir=None), log=lambda *a, **k: None,
                              progress=lambda *a, **k: None, cancel=lambda *a, **k: None,
@@ -254,7 +254,7 @@ def test_the_upgrade_carries_names_and_records_its_build(tmp_path):
     with patch("world.override.resimulate_with_overrides", fake_resimulate), \
             patch("world.build_history.record", fake_record), \
             patch("world.manager.rebuild_index"), patch("world.manager.invalidate_search_index"):
-        job_runners.run_resolution_upgrade(handle, spec)
+        world_update_job_runners.run_resolution_upgrade(handle, spec)
     assert "fail" not in calls, calls.get("fail")
     assert calls["resimulate"]["name_continuity"] is True
     assert calls["record"]["tier"] == "full"

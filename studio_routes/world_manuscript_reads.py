@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from studio_routes.parsers import (
     FileResponse,
     JsonResponse,
@@ -9,7 +11,6 @@ from studio_routes.parsers import (
     error_text,
     query_value,
 )
-from collections.abc import Mapping
 from studio_routes.world_read_common import (
     Query,
 )

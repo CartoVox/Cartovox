@@ -186,7 +186,7 @@ def test_failed_redraw_or_changed_source_never_overwrites_finished_sheet(tmp_pat
 
 
 def test_cancelled_pdf_runner_reaches_a_terminal_state(tmp_path):
-    from world.job_runners import PdfAtlasSpec, run_pdf_atlas
+    from world.atlas_job_runners import PdfAtlasSpec, run_pdf_atlas
     world = _world(tmp_path)
     class Handle:
         outcome = None

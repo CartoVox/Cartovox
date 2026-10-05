@@ -27,7 +27,8 @@ ATLAS_BROWSER = (ROOT / "web" / "atlas-browser.js").read_text(
     encoding="utf-8")
 STUDIO = (ROOT / "studio.py").read_text(encoding="utf-8")
 JOB_ROUTES = (ROOT / "studio_routes" / "jobs.py").read_text(encoding="utf-8")
-JOB_RUNNERS = (ROOT / "world" / "job_runners.py").read_text(encoding="utf-8")
+JOB_RUNNERS = "\n".join((ROOT / "world" / name).read_text(encoding="utf-8")
+                         for name in ("job_runners.py", "atlas_job_runners.py"))
 OVERRIDE = (ROOT / "world" / "override.py").read_text(encoding="utf-8")
 
 
@@ -240,7 +241,7 @@ def test_studio_prepares_later_atlas_source_without_a_second_simulation():
     deferred_route = JOB_ROUTES.split(
         "def post_atlas_render_deferred(", 1)[1].split(
             "def post_render_studio_render(", 1)[0]
-    assert "job_runners.run_deferred_atlas" in deferred_route
+    assert "atlas_job_runners.run_deferred_atlas" in deferred_route
     assert "label_output" in deferred_route
     assert "build_world(" not in deferred_route
     deferred_runner = JOB_RUNNERS.split(

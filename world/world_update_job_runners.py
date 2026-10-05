@@ -1,0 +1,509 @@
+"""Saved-world restore, settings rebuild and version-update jobs."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+import os
+import tempfile
+import time
+from typing import Any
+
+from .jobs import GenerationCancelled, JobHandle
+from .manifest import (
+    atomic_write_json,
+    load_manifest,
+    read_json,
+    record_revision,
+    restore_revision_files,
+    update_manifest,
+)
+from world.job_runner_common import _saved_config, _set_project_status
+
+
+# ---------------------------------------------------------------------------
+# Revision restore, erosion acceptance, resolution upgrade, re-simulation
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class RestoreSpec:
+    world_id: str
+    world_dir: str
+    seed: int
+    preset: str
+    revision_id: str
+
+
+def run_restore(handle: JobHandle, spec: RestoreSpec) -> None:
+    from .override import resimulate_with_overrides
+
+    world_dir = spec.world_dir
+    revision_id = spec.revision_id
+    try:
+        current = load_manifest(world_dir) or {}
+        record_revision(
+            world_dir, kind="pre_restore",
+            label=f"Before restoring {revision_id}",
+            resolved_config=_saved_config(world_dir),
+            brief=current.get("brief"),
+        )
+        restored = restore_revision_files(world_dir, revision_id)
+        handle.log(f"restored {len(restored['files'])} authoritative files "
+                   f"from {revision_id}")
+        resimulate_with_overrides(
+            spec.world_id, spec.seed, spec.preset, {},
+            log_callback=handle.log, progress_callback=handle.progress,
+            cancel_callback=handle.cancel)
+        restored_brief = read_json(
+            os.path.join(world_dir, "world_brief.json"), None)
+        record_revision(
+            world_dir, kind="restore", label=f"Restored {revision_id}",
+            resolved_config=_saved_config(world_dir),
+            brief=restored_brief,
+            extra={"restored_from": revision_id},
+        )
+        handle.complete(f"Restored {revision_id}", eta=None,
+                        clear_atlas_phase=False)
+    except GenerationCancelled as exc:
+        handle.cancelled(
+            exc, "Restore cancelled",
+            "[cancelled] Restore stopped at a safe pipeline boundary.")
+    except Exception as exc:
+        handle.fail(exc)
+
+
+@dataclass(frozen=True)
+class ErosionAcceptSpec:
+    world_id: str
+    world_dir: str
+    seed: int
+    preset: str
+    label: str
+    settings: Mapping[str, Any]
+    updated_config: Mapping[str, Any]
+    #: What the restore point is called, and the settings' key beside it.
+    revision_kind: str = "erosion"
+    subject: str = "erosion"
+    #: World Brief sections the setting also lives in, written once the
+    #: rebuild has finished (the naming families are both a setting and a
+    #: line of the brief). Nothing the rebuild reads.
+    brief_updates: Mapping[str, Any] | None = None
+
+
+def _update_brief(world_dir: str, updates: Mapping[str, Any]) -> None:
+    """Merge ``{section: {key: value}}`` into the world's saved brief and the
+    copy its manifest keeps."""
+    from .manifest import update_manifest
+    path = os.path.join(world_dir, "world_brief.json")
+    brief = read_json(path, None)
+    if isinstance(brief, dict):
+        for section, values in updates.items():
+            brief[section] = {**(brief.get(section) or {}), **dict(values)}
+        atomic_write_json(path, brief)
+    manifest_brief = (load_manifest(world_dir) or {}).get("brief")
+    if isinstance(manifest_brief, dict):
+        for section, values in updates.items():
+            manifest_brief[section] = {**(manifest_brief.get(section) or {}), **dict(values)}
+        update_manifest(world_dir, {"brief": manifest_brief})
+
+
+def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
+    """Rebuild a world with accepted settings, or leave it as it was.
+
+    Written for the Erosion Lab and shared by any saved-world setting that
+    takes a rebuild (generated lore is the other). The re-simulation reads its
+    settings from ``world_config.json``, so the new values have to be written
+    there first. Until the rebuild commits, the saved world is still the old
+    one, so a cancel or a failure before that point puts the previous settings
+    back: otherwise the next edit would quietly rebuild with values the author
+    never saw applied.
+    """
+    from .override import resimulate_with_overrides
+
+    world_dir = spec.world_dir
+    config_path = os.path.join(world_dir, "world_config.json")
+    started = time.time()
+    try:
+        with open(config_path, "rb") as handle_in:
+            previous_config = handle_in.read()
+    except OSError:
+        previous_config = None
+    _set_project_status(world_dir, "editing")
+    committed = False
+
+    def _commit() -> None:
+        nonlocal committed
+        committed = True
+        handle.protect(
+            "Writing the updated world; cancellation is no longer "
+            "offered so the maps and the archive cannot disagree.")
+
+    def _put_back_previous_settings() -> None:
+        if committed or previous_config is None:
+            return
+        fd, temporary = tempfile.mkstemp(prefix=".erosion-", dir=world_dir)
+        with os.fdopen(fd, "wb") as out:
+            out.write(previous_config)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(temporary, config_path)
+
+    try:
+        atomic_write_json(config_path, dict(spec.updated_config))
+        resimulate_with_overrides(
+            spec.world_id, spec.seed, spec.preset, {},
+            log_callback=handle.log, progress_callback=handle.progress,
+            cancel_callback=handle.cancel, commit_callback=_commit,
+            name_continuity=True)
+        if spec.brief_updates:
+            _update_brief(world_dir, spec.brief_updates)
+        record_revision(
+            world_dir, kind=spec.revision_kind, label=spec.label,
+            resolved_config=_saved_config(world_dir),
+            brief=(load_manifest(world_dir) or {}).get("brief"),
+            extra={f"{spec.subject}_settings": dict(spec.settings)})
+        _set_project_status(world_dir, "completed")
+        handle.complete(f"Finished in {time.time() - started:.1f}s",
+                        eta=None, clear_atlas_phase=False)
+    except GenerationCancelled as exc:
+        _put_back_previous_settings()
+        _set_project_status(world_dir, "completed")
+        subject = spec.subject.replace("_", " ")
+        handle.cancelled(exc, f"{subject.capitalize()} run cancelled",
+                         f"[cancelled] {subject.capitalize()} run stopped at a "
+                         f"safe boundary; the previous {subject} settings are "
+                         "back in place.")
+    except Exception as exc:
+        _put_back_previous_settings()
+        _set_project_status(
+            world_dir, "incomplete" if committed else "completed")
+        handle.fail(exc)
+
+
+@dataclass(frozen=True)
+class ResolutionUpgradeSpec:
+    source_world_id: str
+    source_dir: str
+    target_world_id: str
+    target_dir: str
+    seed: int
+    preset: str
+    target_tier: str = "full"
+
+
+def run_resolution_upgrade(handle: JobHandle,
+                           spec: ResolutionUpgradeSpec) -> None:
+    from .manager import delete_world, invalidate_search_index, rebuild_index
+    from .override import resimulate_with_overrides
+    from .resolution_upgrade import prepare_resolution_upgrade
+
+    target_dir = spec.target_dir
+    started = time.time()
+    try:
+        _cfg, prepared = prepare_resolution_upgrade(
+            spec.source_dir, target_dir, spec.target_world_id,
+            spec.target_tier)
+        handle.checkpoint.world_dir = target_dir
+        handle.log(
+            f"[upgrade] source project left untouched; rebuilding a "
+            f"separate {spec.target_tier}-simulation project")
+        handle.log(
+            f"[upgrade] grid {prepared['source']['width']}x"
+            f"{prepared['source']['height']} -> "
+            f"{prepared['target']['width']}x"
+            f"{prepared['target']['height']}")
+        # The finer world is the same world: names, and everything the
+        # author keyed by a place, follow each place that is still there;
+        # the rest goes to the author's review, never silently elsewhere.
+        stats = resimulate_with_overrides(
+            spec.target_world_id, spec.seed, spec.preset, {},
+            log_callback=handle.log, progress_callback=handle.progress,
+            cancel_callback=handle.cancel, name_continuity=True)
+        target_manifest = load_manifest(target_dir) or {}
+        update_manifest(target_dir, {
+            "name": prepared["target_name"],
+            "project_status": "completed",
+        })
+        record_revision(
+            target_dir, kind="resolution_upgrade",
+            label="Full-resolution rebuild",
+            resolved_config=_saved_config(target_dir),
+            brief=target_manifest.get("brief"),
+            extra={
+                "source_world_id": spec.source_world_id,
+                "source_resolution": prepared["source"],
+                "target_resolution": prepared["target"],
+                "continuity_notice": prepared["notice"],
+            },
+        )
+        rebuild_index()
+        invalidate_search_index()
+        try:
+            from .build_history import directory_size, record as record_build
+            atlas_render = stats.get("atlas_render") or {}
+            record_build(
+                time.time() - started, tier=prepared["target_tier"],
+                atlas=bool(atlas_render.get("requested")),
+                width=prepared["target"]["width"],
+                height=prepared["target"]["height"],
+                samples_per_year=int(getattr(_cfg, "samples_per_year", 4)),
+                label_output=(atlas_render.get("selection") or {}).get(
+                    "label_output", "both"),
+                requested_plate_count=int(
+                    atlas_render.get("requested_count") or 0),
+                completed_plate_count=int(
+                    atlas_render.get("completed_count") or 0),
+                atlas_source=os.path.isfile(os.path.join(
+                    target_dir, "atlas_source.json")),
+                output_bytes=directory_size(target_dir),
+                phases=(stats.get("build_timings") or {}).get("phases"),
+            )
+        except Exception:
+            pass
+        handle.complete(
+            f"Finished full-resolution rebuild in "
+            f"{time.time() - started:.1f}s",
+            outputs={"resolution_upgrade": prepared,
+                     "atlas_render": stats.get("atlas_render") or {}},
+            clear_atlas_phase=False)
+    except GenerationCancelled as exc:
+        if os.path.isdir(target_dir):
+            delete_world(spec.target_world_id)
+        handle.cancelled(
+            exc, "Cancelled safely; the Quick project was not changed",
+            "[cancelled] The incomplete full-resolution copy was moved to "
+            "trash.")
+    except Exception as exc:
+        if os.path.isdir(target_dir):
+            try:
+                update_manifest(target_dir, {"project_status": "failed"})
+                rebuild_index()
+            except OSError:
+                pass
+        handle.fail(exc, f"Failed: {exc}")
+
+
+@dataclass(frozen=True)
+class ResimulateSpec:
+    world_id: str
+    world_dir: str
+    seed: int
+    preset: str
+    overrides: Mapping[str, Any]
+    override_strategy: str
+
+
+def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
+    from .override import resimulate_with_overrides
+
+    world_dir = spec.world_dir
+    overrides = dict(spec.overrides)
+    t0 = time.time()
+    # A rebuild replaces the saved archive and every derived map.  Until it
+    # finishes, the folder is neither the old world nor the new one, so the
+    # Library must not advertise it as ready.  Reconciliation turns an
+    # abandoned ``editing`` manifest back into an honest entry on next start.
+    _set_project_status(world_dir, "editing")
+    committed = False
+
+    def _commit() -> None:
+        nonlocal committed
+        committed = True
+        handle.protect(
+            "Writing the updated world; cancellation is no longer "
+            "offered so the maps and the archive cannot disagree.")
+
+    try:
+        resimulate_with_overrides(
+            spec.world_id, spec.seed, spec.preset, overrides,
+            log_callback=handle.log, progress_callback=handle.progress,
+            cancel_callback=handle.cancel,
+            commit_callback=_commit,
+            merge_existing=(spec.override_strategy == "append"),
+            name_continuity=True)
+        manifest = load_manifest(world_dir) or {}
+        record_revision(
+            world_dir, kind="sculpt", label="Terrain sculpt",
+            resolved_config=_saved_config(world_dir),
+            brief=manifest.get("brief"),
+            extra={
+                "operation_count": sum(
+                    len(value) for value in overrides.values()
+                    if isinstance(value, list)),
+                "override_strategy": spec.override_strategy,
+            },
+        )
+        from .diff import diff_world
+        try:
+            report = diff_world(world_dir)
+        except Exception:
+            report = ""
+        if report:
+            handle.append_logs(["", "— continuity diff —",
+                                *report.splitlines()])
+        _set_project_status(world_dir, "completed")
+        handle.complete(f"Finished in {time.time() - t0:.1f}s", eta=None,
+                        clear_atlas_phase=False)
+    except GenerationCancelled as exc:
+        # Cancellation is refused once the commit begins, so a cancelled
+        # rebuild always leaves the previous world exactly as it was.
+        _set_project_status(world_dir, "completed")
+        handle.cancelled(
+            exc, "Re-simulation cancelled",
+            "[cancelled] Re-simulation stopped at a safe pipeline boundary.")
+    except Exception as exc:
+        # Before the commit the saved world is untouched.  After it, the
+        # archive holds the rebuilt fields while the active revision still
+        # describes the previous ones, and no revision records the new state.
+        _set_project_status(
+            world_dir, "incomplete" if committed else "completed")
+        handle.fail(exc)
+
+
+# ---------------------------------------------------------------------------
+# Update to this version (world/version_update.py)
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class VersionUpdateSpec:
+    world_id: str
+    world_dir: str
+    seed: int
+    preset: str
+    keep_id: str
+    keep_dir: str
+    keep_name: str
+
+
+def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
+    """Keep the world as it is, then rebuild it in place with this build.
+
+    The rebuild is the ordinary one (the Sculptor's Apply with nothing new):
+    the stored edits are replayed and every name, note and mark follows its
+    place. The update bypasses saved simulations, which belong to the build
+    that made them, and discards them only once publication cannot be stopped.
+    """
+    from . import version_update as update
+    from .build_stamp import read_stamp
+    from .manager import invalidate_search_index, rebuild_index
+    from .override import resimulate_with_overrides
+    from .stage_checkpoint import discard as discard_checkpoint
+
+    world_dir = spec.world_dir
+    started = time.time()
+    saved_before = _saved_config(world_dir)
+    stamp_before = read_stamp(saved_before)
+    made_with = update.made_with_label(saved_before)
+    running = update.running_label()
+    name_before = str((load_manifest(world_dir) or {}).get("name") or "")
+    # A cancellable update can still discard this copy. Keep it off the
+    # Library shelf until the write boundary, so a refresh cannot start
+    # loading its thumbnails (or invite edits) just before Stop removes it.
+    kept_staging = update.staged_copy_dir(spec.keep_dir)
+    kept = False
+    committed = False
+
+    def _commit() -> None:
+        nonlocal committed
+        if os.path.lexists(spec.keep_dir):
+            raise FileExistsError(f"{spec.keep_id} already exists")
+        handle.protect(
+            "Writing the updated world; cancellation is no longer offered "
+            "so the maps and the archive cannot disagree. The previous "
+            f"version stays in the Library as {spec.keep_name}.")
+        os.rename(kept_staging, spec.keep_dir)
+        committed = True
+        update._remove_staged_marker(spec.keep_dir)
+        discard_checkpoint(world_dir)
+
+    try:
+        handle.progress(0.0, f"Keeping a copy as {spec.keep_name}…")
+        copied = update.keep_previous_version(
+            world_dir, kept_staging, spec.keep_id, spec.keep_name,
+            cancel=handle.cancel)
+        kept = True
+        # Prepare paths for the final folder while stopping is still safe.
+        # The commit then needs only the atomic directory rename.
+        update.prepare_staged_copy(kept_staging, spec.keep_dir, spec.world_id)
+        rebuild_index()
+        invalidate_search_index()
+        handle.log(f"[update] made with {made_with}; the world as it was is "
+                   f"kept safely as {spec.keep_name}; it appears in the Library "
+                   "when the updated world begins saving"
+                   f"{' (a clone)' if copied['cloned'] else ''}")
+        before = update.measure_before(world_dir)
+        _set_project_status(world_dir, "editing")
+        stats = resimulate_with_overrides(
+            spec.world_id, spec.seed, spec.preset, {},
+            log_callback=handle.log, progress_callback=handle.progress,
+            cancel_callback=handle.cancel, commit_callback=_commit,
+            merge_existing=True, name_continuity=True, reuse_checkpoint=False)
+        seconds = round(time.time() - started, 1)
+        # The Library name is the author's, whatever the rebuild's namer says.
+        if name_before and (load_manifest(world_dir) or {}).get("name") != name_before:
+            update_manifest(world_dir, {"name": name_before})
+        report = update.outcome(world_dir, before)
+        record = {
+            "at": int(time.time()), "seconds": seconds,
+            "from": stamp_before, "from_label": made_with,
+            "to": update.current_stamp(), "to_label": running,
+            "kept": {"world_id": spec.keep_id, "name": spec.keep_name},
+            "report": report, "summary": update.summary_line(report),
+        }
+        update.write_record(world_dir, record)
+        manifest = load_manifest(world_dir) or {}
+        record_revision(
+            world_dir, kind="version_update", label=f"Updated to {running}",
+            resolved_config=_saved_config(world_dir),
+            brief=manifest.get("brief"),
+            extra={"from": made_with, "to": running,
+                   "kept_world_id": spec.keep_id})
+        handle.append_logs(["", f"— updated from {made_with} to {running} —",
+                            *([record["summary"]] if record["summary"] else [])])
+        from .diff import diff_world
+        try:
+            diff = diff_world(world_dir)
+        except Exception:
+            diff = ""
+        if diff:
+            handle.append_logs(["", "— continuity diff —", *diff.splitlines()])
+        _set_project_status(world_dir, "completed")
+        rebuild_index()
+        invalidate_search_index()
+        try:
+            from .build_history import directory_size, record as record_build
+            saved = _saved_config(world_dir)
+            record_build(
+                seconds, tier="full", atlas=update._has_plates(world_dir),
+                width=int(saved.get("width") or 0),
+                height=int(saved.get("height") or 0),
+                samples_per_year=int(saved.get("samples_per_year") or 4),
+                output_bytes=directory_size(world_dir),
+                phases=(stats.get("build_timings") or {}).get("phases"))
+        except Exception:
+            pass
+        handle.complete(f"Updated to {running} in {seconds:.0f}s",
+                        outputs={"version_update": record},
+                        eta=None, clear_atlas_phase=False)
+    except GenerationCancelled as exc:
+        # Before the commit the world is exactly as it was, so the copy made
+        # of it is not needed.
+        _set_project_status(world_dir, "completed")
+        if kept:
+            update.discard_kept(kept_staging)
+            rebuild_index()
+        handle.cancelled(
+            exc, "Update cancelled; the world is unchanged",
+            "[cancelled] The update stopped before the world was rewritten.")
+    except Exception as exc:
+        _set_project_status(
+            world_dir, "incomplete" if committed else "completed")
+        if kept and not committed:
+            update.discard_kept(kept_staging)
+        try:
+            rebuild_index()
+        except OSError:
+            pass
+        handle.fail(exc, (
+            f"Update failed: {exc}. The previous version is in the Library "
+            f"as {spec.keep_name}.") if committed else None)

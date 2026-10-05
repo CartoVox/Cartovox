@@ -242,7 +242,7 @@ def library(tmp_path_factory):
 
 
 def _spec(world: Path, worlds: Path):
-    from world.job_runners import VersionUpdateSpec
+    from world.world_update_job_runners import VersionUpdateSpec
     planned = version_update.plan(str(world), str(worlds))
     assert planned and planned["available"], planned
     keep_id = "world_kept_copy"
@@ -253,7 +253,7 @@ def _spec(world: Path, worlds: Path):
 def test_an_update_keeps_the_old_world_and_carries_the_authors_work(library, monkeypatch):
     from world import manager, override
     from world.build_stamp import world_generator_notice
-    from world.job_runners import run_version_update
+    from world.world_update_job_runners import run_version_update
     from world.manifest import load_manifest
     from world.name_reconciliation import released_entries, released_names
 
@@ -369,7 +369,7 @@ def test_an_update_keeps_the_old_world_and_carries_the_authors_work(library, mon
 
 def test_failure_after_writing_keeps_the_published_previous_world(library, monkeypatch):
     from world import override
-    from world.job_runners import run_version_update
+    from world.world_update_job_runners import run_version_update
     from world.manifest import load_manifest
 
     world = library["fresh"]()
@@ -404,7 +404,7 @@ def test_failure_after_writing_keeps_the_published_previous_world(library, monke
 
 def test_a_publication_collision_leaves_the_world_and_existing_folder_alone(library, monkeypatch):
     from world import override
-    from world.job_runners import run_version_update
+    from world.world_update_job_runners import run_version_update
     from world.manifest import load_manifest
 
     world = library["fresh"]()
@@ -430,7 +430,7 @@ def test_a_publication_collision_leaves_the_world_and_existing_folder_alone(libr
 
 
 def test_a_cancelled_update_leaves_the_world_and_no_copy(library):
-    from world.job_runners import run_version_update
+    from world.world_update_job_runners import run_version_update
     from world.manifest import load_manifest
     from world.stage_checkpoint import would_resume
 

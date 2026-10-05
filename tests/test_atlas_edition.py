@@ -16,6 +16,7 @@ import pytest
 from PIL import Image
 from atlas_helpers import stamp_atlas
 
+from world import atlas_job_runners
 from world import atlas_legend
 from world.atlas_legend import legend_inputs, numeral_list, roman
 from world.pdf_atlas import (HEAD_BAND_MM, MARGIN_MM, PAGE_SIZES_MM, RUNNING_HEAD_MM,
@@ -415,7 +416,7 @@ def test_a_deferred_run_that_draws_the_last_plate_binds_the_requested_book(tmp_p
             raise exc
 
     handle = Handle()
-    job_runners.run_deferred_atlas(handle, job_runners.DeferredAtlasSpec(
+    atlas_job_runners.run_deferred_atlas(handle, atlas_job_runners.DeferredAtlasSpec(
         world_dir=world, quality="", label_output=""))
     step, outputs = handle.done
     assert step == "All requested atlas plates are ready"

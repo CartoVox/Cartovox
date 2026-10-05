@@ -1,0 +1,358 @@
+"""Saved atlas, city-plan and living-history background jobs."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+import os
+from typing import Any
+
+from .jobs import GenerationCancelled, JobHandle
+from .manifest import load_manifest, read_json, record_revision, update_manifest
+from world.job_runner_common import _saved_config
+
+
+# ---------------------------------------------------------------------------
+# Later atlas plates
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class AtlasVariantsSpec:
+    world_dir: str
+    label_output: str
+    missing_only: bool
+    refresh_labels: bool
+    quality: str
+
+
+def run_atlas_variants(handle: JobHandle, spec: AtlasVariantsSpec) -> None:
+    from .deferred_atlas import render_saved_atlas_variants
+    from .atlas_freshness import sources
+
+    world_dir = spec.world_dir
+    try:
+        source_before = sources(world_dir)
+        result = render_saved_atlas_variants(
+            world_dir, label_output=spec.label_output,
+            missing_only=spec.missing_only,
+            progress_callback=handle.progress,
+            stop_callback=handle.stop_requested, log_callback=handle.log,
+            quality=spec.quality)
+        completed_count = int(result.get("completed_plate_count") or 0)
+        requested_count = int(result.get("requested_plate_count") or 0)
+        skipped_count = len(result.get("skipped") or [])
+        stopped = bool(result.get("stopped"))
+        refresh_complete = (
+            spec.refresh_labels and not stopped
+            and not skipped_count
+            and completed_count == requested_count
+            and source_before == sources(world_dir))
+        if refresh_complete:
+            update_manifest(world_dir, {"health": {
+                "maps_stale": False,
+                "reason": "Atlas labels match the current canon.",
+            }})
+        current = load_manifest(world_dir) or {}
+        record_revision(
+            world_dir, kind="atlas_render",
+            label=("Refreshed atlas labels" if spec.refresh_labels else
+                   "Created atlas lettering variants"),
+            resolved_config=_saved_config(world_dir),
+            brief=current.get("brief"),
+            extra={"atlas_render": result.get("atlas_render"),
+                   "label_output": spec.label_output,
+                   "missing_only": spec.missing_only},
+        )
+        handle.complete(
+            "Atlas redraw paused; completed sheets were kept"
+            if stopped else
+            "Atlas labels now match the current canon"
+            if refresh_complete else
+            f"Updated {completed_count} atlas plate"
+            f"{'s' if completed_count != 1 else ''}; "
+            f"{skipped_count} already complete",
+            outputs={"atlas_requested": True,
+                     "atlas_render": result.get("atlas_render") or {}})
+    except Exception as exc:
+        handle.fail(exc, f"Atlas redraw failed: {exc}", clear_atlas_phase=True)
+
+
+@dataclass(frozen=True)
+class PdfAtlasSpec:
+    world_dir: str
+    page: str
+    labelled: bool
+    edges: str
+    refresh: bool = False
+    allow_older: bool = False
+    expected_fingerprint: str = ""
+
+
+def run_pdf_atlas(handle: JobHandle, spec: PdfAtlasSpec) -> None:
+    """Refresh and bind one reviewed edition, with cancellable publication."""
+    from .pdf_atlas import atlas_plan, export_pdf_atlas
+    from .atlas_freshness import AtlasSourceChanged, AtlasNeedsReview, sources
+    from .deferred_atlas import render_saved_atlas_variants, render_deferred_atlas
+
+    try:
+        plan = atlas_plan(
+            spec.world_dir, page=spec.page, labelled=spec.labelled,
+            edges=spec.edges, allow_older=spec.allow_older)
+        if (spec.expected_fingerprint
+                and plan["source_fingerprint"] != spec.expected_fingerprint):
+            raise AtlasSourceChanged(
+                "The world changed after the export review. "
+                "Read the plan again and retry.")
+        handle.cancel()
+        if spec.refresh:
+            source_before = sources(spec.world_dir)
+            label_output = "named" if spec.labelled else "unlabelled"
+            has_saved = bool((read_json(os.path.join(
+                spec.world_dir, "world_summary.json"), {}) or {}).get("atlas_plates"))
+            has_deferred = bool(plan["freshness"]["not_drawn"])
+            saved_share = 0.375 if has_deferred else 0.75
+            if has_saved:
+                result = render_saved_atlas_variants(
+                    spec.world_dir, label_output=label_output, missing_only=False,
+                    progress_callback=lambda fraction, message: handle.progress(
+                        fraction * saved_share, message),
+                    stop_callback=handle.stop_requested, log_callback=handle.log)
+                if result.get("stopped"):
+                    raise GenerationCancelled("Atlas refresh stopped before binding.")
+                completed = int(result.get("completed_plate_count") or 0)
+                requested = int(result.get("requested_plate_count") or 0)
+                if not requested or completed != requested or result.get("skipped"):
+                    raise AtlasNeedsReview(
+                        "Some sheets could not be refreshed. Their saved editions "
+                        "were kept; review and retry.")
+            if has_deferred:
+                offset = saved_share if has_saved else 0
+                result = render_deferred_atlas(
+                    spec.world_dir, label_output=label_output,
+                    progress_callback=lambda fraction, message: handle.progress(
+                        offset + fraction * (0.75 - offset), message),
+                    stop_callback=handle.stop_requested, log_callback=handle.log)
+                handle.cancel()
+                if result.get("deferred"):
+                    raise AtlasNeedsReview(
+                        "Some sheets could not be drawn. Their saved editions "
+                        "were kept; review and retry.")
+            handle.cancel()
+            if source_before != sources(spec.world_dir):
+                raise AtlasSourceChanged(
+                    "The saved world changed during refresh. Review and retry.")
+            if spec.labelled:
+                update_manifest(spec.world_dir, {"health": {
+                    "maps_stale": False,
+                    "reason": "Atlas labels match the current saved names.",
+                }})
+        handle.progress(
+            0.75 if spec.refresh else 0, "Binding the reviewed atlas…")
+        result = export_pdf_atlas(
+            spec.world_dir, page=spec.page, labelled=spec.labelled, edges=spec.edges,
+            allow_older=spec.allow_older, stop=handle.cancel,
+            progress=lambda fraction, message: handle.progress(
+                (0.75 + 0.25 * fraction) if spec.refresh else fraction, message))
+        handle.complete("Atlas PDF ready to download", outputs={
+            "atlas_pdf": {
+                "file": os.path.basename(result["path"]),
+                "bytes": result["bytes"],
+                "source_fingerprint": result["source_fingerprint"],
+                "edition": result["edition"],
+            },
+        })
+    except GenerationCancelled as exc:
+        handle.cancelled(
+            exc, "Atlas export stopped; the previous PDF was kept.",
+            "[cancelled] Atlas export stopped at a safe boundary.")
+    except Exception as exc:
+        handle.fail(exc, f"Atlas export failed: {exc}")
+
+
+@dataclass(frozen=True)
+class PlayerAtlasSpec:
+    world_dir: str
+    campaign_id: str
+
+
+def run_player_atlas(handle: JobHandle, spec: PlayerAtlasSpec) -> None:
+    """Draw one campaign's player plates, then bind the book from them."""
+    from .player_atlas import export, render_plates
+
+    try:
+        drawn = render_plates(spec.world_dir, spec.campaign_id, progress=handle.progress,
+                              stop=handle.stop_requested, log=handle.log)
+        deferred = list(drawn.get("deferred") or [])
+        outputs = {"player_atlas": {"campaign": spec.campaign_id, "state": drawn["state"],
+                                    "plates": len(drawn.get("plates") or []),
+                                    "deferred": deferred, "reused": bool(drawn.get("reused"))}}
+        if drawn.get("stopped"):
+            handle.complete("Player atlas paused; the plates already drawn are kept for next time",
+                            outputs=outputs)
+            return
+        # Binding is quick, and proves the book can be made before the
+        # author is offered it.
+        export(spec.world_dir, spec.campaign_id, allow_partial=True)
+        handle.log("bound the player atlas")
+        handle.complete(
+            f"Player atlas ready without {len(deferred)} plate{'s' if len(deferred) != 1 else ''} "
+            "that did not fit in memory" if deferred else "Player atlas ready",
+            outputs=outputs)
+    except GenerationCancelled as exc:
+        handle.cancelled(exc, "Player atlas stopped; the plates already drawn are kept for next time")
+    except Exception as exc:
+        handle.fail(exc, f"Player atlas failed: {exc}")
+
+
+@dataclass(frozen=True)
+class UnlabelledPlateSpec:
+    world_dir: str
+
+
+def run_unlabelled_plate(handle: JobHandle, spec: UnlabelledPlateSpec) -> None:
+    from .deferred_atlas import render_unlabelled_world_plate
+
+    world_dir = spec.world_dir
+    try:
+        result = render_unlabelled_world_plate(
+            world_dir, progress_callback=handle.progress,
+            log_callback=handle.log)
+        handle.log("created plates/00-world-unlabelled.png")
+        current = load_manifest(world_dir) or {}
+        record_revision(
+            world_dir, kind="atlas_render",
+            label="Created no-label world plate",
+            resolved_config=_saved_config(world_dir),
+            brief=current.get("brief"),
+            extra={"atlas_render": result.get("atlas_render")},
+        )
+        handle.complete(
+            "The no-label world plate is ready",
+            outputs={"atlas_requested": True,
+                     "atlas_render": result.get("atlas_render") or {}},
+            clear_atlas_phase=False)
+    except Exception as exc:
+        handle.fail(exc, f"No-label plate failed: {exc}")
+
+
+@dataclass(frozen=True)
+class CityPlansSpec:
+    world_dir: str
+
+
+def run_city_plans(handle: JobHandle, spec: CityPlansSpec) -> None:
+    from .city_plans import render_saved_city_plans
+
+    world_dir = spec.world_dir
+    try:
+        result = render_saved_city_plans(
+            world_dir, progress_callback=handle.progress,
+            stop_callback=handle.stop_requested, log_callback=handle.log)
+        count = int(result.get("count") or 0)
+        current = load_manifest(world_dir) or {}
+        record_revision(
+            world_dir, kind="city_plans",
+            label=f"Drew {count} city plan{'s' if count != 1 else ''}",
+            resolved_config=_saved_config(world_dir),
+            brief=current.get("brief"),
+            extra={"city_plans": count},
+        )
+        handle.complete(
+            f"{count} city plan{'s are' if count != 1 else ' is'} ready",
+            outputs={"city_plans": result.get("city_plans") or []},
+            clear_atlas_phase=False)
+    except Exception as exc:
+        handle.fail(exc, f"City plans failed: {exc}")
+
+
+@dataclass(frozen=True)
+class LivingHistorySpec:
+    world_dir: str
+    body: Mapping[str, Any]
+
+
+def run_living_history(handle: JobHandle, spec: LivingHistorySpec) -> None:
+    """Advance the world's realms through the years asked for (world/living_history.py)."""
+    from .history_engine import Stopped
+    from .living_history import run_history
+
+    world_dir = spec.world_dir
+    try:
+        result = run_history(world_dir, spec.body, progress=handle.progress,
+                             stop=handle.stop_requested, log=handle.log)
+        span = int(spec.body.get("span") or 400)
+        current = load_manifest(world_dir) or {}
+        record_revision(
+            world_dir, kind="living_history",
+            label=f"Ran {span} years of Living History",
+            resolved_config=_saved_config(world_dir),
+            brief=current.get("brief"),
+            extra={"living_history": {"events": result.get("events"), "key": result.get("key")}},
+        )
+        handle.complete(
+            f"{span} years of history: {result.get('events', 0)} events, "
+            f"{result.get('realms_alive', 0)} realms standing",
+            outputs={"living_history": {key: result.get(key) for key in (
+                "events", "kinds", "realms_alive", "realms_total", "health", "pins", "chronicle", "timings")}},
+            clear_atlas_phase=False)
+    except (Stopped, GenerationCancelled) as exc:
+        handle.cancelled(exc, "History stopped; run it again with the same settings to carry on from the last "
+                              "checkpoint.", "[cancelled] Living History stopped by the author")
+    except Exception as exc:
+        handle.fail(exc, f"History failed: {exc}")
+
+
+@dataclass(frozen=True)
+class DeferredAtlasSpec:
+    world_dir: str
+    quality: str
+    label_output: str
+    region_plates: str = ""
+
+
+def run_deferred_atlas(handle: JobHandle, spec: DeferredAtlasSpec) -> None:
+    from .deferred_atlas import render_deferred_atlas
+
+    world_dir = spec.world_dir
+    try:
+        result = render_deferred_atlas(
+            world_dir, progress_callback=handle.progress,
+            stop_callback=handle.stop_requested, log_callback=handle.log,
+            quality=spec.quality, label_output=spec.label_output,
+            region_plates=spec.region_plates)
+        remaining = len(result.get("deferred") or [])
+        completed_count = int(result.get("completed_plate_count") or 0)
+        handle.log(
+            f"rendered {completed_count} deferred plate"
+            f"{'s' if completed_count != 1 else ''}; "
+            f"{remaining} remaining")
+        current = load_manifest(world_dir) or {}
+        record_revision(
+            world_dir, kind="atlas_render",
+            label="Rendered deferred atlas plates",
+            resolved_config=_saved_config(world_dir),
+            brief=current.get("brief"),
+            extra={"atlas_render": result.get("atlas_render")},
+        )
+        # A build that asked for the Atlas Edition and stopped before its
+        # last plate is bound here, when the last plate is drawn.
+        edition = {"state": "none", "books": []}
+        if not remaining:
+            from .atlas_edition import bind, requested_edition
+            from .manifest import read_json
+            wanted = requested_edition(world_dir)
+            if wanted != "none":
+                recipe = read_json(os.path.join(world_dir, "world_recipe.json"), {}) or {}
+                handle.update(current_step="Binding the Atlas Edition")
+                edition = bind(world_dir, wanted,
+                               (recipe.get("atlas_options") or {}).get("label_output"),
+                               log=handle.log)
+        handle.complete(
+            f"CartoVox paused with {remaining} plates remaining"
+            if remaining else "All requested atlas plates are ready",
+            outputs={"atlas_requested": True,
+                     "atlas_render": result.get("atlas_render") or {},
+                     "atlas_edition": edition})
+    except Exception as exc:
+        handle.fail(exc, f"Deferred atlas failed: {exc}",
+                    clear_atlas_phase=True)

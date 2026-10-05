@@ -205,23 +205,59 @@ def test_an_older_world_falls_back_to_its_gazetteer(tmp_path, monkeypatch):
                                "rivers": {"R2": [5.0, 6.0]}}
 
 
-def test_only_an_ordinary_resimulation_and_an_upgrade_ask_for_it():
-    # A resolution upgrade is the same world on a finer grid: it carries
-    # names like a re-simulation (it used not to, and every renamed place
-    # landed on whatever now held its number). Updating a world to this
-    # version is the same world under a newer generator, so it carries
-    # them too (world/version_update.py).
-    from pathlib import Path
-    root = Path(__file__).resolve().parents[1]
-    runners = (root / "world" / "job_runners.py").read_text(encoding="utf-8")
-    assert runners.count("name_continuity=True") == 4
-    for name in ("run_resimulate", "run_erosion_accept", "run_resolution_upgrade",
-                 "run_version_update"):
-        body = runners[runners.index(f"def {name}("):]
-        body = body[:body.index("\ndef ", 1)]
-        assert "name_continuity=True" in body, name
-    drafts = (root / "world" / "rebuild_drafts.py").read_text(encoding="utf-8")
-    assert "name_continuity" not in drafts
+@pytest.mark.parametrize("operation", ["resimulate", "erosion", "resolution", "version"])
+def test_saved_world_rebuilds_request_name_continuity(operation, tmp_path, monkeypatch):
+    import dataclasses
+    from world import manager, override, world_update_job_runners as runners
+    from world.jobs import GenerationCancelled
+    from world.manifest import ensure_manifest
+
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path / "library"))
+    monkeypatch.setattr(manager, "rebuild_index", lambda: None)
+    monkeypatch.setattr(manager, "invalidate_search_index", lambda: None)
+    world = tmp_path / "library" / "worlds" / "world_original"
+    world.mkdir(parents=True)
+    cfg = dataclasses.replace(CONFIG, width=720, height=360, seed=7,
+                              out_dir=str(world))
+    config = dataclasses.asdict(cfg)
+    (world / "world_config.json").write_text(json.dumps(config))
+    ensure_manifest(str(world), world_id=world.name, seed=7, preset="balanced",
+                    name="The Original", resolved_config=cfg)
+    calls = []
+
+    def stop_at_simulation(*args, **kwargs):
+        calls.append(kwargs)
+        raise GenerationCancelled("Stop before the expensive simulation")
+
+    monkeypatch.setattr(override, "resimulate_with_overrides", stop_at_simulation)
+    failures = []
+    handle = SimpleNamespace(
+        checkpoint=SimpleNamespace(world_dir=None),
+        log=lambda *a, **k: None, progress=lambda *a, **k: None,
+        cancel=lambda *a, **k: None, protect=lambda *a, **k: None,
+        cancelled=lambda *a, **k: None,
+        fail=lambda error, *a, **k: failures.append(error))
+    if operation == "resimulate":
+        spec = runners.ResimulateSpec(world.name, str(world), 7, "balanced", {}, "append")
+        run = runners.run_resimulate
+    elif operation == "erosion":
+        spec = runners.ErosionAcceptSpec(
+            world.name, str(world), 7, "balanced", "Erosion", {}, config)
+        run = runners.run_erosion_accept
+    elif operation == "resolution":
+        spec = runners.ResolutionUpgradeSpec(
+            world.name, str(world), "world_full", str(world.parent / "world_full"),
+            7, "balanced", "full")
+        run = runners.run_resolution_upgrade
+    else:
+        spec = runners.VersionUpdateSpec(
+            world.name, str(world), 7, "balanced", "world_kept",
+            str(world.parent / "world_kept"), "The Original (previous version)")
+        run = runners.run_version_update
+    run(handle, spec)
+    assert failures == []
+    assert len(calls) == 1
+    assert calls[0]["name_continuity"] is True
 
 
 def _sites(**buckets):

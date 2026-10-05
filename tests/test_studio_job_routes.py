@@ -126,7 +126,7 @@ def test_atlas_variant_launch_carries_validated_options(tmp_path):
     assert spec.seed == 991 and spec.preset == "balanced"
     assert spec.world_dir == str(tmp_path / WORLD_ID)
     assert spec.memory_estimate_bytes > 0
-    with patch("world.job_runners.run_atlas_variants") as run:
+    with patch("world.atlas_job_runners.run_atlas_variants") as run:
         spec.runner("handle")
     variants = run.call_args.args[1]
     assert variants.label_output == "named"
@@ -243,7 +243,7 @@ def test_resimulate_and_erosion_validate_before_launching(tmp_path):
     # The saved recipe is untouched until the worker runs.
     assert "erosion_strength" not in json.loads(
         (world / "world_config.json").read_text(encoding="utf-8"))
-    with patch("world.job_runners.run_erosion_accept") as run:
+    with patch("world.world_update_job_runners.run_erosion_accept") as run:
         spec.runner("handle")
     assert run.call_args.args[1].updated_config["erosion_strength"] == 2.0
 
@@ -357,7 +357,7 @@ def test_repeated_render_launches_get_distinct_outputs_before_queueing(tmp_path)
     old.mkdir(parents=True)
     old.joinpath('sentinel').write_text('existing render')
     with patch('world.render_studio.plan', return_value=plan), \
-            patch('world.job_runners.render_studio_runner', side_effect=lambda spec: specs.append(spec)):
+            patch('world.render_job_runner.render_studio_runner', side_effect=lambda spec: specs.append(spec)):
         for _ in range(3):
             response, _ = _dispatch(tmp_path, f'/api/worlds/{WORLD_ID}/render-studio/render',
                                     {'resolution': '4k'}, launch_render=launch)
@@ -383,7 +383,7 @@ def test_the_player_atlas_is_a_stoppable_job_for_one_campaign(tmp_path):
     spec = launcher.launches[0]
     assert spec.kind == "player_atlas" and spec.cancellable is True
     assert spec.memory_estimate_bytes > 0
-    with patch("world.job_runners.run_player_atlas") as run:
+    with patch("world.atlas_job_runners.run_player_atlas") as run:
         spec.runner("handle")
     assert run.call_args.args[1].campaign_id == "c1"
 

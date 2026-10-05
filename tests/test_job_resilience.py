@@ -12,7 +12,8 @@ from unittest.mock import patch
 import numpy as np
 
 import studio
-from world import job_runners, jobs
+from world import world_update_job_runners
+from world import jobs
 from world.jobs import (
     GenerationCancelled, JobLaunch, JobRegistry, MemoryGate, classify_failure,
     explain_interrupted_job, output_state, read_checkpoint,
@@ -338,7 +339,7 @@ def _resimulate_world(tmp_path, world_id="world_edit"):
 
 
 def _resimulate_spec(world_id, world):
-    return job_runners.ResimulateSpec(
+    return world_update_job_runners.ResimulateSpec(
         world_id=world_id, world_dir=str(world), seed=5, preset="balanced",
         overrides={}, override_strategy="append")
 
@@ -354,9 +355,9 @@ def test_a_rebuild_marks_the_world_editing_and_restores_it_when_it_finishes(
 
     handle = _StubHandle()
     with patch("world.override.resimulate_with_overrides", fake_resimulate), \
-            patch("world.job_runners.record_revision"), \
+            patch("world.world_update_job_runners.record_revision"), \
             patch("world.diff.diff_world", lambda _dir: ""):
-        job_runners.run_resimulate(
+        world_update_job_runners.run_resimulate(
             handle, _resimulate_spec("world_edit", world))
 
     # The Library must not call a half-rewritten world ready.
@@ -374,7 +375,7 @@ def test_a_rebuild_that_fails_before_its_commit_leaves_the_world_untouched(
 
     handle = _StubHandle()
     with patch("world.override.resimulate_with_overrides", fail_early):
-        job_runners.run_resimulate(
+        world_update_job_runners.run_resimulate(
             handle, _resimulate_spec("world_early", world))
 
     assert load_manifest(str(world))["project_status"] == "completed"
@@ -390,7 +391,7 @@ def test_a_rebuild_that_fails_after_its_commit_is_reported_incomplete(tmp_path):
 
     handle = _StubHandle()
     with patch("world.override.resimulate_with_overrides", fail_after_commit):
-        job_runners.run_resimulate(
+        world_update_job_runners.run_resimulate(
             handle, _resimulate_spec("world_late", world))
 
     # The archive holds rebuilt fields that no revision describes.
@@ -531,7 +532,7 @@ def test_stage_progress_inside_a_plate_keeps_the_plate_clock():
 
 
 def _erosion_spec(world):
-    return job_runners.ErosionAcceptSpec(
+    return world_update_job_runners.ErosionAcceptSpec(
         world_id="world_erode", world_dir=str(world), seed=5, preset="balanced",
         label="Erosion: deeper valleys", settings={"erosion_passes": 4},
         updated_config={"seed": 5, "erosion_passes": 4})
@@ -551,7 +552,7 @@ def test_an_erosion_rebuild_that_never_commits_puts_the_previous_settings_back(
 
     handle = _StubHandle()
     with patch("world.override.resimulate_with_overrides", fail_early):
-        job_runners.run_erosion_accept(handle, _erosion_spec(world))
+        world_update_job_runners.run_erosion_accept(handle, _erosion_spec(world))
     # The rebuild saw the new settings and an editing world ...
     assert seen == [("editing", 4)]
     # ... and because it never wrote the world, the old settings are back.
@@ -564,7 +565,7 @@ def test_an_erosion_rebuild_that_never_commits_puts_the_previous_settings_back(
 
     handle = _StubHandle()
     with patch("world.override.resimulate_with_overrides", cancelled):
-        job_runners.run_erosion_accept(handle, _erosion_spec(world))
+        world_update_job_runners.run_erosion_accept(handle, _erosion_spec(world))
     assert (world / "world_config.json").read_bytes() == previous
 
 
@@ -578,7 +579,7 @@ def test_an_erosion_rebuild_that_commits_keeps_its_settings(tmp_path):
 
     handle = _StubHandle()
     with patch("world.override.resimulate_with_overrides", fail_after_commit):
-        job_runners.run_erosion_accept(handle, _erosion_spec(world))
+        world_update_job_runners.run_erosion_accept(handle, _erosion_spec(world))
     # The archive now holds fields built with the new settings, so the new
     # settings stay beside them, and the world says it is incomplete.
     assert json.loads((world / "world_config.json").read_text())["erosion_passes"] == 4

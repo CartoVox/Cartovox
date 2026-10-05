@@ -363,7 +363,7 @@ def test_the_sculpt_pipeline_withdraws_cancellation_before_its_first_render():
     source = (ROOT / "world" / "override.py").read_text(encoding="utf-8")
     boundary = source.index("if commit_callback is not None:\n        commit_callback()")
     assert source.index('phase="names"') < boundary < source.index('step("drawing city plans")')
-    runner = (ROOT / "world" / "job_runners.py").read_text(encoding="utf-8")
+    runner = (ROOT / "world" / "world_update_job_runners.py").read_text(encoding="utf-8")
     # The commit hook withdraws cancellation and records that the archive has
     # been replaced, so a later failure can be reported as incomplete rather
     # than as a world that was never touched.

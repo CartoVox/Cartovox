@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+import math
+import os
+import urllib.parse
+import zipfile
+
 from studio_routes.parsers import (
     FileResponse,
     JsonResponse,
@@ -9,12 +15,6 @@ from studio_routes.parsers import (
     error_text,
     query_value,
 )
-from collections.abc import Mapping
-from world.manifest import UnreadableProjectFile, load_manifest, read_json
-import math
-import os
-import urllib.parse
-import zipfile
 from studio_routes.world_read_common import (
     Query,
     _finite_query,
@@ -22,6 +22,7 @@ from studio_routes.world_read_common import (
     _saved_report,
     unreadable_project_file,
 )
+from world.manifest import UnreadableProjectFile, load_manifest, read_json
 
 
 def get_calendar(_world_id: str, world_dir: str, query: Query,

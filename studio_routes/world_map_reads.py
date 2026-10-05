@@ -2,6 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
+from dataclasses import replace
+import math
+import os
+import re
+import urllib.parse
+import zipfile
+
 from studio_routes.parsers import (
     BinaryResponse,
     FileResponse,
@@ -10,20 +18,13 @@ from studio_routes.parsers import (
     query_flag,
     query_value,
 )
-from collections.abc import Callable, Mapping
-import math
-import os
-import re
-import urllib.parse
-import zipfile
-from world.manifest import read_json
-from dataclasses import replace
 from studio_routes.world_read_common import (
     Query,
     _dynamic_map_options,
     _finite_query,
     _integer_query,
 )
+from world.manifest import read_json
 
 
 def get_render_feature_labels(_world_id: str, world_dir: str, _query: Query,

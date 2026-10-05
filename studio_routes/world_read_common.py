@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from studio_routes.parsers import JsonResponse, RouteResponse, query_flag, query_value
-from world.manifest import UnreadableProjectFile, read_json
 import math
 import os
+
+from studio_routes.parsers import JsonResponse, RouteResponse, query_flag, query_value
+from world.manifest import UnreadableProjectFile, read_json
 
 
 Query = Mapping[str, Sequence[str]]
