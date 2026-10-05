@@ -163,6 +163,9 @@ excludes Windows pending native qualification.
 
 ## Performance
 
+- Map picture retention uses less memory on smaller machines; oversized sheets
+  remain viewable without crowding every smaller cached view out.
+
 - **Return to maps you have seen.** Drawings are kept per look and projection
   in memory and on disk. A first view still draws from the saved world;
   returning to a previous view or look can reuse its kept picture.

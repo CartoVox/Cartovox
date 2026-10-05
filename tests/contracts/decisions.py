@@ -37,6 +37,9 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# C-05: decoded-picture retention follows the web view memory hint, with
+# a conservative unknown-memory budget; oversized holders are not retained.
+# Image URLs, catalog payloads and controls remain unchanged.
 # C-04: Scene-start destination controls each have one explicit label.
 # The two scene mode selectors use manuscript-text SCENE_TRAVEL_OPTIONS
 # at controller binding; saved keys and control homes remain unchanged.

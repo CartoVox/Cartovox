@@ -38,8 +38,13 @@
        its choices and what it is drawn from). Bounded by decoded bytes. */
     function createPictureCache(options = {}) {
       const ImageConstructor = options.Image || null;
-      const maxBytes = options.maxBytes || 384 * 1024 * 1024;
-      const maxCount = options.maxCount || 48;
+      const memory = Number(options.deviceMemory);
+      const small = Number.isFinite(memory) && memory > 0 && memory <= 4;
+      const large = Number.isFinite(memory) && memory > 8;
+      // Web views often omit deviceMemory. Use a conservative budget there;
+      // this is only decoded-picture retention, not total application RAM.
+      const maxBytes = options.maxBytes ?? (small ? 48 : large ? 192 : 96) * 1024 * 1024;
+      const maxCount = options.maxCount ?? (small ? 16 : large ? 32 : 24);
       const kept = new Map();
       let total = 0;
 
@@ -55,14 +60,22 @@
       }
 
       function evict(protectedUrl = null) {
+        while (total > maxBytes) {
+          let largest = null;
+          for (const [url, entry] of kept) {
+            if (url !== protectedUrl && (!largest || entry.bytes > kept.get(largest).bytes)) largest = url;
+          }
+          if (!largest) break;
+          drop(largest);
+        }
         for (const url of kept.keys()) {
-          if (total <= maxBytes && kept.size <= maxCount) break;
+          if (kept.size <= maxCount) break;
           if (url !== protectedUrl) drop(url);
         }
       }
 
       function keep(url, { low = false } = {}) {
-        if (!keepable(url) || !ImageConstructor) return null;
+        if (!keepable(url) || !ImageConstructor || maxBytes <= 0 || maxCount <= 0) return null;
         const existing = kept.get(url);
         if (existing) {
           kept.delete(url);
@@ -78,6 +91,12 @@
           if (kept.get(url) !== entry) return;
           entry.bytes = Math.max(1, (image.naturalWidth || 0) * (image.naturalHeight || 0) * 4);
           total += entry.bytes;
+          if (entry.bytes > maxBytes) {
+            // The visible map can still display it; an extra cache holder
+            // must not evict every small view and exceed the budget alone.
+            drop(url);
+            return;
+          }
           image.decode?.().catch?.(() => {});
           evict(url);
         };
@@ -131,7 +150,7 @@
       let homeViewShownFor = null;
       let creationVersion = 0;
       const pictures = context.pictureCache
-        || createPictureCache({ Image: context.Image || win.Image });
+        || createPictureCache({ Image: context.Image || win.Image, deviceMemory: win.navigator?.deviceMemory });
       let picturesWorldId = null;
       let prefetchTimer = null;
 

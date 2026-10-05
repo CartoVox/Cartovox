@@ -641,3 +641,53 @@ def test_a_view_seen_at_its_denser_drawing_reopens_on_it_directly():
     assert result["second"] == "/scaled?view=biomes&scale=2&rev=1"
     assert result["scale"] == 2 and result["active"] == result["second"]
     assert result["filtering"] is False
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize('memory,budget_mib', [(None, 96), (2, 48), (4, 48), (8, 96), (16, 192)])
+def test_picture_cache_budget_follows_memory_and_unknown_is_conservative(memory, budget_mib):
+    result = _run(f"""
+      class FakeImage {{
+        constructor() {{ this.complete=true;this.naturalWidth=4096;this.naturalHeight=2048; }}
+        set src(value) {{ this.onload(); }}
+      }}
+      const cache=mapCatalog.createPictureCache({{Image:FakeImage,deviceMemory:{json.dumps(memory)}}});
+      for(let n=0;n<9;n++)cache.keep(`/map${{n}}?rev=one`);
+      process.stdout.write(JSON.stringify({{bytes:cache.bytes(),size:cache.size()}}));
+    """)
+    assert result['bytes'] <= budget_mib * 1024 * 1024
+    assert result['size'] == budget_mib // 32
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_oversized_picture_is_displayable_but_not_retained_over_budget():
+    result = _run("""
+      let width=512;
+      class FakeImage {
+        constructor(){this.complete=true;this.naturalWidth=width;this.naturalHeight=512;}
+        set src(value){this.onload();}
+      }
+      const cache=mapCatalog.createPictureCache({Image:FakeImage,maxBytes:2*1024*1024});
+      cache.keep('/small?rev=one');width=8192;
+      const large=cache.keep('/large?rev=one');
+      process.stdout.write(JSON.stringify({small:cache.has('/small?rev=one'),large:cache.has('/large?rev=one'),
+              returned:Boolean(large),bytes:cache.bytes()}));
+    """)
+    assert result == {'small': True, 'large': False, 'returned': True, 'bytes': 1024 * 1024}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_byte_pressure_evicts_large_holders_before_small_views():
+    result = _run("""
+      let width=2;
+      class FakeImage {
+        constructor(){this.complete=true;this.naturalWidth=width;this.naturalHeight=1;}
+        set src(value){this.onload();}
+      }
+      const cache=mapCatalog.createPictureCache({Image:FakeImage,maxBytes:64});
+      cache.keep('/small1?rev=one');width=8;cache.keep('/large?rev=one');
+      width=2;cache.keep('/small2?rev=one');cache.keep('/small3?rev=one');
+      width=4;cache.keep('/new?rev=one');
+      process.stdout.write(JSON.stringify({small:cache.has('/small1?rev=one'),large:cache.has('/large?rev=one'),bytes:cache.bytes()}));
+    """)
+    assert result == {'small': True, 'large': False, 'bytes': 40}
