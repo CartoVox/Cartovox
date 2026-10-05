@@ -185,6 +185,7 @@ def extract_server_routes(
 
 
 SERVICE_OWNER_RULES = (
+    ('/roll-table', 'world.roll_tables'),
     ('/export/foundry-module', 'world.foundry_module'),
     ("/api/starter-worlds", "world.starter_worlds"),
     ("/api/animations", "world.animation_exports"),

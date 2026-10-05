@@ -328,6 +328,19 @@ def get_geopackage(world_id: str, world_dir: str, _query: Query,
                         content_type="application/geopackage+sqlite3")
 
 
+def get_roll_table(_world_id: str, world_dir: str, query: Query,
+                   _params: Mapping[str, str]) -> RouteResponse:
+    from world.roll_tables import read, foundry
+    try:
+        identifier = _query_value(query, 'id', '')
+        table = next((row for row in read(world_dir)['tables'] if row['id'] == identifier), None)
+        if table is None:
+            return JsonResponse({'error': 'That roll table is no longer in this world'}, 404)
+        return JsonResponse(foundry(table))
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse({'error': str(exc)}, 400)
+
+
 def get_foundry_module(world_id: str, world_dir: str, _query: Query,
                        _params: Mapping[str, str]) -> RouteResponse:
     from world.foundry_module import NotReady, export
@@ -850,6 +863,7 @@ def get_codex_zip(world_id: str, world_dir: str, _query: Query,
 
 
 WORLD_EXPORT_ROUTES = (
+    _world_route('/api/worlds/{world_id}/export/roll-table', 'export/roll-table', get_roll_table),
     _world_route('/api/worlds/{world_id}/export/foundry-module', 'export/foundry-module', get_foundry_module),
     _world_route("/api/worlds/{world_id}/export/stl", r"export/(?P<kind>stl)", get_mesh),
     _world_route("/api/worlds/{world_id}/export/obj", r"export/(?P<kind>obj)", get_mesh),

@@ -54,6 +54,7 @@ AUTHORITATIVE_FILES = (
     "terrain_preservation.npz",
     "simulation_health.json",
     "campaigns.json",
+    "roll_tables.json",
     "world_hotspots.json",
     "regional_projects.json",
     "historical_map.json",

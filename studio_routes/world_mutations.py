@@ -63,6 +63,19 @@ def patch_regional_projects(_world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def patch_roll_tables(_world_id: str, world_dir: str, body: Body,
+                      _params: Mapping[str, str]) -> JsonResponse:
+    from world.roll_tables import Conflict, update
+    try:
+        return JsonResponse(update(world_dir, body))
+    except Conflict as exc:
+        return JsonResponse({'error': str(exc)}, 409)
+    except KeyError as exc:
+        return JsonResponse({'error': error_text(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({'error': str(exc)}, 400)
+
+
 def patch_campaigns(_world_id: str, world_dir: str, body: Body,
                     _params: Mapping[str, str]) -> JsonResponse:
     try:
@@ -377,6 +390,7 @@ def patch_world(world_id: str, _world_dir: str, body: Body,
 
 
 WORLD_MUTATION_ROUTES = (
+    _world_route('/api/worlds/{world_id}/roll-tables', 'roll-tables', patch_roll_tables),
     _world_route("/api/worlds/{world_id}/historical-map", "historical-map",
                  patch_historical_map),
     _world_route("/api/worlds/{world_id}/history/pins", "history/pins", patch_history_pins),

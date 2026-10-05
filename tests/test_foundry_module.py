@@ -201,14 +201,16 @@ def test_importer_resume_permissions_concurrency_and_preserves_edits(tmp_path):
       const collection=()=>({contents:[]});
       const game={user:{id:'gm',isGM:true},users:{activeGM:{id:'gm'}},
         settings:{registerMenu:(module,key,value)=>{menu=value;}},
-        folders:collection(),journal:collection(),scenes:collection(),modules:new Map([[id,{}]])};
+        folders:collection(),journal:collection(),scenes:collection(),tables:collection(),modules:new Map([[id,{}]])};
       const make=(data)=>({...structuredClone(data),id:data._id||String(++sequence),
         getFlag:(module,key)=>data.flags?.[module]?.[key]});
       const data={schema:1,module:id,name:'Saved world',journals:[{key:'place',name:'Place',
         pages:[{name:'Place',type:'text',text:{format:1,content:'original'}}],sceneLinks:['world']}],
         scenes:[{key:'world',document:{_id:'1234567890abcdef',name:'World',width:200,height:100,
           background:{src:'modules/'+id+'/map.png'},grid:{type:0},
-          notes:[{key:'pin',journal:'place',x:50,y:25,text:'Place'}]}}]};
+          notes:[{key:'pin',journal:'place',x:50,y:25,text:'Place'}]}}],
+        rollTables:[{key:'roll-table:hooks',document:{name:'Hooks',formula:'1d3',
+          results:[{type:'text',text:'Hook',weight:3,range:[1,3]}]}}]};
       const foundry={applications:{api:{DialogV2:class{constructor(options){this.options=options;}}}},
         documents:{Folder:{create:async data=>{const doc=make(data);game.folders.contents.push(doc);return doc;}},
           JournalEntry:{createDocuments:async rows=>{batches.push(rows.length);const added=rows.map(row=>{
@@ -219,7 +221,8 @@ def test_importer_resume_permissions_concurrency_and_preserves_edits(tmp_path):
             const doc=make(row);doc.notes=collection();doc.createEmbeddedDocuments=async(type,rows)=>{
               if(failNotes){failNotes=false;throw Error('interrupted');}
               const added=rows.map(make);doc.notes.contents.push(...added);return added;};
-            game.scenes.contents.push(doc);return doc;});}}}};
+            game.scenes.contents.push(doc);return doc;});}},
+          RollTable:{createDocuments:async rows=>rows.map(row=>{const doc=make(row);game.tables.contents.push(doc);return doc;})}}};
       const context={game,foundry,Hooks:{once:(name,callback)=>{assert.equal(name,'init');init=callback;}},
         fetch:async()=>({ok:true,json:async()=>structuredClone(data)}),
         ui:{notifications:{info:()=>{},error:()=>{}}},console,structuredClone};
@@ -240,7 +243,11 @@ def test_importer_resume_permissions_concurrency_and_preserves_edits(tmp_path):
         assert.ok(journal.pages.contents[0].text.content.includes('@UUID[Scene.1234567890abcdef]'));
         assert.equal(scene.notes.contents[0].pageId,journal.pages.contents[0].id);
         assert.equal(scene.ownership.default,0);assert.equal(journal.ownership.default,0);
+        assert.equal(game.tables.contents.length,1);const table=game.tables.contents[0];
+        assert.equal(table.ownership.default,0);assert.equal(table.displayRoll,false);
+        assert.deepEqual(table.results[0].range,[1,3]);table.name='My hooks';
         const result=await api.importWorld();assert.equal(result.created,0);assert.equal(result.pins,0);
+        assert.equal(table.name,'My hooks');assert.equal(game.tables.contents.length,1);
         data.scenes[0].document.notes[0].journal='missing';await assert.rejects(api.importWorld(),/Invalid/);
         data.scenes[0].document.notes[0].journal='place';
         for(let i=0;i<60;i++)data.journals.push({key:'extra:'+i,name:'Extra '+i,pages:[{name:'Extra',type:'text'}]});
@@ -253,6 +260,9 @@ def test_importer_resume_permissions_concurrency_and_preserves_edits(tmp_path):
         const originalFlag=scene.getFlag;scene.getFlag=()=> 'unrelated';
         await assert.rejects(api.importWorld(),/already in use/);
         assert.equal(game.scenes.contents.length,1);scene.getFlag=originalFlag;
+        data.rollTables[0].document.results[0].range=[2,4];
+        await assert.rejects(api.importWorld(),/weights or ranges/);
+        assert.equal(game.tables.contents.length,1);assert.equal(game.journal.contents.length,61);
         console.log('passed');
       })().catch(error=>{console.error(error);process.exit(1);});
     '''

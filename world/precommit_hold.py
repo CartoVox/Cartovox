@@ -31,6 +31,7 @@ HELD_SUFFIXES = (".json", ".md", ".geojson")
 #: Written by the author or by other requests, never by a rebuild before it
 #: commits; left as they are when a rebuild is abandoned.
 NOT_RESTORED = frozenset({
+    "roll_tables.json",
     "world.json", "world_config.json", "overrides.json", "lore_overrides.json",
     "world_brief.json", "nation_brief.json", "name_choices.json", "lexicon.json", "campaigns.json", "world_hotspots.json",
     "regional_projects.json", "lineage.json", "world_name_reconciliation.json",

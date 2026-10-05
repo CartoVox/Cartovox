@@ -48,6 +48,7 @@
           state,
           annotations: window.AtlasMapAnnotations,
           campaign: services.campaignDomain,
+          fetch: (...args) => window.fetch(...args),
           escapeHtml: actions.escapeHtml,
           requestConfirmation: actions.requestConfirmation,
         });

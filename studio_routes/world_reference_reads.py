@@ -172,6 +172,15 @@ def get_health(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def get_roll_tables(_world_id: str, world_dir: str, _query: Query,
+                    _params: Mapping[str, str]) -> JsonResponse:
+    from world.roll_tables import describe
+    try:
+        return JsonResponse(describe(world_dir))
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse({'error': str(exc)}, 400)
+
+
 def get_campaigns(_world_id: str, world_dir: str, _query: Query,
                   _params: Mapping[str, str]) -> JsonResponse:
     from world.campaign import load_campaigns

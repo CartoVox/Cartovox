@@ -11,3 +11,12 @@
 #app .campaign-map-canvas > :is(#campaign-table-layer, #campaign-fog-layer) { pointer-events: none; }
 #app .campaign-map-canvas > #campaign-table-layer:is(.is-armed, .is-dragging) { pointer-events: all; }
 }
+/* GM table authoring stays in the campaign sidebar, outside the map image. */
+#campaign-roll-tables > :not(summary) { margin: 0 10px 10px; }
+#campaign-roll-tables label { display: grid; gap: 4px; min-width: 0; }
+#campaign-roll-tables input,
+#campaign-roll-tables select,
+#campaign-roll-tables textarea { width: 100%; min-width: 0; max-width: 100%; }
+#campaign-roll-tables .campaign-table-row > label { grid-template-columns: auto minmax(64px, 100px); align-items: center; }
+#campaign-roll-tables .btn-row { flex-wrap: wrap; }
+#roll-table-result { white-space: pre-wrap; overflow-wrap: anywhere; }

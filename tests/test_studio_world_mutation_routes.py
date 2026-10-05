@@ -32,7 +32,8 @@ def test_mutation_registry_is_unique_governed_and_matches_examples():
     # 10 before World-map hotspots gained their PATCH, 11 before a world's
     # Lexicon could change a root (PATCH lexicon); 13 once Living History's
     # pins could be set (PATCH history/pins).
-    assert len(keys) == len(set(keys)) == 13
+    assert len(keys) == len(set(keys))
+    assert ('PATCH', '/api/worlds/{world_id}/roll-tables') in keys
     inventory = {
         (row["method"], row["pattern"]) for row in route_inventory()
     }

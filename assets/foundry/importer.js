@@ -26,6 +26,23 @@ async function content() {
     if (!row.key || keys.has(row.key) || !Array.isArray(row.pages)) throw Error('Invalid journal identity.');
     keys.add(row.key);
   }
+  const tables = new Set();
+  for (const row of data.rollTables || []) {
+    const doc = row.document;
+    if (!row.key || tables.has(row.key) || !doc || !Array.isArray(doc.results) || !doc.results.length) {
+      throw Error('Invalid roll table identity or results.');
+    }
+    tables.add(row.key);
+    let next = 1;
+    for (const result of doc.results) {
+      if (result.type !== 'text' || typeof result.text !== 'string' || !Number.isInteger(result.weight)
+          || result.weight < 1 || result.range?.[0] !== next || result.range?.[1] !== next + result.weight - 1) {
+        throw Error('Invalid roll table weights or ranges.');
+      }
+      next += result.weight;
+    }
+    if (doc.formula !== `1d${next - 1}`) throw Error('Roll table formula does not match its results.');
+  }
   const scenes = new Set();
   for (const row of data.scenes) {
     const doc = row.document;
@@ -129,6 +146,20 @@ async function perform(data) {
       pins += additions.length;
     }
   }
+  if (data.rollTables?.length) {
+    gm();
+    const tableFolder = await folder('RollTable', data.name);
+    for (const row of data.rollTables) {
+      gm();
+      if (existing(game.tables, row.key)) { kept++; continue; }
+      const added = await foundry.documents.RollTable.createDocuments([{
+        ...row.document, ownership: { default: 0 }, displayRoll: false,
+        folder: tableFolder, flags: flags(row.key),
+      }]);
+      if (added.length !== 1) throw Error('A roll table was not created; retry to finish.');
+      created++;
+    }
+  }
   return { created, kept, pins };
 }
 
@@ -143,7 +174,7 @@ Hooks.once('init', () => {
   class ImportMenu extends foundry.applications.api.DialogV2 {
     constructor() {
       super({ window: { title: 'Import CartoVox world' },
-        content: '<p>__CARTOVOX_COUNTS__.</p><p>Import saved maps, gazetteer journals and map pins for the GM. '
+        content: '<p>__CARTOVOX_COUNTS__.</p><p>Import saved maps, gazetteer journals, roll tables and map pins for the GM. '
           + 'This may include story material and hotspot notes. Existing Foundry edits are preserved '
           + 'on retry. Player access stays under your control. Keep this module installed for its map images.</p>'
           + '<p>World and town reference maps are gridless. Hotspot destinations refer back to CartoVox. '

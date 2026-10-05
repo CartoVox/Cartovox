@@ -39,9 +39,10 @@
     return rows.map(([value, label]) => `<option value="${value}"${value === chosen ? ' selected' : ''}>${label}</option>`).join('');
   }
 
-  function create({document: doc, state, annotations, campaign, escapeHtml, requestConfirmation}) {
+  function create({document: doc, state, annotations, campaign, escapeHtml, requestConfirmation, fetch: request}) {
     const node = id => doc.getElementById(id);
     let tool = null, draft = [], drag = null, mounted = false;
+    const rolls = globalThis.AtlasRollTables?.create({document:doc, state, fetch:request, escapeHtml, requestConfirmation});
 
     function status(text) { const line = node('campaign-table-status'); if (line) line.textContent = text; }
     const active = () => campaign.active();
@@ -123,6 +124,7 @@
           <p id="campaign-fog-summary" class="side-note"></p></details>
         <p id="campaign-table-status" class="side-note" role="status"></p>`;
       actions.before(panel);
+      rolls?.mount(actions);
       // The fog lies on the map picture, under the places and journeys the
       // players are shown and under the table's tokens.
       const fogLayer = doc.createElementNS(SVG, 'svg');
@@ -326,6 +328,7 @@
     function render() {
       if (!mounted) mount();
       if (!mounted) return;
+      rolls?.render();
       const current = active();
       renderLayer(current);
       // A campaign render while notes are being typed would wipe them; the

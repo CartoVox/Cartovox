@@ -1,0 +1,240 @@
+"""Revisioned author roll tables grounded in saved regional and biome context."""
+from __future__ import annotations
+
+import html
+import json
+import math
+from pathlib import Path
+import re
+import secrets
+import threading
+
+from .manifest import atomic_write_json, read_json
+from .roll_table_templates import KINDS, prompts
+
+FILE = 'roll_tables.json'
+MAX_BYTES = 8 * 1024 * 1024
+MAX_TABLES = 100
+MAX_ROWS = 100
+LOCK = threading.RLock()
+IDENTITY = re.compile(r'[a-zA-Z0-9_-]{1,80}')
+NOTICE = 'Story suggestions, not simulated events or real-world foraging advice. Review and edit for your campaign.'
+
+
+class Conflict(ValueError):
+    pass
+
+
+def source_stamp(world_dir):
+    root = Path(world_dir)
+    files = ('world_data.npz', 'world.json', 'world_summary.json', 'world_lore.json', 'regional_projects.json')
+    result = []
+    for name in files:
+        path = root / name
+        if path.is_symlink():
+            raise ValueError('Roll table context cannot read symbolic links')
+        stat = path.stat() if path.exists() else None
+        result.append((name, stat.st_size, stat.st_mtime_ns, stat.st_ino) if stat else (name,))
+    return tuple(result)
+
+
+def text(value, maximum, label, required=True):
+    if not isinstance(value, str) or len(value) > maximum or any(ord(c) < 32 and c not in '\n\t' for c in value):
+        raise ValueError(f'{label} must be text of at most {maximum} characters')
+    value = value.strip()
+    if required and not value:
+        raise ValueError(f'{label} must not be empty')
+    return value
+
+
+def entries(value):
+    if not isinstance(value, list) or not 1 <= len(value) <= MAX_ROWS:
+        raise ValueError('A table needs 1 to 100 results')
+    result = []
+    for row in value:
+        if not isinstance(row, dict) or type(row.get('weight')) is not int or not 1 <= row['weight'] <= 100:
+            raise ValueError('Each result weight must be an integer from 1 to 100')
+        result.append({'text': text(row.get('text'), 1000, 'Result'), 'weight': row['weight']})
+    return result
+
+
+def read(world_dir):
+    path = Path(world_dir) / FILE
+    if path.is_symlink():
+        raise ValueError('Roll tables must not be a symbolic link')
+    if not path.exists():
+        return {'schema': 1, 'revision': 0, 'tables': []}
+    if path.stat().st_size > MAX_BYTES:
+        raise ValueError('Roll tables exceed 8 MiB')
+    value = json.loads(path.read_text(encoding='utf-8'))
+    if not isinstance(value, dict) or value.get('schema') != 1 or type(value.get('revision')) is not int or value['revision'] < 0:
+        raise ValueError('Roll table storage needs schema 1 and a valid revision')
+    tables = value.get('tables')
+    if not isinstance(tables, list) or len(tables) > MAX_TABLES:
+        raise ValueError('A world supports up to 100 roll tables')
+    keys = set()
+    for row in tables:
+        if not isinstance(row, dict) or not isinstance(row.get('id'), str) or not IDENTITY.fullmatch(row['id']) or row['id'] in keys:
+            raise ValueError('Roll tables need unique valid identities')
+        keys.add(row['id'])
+        row['title'] = text(row.get('title'), 160, 'Table title')
+        row['notes'] = text(row.get('notes', ''), 4000, 'Table notes', False)
+        row['entries'] = entries(row.get('entries'))
+        if row.get('kind') not in KINDS or not isinstance(row.get('scope'), dict) or not isinstance(row['scope'].get('name'), str):
+            raise ValueError('Roll tables need a valid kind and saved scope')
+        scope = row['scope']
+        text(scope.get('id'), 120, 'Scope identity')
+        text(scope['name'], 200, 'Scope name')
+        biomes = scope.get('biomes')
+        places = scope.get('places')
+        if not isinstance(biomes, list) or not 1 <= len(biomes) <= 27 or type(scope.get('cells')) is not int or scope['cells'] < 1:
+            raise ValueError('Saved table context needs biome shares and a positive cell count')
+        for biome in biomes:
+            if not isinstance(biome, dict):
+                raise ValueError('Saved biome context must be an object')
+            text(biome.get('id'), 80, 'Biome identity')
+            text(biome.get('name'), 120, 'Biome name')
+            share = biome.get('share')
+            if type(share) not in (float, int) or not math.isfinite(share) or not 0 <= share <= 1:
+                raise ValueError('Saved biome shares must be finite fractions')
+        if not isinstance(places, list) or len(places) > 8:
+            raise ValueError('Saved table context supports up to eight nearby places')
+        for place in places:
+            text(place, 200, 'Place name')
+        if row.get('source_revision') is not None:
+            text(row['source_revision'], 80, 'Source revision')
+    return value
+
+
+def catalog(world_dir):
+    """Area-weighted context from the saved grid, including date-line regions."""
+    import numpy as np
+    from .biomes import BIOMES
+    from .gazetteer import build_gazetteer_index
+    from .regional_projects import load_regional_projects
+    root = Path(world_dir)
+    before = source_stamp(root)
+    with np.load(root / 'world_data.npz', allow_pickle=False) as data:
+        biome = np.array(data['biome_id'])
+        realm = np.array(data['realm']) if 'realm' in data.files else None
+    if biome.ndim != 2 or not biome.size or (realm is not None and realm.shape != biome.shape):
+        raise ValueError('Saved biome and realm grids must share a two-dimensional shape')
+    h, w = biome.shape
+    lats = 90 - (np.arange(h) + .5) * 180 / h
+    lons = -180 + (np.arange(w) + .5) * 360 / w
+    area = np.broadcast_to(np.cos(np.radians(lats))[:, None], (h, w))
+    places = build_gazetteer_index(str(root)).get('entries', [])
+    names = {row['id']: row['name'] for row in places}
+    result = []
+
+    def scope(key, name, mask):
+        valid = mask & (biome >= 0) & (biome < len(BIOMES))
+        if not valid.any():
+            return
+        counts = np.bincount(biome[valid].astype(int), weights=area[valid], minlength=len(BIOMES))
+        types = [{'id': BIOMES[i][0], 'name': BIOMES[i][1], 'share': round(float(counts[i] / counts.sum()), 4)}
+                 for i in np.argsort(-counts) if counts[i] > 0]
+        local = []
+        for row in places:
+            if row.get('kind') != 'cities' or row.get('lat') is None or row.get('lon') is None:
+                continue
+            rr = min(h - 1, max(0, int((90 - row['lat']) / 180 * h)))
+            cc = int((row['lon'] + 180) % 360 / 360 * w) % w
+            if mask[rr, cc]:
+                local.append(row['name'])
+        result.append({'id': key, 'name': str(name), 'biomes': types, 'places': local[:8], 'cells': int(valid.sum())})
+
+    for i, (identifier, name, _) in enumerate(BIOMES):
+        if (biome == i).any():
+            scope('biome:' + identifier, name, biome == i)
+    if realm is not None:
+        for identifier in np.unique(realm[realm >= 0]):
+            numeric = int(identifier)
+            scope('realm:' + str(numeric), names.get('realms:C' + str(numeric + 1), 'Realm ' + str(numeric + 1)), realm == identifier)
+    projects = load_regional_projects(str(root), decorate=False)
+    if projects.get('skipped_records'):
+        raise ValueError('Repair damaged regional projects before generating regional roll tables')
+    for project in projects.get('projects', []):
+        south, north, west, east = project['bounds']
+        columns = ((lons - west) % 360) <= east - west
+        mask = ((lats >= south) & (lats <= north))[:, None] & columns[None, :]
+        scope('region:' + project['id'], project['title'], mask)
+    if before != source_stamp(root):
+        raise Conflict('The world changed while reading roll table context. Reload and try again.')
+    return result
+
+
+def describe(world_dir, include_scopes=True):
+    value = read(world_dir)
+    revision = (read_json(str(Path(world_dir) / 'world.json'), {}) or {}).get('active_revision')
+    for table in value['tables']:
+        table['stale'] = table.get('source_revision') != revision
+        table['total'] = sum(row['weight'] for row in table['entries'])
+    value['notice'] = NOTICE
+    if include_scopes:
+        value['scopes'] = catalog(world_dir)
+        value['kinds'] = KINDS
+    return value
+
+
+def update(world_dir, command):
+    with LOCK:
+        value = read(world_dir)
+        if type(command.get('revision')) is not int or command['revision'] != value['revision']:
+            raise Conflict('Roll tables changed in another window. Your draft is kept; reload before saving again.')
+        action = command.get('action')
+        if action == 'generate':
+            if len(value['tables']) >= MAX_TABLES:
+                raise ValueError('A world supports up to 100 roll tables')
+            kind = command.get('kind')
+            if kind not in KINDS:
+                raise ValueError('Choose encounters, foraging or hazards')
+            selected = next((row for row in catalog(world_dir) if row['id'] == command.get('scope')), None)
+            if not selected:
+                raise ValueError('That scope has no saved grid cells; reload and choose an available biome or region')
+            table = {'id': secrets.token_hex(8), 'kind': kind, 'title': selected['name'] + ' — ' + KINDS[kind],
+                     'scope': selected, 'notes': '', 'entries': prompts(kind, selected),
+                     'source_revision': (read_json(str(Path(world_dir) / 'world.json'), {}) or {}).get('active_revision')}
+            value['tables'].append(table)
+        elif action in ('save', 'delete'):
+            table = next((row for row in value['tables'] if row['id'] == command.get('id')), None)
+            if table is None:
+                raise KeyError('That roll table is no longer in this world')
+            if action == 'delete':
+                value['tables'].remove(table)
+            else:
+                table['title'] = text(command.get('title'), 160, 'Table title')
+                table['notes'] = text(command.get('notes', ''), 4000, 'Table notes', False)
+                table['entries'] = entries(command.get('entries'))
+        else:
+            raise ValueError('Choose generate, save or delete')
+        value['revision'] += 1
+        if len((json.dumps(value, ensure_ascii=False, indent=2) + '\n').encode('utf-8')) > MAX_BYTES:
+            raise ValueError('Roll tables exceed 8 MiB')
+        atomic_write_json(str(Path(world_dir) / FILE), value)
+        return describe(world_dir, include_scopes=False)
+
+
+def foundry(table):
+    """A native RollTable with exact contiguous ranges matching author weights."""
+    results, start = [], 1
+    for row in entries(table['entries']):
+        end = start + row['weight'] - 1
+        results.append({'type': 'text', 'text': html.escape(row['text'], quote=True),
+                        'weight': row['weight'], 'range': [start, end], 'drawn': False})
+        start = end + 1
+    return {'name': table['title'], 'description': '<p>' + html.escape(NOTICE) + '</p><p>' +
+            html.escape(table['scope']['name']) + '</p><p>' + html.escape(table.get('notes', '')).replace('\n', '<br>') + '</p>',
+            'formula': '1d' + str(start - 1), 'replacement': True, 'displayRoll': False,
+            'ownership': {'default': 0}, 'results': results}
+
+
+def draw(table, randbelow=secrets.randbelow):
+    rows = entries(table['entries'])
+    roll = randbelow(sum(row['weight'] for row in rows)) + 1
+    edge = 0
+    for index, row in enumerate(rows):
+        edge += row['weight']
+        if roll <= edge:
+            return {'roll': roll, 'index': index, 'text': row['text']}
+    raise AssertionError('Unreachable weighted result')

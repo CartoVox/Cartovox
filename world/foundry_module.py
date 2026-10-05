@@ -404,19 +404,22 @@ def build(world_dir):
             place = journal_rows.get('cities:' + key.removeprefix('town:'))
             if place:
                 place.setdefault('sceneLinks', []).append(key)
+    from .roll_tables import read as read_roll_tables, foundry as foundry_roll_table
+    roll_tables = [{'key': 'roll-table:' + row['id'], 'document': foundry_roll_table(row)}
+                   for row in read_roll_tables(root)['tables']]
     after = _world_stamp(root)
     current_linked = scene_projects.listing(world_id=identity[0])['scenes']
     if before != after or linked != current_linked or any(
             stamp != _stamp(folder, names) for folder, names, stamp in scene_stamps):
         raise NotReady('The saved world changed during export. Retry with the latest saved revision.')
     _ready(root, manifest)
-    content = dict(schema=1, module=module_id, name=name, journals=journals, scenes=scenes,
+    content = dict(schema=1, module=module_id, name=name, journals=journals, scenes=scenes, rollTables=roll_tables,
                    warnings=warnings, source_revision=manifest.get('active_revision'))
     content['fingerprint'] = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
     assets['content.json'] = json.dumps(content, ensure_ascii=False, allow_nan=False).encode()
     assets['importer.js'] = Path(resource_path('assets/foundry/importer.js')).read_bytes().replace(
         b'__CARTOVOX_MODULE_ID__', module_id.encode()).replace(b'__CARTOVOX_COUNTS__',
-        (f"{len(scenes)} maps, {len(journals)} journals and "
+        (f"{len(scenes)} maps, {len(journals)} journals, {len(roll_tables)} roll tables and "
          f"{sum(len(row['document']['notes']) for row in scenes)} pins").encode())
     assets['module.json'] = json.dumps(dict(id=module_id, title='CartoVox: ' + name,
         description='Saved maps, gazetteer and pins. Import from Module Settings as GM.',
@@ -425,7 +428,8 @@ def build(world_dir):
     assets['README.txt'] = (f'CartoVox: {name}\n\nExtract {module_id} into Foundry Data/modules/. '
         'Restart Foundry, enable this module in your game, then Configure Settings > Module Settings '
         '> Import CartoVox world. Only a GM can import. Enabling never imports automatically.\n\n'
-        'All imported scenes and journals are GM-only. Grant player access in Foundry when ready. '
+        'All imported scenes, journals and roll tables are GM-only. Grant player access in Foundry when ready. '
+        'Roll tables are editable story suggestions, not simulated events. Their weights and ranges match the author edition. '
         'Gazetteer story material, Your lore (including accepted imported note text) and hotspot notes may contain spoilers. Manuscripts, books and '
         'imported attachments are excluded. Hotspot destinations remain CartoVox references.\n\n'
         'Repeated import preserves existing documents and adds missing documents/pins after failure. '
