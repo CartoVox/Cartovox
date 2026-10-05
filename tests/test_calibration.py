@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from PIL import Image
+import pytest
 
 import world.calibration as calibration
 
@@ -96,3 +97,44 @@ def test_full_source_gate_runs_real_fast_cohort_against_versioned_baseline():
     assert str(baseline.relative_to(root)) in gate
     assert "--drift-note" in cli
     assert "--write-baseline" in cli
+
+
+def test_baseline_refuses_a_different_seed_population():
+    cohort = calibration.Cohort("same-name", "unit", (1, 2, 3), 10, 5)
+    summary = calibration.summarize_records(
+        [{"seed": seed, "status": "passed", "metrics": _metrics(seed)}
+         for seed in cohort.seeds], cohort=cohort, preset="balanced")
+    baseline = calibration.baseline_from_summary(summary)
+    summary["requested_seeds"] = [1, 2, 4]
+    assert calibration.compare_baseline(summary, baseline)["compatible"] is False
+
+
+@pytest.mark.parametrize("failed,drift,exit_code", [(1, False, 1), (0, True, 2)])
+def test_cli_cannot_replace_a_baseline_from_failed_or_unreviewed_runs(
+        tmp_path, monkeypatch, failed, drift, exit_code):
+    import calibrate
+    human = tmp_path / "summary.md"
+    human.write_text("Synthetic calibration\n")
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text("original baseline")
+    result = {"summary": {"failure_count": failed},
+              "requires_explanation": drift, "baseline": {"replacement": True},
+              "human_summary": str(human), "raw": "raw", "contact_sheet": "sheet"}
+    monkeypatch.setattr(calibrate, "run_calibration", lambda *a, **k: result)
+    assert calibrate.main(["--write-baseline", str(baseline)]) == exit_code
+    assert baseline.read_text() == "original baseline"
+
+
+@pytest.mark.parametrize("dirty,unchanged", [(True, True), (False, False)])
+def test_world_baseline_requires_unchanged_clean_source(tmp_path, monkeypatch, dirty, unchanged):
+    import calibrate
+    human = tmp_path / "summary.md"
+    human.write_text("Synthetic calibration\n")
+    target = tmp_path / "baseline.json"
+    result = {"summary": {"failure_count": 0, "source": {"dirty": dirty},
+                          "source_unchanged": unchanged},
+              "requires_explanation": False, "baseline": {},
+              "human_summary": str(human), "raw": "raw", "contact_sheet": "sheet"}
+    monkeypatch.setattr(calibrate, "run_world_calibration", lambda *a, **k: result)
+    assert calibrate.main(["--worlds", "--write-baseline", str(target)]) == 1
+    assert not target.exists()

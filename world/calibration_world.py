@@ -19,6 +19,8 @@ import math
 import os
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 import tempfile
 import time
 from typing import Any
@@ -55,6 +57,8 @@ WORLD_METRICS: dict[str, str] = {
     "land_elevation_p90_m": "land elevation P90 (m)",
     "land_relief_p90_p10_m": "land relief P90-P10 (m)",
     "mean_land_slope_m_per_km": "mean land slope (m/km)",
+    "mountain_cell_share": "land cells at least 1,500 m high (share)",
+    "mountain_neighbour_relief_p90_m": "mountain one-cell neighbour relief P90 (m; grid dependent)",
     # climate
     "land_temperature_mean_c": "mean land temperature (°C)",
     "land_precipitation_mean_mm": "mean land precipitation (mm/yr)",
@@ -264,6 +268,22 @@ def collect_world_metrics(world_dir: str | Path) -> dict[str, Any]:
                 grad_y, grad_x = np.gradient(elevation.astype(float), cell_km)
                 slope = np.hypot(grad_x, grad_y)
                 metrics["mean_land_slope_m_per_km"] = _mean(slope[land])
+                from .sphere import Grid
+                mountain = land & (elevation >= 1500) & np.isfinite(elevation)
+                metrics["mountain_cell_share"] = float(mountain.sum()) / max(1, int(land.sum()))
+                if mountain.any():
+                    grid = Grid(width, height, radius_km)
+                    low, high = elevation.copy(), elevation.copy()
+                    for dy in (-1, 0, 1):
+                        row = grid.roll_y(elevation, dy) if dy else elevation
+                        for dx in (-1, 0, 1):
+                            if not (dx or dy):
+                                continue
+                            neighbour = grid.roll_x(row, dx) if dx else row
+                            np.minimum(low, neighbour, out=low)
+                            np.maximum(high, neighbour, out=high)
+                    metrics["mountain_neighbour_relief_p90_m"] = float(
+                        np.percentile((high - low)[mountain], 90))
 
         plate_id = fields.get("plate_id")
         boundary = fields.get("boundary_type")
@@ -516,6 +536,9 @@ WORLD_COHORTS = {
     "release": Cohort(
         "release", "release-candidate full-world calibration",
         COHORTS["release"].seeds, 720, 360),
+    "full": Cohort(
+        "full", "shipping-resolution six-seed calibration without iteration shortcuts",
+        COHORTS["fast"].seeds, 1440, 720),
 }
 
 
@@ -540,10 +563,11 @@ def build_saved_world(seed: int, *, preset: str, width: int, height: int,
     from .presets import get_preset_config
 
     cfg = get_preset_config(preset)
-    cfg = dataclasses.replace(
-        cfg, seed=int(seed), width=int(width), height=int(height),
-        out_dir=out_dir, moisture_iterations=min(cfg.moisture_iterations, 140),
-        current_iterations=min(cfg.current_iterations, 500))
+    changes = dict(seed=int(seed), width=int(width), height=int(height), out_dir=out_dir)
+    if width < 1440 or height < 720:
+        changes.update(moisture_iterations=min(cfg.moisture_iterations, 140),
+                       current_iterations=min(cfg.current_iterations, 500))
+    cfg = dataclasses.replace(cfg, **changes)
     started = time.time()
     before = _peak_rss_mb()
     stats = build_world(cfg, atlas_enabled=False, prepare_deferred_atlas=False)
@@ -551,7 +575,27 @@ def build_saved_world(seed: int, *, preset: str, width: int, height: int,
         "stats": stats,
         "build_seconds": time.time() - started,
         "peak_rss_mb": max(_peak_rss_mb(), before),
+        "simulation_settings": {"width": cfg.width, "height": cfg.height,
+                                "moisture_iterations": cfg.moisture_iterations,
+                                "current_iterations": cfg.current_iterations},
     }
+
+
+def _isolated_saved_world(seed: int, **kwargs) -> dict:
+    """Keep per-world timing/RSS independent of earlier worlds and collectors."""
+    with tempfile.TemporaryDirectory(prefix="cartovox-calibration-worker-") as folder:
+        result_path = Path(folder) / "result.json"
+        code = """import json, sys
+from pathlib import Path
+from world.calibration_world import build_saved_world
+result = build_saved_world(int(sys.argv[1]), **json.loads(sys.argv[2]))
+result.pop('stats', None)
+Path(sys.argv[3]).write_text(json.dumps(result), encoding='utf-8')
+"""
+        subprocess.run([sys.executable, "-u", "-c", code, str(seed),
+                        json.dumps(kwargs), str(result_path)],
+                       cwd=Path(__file__).resolve().parents[1], check=True)
+        return json.loads(result_path.read_text(encoding="utf-8"))
 
 
 def run_world_calibration(
@@ -568,6 +612,8 @@ def run_world_calibration(
     """Generate the cohort's compact worlds and record every collector."""
 
     cohort = WORLD_COHORTS[cohort_name]
+    from desktop.build.release_evidence import source_snapshot
+    source_before = source_snapshot(Path(__file__).resolve().parents[1])
     if seeds is not None:
         cohort = Cohort(cohort.name, cohort.purpose, tuple(int(s) for s in seeds),
                         cohort.width, cohort.height)
@@ -581,7 +627,8 @@ def run_world_calibration(
         if world_dir.exists():
             shutil.rmtree(world_dir)
         try:
-            built = dict(world_builder(
+            builder = _isolated_saved_world if world_builder is build_saved_world else world_builder
+            built = dict(builder(
                 seed, preset=preset, width=cohort.width, height=cohort.height,
                 out_dir=str(world_dir)))
             collected = collect_world_metrics(world_dir)
@@ -599,6 +646,8 @@ def run_world_calibration(
                 warnings.append("most settlements are off the main landmass")
             records.append({
                 "seed": seed, "status": "passed",
+                "attempts": 1, "fallback_jobs": 0,
+                "simulation_settings": built.get("simulation_settings"),
                 "metrics": {key: value for key, value in metrics.items()
                             if value is not None},
                 "missing_metrics": collected["missing"],
@@ -608,6 +657,7 @@ def run_world_calibration(
         except Exception as error:  # a failed seed is calibration evidence
             records.append({
                 "seed": seed, "status": "failed",
+                "attempts": 1, "fallback_jobs": 0,
                 "error": f"{type(error).__name__}: {error}",
             })
         finally:
@@ -617,6 +667,13 @@ def run_world_calibration(
         records, cohort=cohort, preset=preset, metric_labels=WORLD_METRICS)
     summary["kind"] = "full-world"
     summary["schema_version"] = WORLD_CALIBRATION_SCHEMA_VERSION
+    source_after = source_snapshot(Path(__file__).resolve().parents[1])
+    summary["source"] = source_after
+    summary["source_unchanged"] = all(source_before.get(key) == source_after.get(key)
+                                      for key in ("commit", "tree", "dirty", "changes"))
+    summary["execution"] = {"requested_jobs": len(cohort.seeds), "attempted_jobs": len(records),
+                            "failed_jobs": summary["failure_count"], "fallback_jobs": 0,
+                            "policy": "One attempt per seed; no fallback, retry or substitute world."}
     comparison = None
     if baseline_path:
         baseline = json.loads(Path(baseline_path).read_text(encoding="utf-8"))
@@ -625,7 +682,7 @@ def run_world_calibration(
     raw_path.write_text(json.dumps({
         "schema_version": WORLD_CALIBRATION_SCHEMA_VERSION,
         "kind": "full-world",
-        "summary": summary, "comparison": comparison,
+        "summary": summary, "comparison": comparison, "source_before": source_before,
         "drift_note": drift_note,
         "records": [{key: value for key, value in row.items()
                      if key != "thumbnail"} for row in records],

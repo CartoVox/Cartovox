@@ -150,7 +150,7 @@ def baseline_from_summary(summary: Mapping[str, Any]) -> dict[str, Any]:
             "robust_high": row["p90"],
             "material_tolerance": round(max(span * 0.35, abs(float(row["median"])) * 0.03), 6),
         }
-    return {
+    baseline = {
         "schema_version": BASELINE_SCHEMA_VERSION,
         "kind": "atlas-structural-calibration-baseline",
         "cohort": summary.get("cohort"),
@@ -159,6 +159,9 @@ def baseline_from_summary(summary: Mapping[str, Any]) -> dict[str, Any]:
         "seeds": summary.get("requested_seeds"),
         "metrics": metrics,
     }
+    if summary.get("source"):
+        baseline["source"] = summary["source"]
+    return baseline
 
 
 def compare_baseline(summary: Mapping[str, Any],
@@ -172,6 +175,9 @@ def compare_baseline(summary: Mapping[str, Any],
                 "field": field, "baseline": baseline.get(field),
                 "current": summary.get(field),
             })
+    if baseline.get("seeds") != summary.get("requested_seeds"):
+        incompatibilities.append({"field": "seeds", "baseline": baseline.get("seeds"),
+                                  "current": summary.get("requested_seeds")})
     drift = []
     current = summary.get("distributions") or {}
     for key, expected in (baseline.get("metrics") or {}).items():

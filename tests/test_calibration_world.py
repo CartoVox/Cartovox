@@ -25,6 +25,32 @@ from world.scientific_validation import (
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_full_cohort_uses_shipping_iterations_instead_of_compact_limits(monkeypatch, tmp_path):
+    from world.presets import get_preset_config
+    import generate
+    observed = []
+    monkeypatch.setattr(generate, "build_world", lambda config, **kwargs: observed.append(config) or {})
+    full = cw.WORLD_COHORTS["full"]
+    assert (full.width, full.height) == (1440, 720)
+    cw.build_saved_world(991, preset="balanced", width=full.width, height=full.height,
+                         out_dir=str(tmp_path))
+    expected = get_preset_config("balanced")
+    assert observed[0].moisture_iterations == expected.moisture_iterations
+    assert observed[0].current_iterations == expected.current_iterations
+
+
+def test_mountain_grain_measures_neighbour_relief_without_changing_archive(tmp_path):
+    elevation = np.full((6, 12), 2000.0)
+    elevation[2, 5] = 3000.0
+    archive = tmp_path / "world_data.npz"
+    np.savez(archive, land=np.ones(elevation.shape, dtype=bool), elevation=elevation)
+    before = archive.read_bytes()
+    metrics = cw.collect_world_metrics(tmp_path)["metrics"]
+    assert metrics["mountain_cell_share"] == 1.0
+    assert metrics["mountain_neighbour_relief_p90_m"] > 0
+    assert archive.read_bytes() == before
+
+
 @pytest.mark.parametrize("module_name", [
     "world.calibration_world", "world.atlas_stages",
 ])
@@ -123,12 +149,17 @@ def test_full_world_cohort_records_every_seed_with_a_fake_builder(tmp_path):
     assert summary["kind"] == "full-world"
     assert summary["success_count"] == 2 and summary["failure_count"] == 1
     assert summary["failed_seeds"][0]["seed"] == 104729
+    assert summary["execution"] == {
+        "requested_jobs": 3, "attempted_jobs": 3, "failed_jobs": 1,
+        "fallback_jobs": 0,
+        "policy": "One attempt per seed; no fallback, retry or substitute world."}
     distributions = summary["distributions"]
     assert distributions["build_seconds"]["count"] == 2
     assert distributions["land_fraction"]["label"] == "land fraction"
     assert "moisture_closure_relative" not in distributions  # never invented
     raw = json.loads(Path(result["raw"]).read_text(encoding="utf-8"))
     assert raw["kind"] == "full-world"
+    assert all(row["attempts"] == 1 and row["fallback_jobs"] == 0 for row in raw["records"])
     assert raw["records"][0]["missing_metrics"]
     assert Path(result["human_summary"]).read_text(encoding="utf-8").startswith(
         "# Atlas full-world calibration")
