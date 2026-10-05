@@ -380,3 +380,42 @@ def test_adoption_keeps_every_identity_that_still_matches():
     # route only where both its ends are kept.
     assert decisions=={'s1':'confirm','s2':'confirm','s3':'reject','r1':'confirm'}
     assert added==3 and state['identity_review']['version']==5
+
+
+@pytest.mark.parametrize('path', ['.map-tiles/tile.png', '.map-tiles/tile.json',
+                                 '.cartovox-edit-session.json', '.cartovox-documents.lock'])
+def test_new_draft_survives_display_and_coordination_bookkeeping(source, monkeypatch, path):
+    _, state = ready(source, monkeypatch)
+    file = source / path
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_bytes(b'generated bookkeeping')
+    assert not drafts.list_drafts(source)[0]['stale']
+    assert drafts.act(source, state['id'], 'accept')['status'] == 'accepted'
+    assert state['signature_version'] == 3
+
+
+def test_version_two_draft_keeps_its_original_tile_signature(source, monkeypatch):
+    file = source / '.map-tiles/tile.png'
+    file.parent.mkdir()
+    file.write_bytes(b'old tile')
+    folder, state = ready(source, monkeypatch)
+    state['signature_version'] = 2
+    state['source_signature'] = drafts.signature(source, 2)
+    drafts._write(folder, state)
+    assert not drafts.list_drafts(source)[0]['stale']
+    file.write_bytes(b'new tile')
+    assert drafts.list_drafts(source)[0]['stale']
+
+
+def test_tile_used_as_a_simulation_input_remains_checked(source, monkeypatch):
+    file = source / '.map-tiles/tile.png'
+    file.parent.mkdir()
+    file.write_bytes(b'heightmap')
+    config = read_json(str(source / 'world_config.json'))
+    config['terrain_heightmap_path'] = '.map-tiles/tile.png'
+    (source / 'world_config.json').write_text(json.dumps(config), encoding='utf-8')
+    _, state = ready(source, monkeypatch)
+    file.write_bytes(b'changed heightmap')
+    assert drafts.list_drafts(source)[0]['stale']
+    with pytest.raises(RuntimeError, match='changed'):
+        drafts.act(source, state['id'], 'accept')

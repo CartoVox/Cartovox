@@ -78,12 +78,12 @@ def _viewing_cache(relative):
     return Path(relative).parts[0] in {GEOSITES, DEPOSITS}
 
 
-def signature(source, version=2):
+def signature(source, version=3):
     """Detect ordinary source changes without repeatedly loading numerical arrays."""
     from .upsample import is_rebuildable_scaled_cache_path
-    if version not in {1, 2}: raise ValueError("Unknown draft freshness version")
+    if version not in {1, 2, 3}: raise ValueError("Unknown draft freshness version")
     inputs = set()
-    if version == 2:
+    if version >= 2:
         config = read_json(str(Path(source) / "world_config.json"), {}) or {}
         if isinstance(config, dict):
             for field in ("terrain_heightmap_path", "tectonic_intent_path", "geologic_foundation_path"):
@@ -94,7 +94,13 @@ def signature(source, version=2):
         relative = str(entry.relative_to(source))
         # Kept map pictures, and the measurements some maps keep, arrive
         # whenever the author looks at a map; looking never changes the world.
-        ignored = relative.split(os.sep)[0] in {"renders", ".render-cache"} or is_rebuildable_scaled_cache_path(relative) or version == 2 and (_display_cache(relative) or _viewing_cache(relative))
+        ignored = relative.split(os.sep)[0] in {"renders", ".render-cache"} or is_rebuildable_scaled_cache_path(relative) or version >= 2 and (_display_cache(relative) or _viewing_cache(relative))
+        if version >= 3:
+            # New signatures ignore derived viewport tiles and cooperative
+            # session/OS lock markers. Older signatures retain their exact
+            # recorded meaning; an explicitly configured input always wins.
+            ignored = ignored or Path(relative).parts[0] == ".map-tiles" or relative in {
+                ".cartovox-edit-session.json", ".cartovox-documents.lock"}
         if ignored and relative not in inputs:
             continue
         if entry.is_symlink():
@@ -146,7 +152,7 @@ def reserve(source, submission, identifier):
         folder.mkdir(parents=True)
         state = {"id": identifier, "source_id": Path(source).name,
                  "target_id": "world_" + identifier, "status": "queued", "created_at": time.time(),
-                 "source_signature": source_signature, "signature_version": 2, "submission": request,
+                 "source_signature": source_signature, "signature_version": 3, "submission": request,
                  "seed": int(config["seed"]), "preset": manifest.get("preset", "balanced"),
                  "name": str(manifest.get("name") or "World") + " — rebuilt copy", "review": review}
         _write(folder, state)
