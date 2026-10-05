@@ -621,3 +621,7 @@ This note grows as the work lands.
   drafting cases across three widths, with four existing viewport skips.
   All 12 related writing screen comparisons passed. Exact results and inputs
   were archived and checked; final installer inclusion is recorded separately.
+  Local packaging preparation now retains that qualified runtime and the latest
+  notes on a clean committed snapshot. The repository quality gate completed
+  with zero blocking findings; its 37 advisory size trends remain in the report.
+  Actual package and installed-workflow results remain separate from preparation.
