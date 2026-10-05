@@ -17,7 +17,16 @@ This note grows as the work lands.
   The final runtime also passed production science and recovery: a full
   1440×720 world passed all gate decisions, and interrupted-job, atomic-write,
   scene-link and visible recovery checks passed. Existing science warnings are
-  retained. Export and installer checks continue on the qualified runtime.
+  retained. Export checks passed 280 source cases, all 72 browser journeys
+  and parsing/reimport checks for all 12 required destination formats. The
+  distribution contract gate passed 138 cases. The Mac DMG passed frozen
+  startup and signature checks; its actual read-only mounted executable and
+  sealed interface match the qualified runtime, including the drafting backend.
+  Linux freezing passed the scan of all 500 ELF files at the GLIBC 2.28 floor,
+  and its compiled manuscript backend and sealed interface matched. The
+  verification harness now leaves scratch creation to the verifier inside a
+  private owned parent; its safety guard stays intact. Package verification
+  and current V6 reinstall checks resumed with the verified builds preserved.
   The 341 measured generation files still match the completed native Mac run.
   Windows, V5 upgrades and native Linux CPU timings are excluded at the user's
   request; Docker package checks and current V6 data retention remain included.
