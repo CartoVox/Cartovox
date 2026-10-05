@@ -26,7 +26,13 @@ This note grows as the work lands.
   and its compiled manuscript backend and sealed interface matched. The
   verification harness now leaves scratch creation to the verifier inside a
   private owned parent; its safety guard stays intact. Package verification
-  and current V6 reinstall checks resumed with the verified builds preserved.
+  passed for both the DEB and portable archive, including frozen startup and
+  virtual-window checks. Current V6 removal/reinstall preserved the saved world
+  and manuscript files on Mac and Docker Linux, with actual reopened reads.
+  The Linux trial resolves declared dependencies through the package manager,
+  uses the verifier’s software-display settings, and collects rotated logs
+  without requiring an optional current log folder. Its substantive retention
+  results were recovered and checked after that log-copy failure.
   The 341 measured generation files still match the completed native Mac run.
   Windows, V5 upgrades and native Linux CPU timings are excluded at the user's
   request; Docker package checks and current V6 data retention remain included.
