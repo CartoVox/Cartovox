@@ -617,3 +617,7 @@ This note grows as the work lands.
   The corrected clean integration passed all 640 checks in its 33 affected
   source modules and syntax checks for all nine changed JavaScript files.
   Browser and installed-workflow qualification remain separate evidence.
+  Its completed browser integration passed 77 cases, including all 12 new
+  drafting cases across three widths, with four existing viewport skips.
+  All 12 related writing screen comparisons passed. Exact results and inputs
+  were archived and checked; final installer inclusion is recorded separately.
