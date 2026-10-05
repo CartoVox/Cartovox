@@ -83,6 +83,7 @@ def run_atlas_variants(handle: JobHandle, spec: AtlasVariantsSpec) -> None:
         stopped = bool(result.get("stopped"))
         refresh_complete = (
             spec.refresh_labels and not stopped
+            and not skipped_count
             and completed_count == requested_count
             and source_before == sources(world_dir))
         if refresh_complete:
@@ -140,17 +141,25 @@ def run_pdf_atlas(handle: JobHandle, spec: PdfAtlasSpec) -> None:
         if spec.refresh:
             source_before = sources(spec.world_dir)
             label_output = 'named' if spec.labelled else 'unlabelled'
-            if (read_json(os.path.join(spec.world_dir, 'world_summary.json'), {}) or {}).get('atlas_plates'):
+            has_saved = bool((read_json(os.path.join(spec.world_dir, 'world_summary.json'), {}) or {}).get('atlas_plates'))
+            has_deferred = bool(plan['freshness']['not_drawn'])
+            saved_share = .375 if has_deferred else .75
+            if has_saved:
                 result = render_saved_atlas_variants(
                     spec.world_dir, label_output=label_output, missing_only=False,
-                    progress_callback=lambda fraction, message: handle.progress(fraction * .75, message),
+                    progress_callback=lambda fraction, message: handle.progress(fraction * saved_share, message),
                     stop_callback=handle.stop_requested, log_callback=handle.log)
                 if result.get('stopped'):
                     raise GenerationCancelled('Atlas refresh stopped before binding.')
-            if plan['freshness']['not_drawn']:
+                completed = int(result.get('completed_plate_count') or 0)
+                requested = int(result.get('requested_plate_count') or 0)
+                if not requested or completed != requested or result.get('skipped'):
+                    raise AtlasNeedsReview('Some sheets could not be refreshed. Their saved editions were kept; review and retry.')
+            if has_deferred:
+                offset = saved_share if has_saved else 0
                 result = render_deferred_atlas(
                     spec.world_dir, label_output=label_output,
-                    progress_callback=lambda fraction, message: handle.progress(fraction * .75, message),
+                    progress_callback=lambda fraction, message: handle.progress(offset + fraction * (.75 - offset), message),
                     stop_callback=handle.stop_requested, log_callback=handle.log)
                 handle.cancel()
                 if result.get('deferred'):

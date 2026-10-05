@@ -256,6 +256,9 @@ This note grows as the work lands.
 
 ## Fixes
 
+- **Fixed:** an incomplete PDF atlas refresh keeps the “maps out of date”
+  warning, and progress advances smoothly through both drawing passes.
+
 - **Fixed:** coastal starting towns and small realms produce migration and
   influence maps. Unreachable origins explain how to choose another start.
 
