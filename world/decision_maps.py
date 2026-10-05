@@ -824,7 +824,7 @@ def maritime_ports(world_dir: str | None) -> list[dict]:
     if not world_dir:
         return []
     try:
-        from .travel import travel_places
+        from world.travel_inputs import travel_places
         places = travel_places(world_dir).get("places") or []
     except (FileNotFoundError, TypeError, ValueError):
         return []

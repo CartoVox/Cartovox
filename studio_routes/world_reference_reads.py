@@ -413,7 +413,7 @@ def get_names_by_meaning(_world_id: str, world_dir: str, query: Query,
 def get_travel_places(_world_id: str, world_dir: str, query: Query,
                       _params: Mapping[str, str]) -> JsonResponse:
     try:
-        from world.travel import travel_places
+        from world.travel_inputs import travel_places
         # ``include``: settlement ids to list even outside the busiest towns,
         # so the Manuscript's "Show the route" can open any journey.
         include = [part.strip() for part in query_value(query, "include", "").split(",") if part.strip()][:8]

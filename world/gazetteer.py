@@ -2069,7 +2069,7 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
         pass
     resources = (cell or {}).get("geological_resources") or {}
     try:
-        from .travel import RESOURCE_TRADE_GOODS
+        from world.travel_settings import RESOURCE_TRADE_GOODS
         goods = RESOURCE_TRADE_GOODS.get(str(resources.get("primary") or ""))
         if goods and _num(resources.get("prospectivity")) and _num(resources.get("prospectivity")) > 0.3:
             facts.append(_fact("The ground gives", goods, DERIVED))

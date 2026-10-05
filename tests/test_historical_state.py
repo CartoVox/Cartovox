@@ -16,7 +16,8 @@ from world.manuscript.handoff import review_scene_start, start_scene
 from world.manuscript.links import continuity_report
 from world.manuscript.scene_context import scene_context
 from world.manuscript.scenes import normalise_scene
-from world.travel import solve_travel_route, travel_places
+from world.travel import solve_travel_route
+from world.travel_inputs import travel_places
 
 
 @pytest.fixture

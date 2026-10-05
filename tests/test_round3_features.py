@@ -168,7 +168,7 @@ def test_a_resimulated_window_reports_its_drainage_network():
 
 
 def test_the_travel_journal_is_written_from_the_cells_crossed():
-    from world.travel import _journal
+    from world.travel_reading import _journal
 
     grid = Grid(64, 32, 6371.0)
     land = np.ones((32, 64), dtype=bool)
@@ -204,7 +204,8 @@ def test_the_travel_journal_is_written_from_the_cells_crossed():
 
 def test_journal_entries_are_placed_in_degrees_and_cover_the_route():
     import pytest
-    from world.travel import _journal, _route_distance
+    from world.travel_reading import _journal
+    from world.travel_ground import _route_distance
 
     grid = Grid(64, 32, 6371.0)
     shape = (32, 64)

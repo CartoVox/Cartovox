@@ -36,7 +36,7 @@ def journey_settings(row: Mapping[str, Any], *, strict: bool = False) -> dict[st
     An empty season means use the scene's departure date. ``annual`` is an
     explicit choice and must not be replaced by that date's season.
     """
-    from ..travel import PROFILES, SEASONS
+    from world.travel_settings import PROFILES, SEASONS
     profile = row.get("travel_profile")
     season = row.get("travel_season")
     profile = "balanced" if profile is None or profile == "" else profile

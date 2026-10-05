@@ -322,7 +322,7 @@ def _travel_world(tmp_path, *, rail=False, road_kind=None):
 
 
 def test_rail_is_offered_only_on_a_world_with_a_railway(tmp_path):
-    from world.travel import travel_places
+    from world.travel_inputs import travel_places
     plain = travel_places(str(_travel_world(tmp_path / "a")))
     assert "rail" not in [mode["id"] for mode in plain["modes"]]
     assert all("rail" not in place["modes"] for place in plain["places"])
@@ -333,7 +333,7 @@ def test_rail_is_offered_only_on_a_world_with_a_railway(tmp_path):
 
 @pytest.mark.parametrize('kind', ['railway', 'RAILWAY'])
 def test_case_insensitive_railways_offer_the_same_travel_mode(tmp_path, kind):
-    from world.travel import travel_places
+    from world.travel_inputs import travel_places
     world = _travel_world(tmp_path, rail=True)
     path = world / 'world_features.geojson'
     features = json.loads(path.read_text())
@@ -343,7 +343,7 @@ def test_case_insensitive_railways_offer_the_same_travel_mode(tmp_path, kind):
 
 
 def test_rail_water_reserve_uses_walking_speed_off_the_line():
-    from world.travel import _supply_plan
+    from world.travel_reading import _supply_plan
     from world.sphere import Grid
     from world.biomes import BIOME_INDEX
     grid = Grid(24, 12, 1000)
@@ -387,7 +387,7 @@ def test_a_royal_road_is_quicker_and_a_footpath_no_help_to_a_wagon(tmp_path):
 
 
 def test_a_causeway_lifts_the_traveller_off_the_wet_ground():
-    from world.travel import _road_going
+    from world.travel_ground import _road_going
     cost = np.full((1, 3), 3.0)
     wet = np.full((1, 3), 1.5)
     climb = np.full((1, 3), 1.0)

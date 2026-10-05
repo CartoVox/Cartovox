@@ -846,3 +846,5 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # and drawing owners preserve all thresholds, field contracts and HTTP reads.
 # D-06 geosites: family calculations, declarations and names have explicit
 # owners; assembled records, filters, source fields and transport stay the same.
+# D-06 Travel: inputs, physical routing, settings and narrative readings have
+# explicit owners; journey replies and dated-state reuse stay unchanged.

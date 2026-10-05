@@ -9,7 +9,7 @@ from PIL import Image
 from world.export import export_geojson
 from world.render import (_landmark_marker, render_landmarks_routes)
 from world.sphere import Grid
-from world.travel import _road_mask
+from world.travel_ground import _road_mask
 
 
 def _fixture():

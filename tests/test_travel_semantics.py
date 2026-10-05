@@ -8,7 +8,8 @@ import numpy as np
 import pytest
 
 from professionalization_world import build_professionalization_world
-from world.travel import PROFILES, SEASONS, solve_travel_route
+from world.travel_settings import PROFILES, SEASONS
+from world.travel import solve_travel_route
 
 
 def _route_signature(route):

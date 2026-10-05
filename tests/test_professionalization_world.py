@@ -13,7 +13,8 @@ from world.health import load_or_build_simulation_health
 from world.historical_maps import load_historical_map
 from world.lore_map import build_lore_overlay
 from world.map_catalog import build_map_catalog
-from world.travel import solve_travel_route, travel_places
+from world.travel import solve_travel_route
+from world.travel_inputs import travel_places
 
 
 def test_fixture_is_semantically_deterministic(tmp_path):
@@ -95,7 +96,7 @@ def test_fixture_manifest_identifies_disposable_non_user_state(tmp_path):
 
 
 def test_the_wider_transport_modes_route_overland_at_their_own_pace(tmp_path):
-    from world.travel import LAND_COSTS, MODES
+    from world.travel_settings import LAND_COSTS, MODES
     world = build_professionalization_world(tmp_path)
     places = travel_places(str(world))
     assert {"wagon", "courier", "march"} <= set(places["places"][0]["modes"])

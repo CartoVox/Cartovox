@@ -570,7 +570,7 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
                 result["derived_recipe"] = recipe
             if view_id == "maritime_accessibility":
                 from .decision_maps import maritime_ports
-                from .travel import SEASONS
+                from world.travel_settings import SEASONS
                 ports = maritime_ports(world_dir)
                 if not ports:
                     return None

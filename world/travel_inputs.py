@@ -1,0 +1,119 @@
+"""Saved travel endpoint catalogue, JSON reads and railway availability."""
+
+from __future__ import annotations
+
+import json
+import os
+from typing import Any, Dict, Iterable, Mapping, Tuple
+
+from world.travel_settings import LAND_COSTS, MODES, PROFILES, SEASONS
+
+
+def _load_json(path: str, default):
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError, TypeError):
+        return default
+
+
+def _place_rows(summary: Mapping[str, Any]) -> Iterable[Tuple[str, str, dict]]:
+    groups = (
+        ("C", "Capital", summary.get("cradles") or []),
+        ("s", "Regional centre", summary.get("secondary_centres") or []),
+        ("t", "Town", summary.get("towns") or []),
+    )
+    for prefix, tier, rows in groups:
+        for index, row in enumerate(rows, 1):
+            if isinstance(row, Mapping):
+                yield f"{prefix}{index}", tier, dict(row)
+
+
+def travel_places(world_dir: str, town_limit: int = 90,
+                  include: Iterable[str] = (), *, year=None, history_branch="canon", _history=None) -> Dict[str, Any]:
+    """List named route endpoints and the modes each can support.
+
+    Towns beyond the ``town_limit`` most suitable are listed only when
+    ``include`` names them: a journey a book makes to a small town can
+    still be shown without every town crowding the pickers."""
+    summary = _load_json(os.path.join(world_dir, "world_summary.json"), {})
+    if not summary:
+        raise FileNotFoundError("This world has no saved summary")
+    names = summary.get("names") or {}
+    city_names = names.get("cities") or {}
+    realm_names = names.get("realms") or {}
+
+    rows = list(_place_rows(summary))
+    railed = _has_railways(world_dir)
+    fixed = [item for item in rows if not item[0].startswith("t")]
+    towns = sorted(
+        (item for item in rows if item[0].startswith("t")),
+        key=lambda item: float(item[2].get("suitability") or 0.0),
+        reverse=True)
+    wanted = {str(place_id) for place_id in include or ()}
+    towns = towns[:max(0, int(town_limit))] + [
+        item for item in towns[max(0, int(town_limit)):] if item[0] in wanted]
+
+    places = []
+    for place_id, tier, row in fixed + towns:
+        coast_value = row.get("coast_distance_km")
+        coast = float(coast_value) if coast_value is not None else 1.0e9
+        port = bool(row.get("port"))
+        realm_id = row.get("realm_id")
+        realm = row.get("realm")
+        if realm is None and isinstance(realm_id, (int, float)):
+            realm = realm_names.get(f"C{int(realm_id) + 1}")
+        modes = list(LAND_COSTS)
+        if port or coast <= 80.0:
+            modes.append("ship")
+        if railed:
+            modes.append("rail")
+        places.append({
+            "id": place_id,
+            "name": str(city_names.get(place_id) or row.get("name") or place_id),
+            "tier": tier,
+            "kind": str(row.get("kind") or "settlement"),
+            "lat": float(row.get("lat") or 0.0),
+            "lon": float(row.get("lon") or 0.0),
+            "row": int(row.get("row") or 0),
+            "col": int(row.get("col") or 0),
+            "port": port,
+            "coast_distance_km": round(coast, 1) if coast < 1.0e8 else None,
+            "realm": realm,
+            "modes": modes,
+        })
+    from .historical_cache import state_at as HistoricalState
+    from .historical_state import choices, scene_year
+    historical_year = scene_year(year)
+    history = None
+    if historical_year is not None:
+        # A solver already captured its complete dated state. Reuse that same
+        # read for its endpoint catalogue instead of loading the snapshot twice.
+        history = _history or HistoricalState(world_dir, historical_year, history_branch, places=places)
+        if history.metadata["status"] == "unavailable":
+            places = []
+        else:
+            places = [copy for copy in history.places.values() if copy.get("presence") != "absent"]
+            railed = any(str((row.get("properties") or {}).get("type") or '').lower() == "railway" for row in history.routes)
+            for row in places:
+                row["modes"] = [mode for mode in row.get("modes", LAND_COSTS) if mode != "rail"]
+                if railed:
+                    row["modes"].append("rail")
+                row["realm"] = history.place_facts(row["id"]).get("realm")
+    return {
+        "places": places,
+        "modes": [{"id": key, **value} for key, value in MODES.items()
+                  if key != "rail" or railed],
+        "seasons": [{"id": key, "label": value} for key, value in SEASONS.items()],
+        "profiles": [{"id": key, **value} for key, value in PROFILES.items()],
+        "history_branches": choices(world_dir),
+        "history": history.metadata if history else None,
+        "note": "Routes use the saved physical simulation and are story-scale estimates, not turn-by-turn navigation.",
+    }
+
+
+def _has_railways(world_dir: str) -> bool:
+    """Whether the world has a railway a train can take."""
+    features = _load_json(os.path.join(world_dir, "world_features.geojson"), {})
+    return any(str((feature.get("properties") or {}).get("type") or "").casefold() == "railway"
+               for feature in features.get("features") or [] if isinstance(feature, Mapping))

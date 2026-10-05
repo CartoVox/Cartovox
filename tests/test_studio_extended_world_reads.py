@@ -27,7 +27,7 @@ def _dispatch(root: Path, suffix: str, query=None):
 
 def test_travel_classification_and_audit_reads_delegate(tmp_path):
     world = _world(tmp_path)
-    with patch("world.travel.travel_places", return_value={"places": [1]}) as read:
+    with patch("world.travel_inputs.travel_places", return_value={"places": [1]}) as read:
         response = _dispatch(tmp_path, "travel/places")
     read.assert_called_once_with(str(world))
     assert response.body == {"places": [1]}

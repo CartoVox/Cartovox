@@ -6,7 +6,8 @@ import os
 from typing import Any
 
 from .. import gazetteer as gz
-from ..travel import MODES, solve_travel_route
+from world.travel_settings import MODES
+from world.travel import solve_travel_route
 from .check_coverage import error_message
 from .continuity_checks import finding, route_between
 from .scenes import journey_settings

@@ -33,7 +33,8 @@ from world.historical_maps import (load_historical_map,
 from world.sphere import Grid
 from world.config import CONFIG
 from world.tectonics import Tectonics
-from world.travel import solve_travel_route, travel_places
+from world.travel import solve_travel_route
+from world.travel_inputs import travel_places
 
 
 class FeedbackImprovementTests(unittest.TestCase):

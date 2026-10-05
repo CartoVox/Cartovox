@@ -289,7 +289,7 @@ def test_quiet_prose_reports_nothing(tmp_path):
 
 
 def test_any_town_can_be_a_travel_endpoint_when_asked_for(tmp_path):
-    from world.travel import travel_places
+    from world.travel_inputs import travel_places
     world = str(build_world(tmp_path))
     assert "t1" not in {place["id"] for place in travel_places(world, town_limit=0)["places"]}
     assert "t1" in {place["id"] for place in travel_places(world, town_limit=0, include=["t1"])["places"]}
