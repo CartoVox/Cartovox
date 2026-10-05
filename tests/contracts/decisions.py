@@ -37,6 +37,9 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# C-01: Library percentages render outside the phase-only live announcer.
+# Existing actions and control homes remain unchanged.
+
 PERSISTENT = "PERSISTENT"
 
 # Delta V6 review A-01: regenerate the public surface to include the six

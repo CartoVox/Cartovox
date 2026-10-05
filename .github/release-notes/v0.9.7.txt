@@ -129,6 +129,9 @@ excludes Windows pending native qualification.
 
 ## Library
 
+- Update progress announces phase changes and completion to screen readers,
+  keeping repeated percentage changes quiet.
+
 - **Update a world deliberately.** Update to this version rebuilds with the
   same seed, settings, brief, imported or drawn terrain and saved edits.
   Names, canon, notes and pins follow their places; missing places wait for

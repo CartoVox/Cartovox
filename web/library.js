@@ -774,11 +774,27 @@
         strip = doc.createElement('div');
         strip.id = 'library-version-updates';
         strip.className = 'library-version-updates';
-        strip.setAttribute('role', 'status');
-        strip.setAttribute('aria-live', 'polite');
+        strip.setAttribute('aria-live', 'off');
         grid.parentElement.insertBefore(strip, grid);
       }
       return strip || null;
+    }
+
+    function announceUpdatePhase(text) {
+      let live = doc?.getElementById?.('library-update-announcement');
+      const grid = elements.archiveGrid;
+      if (!live && text && grid?.parentElement && doc?.createElement) {
+        live = doc.createElement('div');
+        live.id = 'library-update-announcement';
+        live.className = 'sr-only';
+        live.setAttribute('role', 'status');
+        live.setAttribute('aria-live', 'polite');
+        live.setAttribute('aria-atomic', 'true');
+        grid.parentElement.insertBefore(live, grid);
+      }
+      // This sibling is never rebuilt with the percentage or Stop control.
+      // A repeated poll of the same phase makes no live-region mutation.
+      if (live && live.textContent !== text) live.textContent = text;
     }
 
     function renderUpdateStrip() {
@@ -802,6 +818,10 @@
       }
       strip.innerHTML = html;
       strip.hidden = !html;
+      const phase = updates.current
+        ? `${updates.stopping ? 'Stopping' : 'Updating'} ${updates.currentName}${updates.step ? ` · ${updates.step}` : ''}`
+        : updates.note;
+      announceUpdatePhase(phase);
     }
 
     async function previewUpdate(worldId) {
