@@ -614,3 +614,6 @@ This note grows as the work lands.
   counts locate those details; replacing a marker with prose resolves it.
   Markers stay visible in Read and exports until resolved. Draft's padding,
   section spacing and action gaps now follow the app's compact-density tokens.
+  The corrected clean integration passed all 640 checks in its 33 affected
+  source modules and syntax checks for all nine changed JavaScript files.
+  Browser and installed-workflow qualification remain separate evidence.
