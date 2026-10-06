@@ -1,5 +1,15 @@
-# CartoVox 0.9.7 — Delta V6 (in development)
-Changes for testers; final qualification pending. Heavy tools load on first use. Installer targets: Apple Silicon macOS/Linux x64; Windows is excluded from this controlled beta.
+CartoVox Delta V6 — 6 October 2026
+
+Delta V6 is the sixth Delta release, shared with invited testers on 6
+October 2026. Your Delta access code carries over. The licence is now
+version 2.3: its one addition (section 7.6) lets you share the new free
+offline reader with anyone. Everything below is new or fixed since Delta V5.
+This release ships for Apple Silicon Macs and Linux x64 only; Windows sits
+this one out until it has been checked natively. Worlds made with Delta V5
+open as they are, and Library's Update to this version rebuilds one with
+this build when you choose to, keeping the old copy beside it.
+
+## Highlights
 - **Choose while candidates arrive.** Passing worlds appear during seed search. Choose, compare or annotate an early match; it remains available when final ranking finishes. Reload keeps the partial shortlist and its status.
 - **Choose your interface language.** Common navigation, settings and authoring actions offer German, French, Spanish, Portuguese and Polish; authored text stays unchanged and specialist prose can remain English.
 - **Explore offline starters.** Library offers seven saved genre worlds with editable copies and no build. Each uses Sketch detail (360 × 180); reopening
@@ -17,6 +27,7 @@ Changes for testers; final qualification pending. Heavy tools load on first use.
 - **Review sync copies.** Compendium retains cloud conflict editions and blocks contested world writes; finish syncing before switching devices.
 - Reloading during a build reattaches its progress without reporting the cancelled page read as lost contact.
 ## Maps
+
 - Changing projection, map style or shallows pauses sharpening until the updated map opens.
 - Rebuilding realms, roads or Sculptor edits keeps map detail paused until the updated world finishes opening. Atlas and artwork exports keep the map usable.
 - Changing realms, roads or sea lanes keeps the rebuild cost and terrain consequence visible with folded explanations.
@@ -122,7 +133,9 @@ Changes for testers; final qualification pending. Heavy tools load on first use.
   warning. Progress moves forward across both drawing passes.
 - **Fixed:** a realm near the date line gets a plate framed on its own coast.
 - **Fixed:** concurrent atlas renders keep every successfully stamped sheet.
+
 ## Write
+
 - **Fixed:** canon trees follow the selected theme; tree, flag and dated-event controls keep shared spacing in compact windows.
 - **Fixed:** lore name fields keep their own row beside Suggest and Save actions in laptop windows.
 - **Fixed:** Escape from a dated-event editor returns focus to the event you opened.
@@ -224,11 +237,11 @@ Changes for testers; final qualification pending. Heavy tools load on first use.
   Site, language and maritime views follow edits to every input they use.
 - **Fixed:** opening worlds and saving names preserve complete heraldry drawings.
   Packaged startup keeps installed application contents intact.
-
-- A restored two-chapter writing view keeps its second chapter when Write is opened again during loading.
-
-- The Deep Time starting-crust button shows its full loading label without a trailing ellipsis.
-
-- A map image finishing before its catalogue loads no longer interrupts the workspace with a resolution-badge error.
-
-- Opening a world or redrawing its map keeps an unchanged comparison draft's identity and reference review editable. Authored changes still require a fresh comparison.
+- **Fixed:** a restored two-chapter writing view keeps its second chapter
+  when Write is opened again during loading.
+- **Fixed:** the Deep Time starting-crust button shows its full loading label.
+- **Fixed:** a map image finishing before its catalogue loads no longer
+  interrupts the workspace with a resolution-badge error.
+- **Fixed:** opening a world or redrawing its map keeps an unchanged
+  comparison draft's identity and reference review editable. Authored changes
+  still require a fresh comparison.
