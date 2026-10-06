@@ -1,8 +1,9 @@
-CartoVox Delta V7 — in development
+CartoVox Delta V7 (v0.9.8) — in development
 
 Delta V7 is the seventh Delta release. Everything below is new or fixed
 since Delta V6, which was shared with invited testers on 6 October 2026.
-This note grows as the work lands.
+This note grows as completed work lands, with each implementation section
+recorded here before Delta V7 is released.
 
 ## Maps
 
@@ -27,6 +28,22 @@ This note grows as the work lands.
   and its linked scenes; opening a scene and returning keeps that child map
   selected after reload. Existing place, Compendium and manuscript hotspots
   continue using the same saved links.
+- **Keep your place while moving between maps.** Unsaved titles, purposes,
+  notes and route drafts remain tied to their own world and child map. Late
+  map reads cannot replace the map data after you switch worlds. Maps with
+  an unavailable parent remain reachable in the saved directory, and the
+  current map is marked in both the directory and its breadcrumbs.
+- **Read the connections for this map.** The Connections section lists maps
+  nested directly inside it and scenes linked to this world and region.
+  Linked scenes can be refreshed, with retry guidance if they cannot be read;
+  a delayed response from another map cannot replace the current list.
+  Returning from a scene restores the saved map selection without overriding
+  a newer navigation choice.
+- **Start another child map from the directory.** An empty directory explains
+  how to create one, with a shortcut back to the regional lens. Returning to
+  a lens already ready to choose its centre keeps it ready. On compact screens,
+  choosing a map tool brings the canvas into view for the next click. Map,
+  Notes and Connections also support keyboard section navigation.
 
 ## Desktop
 
@@ -38,3 +55,11 @@ This note grows as the work lands.
   force quit, and a busy build could even be missed and the app closed
   without asking. If CartoVox cannot tell whether a build is running, it
   asks rather than assuming nothing is.
+
+## Development validation
+
+- The child-map changes passed focused source checks and browser journeys on
+  desktop, laptop and compact layouts, including existing nested counties,
+  refinement, sculpting and regional hotspots. The two-hour full suite was
+  not run during these implementation sections; full V7 release qualification
+  remains a separate step before release.
