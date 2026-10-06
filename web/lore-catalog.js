@@ -447,6 +447,10 @@
         changed: () => { draft.text = text.value; draft.category = category.value; },
         api: body => api(body, world),
         active: () => state.activeWorldId === world && composing === draft && box.isConnected}));
+      const links = globalThis.AtlasLoreWritingTools?.links;
+      if (links) box.append(links({document: doc, text, title: () => title.value,
+        changed: () => { draft.text = text.value; }, api: body => api(body, world),
+        active: () => state.activeWorldId === world && composing === draft && box.isConnected}));
       const insert = element('button', 'Insert a name', {type: 'button', class: 'btn btn-ghost btn-sm'});
       insert.disabled = busy;
       insert.addEventListener('click', () => context.insertName?.(text, title.value || 'this lore entry'));

@@ -14,7 +14,7 @@
       for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
       return node;
     };
-    const panel = el('details', null, {class: 'lore-writing-tools'});
+    const panel = el('details', null, {class: 'lore-writing-tools lore-template-tools'});
     panel.append(el('summary', 'Templates'));
     panel.append(el('p', 'Reuse prompts for an entry. Existing text stays; a template is appended. Choose scope for each new entry.', {class: 'side-note'}));
     const pick = el('select', null, {'aria-label': 'Entry template'});
@@ -88,5 +88,84 @@
     return panel;
   }
 
-  return {templates};
+  function links({document: doc, text, changed, api, active, exclude = '', title = () => ''}) {
+    const el = (tag, label, attrs = {}) => {
+      const node = doc.createElement(tag);
+      if (label != null) node.textContent = label;
+      for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+      return node;
+    };
+    const panel = el('details', null, {class: 'lore-writing-tools lore-link-tools'});
+    panel.append(el('summary', 'Wiki links'));
+    panel.append(el('p', 'Find unique names from this world and your lore. Review before changing the draft; existing links, code, headings, and ambiguous names stay.', {class: 'side-note'}));
+    const find = el('button', 'Find wiki links', {type: 'button', class: 'btn btn-ghost btn-sm'});
+    const apply = el('button', 'Apply reviewed links', {type: 'button', class: 'btn btn-ghost btn-sm'});
+    const undo = el('button', 'Undo link insertions', {type: 'button', class: 'btn btn-ghost btn-sm'});
+    const status = el('p', '', {role: 'status', 'aria-live': 'polite'});
+    const list = el('ul', null, {'aria-label': 'Proposed wiki links'});
+    const preview = el('pre', '', {class: 'lore-template-preview', 'aria-label': 'Linked draft preview'});
+    const row = el('div', null, {class: 'btn-row'});
+    row.append(find, apply, undo);
+    panel.append(row, status, list, preview);
+    let loading = false, reviewed = null, source = '', sourceTitle = '', previous = null;
+    function sync() {
+      find.disabled = loading;
+      apply.disabled = loading || !reviewed?.changes?.length || source !== text.value || sourceTitle !== title();
+      undo.disabled = loading || !previous || text.value !== previous.after;
+    }
+    text.addEventListener('input', () => {
+      if (reviewed && source !== text.value) status.textContent = 'Draft changed. Find wiki links again before applying.';
+      sync();
+    });
+    find.addEventListener('click', async () => {
+      if (loading || !active()) return;
+      loading = true; reviewed = null;
+      source = text.value; sourceTitle = title();
+      status.textContent = 'Finding names…';
+      list.replaceChildren(); preview.textContent = ''; sync();
+      try {
+        const value = await api({action: 'link-preview', text: source, exclude, title: sourceTitle});
+        if (!active()) return;
+        if (source !== text.value || sourceTitle !== title()) {
+          status.textContent = 'Draft changed. Find wiki links again before applying.';
+          return;
+        }
+        reviewed = value;
+        const limit = value.limit === 'size' ? ' The page is near its text limit; shorten it before adding more links.'
+          : value.limited ? ' Showing the first 200 links; apply, then find links again to review more.' : '';
+        status.textContent = `${value.changes.length} link${value.changes.length === 1 ? '' : 's'} proposed. ${value.ambiguous} ambiguous mention${value.ambiguous === 1 ? '' : 's'} left alone.${limit} Your draft has not changed.`;
+        // Repeated mentions are counted without filling the review with
+        // identical rows. The full draft below shows every insertion.
+        const grouped = new Map();
+        for (const change of value.changes) {
+          const key = change.after;
+          const item = grouped.get(key) || {...change, count: 0};
+          item.count += 1; grouped.set(key, item);
+        }
+        for (const item of grouped.values()) list.append(el('li', `${item.before} → ${item.after} · ${item.target}${item.count > 1 ? ` (${item.count} mentions)` : ''}`));
+        preview.textContent = value.text;
+      } catch (error) { if (active()) status.textContent = error.message; }
+      finally { loading = false; if (active()) sync(); }
+    });
+    apply.addEventListener('click', () => {
+      if (!active() || loading || !reviewed?.changes?.length) return;
+      if (source !== text.value || sourceTitle !== title()) {
+        status.textContent = 'Draft changed. Find wiki links again before applying.'; sync(); return;
+      }
+      previous = {before: source, after: reviewed.text};
+      text.value = reviewed.text; changed(); reviewed = null;
+      status.textContent = 'Links added to the draft. Save when ready, or undo link insertions.';
+      list.replaceChildren(); preview.textContent = ''; sync(); text.focus();
+    });
+    undo.addEventListener('click', () => {
+      if (!active() || !previous || text.value !== previous.after) return;
+      text.value = previous.before; changed(); previous = null;
+      status.textContent = 'Link insertions undone. Your original draft is restored.';
+      sync(); text.focus();
+    });
+    sync();
+    return panel;
+  }
+
+  return {templates, links};
 }));

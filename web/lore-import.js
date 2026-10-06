@@ -321,6 +321,11 @@
           const box=element('textarea',null,{id:'lore-page-editor','aria-label':`Page text for ${page.title||'Untitled page'}`,rows:'14',spellcheck:'true'});
           box.value=editingText;box.disabled=busy;box.addEventListener('input',()=>{editingText=box.value;});
           edit.append(box,button('Save page text',()=>savePage(page.id,'set',box.value)),button('Cancel editing',()=>{editing=null;editingText='';reviewFocus='lore-page-edit';render();}));
+          const world=state.activeWorldId,key=`${report.id}:${page.id}`;
+          const links=globalThis.AtlasLoreWritingTools?.links;
+          if(links)edit.append(links({document:doc,text:box,changed:()=>{editingText=box.value;},
+            api:body=>api(body,world),exclude:`lore:${report.id}:${page.id}`,title:()=>page.title||'',
+            active:()=>state.activeWorldId===world&&editing===key&&box.isConnected&&!busy}));
         }else{
           const start=button('Edit page text',()=>{editing=`${report.id}:${page.id}`;editingText=String(page.markdown||'');render();doc.getElementById('lore-page-editor')?.focus();});
           start.id='lore-page-edit';edit.append(start);

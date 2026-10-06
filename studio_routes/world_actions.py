@@ -98,6 +98,10 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
                       lore_templates.change(world_dir, body.get('revision'),
                           operation=body.get('operation', 'save'), identifier=body.get('template'),
                           name=body.get('name'), category=body.get('category'), text=body.get('text')))
+        elif action == 'link-preview':
+            from world.lore_autolink import preview
+            result = preview(world_dir, body.get('text'), exclude=body.get('exclude', ''),
+                             title=body.get('title', ''))
         elif action == 'commit':
             result = lore_import.commit(world_dir, body.get('files'), body.get('token'), body.get('selected'),
                                         body.get('conversion'), body.get('columns'), body.get('source_app'))
