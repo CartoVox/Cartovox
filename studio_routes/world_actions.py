@@ -92,6 +92,12 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
             # The author's lore by category and what it applies to (world/lore_scope.py).
             from world.lore_scope import catalog
             result = catalog(world_dir)
+        elif action in ('templates', 'template-change'):
+            from world import lore_templates
+            result = (lore_templates.library(world_dir) if action == 'templates' else
+                      lore_templates.change(world_dir, body.get('revision'),
+                          operation=body.get('operation', 'save'), identifier=body.get('template'),
+                          name=body.get('name'), category=body.get('category'), text=body.get('text')))
         elif action == 'commit':
             result = lore_import.commit(world_dir, body.get('files'), body.get('token'), body.get('selected'),
                                         body.get('conversion'), body.get('columns'), body.get('source_app'))

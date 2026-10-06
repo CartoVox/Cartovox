@@ -232,6 +232,7 @@
     let targetsCache = { world: null, rows: null };
     let editing = '';
     let composing = null;
+    let composingWorld = null;
     let highlight = '';
     // The highlighted entry is brought into view once, not on every redraw.
     let reveal = false;
@@ -440,6 +441,12 @@
       const cancel = element('button', 'Cancel', { type: 'button', class: 'btn btn-ghost btn-sm' });
       cancel.addEventListener('click', () => { composing = null; render(); });
       box.append(field('Title', title), suggest, field('Category', category), scope, field('Text', text));
+      const world = state.activeWorldId;
+      const templates = globalThis.AtlasLoreWritingTools?.templates;
+      if (templates) box.append(templates({document: doc, text, category,
+        changed: () => { draft.text = text.value; draft.category = category.value; },
+        api: body => api(body, world),
+        active: () => state.activeWorldId === world && composing === draft && box.isConnected}));
       const insert = element('button', 'Insert a name', {type: 'button', class: 'btn btn-ghost btn-sm'});
       insert.disabled = busy;
       insert.addEventListener('click', () => context.insertName?.(text, title.value || 'this lore entry'));
@@ -521,6 +528,7 @@
       const target = host();
       if (!target) return;
       const world = state.activeWorldId;
+      if (composingWorld !== world) { composing = null; composingWorld = world; }
       target.replaceChildren();
       const page = element('div', null, { class: 'lore-catalog' });
       target.append(page);
@@ -608,8 +616,11 @@
       highlight = String(entry || '');
       reveal = Boolean(highlight);
       editing = edit ? highlight : '';
-      if (compose) composing = { title: '', text: '', category: compose.category || 'note',
-                                 scope: compose.scope === 'world' ? { world: true } : null };
+      if (compose) {
+        composingWorld = state.activeWorldId;
+        composing = { title: '', text: '', category: compose.category || 'note',
+                      scope: compose.scope === 'world' ? { world: true } : null };
+      }
       message = '';
       context.openView?.('lore');
       // Already on the page, opening it again does not redraw it.

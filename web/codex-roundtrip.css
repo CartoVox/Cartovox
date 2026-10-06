@@ -86,6 +86,10 @@ h2 .codex-edit-button { margin-left: 10px; vertical-align: middle; font-style: n
 .lore-catalog-new, .lore-entry-filing { display: grid; gap: 10px; padding: var(--space-3); margin: 10px 0; border: 1px solid var(--line-strong); }
 .lore-catalog-field { display: grid; gap: 2px; }
 .lore-catalog-field > span { font-size: 0.85em; color: var(--ink-2); }
+.lore-writing-tools { min-width: 0; padding: 8px; border: 1px solid var(--line-strong); }
+.lore-writing-tools > summary { cursor: pointer; }
+.lore-writing-tools > select, .lore-writing-tools > input { width: 100%; min-width: 0; margin: 6px 0; }
+.lore-template-preview { max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 .lore-entry { border: 1px solid var(--line); padding: var(--space-3); margin: 10px 0; }
 .lore-entry.is-highlighted { border-color: var(--accent-line); }
 .lore-entry h3 { margin: 0 0 var(--space-1); }
