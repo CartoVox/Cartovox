@@ -8,14 +8,25 @@ READY = """() => state.mapViewportDrawing?.view === state.activeLayer
   && document.querySelector('.map-sharp-layer .map-sharp-tile')"""
 
 
+def _projection(page, projection, sharp=False):
+    page.locator('#map-projection-select').select_option(projection)
+    page.wait_for_function("""wanted => {
+      const control = document.querySelector('#map-projection-select');
+      const image = document.querySelector('#active-map-img');
+      return AtlasMapProjection.activeId() === wanted.projection
+        && !control.disabled && control.getAttribute('aria-busy') !== 'true'
+        && image.complete && image.naturalWidth > 0
+        && (!wanted.sharp || (""" + READY + """)());
+    }""", arg={'projection': projection, 'sharp': sharp}, timeout=90_000)
+
+
 def _plain(atlas_page):
     # This fixture deliberately saves Equal Earth. Keep that coverage, then
     # choose the projection whose tiles are being tested through the live UI.
     page = atlas_page.page
     atlas_page.failures.ignore_navigation_aborts = True
     page.locator('#map-view-menu > summary').click()
-    page.locator('#map-projection-select').select_option('equirectangular')
-    page.wait_for_function("AtlasMapProjection.activeId() === 'equirectangular'")
+    _projection(page, 'equirectangular')
     page.locator('#map-view-menu > summary').click()
 
 
@@ -96,15 +107,13 @@ def test_manual_detail_filters_projection_fallback_and_refinement(atlas_page):
     assert page.locator('.map-sharp-layer').count() == 0
     detail.select_option('auto')
     page.wait_for_function(READY, timeout=90_000)
-    page.locator('#map-projection-select').select_option('equal-earth')
-    page.wait_for_function(READY, timeout=90_000)
+    _projection(page, 'equal-earth', sharp=True)
     assert page.evaluate('AtlasMapProjection.activeId()') == 'equal-earth'
     detail.select_option('original')
     page.wait_for_function('!document.querySelector(".map-sharp-layer") && !state.mapDetailPending')
     detail.select_option('auto')
     page.wait_for_function(READY, timeout=90_000)
-    page.locator('#map-projection-select').select_option('equirectangular')
-    page.wait_for_function(READY, timeout=90_000)
+    _projection(page, 'equirectangular', sharp=True)
     page.evaluate('selectMapView("biomes")')
     page.wait_for_function(READY, timeout=90_000)
     # The existing filter controls are respected by every terrain/vector tile.
