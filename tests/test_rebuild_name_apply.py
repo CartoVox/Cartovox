@@ -104,11 +104,35 @@ def test_coupled_removal_version_retry_and_identity_clear(source,monkeypatch):
 @pytest.mark.parametrize('file',['name_choices.json','world_lore.generated.json','WORLDBOOK.md','world_summary.json'])
 def test_changed_copy_blocks_transfer_but_selection_can_be_removed(source,monkeypatch,file):
     folder,state=fixture(source,monkeypatch);select(source,state,LOCATION)
-    path=folder/'world'/file;path.write_text(path.read_text()+' ')
+    path=folder/'world'/file
+    if file == 'world_summary.json':
+        summary = read_json(str(path))
+        summary['names']['cities']['C1'] = 'Changed after name review'
+        atomic_write_json(str(path), summary)
+    else:
+        path.write_text(path.read_text()+' ')
     with pytest.raises(RuntimeError,match='copied world changed'): drafts.act(source,state['id'],'accept')
     assert not (source.parent/state['target_id']).exists()
     select(source,state,LOCATION,False)
     assert impact(source,state)['selection_count']==0
+
+
+@pytest.mark.parametrize('change', ['formatting', 'render_bookkeeping'])
+def test_summary_formatting_and_render_receipts_keep_name_transfer_valid(
+        source, monkeypatch, change):
+    folder, state = fixture(source, monkeypatch)
+    select(source, state, LOCATION)
+    original = _fingerprints(source)
+    path = folder / 'world' / 'world_summary.json'
+    summary = read_json(str(path))
+    if change == 'render_bookkeeping':
+        summary.update(atlas_render={'completed': 1}, atlas_edition={'bound': True})
+    path.write_text(json.dumps(summary, sort_keys=True, indent=4) + '\n')
+    assert drafts.act(source, state['id'], 'accept')['status'] == 'accepted'
+    target = source.parent / state['target_id']
+    assert read_json(str(target / 'world_summary.json'))['names']['cities'] == {
+        'C1': 'Copper', 'C2': 'Beta', 'C3': 'Alpha'}
+    assert _fingerprints(source) == original
 
 
 @pytest.mark.parametrize('failure',['codex','handbook','city_plans','rename','disk'])
