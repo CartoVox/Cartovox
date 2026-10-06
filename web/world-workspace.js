@@ -33,7 +33,7 @@
     const ACTIONS = Object.freeze({
       tools: Object.freeze([
         'btn-map-measure', 'btn-lore-overlay', 'btn-climate-explain',
-        'btn-region-lens', 'btn-turn-world', 'btn-open-voxels',
+        'btn-region-lens', 'btn-saved-child-maps', 'btn-turn-world', 'btn-open-voxels',
         'btn-report-map',
         'btn-director-audit', 'btn-erosion-lab',
         'btn-climate-lab', 'btn-weather-year', 'btn-planet-advisor',
@@ -49,7 +49,7 @@
        Each group is a column of the popover, so no group leaves a ragged
        half-row. What a tool changes is said in the line under its header. */
     const TOOL_GROUPS = Object.freeze([
-      Object.freeze({ title: 'Inspect', count: 7 }),
+      Object.freeze({ title: 'Inspect', count: 8 }),
       Object.freeze({ title: 'Geography', count: 2 }),
       Object.freeze({ title: 'Simulation', count: 3 }),
       Object.freeze({ title: 'Artwork', count: 2 }),
@@ -788,18 +788,19 @@
         rail.id = 'world-task-rail';
         rail.setAttribute('aria-label', 'World workspace modes');
         for (const task of TASKS) rail.appendChild(taskButton(task));
-        const children = element('button', 'world-task-button');
+        const children = element('button', 'hud-action');
         children.id = 'btn-saved-child-maps';
         children.type = 'button';
         children.setAttribute('aria-label', 'Child maps');
         children.title = 'Open saved child maps of this world';
-        children.append(icon('i-atlas'), element('span', '', 'Child maps'));
+        children.append(element('span', '', 'Child maps'));
         listen(children, 'click', async () => {
+          hideToolsMenu();
           await win.switchTab?.('region-project', {refresh: true});
           const library = node('region-project-library');
           if (library) { library.open = true; library.scrollIntoView?.({block: 'nearest'}); }
         });
-        rail.appendChild(children);
+        panel.appendChild(children);
 
         layout.prepend(rail);
         composeDockMenus();

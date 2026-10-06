@@ -6,6 +6,17 @@ from test_standalone_scene_flow import studio_frame
 pytestmark = pytest.mark.e2e
 
 
+def open_child_maps(page, screenshot_path=None):
+    page.get_by_text('Tools', exact=True).click()
+    button = page.locator('#map-tools-menu #btn-saved-child-maps')
+    expect(button).to_be_visible()
+    assert page.locator('#world-task-rail #btn-saved-child-maps').count() == 0
+    if screenshot_path:
+        page.screenshot(path=str(screenshot_path))
+    button.click()
+    expect(page.locator('#map-tools-menu')).not_to_have_attribute('open', '')
+
+
 def create_map(page, title, radius=600, parent=None):
     return page.evaluate("""async command => {
       const response = await fetch('/api/worlds/world_professionalization/regional-projects', {
@@ -23,7 +34,7 @@ def test_saved_maps_open_without_search_and_keep_parent_navigation(atlas_page, t
     child = create_map(page, 'River district', 600, parent['id'])
     atlas_page.reload()
     atlas_page.open_fixture_world()
-    page.get_by_role('button', name='Child maps', exact=True).click()
+    open_child_maps(page, tmp_path / 'child-map-tools.png')
     expect(page.locator('#region-project-heading')).to_have_text('River district')
     library = page.locator('#region-project-library')
     expect(library).to_be_visible()
@@ -40,7 +51,7 @@ def test_saved_maps_open_without_search_and_keep_parent_navigation(atlas_page, t
     expect(page.locator('#region-project-heading')).to_have_text('Western reach')
     page.locator('#region-project-breadcrumbs').get_by_role('button', name='World', exact=True).click()
     expect(page.locator('#tab-studio')).to_be_visible()
-    page.get_by_role('button', name='Child maps', exact=True).click()
+    open_child_maps(page)
     library.get_by_role('button', name='District draft', exact=True).click()
     expect(page.locator('#region-project-scenes')).to_have_attribute('href', f'/scene-studio.html?world_id=world_professionalization&region_id={child["id"]}')
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -51,7 +62,7 @@ def test_editor_sections_keep_notes_and_save_available(atlas_page, tmp_path):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     project = create_map(page, 'Writing district')
-    page.get_by_role('button', name='Child maps', exact=True).click()
+    open_child_maps(page)
     expect(page.locator('#region-project-heading')).to_have_text('Writing district')
     page.locator('#region-project-library summary').click()
     expect(page.get_by_role('tab', name='Map', exact=True)).to_have_attribute('aria-selected', 'true')
@@ -101,7 +112,7 @@ def test_connections_open_nested_maps_and_their_own_linked_scenes(atlas_page, tm
     own = create_linked_scene(page, 'Bridge cave', child['id'])
     other = create_linked_scene(page, 'Regional hall', parent['id'])
     try:
-        page.get_by_role('button', name='Child maps', exact=True).click()
+        open_child_maps(page)
         expect(page.locator('#region-project-heading')).to_have_text('Bridge district')
         page.get_by_role('tab', name='Connections', exact=True).click()
         linked = page.locator('#region-project-linked-scenes')
@@ -140,7 +151,7 @@ def test_connections_open_nested_maps_and_their_own_linked_scenes(atlas_page, tm
 def test_empty_directory_guides_creation_and_old_scene_reads_cannot_leak(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    page.get_by_role('button', name='Child maps', exact=True).click()
+    open_child_maps(page)
     expect(page.locator('#region-project-library-list')).to_contain_text('No child maps saved')
     page.locator('#region-project-new').click()
     expect(page.locator('#tab-studio')).to_be_visible()
@@ -152,12 +163,12 @@ def test_empty_directory_guides_creation_and_old_scene_reads_cannot_leak(atlas_p
     expect(page.locator('#region-explorer')).to_be_visible()
     first = create_map(page, 'First district')
     second = create_map(page, 'Second district')
-    page.get_by_role('button', name='Child maps', exact=True).click()
+    open_child_maps(page)
     expect(page.locator('#region-project-heading')).to_have_text('Second district')
     # Returning to an already armed lens must keep it ready to choose a centre.
     page.locator('#region-project-new').click()
     expect(page.locator('#btn-region-lens')).to_have_attribute('aria-pressed', 'true')
-    page.get_by_role('button', name='Child maps', exact=True).click()
+    open_child_maps(page)
     held = []
     def read(route):
         if f'region_id={second["id"]}' in route.request.url:

@@ -197,8 +197,10 @@ def test_original_actions_fill_the_dock_tools_menu_and_open_the_shared_slot(page
     page.locator("#map-tools-menu > summary").click()
     assert popover.is_visible()
     for control in ("btn-weather-year", "btn-map-measure",
-                    "btn-open-voxels", "btn-planet-advisor"):
+                    "btn-open-voxels", "btn-planet-advisor", "btn-saved-child-maps"):
         assert page.locator(f"#map-tools-menu > .map-dock-popover > #{control}").count() == 1
+    assert page.locator('#world-task-rail #btn-saved-child-maps').count() == 0
+    assert page.locator('#btn-region-lens + #btn-saved-child-maps').count() == 1
     # Sculpt terrain is in one place: the dock, not also a Tools tile.
     assert page.locator("#map-tools-menu #btn-open-sculptor").count() == 0
     assert page.locator(".map-hud-tools > #btn-open-sculptor").count() == 1
@@ -290,10 +292,10 @@ def test_the_rail_is_a_short_horizontal_pill_above_its_drawer(page):
     layout = _rect(page, "#tab-studio .studio-layout")
     assert not page.locator(".map-panel > .map-head").is_visible()
     assert [b.get_attribute("data-world-task") for b in
-            page.locator("#world-task-rail > *").all()] == ["world", "maps", None]
+            page.locator("#world-task-rail > *").all()] == ["world", "maps"]
     assert rail["y"] - layout["y"] <= 9
     assert rail["height"] <= 44
-    assert rail["width"] < 390
+    assert rail["width"] < 260
     page.locator('button[data-world-task="world"]').click()
     drawer = _rect(page, "#world-context-panel")
     assert drawer["y"] >= rail["y"] + rail["height"]

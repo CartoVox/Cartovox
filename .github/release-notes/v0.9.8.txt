@@ -17,9 +17,10 @@ recorded here before Delta V7 is released.
   uses the brush size. Clicking corner by corner is still there as Freeform
   polygon.
 
-- **Find saved child maps directly from World.** Child maps opens the current
-  world's saved maps without search. Nested maps show their parents, and
-  breadcrumbs take you back through the map hierarchy to World. Reopening a
+- **Find saved child maps from World → Tools → Child maps.** The entry sits
+  next to Regional lens and opens this world's saved maps without search.
+  Nested maps show their parents, and breadcrumbs take you back through the
+  map hierarchy to World. Reopening a
   map keeps its identity, pins, routes, hotspots and recoverable editing drafts.
 - **A clearer child-map desk.** Map, Notes and Connections separate map tools
   and refinement from writing and linked content. Title and Save stay outside

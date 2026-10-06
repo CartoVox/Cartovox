@@ -10385,6 +10385,7 @@ details > summary .side-note { margin-left: auto; color: var(--ink-3); font-size
 #btn-add-hotspot { --icn: var(--icn-hotspot); }
 #btn-climate-explain { --icn: var(--icn-climate); }
 #btn-region-lens { --icn: var(--icn-lens); }
+#btn-saved-child-maps { --icn: var(--icn-layers); }
 #btn-climate-lab { --icn: var(--icn-lab); }
 #btn-weather-year { --icn: var(--icn-climate); }
 #btn-director-audit { --icn: var(--icn-layers); }
