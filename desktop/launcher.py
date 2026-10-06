@@ -905,70 +905,137 @@ def _show_error(message: str, log_path: Optional[Path] = None) -> int:
     return RELAUNCH_EXIT_CODE if api.relaunch else 1
 
 
+# How long a close waits for the page to save tracing and Render Studio edits
+# before it asks whether to close without them.
+CLOSE_SAVE_WAIT_SECONDS = 10.0
+_AUTHOR_DOCUMENT_FLUSH = (
+    "(async () => (await Promise.all(["
+    "typeof tracingDraftsDomain === 'undefined' ? true : tracingDraftsDomain.flush(),"
+    "typeof renderStudioDomain === 'undefined' ? true : renderStudioDomain.flush()"
+    "])).every(Boolean))()"
+)
+
+
 def _close_with_saved_tracing(window, session: DesktopSession) -> bool:
-    """Keep the native event loop alive while pending author documents save."""
+    """The window's closing handler: hold the close, then decide off the UI thread.
+
+    Nothing here may block or open a dialog. Cocoa waits for this handler on
+    its UI thread, and a pywebview dialog is drawn by that same thread, so a
+    dialog opened from here (or from an evaluate_js callback, which Cocoa
+    also runs on the UI thread) waits for itself forever. A tester closed
+    the window during a world build and had to force quit: the "world work
+    in progress" question was exactly that dialog.
+    """
     if getattr(window, '_atlas_close_ready', False):
         window._atlas_close_ready = False
         return True
-    if not window.events.loaded.is_set():
-        return _confirm_close_if_busy(window, session)
     if getattr(window, '_atlas_close_pending', False):
         return False
     window._atlas_close_pending = True
+    threading.Thread(target=_close_when_confirmed, args=(window, session),
+                     name='cartovox-close', daemon=True).start()
+    return False
 
-    def finished(saved):
-        try:
-            safe = saved is True
-            if not safe:
-                safe = bool(window.create_confirmation_dialog(
+
+def _close_when_confirmed(window, session: DesktopSession) -> None:
+    """Ask about running builds first, then save author documents, then close."""
+    log = logging.getLogger(LOGGER_NAME)
+    try:
+        if not _confirm_close_if_busy(window, session):
+            return
+        loaded = getattr(getattr(window, 'events', None), 'loaded', None)
+        if loaded is not None and loaded.is_set() and not _author_documents_saved(window):
+            if not window.create_confirmation_dialog(
                     'Authoring changes have not been saved',
                     'The latest tracing or map edits could not be saved. Cancel to return '
-                    'and save or export your work, or OK to close without these edits.'))
-            if safe and _confirm_close_if_busy(window, session):
-                window._atlas_close_ready = True
-                window.destroy()
-        finally:
-            window._atlas_close_pending = False
-
-    def flush():
+                    'and save or export your work, or OK to close without these edits.'):
+                return
+        window._atlas_close_ready = True
+        window.destroy()
+    except Exception:
+        log.exception('Could not close the window cleanly')
         try:
-            window.evaluate_js(
-                "(async () => (await Promise.all(["
-                "typeof tracingDraftsDomain === 'undefined' ? true : tracingDraftsDomain.flush(),"
-                "typeof renderStudioDomain === 'undefined' ? true : renderStudioDomain.flush()"
-                "])).every(Boolean))()",
-                callback=finished)
-        except Exception:
-            window._atlas_close_pending = False
-            logging.getLogger(LOGGER_NAME).exception('Could not flush author documents before close')
-            # A broken page cannot display its save failure. Keep the window
-            # open by default, with an explicit native escape route.
             if window.create_confirmation_dialog(
-                    'Authoring changes could not be saved',
-                    'CartoVox could not confirm that authoring changes were saved. '
-                    'Cancel to return and save or export your work, or OK to close anyway.'):
+                    'CartoVox could not check before closing',
+                    'CartoVox could not confirm that your work is safe to close. '
+                    'Cancel to return to CartoVox, or OK to close anyway.'):
                 window._atlas_close_ready = True
                 window.destroy()
+        except Exception:
+            log.exception('Close fallback failed')
+    finally:
+        window._atlas_close_pending = False
 
-    # Cocoa evaluates JavaScript on the UI thread. Waiting inside its closing
-    # event would deadlock the save; return False now and close from the callback.
-    threading.Thread(target=flush, daemon=True).start()
-    return False
+
+def _author_documents_saved(window, timeout: Optional[float] = None) -> bool:
+    """Ask the page to save pending author documents; False if it cannot say."""
+    timeout = CLOSE_SAVE_WAIT_SECONDS if timeout is None else timeout
+    done = threading.Event()
+    outcome = {'saved': False}
+
+    def finished(saved):
+        # Runs on the UI thread on Cocoa: record the answer and return at once.
+        outcome['saved'] = saved is True
+        done.set()
+
+    try:
+        window.evaluate_js(_AUTHOR_DOCUMENT_FLUSH, callback=finished)
+    except Exception:
+        logging.getLogger(LOGGER_NAME).exception('Could not flush author documents before close')
+        return False
+    if not done.wait(timeout):
+        logging.getLogger(LOGGER_NAME).warning(
+            'Author documents did not confirm their save within %.0f s of close', timeout)
+        return False
+    return outcome['saved']
+
+
+def _describe_running_work(jobs: list) -> str:
+    """'The world is being built (62% · Drawing the atlas)' or a plainer line."""
+    job = jobs[0] if jobs and isinstance(jobs[0], dict) else {}
+    detail = []
+    progress = job.get('progress')  # percent, 0-100
+    if isinstance(progress, (int, float)) and not isinstance(progress, bool):
+        detail.append(f"{max(0, min(100, round(progress)))}%")
+    step = str(job.get('current_step') or '').strip()
+    if step:
+        detail.append(step[:80])
+    kind = str(job.get('kind') or '').strip().lower()
+    if kind in ('', 'generation'):
+        what = 'A world is being built'
+    elif kind in ('resimulate', 'sculpt', 'rebuild_draft', 'version_update',
+                  'resolution_upgrade', 'civilisation'):
+        what = 'A world is being rebuilt'
+    elif kind.startswith('atlas') or kind in ('player_atlas', 'render_studio', 'city_plans'):
+        what = 'Maps are being drawn'
+    else:
+        what = 'World work is running'
+    if len(jobs) > 1:
+        what = f'{len(jobs)} world operations are running'
+    return what + (f" ({' · '.join(detail)})" if detail else '')
 
 
 def _confirm_close_if_busy(window, session: DesktopSession) -> bool:
     jobs = session.active_jobs()
-    if not jobs:
+    if jobs == []:
         return True
-    count = len(jobs)
-    noun = "operation is" if count == 1 else "operations are"
-    message = (
-        f"{count} world {noun} still running. Closing CartoVox now will stop "
-        "that work and may leave incomplete local files.\n\n"
-        "Choose Cancel to return to CartoVox and let it finish, or OK to close anyway."
-    )
+    if jobs is None:
+        title = 'A world may still be building'
+        message = (
+            "CartoVox could not check whether a world is still being built; "
+            "a build keeps it busy. If one is running, closing now stops it and "
+            "leaves that world unfinished.\n\n"
+            "Do you really want to close? Choose Cancel to keep CartoVox open, "
+            "or OK to close anyway.")
+    else:
+        title = 'A world is being built'
+        message = (
+            f"{_describe_running_work(jobs)}. Please don't close CartoVox yet: "
+            "closing now stops the build and leaves that world unfinished.\n\n"
+            "Do you really want to close? Choose Cancel to keep CartoVox open "
+            "and let it finish, or OK to close anyway.")
     try:
-        return bool(window.create_confirmation_dialog("World work in progress", message))
+        return bool(window.create_confirmation_dialog(title, message))
     except BaseException:
         logging.getLogger(LOGGER_NAME).exception("Close confirmation failed")
         return True

@@ -15,3 +15,14 @@ This note grows as the work lands.
   the box you drag out (Shift keeps that box square). A click without a drag
   uses the brush size. Clicking corner by corner is still there as Freeform
   polygon.
+
+## Desktop
+
+- **Closing during a build asks first, and no longer freezes the app.** If a
+  world is being built (or rebuilt, or its maps drawn) when you close the
+  window or quit, CartoVox now says so, with how far along it is, and asks
+  whether you really want to close: Cancel keeps it open so the build can
+  finish. Before, that question could freeze the window so it had to be
+  force quit, and a busy build could even be missed and the app closed
+  without asking. If CartoVox cannot tell whether a build is running, it
+  asks rather than assuming nothing is.

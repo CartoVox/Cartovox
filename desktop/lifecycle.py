@@ -58,7 +58,7 @@ class StudioServer(Protocol):
 
 ServerFactory = Callable[[int, str], tuple[StudioServer, int]]
 ReadinessProbe = Callable[[str], bool]
-ActiveWorkProbe = Callable[[str], list[dict]]
+ActiveWorkProbe = Callable[[str], Optional[list[dict]]]
 
 
 class SingleInstanceLock:
@@ -385,9 +385,18 @@ def _default_readiness_probe(url: str) -> bool:
         return False
 
 
-def _default_active_work_probe(url: str) -> list[dict]:
+# A world build keeps the worker busy, and a busy worker can be slow to
+# answer; the old half-second limit read "no answer" as "nothing running"
+# and closed the app on a build without asking.
+ACTIVE_WORK_PROBE_TIMEOUT_SECONDS = 4.0
+
+
+def _default_active_work_probe(url: str) -> Optional[list[dict]]:
+    """Running world work, or None when the worker could not say."""
     try:
-        with urllib.request.urlopen(f"{url}/api/app-state", timeout=0.5) as response:
+        with urllib.request.urlopen(
+                f"{url}/api/app-state",
+                timeout=ACTIVE_WORK_PROBE_TIMEOUT_SECONDS) as response:
             payload = json.load(response)
             jobs = payload.get("active_jobs", [])
             return jobs if isinstance(jobs, list) else []
@@ -395,7 +404,7 @@ def _default_active_work_probe(url: str) -> list[dict]:
         logging.getLogger(LOGGER_NAME).warning(
             "Could not check for active work during close"
         )
-        return []
+        return None
 
 
 class DesktopSession:
@@ -584,8 +593,12 @@ class DesktopSession:
             time.sleep(0.05)
         raise TimeoutError("The local CartoVox server did not become ready in time")
 
-    def active_jobs(self) -> list[dict]:
-        """Return background jobs that make an immediate close potentially unsafe."""
+    def active_jobs(self) -> Optional[list[dict]]:
+        """Background jobs that make an immediate close unsafe.
+
+        None means the worker could not be asked (it may be busy building);
+        callers treat that as possibly busy, never as idle.
+        """
         if not self.running:
             return []
         return self._active_work_probe(self.url)

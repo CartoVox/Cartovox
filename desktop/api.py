@@ -152,7 +152,15 @@ class DesktopApi:
                 "ok": False,
                 "error": "Save-folder changes are available after installation.",
             }
-        if self._session.active_jobs():
+        jobs = self._session.active_jobs()
+        if jobs is None:
+            return {
+                "ok": False,
+                "error": (
+                    "CartoVox could not check whether a world operation is "
+                    "running. Try again in a moment."),
+            }
+        if jobs:
             return {
                 "ok": False,
                 "error": (

@@ -35,7 +35,9 @@ def test_close_can_be_cancelled_while_world_work_is_running():
     window = FakeWindow(answer=False)
     session = FakeSession([{"world_id": "world_test"}])
     assert _confirm_close_if_busy(window, session) is False
-    assert "still running" in window.dialog_calls[0][1]
+    title, message = window.dialog_calls[0]
+    assert title == "A world is being built"
+    assert "don't close CartoVox" in message and "Do you really want to close?" in message
 
 
 def test_desktop_debug_flag_is_explicit(monkeypatch):
@@ -71,42 +73,143 @@ def test_the_window_process_never_runs_a_simulation():
     assert 'server_mode = "thread" if server_factory is not None else "process"' in lifecycle
 
 
-def test_native_close_waits_for_tracing_save_and_keeps_window_on_failure():
-    import threading
-    from types import SimpleNamespace
+class CocoaLikeWindow:
+    """Threads the way pywebview's Cocoa backend does.
+
+    The closing handler and evaluate_js callbacks run on one UI thread, and a
+    dialog is drawn by that thread while the caller waits for it. Asking from
+    the UI thread itself therefore never returns: the force quit a tester hit
+    when closing the window during a world build.
+    """
+
+    def __init__(self, answers=(), saved=True, loaded=True):
+        import queue
+        import threading
+        from types import SimpleNamespace
+        self.answers = list(answers)
+        self.saved = saved
+        self.dialogs = []
+        self.deadlocked = False
+        self.destroyed = threading.Event()
+        self.flushes = 0
+        flag = threading.Event()
+        if loaded:
+            flag.set()
+        self.events = SimpleNamespace(loaded=flag)
+        self._tasks = queue.Queue()
+        self.ui = threading.Thread(target=self._run, daemon=True)
+        self.ui.start()
+
+    def _run(self):
+        while True:
+            task = self._tasks.get()
+            if task is None:
+                return
+            task()
+
+    def on_ui(self, task, timeout=3.0):
+        import threading
+        done, box = threading.Event(), {}
+        self._tasks.put(lambda: (box.setdefault('value', task()), done.set()))
+        assert done.wait(timeout), 'the UI thread is stuck'
+        return box['value']
+
+    def close(self, handler, session):
+        return self.on_ui(lambda: handler(self, session))
+
+    def create_confirmation_dialog(self, title, message):
+        import threading
+        if threading.current_thread() is self.ui:
+            self.deadlocked = True
+            raise AssertionError('dialog requested on the UI thread')
+        shown = threading.Event()
+        self._tasks.put(shown.set)
+        assert shown.wait(3.0), 'the UI thread never drew the dialog'
+        self.dialogs.append((title, message))
+        return self.answers.pop(0) if self.answers else False
+
+    def evaluate_js(self, script, callback):
+        assert 'tracingDraftsDomain.flush()' in script
+        assert 'renderStudioDomain.flush()' in script
+        self.flushes += 1
+        if self.saved is not None:
+            self._tasks.put(lambda: callback(self.saved))
+
+    def destroy(self):
+        self.destroyed.set()
+
+
+def _settle(window, timeout=3.0):
+    import time
+    deadline = time.monotonic() + timeout
+    while getattr(window, '_atlas_close_pending', False) and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert not getattr(window, '_atlas_close_pending', False)
+
+
+def test_closing_during_a_build_asks_first_and_never_freezes_the_window():
     from desktop.launcher import _close_with_saved_tracing
+    window = CocoaLikeWindow(answers=[False])
+    session = FakeSession([{"world_id": "w", "kind": "generation", "progress": 62.4,
+                            "current_step": "Drawing the atlas"}])
+    assert window.close(_close_with_saved_tracing, session) is False
+    _settle(window)
+    assert not window.deadlocked
+    title, message = window.dialogs[0]
+    assert title == 'A world is being built'
+    assert message.startswith('A world is being built (62% · Drawing the atlas).')
+    assert "don't close CartoVox" in message
+    # Cancel keeps the window and the build; nothing was flushed or destroyed.
+    assert not window.destroyed.is_set() and window.flushes == 0
 
-    class TraceWindow(FakeWindow):
-        def __init__(self):
-            super().__init__()
-            loaded = threading.Event(); loaded.set()
-            self.events = SimpleNamespace(loaded=loaded)
-            self.called = threading.Event()
-            self.destroyed = False
+    window.answers = [True]
+    assert window.close(_close_with_saved_tracing, session) is False
+    assert window.destroyed.wait(3.0)
+    assert not window.deadlocked and window.flushes == 1
+    # The close that destroy() triggers goes straight through.
+    assert window.close(_close_with_saved_tracing, session) is True
 
-        def evaluate_js(self, script, callback):
-            assert 'tracingDraftsDomain.flush()' in script
-            assert 'renderStudioDomain.flush()' in script
-            self.callback = callback
-            self.called.set()
 
-        def destroy(self):
-            self.destroyed = True
+def test_a_busy_worker_that_cannot_answer_is_treated_as_possibly_building():
+    from desktop.launcher import _close_with_saved_tracing
+    window = CocoaLikeWindow(answers=[False])
+    assert window.close(_close_with_saved_tracing, FakeSession(None)) is False
+    _settle(window)
+    assert window.dialogs[0][0] == 'A world may still be building'
+    assert not window.destroyed.is_set()
 
-    window = TraceWindow()
+
+def test_native_close_waits_for_tracing_save_and_keeps_window_on_failure():
+    from desktop.launcher import _close_with_saved_tracing
     session = FakeSession([])
-    assert _close_with_saved_tracing(window, session) is False
-    assert window.called.wait(2)
-    assert not window.destroyed
-    assert _close_with_saved_tracing(window, session) is False
-    window.callback(False)
-    assert not window.destroyed and not window._atlas_close_pending
-    window.called.clear()
-    assert _close_with_saved_tracing(window, session) is False
-    assert window.called.wait(2)
-    window.callback(True)
-    assert window.destroyed
-    assert _close_with_saved_tracing(window, session) is True
+    # Nothing running and everything saved: it simply closes, no questions.
+    window = CocoaLikeWindow()
+    assert window.close(_close_with_saved_tracing, session) is False
+    assert window.destroyed.wait(3.0) and window.dialogs == []
+    # The save failed: ask, and Cancel keeps the window.
+    window = CocoaLikeWindow(saved=False, answers=[False])
+    assert window.close(_close_with_saved_tracing, session) is False
+    _settle(window)
+    assert window.dialogs[0][0] == 'Authoring changes have not been saved'
+    assert not window.destroyed.is_set() and not window.deadlocked
+
+
+def test_a_page_that_never_answers_the_save_still_lets_the_window_close(monkeypatch):
+    import desktop.launcher as launcher
+    monkeypatch.setattr(launcher, 'CLOSE_SAVE_WAIT_SECONDS', 0.2)
+    window = CocoaLikeWindow(saved=None, answers=[True])
+    assert window.close(launcher._close_with_saved_tracing, FakeSession([])) is False
+    assert window.destroyed.wait(3.0)
+    assert window.dialogs[0][0] == 'Authoring changes have not been saved'
+
+
+def test_an_unreachable_worker_is_reported_as_unknown_not_idle():
+    from desktop.lifecycle import _default_active_work_probe
+    import socket
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', 0))
+        port = probe.getsockname()[1]
+    assert _default_active_work_probe(f'http://127.0.0.1:{port}') is None
 
 
 # --- The startup problem page ---------------------------------------------
