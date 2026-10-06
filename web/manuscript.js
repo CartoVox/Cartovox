@@ -38,6 +38,7 @@
     Split: require('./manuscript-split.js'),
     Drafting: require('./manuscript-drafting.js'),
     Plotlines: require('./manuscript-plotlines.js'),
+    Brew: require('./manuscript-brew.js'),
   } : {
     Text: root.AtlasManuscriptText,
     Store: root.AtlasManuscriptStore,
@@ -52,6 +53,7 @@
     Split: root.AtlasManuscriptSplit,
     Drafting: root.AtlasManuscriptDrafting,
     Plotlines: root.AtlasManuscriptPlotlines,
+    Brew: root.AtlasManuscriptBrew,
   };
   const api = factory(parts);
   if (isNode) module.exports = api;
@@ -59,7 +61,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptModule(parts) {
   'use strict';
 
-  const { Text, Store, Surface, Binder, World, Panels, Read, Insights, Scenes, Tools, Split, Drafting, Plotlines } = parts;
+  const { Text, Store, Surface, Binder, World, Panels, Read, Insights, Scenes, Tools, Split, Drafting, Plotlines, Brew } = parts;
 
   const { wordCount, formatWords, formatStamp, saveStatusLabel, AUTOSAVE_DELAY_MS } = Text;
 
@@ -433,6 +435,7 @@
     const split = Split.create(ctx);
     const drafting = Drafting.create(ctx);
     const plotlines = Plotlines.create(ctx);
+    const brew = Brew.create(ctx);
 
     async function startLinkedScene(command, {worldId, source, isCurrent = () => true} = {}) {
       if (deps.state.activeWorldId !== worldId || !await store.flush()) return null;
@@ -654,6 +657,7 @@
       binder.renderTrash();
       panels.renderSide();
       surface.renderLinkMenu();
+      brew.renderBrew();
     }
 
     // ------------------------------------------------------------------
@@ -688,6 +692,7 @@
       }
       if (view.sideOpen && view.sideTab === 'draft') drafting.renderDrafting();
       binder.renderChapters();
+      brew.scheduleBrew();
       if (store.isDirty(slot)) store.scheduleAutosave(slot);
     }
 
@@ -737,6 +742,7 @@
       plotlines.bind();
       tools.bindTools();
       drafting.bindDrafting();
+      brew.bindBrew();
       split.bindSplit();
       listen(document, 'visibilitychange', () => {
         if (document.visibilityState === 'hidden') store.flush({ keepalive: true });
@@ -747,6 +753,7 @@
     }
 
     function dispose() {
+      brew.disposeBrew();
       read.disposeRead();
       insights.disposeInsights();
       scenes.disposeScenes();
@@ -790,6 +797,7 @@
       setSideOpen: panels.setSideOpen,
       setSideTab: panels.setSideTab,
       setBookStyle: panels.setBookStyle,
+      setBrewing: brew.setBrewing,
       setReading: read.setReading,
       setInsightsOpen: insights.setInsightsOpen,
       setInsightsScope: insights.setInsightsScope,

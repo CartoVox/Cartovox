@@ -133,6 +133,43 @@
       return blocks;
     }
 
+    function renderChapterBody(markdown) {
+      const { text: embedded, figures } = figureEmbeds(markdown);
+      const text = embedded.replace(/<!-- \/?atlas:note(?: id=[A-Za-z0-9_-]+)? -->/g, '')
+        .replace(/^<!-- atlas:layout align=(left|center|right|justify|inherit) indent=([0-4])(?: style=([a-z]+))? -->$/gm,
+        (_, align, indent, style) => `\n\n%%ATLASLAY:${align}:${indent}:${style || ''}%%\n\n`)
+        .replace(/^<!-- atlas:pagebreak -->$/gm, '\n\n%%ATLASPAGEBREAK%%\n\n')
+        .replace(/^[ \t]*<!-- atlas:scene id=[A-Za-z0-9_-]+ -->[ \t]*$/gm, '\n\n%%ATLASSCENE%%\n\n');
+      const container = document.createElement('div');
+      if (typeof renderMarkdown === 'function') {
+        try { renderMarkdown(container, text); } catch (error) { container.textContent = text; }
+      } else {
+        for (const paragraph of text.split(/\n\s*\n/)) {
+          if (!paragraph.trim()) continue;
+          const p = document.createElement('p');
+          p.textContent = paragraph;
+          container.appendChild(p);
+        }
+      }
+      const body = document.createElement('div');
+      body.className = 'manuscript-page-body';
+      const blocks = blockElements(container, text, figures);
+      if (currentStyle().page_layout === 'rulebook') {
+        let section = document.createElement('div');
+        section.className = 'ms-rulebook-columns';
+        body.appendChild(section);
+        for (const node of blocks) {
+          if (node.classList?.contains('manuscript-page-break')) {
+            body.appendChild(node);
+            section = document.createElement('div');
+            section.className = 'ms-rulebook-columns';
+            body.appendChild(section);
+          } else section.appendChild(node);
+        }
+      } else for (const node of blocks) body.appendChild(node);
+      return body;
+    }
+
     async function buildReadView() {
       const book = currentBook();
       const worldId = view.worldId;
@@ -173,6 +210,8 @@
         const article = document.createElement('article');
         article.className = 'manuscript-page manuscript-read-chapter';
         article.dataset.chapter = row.file;
+        article.dataset.pageLayout = style.page_layout || 'prose';
+        article.dataset.pageTheme = style.page_theme || 'paper';
         article.style.page = `atlas-ms-${index}`;
         const heading = document.createElement('h2');
         heading.className = 'manuscript-page-chapter';
@@ -187,26 +226,7 @@
           article.appendChild(line);
         }
         article.appendChild(heading);
-        const { text: embedded, figures } = figureEmbeds(texts[index]);
-        const text = embedded.replace(/<!-- \/?atlas:note(?: id=[A-Za-z0-9_-]+)? -->/g, '')
-          .replace(/^<!-- atlas:layout align=(left|center|right|justify|inherit) indent=([0-4])(?: style=([a-z]+))? -->$/gm,
-          (_, align, indent, style) => `\n\n%%ATLASLAY:${align}:${indent}:${style || ''}%%\n\n`)
-          .replace(/^<!-- atlas:pagebreak -->$/gm, '\n\n%%ATLASPAGEBREAK%%\n\n')
-          .replace(/^[ \t]*<!-- atlas:scene id=[A-Za-z0-9_-]+ -->[ \t]*$/gm, '\n\n%%ATLASSCENE%%\n\n');
-        const container = document.createElement('div');
-        if (typeof renderMarkdown === 'function') {
-          try { renderMarkdown(container, text); } catch (error) { container.textContent = text; }
-        } else {
-          for (const paragraph of text.split(/\n\s*\n/)) {
-            if (!paragraph.trim()) continue;
-            const p = document.createElement('p');
-            p.textContent = paragraph;
-            container.appendChild(p);
-          }
-        }
-        const body = document.createElement('div');
-        body.className = 'manuscript-page-body';
-        for (const node of blockElements(container, text, figures)) body.appendChild(node);
+        const body = renderChapterBody(texts[index]);
         article.appendChild(body);
         article.appendChild(article.querySelector('.ms-running-footer') || document.createTextNode(''));
         pagesHost.appendChild(article);
@@ -277,7 +297,7 @@
     }
 
     const read = {
-      setReading, renderReadState, buildReadView, scrollReadToChapter, printBook, finishPrint,
+      renderChapterBody, setReading, renderReadState, buildReadView, scrollReadToChapter, printBook, finishPrint,
       bindRead: bind, disposeRead: finishPrint,
     };
     Object.assign(hub, read);

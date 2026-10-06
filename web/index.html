@@ -252,6 +252,7 @@
   <link rel="stylesheet" href="/write-workspace.css">
   <link rel="stylesheet" href="/library-workspace.css">
   <link rel="stylesheet" href="/manuscript-design.css">
+  <link rel="stylesheet" href="/manuscript-brew.css">
   <link rel="stylesheet" href="/manuscript-insights.css">
   <link rel="stylesheet" href="/manuscript-scenes.css">
   <link rel="stylesheet" href="/manuscript-tools.css">
@@ -5867,6 +5868,7 @@
             </div>
             <p id="manuscript-import-status" class="manuscript-import-status" role="status" aria-live="polite"></p>
             <div class="manuscript-book-tools">
+              <button type="button" id="manuscript-brew-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Edit Markdown beside a live rulebook preview">Brew</button>
               <button type="button" id="manuscript-read-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" data-i18n="Read book">Read book</button>
               <button type="button" id="manuscript-insights-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Counts, rhythm, reused words and dialogue" data-i18n="Insights">Insights</button>
               <button type="button" id="manuscript-outline-toggle" class="btn btn-ghost btn-sm" aria-pressed="false">Outline</button>
@@ -6015,9 +6017,22 @@
                     <span class="manuscript-pane-words" id="manuscript-main-words"></span>
                     <span class="manuscript-save-state manuscript-pane-state" id="manuscript-main-status" role="status" aria-live="polite"></span>
                   </div>
-                  <div id="manuscript-editor-mount" class="manuscript-editor-mount hidden" data-i18n-ignore></div>
-                  <textarea id="manuscript-editor" class="manuscript-editor" spellcheck="true" aria-label="Chapter text" placeholder="Begin the chapter."></textarea>
-                  <ul id="manuscript-link-menu" class="manuscript-link-menu hidden" role="listbox" aria-label="Vault pages"></ul>
+                  <div id="manuscript-brew-tools" class="ms-brew-tools hidden">
+                    <span class="eyebrow">Brew · Markdown + preview</span>
+                    <button type="button" id="manuscript-brew-view" class="btn btn-ghost btn-sm ms-brew-view" aria-pressed="false">Show preview</button>
+                    <label>Insert <select id="manuscript-brew-snippet" aria-label="Brew snippet"><option value="">Choose a snippet…</option><option value="adventure">Adventure starter</option><option value="creature">Creature stat block</option><option value="spell">Spell</option><option value="item">Magic item</option><option value="note">GM note</option><option value="table">Roll table</option><option value="pagebreak">Page break</option></select></label>
+                    <label>Paper <select id="manuscript-brew-theme" aria-label="Brew paper"><option value="parchment">Parchment</option><option value="paper">Plain paper</option><option value="ink">Ink friendly</option></select></label>
+                    <label>Map <select id="manuscript-brew-map" aria-label="Insert world map in brew"><option value="">Choose a map…</option></select></label>
+                    <button type="button" id="manuscript-brew-print" class="btn btn-ghost btn-sm">Print / PDF</button>
+                    <button type="button" id="manuscript-brew-close" class="btn btn-ghost btn-sm">Close preview</button>
+                    <details class="ms-brew-help"><summary>Writing guide</summary><p>Use # headings, **bold**, *italics*, &gt; notes and Markdown tables. Snippets insert at the caret without replacing your text. Maps use ![[map.png|Caption]]. Rulebook layout and paper save with the book; Print / PDF prints the whole book. The preview flows continuously; the print dialog creates pages. Homebrewery's custom CSS and {{blocks}} are not supported.</p></details>
+                  </div>
+                  <div class="ms-brew-desk" id="manuscript-brew-desk">
+                    <div id="manuscript-editor-mount" class="manuscript-editor-mount hidden" data-i18n-ignore></div>
+                    <textarea id="manuscript-editor" class="manuscript-editor" spellcheck="true" aria-label="Chapter text" placeholder="Begin the chapter."></textarea>
+                    <ul id="manuscript-link-menu" class="manuscript-link-menu hidden" role="listbox" aria-label="Vault pages"></ul>
+                    <div id="manuscript-brew-preview" class="ms-brew-preview hidden" role="region" aria-label="Live brew preview" data-i18n-ignore></div>
+                  </div>
                 </div>
                 <aside id="manuscript-side" class="manuscript-side hidden" aria-label="Manuscript panel">
                   <div class="manuscript-side-top">
@@ -6259,6 +6274,8 @@
                         <option value="normal">Normal (¾ in)</option>
                         <option value="wide">Wide (1 in)</option>
                       </select></label>
+                      <label><span>Page layout</span><select data-style-key="page_layout"><option value="prose">Prose</option><option value="rulebook">Rulebook · two columns</option></select></label>
+                      <label><span>Rulebook paper</span><select data-style-key="page_theme"><option value="paper">Plain paper</option><option value="parchment">Parchment</option><option value="ink">Ink friendly</option></select></label>
                       <label><span data-i18n="Author">Author</span><input type="text" data-style-key="author" maxlength="200" placeholder="Name on the title page and running header"></label>
                       <label><span data-i18n="Subtitle">Subtitle</span><input type="text" data-style-key="subtitle" maxlength="200" placeholder="Optional" data-i18n-attrs="placeholder"></label>
                       <label><span>Running header</span>
@@ -8145,6 +8162,7 @@
   <script src="manuscript-plotlines.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-tools.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-drafting.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
+  <script src="manuscript-brew.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-split.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="regional-projects.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

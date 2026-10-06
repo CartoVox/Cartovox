@@ -1046,11 +1046,24 @@
     }
 
     function mountSurface(pane = ctx.activePane()) {
+      // GFM tables cannot round-trip through the rich CommonMark schema.
+      const sourceMode = currentStyle().page_layout === 'rulebook'
+        || /^[ \t>]*\|?[ \t]*:?-{3,}:?[ \t]*\|/m.test(pane.slot.text);
+      const bookKey = `${view.worldId}/${view.bookId}`;
+      const changeBook = pane.sourceBook && pane.sourceBook !== bookKey;
+      if ((sourceMode && pane.surface?.kind === 'prosemirror')
+          || (changeBook && !sourceMode && pane.surface?.kind === 'textarea')) {
+        pane.surface.destroy();
+        pane.surface = null;
+        pane.text = null;
+        el(pane.ids.mount)?.classList?.add?.('hidden');
+        el(pane.ids.editor)?.classList?.remove?.('hidden');
+      }
       if (pane.surface) return pane.surface;
       const textarea = el(pane.ids.editor);
       const mount = el(pane.ids.mount);
       let surface = null;
-      if (editorKit && mount && typeof editorKit.EditorView === 'function') {
+      if (!sourceMode && editorKit && mount && typeof editorKit.EditorView === 'function') {
         try {
           surface = createProseMirrorSurface(mount, textarea, pane);
         } catch (error) {
@@ -1061,6 +1074,7 @@
       }
       if (!surface) surface = createTextareaSurface(textarea);
       pane.surface = surface;
+      pane.sourceBook = sourceMode ? bookKey : null;
       if (pane === panes.main) {
         const format = el(ids.format);
         if (format) format.classList?.toggle?.('hidden', surface.kind !== 'prosemirror');

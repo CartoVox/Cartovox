@@ -35,6 +35,7 @@ outputs/
 !/services/delta-service/README.md
 !/docs/tracing-drafts.md
 !/docs/manuscript-design.md
+!/docs/manuscript-brew.md
 !/docs/manuscript-insights.md
 !/docs/manuscript-scenes.md
 !/docs/manuscript-world.md

@@ -6,6 +6,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   const defaults = Object.freeze({
+    page_layout: 'prose', page_theme: 'paper',
     text_align: 'left', heading_align: 'center', header_align: 'center', footer_align: 'center',
     header_text: '', footer_text: '', page_start: 1, cover_enabled: true,
     cover_title: '', cover_image: '', cover_position: 'center', cover_align: 'center', cover_fit: 'cover',

@@ -334,13 +334,14 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         refs += f'<w:headerReference xmlns:r="{rel_ns}" w:type="default" r:id="rIdHeader"/>'
     if footer_kind != "none":
         refs += f'<w:footerReference xmlns:r="{rel_ns}" w:type="default" r:id="rIdFooter"/>'
+    columns = '<w:cols w:num="2" w:space="360"/>' if style.get("page_layout") == "rulebook" else ''
     document = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         f'<w:document xmlns:w="{W_NS}" xmlns:r="{rel_ns}"><w:body>'
         + "".join(body)
         + f'<w:sectPr>{refs}<w:pgNumType w:start="{style.get("page_start", 1)}"/><w:pgSz w:w="{width}" w:h="{height}"/>'
           f'<w:pgMar w:top="{margin}" w:right="{margin}" w:bottom="{margin}" w:left="{margin}" w:header="{margin // 2}" w:footer="{margin // 2}"/>'
-          '</w:sectPr></w:body></w:document>')
+          f'{columns}</w:sectPr></w:body></w:document>')
     styles_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         f'<w:styles xmlns:w="{W_NS}">'

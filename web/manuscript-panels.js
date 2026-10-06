@@ -377,6 +377,9 @@
       const result = await runCommand({ action: 'set_style', book: book.id, style: updates });
       applyStyle();
       renderStyleForm();
+      // A book layout can change the source surface and live Brew preview.
+      // Refresh now, even when there is no pending prose autosave.
+      hub.render();
       if (view.reading) await buildReadView();
       if (result && view.manuscript?.showcase?.book === book.id) {
         document.dispatchEvent?.(new CustomEvent('atlas:manuscript-cover-changed'));

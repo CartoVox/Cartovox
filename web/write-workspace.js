@@ -46,7 +46,7 @@
     /* Book tools: ways of looking at the whole book, and of getting it
        out. They belong above the page they act on, not in the column. */
     const BOOK_CONTROLS = Object.freeze([
-      'manuscript-read-toggle', 'manuscript-outline-toggle',
+      'manuscript-brew-toggle', 'manuscript-read-toggle', 'manuscript-outline-toggle',
       'manuscript-insights-toggle', 'manuscript-export',
     ]);
     /* Chapter tools, first half: what can be done to the chapter being

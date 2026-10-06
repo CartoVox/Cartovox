@@ -97,3 +97,21 @@ def test_editor_round_trip_preserves_layout_caption_and_web_links():
     assert '<!-- atlas:pagebreak -->' in value['text']
     assert value['figure'] == {'caption': 'A sea', 'width': 50, 'align': 'right'}
     assert '<script>' not in value['cover'] and '../secret.png' not in value['cover']
+
+
+def test_rulebook_style_is_bounded_persisted_and_word_cover_stays_single_column(tmp_path):
+    from world.manuscript import list_manuscript
+    create_book(str(tmp_path), 'Brew')
+    create_chapter(str(tmp_path), 'Brew', 'Marsh', markdown='The final lantern.\n')
+    set_book_style(str(tmp_path), 'Brew', {'page_layout': 'rulebook', 'page_theme': 'ink'})
+    style = list_manuscript(str(tmp_path))['books'][0]['style']
+    assert style['page_layout'] == 'rulebook' and style['page_theme'] == 'ink'
+    for key in ('page_layout', 'page_theme'):
+        with pytest.raises(ManuscriptError): normalise_style({key: 'arbitrary-css'})
+    output = export_book(str(tmp_path), 'Brew', 'docx')
+    ns = {'w': 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
+    with zipfile.ZipFile(output['path']) as archive:
+        root = ET.fromstring(archive.read('word/document.xml'))
+        sections = root.findall('.//w:sectPr', ns)
+        assert sections[0].find('w:cols', ns) is None
+        assert sections[-1].find('w:cols', ns).get(f"{{{ns['w']}}}num") == '2'
