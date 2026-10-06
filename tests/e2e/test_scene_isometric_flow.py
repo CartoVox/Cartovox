@@ -58,17 +58,21 @@ def settled_views(atlas_page, ready, patience=10.0, scene='scene_*'):
         time.sleep(.1)
 
 
-def drawn(page, action=None):
+def drawn(page, action=None, fog=None):
     """Do something, then wait for the isometric picture drawn after it.
 
+    For a fog toggle, also require that picture to show the requested fog
+    state; a queued draw from another action cannot satisfy the wait.
     Returns the number of pieces in that picture."""
     before = page.locator('#scene-iso-canvas').get_attribute('data-draws') or '0'
     if action:
         action()
     page.wait_for_function(
-        "prev => { const c = document.querySelector('#scene-iso-canvas');"
+        "wanted => { const c = document.querySelector('#scene-iso-canvas');"
         " return document.querySelector('#scene-iso-status').textContent.startsWith('Drawn')"
-        " && Number(c.dataset.draws || 0) > prev; }", arg=int(before), timeout=20000)
+        " && Number(c.dataset.draws || 0) > wanted.before"
+        " && (!wanted.checkFog || c.dataset.fog === wanted.fog); }",
+        arg={'before': int(before), 'checkFog': fog is not None, 'fog': fog or ''}, timeout=20000)
     return int(page.locator('#scene-iso-canvas').get_attribute('data-pieces'))
 
 
@@ -264,12 +268,12 @@ def test_the_fog_and_a_dragged_piece_come_through_in_isometric(atlas_page, tmp_p
     # before the view is switched: a settings read landing later puts the plan back.
     page.wait_for_function("document.querySelector('#fog-status').textContent.includes('revealed')")
     everything = drawn(page, lambda: page.locator('#scene-view-iso').check())
-    fogged = drawn(page, lambda: page.locator('#fog-show').check())
+    fogged = drawn(page, lambda: page.locator('#fog-show').check(), fog='shown')
     assert page.locator('#scene-iso-canvas').get_attribute('data-fog') == 'shown'
     assert 'As the players see it' in page.locator('#scene-iso-status').inner_text()
     assert 0 < fogged < everything, (fogged, everything)
     page.locator('#scene-iso').screenshot(path=str(tmp_path / 'fog-in-isometric.png'))
-    assert drawn(page, lambda: page.locator('#fog-show').uncheck()) == everything
+    assert drawn(page, lambda: page.locator('#fog-show').uncheck(), fog='') == everything
 
     # Drag the table 60 pixels right and 20 down across the picture.
     lamps = page.locator('#scene-iso-lamps')
