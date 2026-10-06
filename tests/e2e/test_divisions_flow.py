@@ -1,5 +1,6 @@
 """Divisions within divisions: a world divided two levels deep, its counties drawn over the relief inside their
 duchies, a child map opened from a county, and realm borders laid over the biomes in two projections."""
+import re
 import pytest
 from playwright.sync_api import expect
 
@@ -25,6 +26,14 @@ ROUTE_GEOMETRY = """category => {
   }
   return {points, outside, leaps, hidden: svg.classList.contains('hidden')};
 }"""
+
+
+def ready_route_geometry(page, category):
+    # The overlay path is attached before its image/projection geometry is
+    # ready. Measure the completed drawing, retaining the bounds/seam checks.
+    expect(page.locator(f'.lore-route.is-{category}').first).to_have_attribute(
+        'd', re.compile(r'[ML]-?\d'))
+    return page.evaluate(ROUTE_GEOMETRY, category)
 
 
 def open_view_menu(page):
@@ -69,7 +78,7 @@ def test_counties_nest_in_their_duchies_and_open_as_child_maps(province_page, tm
     page.locator(".lore-route.is-divisions_2").first.wait_for(state="attached")
     county = page.locator('.lore-label.is-division[data-lore-feature="d2_t1"]')
     county.wait_for(state="attached")
-    geometry = page.evaluate(ROUTE_GEOMETRY, "divisions_2")
+    geometry = ready_route_geometry(page, "divisions_2")
     assert geometry["points"] and not geometry["outside"] and not geometry["leaps"] and not geometry["hidden"], geometry
     # Every county is drawn inside the province (the duchy) it divides.
     nested = page.evaluate("""() => {
@@ -118,7 +127,7 @@ def test_realm_borders_lie_over_the_biomes_in_any_projection(province_page, tmp_
         page.wait_for_function("""projection => window.AtlasMapProjection.activeId() === projection
             && document.querySelector('#active-map-img').complete""", arg=projection)
         page.wait_for_timeout(300)
-        geometry = page.evaluate(ROUTE_GEOMETRY, "realm_borders")
+        geometry = ready_route_geometry(page, "realm_borders")
         assert geometry["points"] and not geometry["outside"] and not geometry["leaps"] and not geometry["hidden"], (
             projection, geometry)
         page.locator("#map-container").screenshot(path=str(tmp_path / f"realm-borders-biomes-{projection}.png"))
