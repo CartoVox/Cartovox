@@ -25,6 +25,9 @@ import pytest
 pytestmark = pytest.mark.e2e
 
 BASELINES = Path(__file__).resolve().parent / "baselines"
+# Eight parallel shards compete for the first raster/vector tile batch. Keep
+# a bounded rendering budget distinct from Playwright's 30s interaction budget.
+MAP_DRAW_TIMEOUT = 120_000
 
 #: The one saved world every screen here is photographed against. `atlas_page`
 #: rebuilds it for each test but leaves every *other* world behind, so a file
@@ -169,7 +172,7 @@ def _photograph_and_compare(atlas_page, screen, theme=None):
           const image = document.getElementById('active-map-img');
           return image?.complete && image.naturalWidth
             && !state.mapDetailPending && state.mapViewportDrawing;
-        }""")
+        }""", timeout=MAP_DRAW_TIMEOUT)
     if workspace:
         atlas_page.open_workspace(workspace, tab)
     page = atlas_page.page
@@ -263,7 +266,8 @@ def _photograph_and_compare(atlas_page, screen, theme=None):
     if screen[0] in ('world-map', 'world-sculptor', 'world-render'):
         # These views now sharpen asynchronously. Compare the completed
         # viewport drawing rather than a scheduling-dependent base preview.
-        page.wait_for_function('() => !state.mapDetailPending && state.mapViewportDrawing')
+        page.wait_for_function('() => !state.mapDetailPending && state.mapViewportDrawing',
+                               timeout=MAP_DRAW_TIMEOUT)
     # The publication and storage notices intentionally remove themselves
     # after a short reading interval.  A screen captured while that timer is
     # expiring compares browser scheduling rather than the persistent layout;
