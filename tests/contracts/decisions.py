@@ -37,6 +37,10 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# Scene tree transfers retain their existing controls and endpoints. Both
+# controls reflect navigation, hierarchy and transfer ownership, so an early
+# action waits for the operation instead of silently ignoring a visible click.
+
 # Referenced Delta V6 roadmap sections preserve existing public homes:
 # D-2 Merak input uses Create's existing import-file/review/build controls.
 # P-4 progress is opt-in on the existing search/variation endpoints; early

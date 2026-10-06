@@ -1,11 +1,60 @@
 """Tree export/import carries nested maps through the real browser workflow."""
 import pytest
+import time
 from playwright.sync_api import expect
 from test_art_capacity_flow import open_scene
 from test_scene_hierarchy_flow import child
 from test_standalone_scene_flow import navigating, open_scene_sections
 
 pytestmark=pytest.mark.e2e
+
+
+@pytest.mark.parametrize('operation', ['navigation', 'hierarchy'])
+def test_scene_tree_transfers_wait_for_scene_operations(atlas_page, operation):
+    """An early transfer click must wait for the scene operation it guards."""
+    page = open_scene(atlas_page)
+    expect(page.locator('#scene-create button')).to_have_text('Create scene')
+    scenes = page.request.get(atlas_page.server.url.rstrip('/') + '/api/scenes').json()['scenes']
+    root_id = next(scene['id'] for scene in scenes if scene['name'] == 'My scene')
+    if operation == 'navigation':
+        child(page, 'Held child')
+        expect(page.locator('#scene-child-submit')).to_have_text('Create child scene')
+        trigger = page.get_by_role('button', name='Open scene My scene', exact=True)
+    else:
+        page.get_by_text('Change parent scene', exact=True).click()
+        trigger = page.locator('#scene-parent-save')
+    handle = trigger.element_handle()
+    held = []
+
+    def hold(route):
+        wanted = 'GET' if operation == 'navigation' else 'POST'
+        if route.request.method == wanted:
+            held.append(route)
+        else:
+            route.continue_()
+
+    page.route(f'**/api/scenes/{root_id}/hierarchy', hold)
+    observed = None
+    try:
+        trigger.click()
+        deadline = time.monotonic() + 5
+        while not held and time.monotonic() < deadline:
+            page.wait_for_timeout(50)
+        assert len(held) == 1
+        observed = {
+            'export': page.locator('#scene-tree-backup').is_disabled(),
+            'import': page.locator('#scene-tree-import').is_disabled(),
+        }
+    finally:
+        for route in held:
+            route.continue_()
+        page.unroute(f'**/api/scenes/{root_id}/hierarchy', hold)
+    # Await the operation's actual initiating control, including a detached
+    # ancestor button, before asserting; teardown must not cancel its reads.
+    page.wait_for_function('button => !button.disabled', arg=handle, timeout=5_000)
+    expect(page.locator('#scene-tree-backup')).to_be_enabled()
+    expect(page.locator('#scene-tree-import')).to_be_enabled()
+    assert observed == {'export': True, 'import': True}
 
 
 def test_tree_download_upload_and_recovered_children(atlas_page,tmp_path):

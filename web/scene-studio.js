@@ -104,6 +104,14 @@ let renderStudioDomain;
     return linkSaving;
   }
   let hierarchyEpoch=0, hierarchyRevision=0, hierarchyBusy=false, navigationBusy=false, hierarchyReady=false, transferBusy=false;
+  function syncSceneTransferControls() {
+    const disabled=transferBusy||hierarchyBusy||navigationBusy;
+    // trackWork temporarily replaces the import label's children with its
+    // progress display. Its restored input is synchronized again on release.
+    for(const id of ['scene-tree-backup','scene-tree-import']) {
+      const control=node(id);if(control)control.disabled=disabled;
+    }
+  }
   const parentStatus=text=>{node('scene-parent-status').textContent=text;};
   function hierarchyControls(disabled) {
     for(const id of ['scene-parent','scene-parent-save','scene-child-submit']) node(id).disabled=disabled||!hierarchyReady;
@@ -124,7 +132,7 @@ let renderStudioDomain;
   }
   async function saveFollowing(control) {
     if(hierarchyBusy||navigationBusy||!hierarchyReady)return;
-    hierarchyBusy=true;hierarchyControls(true);node('scene-inherit').disabled=true;
+    hierarchyBusy=true;syncSceneTransferControls();hierarchyControls(true);node('scene-inherit').disabled=true;
     const identifier=state.activeWorldId,epoch=hierarchyEpoch;
     const inherit=['place','sun','lighting'].filter(part=>node('scene-inherit-'+part).checked);
     try {
@@ -140,7 +148,7 @@ let renderStudioDomain;
       // A spinner beside the tickbox, which stays where it is.
       },{control,working:''});
     } catch(error){if(epoch===hierarchyEpoch){node('scene-inherit-status').textContent=error.message;await loadHierarchy();}}
-    finally{hierarchyBusy=false;node('scene-inherit').disabled=false;if(epoch===hierarchyEpoch)hierarchyControls(false);}
+    finally{hierarchyBusy=false;syncSceneTransferControls();node('scene-inherit').disabled=false;if(epoch===hierarchyEpoch)hierarchyControls(false);}
   }
   function showHierarchy(data) {
     hierarchyRevision=data.revision;hierarchyReady=true;showFollowing(data);
@@ -166,7 +174,7 @@ let renderStudioDomain;
   }
   async function saveParent() {
     if(hierarchyBusy||transferBusy||!hierarchyReady)return;
-    hierarchyBusy=true;hierarchyControls(true);
+    hierarchyBusy=true;syncSceneTransferControls();hierarchyControls(true);
     const identifier=state.activeWorldId,epoch=hierarchyEpoch;
     try {
       const data=await trackWork(async()=>{
@@ -180,7 +188,7 @@ let renderStudioDomain;
       },{control:node('scene-parent-save'),working:'Saving…'});
       if(epoch===hierarchyEpoch)showHierarchy(data);
     } catch(error){if(epoch===hierarchyEpoch)parentStatus(error.message);}
-    finally{hierarchyBusy=false;if(epoch===hierarchyEpoch)hierarchyControls(false);}
+    finally{hierarchyBusy=false;syncSceneTransferControls();if(epoch===hierarchyEpoch)hierarchyControls(false);}
   }
   const endpoint = value => {
     const url = new URL(value, location.href);
@@ -239,7 +247,7 @@ let renderStudioDomain;
   let workspace, isometric;
   async function openScene(scene) {
     if(navigationBusy || hierarchyBusy || transferBusy) throw Error('Wait for the current scene operation to finish.');
-    navigationBusy=true;
+    navigationBusy=true;syncSceneTransferControls();
     try {
       if (renderStudioDomain && !await renderStudioDomain.flush()) throw Error('Save the current scene before switching.');
       state.activeWorldId = scene.id;
@@ -254,7 +262,7 @@ let renderStudioDomain;
       await renderStudioDomain.open(); hideWorldControls(); workspace.refresh(); isometric?.refresh();
       await Promise.all([loadLink(),loadHierarchy(),hotspots.load(),fog.load(),sceneViews.load()]);
       status('');
-    } finally {navigationBusy=false;}
+    } finally {navigationBusy=false;syncSceneTransferControls();}
   }
   async function refresh() {
     const data = await json(`/api/scenes?world_id=${encodeURIComponent(scope.get('world_id') || '')}&region_id=${encodeURIComponent(scope.get('region_id') || '')}&feature_id=${encodeURIComponent(scope.get('feature_id') || '')}&article_id=${encodeURIComponent(scope.get('article_id') || '')}`);
@@ -345,7 +353,7 @@ let renderStudioDomain;
     node('scene-parent-refresh').addEventListener('click',loadHierarchy);
     node('scene-child-create').addEventListener('submit',async event=>{
       event.preventDefault();if(hierarchyBusy||navigationBusy||transferBusy)return;
-      hierarchyBusy=true;hierarchyControls(true);
+      hierarchyBusy=true;syncSceneTransferControls();hierarchyControls(true);
       const parent=state.activeWorldId;
       try {
         await trackWork(async()=>{
@@ -354,7 +362,7 @@ let renderStudioDomain;
           node('scene-child-name').value='';hierarchyBusy=false;await openScene(result.scene);
         },{control:node('scene-child-submit'),working:'Creating…'});
       }catch(error){parentStatus(error.message);}
-      finally{hierarchyBusy=false;hierarchyControls(false);}
+      finally{hierarchyBusy=false;syncSceneTransferControls();hierarchyControls(false);}
     });
     node('scene-link-world').addEventListener('change', async () => {
       linkDirty = true; linkStatus('Unsaved link choices. Save now or leave the scene to save.');
@@ -511,10 +519,9 @@ let renderStudioDomain;
     node('scene-vtt-dd2vtt').addEventListener('click', () => exportTabletop('dd2vtt'));
     node('scene-vtt-foundry').addEventListener('click', () => exportTabletop('foundry'));
     const transferStatus=text=>{node('scene-transfer-status').textContent=text;};
-    function transferControls(disabled){node('scene-tree-backup').disabled=disabled;node('scene-tree-import').disabled=disabled;}
     node('scene-tree-backup').addEventListener('click',async()=>{
       if(transferBusy||hierarchyBusy||navigationBusy)return;
-      transferBusy=true;transferControls(true);const identifier=state.activeWorldId;
+      transferBusy=true;syncSceneTransferControls();const identifier=state.activeWorldId;
       transferStatus('Saving this map and preparing its scene tree…');
       try{
         const blob=await trackWork(async()=>{
@@ -526,11 +533,12 @@ let renderStudioDomain;
           notice:{title:'Still exporting the scene tree',detail:'Every connected scene and its saved maps are being packed. The tree is still being written.'}});
         download(blob,identifier+'.atlas-scene-tree');
         transferStatus('Scene tree exported with saved documents and connected active descendants.');
-      }catch(error){transferStatus(error.message);}finally{transferBusy=false;transferControls(false);}
+      }catch(error){transferStatus(error.message);}finally{transferBusy=false;syncSceneTransferControls();}
     });
     node('scene-tree-import').addEventListener('change',async event=>{
-      const file=event.target.files[0];if(!file||transferBusy)return;
-      transferBusy=true;transferControls(true);status('Validating and importing scene tree…');
+      const file=event.target.files[0];if(!file)return;
+      if(transferBusy||hierarchyBusy||navigationBusy){event.target.value='';status('Wait for the current scene operation to finish.');return;}
+      transferBusy=true;syncSceneTransferControls();status('Validating and importing scene tree…');
       try{
         // The file input sits inside its button-styled label; that label is
         // what the author pressed, so it is what shows the wait.
@@ -541,7 +549,7 @@ let renderStudioDomain;
           transferStatus(`Imported ${result.count} scene${result.count===1?'':'s'} as independent copies. Internal parents are reconnected; world links need an explicit choice.`);
         },{control:event.target.closest('label'),working:'Importing…',
           notice:{title:'Still importing the scene tree',detail:'Every scene in the package is checked and copied in. The import is still working.'}});
-      }catch(error){status(error.message);}finally{transferBusy=false;transferControls(false);event.target.value='';}
+      }catch(error){status(error.message);}finally{transferBusy=false;syncSceneTransferControls();event.target.value='';}
     });
     node('scene-import').addEventListener('change', async event => {
       const file = event.target.files[0]; if (!file) return;

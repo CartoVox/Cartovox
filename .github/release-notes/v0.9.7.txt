@@ -29,6 +29,7 @@ Changes for testers; final qualification pending. Heavy tools load on first use.
 - Enlarged Weather stays centered in compact windows. Clearing kept undo
   history also clears the open blank-canvas history and its HD parent steps.
 - Isometric scenes keep Save and other actions reachable in wider windows.
+- Scene tree export and import wait for scene navigation and parent changes to finish.
 - Using a previous version pauses map sharpening until the restored world opens.
 - Replacing a world with its rebuilt draft pauses sharpening through the handover;
   background replacements refresh the open map even after you close the review.
