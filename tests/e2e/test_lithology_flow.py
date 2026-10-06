@@ -18,7 +18,7 @@ def test_named_rocks_authoring_cover_and_reopen(atlas_page,tmp_path):
     before=archive.read_bytes()
     atlas_page.open_fixture_world()
     atlas_page.open_map_library()
-    page.locator('[data-map-group="terrain"]').click()
+    atlas_page.select_map_group("terrain")
     page.locator('[data-layer="rock_types"]').click()
     page.wait_for_function("""() => {
       const image=document.querySelector('#active-map-img');
@@ -105,7 +105,7 @@ def test_named_rocks_authoring_cover_and_reopen(atlas_page,tmp_path):
     page.locator('#cell-inspector').evaluate('el => el.scrollTop = 0')
     page.locator('#btn-close-cell-inspector').click()
     atlas_page.open_map_library()
-    page.locator('[data-map-group="terrain"]').click()
+    atlas_page.select_map_group("terrain")
     page.locator('[data-layer="rock_families"]').click()
     page.wait_for_function("""() => {
       const image=document.querySelector('#active-map-img');

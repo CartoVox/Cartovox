@@ -20,7 +20,7 @@ def test_geological_survey_controls_and_download(atlas_page, tmp_path):
     button = page.locator('[data-layer="geological_survey"]')
     if not button.is_visible():
         atlas_page.open_map_library()
-        page.locator('[data-map-group="terrain"]').click()
+        atlas_page.select_map_group("terrain")
     button.click()
     page.wait_for_function("""() => {
       const img = document.querySelector('#active-map-img');

@@ -201,9 +201,11 @@ class AtlasBrowserPage:
         library.wait_for(state="visible")
         return library
 
-    def select_map_group(self, group_id: str) -> None:
-        """A group displays its first map; settle that before choosing another."""
+    def select_map_group(self, group_id: str, before_settle=None) -> None:
+        """Settle the group's first map, optionally inspecting its pending state."""
         self.page.locator(f'[data-map-group="{group_id}"]').click()
+        if before_settle is not None:
+            before_settle()
         self.page.wait_for_function("""() => {
           const image = document.getElementById('active-map-img');
           return image?.complete && image.naturalWidth && !state.mapDetailPending;

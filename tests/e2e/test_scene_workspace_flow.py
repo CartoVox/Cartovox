@@ -31,7 +31,8 @@ def test_scene_tasks_help_and_search(atlas_page, tmp_path):
     shutil.rmtree(atlas_page.server.data_root / "scenes", ignore_errors=True)
     page = atlas_page.page
     atlas_page.failures.ignore_navigation_aborts = True
-    page.goto(atlas_page.server.url.rstrip('/') + '/')
+    # The owned fixture page has already loaded Library. Reuse its origin
+    # for preferences instead of starting a second archive read then aborting it.
     page.evaluate("""localStorage.setItem('cartovox.appPreferences.v1', JSON.stringify({
       version: 1,
       appearance: {theme: 'parchment-light', density: 'compact', textScale: 1.25,

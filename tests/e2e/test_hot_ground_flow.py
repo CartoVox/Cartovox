@@ -82,7 +82,7 @@ def test_hot_ground_is_found_from_the_palette_landmarks_and_gazetteer(atlas_page
 
     # 3. The vents are a habitat on the marine zones map.
     atlas_page.open_map_library()
-    page.locator('[data-map-group="water_air"]').click()
+    atlas_page.select_map_group("water_air")
     page.locator('[data-layer="marine_zones"]').click()
     _shows(page, "marine_zones")
     expect(legend.locator('[data-map-class="vents"]')).to_be_attached()

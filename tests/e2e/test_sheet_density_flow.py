@@ -23,7 +23,7 @@ def _open(atlas_page, layer, group):
     button = page.locator(f'[data-layer="{layer}"]')
     if not button.is_visible():
         atlas_page.open_map_library()
-        page.locator(f'[data-map-group="{group}"]').click()
+        atlas_page.select_map_group(group)
     button.click()
 
 

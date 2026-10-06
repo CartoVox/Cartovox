@@ -69,7 +69,7 @@ def _open_view(atlas_page, view):
     button = page.locator(f'[data-layer="{view}"]')
     if not button.is_visible():
         atlas_page.open_map_library()
-        page.locator('[data-map-group="terrain"]').click()
+        atlas_page.select_map_group("terrain")
     button.click()
     _shows(page, view)
 
