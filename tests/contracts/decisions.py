@@ -913,3 +913,6 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # B-01 tile freshness: version 3 follows canonical summary content and renderer
 # identity. Canon edits pause drawing until the new catalog is ready, while
 # a world switch cannot send the old world's atlas-label redraw to the new one.
+# B-01 final integration: canon trees use themed surface/focus colours. Trees,
+# flags and saved-data views use shared spacing and the 620px compact breakpoint;
+# disclosure homes, DOM identities and API payloads remain unchanged.

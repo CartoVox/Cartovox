@@ -11536,19 +11536,19 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 
 /* Canon trees and realm flags share the lore editor's compact disclosure. */
 @layer components {
-.authoring-tool > summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+.authoring-tool > summary { cursor: pointer; font-weight: 600; padding: var(--space-2) 0; }
 .authoring-tool-body { display: grid; gap: 10px; padding: 10px 0; min-width: 0; }
-.authoring-tool-body label { display: grid; gap: 4px; min-width: 0; }
+.authoring-tool-body label { display: grid; gap: var(--space-1); min-width: 0; }
 .authoring-tool-body .btn-row { flex-wrap: wrap; }
-.lineage-diagram { overflow: auto; max-height: 420px; border: 1px solid var(--line); border-radius: 6px; background: #eee9de; }
+.lineage-diagram { overflow: auto; max-height: 420px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-sunken); }
 .lineage-diagram svg { display: block; max-width: none; }
 .lineage-diagram [data-tree-node]:focus { outline: none; }
-.lineage-diagram [data-tree-node]:focus rect { stroke: #403119; stroke-width: 3px; }
+.lineage-diagram [data-tree-node]:focus rect { stroke: var(--accent); stroke-width: 3px; }
 .flag-preview { min-height: 130px; display: grid; place-items: center; background: var(--bg); padding: 10px; border-radius: 6px; }
 .flag-preview img { display: block; max-width: 100%; width: 280px; max-height: 210px; object-fit: contain; }
-.flag-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.flag-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 .flag-controls input[type=color] { width: 100%; min-height: 36px; padding: 2px; }
-@media (max-width: 480px) { .flag-controls { grid-template-columns: minmax(0,1fr); } }
+@media (max-width: 620px) { .flag-controls { grid-template-columns: minmax(0,1fr); } }
 .codex-nav .codex-authoring-link { width: 100%; text-align: left; justify-content: flex-start; }
 
 }
