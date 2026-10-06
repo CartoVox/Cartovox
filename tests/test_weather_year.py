@@ -198,6 +198,24 @@ class DerivedFields(Fixture):
         self.assertFalse(np.any(frozen & year.land))
         self.assertTrue(np.all(temperature[frozen] < year.freezing_onset_c))
 
+    def test_ice_front_wraps_longitude_but_not_latitude_or_land(self):
+        from dataclasses import replace
+        year = wy.load_year(self.world)
+        land = np.zeros((4, 6), dtype=bool)
+        small = replace(year, land=land)
+        temperature = np.full(land.shape, -20.0)
+        temperature[-1, 0] = 10.0
+        edge = wy.ice_edge_mask(small, temperature)
+        self.assertTrue(edge[-1, -1], "the front crosses the longitude seam")
+        self.assertFalse(edge[0].any(), "the two poles are not adjacent")
+        land[-1, 0] = True
+        self.assertFalse(wy.ice_edge_mask(small, temperature).any(),
+                         "a shoreline or fully frozen ocean is not an ice front")
+        land[-1, 0] = False
+        temperature[-1, 0] = np.nan
+        self.assertFalse(wy.ice_edge_mask(small, temperature).any(),
+                         "missing temperature is not open sea")
+
     def test_bounds_are_stable_across_the_year(self):
         index = wy.year_index(self.world)
         layers = {row["id"]: row for row in index["layers"]}
@@ -223,6 +241,27 @@ class Frames(Fixture):
         with_ice = wy.frame_png(self.world, "temperature", 0, 12, ice=True)
         without = wy.frame_png(self.world, "temperature", 0, 12, ice=False)
         self.assertNotEqual(with_ice, without)
+
+    def test_ice_edge_preserves_weather_colours_inside_both_polar_caps(self):
+        year = wy.load_year(self.world)
+        temperature = wy.blended_field(year, "temperature", 0.0)
+        frozen = wy.ice_mask(year, temperature)
+        edge = wy.ice_edge_mask(year, temperature)
+        self.assertTrue(edge.any())
+        interior = frozen & ~edge
+        self.assertTrue(interior[0].any())
+        self.assertTrue(interior[-1].any())
+        for layer in wy.LAYERS:
+            with self.subTest(layer=layer):
+                plain = wy.paint_frame(year, layer, 0, 48, ice=False)
+                shown = wy.paint_frame(year, layer, 0, 48, ice=True)
+                changed = np.any(plain != shown, axis=-1)
+                np.testing.assert_array_equal(shown[interior], plain[interior])
+                if layer == "tide":
+                    self.assertFalse(changed.any())
+                else:
+                    self.assertTrue(changed.any())
+                    self.assertFalse((changed & ~edge).any())
 
     def test_tide_paints_the_saved_range_over_sea_only(self):
         year = wy.load_year(self.world)

@@ -101,7 +101,7 @@ OVERLAYS: Dict[str, Dict[str, Any]] = {
     "current": {"label": "Ocean currents", "kind": "vectors",
                 "note": "Particles ride the annual surface circulation."},
     "ice": {"label": "Sea ice edge", "kind": "mask",
-            "note": "Sea colder than its own freezing point in that step. "
+            "note": "Pale line between freezing and open sea in that step. "
                     "A temperature contour, not ice dynamics."},
 }
 
@@ -487,6 +487,20 @@ def ice_mask(year: YearData, temperature: np.ndarray) -> np.ndarray:
     return (~year.land) & (temperature < year.freezing_onset_c)
 
 
+def ice_edge_mask(year: YearData, temperature: np.ndarray) -> np.ndarray:
+    """Frozen sea bordering open sea, without filling the polar ice caps.
+
+    Longitude wraps; latitude ends at the poles. Land and the edge of the
+    sheet are not an ice front, even when the entire ocean is frozen.
+    """
+    frozen = ice_mask(year, temperature)
+    open_sea = (~year.land) & np.isfinite(temperature) & ~frozen
+    adjacent = np.roll(open_sea, 1, axis=1) | np.roll(open_sea, -1, axis=1)
+    adjacent[1:] |= open_sea[:-1]
+    adjacent[:-1] |= open_sea[1:]
+    return frozen & adjacent
+
+
 def scalar_field(year: YearData, layer: str, step: int, steps: int
                  ) -> np.ndarray:
     if layer not in LAYERS:
@@ -582,9 +596,9 @@ def paint_frame(year: YearData, layer: str, step: int, steps: int,
     rgb = rgb * (1.0 - alpha) + colour * alpha
 
     if ice and layer != "tide":
-        frozen = ice_mask(year, blended_field(
+        edge = ice_edge_mask(year, blended_field(
             year, "temperature", step_phase(step, steps)))
-        ice_alpha = np.where(frozen, ICE_ALPHA, 0.0)[..., None]
+        ice_alpha = np.where(edge, ICE_ALPHA, 0.0)[..., None]
         rgb = rgb * (1.0 - ice_alpha) + np.array(ICE_RGB, dtype=np.float32) * ice_alpha
 
     # The coastline is inked last so it reads through every layer, except
