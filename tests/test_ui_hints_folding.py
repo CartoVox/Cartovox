@@ -325,3 +325,26 @@ def test_a_note_that_is_its_containers_only_content_is_a_state_and_stands(page):
       return out;
     }""")
     assert result == {"sole": False, "words": True, "beside": True}
+
+
+def test_pending_realms_rebuild_cost_never_folds(page):
+    page.add_script_tag(content=(ROOT / "web/realms-control.js").read_text())
+    page.evaluate("""() => {
+      const host=document.createElement('div');
+      host.id='test-realms-host';host.dataset.realmsHost='row';
+      document.body.appendChild(host);
+      const controller=AtlasRealmsControl.create({document,
+        worldId:()=> 'world-cost',
+        worldSetting:()=>({available:true,civilisation:'full',realm_source:'generated',
+          build_realms:true,build_roads:true,build_sea_lanes:false,counts:{realms:2}}),
+        fetch:async()=>({ok:true,json:async()=>({price:{starts_at:'peoples',seconds:12}})})});
+      controller.init();controller.render();
+      host.querySelector('[data-realms-action="change"]').click();
+    }""")
+    note = '#test-realms-host [data-realms-cost]'
+    page.wait_for_function("""() => document.querySelector(
+      '#test-realms-host [data-realms-cost]')?.textContent.includes('about 12 s')""")
+    page.wait_for_timeout(SETTLE_MS)
+    assert "hint-collapsed" not in (page.get_attribute(note, "class") or "")
+    assert page.evaluate("""() => !AtlasUiHints.isHintSource(
+      document.querySelector('#test-realms-host [data-realms-cost]'))""")

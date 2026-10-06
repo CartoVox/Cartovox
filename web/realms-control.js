@@ -268,7 +268,7 @@
               <select data-realms-field="roads">${options(ROADS, choice.roads)}</select></label>
             <label title="Your own sea lanes are laid with either of the first two">Sea lanes
               <select data-realms-field="lanes">${options(LANES, choice.lanes)}</select></label>
-            <p class="side-note realms-cost" data-realms-cost>${escape(costText(state.price))}</p>
+            <p class="side-note realms-cost" data-realms-cost data-keep-note>${escape(costText(state.price))}</p>
             <button type="button" class="btn btn-primary btn-sm" data-realms-action="apply"${changed(setting) && !busy ? '' : ' disabled'}>Rebuild the peoples</button>
           </div>`;
       }

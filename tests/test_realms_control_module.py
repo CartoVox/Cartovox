@@ -169,6 +169,7 @@ def test_clear_from_any_door_is_one_request_and_every_door_follows_it():
     # Change opens the form, priced by the world itself.
     assert result["posts"][1]["body"]["preview"] is True
     assert "Rebuilds from the peoples onward, about 12 s" in result["open"]
+    assert re.search(r'<p[^>]*data-realms-cost[^>]*data-keep-note', result["open"])
     assert result["listeners"] == 0
 
 

@@ -953,3 +953,7 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # B-01 pending artwork: the shared drawing badge reads saving changes without
 # a trailing ellipsis. Its separate live save status keeps progress detail.
 # Existing scope sources, controls and DOM homes are unchanged.
+
+# B-01 rebuild review: the dynamic Realms rebuild cost/consequence opts out of
+# explanation folding, like other cost readouts. Its existing form home stays
+# unchanged; the actual folding regression verifies shipped generated markup.
