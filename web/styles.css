@@ -6529,6 +6529,14 @@ body.campaign-player-presenting .campaign-player-note { display: none; }
 .regional-project-library [aria-current], .regional-project-breadcrumbs [aria-current] { color: var(--accent-hi); border-color: var(--accent); }
 .regional-project-breadcrumbs { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; margin-bottom: var(--space-3); }
 .regional-project-breadcrumbs > * + *::before { content: '› '; color: var(--ink-3); }
+.regional-project-sections { display: flex; gap: var(--space-1); margin-block: var(--space-3); }
+.regional-project-sections > button { flex: 1; padding-inline: var(--space-2); }
+.regional-project-sections [aria-selected="true"] { border-color: var(--accent); color: var(--accent-hi); background: var(--accent-dim); }
+.regional-project-pane { display: grid; gap: var(--space-2); }
+.regional-project-pane[hidden] { display: none; }
+.regional-project-save-row { position: sticky; bottom: 0; background: var(--bg-panel); padding-block: var(--space-3); margin-top: var(--space-2); border-top: 1px solid var(--line); }
+.regional-project-save-row .side-note { margin: var(--space-2) 0 0; }
+.regional-project-controls .side-head { margin-block: var(--space-3); }
 .regional-project-controls { overflow-y: auto; }
 .regional-project-controls input,
 .regional-project-controls textarea,
@@ -11560,4 +11568,20 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 @media (max-width: 620px) { .flag-controls { grid-template-columns: minmax(0,1fr); } }
 .codex-nav .codex-authoring-link { width: 100%; text-align: left; justify-content: flex-start; }
 
+}
+
+@layer overrides {
+  #app .regional-project-sections > button[aria-selected="true"] {
+    color: var(--accent-hi);
+    border-bottom: 2px solid var(--accent);
+    background: var(--accent-dim);
+  }
+  #app .regional-project-library [aria-current],
+  #app .regional-project-breadcrumbs [aria-current] { color: var(--accent-hi); }
+  @media (max-width: 760px) {
+    #app .regional-project-layout { display: flex; flex-direction: column; }
+    #app .regional-project-layout > * { flex: none; }
+    #app .regional-project-stage { order: 0; }
+    #app .regional-project-controls { order: 1; }
+  }
 }

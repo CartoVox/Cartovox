@@ -304,8 +304,10 @@ function saveRegionalProjectDraft() {
   };
   if (regionalProjectDraftMatches(activeRegionalProject(), draft)) {
     clearRegionalProjectDraft();
+    projectDraftStatus(false);
     return;
   }
+  projectDraftStatus(true);
   try {
     localStorage.setItem(key, JSON.stringify(draft));
   } catch (_) { /* private mode: retain the in-memory form */ }
@@ -761,7 +763,7 @@ function composeProjectLibrary() {
   const library = document.createElement('details');
   library.id = 'region-project-library';
   library.className = 'regional-project-library';
-  library.open = true;
+  library.open = false;
   library.innerHTML = '<summary>Saved child maps <span id="region-project-library-count"></span></summary><div id="region-project-library-list"></div><button type="button" id="region-project-new" class="btn btn-ghost btn-sm">Create from regional lens</button>';
   controls.querySelector('#region-project-select').closest('label').after(library);
   const trail = document.createElement('nav');
@@ -785,7 +787,104 @@ async function navigateProjectLibrary(event) {
     await regionalProjectCommand({action: 'activate', project_id: control.dataset.openChildMap},
       {busy: {control, working: 'Opening…'}});
     setRegionalProjectTool('inspect');
+    if (control.closest('#region-project-library')) {
+      document.getElementById('region-project-library').open = false;
+      regionalProjectElements().map?.scrollIntoView?.({block: 'nearest'});
+    }
   } catch (error) { setRegionalProjectStatus(error.message, true); }
+}
+
+function selectProjectSection(name, focus = false) {
+  const tabs = document.getElementById('region-project-sections');
+  if (!tabs?.querySelectorAll) return;
+  for (const tab of tabs.querySelectorAll('[data-project-section]')) {
+    const selected = tab.dataset.projectSection === name;
+    tab.setAttribute('aria-selected', String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    const pane = document.getElementById(tab.getAttribute('aria-controls'));
+    pane.hidden = !selected;
+    pane.classList.toggle('hidden', !selected);
+    if (selected && focus) tab.focus();
+  }
+}
+
+function composeProjectSections() {
+  if (!document.createElement) return;
+  const editor = document.getElementById('region-project-editor');
+  if (!editor) return;
+  let tabs = document.getElementById('region-project-sections');
+  if (!tabs) {
+    tabs = document.createElement('div');
+    tabs.id = 'region-project-sections';
+    tabs.className = 'regional-project-sections';
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-label', 'Child map editing sections');
+    const fields = {
+      map: ['.regional-project-tools', 'region-route-actions', 'region-sculpt-actions', 'region-project-view', '.regional-refine'],
+      notes: ['region-project-description', 'region-project-notes'],
+      connections: ['region-project-refresh', 'region-project-delete'],
+    };
+    editor.querySelector('#region-project-title').closest('label').after(tabs);
+    for (const [name, label] of [['map', 'Map'], ['notes', 'Notes'], ['connections', 'Connections']]) {
+      const tab = document.createElement('button');
+      tab.type = 'button'; tab.className = 'btn btn-ghost btn-sm';
+      tab.id = `region-project-section-${name}`;
+      tab.dataset.projectSection = name;
+      tab.textContent = label;
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-controls', `region-project-pane-${name}`);
+      tabs.appendChild(tab);
+      const pane = document.createElement('section');
+      pane.id = `region-project-pane-${name}`;
+      pane.setAttribute('role', 'tabpanel');
+      pane.setAttribute('aria-labelledby', tab.id);
+      pane.className = 'regional-project-pane';
+      for (const id of fields[name]) {
+        let control = id.startsWith('.') ? editor.querySelector(id) : document.getElementById(id);
+        if (!control) continue;
+        if (['INPUT', 'TEXTAREA', 'SELECT'].includes(control.tagName)) control = control.closest('label');
+        pane.appendChild(control);
+      }
+      if (name === 'connections') {
+        const note = document.createElement('p'); note.className = 'side-note';
+        note.textContent = 'Parent places keep their world identities. Use the lists below the map to inspect inherited places, edit local pins and routes, or connect hotspots to scenes, Compendium articles and manuscript chapters.';
+        pane.prepend(note);
+      }
+      editor.appendChild(pane);
+    }
+    const save = document.getElementById('region-project-save');
+    const actions = document.createElement('div');
+    actions.className = 'regional-project-save-row';
+    actions.appendChild(save);
+    const note = document.createElement('p'); note.id = 'region-project-draft-status';
+    note.className = 'side-note'; note.setAttribute('role', 'status');
+    actions.appendChild(note);
+    editor.querySelector('.regional-project-buttons')?.remove();
+    editor.appendChild(actions);
+    const head = document.querySelector('.regional-project-controls .side-head');
+    if (head) {
+      head.querySelector('h2').textContent = 'Child maps';
+      head.querySelector('p').textContent = 'Saved regional maps, anchored to this world.';
+    }
+    selectProjectSection('map');
+  }
+  listen(tabs, 'click', event => {
+    const tab = event.target.closest('[data-project-section]');
+    if (tab) selectProjectSection(tab.dataset.projectSection);
+  });
+  listen(tabs, 'keydown', event => {
+    const names = ['map', 'notes', 'connections'];
+    const index = names.indexOf(event.target.dataset.projectSection);
+    if (index < 0 || !['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+    event.preventDefault();
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? 2 : (index + (event.key === 'ArrowRight' ? 1 : 2)) % 3;
+    selectProjectSection(names[next], true);
+  });
+}
+
+function projectDraftStatus(dirty) {
+  const target = document.getElementById('region-project-draft-status');
+  if (target) target.textContent = dirty ? 'Unsaved edits · draft kept on this device. Save to keep them with the world.' : 'Saved with this world. Pins, routes and hotspots save as you finish them.';
 }
 
 function renderProjectLibrary(project) {
@@ -837,6 +936,7 @@ function renderRegionalProjectStudio() {
   el.view.innerHTML = (state.regionalProjectData.views || []).map(row =>
     `<option value="${escapeHtml(row.id)}" ${row.id === project.view ? 'selected' : ''}>${escapeHtml(row.label)}</option>`).join('');
   const recoveredProjectDraft = restoreRegionalProjectDraft(project);
+  projectDraftStatus(recoveredProjectDraft);
   el.heading.textContent = project.title;
   el.subtitle.textContent = project.description || 'An independently authored child of the global simulation.';
   el.parent.textContent = project.parent_revision
@@ -1041,6 +1141,7 @@ function setupRegionalProjects() {
   if (initialized) return controller;
   initialized = true;
   composeProjectLibrary();
+  composeProjectSections();
   const el = regionalProjectElements();
   listen(el.editor, 'input', saveRegionalProjectDraft);
   listen(el.editor, 'change', saveRegionalProjectDraft);
@@ -1097,7 +1198,7 @@ function setupRegionalProjects() {
     if (!project) return;
     if (!await requestConfirmation({
       title: `Delete the “${project.title}” regional child map?`,
-      description: 'The parent world is not changed. Hotspots drawn on this map go with it.',
+      description: 'The parent world is not changed. Hotspots drawn on this map go with it. Any maps nested inside it stay saved and can be opened from Child maps.',
       confirmLabel: 'Delete child map',
     })) return;
     try {

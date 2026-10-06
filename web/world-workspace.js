@@ -795,9 +795,9 @@
         children.title = 'Open saved child maps of this world';
         children.append(icon('i-atlas'), element('span', '', 'Child maps'));
         listen(children, 'click', async () => {
-          await win.switchTab?.('region-project');
+          await win.switchTab?.('region-project', {refresh: true});
           const library = node('region-project-library');
-          if (library) library.open = true;
+          if (library) { library.open = true; library.scrollIntoView?.({block: 'nearest'}); }
         });
         rail.appendChild(children);
 

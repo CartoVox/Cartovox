@@ -163,7 +163,7 @@
           const pending = context.prepareTab?.(tabId);
           if (pending?.then) {
             return pending.then(() => {
-              if (intent === navigationIntent) switchTab(tabId, {...options, prepared: true});
+              if (intent === navigationIntent) return switchTab(tabId, {...options, prepared: true});
             }).catch(error => context.onLoadError?.(error));
           }
         }
@@ -186,7 +186,7 @@
         if (tabId === 'region-project') {
           doc.querySelector(
             '.tab-btn[data-tab="studio"]')?.classList.add('active');
-          return loadRegionalProjects();
+          return options.refresh ? loadRegionalProjects({force: true}) : loadRegionalProjects();
         }
         // The gallery is the Library's child view; the Library workspace
         // has no tab strip, so nothing is highlighted and Back returns.
