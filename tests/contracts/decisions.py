@@ -957,3 +957,10 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # B-01 rebuild review: the dynamic Realms rebuild cost/consequence opts out of
 # explanation folding, like other cost readouts. Its existing form home stays
 # unchanged; the actual folding regression verifies shipped generated markup.
+
+# B-01 ordinary rebuilds: the existing editor bridge exposes holdWorldDrawing
+# for Realms/roads/founding/Sculptor mutation POSTs. The runner owns independent
+# holds until a fresh catalogue loads, including reload recovery. Building state
+# lasts through the handover; derived atlas/PDF/artwork jobs keep drawing usable.
+# Terminal failure/cancellation, disposal or a world switch releases the holds.
+# Existing controls, public HTTP payloads and numerical inputs remain unchanged.

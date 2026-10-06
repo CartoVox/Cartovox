@@ -293,6 +293,7 @@
       }
 
       function pause() {
+        const pausedWorld = state.activeWorldId;
         drawingPauses += 1;
         cancel();
         let released = false;
@@ -300,7 +301,7 @@
           if (released) return;
           released = true;
           drawingPauses -= 1;
-          if (!drawingPauses && initialized) request();
+          if (!drawingPauses && initialized && state.activeWorldId === pausedWorld) request();
         };
       }
 

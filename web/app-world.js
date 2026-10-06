@@ -78,7 +78,8 @@
           worldId: () => state.activeWorldId,
           worldSetting: () => (state.activeWorldId && state.activeWorldData?.id === state.activeWorldId
             ? state.activeWorldData.realms_setting : null),
-          followJob: () => actions.restoreGenerationState(),
+          holdWorldDrawing: worldId => services.generationRunnerDomain.holdDrawing(worldId),
+          followJob: worldId => actions.pollGenerationLogs(worldId, { kind: 'civilisation' }),
           announce: actions.announceInteraction,
           reveal: () => revealRealmsControl(),
         }).init();

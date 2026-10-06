@@ -5542,6 +5542,8 @@ class MapEditor {
     if (!worldId || this._realmsFounding) return;
     this._realmsFounding = true;
     this.renderDrawnRealms();
+    const releaseDrawing = app.holdWorldDrawing?.(worldId);
+    let followed = false;
     try {
       const response = await app.fetch(`/api/worlds/${encodeURIComponent(worldId)}/civilisation`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -5555,12 +5557,13 @@ class MapEditor {
         : 'Founding the realms you drew. This world kept no saved ground, so the whole world is simulated again.';
       if (status) status.textContent = message;
       this.drawnRealms.forEach(row => { row.founded = true; });
-      app.followJob?.();
+      followed = await app.pollGenerationLogs(worldId, { kind: 'civilisation' }) === true;
       app.notify?.('loading', 'Founding your realms', message);
     } catch (error) {
       if (status) status.textContent = error.message;
       this.flashProblem(`Could not found the realms: ${error.message}`);
     } finally {
+      if (!followed) releaseDrawing?.();
       this._realmsFounding = false;
       this.renderDrawnRealms();
       this.renderPreviewOverlays();
@@ -6340,6 +6343,7 @@ class MapEditor {
       if (applyButton) applyButton.disabled = this.appliedChangeCount()
         + Object.values(this.pendingEdits).reduce((sum, rows) => sum + rows.length, 0) === 0;
     }
+    const releaseDrawing = app.holdWorldDrawing?.(worldId);
     appState.isGenerating = true;
     this.setPreviewApplying(true);
 
@@ -6380,7 +6384,7 @@ class MapEditor {
 
       // One poller serves both pipelines: it reports the phase the server
       // declares, ticks a clock between phases, and streams only new log lines.
-      app.pollGenerationLogs(worldId, {
+      const followed = await app.pollGenerationLogs(worldId, {
         doneText: 'Re-simulation complete — every layer rebuilt from your edits.',
         onComplete: () => {
           // The server has folded this batch into the world's stored overrides,
@@ -6408,7 +6412,9 @@ class MapEditor {
         onFailure: () => window.mapEditor?.setPreviewApplying(false),
         onCancel: () => window.mapEditor?.setPreviewApplying(false),
       });
+      if (!followed) releaseDrawing?.();
     } catch (err) {
+      releaseDrawing?.();
       console.error('Re-simulation failed:', err);
       appState.isGenerating = false;
       this.setPreviewApplying(false);

@@ -378,6 +378,8 @@
         state.status = `${label}: starting the rebuild of the peoples…`;
         state.statusWorld = id;
         render();
+        const releaseDrawing = context.holdWorldDrawing?.(id);
+        let followed = false;
         try {
           const data = await post(body);
           state.applied = {
@@ -390,13 +392,14 @@
           state.open = false;
           state.status = `${data.label}. ${costText(data.price)}`;
           announce('loading', data.label, costText(data.price));
-          followJob();
+          followed = await followJob(id) === true;
           return data;
         } catch (error) {
           state.status = error.message;
           announce('unavailable', 'Realms & settlements', error.message);
           return null;
         } finally {
+          if (!followed) releaseDrawing?.();
           state.pending = false;
           render();
         }

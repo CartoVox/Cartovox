@@ -142,6 +142,7 @@
           loadArchive: actions.loadArchive,
           loadWorldIntoStudio: actions.loadWorldIntoStudio,
           prepareWorld: () => services.workspaceAssets.ensure('world'),
+          pauseMapDrawing: () => services.mapDetailDomain?.pause(),
           setInterval: (...args) => window.setInterval(...args),
           clearInterval: timer => window.clearInterval(timer),
           logError: (...args) => console.error(...args),

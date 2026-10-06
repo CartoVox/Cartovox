@@ -28,6 +28,30 @@
       let pollVersion = 0;
       let activeTimers = { tick: null, poll: null };
       let activePollRequest = null;
+      const drawingHolds = new Set();
+
+      function changesOpenWorld(kind) {
+        return !presentation.describe({ kind }).sheets
+          && !['atlas_pdf', 'animation_export'].includes(kind);
+      }
+
+      function holdDrawing(worldId) {
+        if (!initialized || !worldId || state.activeWorldId !== worldId) return () => {};
+        const resume = context.pauseMapDrawing?.();
+        if (typeof resume !== 'function') return () => {};
+        const hold = { worldId, release() {
+          if (!drawingHolds.delete(hold)) return;
+          resume();
+        } };
+        drawingHolds.add(hold);
+        return hold.release;
+      }
+
+      function releaseDrawingAfterWorldSwitch() {
+        for (const hold of drawingHolds) {
+          if (hold.worldId !== state.activeWorldId) hold.release();
+        }
+      }
 
       function abortPendingPoll() {
         activePollRequest?.abort();
@@ -507,7 +531,13 @@
       function poll(worldId, options = {}) {
         if (!initialized) return false;
         invalidatePoll();
+        releaseDrawingAfterWorldSwitch();
+        if (changesOpenWorld(options.kind || 'generation')
+            && ![...drawingHolds].some(hold => hold.worldId === worldId)) holdDrawing(worldId);
+        const ownedDrawing = [...drawingHolds].filter(hold => hold.worldId === worldId);
+        const releaseDrawing = () => ownedDrawing.forEach(hold => hold.release());
         const token = pollVersion;
+        state.isGenerating = true;
         state.activeJobId = worldId;
         context.resetDockDismissal?.();
         try {
@@ -536,6 +566,7 @@
 
         timers.tick = setIntervalFn(() => {
           if (!current()) return;
+          releaseDrawingAfterWorldSwitch();
           elapsed += 1;
           if (eta !== null && eta > 0) eta = Math.max(0, eta - 1);
           setClock(percent, elapsed, eta);
@@ -559,9 +590,18 @@
               `/api/generate/status?world_id=${encodeURIComponent(worldId)}`
                 + `&since=${seen}`, { signal: pending.signal });
             const data = await response.json();
+            if (activePollRequest === pending) activePollRequest = null;
             if (!currentRequest()) return;
             if (!response.ok) throw new Error(data.error || 'Could not read job status');
             kind = data.kind || kind;
+            if (changesOpenWorld(kind)) {
+              // Reload recovery can attach before the open world loads.
+              if (!ownedDrawing.some(hold => drawingHolds.has(hold))
+                  && state.activeWorldId === worldId) {
+                holdDrawing(worldId);
+                ownedDrawing.push(...[...drawingHolds].filter(hold => hold.worldId === worldId));
+              }
+            } else releaseDrawing();
             const copy = presentJob({ ...data, kind });
 
             // Once "Stop after this plate" has been asked for, the same
@@ -617,8 +657,6 @@
 
             if (data.status === 'completed') {
               stop();
-              state.isGenerating = false;
-              state.activeJobId = null;
               setCancellationAvailable(false);
               state.generationAtlasPhase = false;
               if (elements.generationProgressBar) {
@@ -653,20 +691,22 @@
               if (!currentRequest()) return;
               invokeHook(options.onComplete, data, 'completion');
               const finishedId = data.world_id || worldId;
-              if (!elements.generationModal?.classList?.contains('hidden')) {
-                if (!copy.sheets) {
-                  invokeHook(
-                    context.loadWorldIntoStudio, finishedId, 'world-open');
+              // A rebuilt open world resumes drawing only after its fresh
+              // catalogue is loaded, including when the progress modal closes.
+              try {
+                if (!copy.sheets && finishedId
+                    && (!elements.generationModal?.classList?.contains('hidden')
+                      || state.activeWorldId === finishedId)) {
+                  await context.loadWorldIntoStudio?.(finishedId);
                 }
-              } else if (!copy.sheets && finishedId
-                  && state.activeWorldId === finishedId) {
-                // The open world was rebuilt under the author: reload it even
-                // though they dismissed this window and kept browsing, or the
-                // map they are looking at stays the one from before the
-                // rebuild until they happen to reopen the world. Not
-                // navigation: it is the world already on screen.
-                invokeHook(
-                  context.loadWorldIntoStudio, finishedId, 'world-open');
+              } catch (error) {
+                logError('Generation world-open hook failed:', error);
+              } finally {
+                releaseDrawing();
+                if (current()) {
+                  state.isGenerating = false;
+                  state.activeJobId = null;
+                }
               }
             } else if (data.status === 'failed') {
               stop();
@@ -689,6 +729,7 @@
               }
               context.setGenerationRecipeNote?.(copy.sheets ? null : state.rememberedRecipe);
               invokeHook(options.onFailure, data, 'failure');
+              releaseDrawing();
             } else if (data.status === 'cancelled') {
               stop();
               state.isGenerating = false;
@@ -711,6 +752,7 @@
               await refreshArchive();
               if (!currentRequest()) return;
               invokeHook(options.onCancel, data, 'cancellation');
+              releaseDrawing();
             }
           } catch (error) {
             if (!currentRequest()) return;
@@ -771,6 +813,7 @@
         win.removeEventListener?.('pagehide', abortPendingPoll);
         operationVersion += 1;
         invalidatePoll();
+        for (const hold of drawingHolds) hold.release();
         progressObserver?.disconnect();
         progressObserver = null;
       }
@@ -788,6 +831,7 @@
         start,
         attach,
         poll,
+        holdDrawing,
         isInitialized: () => initialized,
       });
       return controller;

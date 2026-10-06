@@ -320,3 +320,16 @@ def test_resolution_refresh_before_catalog_has_no_viewport_drawing(view):
     """)
     assert result["summary"] == "Drawing and simulation resolution unavailable"
     assert "below the saved simulation grid" in result["explanation"]
+
+
+def test_releasing_previous_world_pause_does_not_request_its_catalogue_on_new_world():
+    result = _run("""
+      const state={activeWorldId:'old',activeLayer:'relief',mapDetailRequestToken:0};
+      let draws=0;const controller=mapDetail.create({document,state,elements:{},
+        currentMapView:()=>({id:'relief'}),mapTiles:{create:()=>({eligible:()=>true,
+          render:async()=>{draws++;return true;},clear(){},dispose(){}})}});
+      controller.init();const resume=controller.pause();state.activeWorldId='new';
+      resume();resume();const afterRelease=draws;controller.request();
+      process.stdout.write(JSON.stringify({afterRelease,afterFreshCatalogue:draws}));
+    """)
+    assert result == {"afterRelease": 0, "afterFreshCatalogue": 1}

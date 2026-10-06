@@ -122,7 +122,10 @@ def test_roads_switched_on_and_a_drawn_road_is_built(atlas_page):
     assert row.locator('[data-realms-field="lanes"]').input_value() == "authored"
     row.locator('[data-realms-field="roads"]').select_option("generated")
     row.locator("[data-realms-cost]").filter(has_text="Rebuilds from the peoples onward").wait_for()
-    with page.expect_response("**/civilisation") as started:
+    with page.expect_response(lambda response:
+            response.url.endswith('/civilisation')
+            and response.request.method == 'POST'
+            and not response.request.post_data_json.get('preview')) as started:
         row.locator('[data-realms-action="apply"]').click()
     body = started.value.json()
     assert started.value.ok and body["label"] == "Roads: Generated roads"

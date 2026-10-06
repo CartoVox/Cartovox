@@ -579,3 +579,54 @@ def test_navigation_aborts_only_the_pending_poll_and_a_cancelled_navigation_can_
     assert result["hooksAfterDispose"] == [0, 0]
     assert result["errors"] == ["Poll error:"]
     assert result["timerCount"] == 0
+
+
+@pytest.mark.parametrize("outcome", ["completed", "failed", "cancelled", "switch", "dispose", "request-failed"])
+def test_rebuild_drawing_hold_survives_until_reload_or_terminal_cleanup(outcome):
+    result = _run("""
+      const order=[];const state={activeWorldId:'world-rebuild',isGenerating:true};
+      let finishReload;const reload=new Promise(resolve=>{finishReload=resolve;});
+      const controller=generationRunner.create({document,state,elements,
+        pauseMapDrawing:()=>{order.push('pause');return()=>order.push('resume');},
+        loadWorldIntoStudio:async()=>{order.push('reload');await reload;order.push('loaded');},
+        loadArchive:async()=>{},setInterval,clearInterval,
+        fetch:async()=>({ok:true,json:async()=>({status:STATUS,world_id:'world-rebuild',
+          kind:'civilisation',progress:100,elapsed:1,logs:[],log_from:0,log_total:0})})});
+      (async()=>{
+        controller.init();const release=controller.holdDrawing('world-rebuild');
+        if(OUTCOME==='request-failed'){release();release();}
+        else{
+          controller.poll('world-rebuild');
+          if(OUTCOME==='switch'){state.activeWorldId='world-other';timerCallbacks.get(1)();}
+          else if(OUTCOME==='dispose')controller.dispose();
+          else{
+            const pending=timerCallbacks.get(2)();
+            if(OUTCOME==='completed'){
+              while(!order.includes('reload'))await new Promise(resolve=>setTimeout(resolve,0));
+              if(order.includes('resume'))throw Error('drawing resumed before fresh catalogue');
+              if(!state.isGenerating)throw Error('rebuild ended before fresh catalogue');
+              finishReload();
+            }
+            await pending;
+          }
+        }
+        controller.dispose();
+        process.stdout.write(JSON.stringify({order,timers:timerCallbacks.size}));
+      })();
+    """.replace("STATUS", json.dumps(outcome if outcome in ("completed", "failed", "cancelled")
+                                     else "running")).replace("OUTCOME", json.dumps(outcome)))
+    assert result["order"] == (["pause", "reload", "loaded", "resume"]
+                                if outcome == "completed" else ["pause", "resume"])
+    assert result["timers"] == 0
+
+
+@pytest.mark.parametrize("kind", ["atlas_variants", "atlas_pdf", "render_studio"])
+def test_derived_output_jobs_leave_live_map_drawing_available(kind):
+    result = _run("""
+      let pauses=0;const state={activeWorldId:'world-output'};
+      const controller=generationRunner.create({document,state,elements,
+        setInterval,clearInterval,pauseMapDrawing:()=>{pauses++;return()=>{};}});
+      controller.init();controller.poll('world-output',{kind:KIND});
+      controller.dispose();process.stdout.write(JSON.stringify({pauses}));
+    """.replace("KIND", json.dumps(kind)))
+    assert result["pauses"] == 0
