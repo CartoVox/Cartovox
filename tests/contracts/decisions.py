@@ -922,3 +922,7 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # B-01 Chronicle: Escape from dated event views resolves the selected event ID
 # within that view. Primary read-list and dated-view controls keep the same
 # semantic action and payload; return focus stays with the actual opener.
+
+# B-01 writing restoration: revisiting the loaded workspace does not advance
+# the chapter request sequence. Split position and active pane restore through
+# the existing saved preferences; DOM identities and API payloads are unchanged.

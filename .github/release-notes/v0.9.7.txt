@@ -216,3 +216,5 @@ Changes for testers; final qualification pending. Heavy tools load on first use.
   Site, language and maritime views follow edits to every input they use.
 - **Fixed:** opening worlds and saving names preserve complete heraldry drawings.
   Packaged startup keeps installed application contents intact.
+
+- A restored two-chapter writing view keeps its second chapter when Write is opened again during loading.

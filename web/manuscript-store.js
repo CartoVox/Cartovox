@@ -379,6 +379,12 @@
 
     async function load(options = {}) {
       const worldId = state.activeWorldId || null;
+      // Reopening the already-loaded workspace must not cancel a chapter
+      // request that is restoring its split or answering the author.
+      if (view.worldId === worldId && view.manuscript && !options.force) {
+        render();
+        return view.manuscript;
+      }
       const sequence = ++loadSequence;
       if (view.chapter && (view.worldId !== worldId || options.force) && !await flush()) return null;
       if (view.worldId !== worldId) {
@@ -403,10 +409,6 @@
         closeChapter();
         render();
         return null;
-      }
-      if (view.worldId === worldId && view.manuscript && !options.force) {
-        render();
-        return view.manuscript;
       }
       view.worldId = worldId;
       view.manuscript = null;

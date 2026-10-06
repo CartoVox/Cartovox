@@ -1667,3 +1667,21 @@ def test_panel_tabs_open_every_tool_after_duplicate_toolbar_retirement():
         expected.extend([{'tab': tab, 'open': True, 'visible': True},
                          {'open': False, 'visible': False}])
     assert result == expected
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_revisiting_loaded_workspace_does_not_cancel_pending_chapter_open():
+    result = _run(SPLIT_HARNESS + """
+        let release;
+        beforeRead = async url => {
+          if (url.includes('/manuscript/chapter') && url.includes('chapter=Two'))
+            await new Promise(resolve => { release = resolve; });
+        };
+        const opening = controller.openChapter('Book', 'Two');
+        while (!release) await Promise.resolve();
+        await controller.load();
+        release();
+        const opened = await opening;
+        return { returned: opened?.chapter || null, active: controller.view.chapter?.chapter };
+    """)
+    assert result == {"returned": "Two", "active": "Two"}
