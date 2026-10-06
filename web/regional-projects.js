@@ -54,6 +54,8 @@
     const hotspots = () => (typeof context.hotspots === 'function' ? context.hotspots() : null);
     let initialized = false;
     let dataEpoch = 0;
+    let sceneReadEpoch = 0;
+    let sceneContextKey = '';
     const ownedListeners = [];
 
     function listen(target, type, handler, options) {
@@ -458,6 +460,7 @@ async function loadRegionalProjects(options = {}) {
     return;
   }
   if (state.regionalProjectData?.worldId === state.activeWorldId && !options.force) {
+    sceneContextKey = '';
     renderRegionalProjectStudio();
     return;
   }
@@ -780,7 +783,10 @@ async function navigateProjectLibrary(event) {
   if (!control) return;
   if (control.hasAttribute('data-child-map-world') || control.id === 'region-project-new') {
     await switchTab('studio');
-    if (control.id === 'region-project-new') document.getElementById('btn-region-lens')?.click();
+    if (control.id === 'region-project-new') {
+      const lens = document.getElementById('btn-region-lens');
+      if (lens?.getAttribute('aria-pressed') !== 'true') lens?.click();
+    }
     return;
   }
   try {
@@ -806,6 +812,7 @@ function selectProjectSection(name, focus = false) {
     pane.classList.toggle('hidden', !selected);
     if (selected && focus) tab.focus();
   }
+  if (name === 'connections') renderProjectConnections(activeRegionalProject(), true);
 }
 
 function composeProjectSections() {
@@ -882,6 +889,54 @@ function composeProjectSections() {
   });
 }
 
+function composeProjectConnections() {
+  if (!document.createElement) return;
+  const pane = document.getElementById('region-project-pane-connections');
+  if (!pane) return;
+  if (!document.getElementById('region-project-children')) {
+    const contents = document.createElement('div');
+    contents.className = 'regional-project-connections';
+    contents.innerHTML = '<h3>Inside this map</h3><div id="region-project-children" class="regional-project-list"></div><h3>Linked scenes</h3><div id="region-project-linked-scenes" class="regional-project-list" aria-live="polite"></div><button type="button" id="region-project-scenes-refresh" class="btn btn-ghost btn-sm">Refresh linked scenes</button>';
+    pane.insertBefore(contents, document.getElementById('region-project-refresh'));
+  }
+  listen(document.getElementById('region-project-children'), 'click', navigateProjectLibrary);
+  listen(document.getElementById('region-project-scenes-refresh'), 'click', () => renderProjectConnections(activeRegionalProject(), true));
+}
+
+function renderProjectConnections(project, force = false) {
+  const children = document.getElementById('region-project-children');
+  const scenes = document.getElementById('region-project-linked-scenes');
+  if (!children || !scenes) return;
+  const projects = state.regionalProjectData?.worldId === state.activeWorldId ? state.regionalProjectData.projects || [] : [];
+  const nested = project ? projects.filter(row => row.parent_project_id === project.id) : [];
+  children.innerHTML = nested.length ? nested.map(row => `<button type="button" class="btn btn-ghost btn-sm" data-open-child-map="${escapeHtml(row.id)}">${escapeHtml(row.title)}<span>${formatKm(row.radius_km)} radius</span></button>`).join('')
+    : '<p class="side-note">Smaller maps created with County lens appear here. All saved maps remain available in the directory above.</p>';
+  if (!project) { sceneReadEpoch += 1; sceneContextKey = ''; scenes.textContent = 'Choose a child map first.'; return; }
+  if (document.getElementById('region-project-section-connections')?.getAttribute('aria-selected') !== 'true') return;
+  const worldId = state.activeWorldId, projectId = project.id;
+  const key = `${worldId}:${projectId}`;
+  if (!force && sceneContextKey === key) return;
+  sceneContextKey = key;
+  const epoch = ++sceneReadEpoch;
+  const current = () => initialized && epoch === sceneReadEpoch && state.activeWorldId === worldId && activeRegionalProject()?.id === projectId;
+  scenes.textContent = 'Reading linked scenes…';
+  const params = new URLSearchParams({world_id: worldId, region_id: projectId});
+  request(`/api/scenes?${params}`).then(async response => {
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not read linked scenes');
+    if (!current()) return;
+    const rows = (data.scenes || []).filter(row => row.link?.world_id === worldId && row.link?.region_id === projectId);
+    scenes.innerHTML = rows.length ? rows.map(row => {
+      const target = new URLSearchParams({world_id: worldId, region_id: projectId, scene: row.id});
+      return `<a class="btn btn-ghost btn-sm regional-scene-link" href="/scene-studio.html?${escapeHtml(target.toString())}">${escapeHtml(row.name)}</a>`;
+    }).join('') : '<p class="side-note">No linked scenes yet. Open Linked scenes to create an interior, cave, dungeon or other scene for this map.</p>';
+  }).catch(error => {
+    if (!current()) return;
+    sceneContextKey = '';
+    scenes.textContent = `${error.message}. Use Refresh linked scenes to retry, or open Linked scenes in Scene Studio.`;
+  });
+}
+
 function projectDraftStatus(dirty) {
   const target = document.getElementById('region-project-draft-status');
   if (target) target.textContent = dirty ? 'Unsaved edits · draft kept on this device. Save to keep them with the world.' : 'Saved with this world. Pins, routes and hotspots save as you finish them.';
@@ -908,6 +963,7 @@ function renderProjectLibrary(project) {
 
 function renderRegionalProjectStudio() {
   renderProjectLibrary(activeRegionalProject());
+  renderProjectConnections(activeRegionalProject());
   const sceneLink = document.getElementById('region-project-scenes');
   if (sceneLink) sceneLink.href = '/scene-studio.html?world_id=' + encodeURIComponent(state.activeWorldId || '')
     + '&region_id=' + encodeURIComponent(activeRegionalProject()?.id || '');
@@ -1142,6 +1198,7 @@ function setupRegionalProjects() {
   initialized = true;
   composeProjectLibrary();
   composeProjectSections();
+  composeProjectConnections();
   const el = regionalProjectElements();
   listen(el.editor, 'input', saveRegionalProjectDraft);
   listen(el.editor, 'change', saveRegionalProjectDraft);
@@ -1210,8 +1267,14 @@ function setupRegionalProjects() {
     catch (error) { setRegionalProjectStatus(error.message, true); }
   });
   document.querySelectorAll('[data-region-project-tool]').forEach(button =>
-    listen(button, 'click', () => setRegionalProjectTool(
-      button.dataset.regionProjectTool)));
+    listen(button, 'click', () => {
+      setRegionalProjectTool(button.dataset.regionProjectTool);
+      // Compact controls follow the map. Bring the canvas back into view
+      // when a tool is chosen, so the next click can act on visible ground.
+      if (document.defaultView?.matchMedia?.('(max-width: 760px)')?.matches) {
+        el.map?.scrollIntoView?.({block: 'center'});
+      }
+    }));
   listen(document.getElementById('region-route-cancel'), 'click', () => {
     const count = state.regionalRouteDraft.length;
     clearRegionalRouteDraft();
@@ -1424,6 +1487,8 @@ function setupRegionalProjects() {
       state.regionalRouteDrag = null;
       state.regionalSculptStroke = null;
       dataEpoch += 1;
+      sceneReadEpoch += 1;
+      sceneContextKey = '';
       document.getElementById?.('region-project-library')?.remove?.();
       document.getElementById?.('region-project-breadcrumbs')?.remove?.();
       initialized = false;

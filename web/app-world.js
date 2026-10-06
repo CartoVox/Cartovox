@@ -193,9 +193,12 @@
         }
         const region = params.get('scene_region');
         if (!feature && !article && !page && state.regionalProjectData?.projects?.some(row => row.id === region)) {
-          state.regionalProjectData.active_id = region;
-          services.regionalProjectsDomain.render();
-          actions.switchTab('region-project');
+          // Use the same saved-map activation as the directory: a scene's
+          // return link restores drafts and remains selected after reload.
+          const navigationRevision = state.primaryNavigationRevision;
+          await services.regionalProjectsDomain.command({action: 'activate', project_id: region});
+          if (state.activeWorldId !== sceneWorld || state.primaryNavigationRevision !== navigationRevision) return false;
+          await actions.switchTab('region-project');
         }
         if (params.get('scene_create_region') === '1') {
           actions.switchTab('studio'); actions.setRegionLensArmed(true);

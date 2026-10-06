@@ -6537,6 +6537,10 @@ body.campaign-player-presenting .campaign-player-note { display: none; }
 .regional-project-save-row { position: sticky; bottom: 0; background: var(--bg-panel); padding-block: var(--space-3); margin-top: var(--space-2); border-top: 1px solid var(--line); }
 .regional-project-save-row .side-note { margin: var(--space-2) 0 0; }
 .regional-project-controls .side-head { margin-block: var(--space-3); }
+.regional-project-connections h3 { margin: var(--space-3) 0 var(--space-2); font-size: var(--text-sm); }
+.regional-project-connections .regional-project-list { max-height: 160px; }
+.regional-project-connections .regional-project-list:empty { display: none; }
+.regional-scene-link { display: block; text-align: start; white-space: normal; margin-bottom: var(--space-1); }
 .regional-project-controls { overflow-y: auto; }
 .regional-project-controls input,
 .regional-project-controls textarea,
