@@ -98,9 +98,9 @@
         return pool().find(item => Number(item.seed) === numeric) || null;
       }
 
-      /* A short name in place of the seed: World A to World L by the
-         search's own ranking, and a variation by its parent's name. The seed
-         is first shown on Choose. */
+      /* A short name in place of the seed, assigned when a passing world
+         first appears and kept through final ranking. Variations use their
+         parent's name. The seed is first shown on Choose. */
       function matchName(index) {
         return `World ${String.fromCharCode(65 + (index % 26))}`;
       }

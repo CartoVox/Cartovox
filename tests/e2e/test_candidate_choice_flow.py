@@ -93,10 +93,13 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
     page.mouse.move(2, 2)
 
     # A click chooses; arrows move the choice; the way on names it.
+    names = page.locator('#seed-grid .candidate-name').all_text_contents()
+    assert len(names) == len(set(names)) == 12
+    assert all(re.fullmatch(r'World (?:[A-Z]|[1-9]\d*)', label) for label in names)
     third = page.locator("#seed-grid .candidate-pick").nth(2)
     third.click()
     name = third.locator(".candidate-name").inner_text()
-    assert re.fullmatch(r"World [A-L]", name)
+    assert name == names[2]
     assert onward.inner_text() == f"Continue with {name} →"
     assert status.inner_text() == ""
     # The side panel is the chosen world, whole.
