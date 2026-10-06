@@ -192,7 +192,7 @@
         const event = era?.events.find(item => item.id === id);
         if (!event || !await mayDiscardEvent(id)) return;
         editChronicleEvent(event, era);
-        openEditor('event', {opener: () => document.querySelector('#chronicle-date-content [data-chronicle-edit-event]')});
+        openEditor('event', {opener: eventRow(id, () => document.getElementById('chronicle-date-content'))});
       }});
     const ownedListeners = [];
     const trackWork = (task, options) => Helpers.trackWork(task, options, document);
@@ -352,7 +352,7 @@ function returnToReading() {
   setChronicleContext('read', {focus: opener || el.contextTabs.read});
 }
 
-const eventRow = id => () => chronicleElements().events?.querySelector?.(
+const eventRow = (id, host = () => chronicleElements().events) => () => host()?.querySelector?.(
   `[data-chronicle-edit-event="${String(id).replace(/["\\]/g, '\\$&')}"]`);
 
 /* What Edit shows: the event being written, or the era. */

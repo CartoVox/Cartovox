@@ -127,7 +127,7 @@ def test_a_century_is_run_scrubbed_traced_and_pinned(history_page, tmp_path):
     expect(page.locator("#chronicle-delete-event")).to_be_visible()
     page.keyboard.press("Escape")
     expect(read).to_be_visible()
-    expect(page.locator(f'[data-chronicle-edit-event="{chosen}"]')).to_be_focused()
+    expect(events.locator(f'[data-chronicle-edit-event="{chosen}"]')).to_be_focused()
 
     # Unsaved work survives leaving Edit, and Read says it is there.
     first.click()

@@ -919,3 +919,6 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # B-01 Compendium: text inputs in the floating canon editor occupy their own
 # row so adjacent Suggest/Save actions cannot compress names on laptops. The
 # existing editor disclosure remains their home; Charts is the 23rd nav route.
+# B-01 Chronicle: Escape from dated event views resolves the selected event ID
+# within that view. Primary read-list and dated-view controls keep the same
+# semantic action and payload; return focus stays with the actual opener.

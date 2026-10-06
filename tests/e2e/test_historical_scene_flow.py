@@ -36,7 +36,7 @@ def test_chronicle_map_change_dates_travel_handoff_reload_and_show_route(atlas_p
         page.locator('#chronicle-scale').select_option('year')
         page.locator('#chronicle-timeline').fill('50')
         page.locator('#chronicle-timeline').dispatch_event('input')
-        page.locator('[data-chronicle-edit-event="dated-rail-event"]').click()
+        page.locator('#chronicle-events [data-chronicle-edit-event="dated-rail-event"]').click()
         page.locator('.chronicle-state-changes summary').click()
         page.locator('#chronicle-add-state-change').click()
         changes = page.locator('#chronicle-state-changes [data-state-change]')
