@@ -76,15 +76,17 @@ the installer asks for a Delta access code on first launch (it looks like
 the code is personal to you. Beta keys ended with the Delta release.
 
 The latest distributed version is **Delta V6** (0.9.7), shared on the CartoVox
-Discord for Apple Silicon macOS and Linux x64; Windows is not part of Delta V6.
-From Delta V2 on, installers are named for the release rather than its number.
+Discord for Apple Silicon macOS and Linux x64; Windows was not part of Delta V6.
+These are the planned names for the Delta V7 installers; they are not
+downloads yet. From Delta V2 on, installers are named for the release rather
+than its number.
 
 | Platform | Installer |
 | --- | --- |
-| macOS (Apple Silicon) | `Cartovox-Delta-V6-macOS-arm64.dmg` |
-| Windows x64 | `Cartovox-Delta-V6-Windows-Setup.exe` (not in Delta V6) |
-| Debian / Ubuntu x64 | `Cartovox-Delta-V6-Linux-x64.deb` |
-| Other glibc 2.28 x86-64 | `Cartovox-Delta-V6-Linux-x64-glibc2.28-portable.tar.gz` |
+| macOS (Apple Silicon) | `Cartovox-Delta-V7-macOS-arm64.dmg` (upcoming) |
+| Windows x64 | `Cartovox-Delta-V7-Windows-Setup.exe` (upcoming) |
+| Debian / Ubuntu x64 | `Cartovox-Delta-V7-Linux-x64.deb` (upcoming) |
+| Other glibc 2.28 x86-64 | `Cartovox-Delta-V7-Linux-x64-glibc2.28-portable.tar.gz` (upcoming) |
 
 For scale, the 0.9.1 installers measured: the macOS disk image 101 MB (the
 app takes 198 MB once copied to Applications), the Windows setup 68 MB, the

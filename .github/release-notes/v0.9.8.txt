@@ -1,0 +1,5 @@
+CartoVox Delta V7 — in development
+
+Delta V7 is the seventh Delta release. Everything below is new or fixed
+since Delta V6, which was shared with invited testers on 6 October 2026.
+This note grows as the work lands.
