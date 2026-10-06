@@ -949,3 +949,7 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # or disposal while the backend job remains durable. Blocked navigation retries
 # with a fresh signal; genuine connection failures retain their retry message.
 # Existing job controls, identities and HTTP payloads remain unchanged.
+
+# B-01 pending artwork: the shared drawing badge reads saving changes without
+# a trailing ellipsis. Its separate live save status keeps progress detail.
+# Existing scope sources, controls and DOM homes are unchanged.

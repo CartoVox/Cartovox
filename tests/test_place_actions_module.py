@@ -168,6 +168,10 @@ def test_every_tool_says_what_it_operates_on():
     assert [row["state"] for row in result["drawing"]] == [
         "saved", "saved", "pending", "pending", "error", ""]
     assert result["drawing"][1]["text"] == "saved · version 4"
+    assert result["drawing"][2:4] == [
+        {"state": "pending", "text": "saving changes"},
+        {"state": "pending", "text": "saving changes"},
+    ]
     assert result["unknown"] is None
     # Every tool the dock adopts sits in exactly one task group.
     assert result["grouped"] == result["tools"] == 14

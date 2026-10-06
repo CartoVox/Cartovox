@@ -126,3 +126,24 @@ def test_the_planet_starts_folded_at_laptop_width_and_remembers_the_author(atlas
     # Remembered for the next start at this width.
     assert page.evaluate(
         "localStorage.getItem('cartovox.worldPlanetFolded')") == "false"
+
+
+def test_pending_artwork_header_keeps_its_whole_label(atlas_page):
+    from clipped_text import scan, format_rows
+
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_world_tool("#btn-open-render")
+    page.locator("#render-studio[open]").wait_for(state="attached")
+    page.wait_for_function("""() => document.getElementById('map-document-status')
+      ?.textContent.startsWith('Saved with')""")
+    for message in ("Unsaved changes · saving…", "Saving map document…"):
+        # Drive the real status observer, keeping this transient state stable
+        # long enough to measure it instead of racing an actual save.
+        page.locator("#map-document-status").evaluate(
+            "(el, text) => { el.textContent = text; }", message)
+        expect(page.locator("#render-studio .world-tool-state")).to_have_text(
+            "saving changes")
+        rows = [row for row in scan(page)
+                if row["selector"] == "#render-studio-summary"]
+        assert not rows, format_rows(rows)

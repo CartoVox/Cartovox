@@ -129,7 +129,7 @@
       const version = text.match(/^Saved with this .*?version (\d+)/i);
       if (version) return { state: 'saved', text: `saved · version ${version[1]}` };
       if (/not saved/i.test(text)) return { state: 'error', text: 'not saved' };
-      if (/saving|unsaved/i.test(text)) return { state: 'pending', text: 'saving changes…' };
+      if (/saving|unsaved/i.test(text)) return { state: 'pending', text: 'saving changes' };
       if (/saved with this/i.test(text)) return { state: 'saved', text: 'saved with this world' };
       return { state: '', text: '' };
     }

@@ -17,6 +17,7 @@ Changes for testers; final qualification pending. Heavy tools load on first use.
 - **Review sync copies.** Compendium retains cloud conflict editions and blocks contested world writes; finish syncing before switching devices.
 - Reloading during a build reattaches its progress without reporting the cancelled page read as lost contact.
 ## Maps
+- The artwork header keeps its complete saving label while edits are pending.
 - **Import a Merak terrain map.** Open supported `.warmap`/`.warmap.json` documents, review their coastlines and keep supplied heights. Named cities, labels, territories, rivers and roads follow the import; unsupported content is listed. Regional/HD/city-board documents require a heightmap instead.
 - **Draw adobe terraces and pavilion roofs.** Settlement artwork adds two styles; individual building choices follow their planned footprints and survive saved scenes and recipes.
 - **Letter supported scripts in context.** Arabic, Hebrew, Devanagari, Thai and Khmer captions use contextual shaping and reading order, including curved captions and editable SVG text. Unsupported glyphs explain the limit.
