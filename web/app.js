@@ -621,6 +621,7 @@ window.AtlasEditorBridge = Object.freeze({
   answerCreateRoute,
   // A rebuilt draft adopted in place (or put back) changes the open world's
   // files under it; the draft panel reopens it from disk.
+  pauseMapDrawing: () => mapDetailDomain.pause(),
   reloadWorld: worldId => loadWorldIntoStudio(worldId),
   // Realms & settlements (realms-control.js), for the Sculptor, the Lore
   // editor and the command palette.

@@ -1535,3 +1535,53 @@ def test_replace_the_world_in_place_then_put_the_original_back(atlas_page):
     finally:
         if (folder/drafts.REPLACED).is_dir():
             drafts.act(source,state['id'],'restore-original')
+
+
+def test_background_replacement_reloads_even_with_review_closed(atlas_page):
+    page=open_sculpt(atlas_page);state=install_ready(atlas_page)
+    source=atlas_page.server.world_dir
+    folder=source.parent/'.rebuild-drafts'/state['id']
+    pending=False;polls=0
+    world_id=load_manifest(str(source))['id']
+    with np.load(source/'world_data.npz') as data:original=data['elevation'].copy()
+
+    def route(request):
+        nonlocal pending,polls
+        action=request.request.post_data_json.get('action')
+        if action=='adopt':
+            # Bound only the heavy job launch; the polled completion below
+            # performs the real file swap and loads its real catalogue.
+            pending=True
+            request.fulfill(status=200,json={'status':'started','draft_id':state['id']})
+        elif action=='list' and pending:
+            polls+=1
+            if polls==1:
+                request.fulfill(status=200,json={'drafts':[{**drafts.public(source,state),'status':'saving'}]})
+            else:
+                saved=drafts.act(source,state['id'],'adopt');pending=False
+                request.fulfill(status=200,json={'drafts':[saved]})
+        else:request.continue_()
+
+    page.route('**/rebuild-drafts',route)
+    try:
+        open_panel(page);page.locator('.rebuild-draft-card > summary').click()
+        page.get_by_role('button',name='Replace this world',exact=True).click()
+        with page.expect_response(lambda response:response.url.endswith(f'/api/worlds/{world_id}') and response.request.method=='GET') as reopened:
+            page.locator('#text-input-modal').get_by_role('button',name='Replace this world',exact=True).click()
+            page.locator('#rebuild-draft-status').get_by_text('Replacing the world in the background.',exact=False).wait_for()
+            page.locator('#rebuild-drafts-panel > summary').click()
+            assert not page.locator('#rebuild-drafts-panel').evaluate('el=>el.open')
+            # Its status remains in the closed disclosure; completion should
+            # update that text without reopening the author's review panel.
+            page.locator('#rebuild-draft-status').get_by_text('World replaced by its rebuilt draft.',exact=False).wait_for(state='attached')
+        assert reopened.value.json()['id']==world_id
+        with np.load(source/'world_data.npz') as data:assert np.allclose(data['elevation']-original,20)
+        open_panel(page)
+        if not page.locator('.rebuild-draft-card').evaluate('el=>el.open'):
+            page.locator('.rebuild-draft-card > summary').click()
+        page.get_by_role('button',name='Put the original back',exact=True).click()
+        page.locator('#text-input-modal').get_by_role('button',name='Put the original back',exact=True).click()
+        page.locator('#rebuild-draft-status').get_by_text('The original world is back.',exact=False).wait_for()
+    finally:
+        page.unroute('**/rebuild-drafts')
+        if (folder/drafts.REPLACED).is_dir():drafts.act(source,state['id'],'restore-original')

@@ -5,6 +5,7 @@
   const panel = node('rebuild-drafts-panel');
   if (!panel) return;
   let epoch = 0, refreshSequence = 0, busy = false, timer, retrySubmission = null;
+  let pendingHandover = null;
   const renderKeys = new WeakMap();
   const owner = () => window.mapEditor?.currentWorldId;
   const message = text => {node('rebuild-draft-status').textContent = text;};
@@ -49,7 +50,7 @@
     return `${impact.canon_transfer_count} reviewed canon transfers are included: ${detail}. Only the listed authored fields move; generated and measured anchors stay with their entities. Lore, Compendium pages and exports rebuild in one temporary world copy. ${impact.canon_coordinated_count?'Occupied canon slots are vacated and refilled atomically as one reviewed plan. ':''}`;
   }
   async function act(world, row, action, control = null) {
-    if (busy || owner() !== world) return;
+    if (busy || pendingHandover || owner() !== world) return;
     const ticket = epoch;
     const adopted = row.status === 'accepted' && row.adopted;
     const confirmations = {
@@ -77,12 +78,32 @@
     busy = true; refreshSequence++; message('Updating draft…');
     // The card's own button carries the spinner; the status line below says what is happening.
     const working={accept:'Saving…',adopt:'Replacing…','restore-original':'Restoring…',cancel:'Cancelling…',discard:'Discarding…'}[action]||'Working…';
-    try {const result=await trackWork(()=>api(world, {action, id:row.id}),{control,working,notice:{title:action==='accept'?'Still saving the rebuilt copy':action==='adopt'?'Still replacing the world':'Still updating the draft',detail:'The draft files are being handed over. This finishes on its own; you can keep working elsewhere.'}}); if (current(world,ticket)) message(action === 'accept' ? ['started','queued'].includes(result.status)?'Saving the rebuilt copy in the background. Keep Atlas running while names, lore and exports are prepared.':'Rebuilt copy saved. Open it from this draft or the World Library.'
+    const swapsFiles = ['adopt','restore-original'].includes(action);
+    let resumeDrawing;
+    try {
+      // Cancel old-revision tiles before the server swaps files, and keep them
+      // paused until the new catalogue is loaded. Starting reload without
+      // awaiting it lets automatic sharpening request the vanished revision.
+      if (swapsFiles) resumeDrawing = window.AtlasEditorBridge?.pauseMapDrawing?.();
+      const result=await trackWork(()=>api(world, {action, id:row.id}),{control,working,notice:{title:action==='accept'?'Still saving the rebuilt copy':action==='adopt'?'Still replacing the world':'Still updating the draft',detail:'The draft files are being handed over. This finishes on its own; you can keep working elsewhere.'}});
+      if (current(world,ticket) && swapsFiles && ['started','queued'].includes(result.status)) {
+        // Name/canon rebuilding can outlive the request. Poll its completion
+        // even with this disclosure closed; changing worlds releases the pause.
+        pendingHandover = {world,ticket,id:row.id,resume:resumeDrawing};
+        resumeDrawing = null;
+      }
+      if (current(world,ticket) && swapsFiles && !['started','queued'].includes(result.status)) {
+        await window.AtlasEditorBridge?.reloadWorld?.(world);
+      }
+      if (current(world,ticket)) message(action === 'accept' ? ['started','queued'].includes(result.status)?'Saving the rebuilt copy in the background. Keep Atlas running while names, lore and exports are prepared.':'Rebuilt copy saved. Open it from this draft or the World Library.'
       : action === 'adopt' ? ['started','queued'].includes(result.status)?'Replacing the world in the background. Keep Atlas running while names, lore and exports are prepared.':'World replaced by its rebuilt draft. The original is kept until you let it go.'
-      : action === 'restore-original' ? 'The original world is back.' : 'Draft updated.');
-      if (current(world,ticket) && ['adopt','restore-original'].includes(action) && !['started','queued'].includes(result.status)) window.AtlasEditorBridge?.reloadWorld?.(world);}
+      : action === 'restore-original' ? 'The original world is back.' : 'Draft updated.');}
     catch(error) {if(current(world,ticket)) message(error.message);}
-    finally {busy = false; if(current(world,ticket)) await refresh(false);}
+    finally {
+      busy = false;
+      try {if(current(world,ticket)) await refresh(false);}
+      finally {resumeDrawing?.();}
+    }
   }
   function spatialReview(card, report, draftId) {
     const section=document.createElement('details'); section.className='rebuild-change-maps';
@@ -243,14 +264,37 @@
   }
   async function refresh(clearMessage = true) {
     clearTimeout(timer); const world=owner(), ticket=epoch, sequence=++refreshSequence;
-    if(!world || !panel.open || busy) return;
+    if(!world || (!panel.open && !pendingHandover) || busy) return;
     try {
       const data=await api(world,{action:'list'});
       if(!current(world,ticket) || sequence!==refreshSequence) return;
+      const handover = pendingHandover;
+      if (handover && current(handover.world,handover.ticket)) {
+        const completed = data.drafts.find(row=>row.id===handover.id);
+        if (!completed || completed.error || !['ready','saving','queued','building'].includes(completed.status)) {
+          try {
+            if (completed?.adopted && completed.status==='accepted') {
+              await window.AtlasEditorBridge?.reloadWorld?.(world);
+              if(current(world,ticket)) message('World replaced by its rebuilt draft. The original is kept until you let it go.');
+            } else if(current(world,ticket)) {
+              message(completed?.error || 'Replacement did not finish. Refresh drafts to review its state.');
+            }
+          } finally {
+            if(pendingHandover===handover) {pendingHandover=null;handover.resume?.();}
+          }
+          if(!current(world,ticket) || sequence!==refreshSequence) return;
+          clearMessage=false;
+        }
+      }
       render(world,data.drafts);
-      if(clearMessage) message('Drafts refreshed. The original world is unchanged.');
-      if(data.drafts.some(row=>['building','queued','saving'].includes(row.status))) timer=setTimeout(()=>refresh(false),2500);
-    } catch(error) {if(current(world,ticket) && sequence===refreshSequence) message(`Could not refresh drafts: ${error.message} Use Refresh drafts to retry.`);}
+      if(clearMessage && !pendingHandover) message('Drafts refreshed. The original world is unchanged.');
+      if(pendingHandover || data.drafts.some(row=>['building','queued','saving'].includes(row.status))) timer=setTimeout(()=>refresh(false),2500);
+    } catch(error) {
+      if(current(world,ticket) && sequence===refreshSequence) {
+        message(`Could not refresh drafts: ${error.message} Use Refresh drafts to retry.`);
+        if(pendingHandover) timer=setTimeout(()=>refresh(false),2500);
+      }
+    }
   }
   node('btn-build-draft').addEventListener('click',async()=>{
     if(busy || !owner()) return;
@@ -267,6 +311,6 @@
     finally {busy=false; node('btn-build-draft').disabled=false; if(current(world,ticket)) await refresh(false);}
   });
   node('btn-refresh-drafts').addEventListener('click',()=>trackWork(()=>refresh(),{control:node('btn-refresh-drafts'),notice:false}));
-  panel.addEventListener('toggle',()=>{if(panel.open) refresh(); else clearTimeout(timer);});
-  window.AtlasRebuildDrafts={worldChanged(){epoch++; clearTimeout(timer); retrySubmission=null; node('rebuild-draft-list').replaceChildren(); message(''); setTimeout(()=>refresh(),0);}};
+  panel.addEventListener('toggle',()=>{if(panel.open) refresh(); else if(!pendingHandover) clearTimeout(timer);});
+  window.AtlasRebuildDrafts={worldChanged(){epoch++; clearTimeout(timer); retrySubmission=null; const handover=pendingHandover;pendingHandover=null;handover?.resume?.(); node('rebuild-draft-list').replaceChildren(); message(''); setTimeout(()=>refresh(),0);}};
 })();

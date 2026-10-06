@@ -26,6 +26,8 @@ Changes for testers; final qualification pending. Heavy tools load on first use.
   history also clears the open blank-canvas history and its HD parent steps.
 - Isometric scenes keep Save and other actions reachable in wider windows.
 - Using a previous version pauses map sharpening until the restored world opens.
+- Replacing a world with its rebuilt draft pauses sharpening through the handover;
+  background replacements refresh the open map even after you close the review.
 - Canon edits refresh sharpening choices before redrawing; atlas bookkeeping
   keeps unchanged terrain tiles ready to reuse.
 - **Build beneath the rock.** Preview seeded karst or lava-tube plans from a saved rock cell, then edit floors, walls and ruined chambers in Scene Studio. Layouts are fictional.

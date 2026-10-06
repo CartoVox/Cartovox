@@ -938,3 +938,9 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # and exclude derived style receipts, map-frame measurements and atlas bookkeeping.
 # Explicit simulation inputs override exclusions. Recorded signatures retain their
 # original version semantics; public draft/identity/reference payloads are unchanged.
+
+# B-01 rebuild replacement: the existing editor bridge owns drawing pause/reload.
+# Immediate and queued in-place handovers cancel old tiles before the file swap
+# and resume after the new catalogue loads; queued polling survives disclosure
+# closure and releases its pause on completion, failure or a world switch.
+# Existing draft actions, DOM homes and HTTP payloads remain unchanged.
