@@ -944,3 +944,8 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # and resume after the new catalogue loads; queued polling survives disclosure
 # closure and releases its pause on completion, failure or a world switch.
 # Existing draft actions, DOM homes and HTTP payloads remain unchanged.
+
+# B-01 reload recovery: the runner cancels its pending status GET on navigation
+# or disposal while the backend job remains durable. Blocked navigation retries
+# with a fresh signal; genuine connection failures retain their retry message.
+# Existing job controls, identities and HTTP payloads remain unchanged.

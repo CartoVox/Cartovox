@@ -12,6 +12,8 @@
 
     function create(context = {}) {
       const doc = context.document || {};
+      const win = context.window || globalThis.window || {};
+      const AbortControllerType = context.AbortController || globalThis.AbortController;
       const state = context.state || {};
       const elements = context.elements || {};
       const request = context.fetch;
@@ -25,6 +27,11 @@
       let operationVersion = 0;
       let pollVersion = 0;
       let activeTimers = { tick: null, poll: null };
+      let activePollRequest = null;
+
+      function abortPendingPoll() {
+        activePollRequest?.abort();
+      }
 
       function node(id) {
         return doc.getElementById?.(id) || null;
@@ -227,6 +234,8 @@
 
       function invalidatePoll() {
         pollVersion += 1;
+        abortPendingPoll();
+        activePollRequest = null;
         clearTimers();
       }
 
@@ -535,17 +544,22 @@
         timers.poll = setIntervalFn(async () => {
           if (!current() || inFlight) return;
           inFlight = true;
+          // Navigation cancels this page's read, never the server-owned job.
+          // A blocked navigation can retry with a fresh signal next interval.
+          const pending = new AbortControllerType();
+          activePollRequest = pending;
+          const currentRequest = () => current() && !pending.signal.aborted;
           try {
             // Reload recovery can attach before World has ever been opened.
             if (context.prepareWorld) {
               await context.prepareWorld();
-              if (!current()) return;
+              if (!currentRequest()) return;
             }
             const response = await request(
               `/api/generate/status?world_id=${encodeURIComponent(worldId)}`
-                + `&since=${seen}`);
+                + `&since=${seen}`, { signal: pending.signal });
             const data = await response.json();
-            if (!current()) return;
+            if (!currentRequest()) return;
             if (!response.ok) throw new Error(data.error || 'Could not read job status');
             kind = data.kind || kind;
             const copy = presentJob({ ...data, kind });
@@ -636,7 +650,7 @@
               context.setGenerationRecipeNote?.(copy.sheets ? null : state.rememberedRecipe);
 
               await refreshArchive();
-              if (!current()) return;
+              if (!currentRequest()) return;
               invokeHook(options.onComplete, data, 'completion');
               const finishedId = data.world_id || worldId;
               if (!elements.generationModal?.classList?.contains('hidden')) {
@@ -695,11 +709,11 @@
               }
               context.setGenerationRecipeNote?.(copy.sheets ? null : state.rememberedRecipe);
               await refreshArchive();
-              if (!current()) return;
+              if (!currentRequest()) return;
               invokeHook(options.onCancel, data, 'cancellation');
             }
           } catch (error) {
-            if (!current()) return;
+            if (!currentRequest()) return;
             logError('Poll error:', error);
             if (elements.generationModal) {
               elements.generationModal.dataset.interactionState = 'retrying';
@@ -709,6 +723,7 @@
                 'Lost contact with the studio server — the run may still be going. Retrying…';
             }
           } finally {
+            if (activePollRequest === pending) activePollRequest = null;
             inFlight = false;
           }
         }, 1000);
@@ -736,7 +751,10 @@
       }
 
       function init() {
+        if (initialized) return controller;
         initialized = true;
+        win.addEventListener?.('beforeunload', abortPendingPoll);
+        win.addEventListener?.('pagehide', abortPendingPoll);
         const bar = elements.generationProgressBar;
         if (bar && !progressObserver && typeof MutationObserver === 'function') {
           progressObserver = new MutationObserver(syncProgressValue);
@@ -749,6 +767,8 @@
       function dispose() {
         if (!initialized) return;
         initialized = false;
+        win.removeEventListener?.('beforeunload', abortPendingPoll);
+        win.removeEventListener?.('pagehide', abortPendingPoll);
         operationVersion += 1;
         invalidatePoll();
         progressObserver?.disconnect();

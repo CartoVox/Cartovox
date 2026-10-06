@@ -528,3 +528,54 @@ def test_generation_first_use_and_reload_poll_wait_for_workbench_assets():
     assert result['afterStart'] == ['prepare', '/api/generate']
     assert result['beforePoll'] == ['prepare', '/api/generate', 'prepare']
     assert result['afterPoll'][-1] == '/api/generate/status?world_id=new-world&since=0'
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("event", ["beforeunload", "pagehide"])
+def test_navigation_aborts_only_the_pending_poll_and_a_cancelled_navigation_can_retry(event):
+    result = _run("""
+      const handlers=new Map();
+      const window={addEventListener(name, handler){
+        if(!handlers.has(name))handlers.set(name,new Set());
+        handlers.get(name).add(handler);
+      },removeEventListener(name,handler){handlers.get(name)?.delete(handler);}};
+      const state={isGenerating:true,activeJobId:'world-reload'};
+      const errors=[];const requests=[];let rejectPending;
+      const controller=generationRunner.create({document,window,state,elements,
+        fetch:(url,options)=>{requests.push({url,signal:options?.signal});
+          return new Promise((resolve,reject)=>{rejectPending=reject;});},
+        setInterval,clearInterval,logError:(...args)=>errors.push(args[0])});
+      (async()=>{
+        controller.init();controller.init();controller.poll('world-reload');
+        const hooks=Object.fromEntries([...handlers].map(([name,set])=>[name,set.size]));
+        const callback=timerCallbacks.get(2);const first=callback();
+        for(const handler of handlers.get(EVENT)||[])handler();
+        rejectPending(new TypeError('Failed to fetch'));await first;
+        const afterNavigation={errors:[...errors],aborted:requests[0].signal?.aborted,
+          state:{...state},step:elements.generationStepText.textContent};
+        // A blocked navigation leaves this page alive. The next poll must
+        // get its own signal and still report a genuine connection failure.
+        const second=callback();rejectPending(new TypeError('offline'));await second;
+        const afterRetry={errors:[...errors],aborted:requests[1].signal?.aborted,
+          step:elements.generationStepText.textContent};
+        const third=callback();controller.dispose();
+        rejectPending(new TypeError('disposed'));await third;
+        process.stdout.write(JSON.stringify({hooks,afterNavigation,afterRetry,
+          disposedAborted:requests[2].signal?.aborted,
+          hooksAfterDispose:[...handlers.values()].map(set=>set.size),
+          errors,timerCount:timerCallbacks.size}));
+      })();
+    """.replace("EVENT", json.dumps(event)))
+    assert result["hooks"] == {"beforeunload": 1, "pagehide": 1}
+    assert result["afterNavigation"]["errors"] == []
+    assert result["afterNavigation"]["aborted"] is True
+    assert result["afterNavigation"]["state"] == {
+        "isGenerating": True, "activeJobId": "world-reload"}
+    assert "Lost contact" not in result["afterNavigation"]["step"]
+    assert result["afterRetry"]["errors"] == ["Poll error:"]
+    assert result["afterRetry"]["aborted"] is False
+    assert "Lost contact" in result["afterRetry"]["step"]
+    assert result["disposedAborted"] is True
+    assert result["hooksAfterDispose"] == [0, 0]
+    assert result["errors"] == ["Poll error:"]
+    assert result["timerCount"] == 0

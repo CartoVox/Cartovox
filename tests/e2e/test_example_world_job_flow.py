@@ -41,13 +41,23 @@ def test_example_build_shows_progress_immediately_and_reattaches_after_reload(
 
     page.route("**/api/example-world", example)
     page.route("**/api/generate/active", active)
-    page.route("**/api/generate/status?*", lambda route: route.fulfill(json={
-        "kind": "generation", "world_id": world_id,
-        "status": "running", "cancellable": True,
-        "progress": 12, "current_step": "Carving example coastlines",
-        "elapsed": 4, "eta": 80, "logs": ["Example recipe accepted"],
-        "log_from": 0, "log_total": 1,
-    }))
+    hold_next_poll = {"value": False}
+    held_polls = []
+
+    def status(route):
+        if hold_next_poll["value"]:
+            hold_next_poll["value"] = False
+            held_polls.append(route)
+            return
+        route.fulfill(json={
+            "kind": "generation", "world_id": world_id,
+            "status": "running", "cancellable": True,
+            "progress": 12, "current_step": "Carving example coastlines",
+            "elapsed": 4, "eta": 80, "logs": ["Example recipe accepted"],
+            "log_from": 0, "log_total": 1,
+        })
+
+    page.route("**/api/generate/status?*", status)
 
     atlas_page.failures.ignore_navigation_aborts = True
     try:
@@ -78,6 +88,12 @@ def test_example_build_shows_progress_immediately_and_reattaches_after_reload(
 
     # A reload must rediscover and reattach the same server-owned job rather
     # than falling back to a disabled card with no progress surface.
+    # Keep one status GET in flight so navigation cancellation is exercised
+    # every time, rather than only when the full suite happens to reload mid-poll.
+    hold_next_poll["value"] = True
+    with page.expect_request("**/api/generate/status?*"):
+        page.wait_for_timeout(1100)
+    assert len(held_polls) == 1
     atlas_page.failures.ignore_navigation_aborts = True
     try:
         page.reload(wait_until="domcontentloaded")
