@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from world import jobs
 import studio
+from tests.test_generation_runner_module import NODE, _run
 
 
 @pytest.fixture(autouse=True)
@@ -202,12 +203,38 @@ def test_leaving_the_modal_is_an_action_that_says_what_it_does():
     assert "Work elsewhere while this runs" in markup
 
 
-def test_completion_offers_the_world_rather_than_taking_you_to_it():
-    runner = _web("generation-runner.js")
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("watching,active_world,opened", [
+    (False, "world-other", []),
+    (True, "world-other", ["world-generated"]),
+    (False, "world-generated", ["world-generated"]),
+])
+def test_completion_offers_the_world_rather_than_taking_you_to_it(
+        watching, active_world, opened):
+    """Work elsewhere stays put; an already-open rebuild still refreshes."""
     assert 'id="btn-dock-open"' in _web("index.html")
-    # The poller only navigates when the author was actually watching.
-    assert "if (!elements.generationModal?.classList?.contains('hidden')) {" \
-        in runner
+    result = _run("""
+      const calls={open:[],dock:[],errors:[]};
+      const state={activeWorldId:ACTIVE_WORLD,isGenerating:false};
+      const controller=generationRunner.create({document,state,elements,
+        fetch:async()=>({ok:true,json:async()=>({status:'completed',progress:100,
+          world_id:'world-generated',logs:[]})}),
+        setInterval,clearInterval,loadArchive:async()=>{},
+        loadWorldIntoStudio:async id=>calls.open.push(id),
+        showDock:job=>calls.dock.push(job),
+        logError:(...args)=>calls.errors.push(args.map(String).join(' '))});
+      if(WATCHING)elements.generationModal.classList.remove('hidden');
+      controller.init();controller.poll('world-generated',{kind:'generation'});
+      timerCallbacks.get(2)().then(()=>process.stdout.write(JSON.stringify({calls,
+        offerVisible:!elements.btnViewGeneratedWorld.classList.contains('hidden'),
+        generating:state.isGenerating})));
+    """.replace("ACTIVE_WORLD", repr(active_world))
+        .replace("WATCHING", str(watching).lower()))
+    assert result["calls"]["open"] == opened
+    assert result["calls"]["dock"][-1]["status"] == "completed"
+    assert result["offerVisible"] is True
+    assert result["generating"] is False
+    assert result["calls"]["errors"] == []
 
 
 def test_the_client_reattaches_to_a_run_it_has_forgotten():
