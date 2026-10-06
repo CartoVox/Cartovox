@@ -16,8 +16,9 @@ def open_desk(atlas_page):
 
 def test_section_finder_preserves_all_routes_and_the_original_text_search(atlas_page):
     page = open_desk(atlas_page)
-    assert page.locator('.codex-nav-link').count() == 22
+    assert page.locator('.codex-nav-link').count() == 23
     original = page.locator('.codex-nav-link').evaluate_all('(links) => links.map(link => link.dataset.view)')
+    assert len(set(original)) == 23 and 'charts' in original
     finder = page.locator('#compendium-section-search')
     finder.fill('Lexicon')
     assert page.locator('.compendium-section-status').inner_text() == '1 section found'

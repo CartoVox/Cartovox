@@ -116,6 +116,7 @@ Changes for testers; final qualification pending. Heavy tools load on first use.
 - **Fixed:** concurrent atlas renders keep every successfully stamped sheet.
 ## Write
 - **Fixed:** canon trees follow the selected theme; tree, flag and dated-event controls keep shared spacing in compact windows.
+- **Fixed:** lore name fields keep their own row beside Suggest and Save actions in laptop windows.
 
 - **Bring your lore with you.** Import portable World Anvil, Kanka, LegendKeeper or Campfire exports through the existing review and reversible merge; original files stay downloadable.
 - **Plan plotlines across chapters.** Outline offers a Plotlines grid with

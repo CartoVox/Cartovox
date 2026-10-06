@@ -87,6 +87,7 @@
     box-shadow: 0 12px 32px color-mix(in srgb, var(--shadow-ink) 30%, transparent);
   }
   #app #tab-dossier .compendium-side-actions .le-group > label { font-size: var(--text-xs); }
+  #app #tab-dossier .compendium-side-actions .le-row input[type=text] { flex-basis: 100%; }
   #app #tab-dossier .compendium-side-actions .btn-block { height: auto; min-height: var(--control-h); white-space: normal; }
   #app #tab-dossier .compendium-page-tools { padding: var(--space-3) 32px; border-bottom: 1px solid var(--rule); }
   #app #tab-dossier .compendium-page-tools input { height: var(--control-h); }

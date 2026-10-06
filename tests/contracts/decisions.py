@@ -916,3 +916,6 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # B-01 final integration: canon trees use themed surface/focus colours. Trees,
 # flags and saved-data views use shared spacing and the 620px compact breakpoint;
 # disclosure homes, DOM identities and API payloads remain unchanged.
+# B-01 Compendium: text inputs in the floating canon editor occupy their own
+# row so adjacent Suggest/Save actions cannot compress names on laptops. The
+# existing editor disclosure remains their home; Charts is the 23rd nav route.
