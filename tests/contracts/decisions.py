@@ -40,6 +40,9 @@ from __future__ import annotations
 # Scene tree transfers retain their existing controls and endpoints. Both
 # controls reflect navigation, hierarchy and transfer ownership, so an early
 # action waits for the operation instead of silently ignoring a visible click.
+# Projection, style and shallows keep their existing controls and PATCH route.
+# Their shared presentation operation holds existing map drawing through the
+# refreshed catalogue and sheet, releasing its own hold on failure/departure.
 
 # Referenced Delta V6 roadmap sections preserve existing public homes:
 # D-2 Merak input uses Create's existing import-file/review/build controls.

@@ -153,6 +153,14 @@
         || createPictureCache({ Image: context.Image || win.Image, deviceMemory: win.navigator?.deviceMemory });
       let picturesWorldId = null;
       let prefetchTimer = null;
+      let presentationPause = null;
+
+      function releasePresentationDrawing(owner = presentationPause) {
+        if (!owner || owner.released) return;
+        owner.released = true;
+        if (presentationPause === owner) presentationPause = null;
+        owner.release?.();
+      }
 
       function node(id) {
         return doc.getElementById?.(id) || null;
@@ -270,6 +278,7 @@
       }
 
       function dispose() {
+        releasePresentationDrawing();
         if (!initialized) return;
         initialized = false;
         catalogVersion += 1;
@@ -1388,6 +1397,10 @@
         if (!state.activeWorldId || presentationSaving) return false;
         const worldId = state.activeWorldId;
         const layer = state.activeLayer;
+        // The PATCH changes tile inputs before the refreshed catalogue and
+        // picture arrive. Keep old-view pan/zoom from requesting stale tiles.
+        const drawingOwner = {worldId, release: context.pauseMapDrawing?.(), released: false};
+        presentationPause = drawingOwner;
         presentationSaving = true;
         syncProjectionControl();
         setPresentationBusy(true, updates);
@@ -1423,6 +1436,7 @@
           }
           return false;
         } finally {
+          releasePresentationDrawing(drawingOwner);
           presentationSaving = false;
           setPresentationBusy(false);
           const select = elements.mapProjectionSelect;
@@ -1466,6 +1480,9 @@
       }
 
       async function loadMapCatalog() {
+        if (presentationPause && presentationPause.worldId !== state.activeWorldId) {
+          releasePresentationDrawing();
+        }
         if (!initialized) return false;
         if (!state.activeWorldId) {
           clearMapCatalog('Preview only');

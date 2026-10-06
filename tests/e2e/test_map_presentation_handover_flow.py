@@ -1,0 +1,63 @@
+"""Presentation saves own map drawing through the real metadata handover."""
+import hashlib
+import time
+
+import pytest
+from playwright.sync_api import expect
+
+pytestmark = pytest.mark.e2e
+
+
+@pytest.mark.parametrize('control,value', [('map-projection-select', 'equirectangular'),
+    ('map-style-select', 'dusk'), ('map-shallows-select', 'flat')])
+def test_saved_presentation_keeps_old_tiles_paused_until_maps_open(atlas_page, control, value):
+    page = atlas_page.page
+    archive = atlas_page.server.world_dir / 'world_data.npz'
+    before = hashlib.sha256(archive.read_bytes()).hexdigest()
+    atlas_page.open_fixture_world()
+    page.wait_for_function("""() => !state.mapDetailPending && !state.mapDetailDebounceTimer
+      && document.querySelector('.map-sharp-layer .map-sharp-tile')""", timeout=90_000)
+    page.locator('#map-view-menu > summary').click()
+    held, tiles = [], []
+    pattern = '**/api/worlds/*/presentation'
+
+    def save_then_hold(route):
+        if route.request.method == 'PATCH':
+            response = route.fetch()
+            assert response.ok
+            held.append((route, response))
+        else:
+            route.continue_()
+
+    page.route(pattern, save_then_hold)
+    observe = lambda request: tiles.append(request.url) if '/map-tile?' in request.url else None
+    page.on('request', observe)
+    try:
+        page.locator('#' + control).select_option(value)
+        deadline = time.monotonic() + 5
+        while not held and time.monotonic() < deadline:
+            page.wait_for_timeout(50)
+        assert len(held) == 1
+        expect(page.locator('#' + control)).to_be_disabled()
+        # The metadata has changed on disk, while the old sheet is still
+        # displayed. Both zoom and pan would otherwise schedule stale tiles.
+        page.evaluate('state.mapZoom = 6; updateMapTransform()')
+        page.wait_for_timeout(250)
+        page.evaluate('state.mapPan.x += 100; updateMapTransform()')
+        page.wait_for_timeout(350)
+        observed = list(tiles)
+    finally:
+        for route, response in held:
+            route.fulfill(response=response)
+        page.unroute(pattern, save_then_hold)
+        page.remove_listener('request', observe)
+    expect(page.locator('#' + control)).to_be_enabled(timeout=90_000)
+    page.wait_for_function("""() => document.querySelector('#map-viewport').getAttribute('aria-busy') !== 'true'
+      && document.querySelector('#active-map-img').complete
+      && document.querySelector('#active-map-img').naturalWidth > 0
+      && !state.mapDetailPending && !state.mapDetailDebounceTimer""", timeout=90_000)
+    field = {'map-projection-select': 'projection', 'map-style-select': 'map_style',
+             'map-shallows-select': 'shallows'}[control]
+    assert page.evaluate('field => state.mapPresentation[field]', field) == value
+    assert observed == [], observed
+    assert hashlib.sha256(archive.read_bytes()).hexdigest() == before

@@ -87,6 +87,68 @@ def _run(script):
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize('setter,value', [('changeProjection', 'robinson'),
+    ('changeMapStyle', 'dusk'), ('changeShallows', 'flat')])
+@pytest.mark.parametrize('ending', ['image', 'error', 'switch', 'dispose'])
+def test_presentation_owns_drawing_until_handover_or_departure(setter, value, ending):
+    result = _run("""
+      const events=[],errors=[];
+      const state={...baseState,mapPresentation:{projection:'equal-earth'}};
+      image.src='/old.png';image.complete=false;image.naturalWidth=0;
+      let finishPatch;
+      const patch=new Promise(resolve=>finishPatch=resolve);
+      const controller=mapCatalog.create({document,window:windowTarget,state,elements,
+        pauseMapDrawing:()=>{events.push('pause');return ()=>events.push('resume');},
+        fetch:async(url,options={})=>{
+          if(options.method==='PATCH'){events.push('patch');return patch;}
+          events.push('catalogue');
+          return {ok:true,status:200,text:async()=>JSON.stringify({
+            views:[{id:'relief',group:'terrain',title:'Relief',available:true,
+              layout:'world-map',url:'/new.png'}],groups:[{id:'terrain',title:'Terrain'}],evidence_classes:[],
+            presentation:{projection:'robinson'}})};
+        },
+        mapWorkspace:{catalogueSelection:payload=>({views:payload.views,groups:payload.groups,selected:payload.views[0]})},
+        setTimeout,clearTimeout,logError:(label,error)=>errors.push(error.message)});
+      controller.init();
+      (async()=>{
+        const pending=controller.SETTER(VALUE);
+        const duringPatch=[...events];
+        if(ENDING==='switch'){state.activeWorldId='world-b';await controller.loadMapCatalog();}
+        if(ENDING==='dispose')controller.dispose();
+        const departing=[...events];
+        finishPatch({ok:ENDING!=='error',status:ENDING==='error'?500:200});
+        await new Promise(resolve=>setImmediate(resolve));
+        const duringImage=[...events];
+        if(ENDING==='image'){
+          events.push('image');image.complete=true;image.naturalWidth=100;
+          for(const listener of [...image.listeners.get('load')||[]])listener();
+        }
+        const ok=await pending;
+        controller.dispose();
+        process.stdout.write(JSON.stringify({duringPatch,departing,duringImage,events,ok,errors,src:image.src}));
+      })();
+    """.replace('SETTER', setter).replace('VALUE', json.dumps(value))
+        .replace('ENDING', json.dumps(ending)))
+    assert result['duringPatch'] == ['pause', 'patch']
+    assert result['events'].count('resume') == 1
+    if ending == 'image':
+        assert not result['errors'], result['errors']
+        assert result['src'] == '/new.png', result['src']
+        assert result['duringImage'] == ['pause', 'patch', 'catalogue'], result
+        assert result['events'] == ['pause', 'patch', 'catalogue', 'image', 'resume']
+        assert result['ok'] is True
+    elif ending == 'switch':
+        assert result['departing'] == ['pause', 'patch', 'resume', 'catalogue']
+        assert result['ok'] is False
+    elif ending == 'dispose':
+        assert result['departing'] == ['pause', 'patch', 'resume']
+        assert result['ok'] is False
+    else:
+        assert result['events'] == ['pause', 'patch', 'resume']
+        assert result['ok'] is False
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_init_is_idempotent_and_dispose_removes_every_owned_listener():
     result = _run("""
       const controller=mapCatalog.create({document,window:windowTarget,

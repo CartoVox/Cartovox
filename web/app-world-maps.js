@@ -77,6 +77,7 @@
           window,
           state,
           surfaceDepth: services.surfaceDepthDomain,
+          pauseMapDrawing: () => services.mapDetailDomain?.pause?.(),
           storage: localStorage,
           sessionStorage,
           fetch: (...args) => window.fetch(...args),
