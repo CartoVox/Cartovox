@@ -4,10 +4,10 @@ Delta V6 is the sixth Delta release, shared with invited testers on 6
 October 2026. Your Delta access code carries over. The licence is now
 version 2.3: its one addition (section 7.6) lets you share the new free
 offline reader with anyone. Everything below is new or fixed since Delta V5.
-This release ships for Apple Silicon Macs and Linux x64 only; Windows sits
-this one out until it has been checked natively. Worlds made with Delta V5
-open as they are, and Library's Update to this version rebuilds one with
-this build when you choose to, keeping the old copy beside it.
+Installers are available for Apple Silicon Macs, Windows x64 and Linux x64.
+Worlds made with Delta V5 open as they are, and Library's Update to this
+version rebuilds one with this build when you choose to, keeping the old
+copy beside it.
 
 ## Highlights
 - **Choose while candidates arrive.** Passing worlds appear during seed search. Choose, compare or annotate an early match; it remains available when final ranking finishes. Reload keeps the partial shortlist and its status.

@@ -76,7 +76,7 @@ the installer asks for a Delta access code on first launch (it looks like
 the code is personal to you. Beta keys ended with the Delta release.
 
 The latest distributed version is **Delta V6** (0.9.7), shared on the CartoVox
-Discord for Apple Silicon macOS and Linux x64; Windows was not part of Delta V6.
+Discord for Apple Silicon macOS, Windows x64 and Linux x64.
 These are the planned names for the Delta V7 installers; they are not
 downloads yet. From Delta V2 on, installers are named for the release rather
 than its number.
