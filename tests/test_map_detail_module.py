@@ -305,3 +305,18 @@ def test_preloaded_detail_waits_for_an_inflight_base_raster(cancel):
     assert result['before'] == '/original.png'
     assert result['after'] == ('/original.png' if cancel else '/ready-detail.png')
     assert result['error'] == 0
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("view", [None, {}])
+def test_resolution_refresh_before_catalog_has_no_viewport_drawing(view):
+    result = _run(f"const view = {json.dumps(view)};" + """
+      const state={activeWorldId:'world-a',mapViewportDrawing:null};
+      const controller=mapDetail.create({document,body:document.body,state,elements,
+        Image,mapDensity:{honestySummary:()=> 'Drawing and simulation resolution unavailable'},
+        currentMapView:()=>view});
+      controller.updateResolutionBadge();
+      process.stdout.write(JSON.stringify({summary:summary.textContent,explanation:explanation.textContent}));
+    """)
+    assert result["summary"] == "Drawing and simulation resolution unavailable"
+    assert "below the saved simulation grid" in result["explanation"]

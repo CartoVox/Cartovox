@@ -224,14 +224,14 @@
           distanceUnit: units?.unit?.('distance-km'),
           vector: resolution.mode === 'vector',
         }) || 'Drawing and simulation resolution unavailable';
-        if (state.mapViewportDrawing?.view === view?.id) {
+        if (view && state.mapViewportDrawing && state.mapViewportDrawing.view === view.id) {
           const drawn = state.mapViewportDrawing;
           summary.textContent = `Viewport tiles · ${drawn.width.toLocaleString()} px world scale · `
             + `${simulation?.width} × ${simulation?.height} simulation`;
         }
         explanation.textContent = resolution.honesty?.notice
           || 'This product does not claim detail below the saved simulation grid.';
-        if (state.mapViewportDrawing?.view === view?.id) {
+        if (view && state.mapViewportDrawing && state.mapViewportDrawing.view === view.id) {
           explanation.textContent += ' Auto redraws the visible terrain for your screen; coastlines and rivers are vector ink. Whole-map downloads use the selected saved sheet. For new terrain, use HD region or a refined child map.';
         }
       }

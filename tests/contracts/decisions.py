@@ -929,3 +929,7 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 
 # B-01 whole labels: the starting-crust button reads Preparing outline while
 # loading; its separate live status retains progress detail. DOM/API unchanged.
+
+# B-01 raster readiness: resolution refresh can precede the map catalogue.
+# Tile copy requires a real view and drawing; the existing unavailable-copy
+# state covers that interval. DOM identities and API payloads are unchanged.
