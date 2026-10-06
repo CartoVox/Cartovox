@@ -47,7 +47,7 @@ def test_species_map_filters_by_group_finds_saffron_and_explains_its_colours(atl
     button = page.locator('[data-layer="species_ranges"]')
     if not button.is_visible():
         atlas_page.open_map_library()
-        page.locator('[data-map-group="life_society"]').click()
+        atlas_page.select_map_group('life_society')
     button.click()
     _map_shows(page, "cattle")
 
