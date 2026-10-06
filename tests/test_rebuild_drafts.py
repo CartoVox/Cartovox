@@ -232,7 +232,8 @@ def test_worker_captures_route_and_radius_baseline_for_continuity(source,monkeyp
 
 @pytest.mark.parametrize('path', ['projection_sources/01_relief.png','projection_sources/02_biomes.png',
     'projections/equal-earth/presentation-v6/projection_sources/01_relief.uncaptioned.png',
-    'styles/style_realms.png','.geosites-cache/geosites.json','.geosites-cache/volcanic_ground.npz',
+    'styles/style_realms.png', 'styles/.style_realms.source.json',
+    'projection_sources/01_relief.png.cache.json', '.geosites-cache/geosites.json','.geosites-cache/volcanic_ground.npz',
     '.deposits-cache/deposits.json'])
 def test_display_cache_regeneration_does_not_invalidate_new_draft(source,monkeypatch,path):
     _,state=ready(source,monkeypatch)
@@ -391,7 +392,7 @@ def test_new_draft_survives_display_and_coordination_bookkeeping(source, monkeyp
     file.write_bytes(b'generated bookkeeping')
     assert not drafts.list_drafts(source)[0]['stale']
     assert drafts.act(source, state['id'], 'accept')['status'] == 'accepted'
-    assert state['signature_version'] == 3
+    assert state['signature_version'] == 4
 
 
 def test_version_two_draft_keeps_its_original_tile_signature(source, monkeypatch):
@@ -419,3 +420,53 @@ def test_tile_used_as_a_simulation_input_remains_checked(source, monkeypatch):
     assert drafts.list_drafts(source)[0]['stale']
     with pytest.raises(RuntimeError, match='changed'):
         drafts.act(source, state['id'], 'accept')
+
+
+def test_previous_draft_keeps_its_style_receipt_signature(source, monkeypatch):
+    file = source / 'styles/.style_realms.source.json'
+    file.parent.mkdir()
+    file.write_text('{"receipt": 1}')
+    folder, state = ready(source, monkeypatch)
+    state['signature_version'] = 3
+    state['source_signature'] = drafts.signature(source, 3)
+    drafts._write(folder, state)
+    file.write_text('{"receipt": 2}')
+    assert drafts.list_drafts(source)[0]['stale']
+
+
+@pytest.mark.parametrize('path', ['styles/.style_realms.source.json', 'map_frames.json',
+                                 'build_timings.json', 'atlas-provenance.json'])
+def test_derived_metadata_used_as_terrain_input_remains_checked(source, monkeypatch, path):
+    file = source / path
+    file.parent.mkdir(exist_ok=True)
+    file.write_text('{"receipt": 1}')
+    config = read_json(str(source / 'world_config.json'))
+    config['terrain_heightmap_path'] = path
+    (source / 'world_config.json').write_text(json.dumps(config))
+    _, state = ready(source, monkeypatch)
+    file.write_text('{"receipt": 2}')
+    assert drafts.act(source, state['id'], 'status')['stale']
+
+
+def test_regenerating_measured_map_frames_does_not_stale_draft(source, monkeypatch):
+    file = source / 'map_frames.json'
+    file.write_text('{"01_relief.png": {"lat_min": -90, "lat_max": 90}}')
+    _, state = ready(source, monkeypatch)
+    file.write_text(file.read_text())
+    assert not drafts.act(source, state['id'], 'status')['stale']
+    file.write_text('{"schema_version": 3, "frames": {"01_relief.png": {"mtime_ns": 123, "frame": null}}}')
+    assert not drafts.act(source, state['id'], 'status')['stale']
+    (source / '01_relief.png').write_bytes(b'changed actual saved map')
+    assert drafts.act(source, state['id'], 'status')['stale']
+
+
+def test_atlas_bookkeeping_does_not_stale_draft_but_world_names_do(source, monkeypatch):
+    _, state = ready(source, monkeypatch)
+    file = source / 'world_summary.json'
+    data = json.loads(file.read_text())
+    data['atlas_render'] = {'plates': ['new']}
+    file.write_text(json.dumps(data))
+    assert not drafts.act(source, state['id'], 'status')['stale']
+    data['names'] = {'realms': {'realm_1': 'An authored name'}}
+    file.write_text(json.dumps(data))
+    assert drafts.act(source, state['id'], 'status')['stale']

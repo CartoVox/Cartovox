@@ -933,3 +933,8 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # B-01 raster readiness: resolution refresh can precede the map catalogue.
 # Tile copy requires a real view and drawing; the existing unavailable-copy
 # state covers that interval. DOM identities and API payloads are unchanged.
+
+# A-02 rebuild freshness: version 4 signatures share canonical summary identity
+# and exclude derived style receipts, map-frame measurements and atlas bookkeeping.
+# Explicit simulation inputs override exclusions. Recorded signatures retain their
+# original version semantics; public draft/identity/reference payloads are unchanged.
