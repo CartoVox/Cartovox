@@ -788,6 +788,18 @@
         rail.id = 'world-task-rail';
         rail.setAttribute('aria-label', 'World workspace modes');
         for (const task of TASKS) rail.appendChild(taskButton(task));
+        const children = element('button', 'world-task-button');
+        children.id = 'btn-saved-child-maps';
+        children.type = 'button';
+        children.setAttribute('aria-label', 'Child maps');
+        children.title = 'Open saved child maps of this world';
+        children.append(icon('i-atlas'), element('span', '', 'Child maps'));
+        listen(children, 'click', async () => {
+          await win.switchTab?.('region-project');
+          const library = node('region-project-library');
+          if (library) library.open = true;
+        });
+        rail.appendChild(children);
 
         layout.prepend(rail);
         composeDockMenus();

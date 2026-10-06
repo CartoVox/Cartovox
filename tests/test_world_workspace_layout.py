@@ -290,10 +290,10 @@ def test_the_rail_is_a_short_horizontal_pill_above_its_drawer(page):
     layout = _rect(page, "#tab-studio .studio-layout")
     assert not page.locator(".map-panel > .map-head").is_visible()
     assert [b.get_attribute("data-world-task") for b in
-            page.locator("#world-task-rail > *").all()] == ["world", "maps"]
+            page.locator("#world-task-rail > *").all()] == ["world", "maps", None]
     assert rail["y"] - layout["y"] <= 9
     assert rail["height"] <= 44
-    assert rail["width"] < 260
+    assert rail["width"] < 390
     page.locator('button[data-world-task="world"]').click()
     drawer = _rect(page, "#world-context-panel")
     assert drawer["y"] >= rail["y"] + rail["height"]

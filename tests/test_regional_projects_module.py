@@ -103,3 +103,42 @@ def test_regional_module_owns_routes_drafts_and_authoring_actions():
     for action in ("create", "update", "delete", "save_pin", "delete_pin",
                    "save_route", "delete_route", "refresh_inherited_features"):
         assert f"action: '{action}'" in source
+
+
+def test_saved_map_tree_keeps_nested_orphaned_and_cyclic_maps_reachable():
+    result = _run("""
+      return regional.projectTree([
+        {id:'town', parent_project_id:'country'}, {id:'country'},
+        {id:'orphan',parent_project_id:'gone'},
+        {id:'a',parent_project_id:'b'}, {id:'b',parent_project_id:'a'}
+      ]).map(row => [row.project.id,row.depth,row.orphan]);
+    """)
+    assert result == [['country',0,False],['town',1,False],['orphan',0,True],['a',0,False],['b',1,False]]
+
+
+def test_late_child_map_commands_do_not_install_data_in_another_world():
+    result = _run("""
+      let resolve;
+      const state = {activeWorldId:'first',regionalProjectData:{worldId:'second',projects:[]}};
+      const controller = regional.create({state, fetch: () => new Promise(done => {resolve=done;})});
+      const pending = controller.command({action:'activate',project_id:'old'}, {render:false});
+      state.activeWorldId='second';
+      resolve({ok:true,json:async()=>({projects:[{id:'old'}],active_id:'old'})});
+      return pending.then(() => state.regionalProjectData);
+    """)
+    assert result == {'worldId':'second','projects':[]}
+
+
+def test_late_child_map_reads_do_not_clear_or_replace_another_world():
+    result = _run("""
+      let resolve;
+      const state = {activeWorldId:'first'};
+      const document = {getElementById:()=>({classList:{toggle(){}}})};
+      const controller = regional.create({document,state, fetch:()=>new Promise(done=>{resolve=done;})});
+      const pending = controller.load();
+      state.activeWorldId='second';
+      state.regionalProjectData={worldId:'second',projects:[]};
+      resolve({ok:false,json:async()=>({error:'First world read failed'})});
+      return pending.then(()=>state.regionalProjectData);
+    """)
+    assert result == {'worldId':'second','projects':[]}

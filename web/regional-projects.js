@@ -9,6 +9,22 @@
 
   const trackWork = (task, options) => Helpers.trackWork(task, options);
 
+  // Saved data may contain an unavailable parent or an old cycle. Keep every
+  // map reachable exactly once, without treating broken ancestry as deletion.
+  function projectTree(projects = []) {
+    const byId = new Map(projects.map(project => [project.id, project]));
+    const seen = new Set(), rows = [];
+    function visit(project, depth) {
+      if (seen.has(project.id)) return;
+      seen.add(project.id);
+      rows.push({project, depth, orphan: Boolean(project.parent_project_id && !byId.has(project.parent_project_id))});
+      for (const child of projects) if (child.parent_project_id === project.id) visit(child, depth + 1);
+    }
+    for (const project of projects) if (!byId.has(project.parent_project_id)) visit(project, 0);
+    for (const project of projects) visit(project, 0);
+    return rows;
+  }
+
   function create(context = {}) {
     const document = context.document || {};
     const annotations = context.annotations
@@ -37,6 +53,7 @@
     // regional map's hotspots are edited by the same form and rules.
     const hotspots = () => (typeof context.hotspots === 'function' ? context.hotspots() : null);
     let initialized = false;
+    let dataEpoch = 0;
     const ownedListeners = [];
 
     function listen(target, type, handler, options) {
@@ -259,6 +276,7 @@ async function refineRegionalProject(asked = null) {
 
 function activeRegionalProject() {
   const data = state.regionalProjectData;
+  if (data?.worldId && data.worldId !== state.activeWorldId) return null;
   return data?.projects?.find(row => row.id === data.active_id) || null;
 }
 
@@ -410,8 +428,9 @@ function setRegionalProjectStatus(message, isError = false) {
 // it shows the work until the answer is back (interaction-state.js track).
 async function regionalProjectCommand(command, options = {}) {
   if (!state.activeWorldId) throw new Error('Open a generated world first');
+  const worldId = state.activeWorldId, epoch = ++dataEpoch;
   const send = async () => {
-    const answer = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/regional-projects`, {
+    const answer = await request(`/api/worlds/${encodeURIComponent(worldId)}/regional-projects`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(command),
@@ -420,7 +439,8 @@ async function regionalProjectCommand(command, options = {}) {
   };
   const { response, result } = options.busy ? await trackWork(send, options.busy) : await send();
   if (!response.ok) throw new Error(result.error || 'Could not update the regional project');
-  result.worldId = state.activeWorldId;
+  result.worldId = worldId;
+  if (worldId !== state.activeWorldId || epoch !== dataEpoch) return result;
   state.regionalProjectData = result;
   restoreRegionalRouteDraft();
   if (options.render !== false) renderRegionalProjectStudio();
@@ -439,19 +459,23 @@ async function loadRegionalProjects(options = {}) {
     renderRegionalProjectStudio();
     return;
   }
+  const worldId = state.activeWorldId, epoch = ++dataEpoch;
   setRegionalProjectStatus('Reading parent-linked child maps…');
   try {
-    const response = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/regional-projects`);
+    const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/regional-projects`);
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Could not load child maps');
-    result.worldId = state.activeWorldId;
+    if (worldId !== state.activeWorldId || epoch !== dataEpoch) return;
+    result.worldId = worldId;
     state.regionalProjectData = result;
     restoreRegionalRouteDraft();
     renderRegionalProjectStudio();
     // Hotspots are read after the map so a slow read never holds it back.
-    hotspots()?.load?.().then(() => { renderRegionalProjectMap(); renderRegionalHotspotList(); })
-      .catch(error => setRegionalProjectStatus(error.message, true));
+    hotspots()?.load?.().then(() => {
+      if (worldId === state.activeWorldId && epoch === dataEpoch) { renderRegionalProjectMap(); renderRegionalHotspotList(); }
+    }).catch(error => { if (worldId === state.activeWorldId && epoch === dataEpoch) setRegionalProjectStatus(error.message, true); });
   } catch (error) {
+    if (worldId !== state.activeWorldId || epoch !== dataEpoch) return;
     state.regionalProjectData = null;
     state.regionalRouteDraft = [];
     renderRegionalProjectStudio();
@@ -729,7 +753,62 @@ ${changes.lines.map(line => `<p>${escapeHtml(line)}</p>`).join('')}
     : '<p class="side-note">Choose Draw route to author a local path.</p>';
 }
 
+function composeProjectLibrary() {
+  if (!document.createElement || document.getElementById('region-project-library')) return;
+  const controls = document.querySelector('.regional-project-controls');
+  const header = document.querySelector('.regional-project-head');
+  if (!controls || !header) return;
+  const library = document.createElement('details');
+  library.id = 'region-project-library';
+  library.className = 'regional-project-library';
+  library.open = true;
+  library.innerHTML = '<summary>Saved child maps <span id="region-project-library-count"></span></summary><div id="region-project-library-list"></div><button type="button" id="region-project-new" class="btn btn-ghost btn-sm">Create from regional lens</button>';
+  controls.querySelector('#region-project-select').closest('label').after(library);
+  const trail = document.createElement('nav');
+  trail.id = 'region-project-breadcrumbs';
+  trail.className = 'regional-project-breadcrumbs';
+  trail.setAttribute('aria-label', 'Child map ancestry');
+  header.before(trail);
+  listen(library, 'click', navigateProjectLibrary);
+  listen(trail, 'click', navigateProjectLibrary);
+}
+
+async function navigateProjectLibrary(event) {
+  const control = event.target.closest('[data-open-child-map], [data-child-map-world], #region-project-new');
+  if (!control) return;
+  if (control.hasAttribute('data-child-map-world') || control.id === 'region-project-new') {
+    await switchTab('studio');
+    if (control.id === 'region-project-new') document.getElementById('btn-region-lens')?.click();
+    return;
+  }
+  try {
+    await regionalProjectCommand({action: 'activate', project_id: control.dataset.openChildMap},
+      {busy: {control, working: 'Opening…'}});
+    setRegionalProjectTool('inspect');
+  } catch (error) { setRegionalProjectStatus(error.message, true); }
+}
+
+function renderProjectLibrary(project) {
+  const list = document.getElementById('region-project-library-list');
+  if (!list) return;
+  const projects = state.regionalProjectData?.worldId === state.activeWorldId ? state.regionalProjectData.projects || [] : [];
+  document.getElementById('region-project-library-count').textContent = `(${projects.length})`;
+  const link = (row, current = false) => `<button type="button" class="btn btn-ghost btn-sm" data-open-child-map="${escapeHtml(row.id)}"${current ? ' aria-current="page"' : ''}>${escapeHtml(row.title)}</button>`;
+  list.innerHTML = projects.length ? projectTree(projects).map(({project: row, depth, orphan}) =>
+    `<div class="regional-project-library-row" style="--map-depth:${Math.min(depth, 4)}">${link(row, row.id === project?.id)}<span>${formatKm(row.radius_km)} radius${orphan ? ' · Parent map unavailable' : ''}</span></div>`).join('')
+    : '<p class="side-note">No child maps saved in this world yet. Choose a region on the World map to create one.</p>';
+  const ancestors = [], seen = new Set(project ? [project.id] : []);
+  let parent = projects.find(row => row.id === project?.parent_project_id);
+  while (parent && !seen.has(parent.id)) {
+    seen.add(parent.id); ancestors.unshift(parent);
+    parent = projects.find(row => row.id === parent.parent_project_id);
+  }
+  document.getElementById('region-project-breadcrumbs').innerHTML = '<button type="button" class="btn btn-ghost btn-sm" data-child-map-world>World</button>'
+    + ancestors.map(row => link(row)).join('') + (project ? link(project, true) : '<span>Child maps</span>');
+}
+
 function renderRegionalProjectStudio() {
+  renderProjectLibrary(activeRegionalProject());
   const sceneLink = document.getElementById('region-project-scenes');
   if (sceneLink) sceneLink.href = '/scene-studio.html?world_id=' + encodeURIComponent(state.activeWorldId || '')
     + '&region_id=' + encodeURIComponent(activeRegionalProject()?.id || '');
@@ -961,6 +1040,7 @@ async function editRegionalRoute(route, control = null) {
 function setupRegionalProjects() {
   if (initialized) return controller;
   initialized = true;
+  composeProjectLibrary();
   const el = regionalProjectElements();
   listen(el.editor, 'input', saveRegionalProjectDraft);
   listen(el.editor, 'change', saveRegionalProjectDraft);
@@ -1242,6 +1322,9 @@ function setupRegionalProjects() {
       }
       state.regionalRouteDrag = null;
       state.regionalSculptStroke = null;
+      dataEpoch += 1;
+      document.getElementById?.('region-project-library')?.remove?.();
+      document.getElementById?.('region-project-breadcrumbs')?.remove?.();
       initialized = false;
     }
 
@@ -1275,5 +1358,5 @@ function setupRegionalProjects() {
     return controller;
   }
 
-  return { create };
+  return { create, projectTree };
 }));

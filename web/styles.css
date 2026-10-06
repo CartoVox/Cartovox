@@ -6520,6 +6520,15 @@ body.campaign-player-presenting .campaign-player-note { display: none; }
   display: grid;
   grid-template-columns: 340px minmax(0, 1fr);
 }
+.regional-project-library { margin: var(--space-3) 0; border-block: 1px solid var(--line); padding-block: var(--space-2); }
+.regional-project-library summary { cursor: pointer; font-size: var(--text-sm); }
+#region-project-library-list { max-height: 240px; overflow-y: auto; margin-block: var(--space-2); }
+.regional-project-library-row { margin-inline-start: calc(var(--map-depth) * var(--space-3)); padding-block: var(--space-1); }
+.regional-project-library-row button { width: 100%; text-align: start; white-space: normal; }
+.regional-project-library-row span { display: block; padding-inline: var(--space-2); font-size: var(--text-2xs); color: var(--ink-3); }
+.regional-project-library [aria-current], .regional-project-breadcrumbs [aria-current] { color: var(--accent-hi); border-color: var(--accent); }
+.regional-project-breadcrumbs { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; margin-bottom: var(--space-3); }
+.regional-project-breadcrumbs > * + *::before { content: '› '; color: var(--ink-3); }
 .regional-project-controls { overflow-y: auto; }
 .regional-project-controls input,
 .regional-project-controls textarea,
