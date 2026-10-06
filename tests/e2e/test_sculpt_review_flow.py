@@ -283,6 +283,35 @@ def test_a_polygon_region_is_drawn_corner_by_corner_and_kept_exactly(atlas_page)
         path=str(artifact / f'polygon-region-{atlas_page.viewport["name"]}.png'))
 
 
+def test_a_polygon_region_is_dragged_out_from_its_centre(atlas_page):
+    page = open_sculpt(atlas_page)
+    page.locator('[data-tool="region"]').click()
+    page.locator('#editor-region-shape').select_option('sided')
+    assert 'Drag out from the centre' in page.locator('#editor-region-hint').inner_text()
+    page.locator('#editor-polygon-sides').fill('6')
+    page.locator('#editor-polygon-sides').dispatch_event('change')
+    assert page.locator('#editor-polygon-equilateral').is_checked()
+    target = page.locator('#active-map-img')
+    target.scroll_into_view_if_needed()
+    box = target.bounding_box()
+    at = lambda fx, fy: (box['x'] + box['width'] * fx, box['y'] + box['height'] * fy)
+    page.mouse.move(*at(.50, .45))
+    page.mouse.down()
+    page.mouse.move(*at(.58, .45), steps=5)
+    page.locator('.sculpt-region.is-prospective .sculpt-region-outline').first.wait_for()
+    page.mouse.up()
+    page.locator('#text-input-modal:not(.hidden)').wait_for(state='visible')
+    assert 'A shape with 6 corners' in page.locator('#text-input-description').inner_text()
+    page.locator('#text-input-textarea').fill('a hexagonal plateau')
+    page.locator('#text-input-submit').click()
+    page.wait_for_function(
+        "document.getElementById('text-input-title').textContent === 'Name this region'")
+    page.locator('#text-input-submit').click()
+    page.wait_for_function("window.mapEditor.pendingEdits.region_briefs?.length === 1")
+    brief = page.evaluate('window.mapEditor.pendingEdits.region_briefs[0]')
+    assert brief['shape'] == 'polygon' and len(brief['points']) == 6
+
+
 def test_a_slow_review_shows_it_is_working_and_clears_after(atlas_page):
     page=open_sculpt(atlas_page); place(page)
     held=[]

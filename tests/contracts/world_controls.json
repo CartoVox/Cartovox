@@ -303,6 +303,8 @@
     "editor-intensity-slider": "MODE:sculpt",
     "editor-irregularity-slider": "MODE:sculpt",
     "editor-keep-coast": "MODE:sculpt",
+    "editor-polygon-equilateral": "MODE:sculpt",
+    "editor-polygon-sides": "MODE:sculpt",
     "editor-pressure-select": "MODE:sculpt",
     "editor-radius-slider": "MODE:sculpt",
     "editor-realm-found": "MODE:sculpt",

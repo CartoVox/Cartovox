@@ -2859,19 +2859,28 @@
                         <select id="editor-region-shape">
                           <option value="circle" data-i18n="Circle">Circle</option>
                           <option value="rect" data-i18n="Rectangle">Rectangle</option>
-                          <option value="polygon" data-i18n="Polygon">Polygon</option>
+                          <option value="sided" data-i18n="Polygon">Polygon</option>
+                          <option value="polygon" data-i18n="Freeform polygon">Freeform polygon</option>
                         </select>
                         <output id="editor-region-hint">Drag on the map to size it</output>
                       </label>
                       <label class="slider" data-sculpt-control="stroke-shape" hidden>
-                        <span title="Paint freehand, drag a straight line, or click the corners of a polygon for the brush to fill with a hard edge">Stroke</span>
+                        <span title="Paint freehand, drag a straight line, drag out a polygon from its centre, or click the corners of a freeform polygon; the brush fills a polygon with a hard edge">Stroke</span>
                         <select id="editor-stroke-shape">
                           <option value="freehand">Freehand</option>
                           <option value="line">Straight line</option>
-                          <option value="polygon" data-i18n="Polygon">Polygon</option>
+                          <option value="sided" data-i18n="Polygon">Polygon</option>
+                          <option value="polygon" data-i18n="Freeform polygon">Freeform polygon</option>
                         </select>
                         <output id="editor-stroke-shape-hint"></output>
                       </label>
+                      <div class="slider sculpt-target-control" data-sculpt-control="polygon-sides" hidden>
+                        <label for="editor-polygon-sides" title="How many sides the polygon has, 3 to 64" data-i18n="Sides">Sides</label>
+                        <input type="number" id="editor-polygon-sides" min="3" max="64" step="1" value="6">
+                        <label class="sculpt-inline-check" title="Every side the same length, with a corner following the pointer. Untick to stretch the shape to the box you drag out.">
+                          <input type="checkbox" id="editor-polygon-equilateral" checked> <span data-i18n="Equilateral">Equilateral</span>
+                        </label>
+                      </div>
                       <label class="slider" data-sculpt-control="radius" hidden>
                         <span title="Brush radius on the ground. [ and ] resize; Shift-drag on the map resizes too." data-i18n="Size">Size</span>
                         <input type="range" id="editor-radius-slider" min="0" max="1000" step="1" value="560" data-scale="log" data-min="10" data-max="1500">

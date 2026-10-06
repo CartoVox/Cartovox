@@ -141,3 +141,94 @@ def test_straight_lines_and_filled_polygons(atlas_page, tmp_path):
     assert page.evaluate(
         "document.querySelector('#editor-stroke-shape option[value=polygon]').disabled")
     assert page.locator('#editor-stroke-shape').input_value() == 'freehand'
+
+
+def _set_polygon(page, sides, equilateral):
+    if page.locator('#editor-toolbar.is-minimized').count():
+        page.locator('#btn-minimize-sculptor').click()
+    page.locator('#editor-polygon-sides').fill(str(sides))
+    page.locator('#editor-polygon-sides').dispatch_event('change')
+    page.locator('#editor-polygon-equilateral').set_checked(equilateral)
+    page.locator('#btn-minimize-sculptor').click()
+
+
+def test_a_polygon_with_chosen_sides_is_dragged_out_from_its_centre(atlas_page, tmp_path):
+    """Tester follow-up: "tell it how many sides the polygon should have, then
+    maybe a toggle for equilateral, then drag it out from the center like you
+    do on the describe a region circle". Clicking corners stays as Freeform."""
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    raise_sculptor(page)
+    page.locator('[data-tool="raise"]').click()
+    page.wait_for_function('window.mapEditor.live?.ready === true')
+    frame = _frame(page)
+
+    # Polygon shows Sides and Equilateral; the other stroke shapes do not.
+    sides_control = page.locator('[data-sculpt-control="polygon-sides"]')
+    assert not sides_control.is_visible()
+    page.locator('#editor-stroke-shape').select_option('sided')
+    assert sides_control.is_visible()
+    assert page.locator('#editor-polygon-equilateral').is_checked()
+    page.locator('#editor-toolbar').screenshot(path=str(tmp_path / 'polygon-controls.png'))
+    # Out-of-range sides are clamped to 3..64.
+    page.locator('#editor-polygon-sides').fill('200')
+    page.locator('#editor-polygon-sides').dispatch_event('change')
+    assert page.locator('#editor-polygon-sides').input_value() == '64'
+    page.locator('#btn-minimize-sculptor').click()
+
+    # Equilateral: a regular pentagon, a corner following the pointer.
+    _set_polygon(page, 5, True)
+    centre, reach = _at(frame, .45, .45), _at(frame, .52, .40)
+    before = page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length')
+    page.mouse.move(*centre)
+    page.mouse.down()
+    page.mouse.move(*reach, steps=6)
+    assert '5-sided equilateral polygon' in page.locator(
+        '#sculpt-map-overlay .sculpt-gesture-readout').text_content()
+    assert page.locator('#sculpt-map-overlay .sculpt-region.is-prospective').count() == 1
+    page.locator('.map-viewport, #map-container').first.screenshot(path=str(tmp_path / 'pentagon-dragging.png'))
+    page.mouse.up()
+    page.wait_for_function(f'window.mapEditor.pendingEdits.elevation_nudges.length === {before + 1}')
+    shape = _last(page)
+    assert shape['fill'] == 'polygon' and shape['tool'] == 'raise' and len(shape['path']) == 5
+    corners = _on_screen(page, frame, shape['path'])
+    radius = ((reach[0] - centre[0]) ** 2 + (reach[1] - centre[1]) ** 2) ** .5
+    for corner in corners:
+        assert abs(((corner['x'] - centre[0]) ** 2 + (corner['y'] - centre[1]) ** 2) ** .5 - radius) < 1.5
+    assert abs(corners[0]['x'] - reach[0]) < 1.5 and abs(corners[0]['y'] - reach[1]) < 1.5
+    sides = [((a['x'] - b['x']) ** 2 + (a['y'] - b['y']) ** 2) ** .5
+             for a, b in zip(corners, corners[1:] + corners[:1])]
+    assert max(sides) - min(sides) < 2.0, sides
+    page.wait_for_function('window.mapEditor.live.summary()?.affected_cells > 0')
+    page.locator('.map-viewport, #map-container').first.screenshot(path=str(tmp_path / 'pentagon.png'))
+
+    # Not equilateral: four sides stretch to fill the box the drag reaches.
+    _set_polygon(page, 4, False)
+    centre, reach = _at(frame, .30, .70), _at(frame, .40, .75)
+    page.mouse.move(*centre)
+    page.mouse.down()
+    page.mouse.move(*reach, steps=6)
+    page.mouse.up()
+    corners = _on_screen(page, frame, _last(page)['path'])
+    assert len(corners) == 4
+    xs, ys = [c['x'] for c in corners], [c['y'] for c in corners]
+    half_w, half_h = reach[0] - centre[0], reach[1] - centre[1]
+    assert abs(min(xs) - (centre[0] - half_w)) < 1.5 and abs(max(xs) - (centre[0] + half_w)) < 1.5
+    assert abs(min(ys) - (centre[1] - half_h)) < 1.5 and abs(max(ys) - (centre[1] + half_h)) < 1.5
+
+    # Escape abandons a drag in progress.
+    count = page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length')
+    page.mouse.move(*_at(frame, .60, .30))
+    page.mouse.down()
+    page.mouse.move(*_at(frame, .66, .34), steps=4)
+    page.keyboard.press('Escape')
+    page.mouse.up()
+    assert page.evaluate('window.mapEditor.gesture') is None
+    assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length') == count
+
+    # A cliff has neither kind of polygon.
+    page.locator('#btn-minimize-sculptor').click()
+    page.locator('[data-tool="cliff"]').click()
+    assert page.evaluate(
+        "document.querySelector('#editor-stroke-shape option[value=sided]').disabled")
+    assert not sides_control.is_visible()

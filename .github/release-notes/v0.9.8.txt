@@ -3,3 +3,15 @@ CartoVox Delta V7 — in development
 Delta V7 is the seventh Delta release. Everything below is new or fixed
 since Delta V6, which was shared with invited testers on 6 October 2026.
 This note grows as the work lands.
+
+## Maps
+
+- **Drag out a polygon with the sides you choose.** Polygon, in the Sculptor's
+  Stroke choice and in Describe a region's Shape, now asks how many sides
+  (3 to 64), then you press where its centre goes and drag outwards, the way
+  a described circle is drawn. With Equilateral ticked every side is the same
+  length and a corner follows the pointer, so the drag sets the size and the
+  turn (Shift snaps the turn to 15°). Untick it and the shape stretches to fill
+  the box you drag out (Shift keeps that box square). A click without a drag
+  uses the brush size. Clicking corner by corner is still there as Freeform
+  polygon.

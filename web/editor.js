@@ -279,10 +279,12 @@ class MapEditor {
       const hint = document.getElementById('editor-region-hint');
       if (hint) hint.textContent = regionShape?.value === 'polygon'
         ? 'Click each corner; click the first again or press Enter to close'
-        : 'Drag on the map to size it';
+        : regionShape?.value === 'sided'
+          ? 'Drag out from the centre to size it'
+          : 'Drag on the map to size it';
     };
     regionShape?.addEventListener('change', () => {
-      if (this.gesture?.phase === 'polygon') this.cancelGesture('Cancelled the region');
+      if (['polygon', 'shape'].includes(this.gesture?.phase)) this.cancelGesture('Cancelled the region');
       regionHint();
       this.updateToolControls();
     });
@@ -290,11 +292,21 @@ class MapEditor {
 
     // A brush is drawn freehand, as a straight line, or as a filled polygon.
     document.getElementById('editor-stroke-shape')?.addEventListener('change', event => {
-      if (['polygon', 'line'].includes(this.gesture?.phase)) this.cancelGesture('Cancelled the shape');
-      this.strokeShape = ['line', 'polygon'].includes(event.target.value)
+      if (['polygon', 'line', 'shape'].includes(this.gesture?.phase)) this.cancelGesture('Cancelled the shape');
+      this.strokeShape = ['line', 'polygon', 'sided'].includes(event.target.value)
         ? event.target.value : 'freehand';
       this.updateToolControls();
     });
+
+    // A polygon dragged out from its centre: how many sides, and whether
+    // they are all the same length.
+    const sides = document.getElementById('editor-polygon-sides');
+    sides?.addEventListener('change', () => {
+      sides.value = String(this.polygonSides());
+      this.updateToolControls();
+    });
+    document.getElementById('editor-polygon-equilateral')?.addEventListener(
+      'change', () => this.updateToolControls());
 
     // Brush Sliders. Each one is a view of the same brush the map gesture
     // drives, so a dragged footprint and a dragged slider cannot disagree.
@@ -782,7 +794,7 @@ class MapEditor {
   /** How the active brush is drawn. A cliff rises beside a line, so it has
       no filled polygon. */
   brushShape(tool = this.activeTool) {
-    if (this.strokeShape === 'polygon' && tool === 'cliff') return 'freehand';
+    if (['polygon', 'sided'].includes(this.strokeShape) && tool === 'cliff') return 'freehand';
     return this.strokeShape;
   }
 
@@ -859,10 +871,15 @@ class MapEditor {
     // control a tester reports as broken.
     if (!this.penSeen) controls.delete('pressure');
     if (profile.kind === 'paint') controls.add('stroke-shape');
+    if ((profile.kind === 'paint' && this.brushShape() === 'sided')
+        || (controls.has('region')
+          && document.getElementById('editor-region-shape')?.value === 'sided')) {
+      controls.add('polygon-sides');
+    }
     const strokeShape = document.getElementById('editor-stroke-shape');
     if (strokeShape) {
-      const polygon = strokeShape.querySelector('option[value="polygon"]');
-      if (polygon) polygon.disabled = this.activeTool === 'cliff';
+      strokeShape.querySelectorAll('option[value="polygon"], option[value="sided"]')
+        .forEach(option => { option.disabled = this.activeTool === 'cliff'; });
       strokeShape.value = this.brushShape();
       // The gesture line under the tool's name already says how each
       // stroke shape is drawn.
@@ -910,6 +927,8 @@ class MapEditor {
         line: 'Drag a straight line · Shift snaps the angle · Space-drag pans',
         polygon: 'Click each corner · click the first or press Enter to fill it · '
           + 'Shift squares an edge · Backspace takes one back',
+        sided: 'Drag out from the centre · release to fill it · '
+          + (this.polygonEquilateral() ? 'Shift snaps the angle' : 'Shift keeps it in proportion'),
       })[this.brushShape()] : '';
       hint.textContent = narration || shaped
         || window.AtlasSculptPreview?.gestureHint(this.activeTool) || '';
@@ -1632,6 +1651,122 @@ class MapEditor {
       lon_span_deg: Math.max(...lons) - Math.min(...lons) };
   }
 
+  /** Sides for a polygon dragged out from its centre, 3 to 64. */
+  polygonSides() {
+    const value = Math.round(Number(document.getElementById('editor-polygon-sides')?.value));
+    return Number.isFinite(value) ? Math.min(64, Math.max(3, value)) : 6;
+  }
+
+  polygonEquilateral() {
+    return document.getElementById('editor-polygon-equilateral')?.checked !== false;
+  }
+
+  /* A polygon dragged out from its centre, the way a described circle is:
+     press at the middle, drag, release. Equilateral, the drag reaches a
+     corner, so it sets both the size and the turn (Shift snaps the turn to
+     15 degrees). Otherwise the shape stretches to fill the box the drag
+     reaches the corner of (Shift keeps that box square). A click without a
+     drag uses the brush size. Corners are laid out on the sheet as drawn,
+     so the shape is regular on screen under any projection. */
+  beginShapeDrag(event, point) {
+    const brush = this.isBrushTool();
+    if (brush && !this.liveReadyForBrush()) return;
+    const focused = document.activeElement;
+    if (focused?.closest?.('input, textarea, select')) focused.blur();
+    this.gesture = {
+      tool: brush ? this.effectiveBrushTool() : 'region',
+      phase: 'shape', shape: 'polygon',
+      sides: this.polygonSides(), equilateral: this.polygonEquilateral(),
+      anchor: { lat: point.lat, lon: point.lon },
+      anchorClient: { x: event.clientX, y: event.clientY },
+      currentClient: { x: event.clientX, y: event.clientY },
+      dragged: false, snap: false, points: [],
+    };
+    this.gesture.points = this.shapeDragCorners(this.gesture);
+    this.pointerCoordinate = point;
+    this.updateToolControls();
+    this.refreshImmediatePreview();
+  }
+
+  /** The corners the drag describes, as places on the ground. */
+  shapeDragCorners(gesture) {
+    const rect = this.sheetRect();
+    const geometry = window.AtlasMapGeometry;
+    const centre = rect && geometry.latLonToPoint(rect, gesture.anchor.lat, gesture.anchor.lon);
+    if (!centre) return [];
+    const sides = gesture.sides;
+    const step = 2 * Math.PI / sides;
+    let screen;
+    let dx = gesture.currentClient.x - centre.x;
+    let dy = gesture.currentClient.y - centre.y;
+    if (!gesture.dragged) {
+      // A plain click: the brush's size, a corner straight up.
+      const reachKm = Math.max(10, Number(this.brushRadiusKm) || 250);
+      const north = geometry.latLonToPoint(rect,
+        Math.min(89.9, gesture.anchor.lat + reachKm / 111.0), gesture.anchor.lon);
+      const r = north ? Math.hypot(north.x - centre.x, north.y - centre.y) : 0;
+      dx = gesture.equilateral ? 0 : r;
+      dy = -r;
+    }
+    if (gesture.equilateral) {
+      const radius = Math.hypot(dx, dy);
+      if (!(radius >= 2)) return [];
+      let turn = Math.atan2(dy, dx);
+      if (gesture.snap) turn = Math.round(turn / (Math.PI / 12)) * (Math.PI / 12);
+      screen = Array.from({ length: sides }, (_, k) => ({
+        x: centre.x + radius * Math.cos(turn + k * step),
+        y: centre.y + radius * Math.sin(turn + k * step) }));
+    } else {
+      let a = Math.abs(dx);
+      let b = Math.abs(dy);
+      if (gesture.snap) a = b = Math.max(a, b);
+      if (!(a >= 2 && b >= 2)) return [];
+      // A flat bottom edge, then stretched so the shape fills its box.
+      const unit = Array.from({ length: sides }, (_, k) => {
+        const angle = Math.PI / 2 + Math.PI / sides + k * step;
+        return { x: Math.cos(angle), y: Math.sin(angle) };
+      });
+      const xs = unit.map(p => p.x);
+      const ys = unit.map(p => p.y);
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      screen = unit.map(p => ({
+        x: centre.x - a + (p.x - x0) / (x1 - x0) * 2 * a,
+        y: centre.y - b + (p.y - y0) / (y1 - y0) * 2 * b }));
+    }
+    const corners = [];
+    for (const spot of screen) {
+      const place = geometry.pointToLatLon(rect, spot.x, spot.y, { clamp: true });
+      if (!place) continue;
+      const corner = { lat: Number(place.lat.toFixed(4)), lon: Number(place.lon.toFixed(4)) };
+      const last = corners[corners.length - 1];
+      if (!last || last.lat !== corner.lat || last.lon !== corner.lon) corners.push(corner);
+    }
+    const first = corners[0];
+    const last = corners[corners.length - 1];
+    if (corners.length > 1 && first.lat === last.lat && first.lon === last.lon) corners.pop();
+    return corners.length >= 3 ? corners : [];
+  }
+
+  finishShapeDrag() {
+    const gesture = this.gesture;
+    if (gesture?.phase !== 'shape') return;
+    this.gesture = null;
+    this.suppressNextMapClick();
+    const points = gesture.points?.length >= 3 ? gesture.points : this.shapeDragCorners(gesture);
+    this.refreshImmediatePreview();
+    if (points.length < 3) {
+      this.flashFeedback('Drag out further from the centre to draw the polygon');
+      this.updateToolControls();
+      return;
+    }
+    if (gesture.tool === 'region') {
+      this.updateToolControls();
+      this.promptRegionBrief({ shape: 'polygon', points, ...this.polygonCentre(points) });
+      return;
+    }
+    this.fillPolygon({ tool: gesture.tool, points });
+  }
+
   beginRegionDrag(event, point) {
     const shape = document.getElementById('editor-region-shape')?.value === 'rect'
       ? 'rect' : 'circle';
@@ -1652,6 +1787,11 @@ class MapEditor {
     if (gesture.phase === 'polygon') {
       const points = [...gesture.points, ...(gesture.current ? [gesture.current] : [])];
       return { shape: 'polygon', points, ...this.polygonCentre(gesture.points) };
+    }
+    if (gesture.phase === 'shape') {
+      const points = gesture.points || [];
+      return points.length >= 3
+        ? { shape: 'polygon', points, ...this.polygonCentre(points) } : null;
     }
     const planet = this.currentPlanetRadiusKm() || 6371;
     if (!gesture.dragged) {
@@ -1727,8 +1867,10 @@ class MapEditor {
       this.pointerCoordinate = point;
       this._pointerClient = { x: event.clientX, y: event.clientY };
       const shape = this.brushShape();
-      // In a polygon Shift squares the next edge; everywhere else it resizes.
+      // In a polygon Shift squares the next edge or snaps the drag; everywhere
+      // else it resizes.
       if (shape === 'polygon') this.addPolygonCorner(event, point);
+      else if (shape === 'sided') this.beginShapeDrag(event, point);
       else if (event.shiftKey) this.beginResize(event, point);
       else if (shape === 'line') this.beginStraightLine(event, point);
       else this.beginPaintStroke(event, point);
@@ -1764,6 +1906,11 @@ class MapEditor {
       if (document.getElementById('editor-region-shape')?.value === 'polygon') {
         this.capturePointer(event);
         this.addPolygonCorner(event, point);
+        return;
+      }
+      if (document.getElementById('editor-region-shape')?.value === 'sided') {
+        this.capturePointer(event);
+        this.beginShapeDrag(event, point);
         return;
       }
       this.capturePointer(event);
@@ -1936,6 +2083,20 @@ class MapEditor {
       }
       return;
     }
+    if (gesture.phase === 'shape') {
+      const point = this.mapCoordinate(event, true);
+      if (point) this.pointerCoordinate = point;
+      gesture.currentClient = { x: event.clientX, y: event.clientY };
+      gesture.snap = event.shiftKey;
+      if (Math.hypot(event.clientX - gesture.anchorClient.x,
+        event.clientY - gesture.anchorClient.y) > GESTURE_MOVE_PX) {
+        gesture.dragged = true;
+      }
+      gesture.points = this.shapeDragCorners(gesture);
+      this.updateToolControls();
+      this.refreshImmediatePreview();
+      return;
+    }
     if (gesture.phase === 'line') {
       const point = this.mapCoordinate(event, true);
       if (point) {
@@ -2031,6 +2192,12 @@ class MapEditor {
       this.flashFeedback(`Brush ${editorDisplayUnit('distance-km', this.brushRadiusKm, 0)}`);
       this.updateToolControls();
       this.scheduleBrushCursor();
+      return;
+    }
+    if (gesture.phase === 'shape') {
+      if (event?.type === 'pointercancel') {
+        this.cancelGesture(gesture.tool === 'region' ? 'Cancelled the region' : 'Cancelled the polygon');
+      } else this.finishShapeDrag();
       return;
     }
     if (gesture.phase === 'polygon' || gesture.phase === 'road') {
@@ -2144,10 +2311,11 @@ class MapEditor {
         this.cancelGesture('Cancelled the road');
         return;
       }
-      const drawn = this.gesture.phase === 'polygon' && !['region', 'realm'].includes(this.gesture.tool);
+      const drawn = ['polygon', 'shape'].includes(this.gesture.phase)
+        && !['region', 'realm'].includes(this.gesture.tool);
       this.cancelGesture(drawn ? 'Cancelled the polygon'
         : this.gesture.phase === 'line' ? 'Cancelled the line'
-          : this.gesture.phase === 'region' || this.gesture.phase === 'polygon'
+          : ['region', 'polygon', 'shape'].includes(this.gesture.phase)
             ? 'Cancelled the region' : 'Cancelled the placement');
     } else if (event.key === 'Enter') {
       event.preventDefault();
@@ -2389,6 +2557,18 @@ class MapEditor {
         + `${count} corner${count === 1 ? '' : 's'} — `
         + (count >= 3 ? `click the first corner or press Enter to ${brush ? 'fill' : 'close'} the shape`
           : 'click the next corner') + (brush ? '; Shift squares the edge' : '');
+    }
+    if (gesture.phase === 'shape') {
+      const brush = gesture.tool !== 'region';
+      const planet = this.live?.grid?.radiusKm || this.currentPlanetRadiusKm() || 6371;
+      const corner = gesture.points?.[0];
+      const reach = corner
+        ? window.AtlasMapGeometry?.greatCircleDistanceKm?.(gesture.anchor, corner, planet) || 0 : 0;
+      return `${brush ? `${preview.toolProfile(gesture.tool).name} · ` : ''}`
+        + `${gesture.sides}-sided ${gesture.equilateral ? 'equilateral ' : ''}polygon`
+        + `${reach >= 1 ? ` · ${editorDisplayUnit('distance-km', reach, 0)} centre to corner` : ''}`
+        + ` — release to ${brush ? 'fill' : 'describe'} it, `
+        + `${gesture.equilateral ? 'Shift snaps the angle' : 'Shift keeps it in proportion'}, Esc cancels`;
     }
     if (gesture.phase === 'line') {
       const planet = this.live?.grid?.radiusKm || this.currentPlanetRadiusKm() || 6371;
@@ -4958,6 +5138,10 @@ class MapEditor {
       : '';
     const dragging = this.gesture?.phase === 'line'
       ? this.lineGestureMarkup(plate) + this.gestureReadoutMarkup(plate)
+      : this.gesture?.phase === 'shape'
+      ? (this.regionFromGesture()
+        ? this.regionMarkup(this.regionFromGesture(), plate, { prospective: true }) : '')
+        + this.gestureReadoutMarkup(plate)
       : this.gesture?.phase === 'region' || this.gesture?.phase === 'polygon'
       ? this.regionMarkup(this.regionFromGesture(), plate, { prospective: true, open: true })
         + this.gestureReadoutMarkup(plate)
