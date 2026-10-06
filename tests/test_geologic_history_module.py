@@ -88,17 +88,19 @@ def test_deep_time_lifecycle_registers_each_owned_listener_once_and_disposes():
         document, window, elements, state:{}, Image:ImageStub,
       });
       const first = controller.init(), second = controller.init();
+      const startingLabel = controls['history-start-summary'].textContent;
       const added = changes.filter(row => row[0] === 'add');
       controller.dispose(); controller.dispose();
       const removed = changes.filter(row => row[0] === 'remove');
       return {same:first === controller && second === controller,
         lifecycle:['init','render','dispose'].every(
           name => typeof controller[name] === 'function'),
-        initialized:controller.isInitialized(), added, removed};
+        initialized:controller.isInitialized(), startingLabel, added, removed};
     """)
     assert result["same"] is True
     assert result["lifecycle"] is True
     assert result["initialized"] is False
+    assert result["startingLabel"] == "Preparing outline"
     assert len(result["added"]) == 29
     assert len(result["removed"]) == 29
     assert all(row[3] is True for row in result["removed"])

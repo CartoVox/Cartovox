@@ -218,3 +218,5 @@ Changes for testers; final qualification pending. Heavy tools load on first use.
   Packaged startup keeps installed application contents intact.
 
 - A restored two-chapter writing view keeps its second chapter when Write is opened again during loading.
+
+- The Deep Time starting-crust button shows its full loading label without a trailing ellipsis.

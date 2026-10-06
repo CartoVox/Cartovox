@@ -416,7 +416,7 @@
           if (startSummary) {
             startSummary.textContent = source === 'generated'
               ? 'Generated outline' : source === 'loading'
-                ? 'Preparing outline…' : 'Custom drawing';
+                ? 'Preparing outline' : 'Custom drawing';
           }
         };
 

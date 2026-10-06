@@ -926,3 +926,6 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # B-01 writing restoration: revisiting the loaded workspace does not advance
 # the chapter request sequence. Split position and active pane restore through
 # the existing saved preferences; DOM identities and API payloads are unchanged.
+
+# B-01 whole labels: the starting-crust button reads Preparing outline while
+# loading; its separate live status retains progress detail. DOM/API unchanged.
