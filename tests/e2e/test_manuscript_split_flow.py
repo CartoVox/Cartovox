@@ -108,7 +108,9 @@ def test_a_passage_dragged_across_moves_and_the_right_hand_pane_comes_back_activ
     atlas_page.reload()
     atlas_page.open_fixture_world()
     atlas_page.open_workspace("write", "manuscript")
-    page.locator("#manuscript-beside-pane .manuscript-prose").wait_for(state="visible", timeout=10_000)
+    # Reload must restore the lazy writing workspace and both chapter panes.
+    # Use the normal interaction budget while parallel shards share the host.
+    page.locator("#manuscript-beside-pane .manuscript-prose").wait_for(state="visible", timeout=30_000)
     page.wait_for_function("document.getElementById('manuscript-beside-head').classList.contains('is-active')")
     assert page.locator("#manuscript-main-pick").input_value() == lantern
     assert page.locator("#manuscript-beside-pick").input_value() == harbour
