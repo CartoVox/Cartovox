@@ -9,16 +9,37 @@
     const options=(values,current,blank='')=>(blank?`<option value="">${esc(blank)}</option>`:'')+values.map(v=>`<option value="${esc(v)}" ${v===current?'selected':''}>${esc(v.replaceAll('_',' '))}</option>`).join('');
     function mount(){
       if(mounted)return true;const host=node('le-arms');if(!host)return false;mounted=true;
-      const group=doc.createElement('details');group.id='le-flags';group.className='le-group authoring-tool';
+      const group=doc.createElement('details');group.id='le-flags';group.className='le-group authoring-tool realm-design';
       group.innerHTML=`<summary>Flag maker</summary><div class="authoring-tool-body">
-        <label>Realm<select id="le-flag-realm-select"></select></label><p id="le-flag-realm" class="side-note">Choose a realm.</p><div class="flag-preview"><img id="le-flag-image" alt="Flag preview"></div>
-        <div class="flag-controls"><label>Pattern<select id="le-flag-pattern"></select></label><label>Aspect ratio<select id="le-flag-ratio"></select></label>
-        <label>First colour<input id="le-flag-colour-0" type="color"></label><label>Second colour<input id="le-flag-colour-1" type="color"></label><label>Third colour<input id="le-flag-colour-2" type="color"></label>
-        <label>Emblem<select id="le-flag-emblem"></select></label><label>Emblem colour<input id="le-flag-emblem-colour" type="color"></label><label>Emblem position<select id="le-flag-position"></select></label>
-        <label>Emblem size<input id="le-flag-size" type="range" min="15" max="80" value="55"></label></div>
-        <div class="btn-row"><button type="button" id="le-flag-random" class="btn btn-ghost btn-sm">Randomise</button><button type="button" id="le-flag-keep" class="btn btn-primary btn-sm">Save realm flag</button><button type="button" id="le-flag-remove" class="btn btn-ghost btn-sm">Remove realm flag</button></div>
-        <div class="btn-row"><button type="button" id="le-flag-svg" class="btn btn-ghost btn-sm">Export SVG</button><button type="button" id="le-flag-png" class="btn btn-ghost btn-sm">Export PNG</button></div>
-        <p id="le-flag-status" class="side-note" role="status"></p></div>`;
+        <label class="realm-design-realm">Realm<select id="le-flag-realm-select"></select></label>
+        <figure class="flag-preview realm-design-preview" aria-label="Flag preview">
+          <div class="realm-design-art"><img id="le-flag-image" alt="Flag preview"></div>
+          <figcaption id="le-flag-realm" class="realm-design-name">Choose a realm.</figcaption>
+        </figure>
+        <div class="flag-controls">
+          <fieldset class="realm-design-fields">
+            <legend>Pattern &amp; proportions</legend>
+            <label>Pattern<select id="le-flag-pattern"></select></label>
+            <label>Aspect ratio<select id="le-flag-ratio"></select></label>
+            <div class="realm-design-palette realm-design-wide">
+              <label>First colour<input id="le-flag-colour-0" type="color"></label>
+              <label>Second colour<input id="le-flag-colour-1" type="color"></label>
+              <label>Third colour<input id="le-flag-colour-2" type="color"></label>
+            </div>
+          </fieldset>
+          <fieldset class="realm-design-fields">
+            <legend>Emblem</legend>
+            <label>Emblem<select id="le-flag-emblem"></select></label>
+            <label>Emblem position<select id="le-flag-position"></select></label>
+            <label>Emblem colour<input id="le-flag-emblem-colour" type="color"></label>
+            <label>Emblem size<input id="le-flag-size" type="range" min="15" max="80" value="55"></label>
+          </fieldset>
+        </div>
+        <div class="realm-design-footer">
+          <div class="btn-row realm-design-actions"><button type="button" id="le-flag-keep" class="btn btn-primary btn-sm">Save realm flag</button><button type="button" id="le-flag-random" class="btn btn-ghost btn-sm">Randomise</button><button type="button" id="le-flag-remove" class="btn btn-ghost btn-sm">Remove realm flag</button></div>
+          <div class="realm-design-exports"><span>Download flag</span><div class="btn-row"><button type="button" id="le-flag-svg" class="btn btn-ghost btn-sm">Export SVG</button><button type="button" id="le-flag-png" class="btn btn-ghost btn-sm">Export PNG</button></div></div>
+          <p id="le-flag-status" class="side-note realm-design-status" role="status"></p>
+        </div></div>`;
       host.after(group);group.addEventListener('toggle',()=>{if(group.open)load();});
       node('btn-open-flags')?.addEventListener('click',()=>{node('lore-editor').open=true;group.open=true;group.scrollIntoView({block:'start'});load();});
       group.addEventListener('input',event=>{if(event.target.matches('input,select')&&event.target.id!=='le-flag-realm-select')preview();});

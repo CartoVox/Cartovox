@@ -56,31 +56,46 @@
       if (!realm) return false;
       mounted = true;
       const group = doc.createElement('div');
-      group.className = 'le-group le-arms';
+      group.className = 'le-group le-arms realm-design';
       group.id = 'le-arms';
       group.innerHTML = `
-        <label>Arms of the chosen realm</label>
-        <div class="le-arms-view">
-          <img id="le-arms-image" alt="">
-          <div><p id="le-arms-blazon" class="le-arms-blazon"></p><p id="le-arms-origin" class="side-note"></p></div>
-        </div>
+        <h3 class="realm-design-title">Arms of the chosen realm</h3>
+        <figure class="le-arms-view realm-design-preview" aria-label="Arms preview">
+          <div class="realm-design-art"><img id="le-arms-image" alt=""></div>
+          <figcaption>
+            <h4 id="le-arms-realm" class="realm-design-name"></h4>
+            <p id="le-arms-blazon" class="le-arms-blazon"></p>
+            <p id="le-arms-origin" class="side-note" data-keep-note></p>
+          </figcaption>
+        </figure>
         <div class="le-arms-controls">
-          <select id="le-arms-shape" aria-label="Shield"></select>
-          <select id="le-arms-division" aria-label="Field"></select>
-          <select id="le-arms-tincture" aria-label="Field tincture"></select>
-          <select id="le-arms-second" aria-label="Second tincture"></select>
-          <select id="le-arms-ordinary" aria-label="Ordinary"></select>
-          <select id="le-arms-line" aria-label="Line of the ordinary"></select>
-          <select id="le-arms-ordinary-tincture" aria-label="Tincture of the ordinary"></select>
-          <select id="le-arms-charge" aria-label="Charge"></select>
-          <select id="le-arms-arrangement" aria-label="How many charges"></select>
-          <select id="le-arms-charge-tincture" aria-label="Tincture of the charges"></select>
+          <fieldset class="realm-design-fields">
+            <legend>Shield &amp; field</legend>
+            <label>Shield shape<select id="le-arms-shape" aria-label="Shield"></select></label>
+            <label>Field division<select id="le-arms-division" aria-label="Field"></select></label>
+            <label>Field tincture<select id="le-arms-tincture" aria-label="Field tincture"></select></label>
+            <label>Second tincture<select id="le-arms-second" aria-label="Second tincture"></select></label>
+          </fieldset>
+          <fieldset class="realm-design-fields">
+            <legend>Ordinary</legend>
+            <label>Ordinary<select id="le-arms-ordinary" aria-label="Ordinary"></select></label>
+            <label>Line style<select id="le-arms-line" aria-label="Line of the ordinary"></select></label>
+            <label class="realm-design-wide">Ordinary tincture<select id="le-arms-ordinary-tincture" aria-label="Tincture of the ordinary"></select></label>
+          </fieldset>
+          <fieldset class="realm-design-fields">
+            <legend>Charge</legend>
+            <label>Charge<select id="le-arms-charge" aria-label="Charge"></select></label>
+            <label>Arrangement<select id="le-arms-arrangement" aria-label="How many charges"></select></label>
+            <label class="realm-design-wide">Charge tincture<select id="le-arms-charge-tincture" aria-label="Tincture of the charges"></select></label>
+          </fieldset>
         </div>
-        <div class="btn-row">
-          <button type="button" id="le-arms-keep" class="btn btn-primary btn-sm" disabled>Keep these arms</button>
-          <button type="button" id="le-arms-world" class="btn btn-ghost btn-sm" disabled>Use the world's arms</button>
-        </div>
-        <p id="le-arms-status" class="side-note" role="status"></p>`;
+        <div class="realm-design-footer">
+          <div class="btn-row realm-design-actions">
+            <button type="button" id="le-arms-keep" class="btn btn-primary btn-sm" disabled>Keep these arms</button>
+            <button type="button" id="le-arms-world" class="btn btn-ghost btn-sm" disabled>Use the world's arms</button>
+          </div>
+          <p id="le-arms-status" class="side-note realm-design-status" role="status"></p>
+        </div>`;
       realm.after(group);
       group.addEventListener('change', event => { if (event.target.tagName === 'SELECT') changed(); });
       node('le-realm-select').addEventListener('change', show);
@@ -137,6 +152,7 @@
       current = chosen();
       const image = node('le-arms-image');
       if (!current) {
+        node('le-arms-realm').textContent = '';
         image.removeAttribute('src');
         node('le-arms-blazon').textContent = data ? 'Choose a realm above.' : '';
         node('le-arms-origin').textContent = '';
@@ -145,6 +161,7 @@
       }
       image.src = `/api/worlds/${encodeURIComponent(state.activeWorldId)}/file/${current.path}?v=${encodeURIComponent(current.blazon)}`;
       image.alt = `Arms of ${current.name}`;
+      node('le-arms-realm').textContent = current.name;
       node('le-arms-blazon').textContent = current.blazon;
       node('le-arms-origin').textContent = current.authored ? 'Your arms for this realm.' : 'Drawn from the realm\'s colour, land and rule.';
       fill(current.spec);

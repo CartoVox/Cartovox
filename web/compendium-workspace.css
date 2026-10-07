@@ -16,6 +16,90 @@
 .compendium-section > summary .codex-nav-heading { flex: 1; margin: 0; }
 .compendium-section-count { font: var(--text-xs)/1 var(--mono); color: var(--ink-3); }
 .compendium-section-status { margin: var(--space-2) 0; color: var(--ink-3); font-size: var(--text-sm); }
+
+/* Realm artwork uses the same desk as the lore editor. Keep the original
+   controls and preview owners, with visible labels even when notes fold. */
+.realm-design {
+  min-width: 0; gap: var(--space-3); padding-top: var(--space-4);
+  border-top: 1px solid var(--rule-2);
+}
+.realm-design .realm-design-title,
+.realm-design > summary {
+  margin: 0; color: var(--ink); font: 500 var(--text-xl)/1.3 var(--serif);
+  letter-spacing: 0; text-transform: none;
+}
+.realm-design > summary { padding: var(--space-1) 0; }
+.realm-design > .authoring-tool-body { gap: var(--space-3); padding: 0; }
+.realm-design .realm-design-preview {
+  display: grid; margin: 0; padding: var(--space-3); gap: var(--space-3);
+  min-width: 0; min-height: 0; border: 1px solid var(--rule);
+  border-radius: var(--r); background: var(--sheet-2);
+}
+.realm-design .le-arms-view { grid-template-columns: minmax(0, 112px) minmax(0, 1fr); align-items: center; }
+.realm-design-art { display: grid; place-items: center; min-width: 0; }
+.realm-design .le-arms-view img { display: block; width: 112px; max-width: 100%; height: auto; }
+.realm-design img:not([src]) { display: none; }
+.realm-design figcaption { min-width: 0; overflow-wrap: anywhere; }
+.realm-design .realm-design-name {
+  margin: 0; color: var(--ink); font: 500 var(--text-lg)/1.35 var(--serif);
+  letter-spacing: 0; text-transform: none;
+}
+.realm-design .le-arms-blazon { margin: var(--space-2) 0; font: italic var(--text-md)/1.45 var(--serif); }
+.realm-design #le-arms-origin { margin: 0; color: var(--ink-3); font-size: var(--text-sm); line-height: 1.45; }
+.realm-design .flag-preview { justify-items: stretch; }
+.realm-design .flag-preview .realm-design-art { min-height: 140px; padding: var(--space-2); }
+.realm-design .flag-preview img { width: 240px; max-height: 160px; border: 1px solid var(--rule-2); }
+.realm-design .flag-preview figcaption { padding-top: var(--space-2); border-top: 1px solid var(--rule); }
+.realm-design :is(.le-arms-controls, .flag-controls) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.realm-design-fields {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 0; margin: 0; padding: var(--space-2) 0 0;
+  gap: var(--space-2) var(--space-3); border: 0;
+}
+.realm-design-fields > legend {
+  padding: 0; color: var(--accent); font: 600 var(--text-xs)/1.4 var(--sans);
+  letter-spacing: .07em; text-transform: uppercase;
+}
+.realm-design :is(.realm-design-fields label, .realm-design-realm) {
+  display: grid; align-content: start; min-width: 0; gap: var(--space-1);
+  color: var(--ink-2); font: 400 var(--text-sm)/1.4 var(--sans);
+  letter-spacing: 0; text-transform: none;
+}
+.realm-design-fields label:has(:disabled) { color: var(--ink-3); }
+.realm-design .realm-design-fields select,
+.realm-design .realm-design-realm select {
+  width: 100%; min-width: 0; min-height: var(--control-h);
+  font-size: var(--text-base);
+}
+.realm-design-wide { grid-column: 1 / -1; }
+.realm-design-palette { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.realm-design .realm-design-fields input[type="color"] {
+  width: 100%; min-width: 0; height: var(--control-h); min-height: var(--control-h);
+  padding: var(--space-1); border: 1px solid var(--control-border);
+  border-radius: var(--r); background: var(--control-bg); cursor: pointer;
+}
+.realm-design input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.realm-design input[type="color"]::-webkit-color-swatch { border: 0; border-radius: var(--r-sm); }
+.realm-design input[type="color"]::-moz-color-swatch { border: 0; border-radius: var(--r-sm); }
+.realm-design input[type="color"]:disabled { opacity: .45; cursor: default; }
+.realm-design input[type="range"] { width: 100%; min-width: 0; height: var(--control-h); margin: 0; accent-color: var(--accent); }
+.realm-design :is(input, select, button):focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+.realm-design-footer {
+  position: sticky; bottom: 0; z-index: 2; display: grid; gap: var(--space-2);
+  padding: var(--space-3) 0; border-top: 1px solid var(--rule); background: var(--sheet);
+}
+.realm-design-actions { margin: 0; }
+.realm-design .btn-row { gap: var(--space-2); flex-wrap: wrap; }
+.realm-design .btn { min-height: var(--control-h); height: auto; white-space: normal; }
+.realm-design-exports { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); color: var(--ink-3); font-size: var(--text-sm); }
+.realm-design .realm-design-status { margin: 0; padding: var(--space-2) var(--space-3); border-left: 2px solid var(--accent); background: var(--accent-dim); overflow-wrap: anywhere; }
+.realm-design .realm-design-status:empty { display: none; }
+
+@media (max-width: 620px) {
+  .realm-design .le-arms-view { grid-template-columns: minmax(0, 1fr); }
+  .realm-design-fields { grid-template-columns: minmax(0, 1fr); }
+  .realm-design .realm-design-fields select { font-size: var(--text-lg); }
+}
 }
 
 @layer overrides {
@@ -85,6 +169,24 @@
     margin: 0; padding: var(--space-4); overflow-y: auto; overscroll-behavior: contain;
     background: var(--sheet); border: 1px solid var(--rule-2);
     box-shadow: 0 12px 32px color-mix(in srgb, var(--shadow-ink) 30%, transparent);
+  }
+  #app #tab-dossier #lore-editor > .lore-editor-body {
+    width: min(560px, calc(100vw - 380px));
+  }
+  #app #tab-dossier .le-arms-controls .realm-design-fields:not(:first-child) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #app #tab-dossier .le-arms-controls .realm-design-fields:not(:first-child) .realm-design-wide {
+    grid-column: auto;
+  }
+  #app #tab-dossier .realm-design .flag-preview {
+    grid-template-columns: minmax(0, 220px) minmax(0, 1fr); align-items: center;
+  }
+  #app #tab-dossier .flag-preview .realm-design-art { min-height: 0; }
+  #app #tab-dossier .flag-preview img { width: 200px; max-height: 140px; }
+  #app #tab-dossier .flag-preview figcaption { padding: 0; border: 0; }
+  #app #tab-dossier .realm-design-footer {
+    bottom: calc(0px - var(--space-4)); padding-bottom: var(--space-4);
   }
   #app #tab-dossier .compendium-side-actions .le-group > label { font-size: var(--text-xs); }
   #app #tab-dossier .compendium-side-actions .le-row input[type=text] { flex-basis: 100%; }
