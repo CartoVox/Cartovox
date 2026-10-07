@@ -88,43 +88,48 @@
 <script src="tabletop-launch.js"></script>
 <script src="render-lighting.js"></script>
 </head><body class="scene-page"><main>
-<header class="scene-header studio-head"><div><h1 data-i18n="Scenes and encounter maps">Scenes and encounter maps</h1></div>
+<header class="scene-header studio-head"><div><h1 data-i18n="Scenes and encounter maps">Scenes and encounter maps</h1><p class="scene-library-intro">Build an encounter, sketch a settlement, or bring a map of your own.</p></div>
 <div class="btn-row"><button type="button" class="btn btn-secondary" id="scene-library-tabletop" data-open-tabletop="">Open tabletop</button><a class="btn btn-ghost" id="scene-back-world" hidden>Back to the world</a><a class="btn btn-ghost" href="/" id="scene-world-library" data-i18n="World Library">World Library</a></div></header>
-<p id="scene-status" role="status" class="side-note">Opening scene library…</p>
+<p id="scene-status" role="status" class="side-note scene-page-status">Opening scene library…</p>
 <p id="scene-filter" hidden><span></span> <a href="/scene-studio.html">Show all scenes</a> <a id="scene-filter-back" href="/">Back to where you were</a></p>
 <section id="scene-library" aria-label="Scene library" data-i18n-attrs="aria-label">
 <div class="scene-starters" aria-label="Start a scene">
-<article class="scene-starter">
+<article class="scene-starter" aria-labelledby="scene-blank-title">
 <img src="assets/studio/scene-canvas.svg" alt="" width="420" height="180">
-<h2>Blank canvas</h2><p>A new encounter, interior or landscape.</p>
+<div class="scene-starter-body">
+<h2 id="scene-blank-title">Blank canvas</h2><p>Start fresh with an encounter, interior or landscape. Choose a canvas and make it your own.</p>
 <div class="scene-starter-actions"><button type="button" id="scene-blank-start" class="btn btn-secondary">Set up a blank scene</button></div>
+</div>
 </article>
-<article class="scene-starter">
+<article class="scene-starter" aria-labelledby="scene-settlement-title">
 <img src="assets/studio/scene-settlement.svg" alt="" width="420" height="180">
-<h2>Settlement</h2><p>Let a town’s terrain, water and roads shape its plan.</p>
+<div class="scene-starter-body">
+<h2 id="scene-settlement-title">Settlement</h2><p>Let a town’s terrain, water and roads shape its plan, then turn it into a scene.</p>
 <div class="scene-starter-actions">
 <a class="btn btn-secondary" id="scene-settlement-from-world" href="/settlement-import.html" title="The town's own terrain, water and roads shape the plan">New settlement from a world</a>
 <a class="btn btn-ghost" href="/settlement-import.html" id="scene-settlement-studio">Blank or imported settlement…</a>
-</div></article>
-<article class="scene-starter">
+</div></div></article>
+<article class="scene-starter" aria-labelledby="scene-import-title">
 <img src="assets/studio/scene-import.svg" alt="" width="420" height="180">
-<h2>Bring your map</h2><p>Use your own city, cave or encounter image, or continue from a saved scene.</p>
+<div class="scene-starter-body">
+<h2 id="scene-import-title">Bring your map</h2><p>Make a city, cave or encounter image your canvas, or pick up where a saved scene left off.</p>
 <div class="scene-starter-actions">
 <label class="btn btn-secondary" role="button" tabindex="0">Add your map image<input id="scene-image-import" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" hidden></label>
+<details class="scene-import-options"><summary>Import a saved scene</summary><div class="scene-import-actions">
 <label class="btn btn-secondary" role="button" tabindex="0">Import Atlas VTT collection<input id="scene-atlas-import" type="file" accept=".atlas-collection.zip,.zip" hidden></label>
 <label class="btn btn-secondary" role="button" tabindex="0">Import scene backup<input id="scene-import" type="file" accept=".atlas-scene,.zip" hidden></label>
 <label class="btn btn-ghost" role="button" tabindex="0">Import scene tree<input id="scene-tree-import" type="file" accept=".atlas-scene-tree,.zip" hidden></label>
-</div></article>
+</div></details></div></div></article>
 </div>
 <section id="scene-atlas-choices" hidden><label>Scene in this Atlas collection<select id="scene-atlas-choice"></select></label><div class="btn-row"><button id="scene-atlas-import-selected" type="button" class="btn btn-secondary">Import selected scene</button><button id="scene-atlas-cancel" type="button" class="btn btn-ghost">Cancel import</button></div><p class="side-note">Creates a new scene; the original collection travels with its backup.</p></section>
 <section class="scene-blank-setup" id="scene-blank-setup" tabindex="-1" aria-labelledby="scene-blank-setup-title">
-<h2 id="scene-blank-setup-title">New blank scene</h2>
+<header class="scene-setup-head"><h2 id="scene-blank-setup-title">New blank scene</h2><p>Give it a name. Choose its proportions.</p></header>
 <form id="scene-create" class="scene-create"><label>Scene name<input id="scene-name" maxlength="80" value="My scene" required></label>
 <label>Canvas<select id="scene-canvas"><option value="square">Square 1:1</option><option value="wide">Wide 2:1</option><option value="landscape">Landscape 3:2</option><option value="portrait">Portrait 2:3</option><option value="tall">Tall 1:2</option></select></label>
 <button type="submit" id="scene-create-submit" class="btn btn-primary" disabled data-i18n="Create scene">Create scene</button></form>
 </section>
-<header class="scene-library-head"><h2>Your scenes</h2></header>
-<div id="scene-list" class="scene-list"></div><details><summary>Scene trash</summary><div id="scene-trash" class="scene-list"></div></details>
+<header class="scene-library-head"><h2>Your scenes</h2><span id="scene-library-count" class="scene-count" aria-label="Scene count">0</span></header>
+<div id="scene-list" class="scene-list"></div><details class="scene-trash-section"><summary><span>Scene trash</span><span id="scene-trash-count" class="scene-count">0</span></summary><div id="scene-trash" class="scene-list"></div></details>
 </section>
 <section id="scene-editor" hidden><header class="scene-header"><h2 id="scene-title"></h2><div class="btn-row"><button id="scene-open-tabletop" class="btn btn-primary">Open tabletop</button><button id="scene-back" class="btn btn-ghost" data-i18n="Scene library">Scene library</button><button id="scene-backup" class="btn btn-ghost" data-i18n="Export scene backup">Export scene backup</button><button id="scene-tree-backup" class="btn btn-ghost" data-i18n="Export scene tree">Export scene tree</button></div></header>
 <p><a id="scene-settlement-source" class="btn btn-ghost" hidden>Original settlement SVG and geometry</a></p>

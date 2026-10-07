@@ -289,6 +289,9 @@ let renderStudioDomain;
     node('scene-filter').querySelector('span').textContent = 'Showing scenes linked to this ' + (scope.get('article_id') ? 'Compendium article.' : scope.get('feature_id') ? 'place.' : scope.get('region_id') ? 'regional map.' : 'world.');
     for (const [key, hostId] of [['scenes', 'scene-list'], ['trash', 'scene-trash']]) {
       const host = node(hostId); host.replaceChildren();
+      const count = node(key === 'scenes' ? 'scene-library-count' : 'scene-trash-count');
+      count.textContent = String(data[key].length);
+      count.setAttribute('aria-label', `${data[key].length} scene${data[key].length === 1 ? '' : 's'}`);
       const rows=new Map(data[key].map(scene=>[scene.id,scene])), ordered=[], visited=new Set();
       function parentInView(scene){const parent=rows.get(scene.parent?.id);return parent&&parent.created_at===scene.parent.created_at?parent:null;}
       function visit(scene,depth){if(visited.has(scene.id))return;visited.add(scene.id);ordered.push({...scene,depth});
@@ -298,31 +301,40 @@ let renderStudioDomain;
       for (const scene of ordered) {
         const row = document.createElement('article'); row.className = 'scene-card';
         row.style.marginInlineStart=`${Math.min(scene.depth,3)*12}px`;
-        const name = document.createElement('strong'); name.textContent = scene.name; row.append(name);
+        const identity = document.createElement('div'); identity.className = 'scene-card-identity'; row.append(identity);
+        const name = document.createElement('h3'); name.textContent = scene.name; identity.append(name);
         const context = document.createElement('p'); context.className = 'side-note';
         context.textContent = scene.link ? [scene.link.world_name, scene.link.region_name, scene.link.feature_name].filter(Boolean).join(' → ') : 'Independent scene';
         if(scene.parent)context.textContent+=' · Inside '+scene.parent.name+(parentInView(scene)?'':' (outside this view or unavailable)');
         if(scene.source_parent&&!scene.parent)context.textContent+=' · Original parent: '+scene.source_parent.name;
-        row.append(context);
+        identity.append(context);
         const actions = document.createElement('div'); actions.className = 'btn-row'; row.append(actions);
         // The question comes first; the button only says it is working once
         // the author has answered it.
         function button(label, working, callback, ask = null) {
-          const control = document.createElement('button'); control.className = 'btn btn-ghost'; control.textContent = label;
+          const control = document.createElement('button'); control.type = 'button'; control.className = 'btn btn-ghost'; control.textContent = label;
           control.addEventListener('click', async () => {
             try { if (ask && !await ask()) return; await trackWork(callback, {control, working}); } catch (e) { status(e.message); }
           });
           actions.append(control);
+          return control;
         }
         if (key === 'scenes') {
-          button('Open ' + scene.name, 'Opening…', () => openScene(scene));
-          button('Play ' + scene.name, 'Opening table…', () => CartoVoxTabletop.open({scene: scene.id}));
+          const open = button('Open', 'Opening…', () => openScene(scene));
+          open.setAttribute('aria-label', 'Open ' + scene.name);
+          open.classList.replace('btn-ghost', 'btn-secondary');
+          const play = button('Play', 'Opening table…', () => CartoVoxTabletop.open({scene: scene.id}));
+          play.setAttribute('aria-label', 'Play ' + scene.name);
           button('Move to trash', 'Moving…', async () => { await json(`/api/scenes/${scene.id}/trash`, {}); await refresh(); },
             () => confirmation({title: 'Move scene to trash?', description: `${scene.name} and its documents can be restored later. Child scenes stay in the library and keep their parent reference.`, confirmLabel: 'Move to trash'}));
         } else button('Restore ' + scene.name, 'Restoring…', async () => { await json(`/api/scenes/${scene.id}/restore`, {}); await refresh(); });
         host.append(row);
       }
-      if (!data[key].length) host.textContent = key === 'scenes' ? 'No scenes yet. Create a canvas above.' : 'Scene trash is empty.';
+      if (!data[key].length) {
+        const empty = document.createElement('p'); empty.className = 'scene-library-empty';
+        empty.textContent = key === 'scenes' ? 'No scenes yet. Create a canvas above.' : 'Scene trash is empty.';
+        host.append(empty);
+      }
     }
     status(data.damaged.length ? 'Some scene files could not be read. Their files were preserved.' : '');
   }
@@ -470,7 +482,7 @@ let renderStudioDomain;
         });
       }
     }
-    for (const id of ['scene-import', 'scene-tree-import', 'scene-image-import']) {
+    for (const id of ['scene-import', 'scene-tree-import', 'scene-image-import', 'scene-atlas-import']) {
       const input = node(id);
       input.closest('label')?.addEventListener('keydown', event => {
         if (event.key !== 'Enter' && event.key !== ' ') return;

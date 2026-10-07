@@ -263,52 +263,114 @@ html.embedded-page .scene-page main { box-shadow: none; }
 @layer workspaces {
 
 
-/* Scenes: illustrated doors use the existing blank/settlement/import routes.
-   Editor tools keep their own hierarchy and state. */
+/* Illustrated starting points share the app's sheet, typography and control
+   tokens. Only the map illustrations carry saturated colour. */
+.scene-page .studio-head { margin-bottom: var(--space-5); }
+.scene-page-status:empty { display: none; }
+#scene-filter {
+  display: flex; align-items: baseline; flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-5); padding: var(--space-2) var(--space-3);
+  border-inline-start: 2px solid var(--accent-line); background: var(--accent-dim);
+  font-size: var(--text-sm);
+}
+#scene-filter a { color: var(--ink); text-underline-offset: 3px; }
 .scene-starters {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-4); margin: var(--space-5) 0;
+  gap: var(--space-4); margin: 0 0 var(--space-5); align-items: stretch;
 }
 .scene-starter {
-  min-width: 0; padding: var(--space-4);
-  display: flex; flex-direction: column;
-  background: var(--sheet-2); border: 1px solid var(--rule);
+  min-width: 0; display: flex; flex-direction: column;
+  background: var(--sheet-2); border: 1px solid var(--rule); border-radius: var(--r);
+  overflow: hidden;
 }
-.scene-starter > img { width: 100%; height: 140px; object-fit: cover; display: block; }
-.scene-starter h2 { margin: var(--space-3) 0 var(--space-1); font-size: var(--text-2xl); }
-.scene-starter p { color: var(--ink-2); font-size: var(--text-base); margin: 0 0 var(--space-3); }
-.scene-starter .btn { height: auto; min-height: var(--control-h); white-space: normal; }
-.scene-starter-actions { display: grid; gap: var(--space-2); margin-top: auto; min-height: calc(2 * var(--control-h) + var(--space-2)); align-content: start; }
-.scene-blank-setup { padding: var(--space-4); border: 1px solid var(--rule); background: var(--sheet-2); scroll-margin-top: var(--space-4); }
-.scene-blank-setup > h2 { margin: 0 0 var(--space-3); font-size: var(--text-xl); }
-.scene-blank-setup .scene-create { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: var(--space-4); margin: 0; }
-.scene-blank-setup .scene-create > button { height: var(--control-h); }
-.scene-page .scene-library-head { margin-top: 32px; display: flex; align-items: baseline; gap: var(--space-3); }
+.scene-starter > img {
+  width: 100%; height: auto; aspect-ratio: 420 / 180;
+  object-fit: cover; display: block; border-bottom: 1px solid var(--rule);
+}
+.scene-starter-body {
+  flex: 1; min-width: 0; padding: var(--space-4);
+  display: flex; flex-direction: column;
+}
+.scene-starter h2 { margin: 0 0 var(--space-2); font-size: var(--text-2xl); }
+.scene-starter p { color: var(--ink-2); font-size: var(--text-base); margin: 0 0 var(--space-4); }
+.scene-starter .btn { height: auto; min-height: var(--control-h); white-space: normal; text-align: center; }
+.scene-starter-actions {
+  display: grid; gap: var(--space-2); margin-top: auto;
+  min-height: calc(var(--control-h) + var(--control-h-sm) + var(--space-2)); align-content: start;
+}
+.scene-starter-actions > .btn-ghost { min-height: var(--control-h-sm); font-size: var(--text-sm); }
+.scene-import-options > summary { color: var(--ink-2); font-size: var(--text-sm); }
+.scene-import-actions { display: grid; gap: var(--space-2); padding-top: var(--space-2); }
+.scene-blank-setup {
+  padding: var(--space-4); border: 1px solid var(--rule); border-inline-start: 2px solid var(--accent-line);
+  border-radius: var(--r); background: var(--sheet-2); scroll-margin-top: var(--space-4);
+}
+.scene-setup-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin-bottom: var(--space-3); }
+.scene-setup-head h2 { margin: 0; font-size: var(--text-xl); }
+.scene-setup-head p { margin: 0; color: var(--ink-3); font-size: var(--text-sm); }
+.scene-blank-setup .scene-create {
+  display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  align-items: end; gap: var(--space-4); margin: 0;
+}
+.scene-blank-setup .scene-create > button { min-height: var(--control-h); }
+.scene-page .scene-library-head {
+  margin-top: calc(var(--space-5) + var(--space-2));
+  display: flex; align-items: center; gap: var(--space-2);
+}
 .scene-page .scene-library-head h2 { margin: 0; }
+.scene-count {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 1.7em; padding: 0 var(--space-1); border: 1px solid var(--rule); border-radius: var(--r);
+  color: var(--ink-3); font: 500 var(--text-xs)/1.6 var(--mono);
+}
+.scene-page .scene-list { gap: var(--space-2); margin: var(--space-3) 0 var(--space-4); }
+.scene-page .scene-card { padding: var(--space-4); border: 1px solid var(--rule); border-radius: var(--r); }
+.scene-card-identity { flex: 1 1 240px; min-width: 0; }
+.scene-card-identity h3 { margin: 0 0 var(--space-1); font-size: var(--text-xl); overflow-wrap: anywhere; }
+.scene-card-identity p { overflow-wrap: anywhere; }
+.scene-card .btn-row { flex-wrap: wrap; }
+.scene-library-empty {
+  margin: 0; padding: calc(var(--space-5) + var(--space-4)) var(--space-4);
+  border: 1px dashed var(--line-strong); border-radius: var(--r); text-align: center;
+  color: var(--ink-3); background: var(--sheet-2);
+}
+.scene-trash-section { border-top: 1px solid var(--rule); padding-top: var(--space-2); }
+.scene-page :is(a, label.btn):focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring); outline-offset: var(--focus-offset);
+}
 }
 
 @media (min-width: 900px) {
 @layer workspaces {
-
-  .scene-page main { padding: 28px 32px; }
+  .scene-page main { padding: calc(var(--space-5) + var(--space-2)) calc(2 * var(--space-4)); }
   .scene-page .studio-head h1 { font-size: var(--text-5xl); letter-spacing: -.025em; }
   html.embedded-page #scene-filter-back { display: none; }
-  .scene-page #scene-list { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
-  .scene-page #scene-list .scene-card { padding: var(--space-4); align-items: flex-start; }
+}
 }
 
-}
-@media (max-width: 899px) {
+@media (min-width: 621px) and (max-width: 899px) {
 @layer workspaces {
- .scene-starters { grid-template-columns: minmax(0, 1fr); }
+  .scene-starters { grid-template-columns: minmax(0, 1fr); }
+  .scene-starter { display: grid; grid-template-columns: minmax(140px, .65fr) minmax(0, 1fr); }
+  .scene-starter > img { height: 100%; aspect-ratio: auto; object-fit: cover; border-bottom: 0; border-inline-end: 1px solid var(--rule); }
+  .scene-starter-actions { min-height: 0; }
+  .scene-blank-setup .scene-create { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .scene-blank-setup .scene-create > button { grid-column: 1 / -1; justify-self: end; }
+}
 }
 
-}
-@media (max-width: 899px) {
+@media (max-width: 620px) {
 @layer workspaces {
- .scene-blank-setup .scene-create { grid-template-columns: minmax(0, 1fr); }
+  .scene-starters, .scene-blank-setup .scene-create { grid-template-columns: minmax(0, 1fr); }
+  .scene-starter > img { max-height: 150px; object-fit: cover; }
+  .scene-starter-actions { min-height: 0; }
+  .scene-starter .btn, .scene-blank-setup .scene-create > button,
+  .scene-import-options > summary { min-height: 44px; }
+  .scene-page .scene-card { padding: var(--space-3); }
+  .scene-card .btn-row { width: 100%; }
+  .scene-card .btn-row .btn { flex: 1 1 auto; }
 }
-
 }
 
 @layer workspaces {
@@ -316,11 +378,6 @@ html.embedded-page .scene-page main { box-shadow: none; }
 .scene-page:has(#scene-editor:not([hidden])) .scene-tool-finder { padding-block: var(--space-1); }
 .scene-page:has(#scene-editor:not([hidden])) #scene-editor-host > #render-studio > summary { display: none; }
 .scene-page:has(#scene-editor:not([hidden])) #scene-editor > .scene-header { padding-block: 0; margin-top: var(--space-1); }
-.scene-starters { margin-block: var(--space-3); align-items: start; }
-.scene-starter { padding: var(--space-3); }
-.scene-starter > img { height: 92px; object-fit: contain; }
-.scene-starter h2 { margin-top: var(--space-2); font-size: var(--text-xl); }
-.scene-starter-actions { min-height: 0; margin-top: 0; }
 .scene-canvas-column > .render-row:has(#render-object-mode) {
   grid-template-columns: minmax(0, 1fr);
   padding: var(--space-1) var(--space-2);

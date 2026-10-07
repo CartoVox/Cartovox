@@ -51,6 +51,7 @@ def test_standalone_scene_library_and_backup(atlas_page,tmp_path):
     with navigating(atlas_page):
         page.goto(atlas_page.server.url.rstrip('/') + '/scene-studio.html')
     page.get_by_text('No scenes yet. Create a canvas above.',exact=True).wait_for()
+    assert page.locator('#scene-library-count').inner_text() == '0'
     page.locator('#scene-blank-start').click()
     assert page.locator('#scene-name').evaluate('el => el === document.activeElement')
     assert 'choose Create scene' in page.locator('#scene-status').inner_text()
@@ -91,6 +92,7 @@ def test_standalone_scene_library_and_backup(atlas_page,tmp_path):
     assert not list(scene_folder.rglob('*.npz')) and not (scene_folder/'world.json').exists()
     page.locator('#scene-back').click()
     page.get_by_role('button',name='Open Quiet tower',exact=True).wait_for()
+    assert page.locator('#scene-library-count').inner_text() == '1'
     with navigating(atlas_page):
         page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open Quiet tower',exact=True).click()
@@ -100,9 +102,13 @@ def test_standalone_scene_library_and_backup(atlas_page,tmp_path):
     page.get_by_role('button',name='Move to trash',exact=True).click()
     page.locator('#scene-confirm').get_by_role('button',name='Move to trash').click()
     page.get_by_text('No scenes yet. Create a canvas above.',exact=True).wait_for()
+    assert page.locator('#scene-library-count').inner_text() == '0'
+    assert page.locator('#scene-trash-count').inner_text() == '1'
     page.get_by_text('Scene trash',exact=True).click()
     page.get_by_role('button',name='Restore Quiet tower',exact=True).click()
     page.get_by_role('button',name='Open Quiet tower',exact=True).wait_for()
+    assert page.locator('#scene-library-count').inner_text() == '1'
+    assert page.locator('#scene-trash-count').inner_text() == '0'
     page.locator('#scene-import').set_input_files(backup)
     page.locator('#scene-title').get_by_text('Quiet tower (Imported)',exact=True).wait_for()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
