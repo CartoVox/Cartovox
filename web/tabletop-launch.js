@@ -1,4 +1,4 @@
-/* One allowlisted native window, with a browser popup fallback. */
+/* The GM desk is an app workspace; only the player display opens a window. */
 (function () {
   'use strict';
   function bridge() {
@@ -8,6 +8,18 @@
     return null;
   }
   window.CartoVoxTabletop = {async open({scene = '', document = 'composition', players = false, world = '', channel = '', floor = null, beforeOpen = null} = {}) {
+    const query = new URLSearchParams({scene, document, players: players ? '1' : '0', world_id: world, channel});
+    if (floor !== null) query.set('floor', floor);
+    const address = '/tabletop.html?' + query;
+    if (!players) {
+      if (beforeOpen && !await beforeOpen()) throw Error('Save the open scene before opening the tabletop.');
+      if (window.CartoVoxHost) {
+        if (!await window.CartoVoxHost.navigate(address)) throw Error('Save or cancel the open tabletop edits before switching tables.');
+      } else if (window.CartoVoxPage) {
+        if (!await window.CartoVoxPage.go(address)) throw Error('Save or cancel the open tabletop edits before switching tables.');
+      } else window.location.assign(address);
+      return;
+    }
     const api = bridge();
     // Reserve the browser window within the click gesture, before saving.
     const popup = api ? null : window.open('about:blank', '_blank');
@@ -18,9 +30,7 @@
         const result = await api.open_tabletop(scene, document, players, world, channel, floor);
         if (!result.ok) throw Error(result.error || 'The tabletop did not open.');
       } else {
-        const query = new URLSearchParams({scene, document, players: players ? '1' : '0', world_id: world, channel});
-        if (floor !== null) query.set('floor', floor);
-        popup.location.replace('/tabletop.html?' + query);
+        popup.location.replace(address);
       }
     } catch (error) { popup?.close(); throw error; }
   }};

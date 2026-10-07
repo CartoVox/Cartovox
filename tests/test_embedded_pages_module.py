@@ -49,7 +49,7 @@ def _run(script):
           }}
           return element;
         }}
-        const frames = {{ 'scenes-frame': frame('scenes-frame'), 'settlement-frame': frame('settlement-frame') }};
+        const frames = {{ 'scenes-frame': frame('scenes-frame'), 'settlement-frame': frame('settlement-frame'), 'tabletop-frame': frame('tabletop-frame') }};
         const document = {{ getElementById: id => frames[id] || null }};
         const log = {{ tabs: [], notices: [], followed: [], assigned: [] }};
         let world = 'world_a';
@@ -172,9 +172,9 @@ def test_leaving_saves_and_a_long_absence_unloads_then_reopens_where_it_was():
     assert result["reopened"] == "/scene-studio.html?scene=s1"
 
 
-def test_both_pages_load_the_frame_helper_and_leave_through_it():
-    for page in ("scene-studio.html", "settlement-import.html"):
-        assert '<script src="embedded-page.js"></script>' in (WEB / page).read_text(encoding="utf-8")
+def test_embedded_pages_load_the_frame_helper_and_leave_through_it():
+    for page in ("scene-studio.html", "settlement-import.html", "tabletop.html"):
+        assert 'src="embedded-page.js"' in (WEB / page).read_text(encoding="utf-8")
     studio = (WEB / "scene-studio.js").read_text(encoding="utf-8")
     assert "location.href =" not in studio
     assert "CartoVoxPage.onFlush(" in studio
@@ -182,3 +182,23 @@ def test_both_pages_load_the_frame_helper_and_leave_through_it():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     assert 'id="scenes-frame"' in index and 'id="settlement-frame"' in index
     assert 'data-tab="scenes"' in index
+
+
+def test_tabletop_stays_in_app_resumes_and_protects_unsaved_forms():
+    result = _run("""
+      const { controller } = make();
+      await controller.open('/tabletop.html?scene=s1');
+      controller.tabShown('archive');
+      const timersWhilePlaying = timers.filter(Boolean).length;
+      await controller.open('/tabletop.html?scene=');
+      const resumed = address('tabletop-frame');
+      frames['tabletop-frame'].flushResult = false;
+      const saved = await controller.flush();
+      const moved = await controller.open('/tabletop.html?scene=s2');
+      process.stdout.write(JSON.stringify({resumed, saved, moved, timersWhilePlaying,
+        tabs: log.tabs, notices: log.notices, assigned: log.assigned}));
+    """)
+    assert result == {"resumed": "/tabletop.html?scene=s1", "saved": False,
+                      "moved": False, "timersWhilePlaying": 0,
+                      "tabs": ["tabletop", "tabletop"],
+                      "notices": ["The tabletop has unsaved edits"], "assigned": []}

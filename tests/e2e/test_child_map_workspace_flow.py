@@ -118,13 +118,15 @@ def test_connections_open_nested_maps_and_their_own_linked_scenes(atlas_page, tm
         linked = page.locator('#region-project-linked-scenes')
         expect(linked.get_by_role('link', name='Bridge cave', exact=True)).to_be_visible()
         expect(linked).not_to_contain_text('Regional hall')
-        with page.expect_popup() as popup:
-            linked.get_by_role('button', name='Play scene', exact=True).click()
-        table = popup.value
+        count = len(page.context.pages)
+        linked.get_by_role('button', name='Play scene', exact=True).click()
+        table = studio_frame(atlas_page, 'tabletop')
         expect(table.locator('#tabletop-sheet')).to_be_visible(timeout=30000)
         expect(table.locator('#tabletop-scene')).to_have_value(own)
         expect(table.locator('#tabletop-context')).to_contain_text('Bridge district')
-        table.close()
+        assert len(page.context.pages) == count
+        table.get_by_role('button', name='Connections', exact=True).click()
+        table.locator('#tabletop-open-world').click()
         expect(page.locator('#tab-region-project.active')).to_be_visible()
         page.locator('#region-project-select').select_option(parent['id'])
         expect(page.locator('#region-project-heading')).to_have_text('Regional crossing')

@@ -912,7 +912,8 @@ _AUTHOR_DOCUMENT_FLUSH = (
     "(async () => (await Promise.all(["
     "typeof tracingDraftsDomain === 'undefined' ? true : tracingDraftsDomain.flush(),"
     "typeof renderStudioDomain === 'undefined' ? true : renderStudioDomain.flush(),"
-    "typeof CartoVoxTabletopSession === 'undefined' ? true : CartoVoxTabletopSession.flush()"
+    "typeof CartoVoxTabletopSession === 'undefined' ? true : CartoVoxTabletopSession.flush(),"
+    "typeof embeddedPagesDomain === 'undefined' ? true : embeddedPagesDomain.flush()"
     "])).every(Boolean))()"
 )
 

@@ -245,7 +245,7 @@
         const el = button(pin.label + (pin.available ? '' : ' · Unavailable'), () => load(pin.target.id));
         el.disabled = !pin.available; if (!pin.available) el.dataset.unavailable = ''; node('tabletop-scene-pins').append(el);
       } else if (destination && pin.available) {
-        const el = document.createElement('a'); el.className = 'btn btn-ghost'; el.textContent = pin.label; el.target = '_blank'; el.rel = 'noopener';
+        const el = document.createElement('a'); el.className = 'btn btn-ghost'; el.textContent = pin.label;
         if (destination.kind === 'article') el.href = '/?' + new URLSearchParams({scene_world: destination.world_id, scene_page: destination.path});
         else if (destination.kind === 'attachment') {el.href = `/api/worlds/${encodeURIComponent(destination.world_id)}/file/${destination.path.split('/').map(encodeURIComponent).join('/')}`; el.download = destination.name;}
         else el.href = '/scene-studio.html?' + new URLSearchParams({scene: pin.target?.id || scene, view: destination.view});
@@ -321,8 +321,13 @@
     if (!player && tool === 'sight') {change({action: 'fog', op: 'sight', x: from.x, y: from.y}, 'Sight revealed into manual fog.'); return;}
     if (!player && tool === 'select' && token) {
       if (tokenDirty) {status('Save or cancel the token edit before moving.'); return;}
-      selected = token.dataset.token; const row = data.state.tokens.find(row => row.id === selected); selectToken(selected);
-      drag = {kind: 'token', from, row: {...row}, target: node('tabletop-tokens').querySelector(`[data-token="${selected}"]`)};
+      selected = token.dataset.token; const row = data.state.tokens.find(row => row.id === selected);
+      // Opening the inspector can change a compact page's scroll position.
+      // Keep this canvas and token stable until the pointer is released.
+      const box = sheet.getBoundingClientRect();
+      drag = {kind: 'token', from, row: {...row}, target: token,
+        start: {x: event.clientX, y: event.clientY}, width: box.width, height: box.height};
+      token.classList.add('is-selected');
     } else if (player || tool === 'select') drag = {kind: 'pan', start: {x: event.clientX, y: event.clientY}, offset: {...offset}};
     else drag = {kind: 'tool', from, to: from};
     board.setPointerCapture(event.pointerId); event.preventDefault();
@@ -332,14 +337,18 @@
     if (drag.kind === 'pan') {offset = {x: drag.offset.x + event.clientX - drag.start.x, y: drag.offset.y + event.clientY - drag.start.y}; transform(); return;}
     drag.to = point(event);
     if (drag.kind === 'token') {
-      const x = Math.max(0, Math.min(100, drag.row.x + drag.to.x - drag.from.x)), y = Math.max(0, Math.min(100, drag.row.y + drag.to.y - drag.from.y));
+      const x = Math.max(0, Math.min(100, drag.row.x + (event.clientX - drag.start.x) / drag.width * 100)),
+        y = Math.max(0, Math.min(100, drag.row.y + (event.clientY - drag.start.y) / drag.height * 100));
       drag.target.style.left = x + '%'; drag.target.style.top = y + '%'; drag.position = {x, y};
     } else guide();
   });
   board.addEventListener('pointerup', async event => {
     if (!drag) return;
     const finished = drag; drag = null; if (board.hasPointerCapture(event.pointerId)) board.releasePointerCapture(event.pointerId);
-    if (finished.kind === 'token' && finished.position) {await change({action: 'move', id: finished.row.id, ...finished.position}, 'Token moved.'); if (data) selectToken(finished.row.id);}
+    if (finished.kind === 'token') {
+      if (finished.position) await change({action: 'move', id: finished.row.id, ...finished.position}, 'Token moved.');
+      if (data) selectToken(finished.row.id);
+    }
     else if (finished.kind === 'tool' && finished.to && ['reveal', 'cover'].includes(tool)) {await change({action: 'fog', op: tool, points: paint.rectangle(finished.from, finished.to)}, tool === 'reveal' ? 'Area revealed.' : 'Area covered.'); guide();}
   });
   board.addEventListener('pointercancel', () => {drag = null; drawTokens(); guide();});
@@ -386,6 +395,15 @@
     if (notesDirty && !await saveNotes()) return false;
     return !tokenDirty && !notesDirty && !busy;
   }});
+  window.CartoVoxPage.onFlush(() => window.CartoVoxTabletopSession.flush());
+  // Keep edits recoverable before following a scene, character or world link.
+  document.addEventListener('click', async event => {
+    const link = event.target.closest('a[href]');
+    if (player || !link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.hasAttribute('download')) return;
+    event.preventDefault();
+    if (await window.CartoVoxTabletopSession.flush()) window.CartoVoxPage.go(link.href);
+    else status('Save or cancel the open edits before following this link.');
+  }, true);
   if (player) {
     document.body.classList.add('tabletop-player');
     ['tabletop-gm-head', 'tabletop-tools', 'tabletop-inspector'].forEach(id => {node(id).hidden = true;});

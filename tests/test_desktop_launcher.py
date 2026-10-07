@@ -131,6 +131,7 @@ class CocoaLikeWindow:
     def evaluate_js(self, script, callback):
         assert 'tracingDraftsDomain.flush()' in script
         assert 'renderStudioDomain.flush()' in script
+        assert 'embeddedPagesDomain.flush()' in script
         self.flushes += 1
         if self.saved is not None:
             self._tasks.put(lambda: callback(self.saved))

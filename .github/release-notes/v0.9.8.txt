@@ -77,11 +77,13 @@ recorded here before Delta V7 is released.
   been created. Set up a blank scene brings its form into view, selects the
   scene name and explains the next step; Create scene opens the new canvas.
 
-- **Play inside CartoVox.** Open a scene → Open tabletop window, choose Play
-  in the scene library, or use Tabletop window in the World Library or
+- **Play inside CartoVox.** Open a scene → Open tabletop, choose Play
+  in the scene library, or use Tabletop in the World Library or
   Campaign workspace. Child maps' linked scenes also offer Play scene.
-  The separate GM window has movable tokens, grid snapping, measurement and
-  area radius, HP and conditions, turn order, dice, fog, live token sight and
+  The GM desk opens in the app's workspace with its normal navigation and
+  keeps the table when visiting Library or scene tools. It has movable tokens,
+  grid snapping, measurement, area radius, HP and conditions, turn order,
+  dice, fog, live token sight and
   doors. Open player window for a second local display that follows scene
   and floor changes. Connections includes parent/child scenes, map pins,
   linked world/lore, campaign markers, character sources and imported Atlas
@@ -93,9 +95,10 @@ recorded here before Delta V7 is released.
   Player data omits GM notes, private rolls and unrevealed tokens. Revision
   checks protect edits from another window. New table state travels in scene
   backups and recoverable scene trash; existing Studio fog stays separate.
-- **Connected table recovery.** Native close saves complete token and session
-  note edits; closing only the table leaves world builds running. Quitting
-  CartoVox checks the GM desks and closes their displays. Campaign and
+- **Connected table recovery.** Quitting CartoVox checks the embedded GM desk
+  and saves complete token and session-note edits before closing its player
+  displays. Scene, character and world links open within the app after saving.
+  The player display stays in a separate window for the table. Campaign and
   character references keep their source-world identity; linked-world
   backups reconnect that identity, while independent scene imports detach
   it. Explicit party copying carries current token details between scenes
@@ -147,4 +150,7 @@ recorded here before Delta V7 is released.
 - The native tabletop passed focused engine, desktop bridge/close, backup,
   preference and compatibility checks, plus 18 browser journeys across three
   layouts covering play, connected worlds, legacy fog/library and Child maps.
-  Installed native-window and installer qualification remain release checks.
+  Installed desktop and installer qualification remain release checks.
+- The in-app tabletop correction passed host/navigation, desktop close and
+  feature-preservation checks, plus 18 responsive browser journeys covering
+  blank-canvas setup, in-app launch/resume, play and Child maps connections.

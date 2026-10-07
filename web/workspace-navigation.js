@@ -176,8 +176,8 @@
         const target = doc.getElementById(`tab-${tabId}`);
         if (target) target.classList.add('active');
         onTabShown(tabId);
-        // Settlement Studio saves its plans as scenes: it is Scenes' child.
-        if (tabId === 'settlement') {
+        // Settlement Studio and the GM table both belong to Scenes.
+        if (tabId === 'settlement' || tabId === 'tabletop') {
           doc.querySelector(
             '.tab-btn[data-tab="scenes"]')?.classList.add('active');
           schedule(renderCapabilityTour, 0);

@@ -207,7 +207,7 @@
 
   function workspaceForTab(tabId) {
     const tab = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
-    return tab?.dataset.workspace || (tabId === 'region-project' || tabId === 'settlement' ? 'world'
+    return tab?.dataset.workspace || (tabId === 'region-project' || tabId === 'settlement' || tabId === 'tabletop' ? 'world'
       : tabId === 'gallery' ? 'home' : null);
   }
 

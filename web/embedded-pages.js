@@ -1,4 +1,4 @@
-/* Scenes and Settlement Studio as workspaces of the CartoVox window.
+/* Scenes, Settlement Studio and Tabletop as workspaces of CartoVox.
 
    Both used to be separate pages: opening one replaced the whole app, and
    "Back to the world" loaded it again from nothing -- the open world, its
@@ -22,6 +22,8 @@
         frame: 'scenes-frame' }),
       settlement: Object.freeze({ path: '/settlement-import.html',
         tab: 'settlement', frame: 'settlement-frame' }),
+      tabletop: Object.freeze({ path: '/tabletop.html', tab: 'tabletop',
+        frame: 'tabletop-frame', keepAlive: true }),
     });
     const WORLD_PATHS = new Set(['/', '/index.html']);
     const IDLE_UNLOAD_MS = 10 * 60 * 1000;
@@ -102,9 +104,11 @@
         if (current && !await flush(kind)) {
           context.notify?.({
             kind: 'failed',
-            title: kind === 'scenes' ? 'The open scene is still saving'
+            title: kind === 'tabletop' ? 'The tabletop has unsaved edits'
+              : kind === 'scenes' ? 'The open scene is still saving'
               : 'Settlement Studio is still generating',
-            detail: kind === 'scenes'
+            detail: kind === 'tabletop' ? 'Its forms were kept. Save or cancel the open edits, then follow the link again.'
+              : kind === 'scenes'
               ? 'Its edits were kept. Save or export the scene, then follow the link again.'
               : 'Wait for the generation to finish, then follow the link again.',
           });
@@ -126,7 +130,12 @@
         if (!kind) return false;
         opening = kind;
         try {
-          if (!await load(kind, href)) return false;
+          let wanted = href;
+          if (kind === 'tabletop' && !parse(href)?.searchParams.get('scene')) {
+            const current = loadedAddress(kind);
+            if (current && (parse(current)?.searchParams.get('world_id') || '') === (parse(href)?.searchParams.get('world_id') || '')) wanted = current;
+          }
+          if (!await load(kind, wanted)) return false;
           switchTab(PAGES[kind].tab);
           return true;
         } finally {
@@ -135,6 +144,8 @@
       }
 
       function startIdleTimer(kind) {
+        // A live table must keep following scene changes for its player display.
+        if (PAGES[kind].keepAlive) return;
         if (idleTimers[kind] || !loadedAddress(kind)) return;
         idleTimers[kind] = schedule(async () => {
           idleTimers[kind] = null;
@@ -178,7 +189,7 @@
           // another world's tab shows this one's scenes.
           const shownWorld = parse(current)?.searchParams.get('world_id');
           const world = activeWorldId();
-          if (shownWorld && world && shownWorld !== world) {
+          if (kind !== 'tabletop' && shownWorld && world && shownWorld !== world) {
             load(kind, defaultAddress(kind));
           }
         });
@@ -209,6 +220,7 @@
 
       const controller = Object.freeze({
         init, open, navigate, tabShown, kindFor,
+        flush: async () => (await Promise.all(Object.keys(PAGES).map(flush))).every(Boolean),
         loadedAddress, defaultAddress,
         tabFor: kind => PAGES[kind]?.tab || null,
       });

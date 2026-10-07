@@ -5,7 +5,7 @@ from playwright.sync_api import expect
 from world import scene_projects as scenes, tabletop as table
 from test_scene_fog import house, room_points
 from test_tabletop import act
-from test_standalone_scene_flow import navigating
+from test_standalone_scene_flow import navigating, studio_frame
 
 pytestmark = pytest.mark.e2e
 
@@ -32,13 +32,59 @@ def player_window(page):
     return players, errors
 
 
+def test_tabletop_and_blank_canvas_open_inside_the_app_and_resume(atlas_page, tmp_path):
+    import shutil
+    shutil.rmtree(atlas_page.server.data_root / 'scenes', ignore_errors=True)
+    page = atlas_page.page
+    count = len(page.context.pages)
+    page.locator('#tab-archive a[href="/scene-studio.html"]').click()
+    scene = studio_frame(atlas_page)
+    expect(scene.locator('#scene-library-tabletop')).to_be_visible()
+    scene.locator('#scene-library-tabletop').click()
+    gm = studio_frame(atlas_page, 'tabletop')
+    expect(gm.locator('#tabletop-empty')).to_be_visible()
+    gm.get_by_role('link', name='Create or import a scene', exact=True).click()
+    scene = studio_frame(atlas_page)
+    scene.locator('#scene-blank-start').click()
+    expect(scene.locator('#scene-name')).to_be_focused()
+    scene.locator('#scene-name').fill('Table in the app')
+    scene.locator('#scene-create-submit').click()
+    expect(scene.locator('#scene-title')).to_have_text('Table in the app')
+    scene.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    scene.locator('#scene-open-tabletop').click()
+    gm = studio_frame(atlas_page, 'tabletop'); ready(gm)
+    assert len(page.context.pages) == count
+    assert page.evaluate("document.body.dataset.activeWorkspace") == 'world'
+    gm.locator('#tabletop-new-token').click()
+    gm.locator('#tabletop-token-name').fill('Traveller')
+    gm.locator('#tabletop-token-hp').fill('13')
+    assert page.evaluate('async()=>await embeddedPagesDomain.flush()') is True
+    expect(gm.locator('#tabletop-token-list')).to_contain_text('HP 13')
+    gm.locator('#tabletop-token-name').fill('')
+    assert page.evaluate('async()=>await embeddedPagesDomain.flush()') is False
+    expect(gm.locator('#tabletop-token-name')).to_have_value('')
+    gm.locator('#tabletop-token-cancel').click()
+    page.locator('.workspace-btn[data-workspace="home"]').click()
+    expect(page.locator('#tab-archive.active')).to_be_visible()
+    page.locator('#library-open-tabletop').click()
+    gm = studio_frame(atlas_page, 'tabletop'); ready(gm)
+    expect(gm.locator('#tabletop-token-list')).to_contain_text('HP 13')
+    assert len(page.context.pages) == count
+    page.screenshot(path=str(tmp_path/'tabletop-with-app-navigation.png'))
+    gm.get_by_role('button', name='Connections', exact=True).click()
+    gm.locator('#tabletop-edit-scene').click()
+    scene = studio_frame(atlas_page)
+    expect(scene.locator('#scene-title')).to_have_text('Table in the app')
+    assert len(page.context.pages) == count
+
+
 def test_tabletop_launch_tokens_turns_dice_and_recovery(atlas_page, tmp_path):
     identifier = scenes.create('Moonlit arena')['id']
     page = atlas_page.page
     with navigating(atlas_page): page.goto(atlas_page.server.url.rstrip('/') + '/scene-studio.html?scene=' + identifier)
     expect(page.locator('#scene-open-tabletop')).to_be_visible(timeout=30000)
-    with page.expect_popup() as popup: page.locator('#scene-open-tabletop').click()
-    gm = popup.value
+    with navigating(atlas_page): page.locator('#scene-open-tabletop').click()
+    gm = page
     errors = []; gm.on('pageerror', lambda e: errors.append(str(e)))
     ready(gm)
     gm.locator('#tabletop-new-token').click()
@@ -59,7 +105,7 @@ def test_tabletop_launch_tokens_turns_dice_and_recovery(atlas_page, tmp_path):
     assert 'secret queen' not in players.locator('body').inner_text()
     assert 'Secret royal identity' not in players.locator('body').inner_text()
     # Dragging and keyboard movement save positions; reload resumes the table.
-    token = gm.locator('[data-token]'); box = token.bounding_box()
+    token = gm.locator('[data-token]'); token.scroll_into_view_if_needed(); box = token.bounding_box()
     gm.mouse.move(box['x'] + box['width']/2, box['y'] + box['height']/2)
     gm.mouse.down(); gm.mouse.move(box['x'] + box['width']/2 + 45, box['y'] + box['height']/2 + 25, steps=4); gm.mouse.up()
     expect(gm.locator('#tabletop-status')).to_have_text('Token moved.')
@@ -91,7 +137,7 @@ def test_tabletop_launch_tokens_turns_dice_and_recovery(atlas_page, tmp_path):
     gm.reload(); ready(gm)
     expect(gm.locator('#tabletop-token-list')).to_contain_text('HP 12')
     assert not errors and not player_errors
-    players.close(); gm.close()
+    players.close()
 
 
 def test_live_sight_doors_child_scenes_and_floors_follow_in_player_window(atlas_page, tmp_path):
