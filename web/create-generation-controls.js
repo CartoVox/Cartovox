@@ -698,6 +698,7 @@
           ...(node('header-city-maps') ? {city_maps: Boolean(node('header-city-maps').checked)} : {}),
           quality: node('header-atlas-quality')?.value || 'publication',
           include_world: Boolean(node('header-atlas-world')?.checked),
+          world_format: node('header-atlas-world-format')?.value || 'projected',
           include_continents: Boolean(node('header-atlas-continents')?.checked),
           include_regions: Boolean(node('header-atlas-regions')?.checked),
           // Sent only when chosen, like the other author-only choices.
@@ -726,6 +727,7 @@
               || 'balanced',
             mapProjection: node('header-map-projection')?.value || 'equal-earth',
             atlasWorld: Boolean(node('header-atlas-world')?.checked),
+            atlasWorldFormat: node('header-atlas-world-format')?.value || 'projected',
             atlasContinents: Boolean(node('header-atlas-continents')?.checked),
             atlasRegions: Boolean(node('header-atlas-regions')?.checked),
             atlasFollowRegions: Boolean(node('header-atlas-follow-regions')?.checked),
@@ -771,6 +773,10 @@
             if (atlas) atlas.checked = false;
           }
           const quality = node('header-atlas-quality');
+          const worldFormat = node('header-atlas-world-format');
+          if (worldFormat && ['projected', 'rectangular', 'both'].includes(saved.atlasWorldFormat)) {
+            worldFormat.value = saved.atlasWorldFormat;
+          }
           if (quality && QUALITY_VALUES.includes(saved.atlasQuality)) {
             quality.value = saved.atlasQuality;
           }
@@ -837,6 +843,9 @@
         const atlas = options.atlas_options && typeof options.atlas_options === 'object'
           ? options.atlas_options : {};
         assign('header-city-maps', 'checked', atlas.city_maps !== false);
+        if (['projected', 'rectangular', 'both'].includes(atlas.world_format)) {
+          assign('header-atlas-world-format', 'value', atlas.world_format);
+        }
         if (QUALITY_VALUES.includes(atlas.quality)) {
           assign('header-atlas-quality', 'value', atlas.quality);
         }
@@ -880,6 +889,7 @@
         assign('header-lake-display-profile', 'value', 'balanced');
         assign('header-map-projection', 'value', 'equal-earth');
         assign('header-atlas-world', 'checked', true);
+        assign('header-atlas-world-format', 'value', 'projected');
         assign('header-atlas-continents', 'checked', true);
         assign('header-atlas-regions', 'checked', true);
         assign('header-atlas-follow-regions', 'checked', false);
@@ -966,6 +976,7 @@
         listen(node('header-atlas'), 'change', () => { clearMemoryProfile(); syncAtlasOptions(); });
         listen(node('header-city-maps'), 'change', () => { savePreferences(); syncAction(); });
         listen(node('header-atlas-label-output'), 'change', syncAtlasOptions);
+        listen(node('header-atlas-world-format'), 'change', syncAtlasOptions);
         listen(node('header-atlas-edition'), 'change', syncAtlasOptions);
         doc.querySelectorAll?.(
           '#header-map-options select, #header-atlas-options input, '

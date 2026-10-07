@@ -57,7 +57,7 @@ def _run(script):
           const memory=node(`memory-${{value}}`);memory.dataset.makeMemory=value;return memory;}});
         const ids=['header-atlas','header-atlas-quality','header-memory-profile',
           'header-atlas-label-output','header-atlas-label-profile',
-          'header-lake-display-profile','header-atlas-world',
+          'header-lake-display-profile','header-atlas-world','header-atlas-world-format',
           'header-atlas-continents','header-atlas-regions',
           'header-atlas-label-detail','header-atlas-options',
           'create-contract-inputs','brief-thesis','brief-must-have','brief-avoid',
@@ -150,6 +150,7 @@ def test_preferences_migrate_without_losing_options_and_contract_copy_is_exact()
         candidate:candidate.textContent,preview:controls['candidate-preview-generate'].textContent}));
     """)
     assert result["restored"] == {
+        "world_format": "projected",
         "quality": "draft",
         "include_world": True,
         "include_continents": False,
@@ -587,6 +588,7 @@ def test_reset_preferences_returns_every_create_output_option_to_default():
     assert result["tier"] == "full"
     assert result["atlas"] is True
     assert result["defaults"] == {
+        "world_format": "projected",
         "quality": "publication",
         "include_world": True,
         "include_continents": True,
@@ -880,3 +882,22 @@ def test_fast_profile_does_not_change_detail_and_keeps_preferences_and_recipes()
     ''')
     assert result == {'chosen': {'tier': 'full', 'atlas': False, 'saved': 'fast'},
                       'recovered': 'fast', 'recipe': 'fast', 'tier': 'quick'}
+
+
+def test_world_atlas_formats_persist_and_restore_with_a_recipe():
+    result = _run('''
+      const controller=createControls.create({document,state:{},elements,storage,workflow:createWorkflow});
+      controller.init();
+      controls['header-atlas-world-format'].value='both';
+      controls['header-atlas-world-format'].dispatch('change');
+      const saved=JSON.parse(records.get(createControls.STORAGE_KEY)).atlasWorldFormat;
+      controller.dispose();
+      controls['header-atlas-world-format'].value='projected';
+      const restored=createControls.create({document,state:{},elements,storage,workflow:createWorkflow});
+      const recovered=restored.restorePreferences().world_format;
+      restored.applyOptions({atlas:true,atlas_options:{world_format:'rectangular'}});
+      const recipe=restored.atlasOptions().world_format;
+      restored.resetPreferences();
+      process.stdout.write(JSON.stringify({saved,recovered,recipe,reset:restored.atlasOptions().world_format}));
+    ''')
+    assert result == {'saved': 'both', 'recovered': 'both', 'recipe': 'rectangular', 'reset': 'projected'}

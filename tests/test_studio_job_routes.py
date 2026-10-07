@@ -145,6 +145,31 @@ def test_atlas_variant_launch_carries_validated_options(tmp_path):
     assert launcher.launches[0].cancellable is False
 
 
+def test_saved_atlas_validates_and_passes_selected_sheet_formats(tmp_path):
+    _world(tmp_path)
+    for options in ([], {"world_format": "unknown"},
+                    {"include_world": False, "include_continents": False,
+                     "include_regions": False}):
+        response, launcher = _dispatch(
+            tmp_path, f"/api/worlds/{WORLD_ID}/atlas/render-variants",
+            {"atlas_options": options})
+        assert response.status == 400
+        assert launcher.launches == []
+    response, launcher = _dispatch(
+        tmp_path, f"/api/worlds/{WORLD_ID}/atlas/render-variants",
+        {"label_output": "both", "atlas_options": {
+            "world_format": "both", "projection": "robinson",
+            "include_world": True, "include_continents": False,
+            "include_regions": False}})
+    assert response.status == 200
+    with patch("world.atlas_job_runners.run_atlas_variants") as run:
+        launcher.launches[0].runner("handle")
+    spec = run.call_args.args[1]
+    assert spec.atlas_options["world_format"] == "both"
+    assert spec.atlas_options["projection"] == "robinson"
+    assert spec.atlas_options["include_continents"] is False
+
+
 def test_generation_validates_options_and_mints_its_own_identity(tmp_path):
     bad, launcher = _dispatch(tmp_path, "/api/generate", {"seed": "x"})
     assert bad.status == 400 and bad.body == {"error": "seed must be a number"}

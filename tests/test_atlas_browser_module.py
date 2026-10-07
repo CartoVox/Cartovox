@@ -58,6 +58,8 @@ def test_atlas_browser_lifecycle_registers_once_and_disposes_in_reverse_order():
     assert result["same"] is True
     assert result["lifecycle"] is True
     assert result["added"] == [
+        ["add", "atlas-generate-form", "submit"],
+        ["add", "atlas-generate-form", "change"],
         ["add", "atlas-zoom-in", "click"],
         ["add", "atlas-zoom-out", "click"],
         ["add", "atlas-zoom-fit", "click"],

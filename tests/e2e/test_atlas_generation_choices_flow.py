@@ -1,0 +1,70 @@
+"""A saved world can draw new atlas formats through the visible controls."""
+import json
+import re
+
+import pytest
+from playwright.sync_api import expect
+
+pytestmark = pytest.mark.e2e
+
+
+def test_selected_atlas_formats_draw_without_resimulation(atlas_page):
+    page = atlas_page.page
+    root = atlas_page.server.world_dir
+    config_path = root / "world_config.json"
+    config = json.loads(config_path.read_text())
+    config.update(plate_width_world=480, plate_width_continent=480,
+                  atlas_supersample=1, atlas_memory_guard=False)
+    config_path.write_text(json.dumps(config))
+    fields = (root / "world_data.npz").read_bytes()
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('world', 'atlas')
+    form = page.locator('#atlas-generate-form')
+    page.locator('.atlas-generate > summary').click()
+    expect(form).to_be_visible()
+    for theme in ('dark', 'light'):
+        atlas_page.set_theme(theme)
+        page.evaluate("document.documentElement.style.fontSize='125%'")
+        boxes = form.locator('select, button').evaluate_all('''nodes => nodes.map(node => {
+          const r=node.getBoundingClientRect(); return {left:r.left,right:r.right};
+        })''')
+        assert all(b['left'] >= 0 and b['right'] <= atlas_page.viewport['width']+1 for b in boxes)
+    page.evaluate("document.documentElement.style.fontSize=''")
+    page.locator('#atlas-generate-world').uncheck()
+    page.locator('#atlas-generate-continents').uncheck()
+    expect(page.locator('#atlas-generate-world-format')).to_be_disabled()
+    page.locator('#atlas-generate-submit').click()
+    expect(page.locator('#atlas-generate-status')).to_contain_text('Choose at least one')
+    page.locator('#atlas-generate-world').check()
+    page.locator('#atlas-generate-world-format').select_option('both')
+    page.locator('#atlas-generate-projection').select_option('robinson')
+    page.locator('#atlas-generate-lettering').select_option('both')
+    page.locator('#atlas-generate-quality').select_option('draft')
+    with page.expect_response(lambda response: '/atlas/render-variants' in response.url
+                              and response.request.method == 'POST') as started:
+        page.locator('#atlas-generate-submit').click()
+    assert started.value.status == 200
+    body = started.value.request.post_data_json
+    assert body['atlas_options'] == dict(
+        include_world=True, include_continents=False, include_regions=False,
+        world_format='both', projection='robinson')
+    assert body['label_output'] == 'both'
+    page.wait_for_function('''() =>
+      document.getElementById('generation-modal').dataset.interactionState === 'completed'
+      && !state.isGenerating
+    ''', timeout=60_000)
+    page.locator('#btn-close-modal').click()
+    image = page.locator('#atlas-plate-img')
+    expect(image).to_be_visible()
+    expect(image).to_have_attribute('src', re.compile('00-world-rectangular'))
+    page.wait_for_function('''() => {
+      const image=document.getElementById('atlas-plate-img');
+      return image.complete && image.naturalWidth > 0;
+    }''')
+    expect(page.locator('[data-atlas-lettering="unlabelled"]')).to_be_enabled()
+    page.locator('[data-atlas-lettering="unlabelled"]').click()
+    expect(image).to_have_attribute('src', re.compile('rectangular-unlabelled'))
+    assert (root / 'world_data.npz').read_bytes() == fields
+    summary = json.loads((root / 'world_summary.json').read_text())
+    assert summary['atlas_render']['selection']['world_format'] == 'both'
+    assert {p['projection'] for p in summary['atlas_plates']} == {'robinson', 'equirectangular'}

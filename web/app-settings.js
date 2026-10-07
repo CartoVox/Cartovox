@@ -702,6 +702,7 @@
       'gen-tier': 'name:header-tier',
       'gen-atlas': 'header-atlas',
       'gen-atlas-world': 'header-atlas-world',
+      'gen-atlas-world-format': 'header-atlas-world-format',
       'gen-atlas-continents': 'header-atlas-continents',
       'gen-atlas-regions': 'header-atlas-regions',
       'gen-atlas-label-output': 'header-atlas-label-output',

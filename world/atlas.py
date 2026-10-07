@@ -1118,7 +1118,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                  civ=None, fantasy=None, settle=None, tec=None, names=None,
                  region=None, width_px=2600, title=None, seed=0, mode=None,
                  memory_report=None, label_mode="full", companion_path=None,
-                 progress=None, budget_bytes=None, veil=None):
+                 progress=None, budget_bytes=None, veil=None, projection=None):
     """
     region: (lat_min, lat_max, lon_min, lon_max), or None for the whole world.
 
@@ -1131,8 +1131,11 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     record what was actually drawn.
 
     label_mode: ``full`` draws the normal names, named legend, and cartouche;
-    ``none`` omits every name-bearing overlay while retaining the frame,
-    compass, scale, and the same geographic field.
+    ``none`` omits every name-bearing overlay while retaining the thin frame
+    and the same geographic field. Neither product adds a compass or scale.
+
+    projection: an explicit world-sheet projection, independent of the live
+    map's presentation. Omitted, the saved presentation continues to apply.
 
     companion_path: when supplied with ``label_mode="full"``, finalize a
     no-label companion from the same expensive painted/stamped base.  This is
@@ -1255,9 +1258,28 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     legend_rows = _legend_layout(
         all_legend_entries, W, _legend_font(W),
         reserve=(locator_w + int(W * 0.02)) if locator_w else 0)[1]
-    band = max(int(H * 0.105), int(H * 0.045 + legend_rows * H * 0.034)) \
+    band = max(38, int(W * 0.045), int(24 + legend_rows * W * 0.018),
+               int(locator_w * 0.65 + 12)) \
         if cfg.atlas_margin else 0
-    frame_pad = max(6, int(min(W, H + band) * 0.016))
+    frame_pad = max(2, int(min(W, H + band) * 0.006))
+    plate_projection = "equirectangular"
+    label_xy, cell_lookup, label_ppc = None, None, None
+    if mode == "world":
+        from .presentation import load_presentation, normalise_projection, project_band
+        plate_projection = normalise_projection(projection or (
+            load_presentation(cfg.out_dir)["projection"]
+            if getattr(cfg, "out_dir", None) else "equirectangular"))
+        if plate_projection != "equirectangular" and veil is None:
+            band_south = 90.0 - r1 * 180.0 / grid.h
+            band_north = 90.0 - r0 * 180.0 / grid.h
+            # Paint and stamp once, then project the shared geography. Names
+            # are placed afterwards, at projected positions, without warping
+            # their letter shapes or their collision checks.
+            base_img = project_band(base_img, plate_projection, band_south, band_north,
+                                    background=(238, 228, 202))
+            label_xy, cell_lookup, label_ppc = _projected_label_frame(
+                grid, plate_projection, W, H, r0, r1, c0, c1,
+                band_south, band_north)
 
     def finalize(active_label_mode, target_path):
         img = base_img.copy()
@@ -1281,7 +1303,9 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                 margin=frame_pad * 1.7,
                 plate=os.path.basename(str(target_path)),
                 ridge_skeleton=(getattr(tec, "ridge_skeleton_mask", None)
-                                if tec is not None else None))
+                                if tec is not None else None),
+                projected_xy=label_xy, cell_lookup=cell_lookup,
+                label_ppc=label_ppc)
             audit["label_mode"] = "full"
             audit["lettering_faces"] = lettering_faces()
             PLATE_AUDITS[str(target_path)] = audit
@@ -1324,31 +1348,12 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
 
         if veil is not None:
             img = veil(img, window, grid)
-
-        # ---- aged paper vignette ---------------------------------------
-        arr = np.asarray(img).astype(np.float32)
-        yy, xx = np.mgrid[0:H, 0:W]
-        rad = np.hypot((xx - W / 2) / (W / 2), (yy - H / 2) / (H / 2))
-        vig = np.clip(1.06 - 0.30 * np.clip(rad - 0.55, 0, 2) ** 1.5,
-                      0.55, 1.06)
-        arr *= vig[..., None]
-        arr[..., 0] += 8 * (1 - vig)
-        arr[..., 1] += 4 * (1 - vig)
-        img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
-
-        # ---- presentation projection -----------------------------------
-        # The world plate is the one sheet that shows the whole sphere, so
-        # it takes the world's projection here, after the names and before
-        # the frame: the map inside the frame takes the projection's shape,
-        # the paper apparatus around it does not.
-        if mode == "world":
-            from .presentation import load_presentation, project_band
-            projection = load_presentation(cfg.out_dir)["projection"] \
-                if getattr(cfg, "out_dir", None) else "equirectangular"
-            if projection != "equirectangular":
-                band_south = float(region[0]) if region else -90.0
-                band_north = float(region[1]) if region else 90.0
-                img = project_band(img, projection, band_south, band_north,
+            # Campaign veils operate in saved-cell space and cover the names
+            # too. Preserve that contract before projecting the veiled copy.
+            if mode == "world" and plate_projection != "equirectangular":
+                img = project_band(img, plate_projection,
+                                   90.0 - r1 * 180.0 / grid.h,
+                                   90.0 - r0 * 180.0 / grid.h,
                                    background=(238, 228, 202))
 
         # ---- lay the plate onto a sheet with a margin ------------------
@@ -1360,46 +1365,16 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
             sheet_height = H + band
         d = ImageDraw.Draw(img, "RGBA")
 
-        # ---- frame, compass, scale, optional named apparatus -----------
+        # ---- thin frame and optional named apparatus -------------------
         pad = frame_pad
         d.rectangle([0, 0, W - 1, sheet_height - 1],
-                    outline=(96, 78, 54), width=pad)
+                    outline=(124, 111, 88), width=pad)
         d.rectangle([pad, pad, W - pad - 1, sheet_height - pad - 1],
-                    outline=_shade(INK, 1.5), width=max(1, pad // 5))
+                    outline=(206, 194, 164), width=max(1, pad // 3))
 
-        km_per_cell = 2 * np.pi * grid.radius_km / grid.w
-        px_per_km = (W / ncol) / km_per_cell
         f = _legend_font(W)
-        base_y = (sheet_height - band + int(band * 0.40)
-                  if band else sheet_height - pad * 4)
-        sx = int(W * 0.255) if band else pad * 3
-        if has_names and band and (title or (names or {}).get("world")):
-            cap0 = band
-            ftm = _font(max(16, int(min(W * 0.024, cap0 * 0.34))), "display")
-            head0 = _plate_heading(title, names, mode, civ, r0, r1, c0, c1,
-                                   grid.w)
-            try:
-                tw = d.textlength(head0.upper(), font=ftm)
-            except Exception:
-                tw = W * 0.20
-            sx = max(sx, int(pad * 3 + tw + W * 0.030))
-        elif (not has_names and mode == "world" and band
-              and (title or (names or {}).get("world"))):
-            # Keep the scale in exactly the same place as the named world
-            # sheet without invoking the cartouche-heading path.  The hidden
-            # string is used only for geometry; no name-bearing pixels are
-            # drawn on this variant.
-            cap0 = band
-            ftm = _font(max(16, int(min(W * 0.024, cap0 * 0.34))), "display")
-            head0 = str(title or (names or {}).get("world"))
-            try:
-                tw = d.textlength(head0.upper(), font=ftm)
-            except Exception:
-                tw = W * 0.20
-            sx = max(sx, int(pad * 3 + tw + W * 0.030))
-        _scalebar(d, sx, base_y, px_per_km, W * 0.15, f)
-        cr = int(W * 0.040)
-        _compass(d, W - pad * 2 - cr - 6, pad * 2 + cr + 6, cr)
+        if band:
+            d.line([(pad, H), (W - pad, H)], fill=(190, 178, 148), width=1)
 
         if has_names and fantasy is not None:
             _legend(d, W, sheet_height, pad, f, all_legend_entries, band=band,
@@ -1416,11 +1391,20 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
             fs = _font(max(10, int(min(W * 0.0105, cap * 0.15))), "italic")
             head = _plate_heading(title, names, mode, civ, r0, r1, c0, c1,
                                   grid.w)
+            # Keep long authored names inside their own footer column.
+            title_width = W * (0.35 if all_legend_entries else 0.78)
+            size = max(16, int(min(W * 0.024, cap * 0.34)))
+            while size > 9 and d.textlength(head.upper(), font=ft) > title_width:
+                size -= 1
+                ft = _font(size, "display")
             sub = {"world": "the known world",
                    "continent": "a continent of " + str(world_name),
                    "region": "a region of " + str(world_name)}.get(mode, "")
             if head == world_name:
                 sub = "the known world" if mode == "world" else ""
+            if mode == "world":
+                from .presentation import describe
+                sub = describe(plate_projection)["label"]
             tx = pad * 3
             ty = ((sheet_height - band + int(band * 0.30))
                   if band else pad * 3)
@@ -1572,10 +1556,66 @@ def _plate_heading(title, names, mode, civ, r0, r1, c0, c1, grid_w=0):
     return (best[1] if best else None) or world_name or "the world"
 
 
+def _projected_label_frame(grid, projection, W, H, r0, r1, c0, c1,
+                           lat_south, lat_north):
+    """Point positions and inverse subject lookup matching ``project_band``.
+
+    A bounded lookup keeps label placement independent of publication pixel
+    counts; one sample per original cell, with a 720-column floor, is enough
+    to retain the geographic checks without allocating a full-size field for
+    each named feature.
+    """
+    import math
+    from .presentation import forward_fraction, inverse_fraction, sheet_aspect
+    projected_h = max(1, int(round(W / sheet_aspect(projection))))
+    if projection == "gott":
+        fw = min(W, 2 * H)
+        fh = max(1, fw // 2)
+        left, top = (W - fw) // 2, (H - fh) // 2
+
+        def to_sheet(fx, fy):
+            return left + fx * fw, top + fy * fh
+
+        def from_sheet(x, y):
+            return (x - left) / fw, (y - top) / fh
+    else:
+        _, north = forward_fraction(projection, 0.0, lat_north)
+        _, south = forward_fraction(projection, 0.0, lat_south)
+        top = max(0, min(projected_h - 2, int(math.floor(float(north) * projected_h))))
+        bottom = max(top + 2, min(projected_h, int(math.ceil(float(south) * projected_h))))
+
+        def to_sheet(fx, fy):
+            return fx * W, (fy * projected_h - top) * H / (bottom - top)
+
+        def from_sheet(x, y):
+            return x / W, (top + y * (bottom - top) / H) / projected_h
+
+    def xy(row, col):
+        lon = -180.0 + (np.asarray(col) + 0.5) * 360.0 / grid.w
+        lat = 90.0 - (np.asarray(row) + 0.5) * 180.0 / grid.h
+        fx, fy = forward_fraction(projection, lon, lat)
+        x, y = to_sheet(fx, fy)
+        return float(x), float(y)
+
+    mw = min(W, max(720, c1 - c0))
+    mh = max(1, int(np.ceil(H * mw / W)))
+    ppc = W / mw
+    yy, xx = np.mgrid[:mh, :mw]
+    fx, fy = from_sheet((xx + 0.5) * ppc, (yy + 0.5) * ppc)
+    lon, lat, valid = inverse_fraction(projection, fx, fy)
+    rows = np.floor((90.0 - lat) / 180.0 * grid.h).astype(int) - r0
+    cols = np.floor((lon + 180.0) / 360.0 * grid.w).astype(int) - c0
+    valid &= (rows >= 0) & (rows < r1 - r0) & (cols >= 0) & (cols < c1 - c0)
+    rows = np.clip(rows, 0, r1 - r0 - 1)
+    cols = np.clip(cols, 0, c1 - c0 - 1)
+    return xy, (rows, cols, valid), ppc
+
+
 def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                  r0, r1, c0, c1, land, elev, hydro, civ, settle, fantasy,
                  biome_id, km_per_px, title=None, margin=0.0, plate="",
-                 ridge_skeleton=None):
+                 ridge_skeleton=None, projected_xy=None, cell_lookup=None,
+                 label_ppc=None):
     """
     Set every name on the plate, strongest first.
 
@@ -1593,6 +1633,8 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
     window = _plate_window_on(grid, r0, r1, c0, c1)
 
     def xy(row, col):
+        if projected_xy is not None:
+            return projected_xy(row, col)
         return ((window.col(col) - c0 + 0.5) * ppc, (row - r0 + 0.5) * ppc)
 
     def inside(row, col):
@@ -1606,7 +1648,8 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
     # starve every river town of a label.
     WET = (~LANDC) | crop(hydro.lake) | crop(hydro.salt_pan)
 
-    lp = LabelPlacer(img, margin=margin, water=WET, ppc=ppc)
+    lp = LabelPlacer(img, margin=margin, water=WET,
+                     ppc=label_ppc or ppc, cell_lookup=cell_lookup)
     budget = label_budget_contract(
         mode,
         getattr(cfg, "atlas_label_profile", "balanced"),
@@ -1640,20 +1683,20 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
     # Each ladder is (face, tracking, small-caps face) tried in order: a name
     # that will not fit at full measure is set tighter, then smaller, before it
     # is given up on.
-    L_CONT = [(F(2.6, "display"), 2, None), (F(2.6, "display"), 1, None),
-              (F(2.0, "display"), 1, None), (F(1.6, "display"), 1, None)]
+    L_CONT = [(F(1.9, "display"), 1, None), (F(1.9, "display"), 0, None),
+              (F(1.6, "display"), 1, None), (F(1.35, "display"), 0, None)]
     L_REALM = [(F(1.5, "display"), 2, None), (F(1.5, "display"), 1, None),
                (F(1.15, "display"), 1, None)]
-    L_SEA = [(F(2.0, "italic"), 2, None), (F(2.0, "italic"), 1, None),
-             (F(1.5, "italic"), 1, None)]
-    L_BAY = [(F(1.05, "italic"), 1, None), (F(0.88, "italic"), 0, None)]
+    L_SEA = [(F(1.6, "italic"), 1, None), (F(1.4, "italic"), 1, None),
+             (F(1.2, "italic"), 0, None)]
+    L_BAY = [(F(1.05, "italic"), 0, None), (F(0.88, "italic"), 0, None)]
     L_RANGE = [(F(1.18, "display"), 1, F(0.90, "display")),
                (F(1.18, "display"), 0, F(0.90, "display")),
                (F(0.95, "display"), 0, F(0.74, "display")),
                (F(0.78, "display"), 0, F(0.60, "display"))]
     L_RIVER = [(F(0.98, "italic"), 0, None), (F(0.82, "italic"), 0, None),
                (F(0.68, "italic"), 0, None)]
-    L_POWER = [(F(1.05, "italic"), 1, None), (F(0.86, "italic"), 0, None)]
+    L_POWER = [(F(1.05, "italic"), 0, None), (F(0.86, "italic"), 0, None)]
     L_LANE = [(F(0.82, "italic"), 0, None), (F(0.68, "italic"), 0, None)]
     F_CITY = F(1.28, "body")
     F_TOWN = F(1.0, "body")
@@ -1683,7 +1726,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             key = "ocean " + site["name"]
             set_label("water", key, lambda site=site, key=key: lp.area(
                 [xy(site["row"], site["col"])], site["name"], L_SEA,
-                fill=(234, 242, 248), halo=(36, 60, 80), halo_w=3,
+                fill=(234, 242, 248), halo=(36, 60, 80), halo_w=2,
                 pad=12, want="water", wet_max=0.10, key=key))
 
     for site in (names.get("water_sites", []) if names else []):
@@ -1694,7 +1737,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
         key = "water " + site["name"]
         set_label("water", key, lambda site=site, key=key: lp.area(
             [xy(site["row"], site["col"])], site["name"], L_BAY,
-            fill=INK_WATER, halo=HALO_WATER, halo_w=2, pad=6,
+            fill=INK_WATER, halo=HALO_WATER, halo_w=1, pad=6,
             want="water", wet_max=0.25, key=key))
 
     # Lakes. A named lake is the difference between a landmark and a blue
@@ -1713,7 +1756,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
         key = "lake " + site["name"]
         set_label("water", key, lambda site=site, key=key: lp.area(
             [xy(site["row"], site["col"])], site["name"], L_BAY,
-            fill=INK_WATER, halo=HALO_WATER, halo_w=2, pad=5,
+            fill=INK_WATER, halo=HALO_WATER, halo_w=1, pad=5,
             want="water", wet_max=0.82, key=key))
 
     # Which measured rank each feature number names, when a rebuild kept
@@ -1744,7 +1787,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                           lambda cands=cands, nm=nm, key=key,
                           subject=subject: lp.area(
                               cands, nm, L_CONT, fill=(56, 42, 28),
-                              halo=(246, 238, 216), halo_w=4, pad=12,
+                              halo=(246, 238, 216), halo_w=2, pad=12,
                               on=subject, on_min=0.80, key=key))
 
     # --- 3. realms -----------------------------------------------------
@@ -1885,7 +1928,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                           lambda ry=ry, rx=rx, nm=nm, key=key: lp.area(
                               [xy(ry, rx)], nm, L_POWER,
                               fill=(88, 48, 88), halo=(246, 236, 246),
-                              halo_w=3, pad=6, key=key))
+                              halo_w=2, pad=6, key=key))
 
     # --- 6. settlements ------------------------------------------------
     if civ is not None:

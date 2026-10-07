@@ -550,10 +550,10 @@ def stage_coast_and_sea(canvas: Canvas, fields: PlateFields,
     # offshore strokes fading outward are the oldest trick in the engraver's
     # book and the single cheapest thing that makes water read as water.
     for k in range(1, int(cfg.atlas_coast_hachures) + 1):
-        off = -unit_px * cfg.atlas_coast_weight_px * (3.6 + 4.4 * k)
-        a = _band(off, unit_px * cfg.atlas_coast_weight_px * 0.7,
+        off = -unit_px * cfg.atlas_coast_weight_px * (2.4 + 3.0 * k)
+        a = _band(off, unit_px * cfg.atlas_coast_weight_px * 0.5,
                   feather=unit_px * 0.7)
-        _tint(a * (~Lp), (246, 251, 252, int(96 * (0.55 ** (k - 1)))))
+        _tint(a * (~Lp), (224, 239, 242, int(52 * (0.50 ** (k - 1)))))
 
     # The shelf break: one firmer line where the sea floor drops away. It is not
     # decoration -- the shelf is in the elevation field, so this is the map
@@ -587,23 +587,23 @@ def stage_coast_and_sea(canvas: Canvas, fields: PlateFields,
             ang = 2 * np.pi * k / 16
             od.line([(rx0, ry0),
                      (rx0 + np.cos(ang) * reach, ry0 + np.sin(ang) * reach)],
-                    fill=(232, 242, 248, 26 if k % 4 else 40),
+                    fill=(232, 242, 248, 12 if k % 4 else 20),
                     width=max(1, int(unit_px * 0.8)))
         rr = min(Wp, Hp) * 0.075
         od.ellipse([rx0 - rr, ry0 - rr, rx0 + rr, ry0 + rr],
-                   outline=(232, 242, 248, 46), width=max(1, int(unit_px)))
+                   outline=(232, 242, 248, 20), width=max(1, int(unit_px)))
         _over(np.where(Lp[..., None], 0, np.asarray(ov)).astype(np.uint8))
         del ov, od
 
     # Inner halo: a narrow pale shelf inside the shore, not the wide fog that
     # made the old coast read as soft.
-    inner = np.clip((unit_px * 3.2 - sd) / (unit_px * 3.2), 0, 1) * Lp
-    _tint(inner ** 1.6, (250, 250, 240, 92))
+    inner = np.clip((unit_px * 2.0 - sd) / (unit_px * 2.0), 0, 1) * Lp
+    _tint(inner ** 1.6, (250, 250, 240, 58))
 
     # The coastline itself: one crisp dark stroke, drawn last so nothing
     # muddies it.
-    coast = _band(0.0, unit_px * cfg.atlas_coast_weight_px, feather=unit_px * 0.6)
-    _tint(coast, (*_shade(INK, 0.82), 245))
+    coast = _band(0.0, unit_px * cfg.atlas_coast_weight_px * 0.8, feather=unit_px * 0.6)
+    _tint(coast, (*_shade(INK, 0.95), 220))
 
 
 # ---------------------------------------------------------------------------
@@ -984,7 +984,9 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
 
     lib = _library(seed, cfg.brush_variants)
     stamps = []
-    unit = sym * SS
+    # A continent is read as terrain first. Smaller accents leave room for
+    # river networks, settlements and names between the ridges.
+    unit = sym * SS * (0.65 if mode == "continent" else 1.0)
 
     forest_names = ("Boreal forest", "Temperate rainforest",
                     "Temperate broadleaf forest", "Monsoon forest",
@@ -1054,7 +1056,7 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
                               tiers=crest_tiers,
                               broad_px=max(8, int(unit * 5)),
                               crest=crest_px)
-        cap = 150 if mode == "continent" else 420
+        cap = 110 if mode == "continent" else 420
         if len(peaks) > cap:
             peaks = peaks[:cap]
         for y, x, frac in peaks:
@@ -1124,7 +1126,7 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
             edge = _mask_edge(solid, width=max(2, int(unit * 0.6))) & m
             interior = m & ~edge
             add(_poisson(rng, edge, np.clip(0.40 + Cp * mult * 0.5, 0.08, 0.85),
-                         unit * 1.25),
+                         unit * (2.0 if mode == "continent" else 1.25)),
                 kind, (col,), lambda y, x: unit * (0.95 + 0.55 * Cp[y, x]))
             if mode == "region":
                 # Interior stamps are accents on the wash, not a fill. Dense
@@ -1230,7 +1232,7 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
     if not stamped:
         # World plate: cities are dots with a ring, the way an atlas marks them.
         for X, Y, tier, rec in town_marks:
-            r = SS * (5.0 if tier >= 3 else 3.4)
+            r = SS * (3.4 if tier >= 3 else 2.2)
             d.ellipse([X - r * 1.9, Y - r * 1.9, X + r * 1.9, Y + r * 1.9],
                       fill=(250, 244, 226, 210))
             d.ellipse([X - r, Y - r, X + r, Y + r], fill=(58, 46, 34, 255))

@@ -142,13 +142,14 @@ def machine_label() -> str:
 def normalise_atlas_options(options: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
     raw = options if isinstance(options, Mapping) else {}
     from world.atlas_edition import normalise_edition
-    from world.plates import normalise_label_output
+    from world.plates import normalise_label_output, normalise_world_format
     return {
         "edition": normalise_edition(raw.get("edition")),
         "quality": "draft" if raw.get("quality") == "draft" else "publication",
         "include_world": bool(raw.get("include_world", True)),
         "include_continents": bool(raw.get("include_continents", True)),
         "include_regions": bool(raw.get("include_regions", True)),
+        "world_format": normalise_world_format(raw.get("world_format")),
         "label_output": normalise_label_output(raw.get("label_output")),
     }
 
@@ -182,7 +183,8 @@ def selected_shape(cfg: Any, *, tier: str, atlas: bool,
     options = normalise_atlas_options(atlas_options)
     types = sheet_types(options) if atlas else []
     counts = {
-        "world": 1 if atlas and options["include_world"] else 0,
+        "world": (2 if options["world_format"] == "both" else 1)
+                 if atlas and options["include_world"] else 0,
         "continents": (int(getattr(cfg, "plate_max_continents", 0))
                        if atlas and options["include_continents"] else 0),
         "regions": (int(getattr(cfg, "plate_max_regions", 0))
@@ -193,7 +195,7 @@ def selected_shape(cfg: Any, *, tier: str, atlas: bool,
     output_max = plate_max * variant_count
     sheets = []
     if counts["world"]:
-        sheets.append("1 world")
+        sheets.append("2 world formats" if counts["world"] == 2 else "1 world")
     if counts["continents"]:
         sheets.append(f"up to {counts['continents']} continents")
     if counts["regions"]:

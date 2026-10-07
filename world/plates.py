@@ -29,6 +29,37 @@ from .analysis import label_components
 WORLD_PLATE_FILENAME = "00-world.png"
 WORLD_UNLABELLED_FILENAME = "00-world-unlabelled.png"
 LABEL_OUTPUTS = ("named", "unlabelled", "both")
+WORLD_FORMATS = ("projected", "rectangular", "both")
+# Paired sheets must carry the same artwork as well as the same framing.
+ATLAS_ARTWORK_VERSION = 2
+
+
+def normalise_world_format(value):
+    candidate = str(value or "projected").strip().lower()
+    return candidate if candidate in WORLD_FORMATS else "projected"
+
+
+def select_plate_formats(plates, selection):
+    """Choose sheet scales and independent world formats without changing geography."""
+    include = {"world": selection.get("include_world", True),
+               "continent": selection.get("include_continents", True),
+               "region": selection.get("include_regions", True)}
+    world_format = normalise_world_format(selection.get("world_format"))
+    selected = []
+    for source in plates:
+        if not include.get(source["kind"], True):
+            continue
+        plate = dict(source)
+        if plate["kind"] == "world" and selection.get("projection"):
+            plate["projection"] = selection["projection"]
+        if plate["kind"] != "world" or world_format in ("projected", "both"):
+            selected.append(plate)
+        if plate["kind"] == "world" and world_format in ("rectangular", "both"):
+            selected.append(dict(plate, file="00-world-rectangular",
+                                 projection="equirectangular", world_format="rectangular",
+                                 region=(-90.0, 90.0, -180.0, 180.0),
+                                 why="the complete world in a stretched rectangular frame"))
+    return selected
 
 
 def normalise_label_output(value, default="both"):
@@ -85,6 +116,7 @@ def plate_variant_records(plate, world_dir, named_path=None, audits=None,
     if named_path and os.path.isfile(named_path):
         named = dict(plate)
         named.update({
+            "artwork_version": ATLAS_ARTWORK_VERSION,
             "variant": "named",
             "label_mode": "full",
             "path": os.path.relpath(named_path, world_dir),
@@ -94,13 +126,15 @@ def plate_variant_records(plate, world_dir, named_path=None, audits=None,
             named["label_audit"] = audit
         records.append(named)
 
-    if unlabelled_path is None and named_path:
+    if (unlabelled_path is None and named_path
+            and plate_label_output(plate) != "named"):
         unlabelled_path = os.path.join(
             os.path.dirname(named_path),
             unlabelled_plate_filename(plate.get("file") or "plate"))
     if unlabelled_path and os.path.isfile(unlabelled_path):
         companion = dict(plate)
         companion.update({
+            "artwork_version": ATLAS_ARTWORK_VERSION,
             "file": os.path.splitext(os.path.basename(unlabelled_path))[0],
             "source_file": plate.get("file"),
             "variant": "unlabelled",

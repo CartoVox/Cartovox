@@ -165,6 +165,21 @@ def test_quick_preflight_has_no_plate_warning_and_reports_disk(tmp_path):
     assert result["warnings"] == []
 
 
+def test_two_world_formats_count_as_two_sheets_before_generation(tmp_path):
+    options = {**ALL_SHEETS, "include_continents": False,
+               "include_regions": False, "world_format": "both"}
+    both = preflight(cfg=CONFIG, tier="full", atlas=True,
+                     atlas_options=options, storage_path=tmp_path)
+    single = preflight(cfg=CONFIG, tier="full", atlas=True,
+                       atlas_options={**options, "world_format": "rectangular"},
+                       storage_path=tmp_path)
+    assert both["shape"]["plate_count"]["maximum"] == 2
+    assert both["shape"]["output_count"]["maximum"] == 4
+    assert "2 world formats" in both["shape"]["plate_count"]["text"]
+    assert single["shape"]["plate_count"]["maximum"] == 1
+    assert both["storage"]["range_bytes"][1] > single["storage"]["range_bytes"][1]
+
+
 def _row(seconds, output_bytes, *, atlas_source):
     return {"seconds": seconds, "output_bytes": output_bytes,
             "width": 720, "height": 360, "atlas": False,

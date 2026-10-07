@@ -24,6 +24,11 @@ by side; nothing but the stamps moved (the old brushes still matched).
 Matplotlib joined the key 2026-09-28: 3.11.1 -> 3.11.2 moved label glyphs
 by up to a pixel (1.5-4% of a labelled plate, only the scale bar's text on
 an unlabelled one) with every symbol, coast and colour unchanged.
+
+Re-recorded 2026-10-07 for the illustrated atlas redesign: thin frames,
+compact apparatus without compass or scale, restrained coasts and smaller
+continent symbols, and a clearer label hierarchy. Projected world lettering
+is now set after projecting the shared geography.
 """
 
 from __future__ import annotations

@@ -2,30 +2,30 @@
   "environments": {
     "Pillow 12.2.0, NumPy 2.4.4, FreeType 2.14.3, Matplotlib 3.10.9": {
       "continent": {
-        "companion": "ff3950179f4b46295fb4e5ad3e8fe517fecf5c6ed86dfe8d3a7ae159586e83ba",
-        "named": "505dc019deeb27166b48a80b0365a34731d5fca1b8ab965a295342153bbf27a2"
+        "companion": "db1f636c4be8cd72a1d79326a7e278df6d3063e1535a76916df911185b975136",
+        "named": "f2d4db8b22b28bf42c099fd8ac4198afe8a5af8a1b290dbe2784175422684b16"
       },
       "region": {
-        "companion": "fcc8913054640ee4e81fb513bfd74ae1f040b1409bcfd008436b82cc33e0c15f",
-        "named": "f799033842cf6219212876536e0ca8012b7cd34904a9155492cd8bc5d245f89e"
+        "companion": "a34ed538361447f5d202c903862e8bbcc93336e1541b74e65506d4a256d00644",
+        "named": "fd8f25968291c6f9e6eb78fa059308eff0d8878a3b5c8773279afa37086bb683"
       },
       "world": {
-        "companion": "113878317e213e1fd4f82a3847891a48d2bd6d8bba4ab1fd03227d1de99ca233",
-        "named": "e56e265228183286225500afd041450bed3fc12e90e6b03bc03195281ae1cbaf"
+        "companion": "ddb6fbacaf424d286fa32e31d9d347244072199264e1d78b6d79f5aec29273b5",
+        "named": "6b32f30282d3a8bb2ed04d6d36b3bd366979821005dfc664c2f7a0299775f05f"
       }
     },
     "Pillow 12.3.0, NumPy 2.5.3, FreeType 2.14.3, Matplotlib 3.11.2": {
       "continent": {
-        "companion": "ff3950179f4b46295fb4e5ad3e8fe517fecf5c6ed86dfe8d3a7ae159586e83ba",
-        "named": "505dc019deeb27166b48a80b0365a34731d5fca1b8ab965a295342153bbf27a2"
+        "companion": "db1f636c4be8cd72a1d79326a7e278df6d3063e1535a76916df911185b975136",
+        "named": "f2d4db8b22b28bf42c099fd8ac4198afe8a5af8a1b290dbe2784175422684b16"
       },
       "region": {
-        "companion": "fcc8913054640ee4e81fb513bfd74ae1f040b1409bcfd008436b82cc33e0c15f",
-        "named": "f799033842cf6219212876536e0ca8012b7cd34904a9155492cd8bc5d245f89e"
+        "companion": "a34ed538361447f5d202c903862e8bbcc93336e1541b74e65506d4a256d00644",
+        "named": "fd8f25968291c6f9e6eb78fa059308eff0d8878a3b5c8773279afa37086bb683"
       },
       "world": {
-        "companion": "113878317e213e1fd4f82a3847891a48d2bd6d8bba4ab1fd03227d1de99ca233",
-        "named": "e56e265228183286225500afd041450bed3fc12e90e6b03bc03195281ae1cbaf"
+        "companion": "ddb6fbacaf424d286fa32e31d9d347244072199264e1d78b6d79f5aec29273b5",
+        "named": "6b32f30282d3a8bb2ed04d6d36b3bd366979821005dfc664c2f7a0299775f05f"
       }
     }
   }

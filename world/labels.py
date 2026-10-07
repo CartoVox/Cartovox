@@ -451,7 +451,8 @@ class LabelPlacer:
 
     _GLYPH_CACHE = {}
 
-    def __init__(self, img, margin=0.0, water=None, ppc=1.0, cell_origin=(0, 0)):
+    def __init__(self, img, margin=0.0, water=None, ppc=1.0, cell_origin=(0, 0),
+                 cell_lookup=None):
         self.img = img
         self.d = ImageDraw.Draw(img, "RGBA")
         self.W, self.H = img.size
@@ -459,6 +460,10 @@ class LabelPlacer:
         self.water = water
         self.ppc = float(max(ppc, 1e-6))
         self.oy, self.ox = cell_origin
+        # Projected sheets sample the original geography through an inverse
+        # lookup. Type remains crisp while all subject/shore checks still use
+        # the saved cells; the validity mask excludes paper outside the world.
+        self.cell_lookup = cell_lookup
         self.boxes = []          # (box, group) for every committed rectangle
         self.placed = []
         self.dropped = []
@@ -486,11 +491,16 @@ class LabelPlacer:
 
     def _cells(self, box, mask):
         """Cell-space slice covered by a pixel-space box."""
-        h, w = mask.shape
+        h, w = (self.cell_lookup[0].shape if self.cell_lookup is not None
+                else mask.shape)
         x0 = int(np.clip(box[0] / self.ppc, 0, w - 1))
         x1 = int(np.clip(np.ceil(box[2] / self.ppc), x0 + 1, w))
         y0 = int(np.clip(box[1] / self.ppc, 0, h - 1))
         y1 = int(np.clip(np.ceil(box[3] / self.ppc), y0 + 1, h))
+        if self.cell_lookup is not None:
+            rows, cols, valid = self.cell_lookup
+            return (mask[rows[y0:y1, x0:x1], cols[y0:y1, x0:x1]]
+                    & valid[y0:y1, x0:x1])
         return mask[y0:y1, x0:x1]
 
     def _wet(self, box):
@@ -533,6 +543,14 @@ class LabelPlacer:
         return float(np.mean(vals)) if vals else 0.0
 
     def _acceptable(self, boxes, want, wet_max, on, on_min):
+        if self.cell_lookup is not None:
+            valid = self.cell_lookup[2]
+            for box in boxes:
+                x0, y0 = np.floor(np.asarray(box[:2]) / self.ppc).astype(int)
+                x1, y1 = np.ceil(np.asarray(box[2:]) / self.ppc).astype(int)
+                footprint = valid[max(0, y0):y1, max(0, x0):x1]
+                if not footprint.size or not footprint.all():
+                    return False
         if want is not None:
             wet = float(np.mean([self._wet(b) for b in boxes]))
             if want == "land" and wet > wet_max:

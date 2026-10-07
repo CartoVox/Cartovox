@@ -168,6 +168,8 @@ def _saved_atlas_inputs(world_dir: str, quality: str = "") -> dict:
             "to enable later plate rendering")
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     cfg = apply_dict_overrides(CONFIG, config)
+    from dataclasses import replace
+    cfg = replace(cfg, out_dir=world_dir)
     from world.generation_quality import apply_atlas_finish
     cfg = apply_atlas_finish(cfg, quality)
     data_path = os.path.join(world_dir, "world_data.npz")
@@ -363,6 +365,7 @@ def render_deferred_atlas(
                 title=plate.get("title"), mode=plate.get("mode"), seed=cfg.seed,
                 label_mode="full" if paths["named"] else "none",
                 companion_path=companion_path,
+                **({"projection": plate["projection"]} if plate.get("projection") else {}),
                 progress=plate_progress,
                 expected=source_before, world_dir=world_dir,
             )
@@ -521,6 +524,7 @@ def render_saved_atlas_variants(
         stop_callback: Callable[[], bool] | None = None,
         log_callback: Callable[[str], None] | None = None,
         quality: str = "",
+        atlas_options: Mapping[str, Any] | None = None,
 ) -> dict:
     """Render current-canon atlas variants without re-running simulation.
 
@@ -539,6 +543,21 @@ def render_saved_atlas_variants(
     summary = inputs["summary"]
     render_state = dict(summary.get("atlas_render") or {})
     authored = _authored_completed_plates(list(summary.get("atlas_plates") or []))
+    if atlas_options is not None:
+        from .plates import select_plate_formats
+        fresh, _note = _fresh_plates(inputs, world_dir, atlas_options.get(
+            "region_plates", (render_state.get("selection") or {}).get("region_plates")))
+        # Canon names can change a suggested filename. Reuse the existing
+        # slot so a redesign replaces that sheet rather than leaving a second
+        # copy with the old name in the collection.
+        old_files = {(str(plate.get("kind")), str(plate.get("file") or "")[:2]):
+                     plate["file"] for plate in authored if plate.get("kind") != "world"}
+        fresh = [dict(plate, file=old_files.get(
+            (str(plate.get("kind")), str(plate.get("file") or "")[:2]), plate["file"]))
+                 for plate in fresh]
+        authored = select_plate_formats(fresh, atlas_options)
+        if not authored:
+            raise ValueError("This world has no sheets of the selected types. Choose World or another sheet type.")
     if not authored:
         raise FileNotFoundError(
             "This world has no completed atlas plate framing to redraw")
@@ -599,6 +618,7 @@ def render_saved_atlas_variants(
             seed=inputs["cfg"].seed,
             label_mode="full" if paths["named"] else "none",
             companion_path=companion_path,
+            **({"projection": plate["projection"]} if plate.get("projection") else {}),
             progress=plate_progress,
             expected=source_before, world_dir=world_dir,
         )
@@ -623,17 +643,68 @@ def render_saved_atlas_variants(
 
     merged = {record_key(row): dict(row)
               for row in summary.get("atlas_plates") or []}
+    obsolete = []
+    if atlas_options is not None:
+        def framing(row):
+            return (row.get("projection"), tuple(row.get("region") or ()),
+                    row.get("width_px"), row.get("artwork_version"))
+
+        new_frames = {record_key(row)[:2]: framing(row) for row in completed}
+        completed_keys = {record_key(row) for row in completed}
+        for key, row in list(merged.items()):
+            if (key not in completed_keys and key[:2] in new_frames
+                    and framing(row) != new_frames[key[:2]]):
+                # A lettering choice is a companion only while its geography
+                # matches. Keep an older counterpart recoverable, outside
+                # the active collection, when the author changes the frame
+                # or redraws only one variant in the new artwork.
+                obsolete.append(row)
+                del merged[key]
+        for kind, stem in new_frames:
+            for variant, suffix in (("named", ".png"), ("unlabelled", "-unlabelled.png")):
+                key = (kind, stem, variant)
+                relative = f"plates/{stem}{suffix}"
+                if (key not in completed_keys and key not in merged
+                        and os.path.isfile(os.path.join(world_dir, relative))
+                        and not any(row.get("path") == relative for row in obsolete)):
+                    obsolete.append({"path": relative})
     for row in completed:
         merged[record_key(row)] = row
     summary["atlas_plates"] = list(merged.values())
     render_state.update({
+        "requested": True,
         "completed_count": simulated_plate_count(summary["atlas_plates"]),
         "output_count": len(summary["atlas_plates"]),
         "label_profile": str(getattr(
             inputs["cfg"], "atlas_label_profile", "balanced")),
     })
+    if atlas_options is not None:
+        selection = dict(render_state.get("selection") or {})
+        selection.update(atlas_options, label_output=requested)
+        render_state["selection"] = selection
+        finished_files = {plate.get("source_file") or plate["file"]
+                          for plate in completed} | set(skipped)
+        waiting = {plate["file"]: plate for plate in render_state.get("deferred") or []}
+        if stopped:
+            for plate in authored:
+                if plate["file"] not in finished_files:
+                    waiting[plate["file"]] = dict(plate, label_output=requested)
+        render_state["deferred"] = [plate for file, plate in waiting.items()
+                                    if file not in finished_files]
+        render_state["requested_count"] = render_state["completed_count"] + len(render_state["deferred"])
+        render_state["complete"] = not render_state["deferred"] and not stopped
+        render_state["available_later"] = bool(render_state["deferred"])
     if sources(world_dir) != source_before:
         raise AtlasSourceChanged('The saved world changed while refreshing. Review and retry.')
+    for row in obsolete:
+        from .freshness import file_hash
+        relative = row.get("path") or f"{row.get('file', '')}.png"
+        path = os.path.join(plates_dir, os.path.basename(str(relative)))
+        if os.path.isfile(path):
+            retired = os.path.join(plates_dir, "retired")
+            os.makedirs(retired, exist_ok=True)
+            stem = os.path.splitext(os.path.basename(path))[0]
+            os.replace(path, os.path.join(retired, f"{stem}-{file_hash(path)[:12]}.png"))
     summary["atlas_render"] = render_state
     atomic_write_json(summary_path, summary)
     return {
@@ -663,6 +734,7 @@ def render_unlabelled_world_plate(
     candidates = [
         row for row in [*records, *(render_state.get("deferred") or [])]
         if row.get("kind") == "world"
+        and not str(row.get("file") or "").startswith("00-world-rectangular")
         and str(row.get("variant") or "named") != "unlabelled"
     ]
     if not candidates:
@@ -672,6 +744,7 @@ def render_unlabelled_world_plate(
     plate = dict(candidates[0])
     plate["file"] = "00-world"
     plate["mode"] = "world"
+    plate["label_output"] = "both"
 
     cfg = inputs["cfg"]
     width = int(plate.get("width_px") or cfg.plate_width_world)
@@ -700,6 +773,7 @@ def render_unlabelled_world_plate(
         region=tuple(plate.get("region") or (-90, 90, -180, 180)),
         width_px=width, title=plate.get("title"), mode="world", seed=cfg.seed,
         label_mode="none", progress=plate_progress,
+        **({"projection": plate["projection"]} if plate.get("projection") else {}),
         expected=source_before, world_dir=world_dir,
     )
 
@@ -716,8 +790,10 @@ def render_unlabelled_world_plate(
     # one simulated/authored world sheet.
     normalized = []
     for row in records:
-        if row.get("kind") == "world" and str(
-                row.get("variant") or "named") == "unlabelled":
+        if (row.get("kind") == "world" and str(
+                row.get("variant") or "named") == "unlabelled"
+                and (row.get("source_file") or str(row.get("file") or "").removesuffix(
+                    "-unlabelled")) == "00-world"):
             continue
         current = dict(row)
         current.setdefault("variant", "named")

@@ -23,6 +23,7 @@ class AtlasVariantsSpec:
     missing_only: bool
     refresh_labels: bool
     quality: str
+    atlas_options: Mapping[str, Any] | None = None
 
 
 def run_atlas_variants(handle: JobHandle, spec: AtlasVariantsSpec) -> None:
@@ -37,7 +38,8 @@ def run_atlas_variants(handle: JobHandle, spec: AtlasVariantsSpec) -> None:
             missing_only=spec.missing_only,
             progress_callback=handle.progress,
             stop_callback=handle.stop_requested, log_callback=handle.log,
-            quality=spec.quality)
+            quality=spec.quality, **({"atlas_options": spec.atlas_options}
+                                    if spec.atlas_options is not None else {}))
         completed_count = int(result.get("completed_plate_count") or 0)
         requested_count = int(result.get("requested_plate_count") or 0)
         skipped_count = len(result.get("skipped") or [])
@@ -56,12 +58,15 @@ def run_atlas_variants(handle: JobHandle, spec: AtlasVariantsSpec) -> None:
         record_revision(
             world_dir, kind="atlas_render",
             label=("Refreshed atlas labels" if spec.refresh_labels else
+                   "Generated selected atlas sheets" if spec.atlas_options is not None else
                    "Created atlas lettering variants"),
             resolved_config=_saved_config(world_dir),
             brief=current.get("brief"),
             extra={"atlas_render": result.get("atlas_render"),
                    "label_output": spec.label_output,
-                   "missing_only": spec.missing_only},
+                   "missing_only": spec.missing_only,
+                   **({"atlas_options": dict(spec.atlas_options)}
+                      if spec.atlas_options is not None else {})},
         )
         handle.complete(
             "Atlas redraw paused; completed sheets were kept"

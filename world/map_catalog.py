@@ -1523,6 +1523,8 @@ def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
 
 
 def _atlas_title(filename: str) -> tuple[str, str]:
+    if filename == "00-world-rectangular.png":
+        return "Illustrated world · Stretched rectangle", "world"
     stem = os.path.splitext(filename)[0]
     prefix = stem[:2]
     kind = "world"
@@ -2381,7 +2383,16 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
     presentation = load_presentation(world_dir)
     presentation["appearance_revision"] = appearance_revision(world_dir)
     projection_id = presentation["projection"]
+    atlas_projections = {
+        os.path.basename(str(row.get("path") or row.get("file") or "")):
+        row["projection"]
+        for row in summary.get("atlas_plates") or [] if row.get("projection")
+    }
     for view in views:
+        if view.get("layout") == "atlas-plate" and view.get("kind") == "world":
+            filename = str(view.get("download_name") or "")
+            view["_projection_id"] = atlas_projections.get(filename) or (
+                "equirectangular" if "world-rectangular" in filename else projection_id)
         # A dynamic view is painted as a bare plate whatever the static
         # sheet behind it looked like, so only a static framed figure is left alone.
         framed = bool(view.get("_framed")) and not view.get("dynamic")

@@ -575,6 +575,8 @@ def _generation_atlas_request(atlas_enabled, atlas_region, atlas_plan,
             "include_world": bool(plan.get("include_world", True)),
             "include_continents": bool(plan.get("include_continents", True)),
             "include_regions": bool(plan.get("include_regions", True)),
+            **({"world_format": plan["world_format"]} if "world_format" in plan else {}),
+            **({"projection": plan["projection"]} if "projection" in plan else {}),
             # Recorded only when chosen, so a world that never asks keeps
             # exactly the plan (and summary) it always had.
             **_region_plates_choice(plan),
@@ -616,6 +618,8 @@ def _rebuild_atlas_request(out_dir: str, previous_summary: Mapping[str, Any]
             "include_world": bool(selection.get("include_world", True)),
             "include_continents": bool(selection.get("include_continents", True)),
             "include_regions": bool(selection.get("include_regions", True)),
+            **({"world_format": selection["world_format"]} if "world_format" in selection else {}),
+            **({"projection": selection["projection"]} if "projection" in selection else {}),
             **_region_plates_choice(selection),
         },
         "filter": True,
@@ -2164,11 +2168,8 @@ def _chosen_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
     if request["label_output"]:
         plates = [dict(plate, label_output=request["label_output"]) for plate in plates]
     if request["filter"]:
-        selection = request["selection"]
-        include = {"world": selection["include_world"],
-                   "continent": selection["include_continents"],
-                   "region": selection["include_regions"]}
-        plates = [plate for plate in plates if include.get(plate["kind"], True)]
+        from .plates import select_plate_formats
+        plates = select_plate_formats(plates, request["selection"])
     return plates
 
 
@@ -2339,7 +2340,8 @@ def _draw_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
                                box.setdefault("plan", plan)),
                            label_mode=("full" if paths["named"] else "none"),
                            companion_path=companion_path,
-                           progress=plate_progress, budget_bytes=budget)
+                           progress=plate_progress, budget_bytes=budget,
+                           projection=pl.get("projection"))
         return drawn_plan
 
     def settle_plate(i, pl, paths, fingerprint, live, outcome, error):

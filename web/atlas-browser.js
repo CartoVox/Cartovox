@@ -344,6 +344,8 @@
       if (!list) return;
       const worldId = state.activeWorldId;
       if (!worldId) {
+        const generate = doc.getElementById('atlas-generate-submit');
+        if (generate) generate.disabled = true;
         list.innerHTML = '<div class="empty-state"><p>Open a world with an illustrated atlas.</p></div>';
         if (styles) styles.innerHTML = '';
         if (packs) packs.innerHTML = '<div class="empty-state"><p>Open a world to assemble its reading desks.</p></div>';
@@ -361,6 +363,12 @@
         }, { region: [list, styles, packs], notice: false });
         if (version !== loadVersion || state.activeWorldId !== worldId) return;
         const plates = data.plates || [];
+        const generate = doc.getElementById('atlas-generate-submit');
+        if (generate) generate.disabled = !data.atlas_generation_available;
+        const generateNote = doc.getElementById('atlas-generate-note');
+        if (generateNote) generateNote.textContent = data.atlas_generation_available
+          ? "Draw selected sheets from saved geography. Existing sheets of these types will be redrawn; the simulation is kept."
+          : "This older world needs one rebuild to save the geography used for atlas drawing.";
         const deferredAction = renderAtlasFreshnessCard(data.atlas_freshness)
           + renderAtlasDeferredCard(data.atlas_render, data.author_regions)
           + renderCityPlansCard(data.city_plans);
@@ -376,7 +384,7 @@
         }
         renderSheetBar();
         if (!plates.length) {
-          list.innerHTML = deferredAction || '<div class="empty-state"><p>This world has no illustrated plates. Generate again with Atlas checked.</p></div>';
+          list.innerHTML = deferredAction || '<div class="empty-state"><p>No illustrated sheets yet. Choose Generate atlas sheets above to draw them.</p></div>';
         } else {
           list.innerHTML = deferredAction + variantAction
             + SHEET_ORDER.filter(kind => sheetView.sheets.some(sheet => sheet.kind === kind))
@@ -590,7 +598,7 @@
 
     async function renderSavedAtlasVariants({
       labelOutput = 'both', missingOnly = false, refreshLabels = false,
-      quality = '', background = false,
+      quality = '', background = false, atlasOptions = null,
     } = {}) {
       if (!state.activeWorldId || state.isGenerating) return;
       const worldId = state.activeWorldId;
@@ -612,7 +620,8 @@
       elements.generationProgressBar.classList.remove('failed');
       elements.generationStepText.textContent = 'Loading the saved atlas source…';
       elements.generationSubtitle.textContent = `${state.activeWorldId} · ${
-        refreshLabels ? 'refreshing current canon labels' : `${labelOutput} atlas variants`}`;
+        refreshLabels ? 'refreshing current canon labels' : atlasOptions
+          ? 'drawing selected atlas sheets' : `${labelOutput} atlas variants`}`;
       elements.generationClock.textContent = '0%  ·  elapsed 0s';
       elements.generationLogTerminal.innerHTML = '';
       elements.btnViewGeneratedWorld.classList.add('hidden');
@@ -624,6 +633,7 @@
             body: JSON.stringify({
               label_output: labelOutput, missing_only: missingOnly,
               refresh_labels: refreshLabels, quality,
+              ...(atlasOptions ? { atlas_options: atlasOptions } : {}),
             }) });
         const result = await response.json();
         if (!response.ok) {
@@ -634,13 +644,17 @@
           kind: 'atlas_variants',
           doneText: refreshLabels
             ? 'Atlas labels now match the current canon.'
-            : 'Atlas lettering variants are ready.',
+            : atlasOptions ? 'Selected atlas sheets are ready.'
+              : 'Atlas lettering variants are ready.',
           onComplete: async () => {
             await finishLabelRefresh();
             if (state.activeWorldId !== worldId) return;
             await refreshWorldData();
             await loadMapCatalog();
             await loadAtlasPlates();
+            if (atlasOptions?.include_world && atlasOptions.world_format !== 'projected') {
+              showSheet('00-world-rectangular');
+            }
           },
           onFailure: async () => {
             await finishLabelRefresh();
@@ -838,6 +852,33 @@
         return controller;
       }
       initialized = true;
+      listen(doc.getElementById('atlas-generate-form'), 'submit', event => {
+        event.preventDefault();
+        const atlasOptions = {
+          include_world: Boolean(doc.getElementById('atlas-generate-world')?.checked),
+          include_continents: Boolean(doc.getElementById('atlas-generate-continents')?.checked),
+          include_regions: Boolean(doc.getElementById('atlas-generate-regions')?.checked),
+          world_format: doc.getElementById('atlas-generate-world-format')?.value || 'both',
+          projection: doc.getElementById('atlas-generate-projection')?.value || 'equal-earth',
+        };
+        const status = doc.getElementById('atlas-generate-status');
+        if (!atlasOptions.include_world && !atlasOptions.include_continents && !atlasOptions.include_regions) {
+          if (status) status.textContent = 'Choose at least one sheet type.';
+          return;
+        }
+        if (status) status.textContent = '';
+        renderSavedAtlasVariants({ atlasOptions,
+          labelOutput: doc.getElementById('atlas-generate-lettering')?.value || 'both',
+          quality: doc.getElementById('atlas-generate-quality')?.value || 'publication',
+        });
+      });
+      listen(doc.getElementById('atlas-generate-form'), 'change', () => {
+        const world = doc.getElementById('atlas-generate-world');
+        const format = doc.getElementById('atlas-generate-world-format');
+        const projection = doc.getElementById('atlas-generate-projection');
+        if (format) format.disabled = !world?.checked;
+        if (projection) projection.disabled = !world?.checked || format?.value === 'rectangular';
+      });
       listen(zoomIn, 'click', () => nudgeAtlasZoom(1.25));
       listen(zoomOut, 'click', () => nudgeAtlasZoom(0.8));
       listen(zoomFit, 'click', fitAtlasPlate);

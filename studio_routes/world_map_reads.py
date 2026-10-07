@@ -724,6 +724,8 @@ def world_plate_records(world_id: str, world_dir: str) -> dict:
                     if len(source_filename) > 7 else source_filename)
                 record = plate_records.get(os.path.splitext(source_filename)[0]) or {}
                 base_title = record.get("title") or base_title
+                if source_filename == "00-world-rectangular.png":
+                    base_title = f"{base_title} · Stretched rectangle"
                 title = (
                     f"{base_title} — "
                     f"{'no labels' if unlabelled else 'labeled'}")
@@ -790,6 +792,9 @@ def world_plate_records(world_id: str, world_dir: str) -> dict:
         "plates": plates,
         "styles": styles,
         "atlas_render": summary.get("atlas_render") or {},
+        "atlas_generation_available": bool(
+            os.path.isfile(os.path.join(world_dir, "atlas_source.json"))
+            and os.path.isfile(os.path.join(world_dir, "world_data.npz"))),
         "city_plans": {
             "count": city_plan_count,
             "available": bool(

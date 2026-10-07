@@ -844,6 +844,14 @@
                 <option value="both" data-i18n="Both versions · recommended">Both versions · recommended</option>
               </select>
             </fieldset>
+            <fieldset class="settings-field">
+              <legend>World atlas formats</legend>
+              <select name="gen-atlas-world-format" aria-label="World atlas formats">
+                <option value="projected">Current map projection</option>
+                <option value="rectangular">Stretched rectangle</option>
+                <option value="both">Both world formats</option>
+              </select>
+            </fieldset>
 
             <fieldset class="settings-field" id="settings-gpu">
               <legend data-i18n="GPU acceleration">GPU acceleration</legend>
@@ -2128,6 +2136,15 @@
                       <img src="assets/create/plate-follow.webp" alt="" width="300" height="150" loading="lazy"><span>Follow my regions</span></label>
                   </fieldset>
                   <div class="create-atlas-finish">
+
+                    <label>
+                      <span>World formats</span>
+                      <select id="header-atlas-world-format">
+                        <option value="projected">Current map projection</option>
+                        <option value="rectangular">Stretched rectangle</option>
+                        <option value="both">Both world formats</option>
+                      </select>
+                    </label>
 
                     <label>
                       <span>Plate finish</span>
@@ -5042,6 +5059,51 @@
             </div>
             <p class="side-note">Reading desks collect maps by topic, such as climate or travel.</p>
             <div id="atlas-collection-panel-plates" class="atlas-collection-panel" role="tabpanel" aria-labelledby="atlas-collection-plates">
+            <details class="atlas-generate">
+              <summary>Generate atlas sheets</summary>
+              <form id="atlas-generate-form">
+                <p class="side-note" id="atlas-generate-note">Choose sheets to draw from this world's saved geography. Existing sheets of the selected types will be redrawn.</p>
+                <fieldset>
+                  <legend>Sheets to draw</legend>
+                  <label><input id="atlas-generate-world" type="checkbox" checked> World</label>
+                  <label><input id="atlas-generate-continents" type="checkbox" checked> Continents</label>
+                  <label><input id="atlas-generate-regions" type="checkbox"> Regions</label>
+                </fieldset>
+                <label>World formats
+                  <select id="atlas-generate-world-format">
+                    <option value="projected">Projected world</option>
+                    <option value="rectangular">Stretched rectangle</option>
+                    <option value="both" selected>Both world formats</option>
+                  </select>
+                </label>
+                <label>Lettering
+                  <select id="atlas-generate-lettering">
+                    <option value="both">Labeled + no labels</option>
+                    <option value="named">Labeled only</option>
+                    <option value="unlabelled">No labels only</option>
+                  </select>
+                </label>
+                <label>Projected world shape
+                  <select id="atlas-generate-projection">
+                    <option value="equal-earth">Equal Earth · balanced overview</option>
+                    <option value="robinson">Robinson · rounded world</option>
+                    <option value="mollweide">Mollweide · oval world</option>
+                    <option value="gott">Two hemispheres</option>
+                    <option value="cahill">Cahill butterfly</option>
+                    <option value="waterman">Waterman butterfly</option>
+                  </select>
+                </label>
+                <p class="side-note">World shapes are independent of the Map view. Continent and region sheets keep their local frames.</p>
+                <label>Finish
+                  <select id="atlas-generate-quality">
+                    <option value="draft">Draft · quicker preview</option>
+                    <option value="publication" selected>Publication</option>
+                  </select>
+                </label>
+                <button type="submit" id="atlas-generate-submit" class="btn btn-primary btn-sm" disabled>Generate selected sheets</button>
+                <p id="atlas-generate-status" class="side-note" role="status" aria-live="polite"></p>
+              </form>
+            </details>
             <div id="atlas-sheet-bar" class="atlas-sheet-bar" hidden>
               <div id="atlas-sheet-kinds" class="atlas-sheet-kinds" role="group" aria-label="Show sheets"></div>
               <label id="atlas-sheet-search-label" class="atlas-sheet-search" hidden>

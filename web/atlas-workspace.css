@@ -74,6 +74,14 @@
 #app .atlas-collections > button:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: -2px; }
 #app .atlas-collection-panel { min-width: 0; }
 #app .atlas-collection-panel[hidden] { display: none; }
+#app .atlas-generate { border-block: 1px solid var(--rule); margin-block: var(--space-3); }
+#app .atlas-generate > summary { padding-block: var(--space-3); color: var(--ink); cursor: pointer; font-size: var(--text-sm); }
+#app #atlas-generate-form { display: grid; gap: var(--space-3); padding-bottom: var(--space-3); }
+#app #atlas-generate-form > label { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
+#app #atlas-generate-form select { width: 100%; min-width: 0; }
+#app #atlas-generate-form fieldset { display: flex; flex-wrap: wrap; gap: var(--space-2); border: 0; padding: 0; min-width: 0; }
+#app #atlas-generate-form legend { font-size: var(--text-sm); margin-bottom: var(--space-2); }
+#app #atlas-generate-form fieldset label { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); }
 }
 
 /* Keep the collections and waiting tiles readable below desktop width. */

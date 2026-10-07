@@ -193,8 +193,17 @@ def post_atlas_render_variants(world_id: str, world_dir: str, body: Body,
     missing_only = bool(body.get("missing_only")) and not refresh_labels
     retry_quality = ("draft" if str(
         body.get("quality") or "").lower() == "draft" else "")
+    atlas_options = None
+    if "atlas_options" in body:
+        if not isinstance(body["atlas_options"], dict):
+            return JsonResponse({"error": "Atlas options must be an object"}, 400)
+        atlas_options, error = _atlas_options(body)
+        if error is not None:
+            return error
+        if not any(atlas_options[key] for key in ("include_world", "include_continents", "include_regions")):
+            return JsonResponse({"error": "Choose at least one atlas sheet type"}, 400)
     spec = atlas_job_runners.AtlasVariantsSpec(
-        world_dir, label_output, missing_only, refresh_labels, retry_quality)
+        world_dir, label_output, missing_only, refresh_labels, retry_quality, atlas_options)
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] redrawing atlas variants for {world_id}",
@@ -387,6 +396,12 @@ TEXT_OR_ARRAY_EXTENSIONS = frozenset({
 
 def _atlas_options(body: Body) -> tuple[dict[str, Any] | None, JsonResponse | None]:
     raw_atlas_options = body.get("atlas_options") or {}
+    if not isinstance(raw_atlas_options, dict):
+        return None, JsonResponse({"error": "Atlas options must be an object"}, 400)
+    world_format = str(raw_atlas_options.get("world_format") or "projected")
+    from world.plates import WORLD_FORMATS
+    if world_format not in WORLD_FORMATS:
+        return None, JsonResponse({"error": "World format must be projected, rectangular, or both"}, 400)
     if "city_maps" in raw_atlas_options and not isinstance(raw_atlas_options["city_maps"], bool):
         return None, JsonResponse({"error": "City maps must be enabled or disabled"}, 400)
     village_label_density = None
@@ -439,6 +454,7 @@ def _atlas_options(body: Body) -> tuple[dict[str, Any] | None, JsonResponse | No
         "quality": ("draft" if raw_atlas_options.get("quality") == "draft"
                     else "publication"),
         "include_world": bool(raw_atlas_options.get("include_world", True)),
+        "world_format": world_format,
         "include_continents": bool(
             raw_atlas_options.get("include_continents", True)),
         "include_regions": bool(raw_atlas_options.get("include_regions", True)),
