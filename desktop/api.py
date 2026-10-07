@@ -228,6 +228,36 @@ class DesktopApi:
         except (OSError, ValueError) as error:
             return {'ok': False, 'error': str(error)}
 
+    def open_tabletop(self, scene_id: str = '', document: str = 'composition',
+                      players: bool = False, world_id: str = '', channel: str = '',
+                      floor: int | None = None) -> dict:
+        """Open only the native tabletop on this session's own local server."""
+        if (scene_id and not re.fullmatch(r'scene_[0-9a-f]{32}', str(scene_id))) \
+                or not re.fullmatch(r'[a-zA-Z0-9_-]{1,80}', str(document)) \
+                or type(players) is not bool or (players and not scene_id) \
+                or (world_id and not re.fullmatch(r'[A-Za-z0-9_-]{1,120}', str(world_id))) \
+                or (channel and not re.fullmatch(r'[a-f0-9]{32}', str(channel))) \
+                or (floor is not None and (type(floor) is not int or not -5 <= floor <= 10)):
+            return {'ok': False, 'error': 'Choose a saved scene for the tabletop'}
+        from urllib.parse import urlencode
+        params = dict(scene=scene_id, document=document, players='1' if players else '0', world_id=world_id, channel=channel)
+        if floor is not None: params['floor'] = floor
+        query = urlencode(params)
+        url = f'{self._session.url}/tabletop.html?{query}'
+        title = f"{APP_DISPLAY_NAME} · {'tabletop players' if players else 'Tabletop'}"
+        try:
+            if self._window_opener is _open_window:
+                import webview
+                # The GM window can open its players' display through the same
+                # allowlisted bridge, even after the original dashboard closes.
+                webview.create_window(title, url, js_api=self, width=1400, height=900,
+                                      background_color='#0b0c0f')
+            else:
+                self._window_opener(url, title)
+            return {'ok': True}
+        except Exception as error:
+            return {'ok': False, 'error': f'The tabletop window did not open: {error}'}
+
     def open_folder(self, kind: str) -> dict:
         """Open a known CartoVox directory; arbitrary paths never cross the bridge."""
         try:

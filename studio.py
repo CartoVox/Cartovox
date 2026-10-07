@@ -731,7 +731,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._send_window_only()
         if path == "/" or path == "/index.html":
             return self._send_index()
-        elif path in ("/scene-studio.html", "/settlement-import.html", "/scene-player.html"):
+        elif path in ("/scene-studio.html", "/settlement-import.html", "/scene-player.html", "/tabletop.html"):
             return self._send_index(path[1:])
         elif path.startswith("/"):
             relative = urllib.parse.unquote(path).lstrip("/")

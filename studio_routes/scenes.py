@@ -20,7 +20,7 @@ POST = {'map-documents': world_actions.post_map_document,
         'render-studio/render': jobs.post_render_studio_render}
 SCENE_ROUTES = [('GET', '/api/scenes'), ('POST', '/api/scenes'), ('POST', '/api/scenes/import'), ('POST', '/api/scenes/import-tree'), ('POST', '/api/scenes/import-atlas'), ('GET', '/api/scenes/targets')]
 SCENE_ROUTES += [(method, '/api/scenes/{scene_id}/' + suffix) for method, suffixes in
-    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source', 'atlas-source', 'fog', 'views']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior', 'fog', 'views'])] for suffix in suffixes]
+    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source', 'atlas-source', 'fog', 'views', 'tabletop', 'tabletop/player', 'tabletop/context']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior', 'fog', 'views', 'tabletop', 'tabletop/render'])] for suffix in suffixes]
 
 
 def dispatch_scene_route(
@@ -49,6 +49,27 @@ def dispatch_scene_route(
         match = re.fullmatch(r'/api/scenes/(scene_[0-9a-f]{32})/(.+)', path)
         if not match: return JsonResponse({'error': 'Unknown scene endpoint'}, 404)
         identifier, suffix = match.groups()
+        if suffix.startswith('tabletop'):
+            from world import tabletop
+            document = (query.get('document') or ['composition'])[0]
+            floor = int(query['floor'][0]) if 'floor' in query else None
+            if suffix == 'tabletop/context' and method == 'GET':
+                return JsonResponse(tabletop.context(identifier))
+            if suffix in ('tabletop', 'tabletop/player') and method == 'GET':
+                return JsonResponse(tabletop.read(identifier, document, player=suffix.endswith('/player'), floor=floor))
+            if suffix == 'tabletop' and method == 'POST':
+                return JsonResponse(tabletop.save(identifier, body))
+            if suffix == 'tabletop/render' and method == 'POST':
+                from copy import deepcopy
+                from world.map_documents import read_document
+                folder = scenes.resolve(identifier)
+                saved = read_document(folder, body.get('document', 'composition'))
+                view = tabletop.read(identifier, saved['id'], floor=body.get('floor'))
+                state = view['state']
+                settings = deepcopy(saved['settings'])
+                settings['appearance'] = tabletop.effective_appearance(settings['appearance'], state)
+                settings['appearance']['scene']['level'] = view['floor']
+                return world_actions.post_render_studio_preview(identifier, str(folder), settings, context)
         if suffix == 'atlas-source' and method == 'GET':
             from world.atlas_vtt_import import read
             return JsonResponse({'source': read(scenes.resolve(identifier))})

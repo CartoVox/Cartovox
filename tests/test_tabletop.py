@@ -1,0 +1,159 @@
+"""Table sessions preserve authored scenes and expose only shared table data."""
+import base64
+import io
+import json
+import zipfile
+import pytest
+
+from world import map_documents as docs, scene_projects as scenes, tabletop as table
+from test_scene_fog import house, room_points, inside, edit
+
+
+@pytest.fixture
+def library(tmp_path, monkeypatch):
+    monkeypatch.setattr(scenes, 'data_root', lambda: str(tmp_path))
+    return tmp_path
+
+
+def act(identifier, action, **kwargs):
+    current = table.read(identifier, kwargs.pop('document', 'composition'))
+    return table.save(identifier, {k: current[k] for k in ('revision', 'document', 'map_revision', 'floor')} | dict(action=action, **kwargs))
+
+
+def test_table_survives_reload_without_changing_scene_or_legacy_fog(library):
+    identifier = scenes.create('Arena')['id']
+    saved = docs.read_document(scenes.resolve(identifier), 'composition')
+    result = act(identifier, 'token', token=dict(name='Secret guard', label='Guard', notes='Is the assassin', hp=9, initiative=17, x=51, y=49))
+    row = result['state']['tokens'][0]
+    assert row['x'] != 51  # Centre snapping is authoritative, even without JS.
+    act(identifier, 'fog', op='all')
+    act(identifier, 'turn')
+    result = table.read(identifier)
+    assert result['state']['active'] == row['id'] and result['state']['round'] == 1
+    assert docs.read_document(scenes.resolve(identifier), 'composition') == saved
+    assert not (scenes.resolve(identifier) / 'fog.json').exists()
+
+
+def test_players_see_no_hidden_tokens_private_rolls_or_gm_fields(library):
+    identifier = scenes.create('Arena')['id']
+    act(identifier, 'options', snap=False)
+    for name, visible, x in [('Assassin', False, 15), ('Guard', True, 25), ('Hidden by fog', True, 75)]:
+        act(identifier, 'token', token=dict(name=name, label='Stranger', visible=visible, x=x, y=25, notes='secret', hp=5, initiative=20, source='characters:secret'))
+    act(identifier, 'fog', op='reveal', points=[[0, 0], [50, 0], [50, 50], [0, 50]])
+    act(identifier, 'roll', expression='2d6+3', public=False)
+    act(identifier, 'roll', expression='d20', public=True)
+    player = table.read(identifier, player=True)
+    assert len(player['state']['tokens']) == 1
+    assert player['state']['tokens'][0]['label'] == 'Stranger'
+    assert len(player['state']['log']) == 1
+    for forbidden in ('Assassin', 'Guard', 'Hidden by fog', 'secret', 'source', 'hp', 'initiative', 'doors', 'notes'):
+        assert forbidden not in json.dumps(player)
+
+
+def test_live_sight_obeys_doors_range_and_never_changes_authored_state(library):
+    identifier = house(); west, middle, east = room_points(identifier)
+    original = docs.read_document(scenes.resolve(identifier), 'composition')
+    act(identifier, 'options', snap=False, visibility='party')
+    act(identifier, 'token', token=dict(name='Hero', label='Hero', kind='party', visible=True, vision=100, x=middle[0], y=middle[1]))
+    before = table.read(identifier, player=True)['vision'][0]
+    assert inside(middle, before) and not inside(west, before) and not inside(east, before)
+    for door in table.read(identifier)['doors']:
+        if door['name'] == 'Inner door': act(identifier, 'door', id=door['id'], state='open')
+    after = table.read(identifier, player=True)['vision'][0]
+    assert inside(west, after) and inside(east, after)
+    assert docs.read_document(scenes.resolve(identifier), 'composition') == original
+    row = table.read(identifier)['state']['tokens'][0]
+    act(identifier, 'token', token=row | dict(vision=1))
+    short = table.read(identifier, player=True)['vision'][0]
+    assert inside(middle, short) and not inside(west, short)
+
+
+def test_floors_documents_undo_and_stale_window_protection(library):
+    identifier = scenes.create('Tower')['id']
+    initial = table.read(identifier)
+    act(identifier, 'fog', op='all'); act(identifier, 'fog', op='reset')
+    act(identifier, 'fog', op='undo')
+    assert len(table.read(identifier)['state']['fog']) == 1
+    with pytest.raises(docs.DocumentConflict):
+        table.save(identifier, {k: initial[k] for k in ('revision', 'document', 'map_revision', 'floor')} | dict(action='options', notes='stale'))
+    current = table.read(identifier)
+    edit(identifier, lambda appearance: appearance['scene'].update(level=1))
+    assert table.read(identifier)['state']['fog'] == []
+    with pytest.raises(docs.DocumentConflict, match='map or floor'):
+        table.save(identifier, {k: current[k] for k in ('revision', 'document', 'map_revision', 'floor')} | dict(action='fog', op='all'))
+    act(identifier, 'token', token=dict(name='Upstairs', label='Upstairs'))
+    edit(identifier, lambda appearance: appearance['scene'].update(level=0))
+    assert table.read(identifier)['state']['tokens'] == []
+    assert len(table.read(identifier)['state']['fog']) == 1
+
+
+def test_initiative_order_and_removal_does_not_break_turns(library):
+    identifier = scenes.create('Arena')['id']
+    for name, initiative in [('Slow', 3), ('Fast', 18), ('Middle', 10)]:
+        act(identifier, 'token', token=dict(name=name, label=name, initiative=initiative))
+    seen = []
+    for _ in range(4):
+        state = act(identifier, 'turn')['state']
+        seen.append(next(t['name'] for t in state['tokens'] if t['id'] == state['active']))
+    assert seen == ['Fast', 'Middle', 'Slow', 'Fast'] and state['round'] == 2
+    act(identifier, 'remove', id=state['active'])
+    assert table.read(identifier)['state']['active'] is None
+    assert act(identifier, 'turn')['state']['active'] is not None
+
+
+def test_table_can_choose_a_floor_without_editing_the_map(library):
+    identifier = scenes.create('Tower')['id']
+    original = docs.read_document(scenes.resolve(identifier), 'composition')
+    upstairs = table.read(identifier, floor=2)
+    table.save(identifier, {k: upstairs[k] for k in ('revision', 'document', 'floor', 'map_revision')} | dict(action='token', token=dict(name='Upstairs')))
+    assert len(table.read(identifier, floor=2)['state']['tokens']) == 1
+    assert table.read(identifier, floor=0)['state']['tokens'] == []
+    assert docs.read_document(scenes.resolve(identifier), 'composition') == original
+
+
+@pytest.mark.parametrize('expression', ['__import__("os")', 'd1', '51d20', 'd1001', '2d6+Infinity', '2d6;exit', 3])
+def test_rolls_accept_only_bounded_dice_not_code(library, expression):
+    identifier = scenes.create('Dice')['id']
+    with pytest.raises(ValueError): act(identifier, 'roll', expression=expression)
+    assert table.read(identifier)['revision'] == 0
+
+
+def test_dice_results_and_limits_are_validated(library, monkeypatch):
+    monkeypatch.setattr(table.secrets, 'randbelow', lambda sides: sides - 1)
+    identifier = scenes.create('Dice')['id']
+    result = act(identifier, 'roll', expression='2d6-3', public=True)
+    assert result['state']['log'][0]['total'] == 9
+    damaged = result['state']
+    damaged['log'][0]['total'] = 99
+    with pytest.raises(ValueError): act(identifier, 'restore', state=damaged)
+    assert table.read(identifier)['state']['log'][0]['total'] == 9
+    with pytest.raises(ValueError): act(identifier, 'token', token=dict(x=float('nan')))
+    path = scenes.resolve(identifier) / table.FILENAME
+    target = library / 'elsewhere'; target.write_text('{}'); path.unlink(); path.symlink_to(target)
+    with pytest.raises(ValueError, match='symbolic'): table.read(identifier)
+
+
+def test_scene_backup_and_trash_recover_table_state(library):
+    identifier = scenes.create('Campaign scene')['id']
+    act(identifier, 'options', campaign='campaign_abc', notes='GM session notes')
+    act(identifier, 'token', token=dict(name='Hero', source='characters:Mira', label='Hero'))
+    act(identifier, 'fog', op='all')
+    backup = scenes.export_backup(identifier)
+    with zipfile.ZipFile(io.BytesIO(backup)) as archive: assert table.FILENAME in archive.namelist()
+    copied = scenes.import_backup(base64.b64encode(backup).decode())
+    state = table.read(copied['id'])['state']
+    assert state['notes'] == 'GM session notes' and state['fog']
+    assert state['campaign'] == '' and state['tokens'][0]['source'] == ''
+    scenes.move(identifier); scenes.move(identifier, restore=True)
+    assert table.read(identifier)['state']['campaign'] == 'campaign_abc'
+
+
+def test_tabletop_routes_filter_and_conflict(library):
+    from studio_routes.scenes import dispatch_scene_route as dispatch
+    identifier = scenes.create('Table')['id']; path = f'/api/scenes/{identifier}/tabletop'
+    initial = dispatch('GET', path).body
+    payload = {k: initial[k] for k in ('revision', 'document', 'floor', 'map_revision')} | dict(action='token', token=dict(name='Private'))
+    assert dispatch('POST', path, body=payload).status == 200
+    assert dispatch('POST', path, body=payload).status == 409
+    assert dispatch('GET', path + '/player').body['state']['tokens'] == []
+    assert dispatch('GET', path + '/context').body['scene']['name'] == 'Table'

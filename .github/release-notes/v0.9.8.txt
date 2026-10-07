@@ -73,6 +73,13 @@ recorded here before Delta V7 is released.
 
 ## Virtual tabletops
 
+- **Native tabletop engine.** Saved scenes now have independent table state
+  for tokens, hit points, initiative, dice, fog and door overrides, per map
+  and floor. Live sight uses the scene's walls, doors and token vision range.
+  Player data omits GM notes, private rolls and unrevealed tokens. Revision
+  checks protect edits from another window. New table state travels in scene
+  backups and recoverable scene trash; existing Studio fog stays separate.
+
 - **Atlas VTT native collections.** Scene Studio and Settlement Studio can
   download an `.atlas-collection.zip` containing the background, editable
   Atlas walls and door states, calibrated square grid, lights and linked GM

@@ -1854,7 +1854,8 @@
     "get_app_info",
     "open_feedback_page",
     "open_folder",
-    "open_players_view"
+    "open_players_view",
+    "open_tabletop"
   ],
   "storage_keys": [
     "cartovox.advancedGroup.v1",

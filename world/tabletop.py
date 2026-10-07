@@ -1,0 +1,394 @@
+"""Local, system-neutral tabletop engine over saved scene maps.
+
+The map remains author data. Tokens, door overrides, fog, turns and rolls live
+in a separate revisioned file, per document and floor. The public projection
+deliberately omits GM names, notes, hit points and unrevealed tokens.
+"""
+from copy import deepcopy
+from functools import lru_cache
+import json
+import math
+import re
+import secrets
+import time
+from uuid import uuid4
+
+from . import map_documents as documents, scene_fog, scene_projects as scenes
+from .manifest import atomic_write_json
+
+FILENAME = 'tabletop.json'
+MAX_BYTES = 4 * 1024 * 1024
+MAX_MAPS = 100
+MAX_TOKENS = 120
+MAX_VISION = 12
+ID = re.compile(r'[A-Za-z0-9_-]{1,80}')
+MAP_KEY = re.compile(r'[A-Za-z0-9_-]{1,80}@-?\d{1,2}')
+ROLL = re.compile(r'(\d{1,2})?d(\d{1,4})([+-]\d{1,4})?', re.I)
+
+
+def _text(value, limit, *, empty=True):
+    if not isinstance(value, str) or len(value) > limit or (not empty and not value.strip()) \
+            or any(ord(c) < 32 and c not in '\n\t' for c in value):
+        raise ValueError('Invalid tabletop text')
+    return value
+
+
+def _number(value, lo, hi):
+    if type(value) not in (int, float) or not math.isfinite(value) or not lo <= value <= hi:
+        raise ValueError(f'Tabletop number must be between {lo:g} and {hi:g}')
+    return value
+
+
+def token(value):
+    defaults = dict(id=uuid4().hex, name='Token', label='Token', kind='npc', color='#ae7857',
+                    x=50, y=50, size=1, visible=False, vision=0, hp=None, max_hp=None,
+                    initiative=None, conditions='', notes='', source='')
+    if not isinstance(value, dict) or set(value) - set(defaults):
+        raise ValueError('Invalid tabletop token')
+    result = {**defaults, **value}
+    if not isinstance(result['id'], str) or not ID.fullmatch(result['id']):
+        raise ValueError('Invalid token identity')
+    for key, limit in [('name', 80), ('label', 80), ('conditions', 120), ('notes', 2000), ('source', 240)]:
+        _text(result[key], limit, empty=key not in ('name', 'label'))
+    if result['kind'] not in ('party', 'npc', 'marker') or type(result['visible']) is not bool \
+            or not isinstance(result['color'], str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', result['color']):
+        raise ValueError('Invalid token kind, visibility or colour')
+    for key, low, high in [('x', 0, 100), ('y', 0, 100), ('size', .25, 10), ('vision', 0, 1000)]:
+        _number(result[key], low, high)
+    for key, low, high in [('hp', -100000, 100000), ('max_hp', 0, 100000), ('initiative', -1000, 1000)]:
+        if result[key] is not None:
+            _number(result[key], low, high)
+    return result
+
+
+def empty_map():
+    return dict(tokens=[], doors={}, fog=[], fog_undo=[], visibility='manual', snap=True,
+                round=0, active=None, log=[], notes='', campaign='')
+
+
+def clean_map(value):
+    if not isinstance(value, dict) or set(value) != set(empty_map()):
+        raise ValueError('Invalid tabletop map state')
+    tokens = value['tokens']
+    if not isinstance(tokens, list) or len(tokens) > MAX_TOKENS:
+        raise ValueError('A tabletop map supports up to 120 tokens')
+    value['tokens'] = [token(row) for row in tokens]
+    if len({row['id'] for row in value['tokens']}) != len(tokens):
+        raise ValueError('Token identities must be unique')
+    if sum(row['visible'] and row['vision'] > 0 for row in value['tokens']) > MAX_VISION:
+        raise ValueError('Up to 12 shared tokens can provide vision on one map')
+    if not isinstance(value['doors'], dict) or len(value['doors']) > 1000 or any(
+            not isinstance(k, str) or not ID.fullmatch(k) or v not in ('closed', 'open', 'locked', 'secret')
+            for k, v in value['doors'].items()):
+        raise ValueError('Invalid tabletop door overrides')
+    if not isinstance(value['fog'], list) or len(value['fog']) > scene_fog.MAX_STEPS \
+            or not isinstance(value['fog_undo'], list) or len(value['fog_undo']) > 20:
+        raise ValueError('Invalid tabletop fog history')
+    for steps in [value['fog'], *value['fog_undo']]:
+        if not isinstance(steps, list) or len(steps) > scene_fog.MAX_STEPS:
+            raise ValueError('Invalid tabletop fog steps')
+        for step in steps:
+            scene_fog.clean_step(step)
+    if value['visibility'] not in ('manual', 'party') or type(value['snap']) is not bool \
+            or type(value['round']) is not int or not 0 <= value['round'] <= 100000 \
+            or (value['active'] is not None and value['active'] not in {row['id'] for row in tokens}):
+        raise ValueError('Invalid tabletop visibility or turn state')
+    _text(value['notes'], 12000); _text(value['campaign'], 80)
+    if not isinstance(value['log'], list) or len(value['log']) > 100:
+        raise ValueError('Invalid tabletop dice log')
+    for row in value['log']:
+        if not isinstance(row, dict) or set(row) != {'id', 'at', 'expression', 'values', 'modifier', 'total', 'public'} \
+                or not isinstance(row['id'], str) or not ID.fullmatch(row['id']) \
+                or type(row['public']) is not bool:
+            raise ValueError('Invalid tabletop roll')
+        count, sides, modifier = dice_spec(row['expression'])
+        if not isinstance(row['values'], list) or len(row['values']) != count \
+                or any(type(n) is not int or not 1 <= n <= sides for n in row['values']) \
+                or type(row['modifier']) is not int or row['modifier'] != modifier \
+                or type(row['total']) is not int or row['total'] != sum(row['values']) + modifier:
+            raise ValueError('Invalid tabletop roll results')
+        _number(row['at'], 0, 1e12)
+    return value
+
+
+def clean(value):
+    if not isinstance(value, dict) or set(value) != {'version', 'revision', 'maps'} \
+            or type(value['version']) is not int or value['version'] != 1 \
+            or type(value['revision']) is not int or value['revision'] < 0 \
+            or not isinstance(value['maps'], dict) or len(value['maps']) > MAX_MAPS:
+        raise ValueError('Invalid tabletop save')
+    for key, state in value['maps'].items():
+        if not isinstance(key, str) or not MAP_KEY.fullmatch(key):
+            raise ValueError('Invalid tabletop map or floor identity')
+        from .map_objects import MIN_LEVEL, MAX_LEVEL
+        if not MIN_LEVEL <= int(key.rsplit('@', 1)[1]) <= MAX_LEVEL:
+            raise ValueError('Invalid tabletop floor')
+        clean_map(state)
+    return value
+
+
+def read_folder(folder):
+    path = folder / FILENAME
+    if path.is_symlink():
+        raise ValueError('Tabletop saves cannot be symbolic links')
+    if not path.exists():
+        return dict(version=1, revision=0, maps={})
+    if path.stat().st_size > MAX_BYTES:
+        raise ValueError('Tabletop save exceeds 4 MiB')
+    return clean(json.loads(path.read_text(encoding='utf-8')))
+
+
+def _write(folder, value):
+    clean(value)
+    if (folder / FILENAME).is_symlink():
+        raise ValueError('Tabletop saves cannot be symbolic links')
+    if len(json.dumps(value, ensure_ascii=False, indent=2).encode('utf-8')) > MAX_BYTES:
+        raise ValueError('Tabletop save exceeds 4 MiB; export a backup before simplifying fog history')
+    atomic_write_json(str(folder / FILENAME), value)
+
+
+def _map(folder, value, document, floor=None):
+    if not isinstance(document, str) or not ID.fullmatch(document):
+        raise ValueError('Choose a saved scene map')
+    saved = deepcopy(documents.read_document(folder, document))
+    scenes.require_local(saved['settings'])
+    appearance = saved['settings']['appearance']
+    if floor is not None:
+        from .map_objects import MIN_LEVEL, MAX_LEVEL
+        if type(floor) is not int or not MIN_LEVEL <= floor <= MAX_LEVEL:
+            raise ValueError('Choose a floor from -5 to 10')
+        appearance['scene']['level'] = floor
+    floor = scene_fog._floor(appearance)
+    key = scene_fog.key(document, floor)
+    state = deepcopy(value['maps'].get(key)) or empty_map()
+    if key not in value['maps']:
+        # Seed the first visit from the Studio's fog; later tabletop changes
+        # have their own state and do not overwrite the original players view.
+        state['fog'] = deepcopy(scene_fog.read_folder(folder)['maps'].get(key, []))
+    return saved, key, state
+
+
+def effective_appearance(appearance, state):
+    result = deepcopy(appearance)
+    hidden_layers = {row['id'] for row in result.get('object_layers', []) if not row.get('visible', True)}
+    for row in result.get('objects') or []:
+        if row.get('layer', 'base') in hidden_layers: row['visible'] = False
+        if row.get('kind') == 'door' and row.get('id') in state['doors']:
+            row['door_state'] = state['doors'][row['id']]
+    return result
+
+
+def door_rows(appearance, state):
+    from .map_objects import effective
+    result = []
+    for raw in effective_appearance(appearance, state).get('objects') or []:
+        row = effective(raw, appearance)
+        if row['kind'] == 'door' and row['visible'] and raw.get('id'):
+            result.append(dict(id=raw['id'], name=row['name'], x=row['x'], y=row['y'],
+                               state=state['doors'].get(raw['id'], row['door_state'])))
+    return result
+
+
+def _inside(point, polygon):
+    x, y = point; found = False
+    for i, (ax, ay) in enumerate(polygon):
+        bx, by = polygon[i - 1]
+        if ((ay > y) != (by > y)) and x < (bx - ax) * (y - ay) / (by - ay) + ax:
+            found = not found
+    return found
+
+
+def _clip_radius(polygon, x, y, radius, spec):
+    """Clip sight to a convex 64-edge circle in physical sheet coordinates."""
+    from .map_scene import ratio
+    w, h = ratio(spec['canvas'])
+    rx = radius / (spec['columns'] * spec['cell_size']) * 100
+    ry = rx * w / h
+    circle = [[x + rx * math.cos(i * math.tau / 64), y + ry * math.sin(i * math.tau / 64)] for i in range(64)]
+    out = polygon
+    for a, b in zip(circle, circle[1:] + circle[:1]):
+        incoming, out = out, []
+        if not incoming: break
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        side = lambda p: dx * (p[1] - a[1]) - dy * (p[0] - a[0])
+        p = incoming[-1]; ps = side(p)
+        for q in incoming:
+            qs = side(q)
+            if (ps >= 0) != (qs >= 0):
+                f = ps / (ps - qs)
+                out.append([p[0] + f * (q[0] - p[0]), p[1] + f * (q[1] - p[1])])
+            if qs >= 0: out.append(q)
+            p, ps = q, qs
+    return [[round(max(0, min(100, n)), 4) for n in p] for p in out]
+
+
+@lru_cache(maxsize=24)
+def _vision_cached(encoded):
+    appearance, tokens = json.loads(encoded)
+    return [_clip_radius(scene_fog.sight(appearance, row['x'], row['y']), row['x'], row['y'],
+                         row['vision'], appearance['scene']) for row in tokens]
+
+
+def vision(appearance, state):
+    sources = [{k: row[k] for k in ('x', 'y', 'vision')} for row in state['tokens'] if row['visible'] and row['vision'] > 0]
+    geometry = {k: v for k, v in effective_appearance(appearance, state).items() if k in ('scene', 'objects', 'object_layers', 'object_groups')}
+    # Cached vision never holds the potentially large embedded map image.
+    return deepcopy(_vision_cached(json.dumps([geometry, sources], sort_keys=True))) if sources else []
+
+
+def _shown(point, steps):
+    shown = False
+    for step in steps:
+        if _inside(point, step['points']): shown = step['op'] == 'reveal'
+    return shown
+
+
+def _view(folder, value, document, player=False, floor=None):
+    saved, key, state = _map(folder, value, document, floor)
+    polygons = vision(saved['settings']['appearance'], state) if state['visibility'] == 'party' else []
+    result = dict(version=1, revision=value['revision'], document=document, floor=int(key.rsplit('@', 1)[1]),
+                  map_revision=saved['revision'], name=saved['name'], grid=saved['settings']['appearance']['scene'], vision=polygons)
+    if not player:
+        return {**result, 'state': state, 'doors': door_rows(saved['settings']['appearance'], state)}
+    visible = [row for row in state['tokens'] if row['visible'] and (
+        any(_inside((row['x'], row['y']), p) for p in polygons) if state['visibility'] == 'party'
+        else _shown((row['x'], row['y']), state['fog']))]
+    return {**result, 'state': dict(visibility=state['visibility'], fog=state['fog'] if state['visibility'] == 'manual' else [],
+            tokens=[{k: row[k] for k in ('id', 'label', 'color', 'x', 'y', 'size', 'conditions')} for row in visible],
+            active=state['active'] if state['active'] in {row['id'] for row in visible} else None,
+            round=state['round'], log=[row for row in state['log'] if row['public']])}
+
+
+@documents.synchronized
+def read(identifier, document='composition', *, player=False, floor=None):
+    folder = scenes.resolve(identifier); scenes.metadata(folder)
+    return _view(folder, read_folder(folder), document, player, floor)
+
+
+def dice_spec(expression):
+    if not isinstance(expression, str) or len(expression) > 20:
+        raise ValueError('Use dice such as d20, 2d6 or 2d6+3')
+    match = ROLL.fullmatch(expression.strip())
+    if not match: raise ValueError('Use dice such as d20, 2d6 or 2d6+3')
+    count, sides, modifier = int(match[1] or 1), int(match[2]), int(match[3] or 0)
+    if not 1 <= count <= 50 or not 2 <= sides <= 1000:
+        raise ValueError('Roll 1–50 dice with 2–1,000 sides each')
+    return count, sides, modifier
+
+
+def _roll(expression, public):
+    if type(public) is not bool: raise ValueError('Choose whether the roll is shared')
+    count, sides, modifier = dice_spec(expression)
+    values = [secrets.randbelow(sides) + 1 for _ in range(count)]
+    return dict(id=uuid4().hex, at=time.time(), expression=expression.strip().lower(),
+                values=values, modifier=modifier, total=sum(values) + modifier, public=public)
+
+
+def _fog_change(state, steps):
+    state['fog_undo'] = (state['fog_undo'] + [deepcopy(state['fog'])])[-20:]
+    state['fog'] = steps
+
+
+def _snap(row, spec, enabled):
+    if not enabled or spec['grid'] != 'square': return
+    from .map_scene import ratio
+    w, h = ratio(spec['canvas'])
+    step_x = 100 / spec['columns']; step_y = step_x * w / h
+    for key, step in [('x', step_x), ('y', step_y)]:
+        row[key] = round(min(100 - step / 2, max(step / 2, (math.floor(row[key] / step) + .5) * step)), 4)
+
+
+@documents.synchronized
+def save(identifier, command):
+    folder = scenes.resolve(identifier); scenes.metadata(folder)
+    value = read_folder(folder)
+    if type(command.get('revision')) is not int or command['revision'] != value['revision']:
+        raise documents.DocumentConflict('This table changed in another window. Reload saved table before editing; your pending change was not written.')
+    document = command.get('document', 'composition')
+    saved, key, state = _map(folder, value, document, command.get('floor'))
+    if command.get('map_revision') != saved['revision']:
+        raise documents.DocumentConflict('The saved map or floor changed. Reload the table before editing.')
+    action = command.get('action'); appearance = saved['settings']['appearance']
+    if action == 'token':
+        row = token(command.get('token'))
+        _snap(row, appearance['scene'], state['snap'])
+        index = next((i for i, item in enumerate(state['tokens']) if item['id'] == row['id']), None)
+        if index is None: state['tokens'].append(row)
+        else: state['tokens'][index] = row
+    elif action == 'move':
+        row = next((row for row in state['tokens'] if row['id'] == command.get('id')), None)
+        if not row: raise ValueError('That token is no longer on the table')
+        row.update(x=_number(command.get('x'), 0, 100), y=_number(command.get('y'), 0, 100))
+        _snap(row, appearance['scene'], state['snap'])
+    elif action == 'remove':
+        state['tokens'] = [row for row in state['tokens'] if row['id'] != command.get('id')]
+        if state['active'] == command.get('id'): state['active'] = None
+    elif action == 'door':
+        if command.get('id') not in {row['id'] for row in door_rows(appearance, state)}:
+            raise ValueError('That door is no longer on this floor')
+        state['doors'][command['id']] = command.get('state')
+    elif action == 'options':
+        for field in ('visibility', 'snap', 'notes', 'campaign'):
+            if field in command: state[field] = command[field]
+    elif action == 'roll':
+        state['log'] = (state['log'] + [_roll(command.get('expression'), command.get('public', False))])[-100:]
+    elif action == 'initiative':
+        for row in state['tokens']:
+            if row['kind'] != 'marker': row['initiative'] = _roll('d20', False)['total']
+        state.update(round=0, active=None)
+    elif action == 'turn':
+        ordered = sorted((row for row in state['tokens'] if row['initiative'] is not None), key=lambda row: (-row['initiative'], row['id']))
+        if not ordered: raise ValueError('Set initiative on a token or roll initiative first')
+        ids = [row['id'] for row in ordered]
+        index = (ids.index(state['active']) + 1) % len(ids) if state['active'] in ids else 0
+        state['active'] = ids[index]
+        if index == 0: state['round'] += 1
+    elif action == 'end-combat': state.update(round=0, active=None)
+    elif action == 'fog':
+        op = command.get('op')
+        if op == 'undo':
+            if not state['fog_undo']: raise ValueError('No fog change to undo')
+            state['fog'] = state['fog_undo'].pop()
+        elif op == 'reset': _fog_change(state, [])
+        elif op == 'all': _fog_change(state, [dict(op='reveal', points=[[0, 0], [100, 0], [100, 100], [0, 100]])])
+        elif op == 'party':
+            polygons = vision(appearance, state)
+            if not polygons: raise ValueError('Give a shared token a vision range first')
+            _fog_change(state, state['fog'] + [dict(op='reveal', points=p) for p in polygons if len(p) >= 3])
+        elif op == 'sight':
+            x, y = _number(command.get('x'), 0, 100), _number(command.get('y'), 0, 100)
+            _fog_change(state, state['fog'] + [dict(op='reveal', points=scene_fog.sight(effective_appearance(appearance, state), x, y))])
+        elif op in ('reveal', 'cover'):
+            step = scene_fog.clean_step(dict(op=op, points=command.get('points')))
+            if any(max(p[i] for p in step['points']) - min(p[i] for p in step['points']) < scene_fog.MIN_SPAN for i in (0, 1)):
+                raise ValueError('Drag across a larger area')
+            _fog_change(state, state['fog'] + [step])
+        else: raise ValueError('Unknown tabletop fog operation')
+    elif action == 'restore': state = clean_map(deepcopy(command.get('state')))
+    else: raise ValueError('Unknown tabletop action')
+    clean_map(state)
+    value['maps'][key] = state; value['revision'] += 1
+    _write(folder, value)
+    return _view(folder, value, document, floor=int(key.rsplit('@', 1)[1]))
+
+
+@documents.synchronized
+def context(identifier):
+    """GM-only context; identity-check the world before offering campaign data."""
+    from . import scene_links, scene_hierarchy
+    folder = scenes.resolve(identifier); item = scenes.metadata(folder)
+    result = dict(scene=item, hierarchy=scene_hierarchy.read(identifier), campaigns=[], characters=[], link=scene_links.describe(item))
+    link = item.get('link')
+    if link:
+        try:
+            world, manifest = scene_links.world(link['world_id'])
+            if manifest.get('created_at') != link['world_created_at']: return result
+            from .campaign import load_campaigns
+            data = load_campaigns(str(world))
+            result['campaigns'] = [dict(id=row['id'], name=row['name'], clock_label=row.get('clock_label', ''),
+                tokens=[dict(id=t['id'], name=t['name'], kind=t['kind'], color=t.get('colour', '#3a7bd5'),
+                             visible=t.get('player_visible', False)) for t in row['tokens']],
+                known=row['revealed_feature_ids']) for row in data['campaigns']]
+            result['characters'] = data['characters']
+        except (OSError, ValueError): pass
+    return result

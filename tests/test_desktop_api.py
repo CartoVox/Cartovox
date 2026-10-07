@@ -259,6 +259,22 @@ def test_players_view_opens_only_a_scene_page_on_this_server(tmp_path):
     assert len(opened) == 1
 
 
+def test_native_tabletop_opens_a_separate_allowlisted_window(tmp_path):
+    from urllib.parse import urlparse, parse_qs
+    opened = []
+    api = DesktopApi(make_session(tmp_path), window_opener=lambda url, title: opened.append((url, title)))
+    scene = 'scene_' + 'a' * 32
+    assert api.open_tabletop(scene)['ok']
+    assert urlparse(opened[-1][0]).path == '/tabletop.html'
+    assert parse_qs(urlparse(opened[-1][0]).query)['scene'] == [scene]
+    assert api.open_tabletop(scene, 'composition', True)['ok']
+    assert parse_qs(urlparse(opened[-1][0]).query)['players'] == ['1']
+    assert api.open_tabletop()['ok']
+    for args in [('https://example.com',), (scene, '../outside'), ('', 'composition', True), (scene, 'composition', 'yes')]:
+        assert not api.open_tabletop(*args)['ok']
+    assert len(opened) == 3
+
+
 def test_notes_inbox_native_picker_grants_only_selected_folder(tmp_path,monkeypatch):
     from world import notes_inbox
     data=tmp_path/'data';data.mkdir()
