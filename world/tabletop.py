@@ -7,6 +7,7 @@ deliberately omits GM names, notes, hit points and unrevealed tokens.
 from copy import deepcopy
 from functools import lru_cache
 import json
+import hashlib
 import math
 import re
 import secrets
@@ -248,12 +249,13 @@ def _view(folder, value, document, player=False, floor=None):
     polygons = vision(saved['settings']['appearance'], state) if state['visibility'] == 'party' else []
     result = dict(version=1, revision=value['revision'], document=document, floor=int(key.rsplit('@', 1)[1]),
                   map_revision=saved['revision'], name=saved['name'], grid=saved['settings']['appearance']['scene'], vision=polygons)
+    result['render_key'] = hashlib.sha256(json.dumps([saved['revision'], result['floor'], state['doors']], sort_keys=True).encode()).hexdigest()
     if not player:
         return {**result, 'state': state, 'doors': door_rows(saved['settings']['appearance'], state)}
     visible = [row for row in state['tokens'] if row['visible'] and (
         any(_inside((row['x'], row['y']), p) for p in polygons) if state['visibility'] == 'party'
         else _shown((row['x'], row['y']), state['fog']))]
-    return {**result, 'state': dict(visibility=state['visibility'], fog=state['fog'] if state['visibility'] == 'manual' else [],
+    return {**result, 'name': 'Encounter map', 'state': dict(visibility=state['visibility'], fog=state['fog'] if state['visibility'] == 'manual' else [],
             tokens=[{k: row[k] for k in ('id', 'label', 'color', 'x', 'y', 'size', 'conditions')} for row in visible],
             active=state['active'] if state['active'] in {row['id'] for row in visible} else None,
             round=state['round'], log=[row for row in state['log'] if row['public']])}
@@ -377,7 +379,12 @@ def context(identifier):
     """GM-only context; identity-check the world before offering campaign data."""
     from . import scene_links, scene_hierarchy
     folder = scenes.resolve(identifier); item = scenes.metadata(folder)
-    result = dict(scene=item, hierarchy=scene_hierarchy.read(identifier), campaigns=[], characters=[], link=scene_links.describe(item))
+    from . import scene_hotspots
+    result = dict(scene=item, hierarchy=scene_hierarchy.read(identifier), campaigns=[], characters=[], link=scene_links.describe(item),
+                  pins=scene_hotspots.read(identifier)['pins'], imported_notes=[])
+    if item.get('atlas_vtt_source'):
+        from .atlas_vtt_import import read as read_atlas
+        result['imported_notes'] = read_atlas(folder)['notes']
     link = item.get('link')
     if link:
         try:

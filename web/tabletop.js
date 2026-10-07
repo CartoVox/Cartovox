@@ -1,0 +1,442 @@
+/* Native GM desk and a fail-closed player display over the tabletop engine. */
+(function () {
+  'use strict';
+  const node = id => document.getElementById(id), params = new URLSearchParams(location.search);
+  const player = params.get('players') === '1', sessionToken = document.querySelector('meta[name="atlas-session-token"]').content;
+  const paint = window.AtlasFogPaint, board = node('tabletop-board'), sheet = node('tabletop-sheet'), image = node('tabletop-map');
+  const makeId = () => crypto.randomUUID().replace(/-/g, '');
+  let scene = params.get('scene') || '', map = params.get('document') || 'composition', floor = params.has('floor') ? Number(params.get('floor')) : null;
+  const world = params.get('world_id') || '';
+  const channel = /^[a-f0-9]{32}$/.test(params.get('channel') || '') ? params.get('channel') : makeId();
+  const channelKey = 'cartovox.tabletop.display.' + channel;
+  let data = null, context = null, sceneRows = [], selected = null, draft = null, tokenDirty = false, notesDirty = false;
+  let busy = false, loading = false, epoch = 0, renderKey = '', imageUrl = null, tool = 'select', drag = null, previousParty = [];
+  let zoom = 1, offset = {x: 0, y: 0}, fitScale = 1;
+  const status = text => {node('tabletop-status').textContent = text;};
+  const suffix = () => `?document=${encodeURIComponent(map)}${floor === null ? '' : '&floor=' + floor}`;
+  const base = () => `/api/scenes/${scene}/tabletop`;
+  function goodScene(id) {return /^scene_[0-9a-f]{32}$/.test(id);}
+  async function json(path, body) {
+    const response = await fetch(path, body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Atlas-Session': sessionToken}, body: JSON.stringify(body)});
+    const value = await response.json();
+    if (!response.ok) throw Error(value.error || 'The table could not be read.');
+    return value;
+  }
+  function tab(name) {
+    document.querySelectorAll('[data-tab]').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.tab === name)));
+    document.querySelectorAll('[data-panel]').forEach(el => {el.hidden = el.dataset.panel !== name;});
+  }
+  function announceDisplay() {
+    if (player || !data) return;
+    try {localStorage.setItem(channelKey, JSON.stringify({scene, document: map, floor: data.floor}));} catch (_) { /* fixed URL still works */ }
+  }
+  function choices(select, rows, current, emptyLabel = null) {
+    select.replaceChildren();
+    if (emptyLabel !== null) select.add(new Option(emptyLabel, ''));
+    rows.forEach(row => select.add(new Option(row.name, row.id)));
+    select.value = current || '';
+  }
+  function controls() {
+    const disabled = busy || loading || !data;
+    document.querySelectorAll('#tabletop-inspector button,#tabletop-inspector input,#tabletop-inspector select,#tabletop-inspector textarea,#tabletop-tools [data-tool]').forEach(el => {el.disabled = disabled;});
+    node('tabletop-players').disabled = disabled;
+    node('tabletop-snap').disabled = disabled;
+    node('tabletop-floor').disabled = busy || loading || !scene;
+    node('tabletop-scene').disabled = busy || loading;
+    node('tabletop-document').disabled = busy || loading || !scene;
+    node('tabletop-reload').disabled = busy || loading;
+    if (data && !disabled) {
+      node('tabletop-fog-undo').disabled = !data.state.fog_undo.length;
+      node('tabletop-turn').disabled = !data.state.tokens.some(row => row.initiative !== null);
+      node('tabletop-copy-party').disabled = !previousParty.length;
+    }
+    node('tabletop-save-state').textContent = busy ? 'Saving…' : loading ? 'Opening…' : tokenDirty || notesDirty ? 'Unsaved form edits' : data ? `Saved · revision ${data.revision}` : '';
+  }
+  function transform() {
+    sheet.style.transform = `translate(${offset.x}px,${offset.y}px) scale(${zoom})`;
+    sheet.style.setProperty('--tabletop-zoom', zoom);
+  }
+  function fit() {
+    if (!image.naturalWidth) return;
+    fitScale = Math.min(board.clientWidth / image.naturalWidth, board.clientHeight / image.naturalHeight) * .96;
+    zoom = fitScale; offset = {x: (board.clientWidth - image.naturalWidth * zoom) / 2, y: (board.clientHeight - image.naturalHeight * zoom) / 2};
+    transform();
+  }
+  function zoomAt(factor, x = board.clientWidth / 2, y = board.clientHeight / 2) {
+    const next = Math.min(fitScale * 10, Math.max(fitScale * .5, zoom * factor));
+    const k = next / zoom; offset = {x: x - (x - offset.x) * k, y: y - (y - offset.y) * k}; zoom = next; transform();
+  }
+  function point(event) {
+    const box = sheet.getBoundingClientRect();
+    return {x: Math.max(0, Math.min(100, (event.clientX - box.left) / box.width * 100)), y: Math.max(0, Math.min(100, (event.clientY - box.top) / box.height * 100))};
+  }
+  function fogSteps() {
+    return data.state.visibility === 'party' ? data.vision.filter(p => p.length >= 3).map(points => ({op: 'reveal', points})) : data.state.fog;
+  }
+  function drawFog() {
+    if (!data || !image.naturalWidth) return;
+    const canvas = node('tabletop-fog'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+    canvas.hidden = !player && !node('tabletop-show-fog').checked;
+    paint.paint(canvas.getContext('2d'), canvas.width, canvas.height, fogSteps());
+  }
+  function button(text, onClick) {
+    const el = document.createElement('button'); el.type = 'button'; el.textContent = text; el.addEventListener('click', onClick); return el;
+  }
+  function drawTokens() {
+    if (!data) return;
+    const layer = node('tabletop-tokens'); layer.replaceChildren();
+    for (const row of data.state.tokens) {
+      const el = document.createElement(player ? 'div' : 'button');
+      if (!player) el.type = 'button';
+      el.className = 'tabletop-token'; el.dataset.token = row.id;
+      el.style.left = row.x + '%'; el.style.top = row.y + '%'; el.style.width = row.size / data.grid.columns * 100 + '%';
+      el.style.setProperty('--token-color', row.color);
+      el.classList.toggle('is-hidden', !player && !row.visible); el.classList.toggle('is-selected', !player && row.id === selected); el.classList.toggle('is-active', row.id === data.state.active);
+      const name = player ? row.label : row.name;
+      el.textContent = name.split(/\s+/).map(word => word[0]).slice(0, 2).join('');
+      el.title = name + (row.conditions ? ' · ' + row.conditions : ''); el.setAttribute('aria-label', name);
+      const label = document.createElement('span'); label.className = 'tabletop-token-label'; label.textContent = name;
+      el.append(label); layer.append(el);
+      if (!player) el.addEventListener('click', () => selectToken(row.id));
+    }
+  }
+  function drawDoors() {
+    node('tabletop-door-markers').replaceChildren();
+    if (player || !data) return;
+    for (const row of data.doors) {
+      const el = button(row.state === 'open' ? '○' : '▣', () => change({action: 'door', id: row.id, state: row.state === 'open' ? 'closed' : 'open'}, `Door ${row.state === 'open' ? 'closed' : 'opened'}.`));
+      el.className = 'tabletop-door-marker'; el.dataset.state = row.state; el.style.left = row.x + '%'; el.style.top = row.y + '%'; el.title = row.name + ' · ' + row.state;
+      el.setAttribute('aria-label', `${row.name} · ${row.state}. Toggle door`); el.disabled = busy || loading;
+      node('tabletop-door-markers').append(el);
+    }
+  }
+  function rollText(row) {return `${row.expression}: ${row.values.join(' + ')}${row.modifier ? (row.modifier > 0 ? ' + ' : ' − ') + Math.abs(row.modifier) : ''} = ${row.total}`;}
+  function drawLists() {
+    if (player || !data) return;
+    node('tabletop-token-list').replaceChildren();
+    for (const row of data.state.tokens) {
+      const el = button(`${row.name} · ${row.visible ? 'shared when revealed' : 'GM only'}${row.hp === null ? '' : ' · HP ' + row.hp}`, () => selectToken(row.id));
+      el.setAttribute('aria-pressed', String(selected === row.id)); node('tabletop-token-list').append(el);
+    }
+    if (!data.state.tokens.length) node('tabletop-token-list').textContent = 'No tokens yet.';
+    node('tabletop-turn-list').replaceChildren();
+    [...data.state.tokens].filter(row => row.initiative !== null).sort((a, b) => b.initiative - a.initiative || a.id.localeCompare(b.id)).forEach(row => {
+      const li = document.createElement('li'); li.textContent = `${row.initiative} · ${row.name}${row.conditions ? ' · ' + row.conditions : ''}`; li.classList.toggle('is-active', row.id === data.state.active); node('tabletop-turn-list').append(li);
+    });
+    node('tabletop-round').textContent = data.state.round ? `· round ${data.state.round}` : '';
+    node('tabletop-rolls').replaceChildren();
+    [...data.state.log].reverse().forEach(row => {const li = document.createElement('li'); li.textContent = rollText(row) + (row.public ? ' · Shared' : ' · GM only'); node('tabletop-rolls').append(li);});
+    node('tabletop-doors').replaceChildren();
+    for (const row of data.doors) {
+      const div = document.createElement('div'); div.className = 'tabletop-door-row'; const label = document.createElement('span'); label.textContent = row.name || 'Door';
+      const select = document.createElement('select'); select.setAttribute('aria-label', label.textContent + ' state');
+      ['closed', 'open', 'locked', 'secret'].forEach(state => select.add(new Option(state, state))); select.value = row.state;
+      select.addEventListener('change', () => change({action: 'door', id: row.id, state: select.value}, 'Door state saved.'));
+      div.append(label, select); node('tabletop-doors').append(div);
+    }
+    if (!data.doors.length) node('tabletop-doors').textContent = 'No authored doors on this floor.';
+    node('tabletop-snap').checked = data.state.snap; node('tabletop-visibility').value = data.state.visibility;
+    if (!notesDirty) node('tabletop-notes').value = data.state.notes;
+    document.querySelectorAll('.tabletop-unit').forEach(el => {el.textContent = data.grid.unit;});
+    drawDoors(); controls();
+  }
+  function drawPlayerInfo() {
+    if (!player || !data) return;
+    const active = data.state.tokens.find(row => row.id === data.state.active);
+    node('tabletop-player-turn').textContent = data.state.round ? `Round ${data.state.round}${active ? ' · ' + active.label + "'s turn" : ''}` : '';
+    node('tabletop-player-rolls').replaceChildren();
+    data.state.log.slice(-3).forEach(row => {const li = document.createElement('li'); li.textContent = rollText(row); node('tabletop-player-rolls').append(li);});
+    node('tabletop-player-info').hidden = !data.state.round && !data.state.log.length;
+  }
+  function sync() {
+    if (!data) return;
+    node('tabletop-scale').textContent = `Floor ${data.floor} · ${data.grid.cell_size} ${data.grid.unit} per cell${data.grid.grid === 'none' ? ' · gridless' : ''}`;
+    drawFog(); drawTokens(); drawLists(); drawPlayerInfo();
+  }
+  async function render(version, reset = false) {
+    const expected = `${scene}/${map}/${data.floor}/${data.render_key}`;
+    if (expected === renderKey) return;
+    const response = await fetch(base() + '/render', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Atlas-Session': sessionToken}, body: JSON.stringify({document: map, floor: data.floor})});
+    if (!response.ok) throw Error((await response.json()).error || 'The scene could not be drawn.');
+    const url = URL.createObjectURL(await response.blob());
+    if (version !== epoch) {URL.revokeObjectURL(url); return;}
+    const next = new Image();
+    await new Promise((resolve, reject) => {next.onload = resolve; next.onerror = () => reject(Error('The map image could not be read.')); next.src = url;});
+    if (version !== epoch) {URL.revokeObjectURL(url); return;}
+    if (imageUrl) URL.revokeObjectURL(imageUrl);
+    imageUrl = url; image.src = url; renderKey = expected;
+    await image.decode();
+    sheet.style.width = image.naturalWidth + 'px'; sheet.style.height = image.naturalHeight + 'px';
+    drawFog(); drawTokens(); // Paint the opaque player fog before showing a map.
+    sheet.hidden = false; node('tabletop-empty').hidden = true;
+    if (reset) fit(); else transform();
+    document.title = `${player ? 'Players' : 'Tabletop'} · ${player ? 'CartoVox' : data.name + ' · CartoVox'}`;
+  }
+  async function change(command, message = 'Table saved.') {
+    if (busy || loading || !data || player) return false;
+    busy = true; controls(); drawDoors(); status('Saving table…');
+    try {
+      const value = await json(base(), {revision: data.revision, document: map, floor: data.floor, map_revision: data.map_revision, ...command});
+      data = value; floor = value.floor; sync(); announceDisplay();
+      try {await render(epoch); status(message);} catch (error) {status(message + ' The picture could not refresh: ' + error.message + '. Reload saved table to retry.');}
+      return true;
+    } catch (error) {status(error.message); sync(); return false;}
+    finally {busy = false; controls(); drawDoors();}
+  }
+  function fillToken(row) {
+    draft = {...row}; selected = row.id || null;
+    node('tabletop-token-heading').textContent = selected ? 'Edit token' : 'New token';
+    const keys = ['name', 'label', 'kind', 'color', 'x', 'y', 'size', 'vision', 'hp', 'max_hp', 'initiative', 'conditions', 'notes'];
+    keys.forEach(key => {node('tabletop-token-' + key.replace('_', '-')).value = row[key] ?? '';});
+    node('tabletop-token-visible').checked = row.visible || false;
+    node('tabletop-token-source').textContent = row.source ? 'Source: ' + row.source : '';
+    node('tabletop-token-remove').hidden = !selected;
+    node('tabletop-token-form').hidden = false; tokenDirty = false; tab('tokens'); drawTokens(); drawLists();
+  }
+  function selectToken(id) {
+    if (busy || loading) return;
+    if (tokenDirty) {status('Save or cancel the token edit first.'); return;}
+    const row = data?.state.tokens.find(row => row.id === id);
+    if (row) fillToken(row);
+  }
+  function newToken(values = {}) {
+    if (!data || busy || loading) return;
+    if (tokenDirty) {status('Save or cancel the token edit first.'); return;}
+    fillToken({name: 'New token', label: 'Token', color: '#ae7857', kind: 'npc', x: 50, y: 50, size: 1, vision: 0, hp: null, max_hp: null, initiative: null, conditions: '', notes: '', visible: false, source: '', ...values});
+    tokenDirty = true; controls(); node('tabletop-token-name').focus();
+  }
+  function relatedContext() {
+    if (!context || !data) return;
+    node('tabletop-context').textContent = context.link.message;
+    node('tabletop-edit-scene').href = `/scene-studio.html?scene=${scene}`;
+    const link = context.link.link, available = context.link.status === 'linked' || context.link.status === 'changed';
+    node('tabletop-open-world').hidden = !available;
+    if (available) node('tabletop-open-world').href = '/?' + new URLSearchParams({scene_world: link.world_id, scene_feature: link.feature_id || '', scene_region: link.region_id || '', scene_article: link.article_id || ''});
+    node('tabletop-related').replaceChildren();
+    const family = context.hierarchy;
+    for (const row of [...(family.ancestors || []), ...(family.children || [])]) {
+      const el = button(`${row.name} · ${family.children?.includes(row) ? 'Child scene' : 'Parent scene'}`, () => load(row.id, 'composition', null));
+      node('tabletop-related').append(el);
+    }
+    node('tabletop-copy-party').hidden = !previousParty.length;
+    node('tabletop-scene-pins').replaceChildren(); node('tabletop-imported-notes').replaceChildren();
+    for (const pin of context.pins.filter(row => row.document === map)) {
+      const destination = pin.destination;
+      if (!destination && pin.target) {
+        const el = button(pin.label + (pin.available ? '' : ' · Unavailable'), () => load(pin.target.id));
+        el.disabled = !pin.available; node('tabletop-scene-pins').append(el);
+      } else if (destination && pin.available) {
+        const el = document.createElement('a'); el.className = 'btn btn-ghost'; el.textContent = pin.label; el.target = '_blank'; el.rel = 'noopener';
+        if (destination.kind === 'article') el.href = '/?' + new URLSearchParams({scene_world: destination.world_id, scene_page: destination.path});
+        else if (destination.kind === 'attachment') {el.href = `/api/worlds/${encodeURIComponent(destination.world_id)}/file/${destination.path.split('/').map(encodeURIComponent).join('/')}`; el.download = destination.name;}
+        else el.href = '/scene-studio.html?' + new URLSearchParams({scene: pin.target?.id || scene, view: destination.view});
+        node('tabletop-scene-pins').append(el);
+      }
+    }
+    for (const note of context.imported_notes) {
+      const details = document.createElement('details'), title = document.createElement('summary'), text = document.createElement('pre');
+      title.textContent = note.name; text.textContent = note.text; text.style.whiteSpace = 'pre-wrap'; text.style.overflowWrap = 'anywhere';
+      details.append(title, text); node('tabletop-imported-notes').append(details);
+    }
+    choices(node('tabletop-campaign'), context.campaigns, data.state.campaign, 'No campaign selected');
+    sourceChoices();
+  }
+  function sourceChoices() {
+    if (!context || !data) return;
+    const campaign = context.campaigns.find(row => row.id === node('tabletop-campaign').value);
+    node('tabletop-campaign-clock').textContent = campaign?.clock_label || '';
+    const select = node('tabletop-source'); select.replaceChildren(new Option('Choose a character or campaign token', ''));
+    for (const row of context.characters) select.add(new Option(row.name + ' · Character', 'character:' + row.id));
+    for (const row of campaign?.tokens || []) select.add(new Option(row.name + ' · Campaign token', 'campaign:' + row.id));
+  }
+  async function load(id, document = 'composition', chosenFloor = null, {force = false} = {}) {
+    if (busy || loading) return;
+    if (!force && (tokenDirty || notesDirty)) {status('Save or cancel the open edits before changing tables.'); node('tabletop-scene').value = scene; node('tabletop-document').value = map; node('tabletop-floor').value = floor; return;}
+    if (!goodScene(id)) {node('tabletop-scene').value = scene; status('Choose a saved scene above.'); return;}
+    if (scene !== id || map !== document || (chosenFloor !== null && chosenFloor !== floor)) previousParty = data?.state.tokens?.filter(row => row.kind === 'party').map(row => ({...row})) || [];
+    const version = ++epoch; scene = id; map = document; floor = chosenFloor; data = null; context = null;
+    loading = true; selected = null; draft = null; tokenDirty = notesDirty = false; renderKey = ''; drag = null;
+    node('tabletop-token-form').hidden = true; sheet.hidden = true; node('tabletop-empty').hidden = true;
+    controls(); status('Opening saved scene and table…');
+    try {
+      const results = await Promise.all([json(base() + suffix()), json(base() + '/context'), json(`/api/scenes/${scene}/map-documents`)]);
+      if (version !== epoch) return;
+      [data, context] = results; floor = data.floor;
+      choices(node('tabletop-document'), results[2].documents, map);
+      if (!sceneRows.some(row => row.id === scene)) {sceneRows.push(context.scene); choices(node('tabletop-scene'), sceneRows, scene, 'Choose a saved scene');}
+      node('tabletop-scene').value = scene; node('tabletop-floor').value = floor;
+      sync(); relatedContext(); await render(version, true); announceDisplay();
+      status('Table ready. Changes save as you finish each action.');
+      const url = new URL(location.href); url.searchParams.set('scene', scene); url.searchParams.set('document', map); url.searchParams.set('floor', floor); url.searchParams.set('channel', channel); history.replaceState(null, '', url);
+    } catch (error) {status(error.message + '. Use Reload saved table to retry.');}
+    finally {loading = false; controls(); drawDoors();}
+  }
+  function measure(a, b, direct = false) {
+    const across = data.grid.columns * data.grid.cell_size, aspect = image.naturalWidth / image.naturalHeight;
+    const dx = Math.abs(b.x - a.x) / 100 * across, dy = Math.abs(b.y - a.y) / 100 * across / aspect;
+    const mode = direct ? 'direct' : node('tabletop-distance').value;
+    return mode === 'grid' ? Math.max(dx, dy) : mode === 'alternating' ? Math.max(dx, dy) + Math.floor(Math.min(dx, dy) / data.grid.cell_size / 2) * data.grid.cell_size : Math.hypot(dx, dy);
+  }
+  function guide() {
+    const canvas = node('tabletop-guide'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+    if (!drag?.from || !drag.to || drag.kind === 'pan' || drag.kind === 'token') return;
+    const c = canvas.getContext('2d'), a = drag.from, b = drag.to;
+    c.strokeStyle = '#ffdc8a'; c.fillStyle = '#ffdc8a33'; c.lineWidth = 3 / Math.max(.3, zoom); c.setLineDash([6 / zoom, 4 / zoom]);
+    if (tool === 'ruler' || tool === 'area') {
+      c.beginPath();
+      if (tool === 'area') c.arc(a.x / 100 * canvas.width, a.y / 100 * canvas.height, Math.hypot((b.x - a.x) / 100 * canvas.width, (b.y - a.y) / 100 * canvas.height), 0, Math.PI * 2);
+      else {c.moveTo(a.x / 100 * canvas.width, a.y / 100 * canvas.height); c.lineTo(b.x / 100 * canvas.width, b.y / 100 * canvas.height);}
+      c.stroke(); if (tool === 'area') c.fill();
+      node('tabletop-measure').textContent = (tool === 'area' ? 'Radius ' : '') + measure(a, b, tool === 'area').toFixed(1) + ' ' + data.grid.unit;
+    } else {
+      c.strokeRect(Math.min(a.x, b.x) / 100 * canvas.width, Math.min(a.y, b.y) / 100 * canvas.height, Math.abs(b.x - a.x) / 100 * canvas.width, Math.abs(b.y - a.y) / 100 * canvas.height);
+    }
+  }
+  board.addEventListener('wheel', event => {if (!data || sheet.hidden) return; event.preventDefault(); const box = board.getBoundingClientRect(); zoomAt(event.deltaY < 0 ? 1.12 : 1 / 1.12, event.clientX - box.left, event.clientY - box.top);}, {passive: false});
+  board.addEventListener('pointerdown', event => {
+    if (event.button || !data || loading || sheet.hidden || event.target.closest('.tabletop-door-marker') || (busy && !player)) return;
+    board.focus({preventScroll: true}); const from = point(event), token = event.target.closest('[data-token]');
+    if (!player && tool === 'sight') {change({action: 'fog', op: 'sight', x: from.x, y: from.y}, 'Sight revealed into manual fog.'); return;}
+    if (!player && tool === 'select' && token) {
+      if (tokenDirty) {status('Save or cancel the token edit before moving.'); return;}
+      selected = token.dataset.token; const row = data.state.tokens.find(row => row.id === selected); selectToken(selected);
+      drag = {kind: 'token', from, row: {...row}, target: node('tabletop-tokens').querySelector(`[data-token="${selected}"]`)};
+    } else if (player || tool === 'select') drag = {kind: 'pan', start: {x: event.clientX, y: event.clientY}, offset: {...offset}};
+    else drag = {kind: 'tool', from, to: from};
+    board.setPointerCapture(event.pointerId); event.preventDefault();
+  });
+  board.addEventListener('pointermove', event => {
+    if (!drag) return;
+    if (drag.kind === 'pan') {offset = {x: drag.offset.x + event.clientX - drag.start.x, y: drag.offset.y + event.clientY - drag.start.y}; transform(); return;}
+    drag.to = point(event);
+    if (drag.kind === 'token') {
+      const x = Math.max(0, Math.min(100, drag.row.x + drag.to.x - drag.from.x)), y = Math.max(0, Math.min(100, drag.row.y + drag.to.y - drag.from.y));
+      drag.target.style.left = x + '%'; drag.target.style.top = y + '%'; drag.position = {x, y};
+    } else guide();
+  });
+  board.addEventListener('pointerup', async event => {
+    if (!drag) return;
+    const finished = drag; drag = null; if (board.hasPointerCapture(event.pointerId)) board.releasePointerCapture(event.pointerId);
+    if (finished.kind === 'token' && finished.position) {await change({action: 'move', id: finished.row.id, ...finished.position}, 'Token moved.'); if (data) selectToken(finished.row.id);}
+    else if (finished.kind === 'tool' && finished.to && ['reveal', 'cover'].includes(tool)) {await change({action: 'fog', op: tool, points: paint.rectangle(finished.from, finished.to)}, tool === 'reveal' ? 'Area revealed.' : 'Area covered.'); guide();}
+  });
+  board.addEventListener('pointercancel', () => {drag = null; drawTokens(); guide();});
+  board.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {drag = null; guide(); node('tabletop-measure').textContent = ''; return;}
+    if (player || busy || loading || tokenDirty || !selected || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    const row = data.state.tokens.find(t => t.id === selected); if (!row) return;
+    event.preventDefault(); const step = 100 / data.grid.columns * (event.shiftKey ? 5 : 1), vertical = step * image.naturalWidth / image.naturalHeight;
+    change({action: 'move', id: selected, x: Math.max(0, Math.min(100, row.x + (event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0))), y: Math.max(0, Math.min(100, row.y + (event.key === 'ArrowUp' ? -vertical : event.key === 'ArrowDown' ? vertical : 0)))}, 'Token moved.').then(() => selectToken(selected));
+  });
+  node('tabletop-fit').addEventListener('click', fit); node('tabletop-zoom-in').addEventListener('click', () => zoomAt(1.25)); node('tabletop-zoom-out').addEventListener('click', () => zoomAt(.8));
+  node('tabletop-fullscreen').addEventListener('click', () => {if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.();});
+  new ResizeObserver(() => {if (image.naturalWidth && !drag) fit();}).observe(board);
+  async function poll() {
+    try {
+      if (player) {
+        let target;
+        try {target = JSON.parse(localStorage.getItem(channelKey));} catch (_) { /* unchanged URL */ }
+        if (target && goodScene(target.scene) && /^[A-Za-z0-9_-]{1,80}$/.test(target.document) && Number.isInteger(target.floor) && target.floor >= -5 && target.floor <= 10 && (target.scene !== scene || target.document !== map || target.floor !== floor)) {
+          ++epoch; scene = target.scene; map = target.document; floor = target.floor; data = null; renderKey = ''; sheet.hidden = true;
+        }
+      }
+      if (!goodScene(scene) || loading || busy || drag || (!player && (tokenDirty || notesDirty))) return;
+      const currentEpoch = epoch;
+      const next = await json(base() + (player ? '/player' : '') + suffix());
+      if (currentEpoch !== epoch) return;
+      const changed = !data || data.revision !== next.revision || data.map_revision !== next.map_revision || data.floor !== next.floor;
+      if (changed || !renderKey) {
+        data = next; floor = next.floor; sync();
+        if (!player && selected && !tokenDirty) selectToken(selected);
+        await render(epoch, player && !renderKey); if (player) status(''); else status('Saved table refreshed.');
+      }
+    } catch (error) {if (player) {sheet.hidden = true; renderKey = '';} status(error.message + '. Trying again…');}
+    finally {setTimeout(poll, 1500);}
+  }
+  if (player) {
+    document.body.classList.add('tabletop-player');
+    ['tabletop-gm-head', 'tabletop-tools', 'tabletop-inspector'].forEach(id => {node(id).hidden = true;});
+    node('tabletop-empty').hidden = true; node('tabletop-save-state').hidden = true;
+    if (!goodScene(scene)) {status('Open the player window from Tabletop.'); return;}
+    poll(); return;
+  }
+  document.querySelectorAll('[data-tab]').forEach(el => el.addEventListener('click', () => tab(el.dataset.tab)));
+  document.querySelectorAll('[data-tool]').forEach(el => el.addEventListener('click', () => {
+    tool = el.dataset.tool; drag = null; guide(); node('tabletop-measure').textContent = '';
+    document.querySelectorAll('[data-tool]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.tool === tool)));
+    status(tool === 'select' ? 'Drag tokens to move or drag the background to pan.' : tool === 'sight' ? 'Click a point to reveal its sight into manual fog.' : 'Drag on the map to ' + ({ruler: 'measure a distance', area: 'measure an area radius', reveal: 'reveal an area', cover: 'cover an area'})[tool] + '.');
+  }));
+  node('tabletop-new-token').addEventListener('click', () => newToken());
+  node('tabletop-token-form').addEventListener('input', () => {tokenDirty = true; controls();});
+  node('tabletop-token-form').addEventListener('submit', async event => {
+    event.preventDefault(); if (!draft) return;
+    const row = {...draft, id: draft.id || makeId()};
+    draft.id = row.id;
+    ['name', 'label', 'kind', 'color', 'conditions', 'notes'].forEach(key => {row[key] = node('tabletop-token-' + key).value;});
+    ['x', 'y', 'size', 'vision'].forEach(key => {row[key] = Number(node('tabletop-token-' + key).value);});
+    ['hp', 'max_hp', 'initiative'].forEach(key => {const value = node('tabletop-token-' + key.replace('_', '-')).value; row[key] = value === '' ? null : Number(value);});
+    row.visible = node('tabletop-token-visible').checked;
+    if (await change({action: 'token', token: row}, 'Token saved.')) {tokenDirty = false; selectToken(row.id); controls();}
+  });
+  node('tabletop-token-cancel').addEventListener('click', () => {tokenDirty = false; draft = null; selected = null; node('tabletop-token-form').hidden = true; sync(); status('Token edit cancelled.');});
+  node('tabletop-token-remove').addEventListener('click', async () => {if (!selected) return; if (await change({action: 'remove', id: selected}, 'Token removed.')) {selected = null; draft = null; tokenDirty = false; node('tabletop-token-form').hidden = true; sync();}});
+  node('tabletop-scene').addEventListener('change', () => load(node('tabletop-scene').value));
+  node('tabletop-document').addEventListener('change', () => load(scene, node('tabletop-document').value, null));
+  node('tabletop-floor').addEventListener('change', () => load(scene, map, Number(node('tabletop-floor').value)));
+  node('tabletop-reload').addEventListener('click', () => {
+    if ((tokenDirty || notesDirty) && !window.confirm('Discard unsaved form edits and reload the saved table?')) return;
+    load(scene, map, floor, {force: true});
+  });
+  node('tabletop-players').addEventListener('click', () => {
+    announceDisplay(); window.CartoVoxTabletop.open({scene, document: map, floor: data.floor, players: true, channel}).catch(error => status(error.message));
+  });
+  node('tabletop-snap').addEventListener('change', () => change({action: 'options', snap: node('tabletop-snap').checked}));
+  node('tabletop-visibility').addEventListener('change', () => change({action: 'options', visibility: node('tabletop-visibility').value}, 'Player visibility saved.'));
+  node('tabletop-show-fog').addEventListener('change', drawFog);
+  for (const [id, op] of [['tabletop-reveal-party', 'party'], ['tabletop-fog-undo', 'undo'], ['tabletop-reveal-all', 'all'], ['tabletop-cover-all', 'reset']]) node(id).addEventListener('click', () => change({action: 'fog', op}, 'Manual fog saved.'));
+  for (const [id, action] of [['tabletop-initiative', 'initiative'], ['tabletop-turn', 'turn'], ['tabletop-end-combat', 'end-combat']]) node(id).addEventListener('click', () => change({action}, action === 'initiative' ? 'Initiative rolled. Edit tokens to add modifiers.' : 'Turn state saved.'));
+  const roll = expression => change({action: 'roll', expression, public: node('tabletop-dice-public').checked}, 'Dice rolled.');
+  node('tabletop-dice-form').addEventListener('submit', event => {event.preventDefault(); roll(node('tabletop-dice').value);});
+  document.querySelectorAll('[data-dice]').forEach(el => el.addEventListener('click', () => {node('tabletop-dice').value = el.dataset.dice; roll(el.dataset.dice);}));
+  node('tabletop-notes').addEventListener('input', () => {notesDirty = true; controls();});
+  node('tabletop-notes-save').addEventListener('click', async () => {if (await change({action: 'options', notes: node('tabletop-notes').value}, 'Session notes saved.')) {notesDirty = false; controls();}});
+  node('tabletop-campaign').addEventListener('change', async () => {if (await change({action: 'options', campaign: node('tabletop-campaign').value}, 'Campaign linked to this table.')) sourceChoices();});
+  node('tabletop-add-source').addEventListener('click', () => {
+    const value = node('tabletop-source').value, campaign = context.campaigns.find(row => row.id === data.state.campaign);
+    if (value.startsWith('character:')) {
+      const row = context.characters.find(row => 'character:' + row.id === value); if (row) newToken({name: row.name, label: campaign?.known.includes(row.id) ? row.name : 'Character', kind: 'party', source: row.id});
+    } else if (value.startsWith('campaign:')) {
+      const row = campaign?.tokens.find(row => 'campaign:' + row.id === value); if (row) newToken({name: row.name, label: row.visible ? row.name : 'Token', color: row.color, kind: row.kind === 'party' ? 'party' : 'marker', source: campaign.id + ':' + row.id});
+    } else status('Choose a token source first. Link this scene to a world in Scene Studio to use its characters.');
+  });
+  node('tabletop-copy-party').addEventListener('click', async () => {
+    for (const row of previousParty) {if (data.state.tokens.some(t => t.source && t.source === row.source)) continue; if (!await change({action: 'token', token: {...row, id: makeId(), x: 50, y: 50}}, 'Party token copied.')) break;}
+    previousParty = []; node('tabletop-copy-party').hidden = true;
+  });
+  node('tabletop-backup').addEventListener('click', () => {
+    const value = {format: 'cartovox-tabletop', version: 1, scene, document: map, floor: data.floor, map_revision: data.map_revision, state: data.state};
+    const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], {type: 'application/json'}));
+    const link = document.createElement('a'); link.href = url; link.download = 'tabletop-state.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  node('tabletop-restore').addEventListener('change', async event => {
+    const file = event.target.files[0]; event.target.value = ''; if (!file) return;
+    try {
+      if (file.size > 4 * 1024 * 1024) throw Error('Table-state files support up to 4 MiB.');
+      const value = JSON.parse(await file.text());
+      if (value.format !== 'cartovox-tabletop' || value.version !== 1 || value.scene !== scene || value.document !== map || value.floor !== data.floor || value.map_revision !== data.map_revision) throw Error('This table-state file belongs to a different scene, map, floor or map revision. Use a scene backup to transfer maps.');
+      // Keep a download of the current table before replacing it.
+      node('tabletop-backup').click();
+      await change({action: 'restore', state: value.state}, 'Table state restored; the previous table was downloaded as a safety copy.');
+    } catch (error) {status(error.message);}
+  });
+  addEventListener('beforeunload', event => {if (busy || loading || tokenDirty || notesDirty) {event.preventDefault(); event.returnValue = '';}});
+  (async () => {
+    controls();
+    try {
+      const all = await json('/api/scenes' + (world ? '?world_id=' + encodeURIComponent(world) : ''));
+      sceneRows = all.scenes; choices(node('tabletop-scene'), sceneRows, scene, 'Choose a saved scene');
+      if (goodScene(scene)) await load(scene, map, floor); else status(sceneRows.length ? 'Choose a saved scene to start or resume a table.' : 'Create or import a scene in Scene Studio, then return here.');
+    } catch (error) {status(error.message);}
+    poll();
+  })();
+}());

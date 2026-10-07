@@ -45,6 +45,7 @@ window.AtlasSceneWorkspace = {init() {
   node('scene-context').open = false;
   const backupRow = node('scene-backup').parentElement;
   node('scene-title').after(node('scene-back'));
+  node('scene-back').after(node('scene-open-tabletop'));
   const exportRow = node('btn-render-preview').parentElement;
   // Preview is always reachable, even when export options are closed.
   const previewButton = node('btn-render-preview');

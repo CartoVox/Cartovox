@@ -930,7 +930,7 @@ function renderProjectConnections(project, force = false) {
     const rows = (data.scenes || []).filter(row => row.link?.world_id === worldId && row.link?.region_id === projectId);
     scenes.innerHTML = rows.length ? rows.map(row => {
       const target = new URLSearchParams({world_id: worldId, region_id: projectId, scene: row.id});
-      return `<a class="btn btn-ghost btn-sm regional-scene-link" href="/scene-studio.html?${escapeHtml(target.toString())}">${escapeHtml(row.name)}</a>`;
+      return `<div class="btn-row"><a class="btn btn-ghost btn-sm regional-scene-link" href="/scene-studio.html?${escapeHtml(target.toString())}">${escapeHtml(row.name)}</a><button type="button" class="btn btn-ghost btn-sm" data-open-tabletop="${escapeHtml(row.id)}" data-tabletop-world="${escapeHtml(worldId)}">Play scene</button></div>`;
     }).join('') : '<p class="side-note">No linked scenes yet. Open Linked scenes to create an interior, cave, dungeon or other scene for this map.</p>';
   }).catch(error => {
     if (!current()) return;

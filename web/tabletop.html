@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="atlas-session-token" content="__ATLAS_SESSION_TOKEN__">
+<title>Tabletop · CartoVox</title>
+<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="tabletop.css">
+<script src="tabletop-launch.js" defer></script><script src="scene-fog-paint.js" defer></script>
+<script src="tabletop.js" defer></script><script src="app-settings.js" defer></script>
+</head><body class="tabletop-page">
+<header class="tabletop-head" id="tabletop-gm-head">
+  <div class="tabletop-brand"><span class="eyebrow">CartoVox · at the table</span><h1>Tabletop</h1></div>
+  <label class="tabletop-scene-choice">Scene<select id="tabletop-scene" aria-label="Tabletop scene"><option value="">Choose a saved scene</option></select></label>
+  <label>Map<select id="tabletop-document" aria-label="Saved scene map"><option value="composition">Composition</option></select></label>
+  <label>Floor<input id="tabletop-floor" type="number" min="-5" max="10" value="0" aria-label="Tabletop floor"></label>
+  <div class="btn-row"><button id="tabletop-players" class="btn btn-primary" disabled>Open player window</button><button id="tabletop-reload" class="btn btn-ghost">Reload saved table</button></div>
+</header>
+<main class="tabletop-layout">
+  <section class="tabletop-map-area" aria-label="Encounter map">
+    <nav class="tabletop-tools" id="tabletop-tools" aria-label="Map tools">
+      <button class="btn btn-ghost" data-tool="select" aria-pressed="true">Move / pan</button>
+      <button class="btn btn-ghost" data-tool="ruler" aria-pressed="false">Measure</button>
+      <button class="btn btn-ghost" data-tool="area" aria-pressed="false">Area radius</button>
+      <button class="btn btn-ghost" data-tool="sight" aria-pressed="false">Reveal by sight</button>
+      <button class="btn btn-ghost" data-tool="reveal" aria-pressed="false">Reveal area</button>
+      <button class="btn btn-ghost" data-tool="cover" aria-pressed="false">Cover area</button>
+      <button id="tabletop-fit" class="btn btn-ghost">Fit map</button>
+      <button id="tabletop-zoom-out" class="btn btn-ghost" aria-label="Zoom out">−</button>
+      <button id="tabletop-zoom-in" class="btn btn-ghost" aria-label="Zoom in">+</button>
+      <label class="tabletop-check"><input id="tabletop-snap" type="checkbox" checked> Snap</label>
+      <label>Distance<select id="tabletop-distance"><option value="direct">Straight line</option><option value="grid">One per diagonal</option><option value="alternating">Alternating diagonals</option></select></label>
+    </nav>
+    <div id="tabletop-board" tabindex="0" aria-label="Tabletop map. Drag tokens to move them. Drag the background to pan; scroll to zoom. Arrow keys move the selected token.">
+      <div id="tabletop-sheet" hidden><img id="tabletop-map" alt="Saved encounter map" draggable="false"><canvas id="tabletop-fog" aria-hidden="true"></canvas><div id="tabletop-tokens"></div><div id="tabletop-door-markers"></div><canvas id="tabletop-guide" aria-hidden="true"></canvas></div>
+      <div id="tabletop-empty"><h2>Bring your world to the table</h2><p>Choose a saved scene above. Interiors, caves, settlement plans and imported maps are ready to play.</p><a class="btn btn-secondary" href="/scene-studio.html" target="_blank" rel="noopener">Create or import a scene</a></div>
+    </div>
+    <footer class="tabletop-map-foot"><span id="tabletop-scale">No map open</span><span id="tabletop-measure" role="status"></span><button id="tabletop-fullscreen" class="btn btn-ghost">Full screen</button></footer>
+  </section>
+  <aside id="tabletop-inspector" aria-label="Game master controls">
+    <nav class="tabletop-tabs" aria-label="Table controls"><button data-tab="tokens" aria-pressed="true">Tokens</button><button data-tab="turns" aria-pressed="false">Turns & dice</button><button data-tab="fog" aria-pressed="false">Vision</button><button data-tab="context" aria-pressed="false">Connections</button></nav>
+    <section data-panel="tokens">
+      <div class="tabletop-section-head"><h2>On the table</h2><button id="tabletop-new-token" class="btn btn-secondary">Add token</button></div>
+      <p class="side-note">Select a token to edit. Drag to move; use the exact position fields with a keyboard.</p>
+      <div id="tabletop-token-list" class="tabletop-list"></div>
+      <form id="tabletop-token-form" hidden>
+        <h3 id="tabletop-token-heading">New token</h3>
+        <label>GM name<input id="tabletop-token-name" maxlength="80" required></label>
+        <label>Player label<input id="tabletop-token-label" maxlength="80" required></label>
+        <div class="tabletop-fields"><label>Kind<select id="tabletop-token-kind"><option value="party">Party</option><option value="npc" selected>NPC</option><option value="marker">Marker</option></select></label><label>Colour<input id="tabletop-token-color" type="color" value="#ae7857"></label></div>
+        <div class="tabletop-fields"><label>Left (%)<input id="tabletop-token-x" type="number" min="0" max="100" step="any" value="50" required></label><label>Top (%)<input id="tabletop-token-y" type="number" min="0" max="100" step="any" value="50" required></label></div>
+        <div class="tabletop-fields"><label>Size (cells)<input id="tabletop-token-size" type="number" min="0.25" max="10" step="0.25" value="1" required></label><label>Vision (<span class="tabletop-unit">ft</span>)<input id="tabletop-token-vision" type="number" min="0" max="1000" step="any" value="0" required></label></div>
+        <label class="tabletop-check"><input id="tabletop-token-visible" type="checkbox"> Share with players when revealed</label>
+        <div class="tabletop-fields"><label>HP · GM only<input id="tabletop-token-hp" type="number" min="-100000" max="100000" step="any"></label><label>Maximum HP<input id="tabletop-token-max-hp" type="number" min="0" max="100000" step="any"></label></div>
+        <label>Initiative · GM only<input id="tabletop-token-initiative" type="number" min="-1000" max="1000" step="any"></label>
+        <label>Conditions · shared<input id="tabletop-token-conditions" maxlength="120" placeholder="Prone, concentrating…"></label>
+        <label>GM notes<textarea id="tabletop-token-notes" maxlength="2000" rows="3"></textarea></label>
+        <p id="tabletop-token-source" class="side-note"></p>
+        <div class="btn-row"><button class="btn btn-primary" id="tabletop-token-save">Save token</button><button type="button" id="tabletop-token-cancel" class="btn btn-ghost">Cancel edit</button><button type="button" id="tabletop-token-remove" class="btn btn-ghost" hidden>Remove token</button></div>
+      </form>
+    </section>
+    <section data-panel="turns" hidden>
+      <h2>Turn order <span id="tabletop-round"></span></h2><div class="btn-row"><button id="tabletop-initiative" class="btn btn-secondary">Roll initiative</button><button id="tabletop-turn" class="btn btn-primary">Next turn</button><button id="tabletop-end-combat" class="btn btn-ghost">End combat</button></div>
+      <p class="side-note">Higher initiative acts first. Set your own values on tokens for your game's rules.</p><ol id="tabletop-turn-list"></ol>
+      <h2>Dice</h2><form id="tabletop-dice-form"><label>Roll<input id="tabletop-dice" value="d20" maxlength="20" placeholder="2d6+3" required></label><label class="tabletop-check"><input id="tabletop-dice-public" type="checkbox"> Show roll to players</label><button class="btn btn-secondary">Roll dice</button></form>
+      <div class="btn-row tabletop-quick-dice"><button data-dice="d4">d4</button><button data-dice="d6">d6</button><button data-dice="d8">d8</button><button data-dice="d10">d10</button><button data-dice="d12">d12</button><button data-dice="d20">d20</button><button data-dice="d100">d100</button></div><ol id="tabletop-rolls" class="tabletop-rolls" aria-label="Dice history"></ol>
+    </section>
+    <section data-panel="fog" hidden>
+      <h2>What players see</h2><label>Visibility<select id="tabletop-visibility"><option value="manual">Manual exploration fog</option><option value="party">Live token sight</option></select></label>
+      <p class="side-note">Live sight shows the area visible from shared tokens with a vision range. Walls and closed doors block it. Manual fog keeps areas revealed until you cover them.</p>
+      <label class="tabletop-check"><input id="tabletop-show-fog" type="checkbox" checked> Show player fog over GM map</label>
+      <div class="btn-row"><button id="tabletop-reveal-party" class="btn btn-secondary">Reveal party sight into manual fog</button><button id="tabletop-fog-undo" class="btn btn-ghost">Undo fog</button><button id="tabletop-reveal-all" class="btn btn-ghost">Reveal all</button><button id="tabletop-cover-all" class="btn btn-ghost">Cover all</button></div>
+      <h2>Doors</h2><p class="side-note">Changing a door here affects this table's sight and picture. The saved map stays as authored.</p><div id="tabletop-doors" class="tabletop-list"></div>
+    </section>
+    <section data-panel="context" hidden>
+      <h2>Scene connections</h2><p id="tabletop-context" class="side-note"></p><div class="btn-row"><a id="tabletop-edit-scene" class="btn btn-secondary" target="_blank" rel="noopener">Edit scene</a><a id="tabletop-open-world" class="btn btn-ghost" target="_blank" rel="noopener" hidden>Open linked world & lore</a></div>
+      <div id="tabletop-related" class="tabletop-list"></div><button id="tabletop-copy-party" class="btn btn-ghost" hidden>Copy party from previous table</button>
+      <h3>Map pins & GM notes</h3><div id="tabletop-scene-pins" class="tabletop-list"></div><div id="tabletop-imported-notes"></div>
+      <h2>Campaign & characters</h2><label>Linked campaign<select id="tabletop-campaign"><option value="">No campaign selected</option></select></label><p id="tabletop-campaign-clock" class="side-note"></p><label>Token source<select id="tabletop-source"><option value="">Choose a character or campaign token</option></select></label><button id="tabletop-add-source" class="btn btn-secondary">Prepare token from source</button><p class="side-note">Creates a table token without moving its world marker. GM names and source references stay private. Choose the player label and sharing in Tokens.</p>
+      <h2>Session notes · GM only</h2><textarea id="tabletop-notes" rows="5" maxlength="12000" aria-label="GM session notes"></textarea><button id="tabletop-notes-save" class="btn btn-secondary">Save session notes</button>
+      <h2>Keep your table</h2><div class="btn-row"><button id="tabletop-backup" class="btn btn-ghost">Export table state</button><label class="btn btn-ghost" tabindex="0">Restore table state<input id="tabletop-restore" type="file" accept=".json" hidden></label></div><p class="side-note">Table state also travels in scene backups. A table-state file restores the current map and floor; it does not contain the map image.</p>
+    </section>
+  </aside>
+</main>
+<div class="tabletop-status-row"><p id="tabletop-status" role="status" aria-live="polite">Opening tabletop…</p><span id="tabletop-save-state"></span></div>
+<div id="tabletop-player-info" hidden><span id="tabletop-player-turn"></span><ol id="tabletop-player-rolls"></ol></div>
+</body></html>

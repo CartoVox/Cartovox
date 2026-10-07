@@ -73,6 +73,16 @@ recorded here before Delta V7 is released.
 
 ## Virtual tabletops
 
+- **Play inside CartoVox.** Open a scene → Open tabletop window, choose Play
+  in the scene library, or use Tabletop window in the World Library or
+  Campaign workspace. Child maps' linked scenes also offer Play scene.
+  The separate GM window has movable tokens, grid snapping, measurement and
+  area radius, HP and conditions, turn order, dice, fog, live token sight and
+  doors. Open player window for a second local display that follows scene
+  and floor changes. Connections includes parent/child scenes, map pins,
+  linked world/lore, campaign markers, character sources and imported Atlas
+  notes. Export/restore table state or retain it in a scene backup.
+
 - **Native tabletop engine.** Saved scenes now have independent table state
   for tokens, hit points, initiative, dice, fog and door overrides, per map
   and floor. Live sight uses the scene's walls, doors and token vision range.

@@ -309,6 +309,7 @@ let renderStudioDomain;
         }
         if (key === 'scenes') {
           button('Open ' + scene.name, 'Opening…', () => openScene(scene));
+          button('Play ' + scene.name, 'Opening table…', () => CartoVoxTabletop.open({scene: scene.id}));
           button('Move to trash', 'Moving…', async () => { await json(`/api/scenes/${scene.id}/trash`, {}); await refresh(); },
             () => confirmation({title: 'Move scene to trash?', description: `${scene.name} and its documents can be restored later. Child scenes stay in the library and keep their parent reference.`, confirmLabel: 'Move to trash'}));
         } else button('Restore ' + scene.name, 'Restoring…', async () => { await json(`/api/scenes/${scene.id}/restore`, {}); await refresh(); });
@@ -394,6 +395,10 @@ let renderStudioDomain;
       if (await renderStudioDomain.flush() && !node('scene-region-create').hidden) CartoVoxPage.go(node('scene-region-create').href);
     });
     node('scene-link-save').addEventListener('click', () => { linkDirty = true; saveLink(); });
+    node('scene-open-tabletop').addEventListener('click', () => {
+      CartoVoxTabletop.open({scene: state.activeWorldId, document: node('map-document-select')?.value || 'composition',
+        beforeOpen: () => renderStudioDomain.flush()}).catch(error => status(error.message));
+    });
     node('scene-link-reload').addEventListener('click', async () => {
       if (linkSaving) await linkSaving;
       if (!linkDirty || await confirmation({title: 'Reload saved link?', description: 'Discard the open link choices and read the saved link.', confirmLabel: 'Reload saved'})) await loadLink();
