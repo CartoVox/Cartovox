@@ -752,16 +752,18 @@ def test_byte_pressure_evicts_large_holders_before_small_views():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_complete_categories_keep_accessible_counts_without_a_visible_fraction():
+def test_every_category_shows_visible_and_accessible_availability_counts():
     workspace = json.dumps(str(WEB / 'map-workspace.js'))
     result = _run(f"""
       const state={{...baseState,mapCatalogGroups:[
-        {{id:'terrain',title:'Terrain'}},{{id:'climate',title:'Climate'}}
+        {{id:'terrain',title:'Terrain'}},{{id:'climate',title:'Climate'}},
+        {{id:'water',title:'Water'}}
       ],mapCatalog:[
         {{id:'one',group:'terrain',title:'One',available:true}},
         {{id:'two',group:'terrain',title:'Two',available:true}},
         {{id:'three',group:'climate',title:'Three',available:true}},
         {{id:'four',group:'climate',title:'Four',available:false}},
+        {{id:'five',group:'water',title:'Five',available:false}},
       ]}};
       const controller=mapCatalog.create({{document,window:windowTarget,state,elements,
         mapWorkspace:require({workspace}),requestAnimationFrame:()=>{{}}}});
@@ -770,6 +772,8 @@ def test_complete_categories_keep_accessible_counts_without_a_visible_fraction()
     """)
     assert 'aria-label="Terrain, 2 available of 2 maps"' in result
     assert 'aria-label="Climate, 1 available of 2 maps"' in result
-    assert result.count('class="map-category-count"') == 1
+    assert 'aria-label="Water, 0 available of 1 maps"' in result
+    assert result.count('class="map-category-count"') == 3
+    assert 'aria-hidden="true">2/2</span>' in result
     assert 'aria-hidden="true">1/2</span>' in result
-    assert '>2/2</span>' not in result
+    assert 'aria-hidden="true">0/1</span>' in result
