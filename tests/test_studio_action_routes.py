@@ -41,7 +41,7 @@ def _world_action(root: Path, suffix: str, body=None):
 def test_registries_are_unique_governed_and_match_examples():
     patterns = [route.pattern for route in ACTION_ROUTES]
     assert len(patterns) == len(set(patterns))
-    assert '/api/starter-worlds/open' in patterns
+    assert '/api/starter-worlds/open' not in patterns
     world_patterns = [route.pattern for route in WORLD_ACTION_ROUTES]
     # 25 before the oblique camera, 26 before the sculpt quick look, 27
     # before a settlement could be kept in place through rebuilds, 28 before

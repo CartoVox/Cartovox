@@ -91,7 +91,6 @@
   const ZONE_LABELS = Object.freeze({
     // Library: Trash folds away beneath the shelf.
     'region:trash-section': 'Library: Trash',
-    'region:starter-world-gallery': 'Library: offline starter worlds',
     'region:sync-safety-panel': 'Library: sync safety',
     // World: the map, its toolbar and its workbenches.
     'region:map-tools-menu': 'Map toolbar: Tools menu',

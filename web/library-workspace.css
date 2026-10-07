@@ -1,23 +1,6 @@
 @layer reset, tokens, base, components, workspaces, theme, overrides;
 
 @layer workspaces {
-.starter-world-gallery {
-  margin-block: var(--space-4);
-  padding: var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--space-2);
-}
-.starter-world-gallery > summary { cursor: pointer; font-weight: 600; }
-.starter-world-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
-  gap: var(--space-4);
-  margin-top: var(--space-4);
-}
-.starter-world-card { min-width: 0; overflow-wrap: anywhere; }
-.starter-world-card img { display: block; width: 100%; height: auto; border-radius: var(--space-2); }
-.starter-world-card .btn-row { flex-wrap: wrap; }
-.starter-world-card .btn { white-space: normal; }
 /* =====================================================================
    Library: resume first.
 

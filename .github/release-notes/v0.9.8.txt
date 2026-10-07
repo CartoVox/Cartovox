@@ -5,6 +5,13 @@ since Delta V6, which was shared with invited testers on 6 October 2026.
 This note grows as completed work lands, with each implementation section
 recorded here before Delta V7 is released.
 
+## Library
+
+- **A smaller bundle for authors creating their own worlds.** Removed the
+  offline starter-world gallery and its prebuilt worlds, freeing about 227 MiB
+  of bundled resources. Any starter world you already saved remains an ordinary
+  editable project in your Library, including its notes and backup support.
+
 ## Create
 
 - **Fast builds can use spare CPU and RAM beyond atlas rendering.** Build →
@@ -137,6 +144,10 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- The starter-pack removal passed 247 focused checks and three responsive
+  Library journeys. Existing adopted worlds retain their metadata and numerical
+  data through opening and backup/restore. About 227 MiB of bundled resources
+  were removed; compressed installer savings await a new desktop build.
 - The child-map changes passed focused source checks and browser journeys on
   desktop, laptop and compact layouts, including existing nested counties,
   refinement, sculpting and regional hotspots. The two-hour full suite was

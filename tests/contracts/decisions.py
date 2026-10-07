@@ -59,9 +59,8 @@ from __future__ import annotations
 # Published measurements distinguish simulation/server RSS from a sampled
 # source browser tree; no native 8 GB or frozen cross-platform pass is implied.
 
-# E-03: Library's collapsed starter gallery loads seven bundled Sketch projects
-# on demand. Its own disclosure contains copy/refresh controls; imports preserve
-# numerical fields and an origin marker avoids replacing an edited local copy.
+# E-03 retired for V7 at the user's request: remove the bundled starter pack,
+# gallery and adoption endpoints. Previously saved copies remain ordinary worlds.
 
 # E-02: each source owns an Export animation disclosure in its existing
 # Deep Time playback, Weather Year or Chronicle surface. Options/Stop/downloads
@@ -538,6 +537,13 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    "data:button:data-starter-refresh=": "User-requested V7 removal of the bundled starter-world gallery; no catalog remains to refresh.",
+    "label:summary:Explore an offline starter world": (
+        "User-requested V7 removal (2026-10-07): retire the bundled example "
+        "gallery and its 227 MiB of starter assets; existing saved copies remain ordinary projects."),
+    "GET /api/starter-worlds": "User-requested V7 removal of the bundled starter-world gallery and catalog.",
+    "GET /api/starter-worlds/preview": "User-requested V7 removal of bundled starter-world previews.",
+    "POST /api/starter-worlds/open": "User-requested V7 removal of new starter adoption; existing library copies remain usable.",
     # These controls arrived after v0.7.6, so the baseline ledger cannot
     # claim them. Record their replacements in the current-surface ledger.
     "id:manuscript-plan-toggle": "C-09: Chapter panel tab; write-panel-toggle opens it",

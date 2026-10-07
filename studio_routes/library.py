@@ -12,7 +12,6 @@ from typing import Any, Literal
 from studio_routes.parsers import JsonResponse, RouteResponse, query_flag, query_value
 from studio_routes.request import resolve_world_directory
 from studio_routes.animation_exports import get_animation
-from studio_routes.starter_worlds import get_starters, get_starter_preview
 from world.manifest import load_manifest, read_json
 from world.manager import saved_world_seed
 
@@ -317,8 +316,6 @@ def delete_saved_world(world_id: str | None, _world_dir: str | None,
 
 
 LIBRARY_ROUTES = (
-    _exact("GET", "/api/starter-worlds", get_starters),
-    _exact("GET", "/api/starter-worlds/preview", get_starter_preview),
     _exact("GET", "/api/animations/download", get_animation),
     _exact("GET", "/api/search", get_search),
     _world_route("GET", "/api/worlds/{world_id}/build-record",

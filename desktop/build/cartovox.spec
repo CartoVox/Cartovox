@@ -82,7 +82,6 @@ analysis = Analysis(
         # only the third-party libraries and fonts stay loose.
         (str(WEB_PACK), "."),
         (str(ROOT / "web" / "vendor"), "web/vendor"),
-        (str(ROOT / "assets" / "starter-worlds"), "assets/starter-worlds"),
         (str(ROOT / "assets" / "low-memory"), "assets/low-memory"),
         (str(ROOT / "assets" / "foundry"), "assets/foundry"),
         (str(ROOT / ".github" / "release-notes" / "*.txt"), ".github/release-notes"),
