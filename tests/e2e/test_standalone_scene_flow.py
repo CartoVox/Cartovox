@@ -109,8 +109,11 @@ def test_standalone_scene_library_and_backup(atlas_page,tmp_path):
     page.get_by_role('button',name='Open Quiet tower',exact=True).wait_for()
     assert page.locator('#scene-library-count').inner_text() == '1'
     assert page.locator('#scene-trash-count').inner_text() == '0'
+    page.locator('#scene-import-open').click()
+    page.locator('#scene-import-popup').wait_for(state='visible')
     page.locator('#scene-import').set_input_files(backup)
     page.locator('#scene-title').get_by_text('Quiet tower (Imported)',exact=True).wait_for()
+    assert not page.locator('#scene-import-popup').is_visible()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     assert page.locator('#render-object-list option').count()==1
     assert len(list((atlas_page.server.data_root/'scenes').glob('scene_*')))==2

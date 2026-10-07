@@ -17,6 +17,30 @@ let renderStudioDomain;
     node('scene-name').select();
     status('Name your scene, choose a canvas, then choose Create scene.');
   });
+  const importPopup = node('scene-import-popup');
+  node('scene-import-open').addEventListener('click', () => importPopup.showModal());
+  node('scene-import-close').addEventListener('click', () => importPopup.close());
+  importPopup.addEventListener('keydown', event => {
+    if (event.key !== 'Tab') return;
+    const controls = [...importPopup.querySelectorAll('.btn')];
+    const first = controls[0], last = controls[controls.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault(); last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault(); first.focus();
+    }
+  });
+  importPopup.addEventListener('click', event => {
+    if (event.target !== importPopup) return;
+    const bounds = importPopup.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right
+        || event.clientY < bounds.top || event.clientY > bounds.bottom) importPopup.close();
+  });
+  for (const id of ['scene-import', 'scene-tree-import', 'scene-atlas-import']) {
+    node(id).addEventListener('change', event => {
+      if (event.target.files.length && importPopup.open) importPopup.close();
+    });
+  }
   let hotspots, fog, sceneViews, atlasOriginal = null;
   let linkEpoch = 0, linkRevision = 0, linkDirty = false, linkReady = false;
   let linkSaving = null;
@@ -115,7 +139,7 @@ let renderStudioDomain;
     const disabled=transferBusy||hierarchyBusy||navigationBusy;
     // trackWork temporarily replaces the import label's children with its
     // progress display. Its restored input is synchronized again on release.
-    for(const id of ['scene-tree-backup','scene-tree-import','scene-image-import','scene-atlas-import','scene-atlas-import-selected','scene-atlas-cancel']) {
+    for(const id of ['scene-tree-backup','scene-tree-import','scene-image-import','scene-atlas-import','scene-atlas-import-selected','scene-atlas-cancel','scene-import-open']) {
       const control=node(id);if(control)control.disabled=disabled;
     }
   }

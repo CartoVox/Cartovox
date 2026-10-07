@@ -115,11 +115,8 @@
 <h2 id="scene-import-title">Bring your map</h2><p>Make a city, cave or encounter image your canvas, or pick up where a saved scene left off.</p>
 <div class="scene-starter-actions">
 <label class="btn btn-secondary" role="button" tabindex="0">Add your map image<input id="scene-image-import" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" hidden></label>
-<details class="scene-import-options"><summary>Import a saved scene</summary><div class="scene-import-actions">
-<label class="btn btn-secondary" role="button" tabindex="0">Import Atlas VTT collection<input id="scene-atlas-import" type="file" accept=".atlas-collection.zip,.zip" hidden></label>
-<label class="btn btn-secondary" role="button" tabindex="0">Import scene backup<input id="scene-import" type="file" accept=".atlas-scene,.zip" hidden></label>
-<label class="btn btn-ghost" role="button" tabindex="0">Import scene tree<input id="scene-tree-import" type="file" accept=".atlas-scene-tree,.zip" hidden></label>
-</div></details></div></div></article>
+<button type="button" class="btn btn-ghost" id="scene-import-open" aria-haspopup="dialog" aria-controls="scene-import-popup">Import a saved scene</button>
+</div></div></article>
 </div>
 <section id="scene-atlas-choices" hidden><label>Scene in this Atlas collection<select id="scene-atlas-choice"></select></label><div class="btn-row"><button id="scene-atlas-import-selected" type="button" class="btn btn-secondary">Import selected scene</button><button id="scene-atlas-cancel" type="button" class="btn btn-ghost">Cancel import</button></div><p class="side-note">Creates a new scene; the original collection travels with its backup.</p></section>
 <section class="scene-blank-setup" id="scene-blank-setup" tabindex="-1" aria-labelledby="scene-blank-setup-title">
@@ -179,6 +176,15 @@
 <div class="btn-row scene-context-actions"><button id="scene-link-refresh" class="btn btn-ghost" type="button">Refresh map and place choices</button><a id="scene-region-create" class="btn btn-ghost" hidden>Create a regional map</a></div>
 <div class="btn-row scene-context-actions"><button id="scene-link-reload" class="btn btn-ghost" type="button">Reload saved link</button><a id="scene-link-open" class="btn btn-ghost" hidden>Open linked world</a></div></details>
 <div id="scene-editor-host"></div><img id="scene-output" hidden alt="Finished scene composition"></section>
+<dialog id="scene-import-popup" class="scene-import-popup" aria-labelledby="scene-import-popup-title">
+<h2 id="scene-import-popup-title">Import a saved scene</h2>
+<div class="scene-import-actions">
+<label class="btn btn-secondary" role="button" tabindex="0">Import Atlas VTT collection<input id="scene-atlas-import" type="file" accept=".atlas-collection.zip,.zip" hidden></label>
+<label class="btn btn-secondary" role="button" tabindex="0">Import scene backup<input id="scene-import" type="file" accept=".atlas-scene,.zip" hidden></label>
+<label class="btn btn-secondary" role="button" tabindex="0">Import scene tree<input id="scene-tree-import" type="file" accept=".atlas-scene-tree,.zip" hidden></label>
+</div>
+<div class="btn-row scene-import-close-row"><button type="button" id="scene-import-close" class="btn btn-ghost" data-panel-close>Close</button></div>
+</dialog>
 <dialog id="scene-confirm"><form method="dialog"><h2></h2><p></p><div class="btn-row"><button value="cancel" class="btn btn-ghost" data-i18n="Cancel">Cancel</button><button value="confirm" class="btn btn-primary" data-i18n="Continue">Continue</button></div></form></dialog>
 </main>
 <script src="shared-helpers.js"></script><script src="interaction-state.js"></script><script src="select-picker.js"></script><script src="persistent-undo.js"></script><script src="render-command-history.js"></script><script src="render-scenes.js"></script><script src="render-art.js"></script><script src="render-paint.js"></script><script src="render-curves.js"></script><script src="render-sight.js"></script><script src="render-reference-warp.js"></script><script src="render-reference.js"></script><script src="render-groups.js"></script><script src="render-transforms.js"></script><script src="render-object-style.js"></script><script src="render-clips.js"></script><script src="render-layer-tree.js"></script><script src="render-reference-snap.js"></script><script src="render-painting.js"></script><script src="render-structure-links.js"></script><script src="render-spatial.js"></script><script src="render-retained.js"></script><script src="render-objects.js"></script><script src="render-structures.js"></script><script src="render-structure-library.js"></script><script src="render-style-library.js"></script><script src="render-artwork-library.js"></script><script src="render-place-labels.js"></script><script src="render-lettering.js"></script><script src="render-feature-lettering.js"></script><script src="render-art-directions.js"></script><script src="render-showcase-review.js"></script><script src="render-ramp.js"></script><script src="render-recipes.js"></script><script src="map-documents.js"></script><script src="render-studio.js"></script><script src="scene-hotspots.js"></script><script src="scene-fog-paint.js"></script><script src="scene-fog.js"></script><script src="scene-workspace.js"></script><script src="scene-iso-kit.js"></script><script src="scene-iso.js"></script><script src="scene-iso-view.js"></script><script src="scene-views.js"></script><script src="scene-studio.js"></script>

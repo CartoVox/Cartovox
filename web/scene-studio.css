@@ -300,8 +300,12 @@ html.embedded-page .scene-page main { box-shadow: none; }
   min-height: calc(var(--control-h) + var(--control-h-sm) + var(--space-2)); align-content: start;
 }
 .scene-starter-actions > .btn-ghost { min-height: var(--control-h-sm); font-size: var(--text-sm); }
-.scene-import-options > summary { color: var(--ink-2); font-size: var(--text-sm); }
-.scene-import-actions { display: grid; gap: var(--space-2); padding-top: var(--space-2); }
+.scene-import-actions { display: grid; gap: var(--space-2); }
+.scene-page .scene-import-popup { width: min(420px, calc(100vw - 2 * var(--space-4))); }
+.scene-import-popup h2 { margin-bottom: var(--space-4); }
+.scene-import-popup .btn { height: auto; min-height: var(--control-h); white-space: normal; text-align: center; }
+.scene-import-close-row { justify-content: flex-end; margin-top: var(--space-4); }
+.scene-import-popup::backdrop { background: color-mix(in srgb, var(--shadow-ink) 55%, transparent); }
 .scene-blank-setup {
   padding: var(--space-4); border: 1px solid var(--rule); border-inline-start: 2px solid var(--accent-line);
   border-radius: var(--r); background: var(--sheet-2); scroll-margin-top: var(--space-4);
@@ -366,7 +370,7 @@ html.embedded-page .scene-page main { box-shadow: none; }
   .scene-starter > img { max-height: 150px; object-fit: cover; }
   .scene-starter-actions { min-height: 0; }
   .scene-starter .btn, .scene-blank-setup .scene-create > button,
-  .scene-import-options > summary { min-height: 44px; }
+  .scene-import-popup .btn { min-height: 44px; }
   .scene-page .scene-card { padding: var(--space-3); }
   .scene-card .btn-row { width: 100%; }
   .scene-card .btn-row .btn { flex: 1 1 auto; }
