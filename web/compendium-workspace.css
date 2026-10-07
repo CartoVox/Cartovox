@@ -17,6 +17,66 @@
 .compendium-section-count { font: var(--text-xs)/1 var(--mono); color: var(--ink-3); }
 .compendium-section-status { margin: var(--space-2) 0; color: var(--ink-3); font-size: var(--text-sm); }
 
+/* One scrolling desk, with section navigation and the original undo controls
+   always in reach. Feature controllers still own each card's fields. */
+.lore-desk {
+  --lore-desk-head-h: 112px;
+  gap: var(--space-4); scroll-padding-top: calc(var(--lore-desk-head-h) + var(--space-3));
+}
+.lore-desk-head {
+  position: sticky; top: 0; z-index: 3; display: grid; gap: var(--space-3);
+  margin: 0; padding-bottom: var(--space-3); background: var(--sheet);
+  border-bottom: 1px solid var(--rule-2);
+}
+.lore-desk-title-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.lore-desk-title-row h3 { margin: 0; font: 500 var(--text-xl)/1.3 var(--serif); color: var(--ink); }
+.lore-desk-commands { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-3); }
+.lore-desk-jump { display: grid; flex: 1 1 180px; gap: var(--space-1); min-width: 0; font-size: var(--text-sm); color: var(--ink-2); }
+.lore-desk-jump select { width: 100%; min-width: 0; min-height: var(--control-h); font-size: var(--text-base); }
+.lore-desk-head .le-history { margin: 0; gap: var(--space-2); flex-wrap: wrap; }
+.lore-desk-head .le-history .btn { min-height: var(--control-h); }
+.lore-desk .lore-desk-section {
+  min-width: 0; gap: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--rule);
+  scroll-margin-top: calc(var(--lore-desk-head-h) + var(--space-3));
+}
+.lore-desk .lore-desk-section-title { margin: 0; font: 500 var(--text-lg)/1.35 var(--serif); color: var(--ink); }
+.lore-desk .authoring-tool > summary { font: 500 var(--text-lg)/1.35 var(--serif); color: var(--ink); }
+.lore-desk :is(.le-regiments-rows, .le-markets-rows, .le-provinces-rows) { max-height: none; overflow: visible; margin: 0; gap: var(--space-3); }
+.lore-desk :is(.le-regiment, .le-market, .le-province) {
+  display: grid; min-width: 0; gap: var(--space-3); padding: var(--space-3);
+  background: var(--sheet-2); border: 1px solid var(--rule); border-radius: var(--r);
+}
+.lore-desk :is(.le-regiment, .le-market) label { display: grid; min-width: 0; gap: var(--space-1); color: var(--ink-2); font-size: var(--text-sm); }
+.lore-desk :is(.le-regiment, .le-market) :is(input, select) { min-width: 0; min-height: var(--control-h); }
+.lore-desk :is(.le-regiment, .le-market) textarea { min-width: 0; font-family: var(--sans); font-size: var(--text-base); line-height: 1.5; }
+.lore-desk .le-regiment-head { flex-wrap: wrap; gap: var(--space-2); }
+.lore-desk .le-regiment-kind { color: var(--accent); font: 600 var(--text-xs)/1.4 var(--sans); letter-spacing: .06em; text-transform: uppercase; }
+.lore-desk .le-regiment-head [data-regiment-remove] { margin-left: auto; }
+.lore-desk .lore-card-name input { font-family: var(--serif); font-size: var(--text-lg); }
+.lore-desk .le-regiment-station select { width: 100%; max-width: none; }
+.lore-desk .le-regiment-units { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
+.lore-desk .le-regiment[data-kind="fleet"] .le-regiment-units { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.lore-desk .le-regiment-units label { color: var(--ink-2); font-size: var(--text-sm); }
+.lore-desk .le-market-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); }
+.lore-desk .le-market-head h4 { margin: 0; color: var(--ink); font: 500 var(--text-xl)/1.3 var(--serif); }
+.lore-desk :is(.le-market-meta, .le-regiment-meta) { margin: 0; font-size: var(--text-sm); color: var(--ink-3); }
+.lore-card-goods { display: grid; min-width: 0; margin: 0; padding: var(--space-2) 0 0; border: 0; gap: var(--space-2); }
+.lore-card-goods legend { padding: 0; color: var(--ink-2); font-size: var(--text-sm); }
+.lore-desk .le-market-goods { gap: var(--space-2); }
+.lore-desk .le-market-good { padding: var(--space-1) var(--space-2); background: var(--sheet); border-color: var(--rule-2); font-size: var(--text-sm); }
+.lore-desk .le-market-known { margin: 0; font-size: var(--text-sm); line-height: 1.5; }
+.lore-section-footer { position: sticky; bottom: 0; z-index: 2; display: grid; gap: var(--space-2); padding: var(--space-3) 0; background: var(--sheet); border-top: 1px solid var(--rule); }
+.lore-section-footer .btn-row { flex-wrap: wrap; gap: var(--space-2); }
+.lore-section-footer .side-note { margin: 0; overflow-wrap: anywhere; }
+.lore-section-footer .side-note:empty { display: none; }
+.lore-desk .btn { height: auto; min-height: var(--control-h-sm); white-space: normal; }
+.lore-desk :is(button, select, input, textarea):focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+
+@media (max-width: 620px) {
+  .lore-desk .le-regiment-units { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lore-desk :is(.le-regiment, .le-market) :is(input, select, textarea) { font-size: var(--text-lg); }
+}
+
 /* Realm artwork uses the same desk as the lore editor. Keep the original
    controls and preview owners, with visible labels even when notes fold. */
 .realm-design {
@@ -172,6 +232,13 @@
   }
   #app #tab-dossier #lore-editor > .lore-editor-body {
     width: min(560px, calc(100vw - 380px));
+  }
+  #app #tab-dossier .lore-desk-head {
+    margin: calc(0px - var(--space-4)) calc(0px - var(--space-4)) 0;
+    padding: var(--space-3) var(--space-4); top: calc(0px - var(--space-4));
+  }
+  #app #tab-dossier .lore-section-footer {
+    bottom: calc(0px - var(--space-4)); padding-bottom: var(--space-4);
   }
   #app #tab-dossier .le-arms-controls .realm-design-fields:not(:first-child) {
     grid-template-columns: repeat(3, minmax(0, 1fr));

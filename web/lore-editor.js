@@ -174,7 +174,9 @@ function populateLoreEditor() {
   const noWorld = document.getElementById('le-no-world');
   if (!body) return;
   if (noWorld) noWorld.style.display = hasWorld ? 'none' : 'block';
-  body.querySelectorAll('input, select, textarea, button').forEach(el => { el.disabled = !hasWorld; });
+  body.querySelectorAll('input, select, textarea, button').forEach(el => {
+    if (!el.hasAttribute('data-lore-presentation')) el.disabled = !hasWorld;
+  });
   if (hasWorld) renderHistory();
   if (!hasWorld || !lore) return;
 

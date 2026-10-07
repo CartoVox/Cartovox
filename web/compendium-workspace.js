@@ -101,6 +101,95 @@
     for (const menu of [editor, transfers]) menu.addEventListener('toggle', () => {
       if (menu.open) for (const other of [editor, transfers]) if (other !== menu) other.open = false;
     });
+    // A jump menu adopts the original sections without replacing their
+    // forms. Drafts, lazy tool mounting and direct authoring links keep the
+    // same DOM nodes and the same save/undo owners.
+    function initLoreDesk() {
+      const body = doc.getElementById('lore-editor-body');
+      if (!body) return;
+      body.classList.add('lore-desk');
+      const head = make('header', 'lore-desk-head');
+      const titleRow = make('div', 'lore-desk-title-row');
+      const title = make('h3'); title.textContent = 'Lore editor';
+      const close = make('button', 'icon-btn'); close.type = 'button';
+      close.textContent = '×'; close.setAttribute('aria-label', 'Close lore editor');
+      close.dataset.panelClose = ''; close.dataset.lorePresentation = '';
+      close.addEventListener('click', () => {
+        editor.open = false; editor.querySelector(':scope > summary').focus();
+      });
+      titleRow.append(title, close);
+      const commands = make('div', 'lore-desk-commands');
+      const label = make('label', 'lore-desk-jump');
+      const caption = make('span'); caption.textContent = 'Jump to section';
+      const jump = make('select'); jump.dataset.lorePresentation = '';
+      jump.setAttribute('aria-label', 'Jump to a Lore editor section');
+      label.append(caption, jump); commands.append(label);
+      const history = body.querySelector('.le-history');
+      if (history) commands.append(history);
+      head.append(titleRow, commands); body.prepend(head);
+      const sections = [
+        ['World', 'World name', 'le-world-name'],
+        ['World', 'Rename a place or people', 'le-rename-kind'],
+        ['World', 'Suggested lore', 'le-generated-lore'],
+        ['World', 'Realms & settlements', 'le-peoples'],
+        ['Realm', 'Realm details', 'le-realm-select'],
+        ['Realm', 'Arms', 'le-arms'], ['Realm', 'Flags', 'le-flags'],
+        ['Realm', 'Diplomacy', 'le-diplomacy'], ['Realm', 'Provinces', 'le-provinces'],
+        ['Realm', 'Armies & fleets', 'le-regiments'], ['Realm', 'Markets', 'le-markets'],
+        ['Realm', 'Political detail', 'le-political-detail'],
+        ['Records', 'Timeline events', 'le-era-select'],
+        ['Records', 'Story hooks', 'le-hook-title'], ['Records', 'Author notes', 'le-note-slug'],
+        ['Records', 'Religion & language trees', 'le-lineages'],
+        ['Advanced', 'Raw JSON overrides', 'le-json'],
+      ];
+      const targets = new Map();
+      function syncSections() {
+        const prior = jump.value;
+        const blank = make('option'); blank.value = ''; blank.textContent = 'Choose a section…';
+        const options = [blank], categories = new Map(); targets.clear();
+        for (const [category, name, anchor] of sections) {
+          const node = doc.getElementById(anchor);
+          const section = node?.closest('.le-group');
+          if (!section || !body.contains(section)) continue;
+          if (!section.id) section.id = 'lore-section-' + anchor;
+          section.classList.add('lore-desk-section');
+          // Section headings are content, while labels that contain a
+          // field remain labels. Keep translation attributes and hint nodes.
+          const old = section.querySelector(':scope > label');
+          if (old && !old.htmlFor && !old.querySelector('input, select, textarea')) {
+            const heading = make('h3', 'lore-desk-section-title');
+            for (const attr of old.attributes) heading.setAttribute(attr.name, attr.value);
+            heading.classList.add('lore-desk-section-title');
+            heading.append(...old.childNodes); old.replaceWith(heading);
+          }
+          if (!categories.has(category)) {
+            const group = make('optgroup'); group.label = category;
+            categories.set(category, group); options.push(group);
+          }
+          const option = make('option'); option.value = section.id; option.textContent = name;
+          categories.get(category).append(option); targets.set(section.id, section);
+        }
+        jump.replaceChildren(...options); jump.value = targets.has(prior) ? prior : '';
+      }
+      function headSize() {
+        if (head.offsetHeight) body.style.setProperty('--lore-desk-head-h', head.offsetHeight + 'px');
+      }
+      jump.addEventListener('change', () => {
+        const section = targets.get(jump.value); jump.value = '';
+        if (!section) return;
+        if (section.tagName === 'DETAILS') section.open = true;
+        headSize();
+        if (body.scrollHeight > body.clientHeight) {
+          body.scrollTop += section.getBoundingClientRect().top
+            - head.getBoundingClientRect().bottom - 12;
+        } else section.scrollIntoView({ block: 'start' });
+      });
+      new win.MutationObserver(syncSections).observe(body, { childList: true });
+      if (win.ResizeObserver) new win.ResizeObserver(headSize).observe(head);
+      editor.addEventListener('toggle', headSize);
+      syncSections(); headSize();
+    }
+    initLoreDesk();
     function closeTools(restore = false) {
       for (const menu of [editor, transfers]) if (menu.open) {
         menu.open = false;

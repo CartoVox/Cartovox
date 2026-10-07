@@ -166,11 +166,13 @@
         <label>Markets of the chosen realm</label>
         <p class="side-note">Prices elsewhere follow how far a good must travel.</p>
         <div id="le-markets-rows" class="le-markets-rows"></div>
-        <div class="btn-row">
-          <button type="button" id="le-markets-keep" class="btn btn-primary btn-sm" disabled>Keep these markets</button>
-          <button type="button" id="le-markets-world" class="btn btn-ghost btn-sm">Use the world's markets</button>
-        </div>
-        <p id="le-markets-status" class="side-note" role="status"></p>`;
+        <div class="lore-section-footer">
+          <div class="btn-row">
+            <button type="button" id="le-markets-keep" class="btn btn-primary btn-sm" disabled>Keep these markets</button>
+            <button type="button" id="le-markets-world" class="btn btn-ghost btn-sm">Use the world's markets</button>
+          </div>
+          <p id="le-markets-status" class="side-note" role="status"></p>
+        </div>`;
       anchor.after(group);
       const changed = () => { node('le-markets-keep').disabled = false; status('Not kept yet.'); };
       group.addEventListener('input', event => { if (!event.target.matches('[data-market-add]')) changed(); });
@@ -248,14 +250,18 @@
         const world = Object.keys(row.generated_supply || row.supply || {});
         return `<div class="le-market" data-market="${escapeHtml(row.id)}" data-world="${escapeHtml(world.join(' '))}"
                      data-generated-famous="${escapeHtml(row.generated_famous_for || '')}">
-          <strong>${escapeHtml(row.name)}</strong> <span class="le-market-meta">${escapeHtml(row.tier || 'market')} · ${(row.towns || []).length} towns${row.authored ? ' · <em>yours</em>' : ''}</span>
+          <header class="le-market-head"><h4>${escapeHtml(row.name)}</h4>
+            <span class="le-market-meta">${row.authored ? 'Your canon' : 'Suggested'}</span></header>
+          <p class="le-market-meta">${escapeHtml(row.tier || 'market')} · ${(row.towns || []).length} towns</p>
           <label class="le-market-famous">Famous for <input type="text" maxlength="200" data-market-famous value="${escapeHtml(row.famous_for || '')}"
                  aria-label="What ${escapeHtml(row.name)} is famous for"></label>
-          <div class="le-market-goods">${goods.map(chip).join('')}</div>
-          ${known(row)}
-          <select data-market-add aria-label="Add a good to ${escapeHtml(row.name)}"><option value="">Add a good</option>${picker(goods)}</select>
-          <textarea rows="2" maxlength="2000" data-market-notes aria-label="Notes on ${escapeHtml(row.name)}"
-                    placeholder="Its fairs, its guilds, what is smuggled through it">${escapeHtml(row.notes || '')}</textarea>
+          <fieldset class="lore-card-goods"><legend>Goods traded</legend>
+            <div class="le-market-goods">${goods.map(chip).join('')}</div>
+            ${known(row)}
+            <label>Add a good<select data-market-add aria-label="Add a good to ${escapeHtml(row.name)}"><option value="">Add a good</option>${picker(goods)}</select></label>
+          </fieldset>
+          <label>Market notes<textarea rows="2" maxlength="2000" data-market-notes aria-label="Notes on ${escapeHtml(row.name)}"
+                    placeholder="Its fairs, its guilds, what is smuggled through it">${escapeHtml(row.notes || '')}</textarea></label>
         </div>`;
       }).join('');
     }

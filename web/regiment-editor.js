@@ -77,11 +77,13 @@
           <button type="button" id="le-regiments-raise" class="btn btn-ghost btn-sm">Raise a regiment</button>
           <button type="button" id="le-regiments-raise-fleet" class="btn btn-ghost btn-sm">Raise a fleet</button>
         </div>
-        <div class="btn-row">
-          <button type="button" id="le-regiments-keep" class="btn btn-primary btn-sm" disabled>Keep these armies</button>
-          <button type="button" id="le-regiments-world" class="btn btn-ghost btn-sm">Use the world's armies</button>
-        </div>
-        <p id="le-regiments-status" class="side-note" role="status"></p>`;
+        <div class="lore-section-footer">
+          <div class="btn-row">
+            <button type="button" id="le-regiments-keep" class="btn btn-primary btn-sm" disabled>Keep these armies</button>
+            <button type="button" id="le-regiments-world" class="btn btn-ghost btn-sm">Use the world's armies</button>
+          </div>
+          <p id="le-regiments-status" class="side-note" role="status"></p>
+        </div>`;
       anchor.after(group);
       const changed = () => { node('le-regiments-keep').disabled = false; status('Not kept yet.'); };
       group.addEventListener('input', changed);
@@ -118,18 +120,20 @@
                    data-generated="${escapeHtml(row.generated_name || '')}" data-was-station="${escapeHtml(row.station || '')}"
                    data-added="${added ? 'true' : 'false'}" data-removed="false">
         <div class="le-regiment-head">
-          <input type="text" maxlength="120" data-regiment-name value="${escapeHtml(row.name)}" aria-label="Name of ${escapeHtml(row.name)}">
+          <span class="le-regiment-kind">${row.kind === 'fleet' ? 'Fleet' : 'Regiment'}</span>
+          ${row.authored ? '<span class="le-regiment-meta">Your canon</span>' : '<span class="le-regiment-meta">Suggested</span>'}
           <button type="button" class="btn btn-ghost btn-sm" data-regiment-remove>Disband</button>
         </div>
+        <label class="lore-card-name">${row.kind === 'fleet' ? 'Fleet name' : 'Regiment name'}
+          <input type="text" maxlength="120" data-regiment-name value="${escapeHtml(row.name)}" aria-label="Name of ${escapeHtml(row.name)}"></label>
         <label class="le-regiment-station">${row.kind === 'fleet' ? 'Harbour' : 'Stationed at'}
           <select data-regiment-station aria-label="Where ${escapeHtml(row.name)} is stationed">${options.map(place =>
             `<option value="${escapeHtml(place.id)}"${place.id === row.station ? ' selected' : ''}>${escapeHtml(place.name)}</option>`).join('')}</select></label>
         <div class="le-regiment-units">${units.map(([arm, word]) =>
           `<label>${word} <input type="number" min="0" step="10" data-unit="${arm}" data-was="${Number(row.units?.[arm] || 0)}"
                    value="${Number(row.units?.[arm] || 0)}" aria-label="${word} in ${escapeHtml(row.name)}"></label>`).join('')}</div>
-        <textarea rows="2" maxlength="2000" data-regiment-notes aria-label="Notes on ${escapeHtml(row.name)}"
-                  placeholder="Its colours, its captain, what it is known for">${escapeHtml(row.notes || '')}</textarea>
-        ${row.authored ? '<span class="le-regiment-meta"><em>yours</em></span>' : '<span class="le-regiment-meta">suggested</span>'}
+        <label>Notes<textarea rows="2" maxlength="2000" data-regiment-notes aria-label="Notes on ${escapeHtml(row.name)}"
+                  placeholder="Its colours, its captain, what it is known for">${escapeHtml(row.notes || '')}</textarea></label>
       </div>`;
     }
 
