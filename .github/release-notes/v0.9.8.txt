@@ -7,6 +7,10 @@ recorded here before Delta V7 is released.
 
 ## Library
 
+- **Library actions share one row.** Tabletop now has a dice icon alongside
+  Scenes, Map gallery and Import project backup. The row uses the full width
+  below a saved world's summary; narrow windows scroll horizontally while
+  keeping every button's label and keyboard access.
 - **A smaller bundle for authors creating their own worlds.** Removed the
   offline starter-world gallery and its prebuilt worlds, freeing about 227 MiB
   of bundled resources. Any starter world you already saved remains an ordinary

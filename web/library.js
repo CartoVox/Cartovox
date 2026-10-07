@@ -242,8 +242,8 @@
       return rows.map(([term, value]) => `<dt>${escapeHtml(term)}</dt><dd>${escapeHtml(value)}</dd>`).join('');
     }
 
-    /* The Library's secondary actions (Scenes, Map gallery, Import project
-       backup) sit beside Continue when there is a world to continue, and on
+    /* The Library's secondary actions (Scenes, Tabletop, Map gallery, Import
+       project backup) sit below Continue when there is a world to continue, and on
        the shelf's heading otherwise. They are moved, never copied: their ids
        and listeners stay with them. */
     function libraryActions() { return doc?.getElementById?.('library-actions') || null; }
@@ -287,9 +287,9 @@
           </div>
           <div class="library-continue-side">
             ${facts ? `<dl class="library-continue-facts" aria-label="About ${name}">${facts}</dl>` : ''}
-            <div class="library-continue-more" id="library-continue-more"></div>
           </div>
-        </div>`;
+        </div>
+        <div class="library-continue-more" id="library-continue-more"></div>`;
       section.hidden = false;
       wireThumbFallbacks(section);
     }
@@ -647,6 +647,9 @@
       }),
       empty: () => emptyTrash(),
       list: event => handleTrashClick(event),
+      actionFocus: event => event.target.closest?.('.btn')?.scrollIntoView?.({
+        block: 'nearest', inline: 'nearest', behavior: 'auto',
+      }),
     };
 
     function init() {
@@ -656,6 +659,7 @@
       el.refresh?.addEventListener('click', handlers.refresh);
       el.empty?.addEventListener('click', handlers.empty);
       el.list.addEventListener('click', handlers.list);
+      libraryActions()?.addEventListener('focusin', handlers.actionFocus);
       doc?.addEventListener?.('atlas:manuscript-cover-changed', loadArchive);
       initialized = true;
       return controller;
@@ -667,6 +671,7 @@
       el.refresh?.removeEventListener('click', handlers.refresh);
       el.empty?.removeEventListener('click', handlers.empty);
       el.list?.removeEventListener('click', handlers.list);
+      libraryActions()?.removeEventListener('focusin', handlers.actionFocus);
       doc?.removeEventListener?.('atlas:manuscript-cover-changed', loadArchive);
       initialized = false;
     }

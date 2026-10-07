@@ -1,0 +1,77 @@
+"""Library actions stay on one accessible row in both library arrangements."""
+import pytest
+from playwright.sync_api import expect
+
+from test_standalone_scene_flow import navigating, studio_frame
+
+pytestmark = pytest.mark.e2e
+
+
+def check_row(atlas_page):
+    page = atlas_page.page
+    row = page.locator('#library-actions')
+    buttons = row.locator(':scope > .btn')
+    expect(buttons).to_have_count(4)
+    assert [text.strip() for text in buttons.all_text_contents()] == [
+        'Scenes and encounter maps', 'Tabletop', 'Map gallery', 'Import project backup']
+    geometry = row.evaluate("""el => ({
+      width: el.clientWidth, scrollWidth: el.scrollWidth,
+      buttons: [...el.querySelectorAll(':scope > .btn')].map(button => {
+        const box = button.getBoundingClientRect();
+        const icon = button.querySelector('svg');
+        return {top: box.top, height: box.height, icon: !!icon && icon.getBBox().width > 0};
+      }),
+      pageWidth: document.documentElement.scrollWidth,
+      viewport: innerWidth,
+    })""")
+    boxes = geometry['buttons']
+    assert max(box['top'] for box in boxes) - min(box['top'] for box in boxes) < 1
+    assert max(box['height'] for box in boxes) - min(box['height'] for box in boxes) < 1
+    assert all(box['icon'] for box in boxes)
+    assert page.locator('#library-open-tabletop use').get_attribute('href') == '#i-dice'
+    assert geometry['pageWidth'] <= geometry['viewport']
+    if atlas_page.viewport['width'] >= 900:
+        assert geometry['scrollWidth'] <= geometry['width'] + 1
+
+    # Keyboard focus scrolls the same row to reveal each full action.
+    buttons.first.focus()
+    for index in range(4):
+        if index:
+            page.keyboard.press('Tab')
+        expect(buttons.nth(index)).to_be_focused()
+        assert buttons.nth(index).evaluate("""button => {
+          const box = button.getBoundingClientRect();
+          const row = button.parentElement.getBoundingClientRect();
+          return box.left >= row.left - 1 && box.right <= row.right + 1;
+        }""")
+
+
+@pytest.mark.parametrize('theme', ['dark', 'light'])
+def test_library_actions_have_icons_and_one_row_in_saved_and_empty_libraries(atlas_page, tmp_path, theme):
+    page = atlas_page.page
+    atlas_page.set_theme(theme)
+    expect(page.locator('#library-continue-more > #library-actions')).to_be_visible()
+    check_row(atlas_page)
+    page.locator('#library-actions').evaluate('el => el.scrollLeft = 0')
+    page.screenshot(path=str(tmp_path / 'saved-library-actions.png'), full_page=True)
+    window_count = len(page.context.pages)
+    page.locator('#library-open-tabletop').click()
+    gm = studio_frame(atlas_page, 'tabletop')
+    expect(gm.locator('#tabletop-empty')).to_be_visible()
+    assert len(page.context.pages) == window_count
+    page.locator('.workspace-btn[data-workspace="home"]').click()
+    expect(page.locator('#tab-archive.active')).to_be_visible()
+
+    # An empty Library puts the same controls under its heading; no user data
+    # is deleted to exercise that arrangement.
+    page.route('**/api/worlds', lambda route: route.fulfill(json={'worlds': []}))
+    with navigating(atlas_page):
+        page.reload(wait_until='domcontentloaded')
+    expect(page.locator('#tab-archive[data-library-state="ready"] .page-head > #library-actions')).to_be_visible()
+    check_row(atlas_page)
+    page.locator('#library-actions').evaluate('el => el.scrollLeft = 0')
+    page.screenshot(path=str(tmp_path / 'empty-library-actions.png'), full_page=True)
+    page.locator('#library-open-tabletop').click()
+    gm = studio_frame(atlas_page, 'tabletop')
+    expect(gm.locator('#tabletop-empty')).to_be_visible()
+    assert len(page.context.pages) == window_count
