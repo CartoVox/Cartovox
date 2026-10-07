@@ -248,10 +248,14 @@ class DesktopApi:
         try:
             if self._window_opener is _open_window:
                 import webview
-                # The GM window can open its players' display through the same
-                # allowlisted bridge, even after the original dashboard closes.
-                webview.create_window(title, url, js_api=self, width=1400, height=900,
-                                      background_color='#0b0c0f')
+                # The GM window opens its display through the same allowlist.
+                window = webview.create_window(title, url, js_api=self, width=1400, height=900,
+                                               min_size=(390, 600), background_color='#0b0c0f')
+                window._cartovox_tabletop = True
+                window._cartovox_player = players
+                if not players:
+                    from desktop.launcher import _close_with_saved_tracing
+                    window.events.closing += lambda: _close_with_saved_tracing(window, self._session)
             else:
                 self._window_opener(url, title)
             return {'ok': True}

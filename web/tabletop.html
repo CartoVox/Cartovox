@@ -5,7 +5,7 @@
 <title>Tabletop · CartoVox</title>
 <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="tabletop.css">
 <script src="tabletop-launch.js" defer></script><script src="scene-fog-paint.js" defer></script>
-<script src="tabletop.js" defer></script><script src="app-settings.js" defer></script>
+<script src="app-settings.js" defer></script><script src="tabletop.js" defer></script>
 </head><body class="tabletop-page">
 <header class="tabletop-head" id="tabletop-gm-head">
   <div class="tabletop-brand"><span class="eyebrow">CartoVox · at the table</span><h1>Tabletop</h1></div>
@@ -27,7 +27,7 @@
       <button id="tabletop-zoom-out" class="btn btn-ghost" aria-label="Zoom out">−</button>
       <button id="tabletop-zoom-in" class="btn btn-ghost" aria-label="Zoom in">+</button>
       <label class="tabletop-check"><input id="tabletop-snap" type="checkbox" checked> Snap</label>
-      <label>Distance<select id="tabletop-distance"><option value="direct">Straight line</option><option value="grid">One per diagonal</option><option value="alternating">Alternating diagonals</option></select></label>
+      <label>Distance<select id="tabletop-distance" title="Uses the saved scene's cell size and units. Calibrate imported images in Scene Studio → Canvas &amp; grid."><option value="direct">Straight line</option><option value="grid">One per diagonal</option><option value="alternating">Alternating diagonals</option></select></label>
     </nav>
     <div id="tabletop-board" tabindex="0" aria-label="Tabletop map. Drag tokens to move them. Drag the background to pan; scroll to zoom. Arrow keys move the selected token.">
       <div id="tabletop-sheet" hidden><img id="tabletop-map" alt="Saved encounter map" draggable="false"><canvas id="tabletop-fog" aria-hidden="true"></canvas><div id="tabletop-tokens"></div><div id="tabletop-door-markers"></div><canvas id="tabletop-guide" aria-hidden="true"></canvas></div>
@@ -54,6 +54,7 @@
         <label>Conditions · shared<input id="tabletop-token-conditions" maxlength="120" placeholder="Prone, concentrating…"></label>
         <label>GM notes<textarea id="tabletop-token-notes" maxlength="2000" rows="3"></textarea></label>
         <p id="tabletop-token-source" class="side-note"></p>
+        <a id="tabletop-token-lore" class="btn btn-ghost" target="_blank" rel="noopener" hidden>Open character in Compendium</a>
         <div class="btn-row"><button class="btn btn-primary" id="tabletop-token-save">Save token</button><button type="button" id="tabletop-token-cancel" class="btn btn-ghost">Cancel edit</button><button type="button" id="tabletop-token-remove" class="btn btn-ghost" hidden>Remove token</button></div>
       </form>
     </section>
@@ -67,7 +68,9 @@
       <h2>What players see</h2><label>Visibility<select id="tabletop-visibility"><option value="manual">Manual exploration fog</option><option value="party">Live token sight</option></select></label>
       <p class="side-note">Live sight shows the area visible from shared tokens with a vision range. Walls and closed doors block it. Manual fog keeps areas revealed until you cover them.</p>
       <label class="tabletop-check"><input id="tabletop-show-fog" type="checkbox" checked> Show player fog over GM map</label>
+      <h3>Manual exploration tools</h3><p class="side-note">Choose Manual exploration fog to reveal or cover areas. Reveal party sight can record the current view for that mode while live sight is running.</p>
       <div class="btn-row"><button id="tabletop-reveal-party" class="btn btn-secondary">Reveal party sight into manual fog</button><button id="tabletop-fog-undo" class="btn btn-ghost">Undo fog</button><button id="tabletop-reveal-all" class="btn btn-ghost">Reveal all</button><button id="tabletop-cover-all" class="btn btn-ghost">Cover all</button></div>
+      <details><summary>Fog history capacity</summary><p class="side-note">After exporting a table or scene backup, clear undo history to make room for more detailed fog. The current revealed areas stay as they are.</p><button id="tabletop-fog-clear-history" class="btn btn-ghost">Clear fog undo history</button></details>
       <h2>Doors</h2><p class="side-note">Changing a door here affects this table's sight and picture. The saved map stays as authored.</p><div id="tabletop-doors" class="tabletop-list"></div>
     </section>
     <section data-panel="context" hidden>
@@ -75,7 +78,7 @@
       <div id="tabletop-related" class="tabletop-list"></div><button id="tabletop-copy-party" class="btn btn-ghost" hidden>Copy party from previous table</button>
       <h3>Map pins & GM notes</h3><div id="tabletop-scene-pins" class="tabletop-list"></div><div id="tabletop-imported-notes"></div>
       <h2>Campaign & characters</h2><label>Linked campaign<select id="tabletop-campaign"><option value="">No campaign selected</option></select></label><p id="tabletop-campaign-clock" class="side-note"></p><label>Token source<select id="tabletop-source"><option value="">Choose a character or campaign token</option></select></label><button id="tabletop-add-source" class="btn btn-secondary">Prepare token from source</button><p class="side-note">Creates a table token without moving its world marker. GM names and source references stay private. Choose the player label and sharing in Tokens.</p>
-      <h2>Session notes · GM only</h2><textarea id="tabletop-notes" rows="5" maxlength="12000" aria-label="GM session notes"></textarea><button id="tabletop-notes-save" class="btn btn-secondary">Save session notes</button>
+      <h2>Session notes · GM only</h2><textarea id="tabletop-notes" rows="5" maxlength="12000" aria-label="GM session notes"></textarea><div class="btn-row"><button id="tabletop-notes-save" class="btn btn-secondary">Save session notes</button><button id="tabletop-notes-cancel" class="btn btn-ghost">Cancel note edits</button></div>
       <h2>Keep your table</h2><div class="btn-row"><button id="tabletop-backup" class="btn btn-ghost">Export table state</button><label class="btn btn-ghost" tabindex="0">Restore table state<input id="tabletop-restore" type="file" accept=".json" hidden></label></div><p class="side-note">Table state also travels in scene backups. A table-state file restores the current map and floor; it does not contain the map image.</p>
     </section>
   </aside>

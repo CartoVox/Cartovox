@@ -329,13 +329,6 @@ def import_backup(encoded, *, destination_root=None, world_rebind=None, nested=F
         scene_views.read_folder(staged)
         from . import tabletop
         table = tabletop.read_folder(staged)
-        # An independent imported scene retains its table, but never silently
-        # attaches a campaign identifier from a different installation.
-        for state in table['maps'].values():
-            state['campaign'] = ''
-            for row in state['tokens']: row['source'] = ''
-        if (staged / tabletop.FILENAME).exists():
-            tabletop._write(staged, table)
         item.update(id='scene_' + uuid4().hex, name=(item['name'][:69] + ' (Imported)'))
         if item.get('link') and elsewhere is not None and world_rebind:
             # ``elsewhere``: a world backup carries this scene, linked to
@@ -362,6 +355,23 @@ def import_backup(encoded, *, destination_root=None, world_rebind=None, nested=F
             item['source_parent'] = item.pop('parent')
         item['parent_revision'] = 0
         item['link_revision'] = 0
+        def table_scope(scope):
+            # A linked-world backup vouches for its exact source identity.
+            # Independent scene copies do not bind to a similarly named world.
+            if not scope or not world_rebind: return None
+            source_id, manifest = world_rebind
+            if scope['id'] == source_id and scope['created_at'] == manifest.get('created_at'):
+                return dict(id=manifest['id'], created_at=manifest['created_at'])
+            link = item.get('link') or {}
+            return scope if scope['id'] == link.get('world_id') and scope['created_at'] == link.get('world_created_at') else None
+        for state in table['maps'].values():
+            state['campaign_world'] = table_scope(state['campaign_world'])
+            if not state['campaign_world']: state['campaign'] = ''
+            for row in state['tokens']:
+                row['source_world'] = table_scope(row['source_world'])
+                if not row['source_world']: row['source'] = ''
+        if (staged / tabletop.FILENAME).exists():
+            tabletop._write(staged, table)
         atomic_write_json(str(staged / 'scene.json'), item)
         staged.rename(destination_root / item['id'])
         return item

@@ -85,7 +85,7 @@ def test_tabletop_launch_tokens_turns_dice_and_recovery(atlas_page, tmp_path):
     gm.get_by_role('button', name='Connections', exact=True).click()
     with gm.expect_download() as download: gm.locator('#tabletop-backup').click()
     assert json.loads(open(download.value.path()).read())['state']['tokens'][0]['hp'] == 12
-    gm.screenshot(path=str(tmp_path/'native-tabletop-gm.png'))
+    gm.screenshot(path=str(tmp_path/'native-tabletop-gm.png'), full_page=True)
     players.screenshot(path=str(tmp_path/'native-tabletop-player.png'))
     assert gm.evaluate('document.documentElement.scrollWidth<=innerWidth')
     gm.reload(); ready(gm)
@@ -101,7 +101,10 @@ def test_live_sight_doors_child_scenes_and_floors_follow_in_player_window(atlas_
     act(identifier, 'token', token=dict(name='Hero GM identity', label='Hero', kind='party', visible=True, vision=100, x=middle[0], y=middle[1]))
     page = open_table(atlas_page, identifier)
     players, errors = player_window(page)
+    # The live window channel follows switches even when browser storage fails.
+    players.evaluate("Object.defineProperty(window,'localStorage',{get(){throw Error('Storage unavailable for this display')}})")
     page.get_by_role('button', name='Vision', exact=True).click()
+    expect(page.locator('#tabletop-reveal-all')).to_be_disabled()
     doors = page.locator('#tabletop-doors select')
     assert doors.count() > 0
     before = players.evaluate("document.getElementById('tabletop-fog').getContext('2d').getImageData(0,0,1000,500).data.filter((v,i)=>i%4===3&&v<128).length")
@@ -123,4 +126,53 @@ def test_live_sight_doors_child_scenes_and_floors_follow_in_player_window(atlas_
     page.locator('#tabletop-floor').fill('0'); page.locator('#tabletop-floor').press('Tab')
     expect(page.locator('#tabletop-token-list')).to_contain_text('Hero GM identity')
     page.screenshot(path=str(tmp_path/'tabletop-child-map.png'))
+    page.get_by_role('button', name='Tokens', exact=True).click()
+    page.locator('#tabletop-token-list button').first.click()
+    page.locator('#tabletop-token-hp').fill('7'); page.locator('#tabletop-token-save').click()
+    expect(page.locator('#tabletop-status')).to_have_text('Token saved.')
+    page.get_by_role('button', name='Connections', exact=True).click()
+    page.get_by_role('button', name='Inside the cottage · Parent scene', exact=True).click()
+    expect(page.locator('#tabletop-copy-party')).to_be_visible()
+    page.locator('#tabletop-copy-party').click()
+    expect(page.locator('#tabletop-token-list')).to_contain_text('HP 7')
+    returned = table.read(identifier)['state']['tokens']
+    assert len(returned) == 1 and returned[0]['x'] == middle[0] and returned[0]['y'] == middle[1]
     assert not errors; players.close()
+
+
+def test_world_campaign_characters_pins_and_close_flush_stay_connected(atlas_page, tmp_path):
+    from world import campaign, scene_hotspots
+    world = atlas_page.server.world_dir
+    character = world/'codex'/'characters'/'Tabletop Mina.md'
+    character.parent.mkdir(parents=True, exist_ok=True)
+    character.write_text('---\nname: Mina\n---\nPrivate backstory', encoding='utf-8')
+    campaign.save_campaigns(str(world), {'campaigns': [{'id': 'tabletop_campaign', 'name': 'Brass chronicle',
+        'tokens': [{'id': 'travellers', 'name': 'Travellers', 'kind': 'party', 'colour': '#3a7bd5', 'lat': 10, 'lon': 15, 'player_visible': True}]}]})
+    before = (world/'campaigns.json').read_bytes()
+    identifier = scenes.create('Camp at the ford', link={'world_id': world.name})['id']
+    child = scenes.create('The hidden cellar', parent_id=identifier)
+    scene_hotspots.save(identifier, {'revision': 0, 'pins': [dict(id='cellar', document='composition', label='Step into cellar',
+        x=20, y=20, target={'id': child['id'], 'created_at': child['created_at'], 'name': child['name']}, source_target=None)]})
+    page = open_table(atlas_page, identifier)
+    page.evaluate("AtlasAppSettings.write(localStorage,{appearance:{theme:'parchment-light'}});dispatchEvent(new StorageEvent('storage',{key:AtlasAppSettings.STORAGE_KEY}));")
+    expect(page.locator('html')).to_have_attribute('data-app-theme', 'parchment-light')
+    page.get_by_role('button', name='Connections', exact=True).click()
+    expect(page.locator('#tabletop-open-world')).to_be_visible()
+    page.locator('#tabletop-campaign').select_option('tabletop_campaign')
+    expect(page.locator('#tabletop-status')).to_have_text('Campaign linked to this table.')
+    page.locator('#tabletop-source').select_option('character:characters:Tabletop Mina')
+    page.locator('#tabletop-add-source').click()
+    expect(page.locator('#tabletop-token-name')).to_have_value('Mina')
+    expect(page.locator('#tabletop-token-label')).to_have_value('Character')
+    assert 'scene_page=codex%2Fcharacters%2FTabletop+Mina.md' in page.locator('#tabletop-token-lore').get_attribute('href')
+    page.get_by_role('button', name='Connections', exact=True).click()
+    page.locator('#tabletop-notes').fill('At the ford, the party heard of the hidden cellar.')
+    assert page.evaluate('async()=>await CartoVoxTabletopSession.flush()') is True
+    state = table.read(identifier)['state']
+    assert state['tokens'][0]['source'] == 'characters:Tabletop Mina'
+    assert state['notes'].startswith('At the ford')
+    assert (world/'campaigns.json').read_bytes() == before
+    page.screenshot(path=str(tmp_path/'tabletop-world-connections-light.png'), full_page=True)
+    page.get_by_role('button', name='Connections', exact=True).click()
+    page.get_by_role('button', name='Step into cellar', exact=True).click()
+    expect(page.locator('#tabletop-scene')).to_have_value(child['id'])

@@ -28,9 +28,10 @@
     const button = event.target.closest('[data-open-tabletop]');
     if (!button) return;
     event.preventDefault();
-    const world = button.dataset.tabletopWorld || (typeof state !== 'undefined' ? state.activeWorldId || '' : '');
+    const world = button.dataset.tabletopWorld || (button.hasAttribute('data-tabletop-current-world') && typeof state !== 'undefined' ? state.activeWorldId || '' : '');
     window.CartoVoxTabletop.open({scene: button.dataset.openTabletop || '', world}).catch(error => {
-      const status = document.getElementById('scene-status') || document.getElementById('campaign-status');
+      const status = document.getElementById('scene-status') || (button.hasAttribute('data-tabletop-current-world')
+        ? document.getElementById('campaign-status') : button.dataset.tabletopWorld ? document.getElementById('region-project-status') : null);
       if (status) status.textContent = error.message;
       else window.alert(error.message);
     });

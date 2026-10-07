@@ -40,13 +40,23 @@ def _number(value, lo, hi):
     return value
 
 
+def _world_identity(value):
+    if value is None: return None
+    if not isinstance(value, dict) or set(value) != {'id', 'created_at'} or not isinstance(value['id'], str) \
+            or not re.fullmatch(r'[A-Za-z0-9_-]{1,120}', value['id']):
+        raise ValueError('Invalid tabletop source world')
+    _number(value['created_at'], 0, 1e12)
+    return value
+
+
 def token(value):
     defaults = dict(id=uuid4().hex, name='Token', label='Token', kind='npc', color='#ae7857',
                     x=50, y=50, size=1, visible=False, vision=0, hp=None, max_hp=None,
-                    initiative=None, conditions='', notes='', source='')
+                    initiative=None, conditions='', notes='', source='', source_world=None)
     if not isinstance(value, dict) or set(value) - set(defaults):
         raise ValueError('Invalid tabletop token')
     result = {**defaults, **value}
+    _world_identity(result['source_world'])
     if not isinstance(result['id'], str) or not ID.fullmatch(result['id']):
         raise ValueError('Invalid token identity')
     for key, limit in [('name', 80), ('label', 80), ('conditions', 120), ('notes', 2000), ('source', 240)]:
@@ -64,10 +74,12 @@ def token(value):
 
 def empty_map():
     return dict(tokens=[], doors={}, fog=[], fog_undo=[], visibility='manual', snap=True,
-                round=0, active=None, log=[], notes='', campaign='')
+                round=0, active=None, log=[], notes='', campaign='', campaign_world=None)
 
 
 def clean_map(value):
+    if isinstance(value, dict) and 'campaign_world' not in value:
+        value['campaign_world'] = None
     if not isinstance(value, dict) or set(value) != set(empty_map()):
         raise ValueError('Invalid tabletop map state')
     tokens = value['tokens']
@@ -95,6 +107,7 @@ def clean_map(value):
             or (value['active'] is not None and value['active'] not in {row['id'] for row in tokens}):
         raise ValueError('Invalid tabletop visibility or turn state')
     _text(value['notes'], 12000); _text(value['campaign'], 80)
+    _world_identity(value['campaign_world'])
     if not isinstance(value['log'], list) or len(value['log']) > 100:
         raise ValueError('Invalid tabletop dice log')
     for row in value['log']:
@@ -191,12 +204,17 @@ def door_rows(appearance, state):
 
 
 def _inside(point, polygon):
-    x, y = point; found = False
+    # Canvas fills with the nonzero winding rule. Match it when filtering
+    # tokens, including repeated loops in a restored cover polygon.
+    x, y = point; winding = 0
     for i, (ax, ay) in enumerate(polygon):
         bx, by = polygon[i - 1]
-        if ((ay > y) != (by > y)) and x < (bx - ax) * (y - ay) / (by - ay) + ax:
-            found = not found
-    return found
+        cross = (bx - ax) * (y - ay) - (x - ax) * (by - ay)
+        if abs(cross) < 1e-9 and min(ax, bx) <= x <= max(ax, bx) and min(ay, by) <= y <= max(ay, by):
+            return True
+        if ay <= y < by and cross > 0: winding += 1
+        elif by <= y < ay and cross < 0: winding -= 1
+    return winding != 0
 
 
 def _clip_radius(polygon, x, y, radius, spec):
@@ -332,6 +350,14 @@ def save(identifier, command):
     elif action == 'options':
         for field in ('visibility', 'snap', 'notes', 'campaign'):
             if field in command: state[field] = command[field]
+        if 'campaign' in command:
+            state['campaign_world'] = None
+            if command['campaign']:
+                available = context(identifier)
+                if command['campaign'] not in {row['id'] for row in available['campaigns']}:
+                    raise ValueError('Choose a campaign from this scene\'s linked world')
+                link = available['scene']['link']
+                state['campaign_world'] = dict(id=link['world_id'], created_at=link['world_created_at'])
     elif action == 'roll':
         state['log'] = (state['log'] + [_roll(command.get('expression'), command.get('public', False))])[-100:]
     elif action == 'initiative':
@@ -351,6 +377,7 @@ def save(identifier, command):
         if op == 'undo':
             if not state['fog_undo']: raise ValueError('No fog change to undo')
             state['fog'] = state['fog_undo'].pop()
+        elif op == 'clear-history': state['fog_undo'] = []
         elif op == 'reset': _fog_change(state, [])
         elif op == 'all': _fog_change(state, [dict(op='reveal', points=[[0, 0], [100, 0], [100, 100], [0, 100]])])
         elif op == 'party':
@@ -396,6 +423,6 @@ def context(identifier):
                 tokens=[dict(id=t['id'], name=t['name'], kind=t['kind'], color=t.get('colour', '#3a7bd5'),
                              visible=t.get('player_visible', False)) for t in row['tokens']],
                 known=row['revealed_feature_ids']) for row in data['campaigns']]
-            result['characters'] = data['characters']
+            result['characters'] = [{**row, 'path': 'codex/characters/' + row['id'].removeprefix('characters:') + '.md'} for row in data['characters']]
         except (OSError, ValueError): pass
     return result

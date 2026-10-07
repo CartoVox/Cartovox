@@ -275,6 +275,25 @@ def test_native_tabletop_opens_a_separate_allowlisted_window(tmp_path):
     assert len(opened) == 3
 
 
+def test_tabletop_native_window_has_bridge_and_async_save_on_close(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    class Event:
+        def __init__(self): self.handlers = []
+        def __iadd__(self, handler): self.handlers.append(handler); return self
+    opened = []
+    def create(title, url, **kwargs):
+        window = SimpleNamespace(events=SimpleNamespace(closing=Event()))
+        opened.append((window, title, url, kwargs)); return window
+    monkeypatch.setitem(sys.modules, 'webview', SimpleNamespace(create_window=create))
+    api = DesktopApi(make_session(tmp_path))
+    assert api.open_tabletop('scene_' + 'a' * 32)['ok']
+    window, title, url, options = opened[0]
+    assert options['js_api'] is api and window._cartovox_tabletop
+    assert len(window.events.closing.handlers) == 1
+    assert api.open_tabletop('scene_' + 'a' * 32, players=True)['ok']
+    assert opened[1][0]._cartovox_player and not opened[1][0].events.closing.handlers
+
+
 def test_notes_inbox_native_picker_grants_only_selected_folder(tmp_path,monkeypatch):
     from world import notes_inbox
     data=tmp_path/'data';data.mkdir()

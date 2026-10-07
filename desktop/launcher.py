@@ -911,7 +911,8 @@ CLOSE_SAVE_WAIT_SECONDS = 10.0
 _AUTHOR_DOCUMENT_FLUSH = (
     "(async () => (await Promise.all(["
     "typeof tracingDraftsDomain === 'undefined' ? true : tracingDraftsDomain.flush(),"
-    "typeof renderStudioDomain === 'undefined' ? true : renderStudioDomain.flush()"
+    "typeof renderStudioDomain === 'undefined' ? true : renderStudioDomain.flush(),"
+    "typeof CartoVoxTabletopSession === 'undefined' ? true : CartoVoxTabletopSession.flush()"
     "])).every(Boolean))()"
 )
 
@@ -941,13 +942,17 @@ def _close_when_confirmed(window, session: DesktopSession) -> None:
     """Ask about running builds first, then save author documents, then close."""
     log = logging.getLogger(LOGGER_NAME)
     try:
-        if not _confirm_close_if_busy(window, session):
+        table_window = getattr(window, '_cartovox_tabletop', False)
+        if not table_window and not _confirm_close_if_busy(window, session):
             return
         loaded = getattr(getattr(window, 'events', None), 'loaded', None)
-        if loaded is not None and loaded.is_set() and not _author_documents_saved(window):
+        saved = loaded is None or not loaded.is_set() or _author_documents_saved(window)
+        if not table_window:
+            saved = _open_tables_saved(window) and saved
+        if not saved:
             if not window.create_confirmation_dialog(
                     'Authoring changes have not been saved',
-                    'The latest tracing or map edits could not be saved. Cancel to return '
+                    'The latest tracing, map or tabletop edits could not be saved. Cancel to return '
                     'and save or export your work, or OK to close without these edits.'):
                 return
         window._atlas_close_ready = True
@@ -988,6 +993,35 @@ def _author_documents_saved(window, timeout: Optional[float] = None) -> bool:
             'Author documents did not confirm their save within %.0f s of close', timeout)
         return False
     return outcome['saved']
+
+
+def _open_tables_saved(main_window) -> bool:
+    """Before quitting the app, flush complete forms in its separate GM desks."""
+    try:
+        import webview
+    except ImportError:
+        return True
+    saved = True
+    for window in list(getattr(webview, 'windows', ())):
+        if window is main_window or not getattr(window, '_cartovox_tabletop', False) \
+                or getattr(window, '_cartovox_player', False):
+            continue
+        loaded = getattr(getattr(window, 'events', None), 'loaded', None)
+        if loaded is not None and loaded.is_set():
+            saved = _author_documents_saved(window) and saved
+    return saved
+
+
+def _close_tabletop_displays() -> None:
+    """Application quit also closes its table windows, after their save check."""
+    try:
+        import webview
+    except ImportError:
+        return
+    for window in list(getattr(webview, 'windows', ())):
+        if getattr(window, '_cartovox_tabletop', False):
+            window._atlas_close_ready = True
+            window.destroy()
 
 
 def _describe_running_work(jobs: list) -> str:
@@ -1133,7 +1167,12 @@ def main() -> int:
         # pywebview event arguments vary by backend; capture our one window
         # explicitly instead of depending on optional callback injection.
         window.events.closing += lambda: _close_with_saved_tracing(window, session)
-        window.events.closed += session.stop
+        def app_closed():
+            try:
+                _close_tabletop_displays()
+            finally:
+                session.stop()
+        window.events.closed += app_closed
         logging.getLogger(LOGGER_NAME).info("Opening native application window")
         webview.start(
             # An installed build never opens the web inspector: it would

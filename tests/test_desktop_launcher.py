@@ -203,6 +203,41 @@ def test_a_page_that_never_answers_the_save_still_lets_the_window_close(monkeypa
     assert window.dialogs[0][0] == 'Authoring changes have not been saved'
 
 
+def test_closing_only_the_tabletop_does_not_interrupt_a_world_build():
+    from desktop.launcher import _close_with_saved_tracing
+    window = CocoaLikeWindow()
+    window._cartovox_tabletop = True
+    assert window.close(_close_with_saved_tracing, FakeSession([{'kind': 'generation'}])) is False
+    assert window.destroyed.wait(3.0)
+    assert window.flushes == 1 and not window.dialogs and not window.deadlocked
+
+
+def test_quitting_checks_separate_gm_forms_before_stopping_the_application(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    from desktop.launcher import _close_with_saved_tracing
+    main = CocoaLikeWindow(answers=[False])
+    gm = CocoaLikeWindow(saved=False); gm._cartovox_tabletop = True
+    player = CocoaLikeWindow(saved=False); player._cartovox_tabletop = True; player._cartovox_player = True
+    monkeypatch.setitem(sys.modules, 'webview', SimpleNamespace(windows=[main, gm, player]))
+    assert main.close(_close_with_saved_tracing, FakeSession([])) is False
+    _settle(main)
+    assert not main.destroyed.is_set() and not main.deadlocked
+    assert gm.flushes == 1 and player.flushes == 0
+    assert 'tabletop edits' in main.dialogs[0][1]
+
+
+def test_application_quit_closes_only_its_native_tabletop_displays(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    from desktop.launcher import _close_tabletop_displays
+    main = CocoaLikeWindow(); gm = CocoaLikeWindow(); gm._cartovox_tabletop = True
+    monkeypatch.setitem(sys.modules, 'webview', SimpleNamespace(windows=[main, gm]))
+    _close_tabletop_displays()
+    assert gm.destroyed.is_set() and gm._atlas_close_ready
+    assert not main.destroyed.is_set()
+
+
 def test_an_unreachable_worker_is_reported_as_unknown_not_idle():
     from desktop.lifecycle import _default_active_work_probe
     import socket

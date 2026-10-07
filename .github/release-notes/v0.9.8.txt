@@ -89,6 +89,14 @@ recorded here before Delta V7 is released.
   Player data omits GM notes, private rolls and unrevealed tokens. Revision
   checks protect edits from another window. New table state travels in scene
   backups and recoverable scene trash; existing Studio fog stays separate.
+- **Connected table recovery.** Native close saves complete token and session
+  note edits; closing only the table leaves world builds running. Quitting
+  CartoVox checks the GM desks and closes their displays. Campaign and
+  character references keep their source-world identity; linked-world
+  backups reconnect that identity, while independent scene imports detach
+  it. Explicit party copying carries current token details between scenes
+  while retaining existing positions. Clear fog undo history after a backup
+  to reclaim space without covering the map.
 
 - **Atlas VTT native collections.** Scene Studio and Settlement Studio can
   download an `.atlas-collection.zip` containing the background, editable
@@ -132,3 +140,7 @@ recorded here before Delta V7 is released.
   lore in a small real-world comparison. Atlas collections passed the pinned
   upstream manifest validator and CartoVox download/import journeys; running
   the collections inside Obsidian/Atlas itself remains unqualified.
+- The native tabletop passed focused engine, desktop bridge/close, backup,
+  preference and compatibility checks, plus 18 browser journeys across three
+  layouts covering play, connected worlds, legacy fog/library and Child maps.
+  Installed native-window and installer qualification remain release checks.

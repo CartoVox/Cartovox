@@ -173,6 +173,9 @@ STATE_OWNERSHIP = {
 #: Keys built per world at runtime. Same rules, but the scanner cannot see a
 #: literal, so they are matched by the template that produces them.
 PREFIXED_STATE_OWNERSHIP = {
+    "cartovox.tabletop.display.": (
+        "tabletop.js", RETAIN,
+        "the safe scene and floor followed by a local player display; resetting preferences must not send a table back to an earlier map"),
     "scene.": (
         "scene-studio.js", RETAIN,
         "standalone scene render recipes and recent choices are authored work"),

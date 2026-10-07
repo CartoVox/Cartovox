@@ -135,7 +135,11 @@ def test_dice_results_and_limits_are_validated(library, monkeypatch):
 
 def test_scene_backup_and_trash_recover_table_state(library):
     identifier = scenes.create('Campaign scene')['id']
-    act(identifier, 'options', campaign='campaign_abc', notes='GM session notes')
+    act(identifier, 'options', notes='GM session notes')
+    # A saved campaign reference travels locally but is detached in a copy.
+    value = table.read_folder(scenes.resolve(identifier))
+    value['maps']['composition@0'].update(campaign='campaign_abc', campaign_world={'id': 'old_world', 'created_at': 1})
+    table._write(scenes.resolve(identifier), value)
     act(identifier, 'token', token=dict(name='Hero', source='characters:Mira', label='Hero'))
     act(identifier, 'fog', op='all')
     backup = scenes.export_backup(identifier)
@@ -157,3 +161,40 @@ def test_tabletop_routes_filter_and_conflict(library):
     assert dispatch('POST', path, body=payload).status == 409
     assert dispatch('GET', path + '/player').body['state']['tokens'] == []
     assert dispatch('GET', path + '/context').body['scene']['name'] == 'Table'
+
+
+def test_clear_history_keeps_current_fog_and_frees_capacity(library):
+    identifier = scenes.create('Dungeon')['id']
+    act(identifier, 'fog', op='all'); act(identifier, 'fog', op='reset'); act(identifier, 'fog', op='all')
+    before = table.read(identifier)['state']['fog']
+    assert len(table.read(identifier)['state']['fog_undo']) == 3
+    state = act(identifier, 'fog', op='clear-history')['state']
+    assert state['fog'] == before and state['fog_undo'] == []
+
+
+def test_imported_atlas_notes_are_available_only_in_gm_context(library):
+    from test_atlas_vtt import native_bundle, encoded
+    from world import atlas_vtt_import
+    raw = native_bundle(); report = atlas_vtt_import.inspect(encoded(raw))
+    identifier = atlas_vtt_import.import_scene(encoded(raw), report['scenes'][0]['path'])['id']
+    assert table.context(identifier)['imported_notes']
+    assert 'imported_notes' not in table.read(identifier, player=True)
+
+
+def test_unknown_campaign_and_invalid_source_identity_never_bind(library):
+    identifier = scenes.create('Independent table')['id']
+    with pytest.raises(ValueError, match='linked world'):
+        act(identifier, 'options', campaign='campaign_from_another_world')
+    with pytest.raises(ValueError):
+        act(identifier, 'token', token=dict(source_world={'id': '../outside', 'created_at': 3}))
+    assert table.read(identifier)['revision'] == 0
+
+
+def test_player_token_filter_matches_nonzero_canvas_cover_fill(library):
+    identifier = scenes.create('Exploration')['id']
+    act(identifier, 'options', snap=False)
+    act(identifier, 'token', token=dict(name='Covered scout', label='Scout', visible=True, x=25, y=25))
+    act(identifier, 'fog', op='all')
+    rectangle = [[10, 10], [40, 10], [40, 40], [10, 40]]
+    act(identifier, 'fog', op='cover', points=rectangle + rectangle)
+    assert table.read(identifier, player=True)['state']['tokens'] == []

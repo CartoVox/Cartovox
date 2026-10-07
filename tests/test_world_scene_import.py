@@ -96,6 +96,25 @@ def test_native_atlas_source_survives_linked_world_backup(linked_world):
     assert restored['link']['world_id'] == result['world_id']
 
 
+def test_table_state_rebinds_only_the_exact_world_carried_by_its_backup(linked_world):
+    from world import tabletop
+    from test_tabletop import act
+    scene = scenes.create('At the table'); connect(scene, linked_world)
+    scope = dict(id=linked_world.name, created_at=123)
+    act(scene['id'], 'token', token=dict(name='Traveller', label='Traveller', source='characters:Traveller', source_world=scope))
+    value = tabletop.read_folder(scenes.resolve(scene['id']))
+    value['maps']['composition@0'].update(campaign='campaign_kept', campaign_world=scope)
+    tabletop._write(scenes.resolve(scene['id']), value)
+    result = backup.import_project_backup(backup.export_project_backup(str(linked_world)), str(linked_world.parent))
+    restored = imported(result, 'At the table')
+    state = tabletop.read(restored['id'])['state']
+    assert state['campaign'] == 'campaign_kept'
+    assert state['campaign_world'] == dict(id=result['world_id'], created_at=123)
+    assert state['tokens'][0]['source'] == 'characters:Traveller'
+    assert state['tokens'][0]['source_world'] == state['campaign_world']
+    assert tabletop.read(scene['id'])['state']['campaign_world'] == scope
+
+
 @pytest.mark.parametrize('fault',['identity','cycle','self-hotspot','corrupt-document'])
 def test_invalid_scene_sets_publish_nothing(linked_world,tmp_path,fault):
     parent,child=setup(linked_world)
