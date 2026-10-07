@@ -10,6 +10,13 @@ let renderStudioDomain;
   const token = document.querySelector('meta[name="atlas-session-token"]').content;
   const localLayers = new Set(['scene', 'objects', 'lighting', 'scene_grid', 'captions']);
   const scope = new URLSearchParams(location.search);
+  node('scene-library-tabletop').dataset.tabletopWorld = scope.get('world_id') || '';
+  node('scene-blank-start').addEventListener('click', () => {
+    node('scene-blank-setup').scrollIntoView({block: 'center'});
+    node('scene-name').focus({preventScroll: true});
+    node('scene-name').select();
+    status('Name your scene, choose a canvas, then choose Create scene.');
+  });
   let hotspots, fog, sceneViews, atlasOriginal = null;
   let linkEpoch = 0, linkRevision = 0, linkDirty = false, linkReady = false;
   let linkSaving = null;

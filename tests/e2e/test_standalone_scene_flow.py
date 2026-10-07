@@ -51,6 +51,10 @@ def test_standalone_scene_library_and_backup(atlas_page,tmp_path):
     with navigating(atlas_page):
         page.goto(atlas_page.server.url.rstrip('/') + '/scene-studio.html')
     page.get_by_text('No scenes yet. Create a canvas above.',exact=True).wait_for()
+    page.locator('#scene-blank-start').click()
+    assert page.locator('#scene-name').evaluate('el => el === document.activeElement')
+    assert 'choose Create scene' in page.locator('#scene-status').inner_text()
+    assert page.locator('#scene-library-tabletop').is_visible()
     page.locator('#scene-name').fill('Quiet tower')
     page.locator('#scene-canvas').select_option('tall')
     page.get_by_role('button',name='Create scene',exact=True).click()

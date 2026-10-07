@@ -73,6 +73,10 @@ recorded here before Delta V7 is released.
 
 ## Virtual tabletops
 
+- **Scene entry points.** Scenes offers Open tabletop even before a map has
+  been created. Set up a blank scene brings its form into view, selects the
+  scene name and explains the next step; Create scene opens the new canvas.
+
 - **Play inside CartoVox.** Open a scene → Open tabletop window, choose Play
   in the scene library, or use Tabletop window in the World Library or
   Campaign workspace. Child maps' linked scenes also offer Play scene.
