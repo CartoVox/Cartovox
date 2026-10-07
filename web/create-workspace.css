@@ -4121,3 +4121,11 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 }
 
 }
+
+@layer workspaces {
+.history-expert { grid-column: 1 / -1; margin-block: var(--space-2); padding-block: var(--space-2); border-block: 1px solid var(--line); }
+.history-expert > summary { color: var(--ink-2); font-size: var(--text-base); cursor: pointer; }
+.history-expert > :is(label, .brief-field) { margin-top: var(--space-3); }
+.history-expert > .brief-field { display: grid; }
+#history-start-preview { display: block; width: min(100%, 640px); height: auto; aspect-ratio: 2 / 1; margin: 0 auto var(--space-4); border: 1px solid var(--line); }
+}

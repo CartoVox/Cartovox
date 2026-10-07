@@ -217,6 +217,7 @@
       "history-seed": "PERSISTENT",
       "history-show-plates": "MODE:mask",
       "history-star-luminosity": "PERSISTENT",
+      "history-start-preview": "PERSISTENT",
       "history-tectonic-tempo": "PERSISTENT",
       "history-timeline": "MODE:playback",
       "history-undo": "MODE:mask"

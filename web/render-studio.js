@@ -133,6 +133,7 @@
       let openVersion = 0;
       let historyUnsubscribe = null;
       let detailBefore = null;
+      let stopTaskLayout = null;
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
@@ -555,6 +556,7 @@
           image.dataset.objectUrl = url;
           image.src = url;
           image.classList.remove('hidden');
+          selectTask('export');
           return true;
         } catch (error) {
           if (currentWorld(version, previewVersion, worldId) && progress) {
@@ -895,11 +897,120 @@
         renderControls();
       }
 
+      function selectTask(name, focus = false) {
+        const panel = doc.getElementById?.('render-studio');
+        const tabs = panel?.querySelectorAll?.('[data-render-task]');
+        if (!tabs?.length) return;
+        for (const tab of tabs) {
+          const active = tab.dataset.renderTask === name;
+          tab.setAttribute('aria-selected', String(active));
+          tab.tabIndex = active ? 0 : -1;
+          if (active && focus) tab.focus();
+        }
+        for (const view of panel.querySelectorAll('[data-render-task-view]')) {
+          view.hidden = view.dataset.renderTaskView !== name;
+        }
+      }
+
+      function setupTasks(panel) {
+        // Scene Studio already supplies its own canvas and contextual tasks.
+        if (context.sceneOnly || !doc.createElement || !panel.querySelector) return;
+        const fieldset = doc.getElementById('render-composition-controls');
+        const body = panel.querySelector('.render-studio-body');
+        if (!fieldset || !body) return;
+        let nav = panel.querySelector('.render-task-tabs');
+        if (!nav) {
+          panel.classList.add('render-task-workspace');
+          nav = doc.createElement('div');
+          nav.className = 'render-task-tabs';
+          nav.setAttribute('role', 'tablist');
+          nav.setAttribute('aria-label', 'Render Studio tasks');
+          body.insertBefore(nav, fieldset);
+          const original = [...fieldset.children];
+          const views = {};
+          for (const [name, label] of [['look', 'Look'], ['layers', 'Layers'], ['artwork', 'Artwork'], ['export', 'Export']]) {
+            const tab = doc.createElement('button');
+            tab.type = 'button'; tab.id = `render-task-${name}`;
+            tab.dataset.renderTask = name; tab.textContent = label;
+            tab.setAttribute('role', 'tab');
+            tab.setAttribute('aria-controls', `render-task-view-${name}`);
+            nav.append(tab);
+            const view = doc.createElement('section');
+            view.id = `render-task-view-${name}`; view.dataset.renderTaskView = name;
+            view.className = 'render-task-view'; view.tabIndex = 0;
+            view.setAttribute('role', 'tabpanel');
+            view.setAttribute('aria-labelledby', tab.id);
+            views[name] = view; fieldset.append(view);
+          }
+          let task = 'look';
+          for (const child of original) {
+            if (child.matches('h5') && child.textContent.includes('Included export layers')) task = 'layers';
+            if (child.matches('.render-object-editor')) task = 'artwork';
+            if (child.matches('h5') && child.textContent.includes('Textures')) task = 'look';
+            if (child.id === 'render-warnings') task = 'export';
+            if (child.querySelector('#btn-render-preview')) {
+              child.classList.add('render-task-actions'); fieldset.append(child);
+            } else if (child.id === 'render-honesty') {
+              const details = doc.createElement('details');
+              details.className = 'render-resolution-details';
+              const summary = doc.createElement('summary'); summary.textContent = 'Render and simulation resolution';
+              details.append(summary, child); views.export.append(details);
+            } else {
+              views[task].append(child);
+            }
+          }
+          const estimate = doc.getElementById('render-estimate');
+          if (estimate) views.export.prepend(estimate);
+          const preview = doc.getElementById('render-preview-img');
+          if (preview) views.export.prepend(preview);
+          const documents = body.querySelector('.map-document-controls');
+          if (documents) {
+            const details = doc.createElement('details'); details.className = 'render-document-details';
+            const summary = doc.createElement('summary'); summary.textContent = 'Map document & saved versions';
+            documents.before(details); details.append(summary, documents);
+          }
+          selectTask('look');
+        }
+        for (const tab of nav.querySelectorAll('button')) {
+          listen(tab, 'click', () => selectTask(tab.dataset.renderTask));
+          listen(tab, 'keydown', event => {
+            const tabs = [...nav.querySelectorAll('button')];
+            let index = tabs.indexOf(tab);
+            if (event.key === 'ArrowRight') index = (index + 1) % tabs.length;
+            else if (event.key === 'ArrowLeft') index = (index + tabs.length - 1) % tabs.length;
+            else if (event.key === 'Home') index = 0;
+            else if (event.key === 'End') index = tabs.length - 1;
+            else return;
+            event.preventDefault(); selectTask(tabs[index].dataset.renderTask, true);
+          });
+        }
+        // <details> creates an anonymous content box in WebViews. Anchor the
+        // body below the measured heading instead of relying on flex there.
+        const win = doc.defaultView;
+        const measure = () => {
+          const height = [...panel.children]
+            .filter(child => child.matches('summary, .world-tool-ledge'))
+            .reduce((sum, child) => sum + child.getBoundingClientRect().height, 0);
+          panel.style.setProperty('--render-task-head', `${height}px`);
+        };
+        if (win?.ResizeObserver && win?.MutationObserver) {
+          const resize = new win.ResizeObserver(measure);
+          const observe = () => {
+            for (const child of panel.children) if (child.matches('summary, .world-tool-ledge')) resize.observe(child);
+            measure();
+          };
+          const mutation = new win.MutationObserver(observe);
+          mutation.observe(panel, {childList: true}); observe();
+          stopTaskLayout = () => { resize.disconnect(); mutation.disconnect(); };
+        }
+      }
+
       function init() {
         if (initialized) return controller;
         const panel = doc.getElementById?.('render-studio');
         if (!panel) return controller;
         initialized = true;
+        setupTasks(panel);
         listen(panel, 'toggle', () => {
           if (panel.open) open();
         });
@@ -966,6 +1077,7 @@
       function dispose() {
         if (!initialized) return;
         initialized = false;
+        stopTaskLayout?.(); stopTaskLayout = null;
         stopHearingClears?.();
         planVersion += 1;
         previewVersion += 1;

@@ -189,6 +189,22 @@ def test_task_rail_uses_one_drawer_without_resizing_the_map(page):
     assert _approximately_equal(_rect(page, "#map-viewport"), viewport)
 
 
+@pytest.mark.parametrize('width', [1280, 1024, 820])
+def test_enlarged_map_toolbar_leaves_fixed_zoom_controls_clear(page, width):
+    page.set_viewport_size({'width': width, 'height': 720})
+    page.evaluate("document.documentElement.dataset.textScale = '1.25'")
+    page.evaluate("AtlasMapDock.instance.goHome()")
+    page.evaluate('() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+    dock, corner = _rect(page, '#map-dock'), _rect(page, '#map-dock-corner')
+    assert (dock['x'] + dock['width'] <= corner['x']
+            or dock['y'] + dock['height'] <= corner['y'])
+    for identity in ['btn-zoom-in', 'btn-zoom-reset', 'btn-zoom-out']:
+        page.locator('#' + identity).click()
+    page.locator('#map-dock-grip').press('ArrowUp')
+    page.locator('#map-dock-grip').press('Home')
+    assert _approximately_equal(dock, _rect(page, '#map-dock'))
+
+
 def test_original_actions_fill_the_dock_tools_menu_and_open_the_shared_slot(page):
     assert page.locator('button[data-world-task="tools"]').count() == 0
     menu = page.locator("#map-tools-menu")

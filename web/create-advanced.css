@@ -702,3 +702,59 @@
 }
 
 }
+
+@layer workspaces {
+/* Advanced gives its settings the vertical space used by brief onboarding. */
+:where(body.create-workspace-ready) #tab-explorer[data-brief-section="advanced"] .create-framed > .create-stage-head { min-height: 0; padding-top: var(--space-2); padding-bottom: var(--space-2); }
+:where(body.create-workspace-ready) #tab-explorer[data-brief-section="advanced"] .create-stage-head h2 { font-size: var(--text-lg); }
+:where(body.create-workspace-ready) #tab-explorer[data-brief-section="advanced"] .brief-index-tab { padding-block: var(--space-1); }
+:where(body.create-workspace-ready) #tab-explorer[data-brief-section="advanced"] .brief-index-state { display: none; }
+:where(body.create-workspace-ready) #tab-explorer[data-brief-section="advanced"] .advanced-head { gap: var(--space-2); }
+:where(body.create-workspace-ready) #tab-explorer[data-brief-section="advanced"] .brief-advanced { gap: var(--space-2); }
+:where(body.create-workspace-ready) #tab-explorer[data-brief-section="advanced"] [data-create-stage="describe"] > .create-stage-head[hidden] { display: none; }
+:where(body.create-workspace-ready) #tab-explorer .advanced-head { flex-wrap: wrap; }
+:where(body.create-workspace-ready) #tab-explorer .advanced-brief-tools { position: relative; }
+:where(body.create-workspace-ready) #tab-explorer .advanced-brief-tools > summary {
+  padding: var(--space-1) var(--space-2);
+  color: var(--ink-2);
+  font: 400 var(--text-sm)/1.5 var(--sans);
+  cursor: pointer;
+}
+:where(body.create-workspace-ready) #tab-explorer .advanced-brief-tools[open] > summary { color: var(--accent); }
+:where(body.create-workspace-ready) #tab-explorer .advanced-brief-tools-body {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  z-index: 10;
+  width: max-content;
+  max-width: min(320px, 80vw);
+  padding: var(--space-2);
+  border: 1px solid var(--rule);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-3);
+}
+:where(body.create-workspace-ready) #tab-explorer .advanced-brief-tools-body .create-stage-tools {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+:where(body.create-workspace-ready) #tab-explorer[data-advanced-open="true"][data-preview-collapsed="true"] .brief-reading { display: none; }
+:where(body.create-workspace-ready) #tab-explorer .advanced-preview { min-width: 0; }
+:where(body.create-workspace-ready) #tab-explorer .advanced-preview-bar { flex-wrap: wrap; min-width: 0; }
+:where(body.create-workspace-ready) #tab-explorer .advanced-preview-seed { min-width: 0; flex: 1 1 140px; }
+:where(body.create-workspace-ready) #tab-explorer .advanced-preview-seed > input { flex: 1; min-width: 0; max-width: 100%; }
+}
+
+@media (max-width: 899px) {
+@layer workspaces {
+  :where(body.create-workspace-ready) #tab-explorer[data-advanced-open="true"] .create-describe-grid { overflow: auto; }
+  :where(body.create-workspace-ready) #tab-explorer[data-advanced-open="true"] .create-describe-grid > .brief-panel { flex: none; min-height: 320px; overflow: visible; }
+  :where(body.create-workspace-ready) #tab-explorer[data-advanced-open="true"] .brief-advanced { flex: none; }
+  :where(body.create-workspace-ready) #tab-explorer[data-advanced-open="true"] .advanced-head-tools { flex: 1 1 auto; max-width: 100%; flex-wrap: wrap; }
+  :where(body.create-workspace-ready) #tab-explorer[data-advanced-open="true"] .create-describe-foot { padding-block: var(--space-2); gap: var(--space-2); }
+  :where(body.create-workspace-ready) #tab-explorer[data-advanced-open="true"] .create-search-options { gap: var(--space-2); }
+  :where(body.create-workspace-ready) #tab-explorer[data-advanced-open="true"] .search-budget { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+  :where(body.create-workspace-ready) #tab-explorer[data-advanced-open="true"] .search-budget > .field-label { margin: 0; font-size: var(--text-xs); }
+}
+}

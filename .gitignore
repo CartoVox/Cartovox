@@ -40,6 +40,7 @@ outputs/
 !/docs/manuscript-scenes.md
 !/docs/manuscript-world.md
 !/docs/manuscript-tools.md
+!/docs/visual-consistency-pass.md
 !/docs/manuscript-neo-review.md
 !/tests/fixtures/prose/*.md
 !/docs/map-appearance.md

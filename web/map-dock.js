@@ -178,18 +178,25 @@
         }
       }
       // The corner at the bottom right (zoom, Focus, the toolbar switch):
-      // a bar that would sit on it stands to its left instead.
+      // a bar that would sit on it stands to its left. If enlarged text
+      // leaves no room beside both corners, lift it above the fixed controls.
       const corner = box.keepCorner;
       if (corner) {
         const across = next.left < corner.right + GAP && next.left + box.width > corner.left - GAP;
         if (across && next.bottom < corner.top + GAP) {
           next = { left: clamp(corner.left - GAP - box.width, box.minLeft, box.maxLeft), bottom: next.bottom };
+          if (next.left + box.width > corner.left - GAP) {
+            next.bottom = Math.min(box.maxBottom, corner.top + GAP);
+          }
+          if (keep && next.left < keep.right + GAP && next.bottom < keep.top + GAP) {
+            next.bottom = Math.min(box.maxBottom, Math.max(corner.top, keep.top) + GAP);
+          }
         }
       }
       return next;
     }
     function position(box = frame()) {
-      if (!Number.isFinite(pref.x) || !Number.isFinite(pref.y)) return { left: box.home, bottom: 0 };
+      if (!Number.isFinite(pref.x) || !Number.isFinite(pref.y)) return clear({ left: box.home, bottom: 0 }, box);
       return clear({
         left: box.minLeft + clamp(pref.x, 0, 1) * Math.max(0, box.maxLeft - box.minLeft),
         bottom: clamp(pref.y, 0, 1) * box.maxBottom,
@@ -549,6 +556,7 @@
         observer.observe(host);
         observer.observe(dock);
         observer.observe(readout);
+        observer.observe(corner);
         observer.observe(resolution);
         // The time strip is created only when first opened.
         new win.MutationObserver(resize).observe(host, { childList: true });

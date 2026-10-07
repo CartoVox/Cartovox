@@ -172,7 +172,7 @@
           <div class="relations-filters">${kinds}
             <label><input type="checkbox" id="relations-friendly"${friendly ? ' checked' : ''}> Friendly ties</label></div>
           <div class="relations-filters">${focusControl}</div>
-          ${nodes.length ? `<svg id="relations-graph" class="relations-graph" viewBox="${view.x.toFixed(1)} ${view.y.toFixed(1)} ${view.w.toFixed(1)} ${view.h.toFixed(1)}" role="img" aria-label="Web of relations: ${nodes.length} names, ${edges.length} ties">
+          ${nodes.length ? `<svg id="relations-graph" class="relations-graph" viewBox="${view.x.toFixed(1)} ${view.y.toFixed(1)} ${view.w.toFixed(1)} ${view.h.toFixed(1)}" role="group" aria-label="Web of relations: ${nodes.length} names, ${edges.length} ties">
             <defs><marker id="relations-arrow" viewBox="0 0 10 10" refX="16" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0,0 L10,5 L0,10 Z" fill="#b8b2a2"/></marker></defs>${lines}${dots}</svg>`
             : `<p class="side-note" id="relations-graph-status">${escapeHtml(data.error || 'Nothing is tied to anything yet.')}</p>`}

@@ -57,6 +57,7 @@ def test_tabletop_and_blank_canvas_open_inside_the_app_and_resume(atlas_page, tm
     assert page.evaluate("document.body.dataset.activeWorkspace") == 'world'
     gm.locator('#tabletop-new-token').click()
     gm.locator('#tabletop-token-name').fill('Traveller')
+    gm.get_by_text('Combat stats', exact=True).click()
     gm.locator('#tabletop-token-hp').fill('13')
     assert page.evaluate('async()=>await embeddedPagesDomain.flush()') is True
     expect(gm.locator('#tabletop-token-list')).to_contain_text('HP 13')
@@ -92,8 +93,10 @@ def test_tabletop_launch_tokens_turns_dice_and_recovery(atlas_page, tmp_path):
     gm.locator('#tabletop-token-label').fill('Mira')
     gm.locator('#tabletop-token-kind').select_option('party')
     gm.locator('#tabletop-token-visible').check()
+    gm.get_by_text('Combat stats', exact=True).click()
     gm.locator('#tabletop-token-hp').fill('12')
     gm.locator('#tabletop-token-initiative').fill('19')
+    gm.locator('.tabletop-form-section > summary').filter(has_text='GM notes').click()
     gm.locator('#tabletop-token-notes').fill('Secret royal identity')
     gm.locator('#tabletop-token-save').click()
     expect(gm.locator('#tabletop-status')).to_have_text('Token saved.')
@@ -129,6 +132,7 @@ def test_tabletop_launch_tokens_turns_dice_and_recovery(atlas_page, tmp_path):
     gm.get_by_role('button', name='Roll dice', exact=True).click()
     expect(players.locator('#tabletop-player-rolls')).to_contain_text('2d6+3', timeout=10000)
     gm.get_by_role('button', name='Connections', exact=True).click()
+    gm.get_by_text('Backup & restore', exact=True).click()
     with gm.expect_download() as download: gm.locator('#tabletop-backup').click()
     assert json.loads(open(download.value.path()).read())['state']['tokens'][0]['hp'] == 12
     gm.screenshot(path=str(tmp_path/'native-tabletop-gm.png'), full_page=True)
@@ -174,6 +178,7 @@ def test_live_sight_doors_child_scenes_and_floors_follow_in_player_window(atlas_
     page.screenshot(path=str(tmp_path/'tabletop-child-map.png'))
     page.get_by_role('button', name='Tokens', exact=True).click()
     page.locator('#tabletop-token-list button').first.click()
+    page.get_by_text('Combat stats', exact=True).click()
     page.locator('#tabletop-token-hp').fill('7'); page.locator('#tabletop-token-save').click()
     expect(page.locator('#tabletop-status')).to_have_text('Token saved.')
     page.get_by_role('button', name='Connections', exact=True).click()
@@ -220,5 +225,6 @@ def test_world_campaign_characters_pins_and_close_flush_stay_connected(atlas_pag
     assert (world/'campaigns.json').read_bytes() == before
     page.screenshot(path=str(tmp_path/'tabletop-world-connections-light.png'), full_page=True)
     page.get_by_role('button', name='Connections', exact=True).click()
+    page.get_by_text('Map pins & imported notes', exact=True).click()
     page.get_by_role('button', name='Step into cellar', exact=True).click()
     expect(page.locator('#tabletop-scene')).to_have_value(child['id'])

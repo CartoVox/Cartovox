@@ -29,7 +29,7 @@
 .vault-sync-item[data-status="conflict"] .vault-sync-badge { color: var(--danger); }
 .vault-sync-path { margin: 2px 0 6px; font: 0.8em/1.4 var(--mono); color: var(--ink-3); overflow-wrap: anywhere; }
 .vault-sync-summary { margin: 0 0 6px; color: var(--ink-2); }
-.vault-sync-changes { margin: 0 0 6px; padding-left: 18px; }
+.vault-sync-changes { margin: 0 0 6px; padding-left: 20px; }
 .vault-sync-changes li { overflow-wrap: anywhere; }
 .vault-sync-links { margin: 0 0 6px; }
 .vault-sync-link { display: inline-block; padding: 0 6px; border: 1px solid var(--line); font-size: 0.85em; }
@@ -38,7 +38,7 @@
 .vault-sync-diff pre { max-height: 240px; overflow: auto; margin: 6px 0 0; font: 0.8em/1.45 var(--mono); white-space: pre-wrap; }
 .vault-sync-diff .is-added { color: var(--ok); }
 .vault-sync-diff .is-removed { color: var(--danger); }
-.vault-sync-missing ul { margin: var(--space-1) 0 0; padding-left: 18px; font: 0.8em/1.45 var(--mono); color: var(--ink-3); }
+.vault-sync-missing ul { margin: var(--space-1) 0 0; padding-left: 20px; font: 0.8em/1.45 var(--mono); color: var(--ink-3); }
 
 .lore-record-edit { display: grid; gap: 6px; margin: var(--space-3) 0; max-width: 520px; }
 .lore-record-edit h4 { margin: 0; }
@@ -51,14 +51,14 @@
 /* Files kept with a record, and every exact match merged after a review. */
 .lore-attachments { display: grid; gap: 6px; margin: var(--space-3) 0; max-width: 620px; }
 .lore-attachments h4 { margin: 0; }
-.lore-attachments ul { margin: 0; padding-left: 18px; display: grid; gap: var(--space-1); }
+.lore-attachments ul { margin: 0; padding-left: 20px; display: grid; gap: var(--space-1); }
 .lore-attachments li { overflow-wrap: anywhere; }
 .lore-attach { display: grid; gap: var(--space-1); font-size: 0.9em; color: var(--ink-2); }
-.lore-batch-files ul { margin: var(--space-1) 0 0; padding-left: 18px; }
+.lore-batch-files ul { margin: var(--space-1) 0 0; padding-left: 20px; }
 .lore-merge-all { display: grid; gap: 6px; margin: 10px 0; justify-items: start; }
 .lore-merge-all h4 { margin: 0; }
 .lore-merge-all label { display: flex; gap: 6px; align-items: baseline; }
-.lore-merge-all details ul { margin: var(--space-1) 0 0; padding-left: 18px; }
+.lore-merge-all details ul { margin: var(--space-1) 0 0; padding-left: 20px; }
 .lore-import-columns > .side-note { margin: var(--space-1) 0; }
 
 /* A link to another name of an imported page says whose name it is. */
@@ -75,18 +75,18 @@ h2 .codex-edit-button { margin-left: 10px; vertical-align: middle; font-style: n
 .codex-provenance[data-provenance="author"],
 .codex-provenance[data-provenance="mixed"] { color: var(--success); font-style: normal; }
 .codex-answer-button { margin-left: 6px; vertical-align: baseline; }
-.codex-page-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-1) 0 18px; }
+.codex-page-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-1) 0 20px; }
 .bulk-describe-focus { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); color: var(--ink-2); }
 
 /* Your lore (web/lore-catalog.js), and the applies-to choice it shares with
    the import review. */
 .lore-catalog { max-width: 960px; overflow-wrap: anywhere; }
 .lore-catalog-bar { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0; }
-.lore-catalog-jump { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: var(--space-3) 0 var(--space-1); }
+.lore-catalog-jump { display: flex; flex-wrap: wrap; gap: 6px var(--space-4); margin: var(--space-3) 0 var(--space-1); }
 .lore-catalog-new, .lore-entry-filing { display: grid; gap: 10px; padding: var(--space-3); margin: 10px 0; border: 1px solid var(--line-strong); }
 .lore-catalog-field { display: grid; gap: 2px; }
 .lore-catalog-field > span { font-size: 0.85em; color: var(--ink-2); }
-.lore-writing-tools { min-width: 0; padding: 8px; border: 1px solid var(--line-strong); }
+.lore-writing-tools { min-width: 0; padding: var(--space-2); border: 1px solid var(--line-strong); }
 .lore-writing-tools > summary { cursor: pointer; }
 .lore-writing-tools .btn-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .lore-writing-tools .btn-row > button { max-width: 100%; white-space: normal; }

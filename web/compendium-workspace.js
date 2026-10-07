@@ -120,7 +120,7 @@
       titleRow.append(title, close);
       const commands = make('div', 'lore-desk-commands');
       const label = make('label', 'lore-desk-jump');
-      const caption = make('span'); caption.textContent = 'Jump to section';
+      const caption = make('span'); caption.textContent = 'Section';
       const jump = make('select'); jump.dataset.lorePresentation = '';
       jump.setAttribute('aria-label', 'Jump to a Lore editor section');
       label.append(caption, jump); commands.append(label);
@@ -145,7 +145,7 @@
       const targets = new Map();
       function syncSections() {
         const prior = jump.value;
-        const blank = make('option'); blank.value = ''; blank.textContent = 'Choose a section…';
+        const blank = make('option'); blank.value = ''; blank.textContent = 'Choose a section…'; blank.disabled = true;
         const options = [blank], categories = new Map(); targets.clear();
         for (const [category, name, anchor] of sections) {
           const node = doc.getElementById(anchor);
@@ -153,6 +153,12 @@
           if (!section || !body.contains(section)) continue;
           if (!section.id) section.id = 'lore-section-' + anchor;
           section.classList.add('lore-desk-section');
+          if (section.tagName === 'DETAILS' && !section.dataset.loreSectionNavigation) {
+            section.dataset.loreSectionNavigation = '';
+            section.addEventListener('toggle', () => {
+              if (section.open && editor.open && section.hidden) showSection(section);
+            });
+          }
           // Section headings are content, while labels that contain a
           // field remain labels. Keep translation attributes and hint nodes.
           const old = section.querySelector(':scope > label');
@@ -170,14 +176,20 @@
           categories.get(category).append(option); targets.set(section.id, section);
         }
         jump.replaceChildren(...options); jump.value = targets.has(prior) ? prior : '';
+        if (jump.value) showSection(targets.get(jump.value));
+      }
+      function showSection(section) {
+        for (const candidate of new Set(targets.values())) candidate.hidden = candidate !== section;
+        if (section.tagName === 'DETAILS') section.open = true;
+        jump.value = section.id;
       }
       function headSize() {
         if (head.offsetHeight) body.style.setProperty('--lore-desk-head-h', head.offsetHeight + 'px');
       }
       jump.addEventListener('change', () => {
-        const section = targets.get(jump.value); jump.value = '';
+        const section = targets.get(jump.value);
         if (!section) return;
-        if (section.tagName === 'DETAILS') section.open = true;
+        showSection(section);
         headSize();
         if (body.scrollHeight > body.clientHeight) {
           body.scrollTop += section.getBoundingClientRect().top
@@ -186,7 +198,14 @@
       });
       new win.MutationObserver(syncSections).observe(body, { childList: true });
       if (win.ResizeObserver) new win.ResizeObserver(headSize).observe(head);
-      editor.addEventListener('toggle', headSize);
+      editor.addEventListener('toggle', () => {
+        headSize();
+        if (editor.open && !jump.value) {
+          const section = [...targets.values()].find(candidate => candidate.tagName === 'DETAILS' && candidate.open)
+            || targets.values().next().value;
+          if (section) showSection(section);
+        }
+      });
       syncSections(); headSize();
     }
     initLoreDesk();

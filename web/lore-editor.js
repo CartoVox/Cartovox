@@ -213,15 +213,50 @@ function populateLoreEditor() {
     politicalDetail.value = state.loreOverrides?.presentation?.political_detail || '';
   }
 
-  document.getElementById('le-era-select').innerHTML =
+  const eraSelect = document.getElementById('le-era-select');
+  const previousEra = eraSelect.value;
+  eraSelect.innerHTML =
     lore.timeline.map(e => option(e.era, e.era)).join('')
     + '<option value="__last__">(append to last era)</option>';
+  if ([...eraSelect.options].some(o => o.value === previousEra)) eraSelect.value = previousEra;
+  renderLoreRecords();
 
   document.getElementById('le-json').value = JSON.stringify(state.loreOverrides, null, 2);
   syncGeneratedLore();
   /* Realms & settlements is a line here and the control on the world
      dashboard (realms-control.js fills both). */
   globalThis.AtlasEditorBridge?.realms?.render?.();
+}
+
+/* The cards read applied lore, so saves, reopen and document Undo all show
+   the same records. They never replace the authoring fields or their drafts. */
+function renderLoreRecords() {
+  const lore = leLore();
+  if (!lore) return;
+  const events = document.getElementById('le-events-list');
+  const hooks = document.getElementById('le-hooks-list');
+  const era = document.getElementById('le-era-select')?.value;
+  const current = era === '__last__' ? lore.timeline?.at(-1) : lore.timeline?.find(e => e.era === era);
+  const rows = current?.events || [];
+  const tag = record => record.canon_status === 'author_canon' || record.author_fields?.length
+    ? 'Your canon' : 'Suggested';
+  if (events) {
+    document.getElementById('le-events-count').textContent = String(rows.length);
+    events.innerHTML = rows.slice(-6).reverse().map(event => `<article class="lore-record-card">
+      <header><span class="lore-record-date">${escapeHtml(event.year == null || event.year === '' ? 'Undated' : event.year)}</span><span class="side-note">${escapeHtml(tag(event))}</span></header>
+      <p>${escapeHtml(event.event || '')}</p></article>`).join('')
+      || '<p class="side-note">No events in this era yet.</p>';
+    if (rows.length > 6) events.innerHTML += '<p class="side-note">Showing the last six recorded events in this era.</p>';
+  }
+  if (hooks) {
+    const rows = lore.story_hooks || [];
+    document.getElementById('le-hooks-count').textContent = String(rows.length);
+    hooks.innerHTML = rows.slice(-6).reverse().map(hook => `<article class="lore-record-card">
+      <header><h4>${escapeHtml(hook.title || 'Untitled hook')}</h4><span class="lore-record-category">${escapeHtml(hook.category || 'Misc')}</span></header>
+      ${hook.synopsis ? `<p>${escapeHtml(hook.synopsis)}</p>` : ''}</article>`).join('')
+      || '<p class="side-note">No story hooks recorded yet.</p>';
+    if (rows.length > 6) hooks.innerHTML += '<p class="side-note">Showing the last six recorded hooks.</p>';
+  }
 }
 
 /* Generated lore: off for an author who brings their own. The switch is a
@@ -514,6 +549,7 @@ function setupLoreEditor() {
     saveLoreOverrides('the political detail', { control: el('le-apply-political-detail') });
   });
 
+  listen(el('le-era-select'), 'change', renderLoreRecords);
   listen(el('le-apply-event'), 'click', () => {
     const eraVal = el('le-era-select').value;
     const year = el('le-event-year').value.trim();

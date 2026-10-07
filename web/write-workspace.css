@@ -1068,3 +1068,11 @@ body.write-workspace-ready {
 #app .write-empty-action[hidden],
 #app .manuscript-empty-action[hidden] { display: none; }
 }
+
+@media (min-width: 761px) {
+@layer workspaces {
+  /* A two-column desk retains its own order even when shared panels stack. */
+  #tab-manuscript .manuscript-rail { order: 0; max-height: none; border-top: 0; }
+  #tab-manuscript .manuscript-main { order: 1; }
+}
+}

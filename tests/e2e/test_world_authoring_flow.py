@@ -12,11 +12,11 @@ pytestmark = pytest.mark.e2e
 WORLD_ID = 'world_professionalization'
 
 
-def prepare(atlas_page):
+def prepare(atlas_page, religions=None):
     world = atlas_page.server.data_root / 'worlds' / WORLD_ID
     for filename in ('world_lore.json', 'world_lore.generated.json'):
         lore = json.loads((world / filename).read_text())
-        lore['religions'] = [{'id': 'faith_old', 'name': 'Old Faith', 'kind': 'Folk',
+        lore['religions'] = religions if religions is not None else [{'id': 'faith_old', 'name': 'Old Faith', 'kind': 'Folk',
                               'canon_status': 'author_canon', 'parent_ids': []}]
         (world / filename).write_text(json.dumps(lore))
     summary = json.loads((world / 'world_summary.json').read_text())
@@ -57,7 +57,7 @@ def test_tree_branches_save_reopen_export_remove_and_undo(atlas_page, tmp_path):
     page.locator('#le-tree-new').click()
     page.locator('#le-tree-name').fill('Dawn Sect')
     page.locator('#le-tree-type').select_option('Sect')
-    page.locator('#le-tree-parents').select_option(['faith_old'])
+    page.locator('[data-tree-parent="faith_old"]').check()
     page.locator('#le-tree-description').fill('A branch of the old faith.')
     page.locator('#le-tree-save').click()
     expect(page.locator('#le-tree-status')).to_have_text('Saved Dawn Sect.')
@@ -68,11 +68,12 @@ def test_tree_branches_save_reopen_export_remove_and_undo(atlas_page, tmp_path):
         page.locator('#le-tree-export').click()
     pending.value.save_as(tmp_path / 'religions.svg')
     assert 'Dawn Sect' in (tmp_path / 'religions.svg').read_text()
+    assert 'var(--' not in (tmp_path / 'religions.svg').read_text()
     ET.parse(tmp_path / 'religions.svg')
 
     # Selecting a descendant as an origin rejects the loop and preserves canon.
     page.locator('#le-tree-node').select_option('faith_old')
-    page.locator('#le-tree-parents').select_option([branch['id']])
+    page.locator(f'[data-tree-parent="{branch["id"]}"]').check()
     page.locator('#le-tree-save').click()
     expect(page.locator('#le-tree-status')).to_contain_text('cannot contain a cycle')
     assert saved_lore(world)['religions'][0]['parent_ids'] == []
@@ -88,7 +89,7 @@ def test_tree_branches_save_reopen_export_remove_and_undo(atlas_page, tmp_path):
     page.locator('#le-tree-new').click()
     page.locator('#le-tree-name').fill('Harbour Speech')
     page.locator('#le-tree-type').select_option('Dialect')
-    page.locator('#le-tree-parents').select_option(['language:realm_0'])
+    page.locator('[data-tree-parent="language:realm_0"]').check()
     page.locator('#le-tree-save').click()
     expect(page.locator('#le-tree-status')).to_have_text('Saved Harbour Speech.')
     assert any(r['name'] == 'Harbour Speech' for r in saved_lore(world)['lineages']['trees']['languages'])

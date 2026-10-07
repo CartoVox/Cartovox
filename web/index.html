@@ -1660,6 +1660,10 @@
                   <button type="button" id="btn-settings-undo" class="btn btn-ghost btn-sm" disabled data-i18n="Undo">Undo</button>
                   <button type="button" id="btn-settings-redo" class="btn btn-ghost btn-sm" disabled data-i18n="Redo">Redo</button>
                   <button type="button" id="btn-settings-reset" class="btn btn-ghost btn-sm">Clear overrides</button>
+                  <details class="advanced-brief-tools">
+                    <summary>Brief tools</summary>
+                    <div class="advanced-brief-tools-body"></div>
+                  </details>
                 </div>
               </header>
               <div class="settings-search advanced-search" role="search">
@@ -1764,7 +1768,7 @@
               </figure>
               <div class="advanced-changes">
                 <span class="eyebrow">Changed <span id="advanced-changes-count" class="advanced-changes-count"></span></span>
-                <ul id="advanced-changes" class="advanced-changes-list create-frame-pane" aria-label="Changed from the preset"></ul>
+                <ul id="advanced-changes" class="advanced-changes-list create-frame-pane" tabindex="0" aria-label="Changed from the preset"></ul>
               </div>
               <p class="advanced-cost"><span class="eyebrow" data-i18n="Build">Build</span><span id="advanced-cost"></span></p>
               <button id="btn-settings-generate" type="button" class="text-btn advanced-generate">Generate with these</button>
@@ -2321,6 +2325,7 @@
                   <option value="180" selected>Detailed · sharper</option>
                 </select>
               </label>
+              <details class="history-expert"><summary>Plate &amp; crust settings</summary>
               <label class="brief-field"><span>Major plates</span>
                 <input id="history-plates" type="number" min="5" max="24" value="12">
               </label>
@@ -2338,13 +2343,16 @@
                   <option value="0.44">Land-rich · 44%</option>
                 </select>
               </label>
+              </details>
+            </div>
+            <details class="history-expert"><summary>Climate &amp; orbital settings</summary>
               <label class="brief-field"><span>Star luminosity</span>
                 <input id="history-star-luminosity" type="number" min="0.05" max="20" step="0.05" value="1.0">
               </label>
               <label class="brief-field"><span>Orbital distance</span>
                 <input id="history-orbital-distance" type="number" min="0.05" max="50" step="0.05" value="1.0">
               </label>
-            </div>
+
             <label class="brief-field history-feedback-field"><span>Feedback model</span>
               <select id="history-feedback-model">
                 <option value="ice_isostasy_v1" selected>Ice, isostasy &amp; sea level · v1</option>
@@ -2361,6 +2369,7 @@
               </span>
             </label>
 
+            </details>
             <button id="btn-open-history-editor" class="history-start-summary" type="button">
               <span class="field-label">Starting crust</span>
               <strong id="history-start-summary">Generated outline</strong>
@@ -2388,6 +2397,7 @@
             </header>
 
             <div id="history-editor-closed" class="empty-state history-editor-closed">
+              <canvas id="history-start-preview" width="720" height="360" role="img" aria-label="Preview of the current starting continental crust"></canvas>
               <span class="eyebrow">Optional custom crust</span>
               <h3>Use the generated continent, or draw your own</h3>
               <p>The generated outline is ready to simulate.</p>
@@ -3215,8 +3225,7 @@
                 <svg class="icon"><use href="#i-download"/></svg>
                 <span>Render Studio</span>
                 <span id="render-studio-badge" class="badge">whole-world layered export</span>
-                <button id="btn-close-render-studio" class="icon-btn workbench-close" type="button"
-                        data-panel-close aria-label="Close Render Studio"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+
                 <!-- The measurement stays visible at all times: it is the claim
                      that this drawing is not a higher-resolution simulation, and
                      it is not the author's to switch off. The paragraph that
@@ -3237,6 +3246,8 @@
                      fact about what is already on screen that an author has
                      to open a control to read. -->
               </summary>
+                <button id="btn-close-render-studio" class="icon-btn workbench-close" type="button"
+                        data-panel-close aria-label="Close Render Studio"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
               <div class="render-studio-body">
                 <section class="map-document-controls" aria-label="Saved map documents">
                   <label>Map document <select id="map-document-select" aria-label="Map document"></select></label>
@@ -5759,28 +5770,48 @@
                   <button id="le-apply-political-detail" class="btn btn-ghost btn-sm">Save scope</button>
                 </div>
 
-                <div class="le-group">
-                  <label>Timeline event</label>
-                  <select id="le-era-select"></select>
-                  <input id="le-event-year" type="text" placeholder="Year 3451">
-                  <input id="le-event-text" type="text" placeholder="What happened">
-                  <button id="le-apply-event" class="btn btn-primary btn-sm" data-i18n="Add">Add</button>
+                <div class="le-group lore-record-editor">
+                  <h3 class="lore-desk-section-title">Timeline events</h3>
+                  <div class="lore-record-form">
+                    <p class="side-note">Add a moment to your world's history, using its own dates and eras.</p>
+                    <div class="lore-form-grid">
+                      <label>Era <select id="le-era-select" aria-label="Era"></select></label>
+                      <label>Year or date <input id="le-event-year" type="text" aria-label="Year or date" placeholder="e.g. 3451 or First Frost"></label>
+                    </div>
+                    <label>What happened <textarea id="le-event-text" rows="3" aria-label="What happened" placeholder="The moment, and what changed"></textarea></label>
+                    <div class="btn-row"><button id="le-apply-event" class="btn btn-primary btn-sm">Add event</button></div>
+                  </div>
+                  <details class="lore-records" open>
+                    <summary>Recorded events <span id="le-events-count" class="lore-record-count"></span></summary>
+                    <div id="le-events-list" class="lore-record-list" aria-label="Recorded events"></div>
+                  </details>
                 </div>
 
-                <div class="le-group">
-                  <label>Story hook</label>
-                  <input id="le-hook-title" type="text" placeholder="Title" data-i18n-attrs="placeholder">
-                  <input id="le-hook-category" type="text" placeholder="Category">
-                  <input id="le-hook-synopsis" type="text" placeholder="Synopsis" data-i18n-attrs="placeholder">
-                  <button id="le-apply-hook" class="btn btn-primary btn-sm" data-i18n="Add">Add</button>
+                <div class="le-group lore-record-editor">
+                  <h3 class="lore-desk-section-title">Story hooks</h3>
+                  <div class="lore-record-form">
+                    <p class="side-note">Keep a story possibility in the world for when you need it.</p>
+                    <div class="lore-form-grid">
+                      <label><span data-i18n="Title">Title</span><input id="le-hook-title" type="text" aria-label="Title" placeholder="e.g. The missing harbour bell"></label>
+                      <label>Category <input id="le-hook-category" type="text" aria-label="Category" placeholder="Optional · e.g. Intrigue"></label>
+                    </div>
+                    <label><span data-i18n="Synopsis">Synopsis</span><textarea id="le-hook-synopsis" rows="3" aria-label="Synopsis" placeholder="The situation, the stakes, and an opening"></textarea></label>
+                    <div class="btn-row"><button id="le-apply-hook" class="btn btn-primary btn-sm">Add hook</button></div>
+                  </div>
+                  <details class="lore-records" open>
+                    <summary>Recorded hooks <span id="le-hooks-count" class="lore-record-count"></span></summary>
+                    <div id="le-hooks-list" class="lore-record-list" aria-label="Recorded story hooks"></div>
+                  </details>
                 </div>
 
                 <div class="le-group">
                   <label>Author note</label>
-                  <input id="le-note-slug" type="text" placeholder="slug">
-                  <textarea id="le-note-text" rows="4" placeholder="Private markdown note"></textarea>
-                  <button id="le-insert-name" type="button" class="btn btn-ghost btn-sm">Insert a name</button>
-                  <button id="le-apply-note" class="btn btn-primary btn-sm">Save note</button>
+                  <div class="lore-record-form">
+                    <label>Note name <input id="le-note-slug" type="text" placeholder="e.g. Harbour mysteries"></label>
+                    <label>Private note <textarea id="le-note-text" rows="5" placeholder="Write a note in Markdown"></textarea></label>
+                    <div class="btn-row"><button id="le-insert-name" type="button" class="btn btn-ghost btn-sm">Insert a name</button>
+                    <button id="le-apply-note" class="btn btn-primary btn-sm">Save note</button></div>
+                  </div>
                 </div>
 
                 <details class="le-group">
@@ -6030,7 +6061,7 @@
                   <textarea id="manuscript-beside-editor" class="manuscript-editor" spellcheck="true" aria-label="Chapter text, beside"></textarea>
                   <ul id="manuscript-beside-link-menu" class="manuscript-link-menu hidden" role="listbox" aria-label="Vault pages"></ul>
                 </div>
-                <div class="manuscript-editor-pane" id="manuscript-editor-pane">
+                <div class="manuscript-editor-pane" id="manuscript-editor-pane" tabindex="0" role="region" aria-label="Chapter editor viewport">
                   <div class="manuscript-pane-head" id="manuscript-main-head">
                     <select id="manuscript-main-pick" class="manuscript-pane-pick" aria-label="Chapter open in this pane" ></select>
                     <span class="manuscript-pane-words" id="manuscript-main-words"></span>

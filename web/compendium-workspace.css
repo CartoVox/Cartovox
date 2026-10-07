@@ -72,9 +72,58 @@
 .lore-desk .btn { height: auto; min-height: var(--control-h-sm); white-space: normal; }
 .lore-desk :is(button, select, input, textarea):focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 
+/* Trees and records share a readable form card, while each controller keeps
+   its original selection, save and history contracts. */
+.lore-form-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-3); }
+.lore-desk :is(.lineage-inspector, .lineage-toolbar, .lore-record-form) label { display: grid; min-width: 0; gap: var(--space-1); font-size: var(--text-sm); color: var(--ink-2); }
+.lore-desk :is(.lineage-inspector, .lineage-toolbar, .lore-record-form) :is(input, select, textarea) { width: 100%; min-width: 0; min-height: var(--control-h); font-size: var(--text-base); }
+.lore-desk :is(.lineage-inspector, .lore-record-form) textarea { resize: vertical; font-family: var(--sans); line-height: 1.5; }
+.lore-desk #le-lineages .authoring-tool-body { display: grid; gap: var(--space-3); }
+.lineage-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-3); }
+.lineage-toolbar > label { flex: 1 1 180px; }
+.lineage-preview { margin: 0; min-width: 0; overflow: hidden; border: 1px solid var(--rule); border-radius: var(--r); background: var(--sheet-2); }
+.lineage-preview figcaption { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2) var(--space-3); font: 500 var(--text-base)/1.4 var(--serif); }
+.lore-desk .lineage-diagram { max-height: 320px; min-height: 100px; border: 0; border-radius: 0; background: var(--sheet); }
+.lore-desk .lineage-diagram svg { margin-inline: auto; }
+.lineage-link { fill: none; stroke: var(--ink-3); stroke-width: 1.5; }
+.lineage-node { cursor: pointer; }
+.lineage-node rect { fill: var(--sheet-2); stroke: var(--rule-2); stroke-width: 1; }
+.lineage-node.is-selected rect { fill: var(--accent-dim); stroke: var(--accent); stroke-width: 2; }
+.lineage-node:hover rect, .lineage-node:focus-visible rect { stroke: var(--accent); stroke-width: 3; }
+.lineage-node text { font-family: var(--sans); fill: var(--ink); font-size: var(--text-base); }
+.lineage-node .lineage-node-type { fill: var(--ink-2); font-size: var(--text-sm); }
+.lineage-view-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); padding: var(--space-2) var(--space-3); border-top: 1px solid var(--rule); }
+.lineage-view-tools > span { flex: 1 1 160px; }
+.lineage-inspector, .lore-record-form { display: grid; min-width: 0; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--rule); border-radius: var(--r); background: var(--sheet-2); }
+.lineage-inspector-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); }
+.lineage-inspector-head h4, .lore-record-card h4 { margin: 0; font: 500 var(--text-lg)/1.35 var(--serif); color: var(--ink); }
+.lineage-inspector > #le-tree-suggest { justify-self: start; }
+.lineage-parents { min-width: 0; margin: 0; padding: 0; border: 0; }
+.lineage-parents legend { display: flex; justify-content: space-between; gap: var(--space-2); width: 100%; padding: 0; color: var(--ink-2); font-size: var(--text-sm); }
+.lineage-parents legend span { font-family: var(--mono); color: var(--ink-3); }
+.lineage-parents .side-note { margin: var(--space-1) 0 var(--space-2); }
+#le-tree-parent-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.lore-desk .lineage-inspector .lineage-parent { display: flex; align-items: start; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--sheet); overflow-wrap: anywhere; cursor: pointer; }
+.lore-desk .lineage-parent input[type="checkbox"] { flex: none; width: 16px; min-height: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.lineage-parent small { display: block; margin-top: var(--space-1); color: var(--ink-3); font-size: var(--text-xs); }
+.lore-record-form .side-note { margin: 0; }
+.lore-record-form .btn-row { justify-content: flex-end; margin: 0; }
+.lore-record-form .btn { width: auto; min-height: var(--control-h); }
+.lore-records { min-width: 0; }
+.lore-records > summary { display: flex; align-items: center; gap: var(--space-2); color: var(--ink-2); font-size: var(--text-base); cursor: pointer; }
+.lore-record-count { margin-left: auto; font: var(--text-xs)/1 var(--mono); color: var(--ink-3); }
+.lore-record-list { display: grid; gap: var(--space-2); padding-top: var(--space-2); }
+.lore-record-card { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-3); border-left: 2px solid var(--accent); background: var(--sheet-2); overflow-wrap: anywhere; }
+.lore-record-card header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); }
+.lore-record-card p { margin: 0; color: var(--ink-2); font-size: var(--text-base); line-height: 1.5; white-space: pre-wrap; }
+.lore-record-date { font: 500 var(--text-lg)/1.35 var(--serif); color: var(--ink); }
+.lore-record-category { color: var(--ink-3); font-size: var(--text-sm); }
+
 @media (max-width: 620px) {
   .lore-desk .le-regiment-units { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lore-desk :is(.le-regiment, .le-market) :is(input, select, textarea) { font-size: var(--text-lg); }
+  .lore-form-grid, #le-tree-parent-options { grid-template-columns: minmax(0, 1fr); }
+  .lore-desk :is(.lineage-inspector, .lineage-toolbar, .lore-record-form) :is(input:not([type="checkbox"]), select, textarea) { font-size: var(--text-lg); }
 }
 
 /* Realm artwork uses the same desk as the lore editor. Keep the original
@@ -179,6 +228,8 @@
 @layer workspaces {
 
   #app #tab-dossier[data-compendium-ready] .dossier-layout { grid-template-columns: 260px minmax(0, 1fr); }
+  #app #tab-dossier[data-compendium-ready] .dossier-layout > .side-panel { order: 0; max-height: none; border-top: 0; }
+  #app #tab-dossier[data-compendium-ready] .compendium-desk { order: 1; }
   #app #tab-dossier[data-compendium-ready] .dossier-layout.has-collapsed-sidebar { grid-template-columns: var(--collapse-rail-w) minmax(0, 1fr); }
   #app #tab-dossier .side-head { margin: 0 0 var(--space-4); }
   #app #tab-dossier .side-head h2 { font-size: var(--text-xl); }
@@ -284,4 +335,14 @@
   }
 }
 
+}
+
+@media (min-width: 900px) {
+@layer workspaces {
+  #app #tab-dossier #lore-editor > .lore-editor-body { width: min(860px, calc(100vw - 380px)); }
+  #app #tab-dossier #lore-editor > .lore-editor-body { max-height: min(86vh, 800px); }
+  .lore-desk #le-lineages .authoring-tool-body { grid-template-columns: minmax(0, 1fr) minmax(280px, 1fr); align-items: start; }
+  .lore-desk #le-lineages :is(.lineage-toolbar, .lore-section-footer) { grid-column: 1 / -1; }
+  .lore-desk #le-lineages .lineage-preview { position: sticky; top: var(--lore-desk-head-h); }
+}
 }

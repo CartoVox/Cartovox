@@ -3,6 +3,85 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="atlas-session-token" content="__ATLAS_SESSION_TOKEN__">
 <title>Tabletop · CartoVox</title>
+<script data-atlas-theme-bootstrap>
+  // First-paint appearance, before a single stylesheet is fetched.
+  //
+  // This is inline on purpose. A <script src> here would add a blocking
+  // round trip inside exactly the window the bootstrap exists to protect,
+  // which is self-defeating even on a local origin. The cost is that the
+  // whitelists below restate the ones in app-settings.js; the parity is held
+  // by a test rather than by a shared import, because there is no way to
+  // import anything this early.
+  //
+  // Nothing here may throw. A preferences record is a convenience, and no
+  // failure to read one is a reason CartoVox cannot open.
+  (function () {
+    'use strict';
+    var KEY = 'cartovox.appPreferences.v1';
+    var THEMES = ['cartovox-dark', 'parchment-light', 'system'];
+    var DENSITIES = ['comfortable', 'compact'];
+    var TEXT_SCALES = [1, 1.1, 1.25];
+    var MOTIONS = ['system', 'reduced'];
+    var UNIT_SYSTEMS = ['metric', 'imperial'];
+    var EXPLANATIONS = ['folded', 'always'];
+    var THEME_COLORS = {
+      'cartovox-dark': '#131417',
+      'parchment-light': '#f4ece0'
+    };
+    function pick(allowed, value, fallback) {
+      for (var i = 0; i < allowed.length; i += 1) {
+        if (allowed[i] === value) return allowed[i];
+        if (typeof allowed[i] === 'number' && typeof value === 'number'
+            && isFinite(value) && Math.abs(allowed[i] - value) < 1e-6) {
+          return allowed[i];
+        }
+      }
+      return fallback;
+    }
+    function media(queryText) {
+      try {
+        return window.matchMedia ? window.matchMedia(queryText) : null;
+      } catch (_error) { return null; }
+    }
+    var appearance = {};
+    try {
+      var raw = window.localStorage.getItem(KEY);
+      var parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && typeof parsed === 'object' && parsed.appearance
+          && typeof parsed.appearance === 'object') {
+        appearance = parsed.appearance;
+      }
+    } catch (_error) { appearance = {}; }
+
+    var choice = pick(THEMES, appearance.theme, 'cartovox-dark');
+    var light = media('(prefers-color-scheme: light)');
+    var resolved = choice === 'system'
+      ? (light && light.matches ? 'parchment-light' : 'cartovox-dark')
+      : (choice === 'parchment-light' ? 'parchment-light' : 'cartovox-dark');
+    var reduce = media('(prefers-reduced-motion: reduce)');
+    var motion = pick(MOTIONS, appearance.motion, 'system');
+
+    var root = document.documentElement;
+    root.setAttribute('data-app-theme', resolved);
+    root.setAttribute('data-theme-choice', choice);
+    root.setAttribute('data-ui-density',
+      pick(DENSITIES, appearance.density, 'comfortable'));
+    root.setAttribute('data-text-scale',
+      String(pick(TEXT_SCALES, appearance.textScale, 1)));
+    root.setAttribute('data-motion',
+      (motion === 'reduced' || (reduce && reduce.matches))
+        ? 'reduced' : 'full');
+    root.setAttribute('data-unit-system',
+      pick(UNIT_SYSTEMS, appearance.units, 'metric'));
+    root.setAttribute('data-explanations',
+      pick(EXPLANATIONS, appearance.explanations, 'folded'));
+    root.style.colorScheme = resolved === 'parchment-light' ? 'light' : 'dark';
+    try {
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', THEME_COLORS[resolved]);
+    } catch (_error) { /* the meta tag is cosmetic */ }
+  }());
+</script>
 <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="tabletop.css">
 <script src="embedded-page.js" defer></script><script src="tabletop-launch.js" defer></script><script src="scene-fog-paint.js" defer></script>
 <script src="app-settings.js" defer></script><script src="tabletop.js" defer></script>
@@ -17,15 +96,21 @@
 <main class="tabletop-layout">
   <section class="tabletop-map-area" aria-label="Encounter map">
     <nav class="tabletop-tools" id="tabletop-tools" aria-label="Map tools">
+<div class="tabletop-tool-group" role="group" aria-label="Movement and measurement">
       <button class="btn btn-ghost" data-tool="select" aria-pressed="true">Move / pan</button>
       <button class="btn btn-ghost" data-tool="ruler" aria-pressed="false">Measure</button>
       <button class="btn btn-ghost" data-tool="area" aria-pressed="false">Area radius</button>
+</div>
+<div class="tabletop-tool-group" role="group" aria-label="Reveal and cover">
       <button class="btn btn-ghost" data-tool="sight" aria-pressed="false">Reveal by sight</button>
       <button class="btn btn-ghost" data-tool="reveal" aria-pressed="false">Reveal area</button>
       <button class="btn btn-ghost" data-tool="cover" aria-pressed="false">Cover area</button>
+</div>
+<div class="tabletop-tool-group" role="group" aria-label="Map view">
       <button id="tabletop-fit" class="btn btn-ghost">Fit map</button>
       <button id="tabletop-zoom-out" class="btn btn-ghost" aria-label="Zoom out">−</button>
       <button id="tabletop-zoom-in" class="btn btn-ghost" aria-label="Zoom in">+</button>
+</div>
       <label class="tabletop-check"><input id="tabletop-snap" type="checkbox" checked> Snap</label>
       <label>Distance<select id="tabletop-distance" title="Uses the saved scene's cell size and units. Calibrate imported images in Scene Studio → Canvas &amp; grid."><option value="direct">Straight line</option><option value="grid">One per diagonal</option><option value="alternating">Alternating diagonals</option></select></label>
     </nav>
@@ -33,7 +118,7 @@
       <div id="tabletop-sheet" hidden><img id="tabletop-map" alt="Saved encounter map" draggable="false"><canvas id="tabletop-fog" aria-hidden="true"></canvas><div id="tabletop-tokens"></div><div id="tabletop-door-markers"></div><canvas id="tabletop-guide" aria-hidden="true"></canvas></div>
       <div id="tabletop-empty"><h2>Bring your world to the table</h2><p>Choose a saved scene above. Interiors, caves, settlement plans and imported maps are ready to play.</p><a class="btn btn-secondary" href="/scene-studio.html">Create or import a scene</a></div>
     </div>
-    <footer class="tabletop-map-foot"><span id="tabletop-scale">No map open</span><span id="tabletop-measure" role="status"></span><button id="tabletop-fullscreen" class="btn btn-ghost">Full screen</button></footer>
+    <footer class="tabletop-map-foot"><span id="tabletop-scale">No map open</span><span id="tabletop-measure" role="status"></span><button id="tabletop-fullscreen" class="btn btn-ghost">Fullscreen</button></footer>
   </section>
   <aside id="tabletop-inspector" aria-label="Game master controls">
     <nav class="tabletop-tabs" aria-label="Table controls"><button data-tab="tokens" aria-pressed="true">Tokens</button><button data-tab="turns" aria-pressed="false">Turns & dice</button><button data-tab="fog" aria-pressed="false">Vision</button><button data-tab="context" aria-pressed="false">Connections</button></nav>
@@ -46,16 +131,22 @@
         <label>GM name<input id="tabletop-token-name" maxlength="80" required></label>
         <label>Player label<input id="tabletop-token-label" maxlength="80" required></label>
         <div class="tabletop-fields"><label>Kind<select id="tabletop-token-kind"><option value="party">Party</option><option value="npc" selected>NPC</option><option value="marker">Marker</option></select></label><label>Colour<input id="tabletop-token-color" type="color" value="#ae7857"></label></div>
+<details class="tabletop-form-section"><summary>Position &amp; vision</summary>
         <div class="tabletop-fields"><label>Left (%)<input id="tabletop-token-x" type="number" min="0" max="100" step="any" value="50" required></label><label>Top (%)<input id="tabletop-token-y" type="number" min="0" max="100" step="any" value="50" required></label></div>
         <div class="tabletop-fields"><label>Size (cells)<input id="tabletop-token-size" type="number" min="0.25" max="10" step="0.25" value="1" required></label><label>Vision (<span class="tabletop-unit">ft</span>)<input id="tabletop-token-vision" type="number" min="0" max="1000" step="any" value="0" required></label></div>
+</details>
         <label class="tabletop-check"><input id="tabletop-token-visible" type="checkbox"> Share with players when revealed</label>
+<details class="tabletop-form-section"><summary>Combat stats</summary>
         <div class="tabletop-fields"><label>HP · GM only<input id="tabletop-token-hp" type="number" min="-100000" max="100000" step="any"></label><label>Maximum HP<input id="tabletop-token-max-hp" type="number" min="0" max="100000" step="any"></label></div>
         <label>Initiative · GM only<input id="tabletop-token-initiative" type="number" min="-1000" max="1000" step="any"></label>
         <label>Conditions · shared<input id="tabletop-token-conditions" maxlength="120" placeholder="Prone, concentrating…"></label>
+</details>
+<details class="tabletop-form-section"><summary>GM notes</summary>
         <label>GM notes<textarea id="tabletop-token-notes" maxlength="2000" rows="3"></textarea></label>
+</details>
         <p id="tabletop-token-source" class="side-note"></p>
         <a id="tabletop-token-lore" class="btn btn-ghost" hidden>Open character in Compendium</a>
-        <div class="btn-row"><button class="btn btn-primary" id="tabletop-token-save">Save token</button><button type="button" id="tabletop-token-cancel" class="btn btn-ghost">Cancel edit</button><button type="button" id="tabletop-token-remove" class="btn btn-ghost" hidden>Remove token</button></div>
+        <div class="btn-row tabletop-form-actions"><button class="btn btn-primary" id="tabletop-token-save">Save token</button><button type="button" id="tabletop-token-cancel" class="btn btn-ghost">Cancel edit</button><button type="button" id="tabletop-token-remove" class="btn btn-ghost" hidden>Remove token</button></div>
       </form>
     </section>
     <section data-panel="turns" hidden>
@@ -74,12 +165,22 @@
       <h2>Doors</h2><p class="side-note">Changing a door here affects this table's sight and picture. The saved map stays as authored.</p><div id="tabletop-doors" class="tabletop-list"></div>
     </section>
     <section data-panel="context" hidden>
+<section class="tabletop-context-group">
       <h2>Scene connections</h2><p id="tabletop-context" class="side-note"></p><div class="btn-row"><a id="tabletop-edit-scene" class="btn btn-secondary">Edit scene</a><a id="tabletop-open-world" class="btn btn-ghost" hidden>Open linked world & lore</a></div>
       <div id="tabletop-related" class="tabletop-list"></div><button id="tabletop-copy-party" class="btn btn-ghost" hidden>Copy party from previous table</button>
+</section>
+<details class="tabletop-context-group"><summary>Map pins &amp; imported notes</summary>
       <h3>Map pins & GM notes</h3><div id="tabletop-scene-pins" class="tabletop-list"></div><div id="tabletop-imported-notes"></div>
+</details>
+<section class="tabletop-context-group">
       <h2>Campaign & characters</h2><label>Linked campaign<select id="tabletop-campaign"><option value="">No campaign selected</option></select></label><p id="tabletop-campaign-clock" class="side-note"></p><label>Token source<select id="tabletop-source"><option value="">Choose a character or campaign token</option></select></label><button id="tabletop-add-source" class="btn btn-secondary">Prepare token from source</button><p class="side-note">Creates a table token without moving its world marker. GM names and source references stay private. Choose the player label and sharing in Tokens.</p>
+</section>
+<section class="tabletop-context-group">
       <h2>Session notes · GM only</h2><textarea id="tabletop-notes" rows="5" maxlength="12000" aria-label="GM session notes"></textarea><div class="btn-row"><button id="tabletop-notes-save" class="btn btn-secondary">Save session notes</button><button id="tabletop-notes-cancel" class="btn btn-ghost">Cancel note edits</button></div>
+</section>
+<details class="tabletop-context-group"><summary>Backup &amp; restore</summary>
       <h2>Keep your table</h2><div class="btn-row"><button id="tabletop-backup" class="btn btn-ghost">Export table state</button><label class="btn btn-ghost" tabindex="0">Restore table state<input id="tabletop-restore" type="file" accept=".json" hidden></label></div><p class="side-note">Table state also travels in scene backups. A table-state file restores the current map and floor; it does not contain the map image.</p>
+</details>
     </section>
   </aside>
 </main>

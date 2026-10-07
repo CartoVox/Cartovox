@@ -744,7 +744,8 @@
           });
           const head = panel.querySelector(
             ':scope > summary, :scope > .explorer-panel-head, :scope > .cell-inspector-head');
-          if (head) head.appendChild(ledge);
+          if (panelId === 'render-studio' && head?.matches('summary')) head.after(ledge);
+          else if (head) head.appendChild(ledge);
           else panel.prepend(ledge);
           panel.setAttribute('aria-describedby', [
             panel.getAttribute('aria-describedby'), ledge.id,

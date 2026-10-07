@@ -57,10 +57,10 @@ def test_lore_editor_lifecycle_is_idempotent_and_disposes_owned_listeners():
     assert result["same"] is True
     assert result["lifecycle"] is True
     # Ten edit controls, two naming suggestions, note insertion, the generated-lore switch,
-    # plus Undo and Redo.
+    # plus Undo, Redo, and the recorded events' era selector.
     # Realms & settlements is a line and a way to the world dashboard here,
     # filled and listened to by realms-control.js, so it adds none.
-    assert len(result["added"]) == 16
+    assert len(result["added"]) == 17
     assert result["removed"] == [
         ["remove", row[1], row[2]] for row in reversed(result["added"])
     ]

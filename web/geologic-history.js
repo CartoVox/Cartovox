@@ -619,6 +619,12 @@
 
         const analyseDrawing = (message = '') => {
           analysePlateDrawing();
+          const preview = doc.getElementById('history-start-preview');
+          if (preview?.getContext) {
+            const previewContext = preview.getContext('2d');
+            previewContext.imageSmoothingEnabled = false;
+            previewContext.drawImage(canvas, 0, 0, preview.width, preview.height);
+          }
           if (!editor) {
             maskValid = true;
             updateRunAvailability();

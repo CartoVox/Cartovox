@@ -32,7 +32,7 @@ def _run(script):
       const ids=['tab-explorer','create-start','create-start-question','create-start-note',
         'create-start-choices','create-start-back','create-start-skip','create-route',
         'create-route-title','create-route-detail','create-route-steps','create-route-change',
-        'creation-checklist','create-workspace','create-foundry','nation-brief-panel',
+        'creation-checklist','btn-open-checklist','create-workspace','create-foundry','nation-brief-panel',
         'domestication-intent','brief-domestication-hearths','header-atlas',
         'create-route-why'];
       const nodes=Object.fromEntries(ids.map(id=>[id,node(id)]));
@@ -95,6 +95,24 @@ def _run(script):
     if result.returncode != 0:
         raise AssertionError(result.stderr.strip() or "node failed")
     return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_setup_guide_waits_for_the_route_to_make_it_available():
+    result = _run("""
+      const controller=routingModule.create(base);
+      const states=['loading','asking','resolved'].map(mode=>{
+        controller.setCreateRouteSurface(mode);
+        return {mode,disabled:nodes['btn-open-checklist'].disabled,
+          inert:nodes['creation-checklist'].inert};
+      });
+      process.stdout.write(JSON.stringify(states));
+    """)
+    assert result == [
+        {'mode': 'loading', 'disabled': True, 'inert': True},
+        {'mode': 'asking', 'disabled': True, 'inert': True},
+        {'mode': 'resolved', 'disabled': False, 'inert': False},
+    ]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

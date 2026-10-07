@@ -5,7 +5,7 @@
   if (root) root.AtlasLineageEditor = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function() {
   'use strict';
-  function layout(rows) {
+  function layout(rows, {vertical = false, columns = 2} = {}) {
     const positions = new Map(), levels = new Map(), pending = new Set(rows.map(r=>r.id));
     while (pending.size) {
       let progress = false;
@@ -16,17 +16,24 @@
       }
       if (!progress) break;
     }
-    const counts = new Map();
+    const counts = new Map(), totals = new Map(), depthY = new Map();
+    if(vertical){
+      for(const row of rows){const depth=levels.get(row.id)||0;totals.set(depth,(totals.get(depth)||0)+1);}
+      let y=20;
+      for(const depth of [...totals.keys()].sort((a,b)=>a-b)){depthY.set(depth,y);y+=Math.ceil(totals.get(depth)/columns)*76+28;}
+    }
     for (const row of rows) {
       const depth = levels.get(row.id) || 0, order = counts.get(depth) || 0;
-      positions.set(row.id, {x: 20 + depth*230, y: 20 + order*76}); counts.set(depth, order+1);
+      positions.set(row.id, vertical ? {x: 20 + (order%columns)*230, y: depthY.get(depth) + Math.floor(order/columns)*76}
+        : {x: 20 + depth*230, y: 20 + order*76}); counts.set(depth, order+1);
     }
-    return {positions, width: Math.max(300, ...[...positions.values()].map(p=>p.x+210)),
+    return {positions, width: Math.max(vertical?240:300, ...[...positions.values()].map(p=>p.x+(vertical?220:210))),
       height: Math.max(100, ...[...positions.values()].map(p=>p.y+66))};
   }
   function create({document: doc, state, fetch: request, escapeHtml: esc, save, suggestName}) {
     const node = id=>doc.getElementById(id);
     let data = null, epoch = 0, kind = 'religions', selected = null, mounted = false;
+    let zoom = null, loadedWorld = null, diagramColumns = 1;
     const rows = ()=>data?.trees?.[kind] || [];
     const status = text=>{ node('le-tree-status').textContent = text; };
     const options = (list, current)=>list.map(r=>`<option value="${esc(r.id)}" ${r.id===current?'selected':''}>${esc(r.name)}</option>`).join('');
@@ -37,27 +44,61 @@
       const group = doc.createElement('details'); group.id='le-lineages'; group.className='le-group authoring-tool';
       group.innerHTML=`<summary>Religion &amp; language trees</summary>
         <div class="authoring-tool-body">
-          <label>Tree <select id="le-tree-kind"><option value="religions">Religions</option><option value="languages">Languages</option></select></label>
-          <p class="side-note">Trace origins, sects, families and dialects. Unconnected branches are roots; naming families group recorded speech communities.</p>
-          <div id="le-tree-diagram" class="lineage-diagram" tabindex="0" aria-label="Scrollable hierarchy diagram"></div>
-          <label>Branch <select id="le-tree-node"></select></label>
-          <div class="btn-row"><button type="button" id="le-tree-new" class="btn btn-ghost btn-sm">Add branch</button><button type="button" id="le-tree-export" class="btn btn-ghost btn-sm">Export tree SVG</button></div>
-          <label>Name <input id="le-tree-name" maxlength="120"></label>
-          <label>Type <select id="le-tree-type"></select></label>
-          <label>Parent branches <select id="le-tree-parents" multiple size="4"></select></label>
-          <p class="side-note">Choose none for a root, or up to four origins. Use Ctrl/Cmd to select more than one.</p>
-          <label>Description <textarea id="le-tree-description" rows="2" maxlength="2000"></textarea></label>
-          <div class="btn-row"><button type="button" id="le-tree-suggest" class="btn btn-ghost btn-sm">Suggest names</button><button type="button" id="le-tree-save" class="btn btn-primary btn-sm">Save branch</button><button type="button" id="le-tree-remove" class="btn btn-ghost btn-sm">Remove added branch</button></div>
-          <p id="le-tree-status" class="side-note" role="status"></p>
+          <div class="lineage-toolbar">
+            <label>Tree <select id="le-tree-kind"><option value="religions">Religions</option><option value="languages">Languages</option></select></label>
+            <button type="button" id="le-tree-export" class="btn btn-ghost btn-sm">Export tree SVG</button>
+          </div>
+          <figure class="lineage-preview">
+            <figcaption><span>Origins &amp; branches</span><span id="le-tree-count" class="side-note"></span></figcaption>
+            <div id="le-tree-diagram" class="lineage-diagram" role="region" tabindex="0" aria-label="Scrollable hierarchy diagram"></div>
+            <div class="lineage-view-tools" role="group" aria-label="Tree view">
+              <span class="side-note">Select a branch to edit it.</span>
+              <button type="button" class="btn btn-ghost btn-sm" data-tree-zoom="out" aria-label="Zoom out of tree">−</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-tree-zoom="in" aria-label="Zoom into tree">+</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-tree-zoom="fit">Fit tree</button>
+            </div>
+          </figure>
+          <section class="lineage-inspector" aria-labelledby="le-tree-heading">
+            <header class="lineage-inspector-head"><h4 id="le-tree-heading">Edit branch</h4><button type="button" id="le-tree-new" class="btn btn-ghost btn-sm">Add branch</button></header>
+            <label>Branch <select id="le-tree-node"></select></label>
+            <div class="lore-form-grid">
+              <label>Name <input id="le-tree-name" maxlength="120"></label>
+              <label>Type <select id="le-tree-type"></select></label>
+            </div>
+            <fieldset class="lineage-parents"><legend>Parent branches <span id="le-tree-parent-count"></span></legend>
+              <p class="side-note">Choose up to four origins. Leave all unchecked for a root.</p>
+              <div id="le-tree-parent-options"></div>
+              <select id="le-tree-parents" multiple hidden aria-hidden="true" tabindex="-1"></select>
+            </fieldset>
+            <label>Description <textarea id="le-tree-description" rows="3" maxlength="2000" placeholder="Its origins, beliefs or speech communities"></textarea></label>
+            <button type="button" id="le-tree-suggest" class="btn btn-ghost btn-sm">Suggest names</button>
+          </section>
+          <div class="lore-section-footer">
+            <div class="btn-row"><button type="button" id="le-tree-save" class="btn btn-primary btn-sm">Save branch</button><button type="button" id="le-tree-remove" class="btn btn-ghost btn-sm">Remove added branch</button></div>
+            <p id="le-tree-status" class="side-note" role="status"></p>
+          </div>
         </div>`;
       host.insertBefore(group, host.querySelector('.le-group'));
       node('btn-open-lineages')?.addEventListener('click',()=>{node('lore-editor').open=true;group.open=true;group.scrollIntoView({block:'start'});load();});
       group.addEventListener('toggle', ()=>{ if (group.open) load(); });
-      node('le-tree-kind').addEventListener('change', ()=>{kind=node('le-tree-kind').value; selected=null; render();});
+      node('le-tree-kind').addEventListener('change', ()=>{kind=node('le-tree-kind').value; selected=null; zoom=null; render();});
       node('le-tree-node').addEventListener('change', ()=>{ selected=node('le-tree-node').value; fill(); draw(); });
       node('le-tree-new').addEventListener('click', ()=>{selected=null;fill();status('New branch: save to add it to this world.');node('le-tree-name').focus();});
       node('le-tree-save').addEventListener('click', keep);
       node('le-tree-remove').addEventListener('click', remove);
+      node('le-tree-parent-options').addEventListener('change', event=>{
+        const box=event.target.closest('[data-tree-parent]');if(!box)return;
+        const option=[...node('le-tree-parents').options].find(o=>o.value===box.dataset.treeParent);
+        if(option)option.selected=box.checked;
+        syncParents();
+      });
+      node('le-tree-parents').addEventListener('change', syncParents);
+      group.querySelectorAll('[data-tree-zoom]').forEach(button=>button.addEventListener('click',()=>{
+        const svg=node('le-tree-diagram').querySelector('svg');if(!svg)return;
+        if(button.dataset.treeZoom==='fit')zoom=null;
+        else zoom=Math.max(.25,Math.min(2,(zoom??fitScale(svg))*(button.dataset.treeZoom==='in'?1.25:.8)));
+        sizeDiagram();
+      }));
       node('le-tree-suggest').addEventListener('click', ()=>{
         const world=state.activeWorldId;
         suggestName?.({name:node('le-tree-name').value, kind:'realm'}, suggestion=>{
@@ -66,43 +107,96 @@
       });
       node('le-tree-export').addEventListener('click', ()=>{
         const svg=node('le-tree-diagram').querySelector('svg'); if(!svg)return;
-        const blob=new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'});
+        // Resolve the current theme into a full-size, self-contained export.
+        // UI zoom and stylesheet tokens must not travel as dependencies.
+        const copy=svg.cloneNode(true), win=doc.defaultView;
+        copy.setAttribute('width',svg.dataset.width);copy.setAttribute('height',svg.dataset.height);
+        const originals=svg.querySelectorAll('path, rect, text'), clones=copy.querySelectorAll('path, rect, text');
+        originals.forEach((element,index)=>{
+          const style=win.getComputedStyle(element);
+          for(const property of ['fill','stroke','stroke-width','font-family','font-size','font-weight'])clones[index].setAttribute(property,style.getPropertyValue(property));
+        });
+        const background=doc.createElementNS('http://www.w3.org/2000/svg','rect');
+        background.setAttribute('width',svg.dataset.width);background.setAttribute('height',svg.dataset.height);
+        background.setAttribute('fill',win.getComputedStyle(node('le-tree-diagram')).backgroundColor);copy.prepend(background);
+        const blob=new Blob([new XMLSerializer().serializeToString(copy)],{type:'image/svg+xml'});
         download(blob, `${kind}-tree.svg`);
       });
       const choose = target=>{const id=target.closest('[data-tree-node]')?.dataset.treeNode;if(!id)return;selected=id;fill();draw();node('le-tree-name').focus();};
       node('le-tree-diagram').addEventListener('click', e=>choose(e.target));
-      node('le-tree-diagram').addEventListener('keydown', e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose(e.target);}});
+      node('le-tree-diagram').addEventListener('keydown', e=>{if((e.key==='Enter'||e.key===' ')&&e.target.closest('[data-tree-node]')){e.preventDefault();choose(e.target);}});
+      if(doc.defaultView.ResizeObserver){
+        const resize=new doc.defaultView.ResizeObserver(sizeDiagram);
+        resize.observe(node('le-tree-diagram'));resize.observe(node('le-tree-heading'));
+      }
       new MutationObserver(()=>{if(group.open)load();}).observe(node('le-realm-select'),{childList:true});
       return true;
     }
     function download(blob, filename) {
       const url=URL.createObjectURL(blob), link=doc.createElement('a');link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     }
+    function fitScale(svg) {
+      return Math.min(1,Math.max(1,node('le-tree-diagram').clientWidth)/Number(svg.dataset.width),300/Number(svg.dataset.height));
+    }
+    function sizeDiagram() {
+      const svg=node('le-tree-diagram').querySelector('svg');if(!svg)return;
+      if((node('le-tree-diagram').clientWidth>=470?2:1)!==diagramColumns){draw();return;}
+      const scale=zoom??fitScale(svg);
+      svg.setAttribute('width',Math.round(Number(svg.dataset.width)*scale));
+      svg.setAttribute('height',Math.round(Number(svg.dataset.height)*scale));
+      svg.querySelectorAll('[data-tree-label]').forEach(text=>{
+        const label=text.dataset.treeLabel;text.textContent=label;
+        if(text.getComputedTextLength()<=180)return;
+        let low=0,high=label.length;
+        while(low+1<high){
+          const mid=Math.floor((low+high)/2);text.textContent=label.slice(0,mid)+'…';
+          if(text.getComputedTextLength()>180)high=mid;else low=mid;
+        }
+        text.textContent=label.slice(0,low)+'…';
+      });
+    }
+    function syncParents() {
+      const parents=new Set([...node('le-tree-parents').selectedOptions].map(o=>o.value));
+      node('le-tree-parent-options').querySelectorAll('[data-tree-parent]').forEach(box=>{
+        box.checked=parents.has(box.dataset.treeParent);box.disabled=!box.checked&&parents.size>=4;
+      });
+      node('le-tree-parent-count').textContent=`${parents.size} / 4`;
+    }
+    function syncBranchControls() {
+      const current=rows().find(r=>r.id===selected);
+      node('le-tree-save').disabled=!state.activeWorldId;
+      node('le-tree-remove').disabled=!current?.authored || !(state.loreOverrides?.lineages?.[kind]?.added||[]).some(r=>r.id===selected);
+      syncParents();
+    }
     function draw() {
-      const list=rows(), {positions,width,height}=layout(list);
+      diagramColumns=node('le-tree-diagram').clientWidth>=470?2:1;
+      const list=rows(), {positions,width,height}=layout(list,{vertical:true,columns:diagramColumns});
+      node('le-tree-count').textContent=`${list.length} branch${list.length===1?'':'es'}`;
       if(!list.length){node('le-tree-diagram').innerHTML='<p class="side-note">No branches recorded. Add a branch to start this tree.</p>';return;}
       const links=list.flatMap(row=>(row.parent_ids||[]).map(parent=>{
         const a=positions.get(parent), b=positions.get(row.id);if(!a||!b)return '';
-        return `<path d="M${a.x+200},${a.y+26} C${a.x+215},${a.y+26} ${b.x-15},${b.y+26} ${b.x},${b.y+26}" fill="none" stroke="#99866d" stroke-width="1.5"/>`;
+        return `<path class="lineage-link" d="M${a.x+100},${a.y+54} C${a.x+100},${a.y+79} ${b.x+100},${b.y-25} ${b.x+100},${b.y}"/>`;
       })).join('');
       const branches=list.map(row=>{
-        const {x,y}=positions.get(row.id), text=row.name.length>25?row.name.slice(0,24)+'…':row.name;
-        return `<g transform="translate(${x} ${y})" data-tree-node="${esc(row.id)}" role="button" tabindex="0" aria-label="Edit ${esc(row.name)}" style="cursor:pointer">
-          <title>${esc(row.name)} · ${esc(row.kind)}${row.suggested?' · suggestion':''}</title><rect width="200" height="54" rx="7" fill="${row.id===selected?'#f0dfb4':'#f3efe6'}" stroke="#99866d"/>
-          <text x="10" y="22" font-family="sans-serif" font-size="13" fill="#28231c">${esc(text)}</text><text x="10" y="41" font-family="sans-serif" font-size="11" fill="#655b4d">${esc(row.kind)}${row.suggested?' · suggestion':''}</text></g>`;
+        const {x,y}=positions.get(row.id), type=row.kind+(row.suggested?' · suggestion':'');
+        return `<g class="lineage-node${row.id===selected?' is-selected':''}" transform="translate(${x} ${y})" data-tree-node="${esc(row.id)}" role="button" tabindex="0" aria-label="Edit ${esc(row.name)}" aria-pressed="${row.id===selected}">
+          <title>${esc(row.name)} · ${esc(row.kind)}${row.suggested?' · suggestion':''}</title><rect width="200" height="54" rx="7"/>
+          <text class="lineage-node-name" data-tree-label="${esc(row.name)}" x="10" y="22">${esc(row.name)}</text><text class="lineage-node-type" data-tree-label="${esc(type)}" x="10" y="41">${esc(type)}</text></g>`;
       }).join('');
-      node('le-tree-diagram').innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-label="${kind==='religions'?'Religion':'Language'} hierarchy">${links}${branches}</svg>`;
+      node('le-tree-diagram').innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" data-width="${width}" data-height="${height}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="group" aria-label="${kind==='religions'?'Religion':'Language'} hierarchy">${links}${branches}</svg>`;
+      sizeDiagram();
     }
     function fill() {
       const current=rows().find(r=>r.id===selected);
+      node('le-tree-heading').textContent=current?'Edit branch':'New branch';
       node('le-tree-node').value=current?.id||'';
       node('le-tree-name').value=current?.name||'';node('le-tree-description').value=current?.description||'';
       const type=current?.kind||(kind==='languages'?'Language':'Faith');
       node('le-tree-type').innerHTML=(data?.kinds?.[kind]||[]).map(k=>`<option ${k===type?'selected':''}>${esc(k)}</option>`).join('');
       node('le-tree-parents').innerHTML=options(rows().filter(r=>r.id!==selected));
       for(const option of node('le-tree-parents').options)option.selected=(current?.parent_ids||[]).includes(option.value);
-      node('le-tree-save').disabled=!state.activeWorldId;
-      node('le-tree-remove').disabled=!current?.authored || !(state.loreOverrides?.lineages?.[kind]?.added||[]).some(r=>r.id===selected);
+      node('le-tree-parent-options').innerHTML=rows().filter(r=>r.id!==selected).map(r=>`<label class="lineage-parent"><input type="checkbox" data-tree-parent="${esc(r.id)}"><span>${esc(r.name)}<small>${esc(r.kind)}</small></span></label>`).join('')||'<p class="side-note">No other branches yet. This branch starts a tree.</p>';
+      syncBranchControls();
     }
     function render() {
       node('le-tree-node').innerHTML='<option value="">New branch</option>'+options(rows(),selected);
@@ -114,7 +208,11 @@
       const world=state.activeWorldId, version=++epoch;
       try {const response=await request(`/api/worlds/${encodeURIComponent(world)}/lineages`);const value=await response.json();
         if(world!==state.activeWorldId||version!==epoch)return;
-        if(!response.ok)throw Error(value.error||'The trees could not be read');data=value;render();
+        if(!response.ok)throw Error(value.error||'The trees could not be read');
+        const unchanged=loadedWorld===world&&JSON.stringify(data)===JSON.stringify(value);
+        if(loadedWorld!==world){selected=null;zoom=null;}
+        loadedWorld=world;data=value;
+        if(!unchanged)render();else {syncBranchControls();sizeDiagram();}
       }catch(error){if(version===epoch)status(error.message);}
     }
     async function keep() {

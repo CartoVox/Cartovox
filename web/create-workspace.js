@@ -1070,12 +1070,31 @@
          "Your world so far" turns into what the settings do for exactly as
          long; app.js hears the change and wakes the preview. */
       let advancedOpen = false;
+      let briefToolsHome = null;
+      function placeBriefTools(open) {
+        const header = stageNamed('describe')?.querySelector?.(':scope > .create-stage-head');
+        const target = doc.querySelector?.('.advanced-brief-tools-body');
+        if (!header || !target) return;
+        const commands = briefToolsHome?.commands || header.querySelector('.create-stage-tools');
+        if (!commands) return;
+        if (open) {
+          briefToolsHome ||= { commands, parent: commands.parentElement, next: commands.nextSibling };
+          target.appendChild(commands);
+          header.hidden = true;
+        } else if (briefToolsHome) {
+          briefToolsHome.parent.insertBefore(commands, briefToolsHome.next);
+          header.hidden = false;
+          target.parentElement.open = false;
+          briefToolsHome = null;
+        }
+      }
       function syncAdvanced() {
         const host = tab();
         const open = Boolean(host) && host.dataset.createView === 'describe'
           && briefSection === 'advanced';
         if (open === advancedOpen) return;
         advancedOpen = open;
+        placeBriefTools(open);
         const consequence = node('advanced-consequence');
         if (consequence) consequence.hidden = !open;
         if (host) {
@@ -1299,8 +1318,13 @@
           win.matchMedia?.('(min-width: 900px)')?.matches ? 'horizontal' : 'vertical');
         orientation();
         listen(win, 'resize', orientation);
-        let previewShown = true;
+        let previewShown = !win.matchMedia?.('(max-width: 899px)')?.matches;
         const previewToggle = node('btn-advanced-preview');
+        if (tab()) tab().dataset.previewCollapsed = String(!previewShown);
+        if (previewToggle) {
+          previewToggle.setAttribute('aria-expanded', String(previewShown));
+          previewToggle.textContent = previewShown ? 'Hide preview' : 'Show preview';
+        }
         listen(previewToggle, 'click', () => {
           previewShown = !previewShown;
           if (tab()) tab().dataset.previewCollapsed = String(!previewShown);
@@ -1381,6 +1405,7 @@
       }
 
       function dispose() {
+        placeBriefTools(false);
         for (const entry of listeners.splice(0).reverse()) {
           entry.target.removeEventListener?.(
             entry.type, entry.handler, entry.options);

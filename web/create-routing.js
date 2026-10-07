@@ -127,6 +127,8 @@
         setUnavailable(elements.start, surface.unavailable.start);
         setUnavailable(elements.route, surface.unavailable.route);
         setUnavailable(elements.checklist, surface.unavailable.checklist);
+        const checklistButton = node('btn-open-checklist');
+        if (checklistButton) checklistButton.disabled = !!surface.unavailable.checklist;
         setUnavailable(elements.workspace, surface.unavailable.workspace);
         setUnavailable(elements.foundry, surface.unavailable.foundry);
 
