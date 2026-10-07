@@ -111,6 +111,8 @@ def memory_estimate(cfg: Any) -> Dict[str, Any]:
         (c0, b0), (c1, b1) = next(((a, b) for a, b in pairs if cells <= b[0]), pairs[-1])
     measured = b0 + (b1 - b0) * (cells - c0) / (c1 - c0)
     estimate = int(max(points[0][1] * 0.8, measured) * PEAK_MEMORY_MARGIN)
+    from .generation_performance import extra_memory
+    estimate += extra_memory(cfg)
     try:
         from world.plate_memory import machine_memory
         available, total = machine_memory()
@@ -206,6 +208,8 @@ def selected_shape(cfg: Any, *, tier: str, atlas: bool,
             "text": f"{int(getattr(cfg, 'width', 0))}×{int(getattr(cfg, 'height', 0))} grid",
         },
         "atlas": bool(atlas),
+        "climate_workers": int(getattr(cfg, 'climate_workers', 1)),
+        "city_maps": bool(getattr(cfg, 'generate_city_maps', True)),
         # A non-atlas run still saves the source that lets plates be drawn
         # later without re-simulating, and that file is about a quarter of a
         # Quick world. It is a cost lever, so the shape has to carry it or the
@@ -242,6 +246,9 @@ def selected_shape(cfg: Any, *, tier: str, atlas: bool,
 
 
 def _same_history_shape(row: Mapping[str, Any], shape: Mapping[str, Any]) -> bool:
+    if (int(row.get('climate_workers', 1)) != int(shape.get('climate_workers', 1))
+            or bool(row.get('city_maps', True)) != bool(shape.get('city_maps', True))):
+        return False
     grid = shape["grid"]
     if int(row.get("width") or 0) != int(grid["width"]):
         return False
@@ -532,6 +539,7 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
     from world.config import apply_dict_overrides
     from world.generation_quality import apply_atlas_finish, enforce_studio_quality
     from world.low_memory import PROFILE, normalize, resolve, validate_run, offer
+    from world.generation_performance import describe as describe_performance
     memory_profile = normalize(memory_profile)
     validate_run(memory_profile, tier=tier, atlas=atlas)
 
@@ -620,6 +628,7 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
         "memory": memory,
         "memory_profile": memory_profile,
         "city_maps": bool(effective_cfg.generate_city_maps),
+        "performance": describe_performance(effective_cfg) if memory_profile == 'fast' else None,
         "low_memory_profile": offer(memory, active=memory_profile == PROFILE),
         "warnings": warnings,
         "controls": {
@@ -660,7 +669,7 @@ def make_choices(*, cfg: Any, overrides: Optional[Mapping[str, Any]] = None,
             cfg=cfg, tier=tier, atlas=atlas, atlas_options=atlas_options,
             overrides=overrides, history=history,
             samples_per_year=samples_per_year, storage_path=storage_path,
-            memory_profile=memory_profile if choice == 'quick' else 'standard',
+            memory_profile=memory_profile if memory_profile == 'fast' or choice == 'quick' else 'standard',
             width=int(grid.width), height=int(grid.height))
         memory = report["memory"]
         rows[choice] = {

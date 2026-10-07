@@ -38,7 +38,8 @@ from typing import Any, Dict, List, Mapping, Optional
 #:    cannot say which it was is not evidence about either.
 #: 4  adds atlas label output, because a both-version batch writes twice as
 #:    many illustrated PNGs as a named-only or no-label batch.
-SCHEMA_VERSION = 4
+#: 5 separates parallel climate execution and deferred city drawing in estimates.
+SCHEMA_VERSION = 5
 
 #: Kept short deliberately. The useful signal is what this machine does *now* —
 #: an old record from before a hardware change or a slow stage being optimised
@@ -112,6 +113,7 @@ def record(seconds: float, *, tier: str = "full", atlas: bool = False,
            render_bundles: Optional[List[str]] = None,
            output_bytes: int = 0,
            atlas_source: bool = False,
+           climate_workers: int = 1, city_maps: bool = True,
            phases: Optional[List[Dict[str, Any]]] = None,
            data_root: Optional[str] = None) -> bool:
     """Add one finished build. Returns whether it was written.
@@ -128,6 +130,8 @@ def record(seconds: float, *, tier: str = "full", atlas: bool = False,
             "width": int(width),
             "height": int(height),
             "samples_per_year": int(samples_per_year),
+            "climate_workers": max(1, int(climate_workers)),
+            "city_maps": bool(city_maps),
             "output_bytes": max(0, int(output_bytes)),
             # Whether the run also saved `atlas_source.json`, which is what
             # lets plates be drawn later without re-simulating. It is roughly a

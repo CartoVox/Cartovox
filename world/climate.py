@@ -1006,7 +1006,16 @@ class Climate:
         sample_weights = np.asarray(
             orbital_time_weights(self.orbit, sample_phases), dtype=float)
 
-        for si, name in enumerate(cfg.seasons):
+        from copy import copy
+        from .generation_performance import workers_for
+        workers = workers_for(cfg, backend=getattr(g, 'gpu_backend', 'cpu'))
+        self.execution_workers = workers
+
+        def solve_season(si):
+            # Annual terrain, currents and seeded perturbations are read-only.
+            # Each worker owns its diagnostic and interpolation caches.
+            worker = copy(self) if workers > 1 else self
+            season = {}
             group = range(si * per_season, (si + 1) * per_season)
             weights = np.array([sample_weights[i] for i in group], dtype=float)
             weights = weights / max(weights.sum(), 1e-12)
@@ -1017,21 +1026,21 @@ class Climate:
             middle = si * per_season + per_season // 2
             for offset, index in enumerate(group):
                 ph = float(sample_phases[index])
-                decl = self.declination(ph)
-                t = self.base_temperature(decl, ph)
+                decl = worker.declination(ph)
+                t = worker.base_temperature(decl, ph)
                 t = t + self.sst_anomaly * np.where(
                     self.ocean, 1.0, coastal_reach * 0.75)
                 t = g.smooth(t, passes=2, weight=0.4)
-                p = self.pressure_field(t, decl)
-                uu, vv = self.winds(p)
+                p = worker.pressure_field(t, decl)
+                uu, vv = worker.winds(p)
                 # Land is 0, not NaN: `precipitation` clips this into
                 # magnus_qsat, and a NaN there would propagate into the
                 # evaporation term for every cell the wind touches.
                 sst = np.where(self.ocean, t, 0.0)
-                pr = self.precipitation(uu, vv, t, sst, _wander=wander)
+                pr = worker.precipitation(uu, vv, t, sst, _wander=wander)
                 rainfall = (pr * weights[offset] if rainfall is None
                             else rainfall + pr * weights[offset])
-                diagnostic = self._last_moisture_diagnostic
+                diagnostic = worker._last_moisture_diagnostic
                 weighted_evaporation = {
                     key: diagnostic[key] * weights[offset]
                     for key in ("evaporation_raw", "evapotranspiration_raw")
@@ -1063,7 +1072,7 @@ class Climate:
                 # published wind and temperature fields stay a real solved
                 # moment rather than an average of three different ones.
                 if index == middle:
-                    self.seasons[name] = {
+                    season = {
                         "declination_deg": float(np.rad2deg(decl)),
                         "orbital_distance_au": float(orbital_distance_au(
                             self.orbit, ph)),
@@ -1074,11 +1083,31 @@ class Climate:
                         "wind_u": uu,
                         "wind_v": vv,
                     }
-            self.seasons[name]["precip_raw"] = rainfall
-            self.seasons[name]["precip_source_raw"] = source_rainfall
-            self.seasons[name]["moisture_budget"] = moisture_budget
-            self.seasons[name].update(evaporative_sources)
-            beat(6 + si)
+            season["precip_raw"] = rainfall
+            season["precip_source_raw"] = source_rainfall
+            season["moisture_budget"] = moisture_budget
+            season.update(evaporative_sources)
+            return season, worker._last_moisture_diagnostic
+
+        if workers > 1:
+            from concurrent.futures import ThreadPoolExecutor
+            from .allocator import allocation_scope
+            def scoped_season(si):
+                with allocation_scope():
+                    return solve_season(si)
+            with ThreadPoolExecutor(max_workers=workers, thread_name_prefix='climate-season') as pool:
+                for si, (season, diagnostic) in enumerate(pool.map(scoped_season, range(len(cfg.seasons)))):
+                    # Restore the original named order before reductions, so
+                    # weighted annual means retain exactly their arithmetic.
+                    self.seasons[cfg.seasons[si]] = season
+                    self._last_moisture_diagnostic = diagnostic
+                    beat(6 + si)
+        else:
+            for si, name in enumerate(cfg.seasons):
+                season, diagnostic = solve_season(si)
+                self.seasons[name] = season
+                self._last_moisture_diagnostic = diagnostic
+                beat(6 + si)
 
         # Calibrate to a global mean rather than to a percentile: pinning the
         # planet's water budget is meaningful, pinning the 99th percentile just

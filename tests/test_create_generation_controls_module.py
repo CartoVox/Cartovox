@@ -862,3 +862,21 @@ def test_city_maps_choice_is_independent_of_atlas_and_restores_with_recipes():
       process.stdout.write(JSON.stringify({chosen,saved,recovered,recipe,legacy:controls['header-city-maps'].checked}));
     ''')
     assert result == {'chosen': False, 'saved': False, 'recovered': False, 'recipe': False, 'legacy': True}
+
+
+def test_fast_profile_does_not_change_detail_and_keeps_preferences_and_recipes():
+    result = _run('''
+      setTier('full');controls['header-atlas'].checked=false;
+      const controller=createControls.create({document,state:{},elements,storage,workflow:createWorkflow});
+      controller.init();controls['header-memory-profile'].value='fast';
+      controls['header-memory-profile'].dispatch('change');
+      const chosen={tier:currentTier(),atlas:controls['header-atlas'].checked,
+        saved:JSON.parse(records.get(createControls.STORAGE_KEY)).memoryProfile};
+      controller.dispose();
+      const restored=createControls.create({document,state:{},elements,storage,workflow:createWorkflow});
+      restored.restorePreferences();const recovered=controls['header-memory-profile'].value;
+      restored.applyOptions({tier:'quick',atlas:true,memory_profile:'fast'});
+      process.stdout.write(JSON.stringify({chosen,recovered,recipe:controls['header-memory-profile'].value,tier:currentTier()}));
+    ''')
+    assert result == {'chosen': {'tier': 'full', 'atlas': False, 'saved': 'fast'},
+                      'recovered': 'fast', 'recipe': 'fast', 'tier': 'quick'}

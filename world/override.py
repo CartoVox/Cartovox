@@ -989,6 +989,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     clim = Climate(
         grid, cfg, elev, land, orbital_state=selected_orbit).run(
             progress=prog.subfn())
+    climate_workers = getattr(clim, 'execution_workers', 1)
+    step(f"climate seasons: {climate_workers} worker{'s' if climate_workers != 1 else ''}; simulation detail unchanged")
     if terrain_import is not None and getattr(tec, "map_moisture_intent", None) is not None:
         from .map_intent import apply_configured_climate_intent
         terrain_import.report["climate_steer"] = apply_configured_climate_intent(
@@ -2601,6 +2603,7 @@ def _finish_generation(ctx: SimpleNamespace, stats: Dict[str, Any],
                      render_bundles=["maps", "vectors", "record", "writing"]
                      + (["atlas"] if request["draw"] else []),
                      atlas_source=os.path.exists(os.path.join(o, "atlas_source.json")),
+                     climate_workers=getattr(clim, 'execution_workers', 1), city_maps=cfg.generate_city_maps,
                      output_bytes=directory_size(o))
     except Exception as exc:                      # noqa: BLE001 - never fatal
         print(f"Warning: could not record build time: {exc}")

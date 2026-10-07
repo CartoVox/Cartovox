@@ -339,6 +339,8 @@
       function renderGenerationPreflight(preflight, choices = null) {
         const host = node('create-generation-preflight');
         if (!host || !preflight) return;
+        const performanceNote = node('header-memory-profile-note');
+        if (performanceNote) performanceNote.textContent = preflight.performance?.text || 'Fast keeps the chosen detail and runs climate seasons concurrently when memory permits. Quick and Sketch use a smaller simulation grid.';
         const shape = preflight.shape || {};
         const timing = preflight.time || {};
         const storageInfo = preflight.storage || {};

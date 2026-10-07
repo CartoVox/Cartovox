@@ -63,3 +63,27 @@ def test_own_city_map_import_keeps_world_and_child_map_context(atlas_page, tmp_p
     assert archive.stat().st_mtime_ns == before
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     page.screenshot(path=str(tmp_path / 'own-city-map-connections.png'))
+
+
+def test_fast_profile_keeps_full_world_and_survives_reload(atlas_page, tmp_path):
+    page = atlas_page.page
+    atlas_page.open_workspace('create', 'explorer')
+    page.locator('[data-route-choice="generate"]').click()
+    page.get_by_role('button', name='Writing and world building').click()
+    page.locator('#btn-create-seed-shortcut').click()
+    page.locator('#header-seed-input').fill('60613')
+    page.locator('#create-step-build').click()
+    page.locator('label.create-make-option:has(#create-make-full)').click()
+    page.locator('#header-memory-profile').select_option('fast')
+    expect(page.locator('#create-make-full')).to_be_checked()
+    page.wait_for_function('state.createPreflight?.memory_profile === "fast"')
+    expect(page.locator('#header-memory-profile-note')).to_contain_text('Fast')
+    report = page.evaluate('state.createPreflight')
+    assert report['shape']['grid']['width'] == 1440
+    assert 1 <= report['performance']['workers'] <= 4
+    page.screenshot(path=str(tmp_path / 'fast-build-profile.png'))
+    atlas_page.reload()
+    atlas_page.open_workspace('create', 'explorer')
+    expect(page.locator('#header-memory-profile')).to_have_value('fast')
+    expect(page.locator('#create-make-full')).to_be_checked()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')

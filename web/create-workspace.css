@@ -2563,7 +2563,7 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   letter-spacing: -.005em;
 }
 
-:where(body.create-workspace-ready) #tab-explorer .create-city-maps {
+:where(body.create-workspace-ready) #tab-explorer :is(.create-city-maps, .create-build-performance) {
   display: block;
   margin-block: var(--space-3);
 }
@@ -2572,7 +2572,7 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   align-items: center;
   gap: var(--space-2);
 }
-:where(body.create-workspace-ready) #tab-explorer .create-city-maps > small {
+:where(body.create-workspace-ready) #tab-explorer :is(.create-city-maps, .create-build-performance) > small {
   display: block;
   margin-top: var(--space-1);
   line-height: 1.5;

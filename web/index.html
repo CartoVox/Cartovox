@@ -2083,12 +2083,14 @@
                 </fieldset>
                 <!-- The atlas: which plates to draw, as the plates, and how
                      they are finished. Shown while the atlas is chosen. -->
-                <label class="field">
-                  <span>Memory profile</span>
+                <label class="field create-build-performance">
+                  <span>Build performance</span>
                   <select id="header-memory-profile">
                     <option value="standard">Standard</option>
+                    <option value="fast">Fast — use spare CPU and RAM</option>
                     <option value="low_memory">Low memory — 720 × 360, plates deferred</option>
                   </select>
+                  <small id="header-memory-profile-note">Fast keeps the chosen detail and runs climate seasons concurrently when memory permits. Quick and Sketch use a smaller simulation grid.</small>
                 </label>
                 <label class="field create-city-maps">
                   <span><input id="header-city-maps" type="checkbox" checked> Generate city maps</span>

@@ -15,9 +15,9 @@ BOUNDS = {'width': 720, 'height': 360, 'moisture_iterations': 140,
 def normalize(value: Any) -> str:
     name = 'standard' if value is None or value == '' else value
     if not isinstance(name, str):
-        raise ValueError('Choose Standard or Low memory.')
-    if name not in ('standard', PROFILE):
-        raise ValueError('Choose Standard or Low memory.')
+        raise ValueError('Choose Standard, Fast or Low memory.')
+    if name not in ('standard', 'fast', PROFILE):
+        raise ValueError('Choose Standard, Fast or Low memory.')
     return name
 
 
@@ -27,11 +27,19 @@ def validate_run(profile: str, *, tier: str, atlas: bool) -> None:
 
 
 def resolve(cfg: Any, profile: str) -> tuple[Any, dict[str, dict[str, Any]]]:
-    if normalize(profile) == 'standard':
+    profile = normalize(profile)
+    if profile == 'fast':
+        from .generation_performance import workers_for
+        workers = workers_for(replace(cfg, climate_workers=4))
+        return replace(cfg, climate_workers=workers), {
+            'climate_workers': {'requested': cfg.climate_workers, 'effective': workers, 'tier': 'Fast'}}
+    if profile == 'standard':
+        if cfg.climate_workers != 1:
+            return replace(cfg, climate_workers=1), {}
         return cfg, {}
     corrections = {key: {'requested': getattr(cfg, key), 'effective': value, 'tier': 'low memory'}
                    for key, value in BOUNDS.items() if getattr(cfg, key) != value}
-    return replace(cfg, **BOUNDS), corrections
+    return replace(cfg, **BOUNDS, climate_workers=1), corrections
 
 
 def offer(memory: dict[str, Any], *, active: bool = False) -> dict[str, Any]:

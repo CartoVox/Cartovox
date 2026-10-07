@@ -5,6 +5,20 @@ since Delta V6, which was shared with invited testers on 6 October 2026.
 This note grows as completed work lands, with each implementation section
 recorded here before Delta V7 is released.
 
+## Create
+
+- **Fast builds can use spare CPU and RAM beyond atlas rendering.** Build →
+  Build performance → Fast evaluates up to four climate seasons concurrently.
+  The chosen detail, solver budgets, seasonal sampling and physical results stay
+  the same. Free memory and CPU count limit concurrency; Standard, Low memory,
+  Quick and Sketch remain available. Fast stays selected through preferences
+  and recipes. The build log reports the workers actually used, and timing
+  estimates distinguish worker counts and deferred city-map drawing.
+- **Measured climate-stage improvement.** On the local Quick-size fixture,
+  serial climate took 31.06 seconds and four workers took 14.02 seconds, with
+  identical output hashes. This measures that stage on macOS; whole-world
+  runtime and other platforms depend on their remaining work and hardware.
+
 ## Maps
 
 - **Choose whether to generate city maps.** Build has a separate Generate city

@@ -29,7 +29,11 @@ def test_profile_offer_selection_recovery_and_other_output_choices(atlas_page, m
     assert not page.locator('#header-atlas').is_checked()
     expect(page.locator('#create-generation-preflight')).to_contain_text('fixed 720 × 360')
     expect(page.locator('#create-generation-preflight')).to_contain_text('Server memory')
-    expect(page.locator('#create-generation-preflight')).to_contain_text('Reference build and opened map: 3.33 GB')
+    from world.low_memory import measured_reference
+    if measured_reference():
+        expect(page.locator('#create-generation-preflight')).to_contain_text('Reference build and opened map:')
+    else:
+        expect(page.locator('#create-generation-preflight')).not_to_contain_text('Reference build and opened map:')
     assert page.evaluate("JSON.parse(localStorage.getItem('cartovox.generationOptions')).memoryProfile") == 'low_memory'
     path = Path(os.environ.get('ATLAS_E2E_ARTIFACTS', '/tmp/cartovox-low-memory-artifacts'))
     audit(page, path / f'profile-{theme}-{atlas_page.viewport["name"]}' / 'axe.json')

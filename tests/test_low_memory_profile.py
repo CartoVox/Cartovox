@@ -23,7 +23,7 @@ def test_profile_bounds_storage_and_render_size_but_keeps_the_world_parameters()
 
 @pytest.mark.parametrize('value', ['huge', True, {}, 4])
 def test_unknown_profiles_are_not_silently_selected(value):
-    with pytest.raises(ValueError, match='Standard or Low memory'):
+    with pytest.raises(ValueError, match='Standard, Fast or Low memory'):
         normalize(value)
 
 
@@ -97,12 +97,23 @@ def test_packaged_measurement_is_valid_and_stale_or_failed_evidence_is_hidden(tm
     import json
     from pathlib import Path
     from world import low_memory
-    reference = low_memory.measured_reference()
-    assert reference and reference['peak_bytes'] < 4_000_000_000
     source = Path(__file__).resolve().parents[1] / 'assets/low-memory/measurement.json'
     data = json.loads(source.read_text())
+    from world.build_stamp import current_stamp
+    reference = low_memory.measured_reference()
+    if data['made_with'] == current_stamp():
+        assert reference and reference['peak_bytes'] < 4_000_000_000
+    else:
+        assert reference is None  # source changes invalidate the old measurement
     local = tmp_path / 'measurement.json'
     monkeypatch.setattr('world.paths.resource_path', lambda *_a: local)
+    data['made_with'] = current_stamp()
+    local.write_text(json.dumps(data))
+    assert low_memory.measured_reference()['peak_bytes'] < 4_000_000_000
+    data['made_with'] = {'stale': True}
+    local.write_text(json.dumps(data))
+    assert low_memory.measured_reference() is None
+    data['made_with'] = current_stamp()
     data['integrated_run']['status'] = 'partial'
     local.write_text(json.dumps(data))
     assert low_memory.measured_reference() is None
