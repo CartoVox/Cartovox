@@ -40,7 +40,7 @@ window.AtlasSceneWorkspace = {init() {
   wrap('scene-transform-guide', 'How to move, resize and rotate', [node('render-transform-help')]);
   const selection = node('render-selection-scale').closest('.render-row');
   wrap('scene-selection-transform', 'Exact selection scale and rotation', [selection]);
-  const navigation = group('scene-connections', 'Scene connections', [node('scene-navigation'), node('scene-context'), node('scene-hotspots')]);
+  const navigation = group('scene-connections', 'Scene connections', [node('scene-navigation'), node('scene-context'), node('scene-hotspots'), node('scene-atlas-source')]);
   composition.append(navigation);
   node('scene-context').open = false;
   const backupRow = node('scene-backup').parentElement;

@@ -1059,7 +1059,7 @@
         return node('hexcrawl-format')?.value === 'png' || (hexVtt() && !hexReference());
       }
 
-      function hexVtt() { return ['dd2vtt', 'foundry'].includes(node('hexcrawl-format')?.value); }
+      function hexVtt() { return ['dd2vtt', 'foundry', 'atlas'].includes(node('hexcrawl-format')?.value); }
       function hexReference() { return hexVtt() && node('hexcrawl-vtt-map')?.value === 'reference'; }
 
       function renderHexPlan() {
@@ -1070,7 +1070,7 @@
         const illustrated = hexIllustrated();
         const picture = illustrated && !plan.error
           ? hexMapPlan(plan.columns, plan.rows, node('hexcrawl-pixels')?.value || 4096,
-            node('hexcrawl-format')?.value === 'foundry' ? 50 : HEX_MAP_MIN_PX) : null;
+            ['foundry', 'atlas'].includes(node('hexcrawl-format')?.value) ? 50 : HEX_MAP_MIN_PX) : null;
         if (hexVtt() && picture && (Number(node('hexcrawl-pixels')?.value || 4096) > 8192 || picture.width * picture.height > 32000000)) {
           picture.ok = false; picture.reason = 'VTT bundles support at most 8K and 32 million pixels; choose a smaller picture.';
         }
@@ -1078,7 +1078,7 @@
         const child = node('hexcrawl-region')?.value?.startsWith('child:');
         const summary = node('hexcrawl-plan');
         const ok = reference ? Boolean(child && region) : !plan.error && plan.within_limit && (!picture || picture.ok)
-          && !(node('hexcrawl-format')?.value === 'foundry' && plan.hexes > 3000);
+          && !(['foundry', 'atlas'].includes(node('hexcrawl-format')?.value) && plan.hexes > 3000);
         const options = node('hexcrawl-illustrated');
         if (options) options.hidden = !illustrated;
         if (node('hexcrawl-vtt-source')) node('hexcrawl-vtt-source').hidden = !hexVtt();
@@ -1096,7 +1096,7 @@
               ? ` Picture ${picture.width.toLocaleString('en-US')} × ${picture.height.toLocaleString('en-US')} px; set a VTT's hex grid to ${picture.hex_px} px (pointy-top, odd rows shifted east).`
               : ` ${picture.reason}`;
           }
-          if (node('hexcrawl-format')?.value === 'foundry' && plan.hexes > 3000 && !reference) text += ' Foundry supports at most 3,000 hex notes; use larger hexes or a smaller region.';
+          if (['foundry', 'atlas'].includes(node('hexcrawl-format')?.value) && plan.hexes > 3000 && !reference) text += ' Native VTT collections support at most 3,000 hex notes; use larger hexes or a smaller region.';
           if (reference) text = child && region ? 'Saved child map reference: gridless, with geographic positions. No metric distances, walls or lights are assigned.' : 'Choose a saved child map under Region for its reference export.';
           summary.textContent = text;
           summary.classList?.toggle('is-error', !ok);
@@ -1228,7 +1228,7 @@
               throw Error(reason || `The server answered ${response.status}.`);
             }
             const url = urlApi.createObjectURL(await response.blob());
-            try { const link = doc.createElement('a'); link.href = url; link.download = `${worldId}_${format}_map.zip`; link.click(); }
+            try { const link = doc.createElement('a'); link.href = url; link.download = format === 'atlas' ? `${worldId}.atlas-collection.zip` : `${worldId}_${format}_map.zip`; link.click(); }
             finally { urlApi.revokeObjectURL(url); }
             announce('completed', 'VTT map downloaded', 'Read the included installation and grid-calibration notes before using the map.');
             if (node('hexcrawl-modal')?.dataset?.worldId === worldId) closeHexSetup();

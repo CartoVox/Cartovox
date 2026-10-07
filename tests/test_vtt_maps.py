@@ -72,6 +72,29 @@ def test_universal_vtt_embeds_exact_image_and_exposes_hex_calibration_limits(sav
         assert json.loads(archive.read('grid.json'))['orientation'] == 'pointy-top'
 
 
+@pytest.mark.parametrize('reference', [False, True])
+def test_atlas_map_collection_keeps_geographic_notes_without_inventing_walls(saved, reference):
+    from world.regional_projects import save_regional_projects
+    from world.atlas_vtt_import import inspect
+    save_regional_projects(str(saved), dict(projects=[dict(id='east', title='Eastern reach',
+        view='relief', center={'lat':0, 'lon':179}, radius_km=1800,
+        pins=[dict(id='gate', title='Gate', summary='GM secret', lat=0, lon=-179)])]))
+    before = (saved / 'world_data.npz').read_bytes()
+    data, meta = (vtt_maps.build(saved, 'atlas', project_id='east', reference=True) if reference else bundle(saved, 'atlas'))
+    report = inspect(base64.b64encode(data).decode())
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        scene = json.loads(archive.read('files/' + report['scenes'][0]['path']))['state']
+        assert not scene['grid']['enabled'] and not scene['objects']['walls'] and not scene['objects']['lights']
+        assert scene['objects']['pins']
+        for pin in scene['objects']['pins'].values():
+            assert 0 <= pin['x'] < meta['width_px'] and 0 <= pin['y'] < meta['height_px']
+            assert pin['gmOnly'] and archive.read('files/' + pin['notePath'])
+        with Image.open(io.BytesIO(archive.read('files/' + scene['background']))) as image:
+            assert image.size == (meta['width_px'], meta['height_px'])
+        assert b'gridless' in archive.read('README.txt')
+    assert (saved / 'world_data.npz').read_bytes() == before
+
+
 @pytest.mark.parametrize('kind', ['dd2vtt', 'foundry'])
 def test_saved_child_reference_uses_exact_bounds_and_remains_gridless(saved, kind):
     from world.regional_projects import save_regional_projects

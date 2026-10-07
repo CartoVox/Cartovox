@@ -82,6 +82,20 @@ def test_identity_mismatch_does_not_reconnect_parent_or_pin(linked_world):
     assert restored['target'] is None and restored['source_target']==hierarchy.reference(parent)
 
 
+def test_native_atlas_source_survives_linked_world_backup(linked_world):
+    from test_atlas_vtt import native_bundle, opened, encoded
+    from world import atlas_vtt_import
+    data = native_bundle()
+    scene = atlas_vtt_import.import_scene(encoded(data), opened(data)[2])
+    connect(scene, linked_world)
+    original = docs.read_document(scenes.resolve(scene['id']), 'composition')
+    result = backup.import_project_backup(backup.export_project_backup(str(linked_world)), str(linked_world.parent))
+    restored = imported(result, 'Vault cave')
+    assert atlas_vtt_import.read(scenes.resolve(restored['id']))['archive'] == encoded(data)
+    assert docs.read_document(scenes.resolve(restored['id']), 'composition') == original
+    assert restored['link']['world_id'] == result['world_id']
+
+
 @pytest.mark.parametrize('fault',['identity','cycle','self-hotspot','corrupt-document'])
 def test_invalid_scene_sets_publish_nothing(linked_world,tmp_path,fault):
     parent,child=setup(linked_world)

@@ -650,7 +650,7 @@ def get_vtt_map(world_id: str, world_dir: str, query: Query,
             compass=query_flag(query, 'compass', True))
         path, _meta = vtt_maps.export(world_dir, kind, float(_query_value(query, 'size_km', '100')), bounds,
             project_id=_query_value(query, 'project', ''), reference=query_flag(query, 'reference', False), options=options)
-        return FileResponse(path, download_name=f'{world_id}_{kind}_map.zip', content_type='application/zip')
+        return FileResponse(path, download_name=f'{world_id}.atlas-collection.zip' if kind == 'atlas' else f'{world_id}_{kind}_map.zip', content_type='application/zip')
     except vtt_maps.NotReady as exc:
         return JsonResponse({'error': str(exc), 'reason':'vtt_not_ready'}, 409)
     except MemoryError:

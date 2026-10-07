@@ -108,7 +108,8 @@ def listing(world_id=None, region_id=None, feature_id=None, article_id=None):
 
 
 @documents.synchronized
-def create(name, canvas='square', parent_id='', *, settlement_source=None, image=None, request_id=None, link=None):
+def create(name, canvas='square', parent_id='', *, settlement_source=None, image=None, request_id=None, link=None,
+           atlas_source=None, imported_appearance=None):
     from .map_scene import clean
     if not isinstance(name, str) or not name.strip() or len(name) > 80 or any(ord(c) < 32 for c in name):
         raise ValueError('Give the scene a name of 1–80 printable characters')
@@ -157,6 +158,12 @@ def create(name, canvas='square', parent_id='', *, settlement_source=None, image
             item.update(link=chosen_link, link_revision=1)
         if reference and not source:
             item['imported_map'] = True
+        if atlas_source is not None:
+            if not imported_appearance or parent_id or settlement_source is not None:
+                raise ValueError('Atlas collections create independent scenes')
+            from .atlas_vtt_import import FILENAME
+            item.update(atlas_vtt_source=True, imported_map=True)
+            atomic_write_json(str(staged / FILENAME), atlas_source)
         if source:
             item.update(settlement_source=True, settlement_fingerprint=digest)
             context = source['geojson']['metadata'].get('cartovox_generator', {}).get('recipe', {}).get('worldContext', {}).get('source', {})
@@ -180,7 +187,11 @@ def create(name, canvas='square', parent_id='', *, settlement_source=None, image
             atomic_write_json(str(staged / 'settlement-source.json'), source)
         atomic_write_json(str(staged / 'scene.json'), item)
         documents.save_document(staged, dict(id='composition', revision=0, name=name.strip(), settings={
-            'base': 'full', 'resolution': '1k', 'layers': list(LAYERS), 'appearance': {'scene': scene, **inherited, **({'reference': reference} if reference else {})}}))
+            'base': 'full', 'resolution': '1k', 'layers': list(LAYERS), 'appearance': imported_appearance or {'scene': scene, **inherited, **({'reference': reference} if reference else {})}}))
+        if atlas_source is not None:
+            # The retained collection and editable map must fit one portable
+            # scene backup before the import becomes visible in the library.
+            export_folder(staged)
         staged.rename(root() / identifier)
     except Exception:
         shutil.rmtree(staged, ignore_errors=True)
@@ -237,6 +248,12 @@ def export_folder(folder):
         raise ValueError('Scene is missing its cave source')
     if cave is not None:
         paths.append(folder / 'cave-source.json')
+    from .atlas_vtt_import import read as read_atlas, FILENAME as ATLAS_SOURCE
+    atlas = read_atlas(folder)
+    if bool(metadata(folder).get('atlas_vtt_source')) != (atlas is not None):
+        raise ValueError('Scene is missing its Atlas VTT source')
+    if atlas is not None:
+        paths.append(folder / ATLAS_SOURCE)
     paths = [p for p in paths if not p.name.startswith('.tmp-')]
     if len(paths) > MAX_FILES:
         raise ValueError('This scene has too many history assets for one backup')
@@ -274,7 +291,7 @@ def import_backup(encoded, *, destination_root=None, world_rebind=None, nested=F
                 raise ValueError('Scene backup exceeds its supported contents')
             for item in items:
                 name = item.filename
-                valid = name in ('scene.json', 'hotspots.json', 'views.json', 'settlement-source.json', 'cave-source.json') or re.fullmatch(r'map_documents/(?:map-[a-zA-Z0-9_-]{1,80}\.json|snapshot-[0-9a-f]{64}\.json|(?:art|document|original)-[0-9a-f]{64}\.png)', name)
+                valid = name in ('scene.json', 'hotspots.json', 'views.json', 'settlement-source.json', 'cave-source.json', 'atlas-vtt-source.json') or re.fullmatch(r'map_documents/(?:map-[a-zA-Z0-9_-]{1,80}\.json|snapshot-[0-9a-f]{64}\.json|(?:art|document|original)-[0-9a-f]{64}\.png)', name)
                 if not valid or (item.external_attr >> 16) & 0o170000 == 0o120000:
                     raise ValueError('Scene backup contains an unsafe path or link')
                 target = staged / name
@@ -289,6 +306,9 @@ def import_backup(encoded, *, destination_root=None, world_rebind=None, nested=F
         from .cave_scenes import read as read_cave
         if bool(item.get('cave_source')) != (read_cave(staged) is not None):
             raise ValueError('Scene backup is missing its cave source')
+        from .atlas_vtt_import import read as read_atlas
+        if bool(item.get('atlas_vtt_source')) != (read_atlas(staged) is not None):
+            raise ValueError('Scene backup is missing its Atlas VTT source')
         index = documents.list_documents(staged)
         if (index['damaged'] or not any(row['id'] == 'composition' for row in index['documents'])
                 or len(index['documents']) > documents.MAX_DOCUMENTS):

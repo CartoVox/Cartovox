@@ -71,6 +71,27 @@ recorded here before Delta V7 is released.
   choosing a map tool brings the canvas into view for the next click. Map,
   Notes and Connections also support keyboard section navigation.
 
+## Virtual tabletops
+
+- **Atlas VTT native collections.** Scene Studio and Settlement Studio can
+  download an `.atlas-collection.zip` containing the background, editable
+  Atlas walls and door states, calibrated square grid, lights and linked GM
+  notes. Import it through Atlas VTT's Asset Manager in Obsidian desktop.
+  Lights start hidden because CartoVox's picture already contains lighting.
+- **Bring Atlas edits back.** Scene Studio → Bring your map → Import Atlas
+  VTT collection creates an independent scene. Choose the scene when a
+  collection contains several maps. Supported walls, doors and radial lights
+  become editable; imported notes and the original collection are available
+  under Connect scenes. The original collection travels in scene, scene-tree
+  and linked-world backups. Unsupported Atlas elements remain recoverable in
+  that original, with conversion limits shown on the imported scene.
+- **Atlas maps from saved geography.** Hexcrawl export offers Atlas VTT for
+  illustrated hex maps and saved child-map references, with linked Markdown
+  notes and GM pins. These native scenes stay gridless, retaining the original
+  geographic/hex scale in their notes; terrain supplies no invented walls,
+  doors or lights. Atlas remains an Obsidian plugin; this integration exchanges
+  its editable native collections and does not bundle its runtime.
+
 ## Desktop
 
 - **Closing during a build asks first, and no longer freezes the app.** If a
@@ -89,3 +110,8 @@ recorded here before Delta V7 is released.
   refinement, sculpting and regional hotspots. The two-hour full suite was
   not run during these implementation sections; full V7 release qualification
   remains a separate step before release.
+- The tester-feedback sections passed focused source and responsive browser
+  checks. Fast generation matched every numerical archive member, names and
+  lore in a small real-world comparison. Atlas collections passed the pinned
+  upstream manifest validator and CartoVox download/import journeys; running
+  the collections inside Obsidian/Atlas itself remains unqualified.

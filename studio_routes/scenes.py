@@ -18,9 +18,9 @@ POST = {'map-documents': world_actions.post_map_document,
         'render-studio/plan': world_actions.post_render_studio_plan,
         'render-studio/preview': world_actions.post_render_studio_preview,
         'render-studio/render': jobs.post_render_studio_render}
-SCENE_ROUTES = [('GET', '/api/scenes'), ('POST', '/api/scenes'), ('POST', '/api/scenes/import'), ('POST', '/api/scenes/import-tree'), ('GET', '/api/scenes/targets')]
+SCENE_ROUTES = [('GET', '/api/scenes'), ('POST', '/api/scenes'), ('POST', '/api/scenes/import'), ('POST', '/api/scenes/import-tree'), ('POST', '/api/scenes/import-atlas'), ('GET', '/api/scenes/targets')]
 SCENE_ROUTES += [(method, '/api/scenes/{scene_id}/' + suffix) for method, suffixes in
-    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source', 'fog', 'views']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior', 'fog', 'views'])] for suffix in suffixes]
+    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source', 'atlas-source', 'fog', 'views']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior', 'fog', 'views'])] for suffix in suffixes]
 
 
 def dispatch_scene_route(
@@ -39,11 +39,19 @@ def dispatch_scene_route(
             return JsonResponse(scene_tree.import_backup(body.get('archive')), 201)
         if path == '/api/scenes/import' and method == 'POST':
             return JsonResponse({'scene': scenes.import_backup(body.get('archive'))}, 201)
+        if path == '/api/scenes/import-atlas' and method == 'POST':
+            from world import atlas_vtt_import
+            if not body.get('scene_path'):
+                return JsonResponse(atlas_vtt_import.inspect(body.get('archive')))
+            return JsonResponse({'scene': atlas_vtt_import.import_scene(body.get('archive'), body.get('scene_path'), link=body.get('link'))}, 201)
         if path == '/api/scenes/targets' and method == 'GET':
             return JsonResponse(scene_links.targets((query.get('world_id') or [None])[0]))
         match = re.fullmatch(r'/api/scenes/(scene_[0-9a-f]{32})/(.+)', path)
         if not match: return JsonResponse({'error': 'Unknown scene endpoint'}, 404)
         identifier, suffix = match.groups()
+        if suffix == 'atlas-source' and method == 'GET':
+            from world.atlas_vtt_import import read
+            return JsonResponse({'source': read(scenes.resolve(identifier))})
         if suffix == 'settlement-source' and method == 'GET':
             from world.settlement_source import read
             folder = scenes.resolve(identifier)

@@ -10,7 +10,7 @@ let renderStudioDomain;
   const token = document.querySelector('meta[name="atlas-session-token"]').content;
   const localLayers = new Set(['scene', 'objects', 'lighting', 'scene_grid', 'captions']);
   const scope = new URLSearchParams(location.search);
-  let hotspots, fog, sceneViews;
+  let hotspots, fog, sceneViews, atlasOriginal = null;
   let linkEpoch = 0, linkRevision = 0, linkDirty = false, linkReady = false;
   let linkSaving = null;
   const linkStatus = text => { node('scene-link-status').textContent = text; };
@@ -108,7 +108,7 @@ let renderStudioDomain;
     const disabled=transferBusy||hierarchyBusy||navigationBusy;
     // trackWork temporarily replaces the import label's children with its
     // progress display. Its restored input is synchronized again on release.
-    for(const id of ['scene-tree-backup','scene-tree-import','scene-image-import']) {
+    for(const id of ['scene-tree-backup','scene-tree-import','scene-image-import','scene-atlas-import','scene-atlas-import-selected','scene-atlas-cancel']) {
       const control=node(id);if(control)control.disabled=disabled;
     }
   }
@@ -254,6 +254,8 @@ let renderStudioDomain;
       node('scene-title').textContent = scene.name;
       node('scene-settlement-source').hidden=!scene.settlement_source;
       node('scene-settlement-source').href='/settlement-import.html?scene='+encodeURIComponent(scene.id);
+      node('scene-atlas-source').hidden = !scene.atlas_vtt_source;
+      node('scene-atlas-notes').replaceChildren(); atlasOriginal = null;
       node('scene-library').hidden = true; node('scene-editor').hidden = false;
       node('scene-filter').hidden = true;
       node('scene-output').hidden = true;
@@ -261,6 +263,16 @@ let renderStudioDomain;
       node('render-studio').open = true;
       await renderStudioDomain.open(); hideWorldControls(); workspace.refresh(); isometric?.refresh();
       await Promise.all([loadLink(),loadHierarchy(),hotspots.load(),fog.load(),sceneViews.load()]);
+      if (scene.atlas_vtt_source) {
+        const data = await json(`/api/scenes/${scene.id}/atlas-source`);
+        atlasOriginal = data.source;
+        node('scene-atlas-source-status').textContent = data.source.warnings.join(' ') || 'Walls, doors and lights are editable in this scene. Notes are retained below; the original collection is included in backups.';
+        for (const note of data.source.notes) {
+          const panel = document.createElement('details'), summary = document.createElement('summary'), text = document.createElement('pre');
+          summary.textContent = note.name; text.textContent = note.text; text.style.whiteSpace = 'pre-wrap'; text.style.overflowWrap = 'anywhere';
+          panel.append(summary, text); node('scene-atlas-notes').append(panel);
+        }
+      }
       status('');
     } finally {navigationBusy=false;syncSceneTransferControls();}
   }
@@ -497,28 +509,70 @@ let renderStudioDomain;
     }
     async function exportTabletop(format) {
       const identifier = state.activeWorldId;
-      for (const id of ['scene-vtt-dd2vtt', 'scene-vtt-foundry']) node(id).disabled = true;
+      for (const id of ['scene-vtt-dd2vtt', 'scene-vtt-foundry', 'scene-vtt-atlas']) node(id).disabled = true;
       vttStatus('Preparing the tabletop map…');
       try {
         const data = await trackWork(async () => {
           if (!await renderStudioDomain.flush()) throw Error('Save the scene before exporting it for a tabletop.');
           const body = {format, scene_id: identifier, name: node('scene-title').textContent || ''};
-          if (format === 'dd2vtt') { const image = await previewDataUrl(); if (image) body.image_data_url = image; }
+          if (format === 'dd2vtt' || format === 'atlas') { const image = await previewDataUrl(); if (image) body.image_data_url = image; }
           return json('/api/vtt-export', body);
-        }, {control: node(format === 'dd2vtt' ? 'scene-vtt-dd2vtt' : 'scene-vtt-foundry'), working: 'Preparing…',
+        }, {control: node(format === 'atlas' ? 'scene-vtt-atlas' : format === 'dd2vtt' ? 'scene-vtt-dd2vtt' : 'scene-vtt-foundry'), working: 'Preparing…',
           notice: {title: 'Still preparing the tabletop map', detail: 'The scene is drawn and its walls are read from the saved shapes. The tabletop file is still being made.'}});
         const bytes = Uint8Array.from(atob(data.data_url.split(',')[1]), c => c.charCodeAt(0));
-        download(new Blob([bytes], {type: 'application/json'}), data.name);
-        vttStatus(format === 'dd2vtt'
+        download(new Blob([bytes], {type: format === 'atlas' ? 'application/zip' : 'application/json'}), data.name);
+        vttStatus(format === 'atlas' ? 'Atlas collection downloaded. In Atlas VTT for Obsidian, open Asset Manager → Import collection, select this zip, review and import. To bring edits back, export the collection in Atlas and import it from Bring your map in this scene library.' : format === 'dd2vtt'
           ? 'Universal VTT downloaded, with a picture of the scene. Foundry reads it with the Universal Battlemap Importer; Roll20, Fantasy Grounds and Arkenforge read it too.'
           : 'Foundry scene downloaded. Import it as a scene, then set its background to a render of this scene.');
       } catch (e) { vttStatus(e.message); }
-      finally { for (const id of ['scene-vtt-dd2vtt', 'scene-vtt-foundry']) node(id).disabled = false; }
+      finally { for (const id of ['scene-vtt-dd2vtt', 'scene-vtt-foundry', 'scene-vtt-atlas']) node(id).disabled = false; }
     }
     node('scene-vtt').addEventListener('toggle', () => { if (node('scene-vtt').open) vttPlan(); });
     node('scene-vtt-dd2vtt').addEventListener('click', () => exportTabletop('dd2vtt'));
     node('scene-vtt-foundry').addEventListener('click', () => exportTabletop('foundry'));
+    node('scene-vtt-atlas').addEventListener('click', () => exportTabletop('atlas'));
     const transferStatus=text=>{node('scene-transfer-status').textContent=text;};
+    let atlasArchive = '';
+    node('scene-atlas-original').addEventListener('click', () => {
+      if (!atlasOriginal) return;
+      const bytes = Uint8Array.from(atob(atlasOriginal.archive), c => c.charCodeAt(0));
+      download(new Blob([bytes], {type: 'application/zip'}), 'original.atlas-collection.zip');
+    });
+    async function importAtlas(path) {
+      if (transferBusy || hierarchyBusy || navigationBusy) return;
+      transferBusy = true; syncSceneTransferControls();
+      try {
+        const result = await trackWork(async () => {
+          const link = Object.fromEntries(['world_id', 'region_id', 'feature_id', 'article_id'].filter(key => scope.get(key)).map(key => [key, scope.get(key)]));
+          return json('/api/scenes/import-atlas', {archive: atlasArchive, scene_path: path, ...(link.world_id ? {link} : {})});
+        }, {control: node('scene-atlas-import-selected'), working: 'Importing…'});
+        node('scene-atlas-choices').hidden = true; atlasArchive = '';
+        await refresh(); transferBusy = false; await openScene(result.scene);
+        transferStatus('Atlas map imported as a new scene. Scene connections contains its notes and original collection.');
+      } catch (error) { status(error.message); }
+      finally { transferBusy = false; syncSceneTransferControls(); }
+    }
+    node('scene-atlas-import-selected').addEventListener('click', () => importAtlas(node('scene-atlas-choice').value));
+    node('scene-atlas-cancel').addEventListener('click', () => { atlasArchive = ''; node('scene-atlas-choices').hidden = true; });
+    node('scene-atlas-import').addEventListener('change', async event => {
+      const file = event.target.files[0]; if (!file) return;
+      if (transferBusy || hierarchyBusy || navigationBusy) { event.target.value = ''; return; }
+      transferBusy = true; syncSceneTransferControls();
+      node('scene-atlas-choices').hidden = true; atlasArchive = '';
+      try {
+        const data = await trackWork(async () => {
+          if (file.size > 24 * 1024 * 1024) throw Error('Atlas collection imports support up to 24 MiB. Export a smaller collection from Atlas.');
+          const encoded = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.onerror = () => reject(Error('Could not read this collection.')); reader.readAsDataURL(file); });
+          const report = await json('/api/scenes/import-atlas', {archive: encoded});
+          atlasArchive = encoded; return report;
+        }, {control: event.target.closest('label'), working: 'Reading…'});
+        node('scene-atlas-choice').replaceChildren(...data.scenes.map(scene => new Option(scene.name, scene.path)));
+        transferBusy = false;
+        if (data.scenes.length === 1) await importAtlas(data.scenes[0].path);
+        else { node('scene-atlas-choices').hidden = false; node('scene-atlas-choice').focus(); status('Choose a scene from this Atlas collection.'); }
+      } catch (error) { status(error.message); }
+      finally { transferBusy = false; syncSceneTransferControls(); event.target.value = ''; }
+    });
     node('scene-image-import').addEventListener('change', async event => {
       const file = event.target.files[0]; if (!file) return;
       if (transferBusy || hierarchyBusy || navigationBusy) { event.target.value = ''; status('Wait for the current scene operation to finish.'); return; }

@@ -28,7 +28,7 @@ def test_hexcrawl_and_regional_vtt_bundles(atlas_page, tmp_path, theme):
     atlas_page.open_fixture_world()
     outputs = []
     for reference in (False, True):
-        for kind in ('dd2vtt', 'foundry'):
+        for kind in ('dd2vtt', 'foundry', 'atlas'):
             page.locator('#btn-export-dropdown').click()
             page.locator('#btn-dl-hexcrawl').click()
             expect(page.locator('#hexcrawl-modal')).to_be_visible()
@@ -55,6 +55,16 @@ def test_hexcrawl_and_regional_vtt_bundles(atlas_page, tmp_path, theme):
                     assert base64.b64decode(value['image'], validate=True) == archive.read('map.png')
                     assert not value['line_of_sight'] and not value['lights']
                     metadata = json.loads(archive.read('grid.json'))
+                elif kind == 'atlas':
+                    manifest = json.loads(archive.read('manifest.json'))
+                    scene_path = next(row['vaultPath'] for row in manifest['files'] if row['role'] == 'scene-map')
+                    scene = json.loads(archive.read('files/' + scene_path))['state']
+                    metadata_path = next(row['vaultPath'] for row in manifest['files'] if row['role'] == 'note-attachment')
+                    metadata = json.loads(archive.read('files/' + metadata_path))
+                    assert not scene['grid']['enabled'] and scene['objects']['pins']
+                    assert not scene['objects']['walls'] and not scene['objects']['lights']
+                    with Image.open(io.BytesIO(archive.read('files/' + scene['background']))) as image:
+                        assert image.size == (metadata['width_px'], metadata['height_px'])
                 else:
                     prefix = next(n for n in archive.namelist() if n.endswith('/module.json')).split('/')[0]
                     value = json.loads(archive.read(prefix + '/content.json'))
@@ -69,6 +79,6 @@ def test_hexcrawl_and_regional_vtt_bundles(atlas_page, tmp_path, theme):
                     assert metadata['bounds'][3] > 180 and metadata['project_id'] == 'east'
                 else:
                     assert metadata['hex_width_px'] >= 50 and metadata['size_km'] == 1500
-    assert len(outputs) == 4
+    assert len(outputs) == 6
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     assert hashlib.sha256((root / 'world_data.npz').read_bytes()).hexdigest() == before

@@ -288,12 +288,12 @@ def test_a_download_is_named_for_the_place_and_the_format():
     assert filename("???", "dd2vtt") == "settlement.dd2vtt"
 
 
-def test_the_route_offers_both_formats_and_a_plan():
+def test_the_route_offers_all_tabletop_formats_and_a_plan():
     from pathlib import Path
     source = (Path(__file__).resolve().parents[1] / "studio_routes"
               / "actions.py").read_text(encoding="utf-8")
     assert '"/api/vtt-export", post_vtt_export' in source
-    assert '{"dd2vtt", "foundry", "plan"}' in source
+    assert '{"dd2vtt", "foundry", "atlas", "plan"}' in source
 
 
 def _scene_appearance(objects, lights=(), lighting=False, **scene):

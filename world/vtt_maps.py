@@ -75,10 +75,10 @@ def _hexes(root, size_km, bounds, options, kind):
         raise ValueError('VTT bundles support 2K, 4K or 8K pictures')
     cfg = _json(root, 'world_config.json', {})
     layout = hexcrawl.plan(float(cfg.get('radius_km') or 6371), size_km, bounds)
-    if not layout['within_limit'] or (kind == 'foundry' and layout['hexes'] > MAX_NOTES):
-        raise ValueError('Choose larger hexes or a smaller region: Foundry supports at most 3,000 hex notes and Universal VTT 20,000 hexes')
+    if not layout['within_limit'] or (kind in ('foundry', 'atlas') and layout['hexes'] > MAX_NOTES):
+        raise ValueError('Choose larger hexes or a smaller region: native VTT collections support at most 3,000 hex notes and Universal VTT 20,000 hexes')
     shape = hex_map.pixel_plan(layout['columns'], layout['rows'], long_side,
-                               minimum=50 if kind == 'foundry' else hex_map.MIN_HEX_PX)
+                               minimum=50 if kind in ('foundry', 'atlas') else hex_map.MIN_HEX_PX)
     if not shape['ok'] or shape['pixels'] > MAX_PIXELS:
         raise ValueError(shape['reason'] or 'VTT maps support at most 32 million pixels; choose a smaller picture')
     reading = hex_map.Reading(str(root), size_km, bounds)
@@ -91,7 +91,7 @@ def _hexes(root, size_km, bounds, options, kind):
                 first_hex_centre_px=[meta['hex_width_px'] / 2, meta['hex_radius_px']], paper_margin_removed_px=margin)
     stream = io.BytesIO(); image.save(stream, format='PNG')
     journals, pins = [], []
-    if kind == 'foundry':
+    if kind in ('foundry', 'atlas'):
         for cell in reading.sheet['hexes']:
             key = 'hex:' + cell['hex']
             facts = {name: cell.get(name) for name in ('terrain', 'land_share', 'elevation_m', 'highest_m',
@@ -110,8 +110,8 @@ def _hexes(root, size_km, bounds, options, kind):
 def build(world_dir, kind, size_km=100, bounds=None, *, project_id='', reference=False, options=None):
     from .regional_projects import load_regional_projects
     from .paths import resource_path
-    if kind not in ('dd2vtt', 'foundry'):
-        raise ValueError('Choose Universal VTT or Foundry')
+    if kind not in ('dd2vtt', 'foundry', 'atlas'):
+        raise ValueError('Choose Universal VTT, Foundry or Atlas VTT')
     root = Path(world_dir).absolute()
     _world_stamp(root)
     manifest = _json(root, 'world.json', {})
@@ -152,6 +152,26 @@ def build(world_dir, kind, size_km=100, bounds=None, *, project_id='', reference
                 scale_note=('Geographic reference: disable the consumer grid; no metric distance is assigned.' if reference else
                             'Hex size is flat-side to flat-side, correct at the middle latitude; east-west ground scale changes with latitude.'),
                 wall_note='No walls, doors or lights are inferred from terrain, coasts, rivers or realm borders.')
+    if kind == 'atlas':
+        from . import atlas_vtt
+        from html.parser import HTMLParser
+        class PlainNote(HTMLParser):
+            def __init__(self):
+                super().__init__(); self.parts = []
+            def handle_data(self, data):
+                self.parts.append(data)
+            def handle_endtag(self, tag):
+                if tag in ('p', 'dd', 'dt', 'li', 'h1', 'h2', 'h3'):
+                    self.parts.append('\n')
+        notes = [dict(key='map', name=name, text=meta['scale_note'] + '\n\n' + meta['wall_note'])]
+        for journal in journals:
+            parser = PlainNote(); parser.feed(journal['pages'][0]['text']['content'])
+            notes.append(dict(key=journal['key'], name=journal['name'], text=''.join(parser.parts)))
+        calibration = atlas_vtt.grid(density, enabled=False, unit='units', distance=1)
+        calibration['measurementType'] = 'abstract'
+        native = atlas_vtt.state(name, calibration)
+        return atlas_vtt.collection(image, native, name=name, identity=module_id, notes=notes,
+                                    pins=pins, metadata=meta), meta
     files = {'map.png': image, 'grid.json': json.dumps(meta, ensure_ascii=False, indent=2).encode()}
     if sheet:
         files['hexes.json'] = json.dumps(sheet, ensure_ascii=False).encode()

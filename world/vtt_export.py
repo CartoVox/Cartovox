@@ -510,4 +510,4 @@ def filename(name: str, kind: str) -> str:
     """A download name a file system and a tabletop will both accept."""
     slug = re.sub(r"[^a-z0-9]+", "-", str(name or "settlement").lower()).strip("-")
     slug = slug[:60] or "settlement"
-    return f"{slug}.{'dd2vtt' if kind == 'dd2vtt' else 'json'}"
+    return f"{slug}.{'atlas-collection.zip' if kind == 'atlas' else 'dd2vtt' if kind == 'dd2vtt' else 'json'}"

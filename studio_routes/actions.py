@@ -297,9 +297,9 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                                   filename, foundry_scene, plan, universal_vtt)
 
     kind = str(body.get("format") or "dd2vtt")
-    if kind not in {"dd2vtt", "foundry", "plan"}:
+    if kind not in {"dd2vtt", "foundry", "atlas", "plan"}:
         return JsonResponse(
-            {"error": "Choose the Universal VTT or Foundry format"}, 400)
+            {"error": "Choose Universal VTT, Foundry or Atlas VTT"}, 400)
     geojson = body.get("geojson")
     grid = body.get("grid") or DEFAULT_GRID
     pixels = body.get("pixels_per_grid") or DEFAULT_PIXELS_PER_GRID
@@ -334,7 +334,28 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                 return JsonResponse(scene_plan(appearance))
             geojson, extent, grid, lights = scene_features(appearance)
             name = str(body.get("name") or scene_projects.metadata(folder).get("name") or "scene")
-            if kind == "dd2vtt":
+            if kind == "atlas":
+                from world import atlas_vtt, atlas_vtt_import
+                rig = appearance.get('lighting') or {}
+                lights = [dict(x=item['x'] / 100 * extent[2], y=item['y'] / 100 * extent[3],
+                               radius_m=item['radius'] / 100 * extent[2], color=item['color'],
+                               intensity=item['intensity']) for item in rig.get('lights') or []]
+                native = atlas_vtt.geometry(geojson, image, name=name, square=grid, extent=extent,
+                                            lights=lights, scene=appearance['scene'])
+                notes, pins = atlas_vtt.scene_notes(folder, appearance, image)
+                original = atlas_vtt_import.read(folder)
+                if original:
+                    width, height = atlas_vtt.image_size(image)
+                    for index, note in enumerate(original['notes']):
+                        key = 'atlas-note-' + str(index)
+                        notes.append(dict(key=key, name=note['name'], text=note['text']))
+                        if note['x'] is not None and note['y'] is not None:
+                            pins.append(dict(key=key, journal=key, text=note['name'],
+                                             x=note['x'] * width / 100, y=note['y'] * height / 100))
+                document = atlas_vtt.collection(image, native, name=name, identity=folder.name,
+                    notes=notes, pins=pins, metadata=dict(scene=appearance['scene'],
+                    note='Square grids are calibrated. Hex grids remain gridless; configure against the background.'))
+            elif kind == "dd2vtt":
                 document = universal_vtt(geojson, grid=grid, pixels_per_grid=int(pixels),
                                          image_png=image, extent=extent, lights_m=lights)
             else:
@@ -343,6 +364,17 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
             mime = "application/json"
         elif kind == "plan":
             return JsonResponse(plan(geojson, grid=grid))
+        elif kind == 'atlas':
+            from world import atlas_vtt
+            extent = body.get('extent')
+            if extent is not None:
+                import math
+                if (not isinstance(extent, list) or len(extent) != 4
+                        or any(isinstance(value, bool) or not isinstance(value, (float, int))
+                               or not math.isfinite(value) or abs(value) > 1e9 for value in extent)):
+                    raise ValueError('Supply a finite map extent')
+            native = atlas_vtt.geometry(geojson, image, name=name, square=grid, extent=extent)
+            document = atlas_vtt.collection(image, native, name=name)
         elif kind == "dd2vtt":
             document = universal_vtt(geojson, grid=grid,
                                      pixels_per_grid=int(pixels),
@@ -357,7 +389,9 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
     except (TypeError, ValueError, KeyError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
 
-    data = json.dumps(document, ensure_ascii=False, allow_nan=False).encode()
+    data = document if kind == 'atlas' else json.dumps(document, ensure_ascii=False, allow_nan=False).encode()
+    if kind == 'atlas':
+        mime = 'application/zip'
     return JsonResponse({
         "name": filename(name, kind),
         "format": kind,
