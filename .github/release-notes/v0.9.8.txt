@@ -7,6 +7,17 @@ recorded here before Delta V7 is released.
 
 ## Maps
 
+- **Choose whether to generate city maps.** Build has a separate Generate city
+  maps switch. Turning it off keeps towns, realms and lore while deferring their
+  drawn plans, including plans made by child-map refinement. The choice stays
+  in preferences and recipes and applies on rebuilds. Draw city plans later
+  from Atlas when you want them.
+- **Nest your own city or encounter map.** Scene Studio's Add your map image
+  accepts PNG and JPEG. Child maps → Connections offers the same path and
+  saves the imported scene linked to that world and child map. Images keep
+  their proportions, remain embedded through scene backups, and can gain
+  editable pins, lighting and a grid without replacing the world's terrain.
+
 - **Drag out a polygon with the sides you choose.** Polygon, in the Sculptor's
   Stroke choice and in Describe a region's Shape, now asks how many sides
   (3 to 64), then you press where its centre goes and drag outwards, the way

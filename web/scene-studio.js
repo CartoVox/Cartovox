@@ -108,7 +108,7 @@ let renderStudioDomain;
     const disabled=transferBusy||hierarchyBusy||navigationBusy;
     // trackWork temporarily replaces the import label's children with its
     // progress display. Its restored input is synchronized again on release.
-    for(const id of ['scene-tree-backup','scene-tree-import']) {
+    for(const id of ['scene-tree-backup','scene-tree-import','scene-image-import']) {
       const control=node(id);if(control)control.disabled=disabled;
     }
   }
@@ -446,7 +446,7 @@ let renderStudioDomain;
         });
       }
     }
-    for (const id of ['scene-import', 'scene-tree-import']) {
+    for (const id of ['scene-import', 'scene-tree-import', 'scene-image-import']) {
       const input = node(id);
       input.closest('label')?.addEventListener('keydown', event => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -519,6 +519,22 @@ let renderStudioDomain;
     node('scene-vtt-dd2vtt').addEventListener('click', () => exportTabletop('dd2vtt'));
     node('scene-vtt-foundry').addEventListener('click', () => exportTabletop('foundry'));
     const transferStatus=text=>{node('scene-transfer-status').textContent=text;};
+    node('scene-image-import').addEventListener('change', async event => {
+      const file = event.target.files[0]; if (!file) return;
+      if (transferBusy || hierarchyBusy || navigationBusy) { event.target.value = ''; status('Wait for the current scene operation to finish.'); return; }
+      transferBusy = true; syncSceneTransferControls();
+      try {
+        const result = await trackWork(async () => {
+          if (file.size > 8 * 1024 * 1024) throw Error('Map images must be at most 8 MiB.');
+          const image = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(Error('Could not read this map image.')); reader.readAsDataURL(file); });
+          const link = Object.fromEntries(['world_id', 'region_id', 'feature_id', 'article_id'].filter(key => scope.get(key)).map(key => [key, scope.get(key)]));
+          return json('/api/scenes', {name: file.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'Imported map', image, ...(link.world_id ? {link} : {})});
+        }, {control: event.target.closest('label'), working: 'Adding…'});
+        await refresh(); transferBusy = false; await openScene(result.scene);
+        transferStatus('Your map is saved as a scene. Add pins, lighting and a grid here; its original image is kept with the scene.');
+      } catch (error) { status(error.message); }
+      finally { transferBusy = false; syncSceneTransferControls(); event.target.value = ''; }
+    });
     node('scene-tree-backup').addEventListener('click',async()=>{
       if(transferBusy||hierarchyBusy||navigationBusy)return;
       transferBusy=true;syncSceneTransferControls();const identifier=state.activeWorldId;
@@ -569,6 +585,11 @@ let renderStudioDomain;
     // regional context from the URL.
     await refresh();
     node('scene-create-submit').disabled = false;
+    if (scope.get('import') === 'image') {
+      const button = node('scene-image-import').closest('label');
+      button.scrollIntoView({block: 'center'}); button.focus();
+      status('Choose Add your map image to nest an existing map here. PNG or JPEG, up to 8 MiB.');
+    }
     if(scope.get('scene')){const data=await json('/api/scenes');const scene=data.scenes.find(row=>row.id===scope.get('scene'));if(!scene)throw Error('This scene is missing or in trash.');await openScene(scene);
       // A World map hotspot may open one of its viewpoints.
       if(scope.get('view'))await sceneViews.open(scope.get('view'));}

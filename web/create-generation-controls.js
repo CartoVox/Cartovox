@@ -695,6 +695,7 @@
 
       function atlasOptions() {
         return {
+          ...(node('header-city-maps') ? {city_maps: Boolean(node('header-city-maps').checked)} : {}),
           quality: node('header-atlas-quality')?.value || 'publication',
           include_world: Boolean(node('header-atlas-world')?.checked),
           include_continents: Boolean(node('header-atlas-continents')?.checked),
@@ -715,6 +716,7 @@
           storage.setItem(CREATE_GENERATION_OPTIONS_KEY, JSON.stringify({
             tier: tierValue(),
             memoryProfile: node('header-memory-profile')?.value || 'standard',
+            cityMaps: node('header-city-maps')?.checked !== false,
             atlas: atlas ? Boolean(atlas.checked) : true,
             atlasQuality: node('header-atlas-quality')?.value || 'publication',
             atlasLabelOutput: node('header-atlas-label-output')?.value || 'both',
@@ -761,6 +763,7 @@
             storage.getItem(CREATE_GENERATION_OPTIONS_KEY) || '{}');
           if (TIER_VALUES.includes(saved.tier)) setTier(saved.tier);
           if (atlas && typeof saved.atlas === 'boolean') atlas.checked = saved.atlas;
+          if (node('header-city-maps') && typeof saved.cityMaps === 'boolean') node('header-city-maps').checked = saved.cityMaps;
           const memory = node('header-memory-profile');
           if (memory && ['standard', 'low_memory'].includes(saved.memoryProfile)) memory.value = saved.memoryProfile;
           if (memory?.value === 'low_memory') {
@@ -833,6 +836,7 @@
         if (typeof options.atlas === 'boolean') assign('header-atlas', 'checked', options.atlas);
         const atlas = options.atlas_options && typeof options.atlas_options === 'object'
           ? options.atlas_options : {};
+        assign('header-city-maps', 'checked', atlas.city_maps !== false);
         if (QUALITY_VALUES.includes(atlas.quality)) {
           assign('header-atlas-quality', 'value', atlas.quality);
         }
@@ -868,6 +872,7 @@
           if (control) control[property] = value;
         };
         setTier('full');
+        assign('header-city-maps', 'checked', true);
         assign('header-atlas', 'checked', true);
         assign('header-atlas-quality', 'value', 'publication');
         assign('header-atlas-label-output', 'value', 'both');
@@ -959,6 +964,7 @@
             syncAction();
           }));
         listen(node('header-atlas'), 'change', () => { clearMemoryProfile(); syncAtlasOptions(); });
+        listen(node('header-city-maps'), 'change', () => { savePreferences(); syncAction(); });
         listen(node('header-atlas-label-output'), 'change', syncAtlasOptions);
         listen(node('header-atlas-edition'), 'change', syncAtlasOptions);
         doc.querySelectorAll?.(

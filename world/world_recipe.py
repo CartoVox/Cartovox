@@ -636,6 +636,7 @@ def _normalise_atlas_options(raw: Any) -> Dict[str, Any]:
         "include_world": bool(source.get("include_world", True)),
         "include_continents": bool(source.get("include_continents", True)),
         "include_regions": bool(source.get("include_regions", True)),
+        **({"city_maps": source["city_maps"]} if isinstance(source.get("city_maps"), bool) else {}),
         # Kept only when chosen, like the build's own record of it.
         **({"region_plates": "mine"} if source.get("region_plates") == "mine" else {}),
         "label_output": (label_output if label_output in ATLAS_LABEL_OUTPUTS

@@ -145,6 +145,7 @@
       "header-atlas-quality": "MODE:build",
       "header-atlas-regions": "MODE:build",
       "header-atlas-world": "MODE:build",
+      "header-city-maps": "MODE:build",
       "header-lake-display-profile": "NESTED:composer-options",
       "header-map-projection": "NESTED:composer-options",
       "header-memory-profile": "MODE:build",

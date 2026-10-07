@@ -896,7 +896,7 @@ function composeProjectConnections() {
   if (!document.getElementById('region-project-children')) {
     const contents = document.createElement('div');
     contents.className = 'regional-project-connections';
-    contents.innerHTML = '<h3>Inside this map</h3><div id="region-project-children" class="regional-project-list"></div><h3>Linked scenes</h3><div id="region-project-linked-scenes" class="regional-project-list" aria-live="polite"></div><button type="button" id="region-project-scenes-refresh" class="btn btn-ghost btn-sm">Refresh linked scenes</button>';
+    contents.innerHTML = '<h3>Inside this map</h3><div id="region-project-children" class="regional-project-list"></div><h3>Linked scenes</h3><a id="region-project-import-map" class="btn btn-secondary btn-sm regional-scene-link">Add your map image</a><p class="side-note">Keep an existing city, cave or encounter map as a scene linked here.</p><div id="region-project-linked-scenes" class="regional-project-list" aria-live="polite"></div><button type="button" id="region-project-scenes-refresh" class="btn btn-ghost btn-sm">Refresh linked scenes</button>';
     pane.insertBefore(contents, document.getElementById('region-project-refresh'));
   }
   listen(document.getElementById('region-project-children'), 'click', navigateProjectLibrary);
@@ -914,6 +914,8 @@ function renderProjectConnections(project, force = false) {
   if (!project) { sceneReadEpoch += 1; sceneContextKey = ''; scenes.textContent = 'Choose a child map first.'; return; }
   if (document.getElementById('region-project-section-connections')?.getAttribute('aria-selected') !== 'true') return;
   const worldId = state.activeWorldId, projectId = project.id;
+  const importMap = document.getElementById('region-project-import-map');
+  if (importMap) importMap.href = '/scene-studio.html?' + new URLSearchParams({world_id: worldId, region_id: projectId, import: 'image'});
   const key = `${worldId}:${projectId}`;
   if (!force && sceneContextKey === key) return;
   sceneContextKey = key;

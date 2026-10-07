@@ -722,7 +722,7 @@
           });
         });
         [
-          'header-tier-choice', 'header-atlas', 'header-preset-select', 'header-memory-profile',
+          'header-tier-choice', 'header-atlas', 'header-preset-select', 'header-memory-profile', 'header-city-maps',
           'header-atlas-quality', 'header-atlas-label-output',
           'header-atlas-world', 'header-atlas-continents',
           'header-atlas-regions', 'header-atlas-edition',

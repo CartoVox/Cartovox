@@ -593,6 +593,7 @@ class PlanetConfig:
     n_cradles: int = 7                         # primary hearths
     n_secondary: int = 14                      # secondary centres
     n_towns: int = 420                         # third tier, only on close-in plates
+    generate_city_maps: bool = True           # draw city plans; settlements and lore stay enabled
     # Every landmass at least this big gets a named city, even if the
     # global draw for hearths passed it over entirely.
     settled_landmass_min_km2: float = 1.0e6
@@ -1065,7 +1066,7 @@ _HIDDEN_IN_STUDIO = {
     # tiers. Exposing raw grid and solver budgets let an old preview recipe
     # quietly degrade the next finished world's every map and numerical field.
     "width", "height", "moisture_iterations", "current_iterations",
-    "use_domestication_hearths", "extensions_enabled", "biome_vocabulary",
+    "use_domestication_hearths", "extensions_enabled", "biome_vocabulary", "generate_city_maps",
     # Provenance, not a knob: it records which classifier produced a world.
     "biome_model_version",
     "sea_level_m", "rift_reach_km", "subduction_reach_km",

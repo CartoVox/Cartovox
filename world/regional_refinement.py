@@ -342,6 +342,10 @@ def _city_plans(world_dir: str, result: Mapping[str, Any], sites=None) -> list:
     """A plan for every capital and seat on the refined map, from its refined site."""
     from . import regional_refinement_places as places
     from .city_plans import plan_city, terrain_context
+    from .manifest import read_json
+
+    if (read_json(os.path.join(world_dir, 'world_config.json'), {}) or {}).get('generate_city_maps') is False:
+        return []
 
     placed = result.get("settlements") or {}
     sites = _plan_sites(world_dir) if sites is None else sites

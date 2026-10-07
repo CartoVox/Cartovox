@@ -839,3 +839,26 @@ def test_low_memory_selection_is_saved_and_other_output_choices_clear_it():
     assert result['cleared'] == 'standard'
     assert result['recovered'] == {'tier': 'quick', 'atlas': False, 'profile': 'low_memory'}
     assert result['recipe'] == 'standard'
+
+
+def test_city_maps_choice_is_independent_of_atlas_and_restores_with_recipes():
+    result = _run('''
+      controls['header-city-maps']=node('header-city-maps');
+      controls['header-city-maps'].checked=true;
+      const controller=createControls.create({document,state:{},elements,storage,workflow:createWorkflow});
+      controller.init();
+      controls['header-city-maps'].checked=false;
+      controls['header-city-maps'].dispatch('change');
+      const chosen=controller.atlasOptions().city_maps;
+      const saved=JSON.parse(records.get(createControls.STORAGE_KEY)).cityMaps;
+      controls['header-city-maps'].checked=true;
+      controller.dispose();
+      const restored=createControls.create({document,state:{},elements,storage,workflow:createWorkflow});
+      restored.restorePreferences();
+      const recovered=controls['header-city-maps'].checked;
+      restored.applyOptions({atlas:false,atlas_options:{city_maps:false}});
+      const recipe=controls['header-city-maps'].checked;
+      restored.applyOptions({atlas:false});
+      process.stdout.write(JSON.stringify({chosen,saved,recovered,recipe,legacy:controls['header-city-maps'].checked}));
+    ''')
+    assert result == {'chosen': False, 'saved': False, 'recovered': False, 'recipe': False, 'legacy': True}

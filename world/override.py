@@ -1861,13 +1861,18 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         _write_simulation_record(ctx, sim)
 
 
-    step("drawing city plans")
     from .city_plans import build_city_plans, fields_from_objects
-    stats["city_plans"] = build_city_plans(
-        out_dir, names=named, cradles=list(stats.get("cradles") or civ.cradles),
-        secondary=list(stats.get("secondary_centres") or civ.secondary),
-        realms=list(lore_data.get("realms") or []),
-        fields=fields_from_objects(land, elev, hyd, canopy, settle, radius_km=cfg.radius_km), seed=story_seed, log=step)
+    if cfg.generate_city_maps:
+        step("drawing city plans")
+        stats["city_plans"] = build_city_plans(
+            out_dir, names=named, cradles=list(stats.get("cradles") or civ.cradles),
+            secondary=list(stats.get("secondary_centres") or civ.secondary),
+            realms=list(lore_data.get("realms") or []),
+            fields=fields_from_objects(land, elev, hyd, canopy, settle, radius_km=cfg.radius_km), seed=story_seed, log=step)
+    else:
+        step("city maps deferred; settlements and lore kept")
+        stats["city_plans"] = []
+    stats["city_maps_deferred"] = not cfg.generate_city_maps
 
     # 9. Re-render the WHOLE stack, so every layer the studio shows (relief,
     # biomes, plates, climate, civilisation, hand-drawn atlas, styles, vectors)

@@ -387,6 +387,8 @@ TEXT_OR_ARRAY_EXTENSIONS = frozenset({
 
 def _atlas_options(body: Body) -> tuple[dict[str, Any] | None, JsonResponse | None]:
     raw_atlas_options = body.get("atlas_options") or {}
+    if "city_maps" in raw_atlas_options and not isinstance(raw_atlas_options["city_maps"], bool):
+        return None, JsonResponse({"error": "City maps must be enabled or disabled"}, 400)
     village_label_density = None
     if "village_label_density" in raw_atlas_options:
         try:
@@ -440,6 +442,7 @@ def _atlas_options(body: Body) -> tuple[dict[str, Any] | None, JsonResponse | No
         "include_continents": bool(
             raw_atlas_options.get("include_continents", True)),
         "include_regions": bool(raw_atlas_options.get("include_regions", True)),
+        **({"city_maps": raw_atlas_options["city_maps"]} if "city_maps" in raw_atlas_options else {}),
         # The author's drawn realms and child maps frame the regional plates
         # (world/author_plates.py); absent, the hearths do, as before.
         **({"region_plates": "mine"}

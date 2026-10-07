@@ -548,6 +548,8 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
         effective_cfg = replace(
             effective_cfg, width=int(width), height=int(height))
     effective_cfg, _memory_adjustments = resolve(effective_cfg, memory_profile)
+    if isinstance((atlas_options or {}).get('city_maps'), bool):
+        effective_cfg = replace(effective_cfg, generate_city_maps=atlas_options['city_maps'])
     if memory_profile == PROFILE:
         samples_per_year = effective_cfg.climate_samples_per_year
     if atlas:
@@ -617,6 +619,7 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
         "edition": edition_cost(effective_cfg, shape),
         "memory": memory,
         "memory_profile": memory_profile,
+        "city_maps": bool(effective_cfg.generate_city_maps),
         "low_memory_profile": offer(memory, active=memory_profile == PROFILE),
         "warnings": warnings,
         "controls": {

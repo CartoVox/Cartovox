@@ -27,6 +27,15 @@ ALL_SHEETS = {
 }
 
 
+def test_city_map_choice_is_visible_with_or_without_atlas(tmp_path):
+    for atlas in (False, True):
+        result = preflight(cfg=CONFIG, tier='full', atlas=atlas,
+                           atlas_options={**ALL_SHEETS, 'city_maps': False}, storage_path=tmp_path)
+        assert result['city_maps'] is False
+        assert (result['shape']['grid']['width'], result['shape']['grid']['height']) == (1440, 720)
+    assert preflight(cfg=CONFIG, tier='full', atlas=False)['city_maps'] is True
+
+
 def test_publication_preflight_resolves_every_cost_lever(tmp_path):
     result = preflight(
         cfg=CONFIG, tier="full", atlas=True, atlas_options=ALL_SHEETS,

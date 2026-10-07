@@ -108,11 +108,19 @@ def listing(world_id=None, region_id=None, feature_id=None, article_id=None):
 
 
 @documents.synchronized
-def create(name, canvas='square', parent_id='', *, settlement_source=None, image=None, request_id=None):
+def create(name, canvas='square', parent_id='', *, settlement_source=None, image=None, request_id=None, link=None):
     from .map_scene import clean
     if not isinstance(name, str) or not name.strip() or len(name) > 80 or any(ord(c) < 32 for c in name):
         raise ValueError('Give the scene a name of 1–80 printable characters')
     source = None
+    reference = None
+    chosen_link = None
+    if link is not None:
+        from .scene_links import choose
+        chosen_link = choose(link)
+    if image is not None and settlement_source is None:
+        from .scene_image_import import background
+        reference, canvas = background(name, image)
     if settlement_source is not None:
         from . import settlement_source as interchange
         from .map_reference import clean as clean_reference, DEFAULT
@@ -127,7 +135,7 @@ def create(name, canvas='square', parent_id='', *, settlement_source=None, image
             if previous.get('settlement_fingerprint') != digest:
                 raise ValueError('This import request already saved different content')
             return previous
-    scene = clean({'canvas': canvas, 'space': 'local', **({'grid': 'none'} if source else {})})
+    scene = clean({'canvas': canvas, 'space': 'local', **({'grid': 'none'} if reference else {})})
     require_capacity()
     root().mkdir(parents=True, exist_ok=True)
     identifier = 'scene_' + (request_id if source else uuid4().hex)
@@ -145,6 +153,10 @@ def create(name, canvas='square', parent_id='', *, settlement_source=None, image
             parent_folder = resolve(item['parent']['id'])
             scene_inherit.start(item, parent_folder)
             inherited = scene_inherit.appearance_from(parent_folder)
+        if chosen_link:
+            item.update(link=chosen_link, link_revision=1)
+        if reference and not source:
+            item['imported_map'] = True
         if source:
             item.update(settlement_source=True, settlement_fingerprint=digest)
             context = source['geojson']['metadata'].get('cartovox_generator', {}).get('recipe', {}).get('worldContext', {}).get('source', {})
@@ -168,7 +180,7 @@ def create(name, canvas='square', parent_id='', *, settlement_source=None, image
             atomic_write_json(str(staged / 'settlement-source.json'), source)
         atomic_write_json(str(staged / 'scene.json'), item)
         documents.save_document(staged, dict(id='composition', revision=0, name=name.strip(), settings={
-            'base': 'full', 'resolution': '1k', 'layers': list(LAYERS), 'appearance': {'scene': scene, **inherited, **({'reference': reference} if source else {})}}))
+            'base': 'full', 'resolution': '1k', 'layers': list(LAYERS), 'appearance': {'scene': scene, **inherited, **({'reference': reference} if reference else {})}}))
         staged.rename(root() / identifier)
     except Exception:
         shutil.rmtree(staged, ignore_errors=True)

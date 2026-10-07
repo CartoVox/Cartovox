@@ -49,3 +49,19 @@ def test_generated_world_lake_topology_matches_health_report(tmp_path):
         assert saved_checks[identifier]["status"] == "pass", saved_checks[identifier]
     assert saved_checks["hydrology.downhill_flow_filled_elevation"]["evidence"][
         "exception_count"] == 0
+
+
+def test_city_maps_can_be_deferred_without_removing_settlements(tmp_path, monkeypatch):
+    def must_not_draw(*args, **kwargs):
+        raise AssertionError('Automatic city map drawing was disabled')
+    monkeypatch.setattr('world.city_plans.build_city_plans', must_not_draw)
+    cfg = replace(CONFIG, seed=24681357, width=180, height=90, out_dir=str(tmp_path),
+                  moisture_iterations=20, current_iterations=40, erosion_passes=1,
+                  n_cradles=4, n_secondary=6, n_towns=40, fantasy_enabled=False,
+                  generate_city_maps=False)
+    stats = build_world(cfg, atlas_enabled=False)
+    assert stats['city_maps_deferred'] and stats['city_plans'] == []
+    assert stats['cradles'] and stats['names']['cities'] and stats['lore']['realms']
+    saved = json.loads((tmp_path / 'world_config.json').read_text())
+    assert saved['generate_city_maps'] is False
+    assert not (tmp_path / 'city_plans').exists()

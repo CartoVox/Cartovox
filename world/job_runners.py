@@ -87,6 +87,8 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         cfg = dataclasses.replace(
             cfg, geologic_foundation_path=spec.foundation_path)
     cfg = dataclasses.replace(cfg, out_dir=out_dir)
+    if "city_maps" in atlas_options:
+        cfg = dataclasses.replace(cfg, generate_city_maps=atlas_options["city_maps"])
     if spec.nation_brief is not None:
         from .nation_brief import BRIEF_FILE
         os.makedirs(out_dir, exist_ok=True)
