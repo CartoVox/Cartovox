@@ -136,6 +136,7 @@
     'region:brief-group-climate': 'Brief: climate and water',
     'region:brief-group-peoples': 'Brief: peoples and magic',
     'region:brief-group-languages': 'Brief: language families',
+    'region:advanced-brief-tools': 'Brief: advanced tools',
     'region:nation-brief-panel': 'Brief: nations, cultures and tongues',
     'region:celestial-designer': 'Star, orbit and moon',
     'region:director-panel': 'Tectonic Director',
@@ -143,6 +144,8 @@
     'region:create-cost-details': 'Build: run details',
     'region:explorer-heading': 'Candidate search heading',
     'region:history-heading': 'Deep Time heading',
+    'region:history-plate-settings': 'Deep Time: plates and crust',
+    'region:history-climate-settings': 'Deep Time: climate and orbit',
     'region:compare-heading': 'Comparison heading',
     // Write: the manuscript's menus, the Compendium and the Chronicle.
     'region:write-book-menu': 'Manuscript: Book menu',
