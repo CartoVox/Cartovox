@@ -3,12 +3,11 @@
 @layer workspaces {
 /* Sheet-first Write workspace
    ---------------------------
-   The manuscript is the page and the chrome around it is one line: the
+   The manuscript is the page and its toolbar wraps when needed: the
    chapter's identity and what can be done to it, the marks a writer uses
-   constantly, two menus for everything rarer, one panel toggle and Save.
+   constantly, two menus for everything rarer, and Save.
    The left column is the book — making, importing and managing one stays
-   visible there. The side panel keeps its own tabs and they are the only
-   panel switch. */
+   visible there. The original panel tabs remain visible above the toolbar. */
 
 body.write-workspace-ready {
   --write-strip-h: 52px;
@@ -90,7 +89,7 @@ body.write-workspace-ready {
    28px and 22px. This is the manuscript's own toolbar, not a global change;
    Compact density keeps the tighter set. */
 :where(body.write-workspace-ready) #tab-manuscript .write-strip-row :is(
-  .write-strip-marks > .btn, .write-menu-trigger, .write-panel-toggle, #manuscript-save) {
+  .write-strip-marks > .btn, .write-menu-trigger, .write-panel-toggle, #write-chapters-toggle, #manuscript-save) {
   height: auto;
   min-height: 32px;
   font-size: var(--text-base);
@@ -106,7 +105,7 @@ body.write-workspace-ready {
 }
 
 :root[data-ui-density="compact"] :where(body.write-workspace-ready) #tab-manuscript .write-strip-row :is(
-  .write-strip-marks > .btn, .write-menu-trigger, .write-panel-toggle, #manuscript-save) {
+  .write-strip-marks > .btn, .write-menu-trigger, .write-panel-toggle, #write-chapters-toggle, #manuscript-save) {
   min-height: 28px;
   font-size: var(--text-sm);
 }
@@ -431,36 +430,6 @@ body.write-workspace-ready {
 }
 
 
-/* Where the panel still lies over the page, it stops above the status line
-   rather than burying it — the zoom lives there now. */
-@media (max-width: 1099px) {
-@layer workspaces {
-
-  :where(body.write-workspace-ready) #tab-manuscript .manuscript-main.side-open #manuscript-side {
-    bottom: var(--write-status-h, 0px);
-  }
-}
-
-}
-
-/* A panel beside the page, not over it. The side panel is absolutely
-   positioned so it covers the right 390 px of the prose; where there is room
-   for both, the page gives up the width instead of the words. */
-@media (min-width: 1100px) {
-@layer workspaces {
-
-  :where(body.write-workspace-ready) #tab-manuscript .manuscript-main.side-open .manuscript-body {
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
-  }
-
-  :where(body.write-workspace-ready) #tab-manuscript .manuscript-main.side-open #manuscript-side {
-    position: static;
-    width: auto;
-    box-shadow: none;
-  }
-}
-
-}
 @layer workspaces {
 
 
@@ -1074,5 +1043,90 @@ body.write-workspace-ready {
   /* A two-column desk retains its own order even when shared panels stack. */
   #tab-manuscript .manuscript-rail { order: 0; max-height: none; border-top: 0; }
   #tab-manuscript .manuscript-main { order: 1; }
+}
+}
+
+@layer workspaces {
+/* Keep every panel destination visible while the author gives its space back
+   to the page. These are the original tabs and retain their owning controller. */
+#app .write-panel-bar {
+  display: flex; align-items: center; flex: none; gap: var(--space-2);
+  padding: var(--space-1) var(--space-3); border-bottom: 1px solid var(--rule);
+  background: var(--bg-raised); min-width: 0;
+}
+#app .write-panel-bar[hidden] { display: none; }
+#app #manuscript-side > #manuscript-side-tabs { flex-wrap: wrap; }
+#app .write-panel-bar > .btn { flex: none; height: auto; min-height: 32px; font-size: var(--text-base); }
+#app .write-panel-bar #manuscript-side-tabs {
+  display: flex; flex: 1 1 auto; flex-wrap: wrap; min-width: 0;
+  gap: 0 var(--space-1); padding: 0; border: 0;
+}
+#app .write-panel-bar #manuscript-side-tabs button {
+  flex: none; min-height: 32px; padding: var(--space-1) var(--space-2);
+  font-size: var(--text-base); white-space: nowrap;
+}
+:root[data-ui-density="compact"] #app .write-panel-bar :is(.btn, #manuscript-side-tabs button) {
+  min-height: 28px; font-size: var(--text-sm);
+}
+#app .write-panel-bar[data-panel-open="false"] #manuscript-side-tabs button.active {
+  color: var(--ink-2); border-bottom-color: transparent;
+}
+#app .write-panel-bar [aria-pressed="true"] { background: var(--bg-active); color: var(--ink); }
+#app .manuscript-rail > * { flex-shrink: 0; }
+#app .write-rail .manuscript-chapter-actions > .btn {
+  height: auto; min-height: var(--control-h); white-space: normal; line-height: 1.4;
+}
+#app #manuscript-side { min-width: 0; overflow-x: hidden; }
+#app #manuscript-side > * { min-width: 0; flex-shrink: 0; }
+#app #manuscript-side :is(label, input, select, textarea) { min-width: 0; max-width: 100%; }
+#app #manuscript-side :is(.manuscript-side-plan, .manuscript-side-search, .manuscript-side-trash) {
+  grid-template-columns: minmax(0, 1fr);
+}
+#app #manuscript-side .manuscript-scene-figures { flex-wrap: wrap; }
+#app #write-status { flex-wrap: wrap; }
+#app #write-status .write-status-counts { flex: 1 1 110px; flex-wrap: wrap; overflow: visible; }
+#app #write-status .write-status-views { flex-wrap: wrap; }
+#app #manuscript-main { position: relative; }
+body.manuscript-focus #app .write-panel-bar,
+#app .manuscript-layout.ms-reading .write-panel-bar { display: none; }
+body.manuscript-focus #app #manuscript-main.side-open .manuscript-body { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (min-width: 761px) and (max-width: 1400px) {
+@layer workspaces {
+  #app #manuscript-layout:not(.has-collapsed-sidebar) { grid-template-columns: 224px minmax(0, 1fr); }
+}
+}
+
+@layer workspaces {
+/* Use the measured desk width without CSS containment, which would also
+   trap the toolbar's fixed menu sheets inside this scrolling pane. */
+#app #manuscript-main[data-write-desk-wide="true"].side-open .manuscript-body {
+  grid-template-columns: minmax(0, 1fr) clamp(280px, 34%, 340px);
+}
+#app #manuscript-main[data-write-desk-wide="true"].side-open #manuscript-side {
+  position: static; width: auto; box-shadow: none;
+}
+#app #manuscript-main[data-write-desk-wide="false"].side-open .manuscript-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+#app #manuscript-main[data-write-desk-wide="false"].side-open #manuscript-side {
+  position: absolute; inset: 0 0 var(--write-status-h, 0px) auto; width: min(390px, 100%);
+}
+}
+
+@media (max-width: 760px) {
+@layer workspaces {
+  /* The book list scrolls within a shorter row; Chapters can return all of
+     that space to writing. Brew and Read retain their own specialised rows. */
+  #app #manuscript-layout:not(.has-collapsed-sidebar):not(.ms-brew-open):not(.ms-reading) {
+    grid-template-rows: minmax(150px, 22vh) minmax(0, 1fr);
+  }
+  /* An open panel uses the space below its tabs, including the toolbar's
+     area. Its close action and the writing status stay visible. */
+  #app #manuscript-main.side-open .manuscript-body { position: static; }
+  #app #manuscript-main[data-write-desk-wide="false"].side-open #manuscript-side {
+    top: var(--write-panel-bar-h, 0px);
+  }
 }
 }

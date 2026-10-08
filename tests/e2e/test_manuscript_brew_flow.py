@@ -98,7 +98,18 @@ def test_brew_snippets_maps_and_exact_markdown_survive_reload(atlas_page, tmp_pa
         assert source.is_hidden()
         page.locator('#manuscript-brew-view').click()
         assert source.is_visible()
+        # Short rulebook windows keep the original panel disclosure in the
+        # toolbar, with all destinations directly inside the open panel.
+        page.locator('#write-panel-toggle').click()
+        tabs = page.locator('#manuscript-side [data-side-tab]')
+        assert tabs.count() == 7
+        assert all(button.is_visible() for button in tabs.all())
+        tabs.filter(has_text='Style').click()
+        page.locator('#manuscript-side-style').wait_for(state='visible')
+        page.locator('#manuscript-side-close').click()
         page.set_viewport_size({'width': 390, 'height': 844})
+        page.locator('#write-panel-bar').wait_for(state='visible')
+        assert page.locator('#write-panel-bar [data-side-tab]').count() == 7
     # A regular book regains the rich editor after visiting a source book.
     prose = 'Regular prose ' + atlas_page.viewport['name']
     command(page, {'action': 'create_book', 'title': prose})
@@ -157,6 +168,9 @@ def test_brew_conflict_keeps_source_and_blocks_snippets(atlas_page):
     assert source.input_value() == 'My unsaved brew has a different ending.'
     disk = atlas_page.server.world_dir / 'codex/novels' / book / 'Field guide.md'
     assert disk.read_text() == 'Saved in another window.'
+    # A persistent global failure notice can cover the compact recovery row.
+    # Dismiss the notice before choosing the saved copy in the inline prompt.
+    page.get_by_role('button', name='Dismiss status message').click()
     page.locator('#manuscript-conflict-take-theirs').click()
     page.locator('#manuscript-conflict').wait_for(state='hidden')
     assert source.input_value() == 'Saved in another window.'

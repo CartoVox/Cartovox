@@ -1,0 +1,100 @@
+"""Direct optional writing panels retain the page, caret and saved chapter."""
+from urllib.parse import quote
+
+import pytest
+from playwright.sync_api import expect
+
+from test_manuscript_split_flow import _book
+
+pytestmark = pytest.mark.e2e
+
+
+@pytest.mark.parametrize('appearance', [('cartovox-dark', 'comfortable', 1),
+                                        ('parchment-light', 'compact', 1.25)])
+def test_optional_panels_are_direct_and_preserve_editing(atlas_page, tmp_path, appearance):
+    page = atlas_page.page
+    book = f"Panel desk {atlas_page.viewport['name']}"
+    chapter, _ = _book(atlas_page, book)
+    page.evaluate('''([theme,density,textScale]) =>
+      atlasAppSettings.set({appearance:{theme,density,textScale,motion:'reduced'}})
+    ''', list(appearance))
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'manuscript')
+    page.locator('#manuscript-book-select').select_option(book)
+    editor = page.locator('#manuscript-editor-pane .manuscript-prose')
+    expect(editor).to_contain_text('The lantern swung.')
+    if page.locator('#manuscript-side').is_visible():
+        page.locator('#manuscript-side-close').click()
+    tabs = page.locator('#manuscript-side-tabs [data-side-tab]')
+    assert tabs.count() == 7
+    for button in tabs.all():
+        expect(button).to_be_visible()
+        box = button.bounding_box()
+        assert 0 <= box['x'] and box['x'] + box['width'] <= atlas_page.viewport['width']
+    # The visible Chapters action presses the existing collapse controller.
+    if atlas_page.viewport['name'] == 'compact':
+        page.locator('#write-chapter-menu > summary').click()
+        menu_box = page.locator('#write-chapter-menu .write-menu-body').bounding_box()
+        assert menu_box['y'] >= 0
+        assert menu_box['y'] + menu_box['height'] <= page.locator('.workspace-nav').bounding_box()['y']
+        page.keyboard.press('Escape')
+    before = page.locator('#manuscript-editor-pane').bounding_box()
+    assert before['height'] >= 120
+    # Select visible prose, rather than the centre of the page-height editor
+    # which can lie outside a compact scrolling viewport.
+    editor.locator('p').first.click()
+    page.keyboard.press('ControlOrMeta+End')
+    page.locator('#write-chapters-toggle').click()
+    expect(page.locator('#write-chapters-toggle')).to_have_attribute('aria-expanded', 'false')
+    after = page.locator('#manuscript-editor-pane').bounding_box()
+    dimension = 'height' if atlas_page.viewport['width'] <= 760 else 'width'
+    assert after[dimension] > before[dimension] + 100
+    assert page.evaluate('''() => document.querySelector('.manuscript-prose')
+      .contains(getSelection().anchorNode)''')
+    if atlas_page.viewport['name'] != 'compact':
+        page.locator('#write-chapters-toggle').click()
+    for target in ('plan', 'draft', 'world', 'search', 'style', 'insights', 'trash'):
+        page.locator(f'#manuscript-side-tabs [data-side-tab="{target}"]').click()
+        panel_id = 'manuscript-side-find' if target == 'search' else f'manuscript-side-{target}'
+        expect(page.locator(f'#{panel_id}')).to_be_visible()
+        expect(page.locator('#write-panel-toggle')).to_have_attribute('aria-expanded', 'true')
+        assert page.locator('#manuscript-side').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+        page.locator('#write-panel-toggle').click()
+        expect(page.locator('#manuscript-side')).to_be_hidden()
+        expect(page.locator(f'#manuscript-side-tabs [data-side-tab="{target}"]')).to_be_visible()
+    # Arrow keys use the same tabs and move focus with selection.
+    page.locator('#manuscript-side-tabs [data-side-tab="plan"]').focus()
+    page.keyboard.press('ArrowRight')
+    expect(page.locator('#manuscript-side-draft')).to_be_visible()
+    expect(page.locator('#manuscript-side-tabs [data-side-tab="draft"]')).to_be_focused()
+    page.locator('#manuscript-side-tabs [data-side-tab="plan"]').click()
+    page.locator('#manuscript-plan-pov').fill('Mara')
+    page.locator('#manuscript-plan-pov').press('Tab')
+    expect(page.locator('#manuscript-plan-save')).to_contain_text('Plan saved')
+    if atlas_page.viewport['name'] != 'compact':
+        assert page.locator('#manuscript-editor-pane').bounding_box()['width'] >= 590
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    page.keyboard.press('Escape')
+    page.screenshot(path=str(tmp_path / 'manuscript-panels.png'), full_page=True)
+    # Focus reserves the full width even if a docked panel was open.
+    page.locator('#manuscript-focus-toggle').click()
+    expect(page.locator('#write-panel-bar')).to_be_hidden()
+    expect(page.locator('#manuscript-side')).to_be_hidden()
+    body = page.locator('#manuscript-body').bounding_box()
+    assert page.locator('#write-desk').bounding_box()['width'] >= body['width'] - 1
+    page.locator('#manuscript-focus-toggle').click()
+    expect(page.locator('#write-panel-bar')).to_be_visible()
+    page.locator('#manuscript-side-close').click()
+    editor.fill('A revised arrival at the lantern gate.\n\nThe harbour answered.')
+    page.locator('#manuscript-save').click()
+    expect(page.locator('#manuscript-status')).to_have_text('Saved')
+    url = f'{atlas_page.server.url}/api/worlds/world_professionalization/manuscript/chapter?book={quote(book)}&chapter={quote(chapter)}'
+    assert 'A revised arrival' in page.request.get(url).json()['markdown']
+    atlas_page.reload()
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'manuscript')
+    expect(editor).to_contain_text('A revised arrival')
+    page.locator('#manuscript-side-tabs [data-side-tab="plan"]').click()
+    expect(page.locator('#manuscript-plan-pov')).to_have_value('Mara')
+    expect(page.locator('#write-chapters-toggle')).to_have_attribute(
+        'aria-expanded', 'false' if atlas_page.viewport['name'] == 'compact' else 'true')

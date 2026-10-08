@@ -1,12 +1,12 @@
 """Browser contracts for the sheet-first Write workspace.
 
-The manuscript is the page and its chrome is one line, in three labelled
-groups: Chapter tools beside the chapter's name, Format (the marks a writer
+The manuscript toolbar has three labelled groups: Chapter tools beside
+the chapter's name, Format (the marks a writer
 uses constantly and a Format menu for the rest), Book tools. Everything
 rarer than a mark is one popover away but still named and still there. The
 column's Book group keeps the selector and a Manage menu; with no book yet
-the ways in stand open instead. The side panel's own tabs are the only panel
-switch, so nothing is offered twice. The save state is shown in one place,
+the ways in stand open instead. The original panel tabs stay visible above
+the toolbar. The save state is shown in one place,
 the status line under the page.
 """
 from __future__ import annotations
@@ -92,14 +92,14 @@ def _write_state(page, state):
     _settle(page)
 
 
-def test_the_chrome_above_the_page_is_one_line(page):
+def test_the_toolbar_fits_one_line_on_desktop(page):
     strip = _rect(page, "#write-strip")
     assert strip["height"] <= 64
-    # Identity, marks, the two menus, the panel toggle and Save, in order.
+    # Identity, marks, the two menus and Save, in order.
     assert page.evaluate("""() => [...document.getElementById('write-strip').children]
       .map(el => el.id || el.className.toString().split(' ')[0])""") == [
         "manuscript-heading", "write-chapter-menu", "manuscript-format",
-        "write-book-menu", "write-panel-toggle", "manuscript-save"]
+        "write-book-menu", "manuscript-save"]
     # The old second row is the strip's marks area now, not a row of its own.
     assert page.locator("#manuscript-format").evaluate(
         "el => el.parentElement.id") == "write-strip"
@@ -301,7 +301,7 @@ def test_while_writing_nothing_is_brass_and_save_state_is_shown_once(page):
 
 def test_functional_text_is_body_size_in_comfortable_and_tighter_in_compact(page):
     """The audit measured 12px/28px controls on the strip and 11px under the
-    page. Comfortable density sets them at the body size (13px) on 30-32px;
+    page. Comfortable density uses the shared body size (15px) on 30-32px;
     Compact keeps the tighter set. Targeted: nothing outside the manuscript
     toolbar and its status line moves."""
     controls = ('#manuscript-format > [data-format="bold"]', "#write-more > summary",
@@ -315,18 +315,18 @@ def test_functional_text_is_body_size_in_comfortable_and_tighter_in_compact(page
 
     for selector in controls:
         size, height = measure(selector)
-        assert size == 13 and 32 <= height <= 34, (selector, size, height)
+        assert size == 15 and 32 <= height <= 34, (selector, size, height)
     for selector in under:
         size, height = measure(selector)
-        assert size == 13 and 30 <= height <= 32, (selector, size, height)
+        assert size == 15 and 30 <= height <= 32, (selector, size, height)
     page.evaluate("document.documentElement.dataset.uiDensity = 'compact'")
     _settle(page)
     for selector in controls:
         size, height = measure(selector)
-        assert size == 12 and height <= 30, (selector, size, height)
+        assert size == 14 and height <= 30, (selector, size, height)
     for selector in under:
         size, height = measure(selector)
-        assert size == 12 and height <= 26, (selector, size, height)
+        assert size == 14 and height <= 26, (selector, size, height)
     page.evaluate("delete document.documentElement.dataset.uiDensity")
     # The strip still holds one line at 1440 in Comfortable.
     assert _rect(page, "#write-strip")["height"] <= 64
@@ -381,6 +381,8 @@ def test_the_panel_is_switched_in_one_place(page):
         assert page.locator(f"#{control}").count() == 0, control
     tabs = page.locator("#manuscript-side-tabs [data-side-tab]")
     assert tabs.count() == 7
+    assert page.locator('#write-panel-bar #manuscript-side-tabs').count() == 1
+    assert all(button.is_visible() for button in tabs.all())
     toggle = page.locator("#write-panel-toggle")
     assert toggle.text_content() == "Chapter panel"
     assert toggle.inner_text().lower() == 'panel'

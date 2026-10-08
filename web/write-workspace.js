@@ -1,6 +1,6 @@
 /* Sheet-first Write workspace.
 
-   The manuscript is the page; the chrome around it is one line. This shell
+   The manuscript is the page; controls wrap to fit the available space. This shell
    moves the original controls and never clones one, so manuscript.js and its
    parts remain the only owners of their state.
 
@@ -8,14 +8,14 @@
      chapter's name (what can be done to the chapter, and the tools used
      while writing it), Format (the marks a writer uses constantly, and a
      Format menu for the rarer ones), Book tools (reading, measuring and
-     exporting the whole book). Then one Panel toggle, and the save state
-     beside Save -- the one place it is shown.
+     exporting the whole book), followed by Save. The save state stays on
+     the status line below the page.
    - The left column is the book: one Book group (its selector and a
      Manage menu that makes, imports, renames and trashes books), its
      chapters, and the two buttons under them. With no book yet, the ways
      in stand open under the selector instead of behind the menu.
-   - The side panel keeps its own tabs. They are the only panel switch; the
-     four head buttons that did the same job are gone.
+   - The panel's original tabs stay visible above the page. Chapters and
+     the panel can each be closed without losing the way back into them.
 
    Emphasis follows the state manuscript.js writes to `data-write-state`:
    the empty desk carries the one brass action (Open the Library, New book,
@@ -97,6 +97,8 @@
       let active = false;
       let strip = null;
       let panelToggle = null;
+      let panelBar = null;
+      let tabsHome = null;
       let observer = null;
       let stateObserver = null;
       let sizes = null;
@@ -188,6 +190,11 @@
         panelToggle.setAttribute('aria-label', `${name} panel`);
         panelToggle.setAttribute('aria-pressed', String(open));
         panelToggle.setAttribute('aria-expanded', String(open));
+        panelToggle.setAttribute('aria-controls', 'manuscript-side');
+        if (panelBar) panelBar.dataset.panelOpen = String(open);
+        for (const button of node('manuscript-side-tabs')?.querySelectorAll('[data-side-tab]') || []) {
+          button.tabIndex = button.dataset.sideTab === activeTab() ? 0 : -1;
+        }
         panelToggle.title = open
           ? 'Hide the panel beside the chapter'
           : `Show the ${name} panel beside the chapter`;
@@ -206,6 +213,69 @@
           `#manuscript-side-tabs [data-side-tab="${tab}"]`)
           || doc.querySelector?.('#manuscript-side-tabs [data-side-tab]');
         button?.click();
+      }
+
+      function chaptersToggle() {
+        return doc.querySelector?.('.manuscript-rail > .panel-collapse-bar .panel-collapse-toggle');
+      }
+
+      function syncChaptersToggle() {
+        const rail = doc.querySelector?.('#tab-manuscript .manuscript-rail');
+        const button = node('write-chapters-toggle');
+        if (!rail || !button) return;
+        const open = !rail.classList.contains('is-panel-collapsed');
+        button.setAttribute('aria-expanded', String(open));
+        button.setAttribute('aria-pressed', String(open));
+        button.title = `${open ? 'Hide' : 'Show'} the book and its chapters`;
+      }
+
+      function buildPanelBar() {
+        const main = node('manuscript-main');
+        const tabs = node('manuscript-side-tabs');
+        if (!main || !tabs) return;
+        tabsHome = doc.createComment('Home of manuscript panel tabs');
+        tabs.before(tabsHome);
+        panelBar = element('div', 'write-panel-bar');
+        panelBar.id = 'write-panel-bar';
+        panelBar.setAttribute('aria-label', 'Writing panels');
+        const chapters = element('button', 'btn btn-ghost btn-sm', 'Chapters');
+        chapters.id = 'write-chapters-toggle';
+        chapters.type = 'button';
+        listen(chapters, 'click', () => { chaptersToggle()?.click(); syncChaptersToggle(); });
+        panelBar.append(chapters, tabs, panelToggle);
+        main.insertBefore(panelBar, main.firstChild);
+        listen(tabs, 'keydown', event => {
+          const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+          if (!keys.includes(event.key)) return;
+          const buttons = Array.from(tabs.querySelectorAll('[data-side-tab]'));
+          const at = buttons.indexOf(event.target);
+          if (at < 0) return;
+          event.preventDefault();
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+            : (at + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
+          buttons[next].focus();
+          buttons[next].click();
+        });
+        syncChaptersToggle();
+      }
+
+      function syncPanelPlacement() {
+        if (!panelBar) return;
+        const tabs = node('manuscript-side-tabs');
+        const chapters = node('write-chapters-toggle');
+        const shortBrew = win.innerWidth > 0 && win.innerWidth <= 760
+          && win.innerHeight > 0 && win.innerHeight <= 650
+          && node('manuscript-layout')?.classList.contains('ms-brew-open');
+        // The existing short rulebook desk needs its single toolbar row.
+        // Its Panel button still opens all seven original tabs in one step.
+        if (shortBrew && tabs?.parentNode === panelBar) {
+          tabsHome.after(tabs);
+          strip.insertBefore(chapters, node('manuscript-save'));
+          strip.insertBefore(panelToggle, node('manuscript-save'));
+        } else if (!shortBrew && tabs?.parentNode !== panelBar) {
+          panelBar.append(chapters, tabs, panelToggle);
+        }
+        panelBar.hidden = Boolean(shortBrew);
       }
 
       function buildStrip() {
@@ -448,20 +518,25 @@
         }
       }
 
-      /* Two measurements the stylesheet cannot make: the fixed workspace
-         nav a phone's menu sheets have to stand on, and the status line a
-         narrow window's side panel has to stop above. */
+      /* Keep compact sheets between the visible panel tabs and status line,
+         accounting for wrapping controls and the fixed workspace nav. */
       function syncMetrics() {
+        syncPanelPlacement();
+        const main = node('manuscript-main');
+        if (main) main.dataset.writeDeskWide = String(main.getBoundingClientRect().width >= 800);
         const nav = doc.querySelector?.('.workspace-nav');
         const rect = nav?.getBoundingClientRect?.();
         const fixed = rect && rect.height > 0
           && win.getComputedStyle?.(nav)?.position === 'fixed'
           && rect.bottom >= (win.innerHeight || 0) - 2;
         const status = node('write-status')?.getBoundingClientRect?.();
+        const bar = panelBar?.getBoundingClientRect?.();
         doc.body?.style?.setProperty(
           '--write-sheet-floor', fixed ? `${Math.round(rect.height)}px` : '0px');
         doc.body?.style?.setProperty(
           '--write-status-h', status ? `${Math.round(status.height)}px` : '0px');
+        doc.body?.style?.setProperty(
+          '--write-panel-bar-h', bar ? `${Math.ceil(bar.height)}px` : '0px');
       }
 
       function observePanel() {
@@ -477,8 +552,14 @@
           });
         }
         if (!panel || !win.MutationObserver) return;
-        observer = new win.MutationObserver(syncPanelToggle);
+        observer = new win.MutationObserver(() => {
+          syncPanelToggle(); syncChaptersToggle(); syncMetrics();
+        });
         observer.observe(panel, { attributes: true, attributeFilter: ['class'] });
+        const rail = doc.querySelector?.('#tab-manuscript .manuscript-rail');
+        if (rail) observer.observe(rail, { attributes: true, attributeFilter: ['class'] });
+        const layout = node('manuscript-layout');
+        if (layout) observer.observe(layout, { attributes: true, attributeFilter: ['class'] });
         if (tabs) {
           observer.observe(tabs, {
             subtree: true, attributes: true, attributeFilter: ['aria-selected'],
@@ -492,6 +573,7 @@
         doc.body?.classList.add('write-workspace-ready');
         buildStatus();
         trimRail();
+        buildPanelBar();
         syncEmptyAction();
         observePanel();
         syncPanelToggle();
@@ -502,6 +584,8 @@
         if (win.ResizeObserver && node('write-status')) {
           sizes = new win.ResizeObserver(syncMetrics);
           sizes.observe(node('write-status'));
+          if (panelBar) sizes.observe(panelBar);
+          if (node('manuscript-main')) sizes.observe(node('manuscript-main'));
         }
         // One menu at a time, and none of them outlive a click elsewhere.
         listen(doc, 'click', event => {
@@ -526,6 +610,15 @@
         }
         observer?.disconnect?.();
         observer = null;
+        if (tabsHome) {
+          tabsHome.after(node('manuscript-side-tabs'));
+          tabsHome.remove();
+          tabsHome = null;
+        }
+        if (panelToggle) strip?.appendChild(panelToggle);
+        node('write-chapters-toggle')?.remove();
+        panelBar?.remove();
+        panelBar = null;
         stateObserver?.disconnect?.();
         stateObserver = null;
         for (const { control, anchor, className } of startingActions.values()) {
@@ -540,6 +633,8 @@
         sizes = null;
         doc.body?.style?.removeProperty('--write-sheet-floor');
         doc.body?.style?.removeProperty('--write-status-h');
+        doc.body?.style?.removeProperty('--write-panel-bar-h');
+        if (node('manuscript-main')) delete node('manuscript-main').dataset.writeDeskWide;
         doc.body?.classList.remove('write-workspace-ready');
         active = false;
       }
