@@ -694,13 +694,21 @@
     font-size: var(--text-xl);
   }
   :where(body.create-workspace-ready) #tab-explorer[data-brief-section="advanced"][data-preview-collapsed="true"] .create-describe-grid {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 10.5rem minmax(0, 1fr);
   }
   :where(body.create-workspace-ready) #tab-explorer[data-brief-section="advanced"][data-preview-collapsed="true"] .brief-reading { display: none; }
   :where(body.create-workspace-ready) #tab-explorer .advanced-head-tools { flex-wrap: wrap; justify-content: flex-end; }
   :where(body.create-workspace-ready) #tab-explorer .advanced-search > input { height: var(--control-h); }
 }
 
+}
+
+@media (min-width: 900px) and (max-width: 1099px) {
+@layer workspaces {
+  :where(body.create-workspace-ready) #tab-explorer[data-brief-section="advanced"][data-preview-collapsed="true"] .create-describe-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 }
 
 @layer workspaces {

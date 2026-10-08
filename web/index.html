@@ -1253,7 +1253,10 @@
           <div id="create-stage-describe" role="region" class="create-stage create-stage-describe create-framed"
                data-create-stage="describe" aria-labelledby="create-describe-title">
           <header class="create-stage-head">
-            <h1 id="create-describe-title" tabindex="-1">Describe the world worth keeping</h1>
+            <div class="create-stage-intro">
+              <h1 id="create-describe-title" tabindex="-1">Describe your world</h1>
+              <p>Start with your idea. Keep the defaults or refine any section.</p>
+            </div>
             <div class="create-stage-tools">
               <button type="button" id="btn-open-checklist"
                       class="btn btn-ghost btn-sm" aria-expanded="false"
@@ -1271,41 +1274,47 @@
                states current. Arrow keys move along the list. -->
           <nav id="brief-index" class="brief-index" role="tablist"
                aria-orientation="vertical" aria-label="Brief sections">
-            <button type="button" role="tab" id="brief-tab-story" class="brief-index-tab"
-                    data-brief-section="story" aria-controls="brief-section-story"
-                    aria-selected="true"><span class="brief-index-name" data-i18n="Story">Story</span><span
-                    class="brief-index-state" data-brief-state="story"></span></button>
-            <button type="button" role="tab" id="brief-tab-planet" class="brief-index-tab"
-                    data-brief-section="planet" aria-controls="brief-section-planet"
-                    aria-selected="false" tabindex="-1"><span class="brief-index-name">Planet</span><span
-                    class="brief-index-state" data-brief-state="planet"></span></button>
-            <button type="button" role="tab" id="brief-tab-land" class="brief-index-tab"
-                    data-brief-section="land" aria-controls="brief-section-land"
-                    aria-selected="false" tabindex="-1"><span class="brief-index-name" data-i18n="Land">Land</span><span
-                    class="brief-index-state" data-brief-state="land"></span></button>
-            <button type="button" role="tab" id="brief-tab-peoples" class="brief-index-tab"
-                    data-brief-section="peoples" aria-controls="brief-section-peoples"
-                    aria-selected="false" tabindex="-1"><span class="brief-index-name">Peoples</span><span
-                    class="brief-index-state" data-brief-state="peoples"></span></button>
-            <button type="button" role="tab" id="brief-tab-tongues" class="brief-index-tab"
-                    data-brief-section="tongues" aria-controls="brief-section-tongues"
-                    aria-selected="false" tabindex="-1"><span class="brief-index-name" data-i18n="Tongues">Tongues</span><span
-                    class="brief-index-state" data-brief-state="tongues"></span></button>
-            <button type="button" role="tab" id="brief-tab-tectonics" class="brief-index-tab"
-                    data-brief-section="tectonics" aria-controls="brief-section-tectonics"
-                    aria-selected="false" tabindex="-1"><span class="brief-index-name">Tectonics</span><span
-                    class="brief-index-state" data-brief-state="tectonics"></span></button>
-            <button type="button" role="tab" id="brief-tab-limits" class="brief-index-tab"
-                    data-brief-section="limits" aria-controls="brief-section-limits"
-                    aria-selected="false" tabindex="-1"><span class="brief-index-name">Limits</span><span
-                    class="brief-index-state" data-brief-state="limits"></span></button>
-            <!-- Advanced: every setting, in the same frame as the brief, so
-                 "Your world so far" can show what they do. Its state says
-                 how many differ from the preset (advanced-settings.js). -->
-            <button type="button" role="tab" id="brief-tab-advanced" class="brief-index-tab brief-index-advanced"
-                    data-brief-section="advanced" aria-controls="brief-section-advanced"
-                    aria-selected="false" tabindex="-1"><span class="brief-index-name" data-i18n="Advanced">Advanced</span><span
-                    id="advanced-settings-count" class="brief-index-state">preset</span></button>
+            <div class="brief-index-group" role="presentation">
+              <span class="brief-index-heading" aria-hidden="true">Start here</span>
+              <button type="button" role="tab" id="brief-tab-story" class="brief-index-tab"
+                      data-brief-section="story" aria-controls="brief-section-story"
+                      aria-selected="true"><span class="brief-index-name" data-i18n="Story">Story</span><span
+                      class="brief-index-state" data-brief-state="story"></span></button>
+              <button type="button" role="tab" id="brief-tab-planet" class="brief-index-tab"
+                      data-brief-section="planet" aria-controls="brief-section-planet"
+                      aria-selected="false" tabindex="-1"><span class="brief-index-name">Planet</span><span
+                      class="brief-index-state" data-brief-state="planet"></span></button>
+              <button type="button" role="tab" id="brief-tab-land" class="brief-index-tab"
+                      data-brief-section="land" aria-controls="brief-section-land"
+                      aria-selected="false" tabindex="-1"><span class="brief-index-name" data-i18n="Land">Land</span><span
+                      class="brief-index-state" data-brief-state="land"></span></button>
+            </div>
+            <div class="brief-index-group" role="presentation">
+              <span class="brief-index-heading" aria-hidden="true">Refine as needed</span>
+              <button type="button" role="tab" id="brief-tab-peoples" class="brief-index-tab"
+                      data-brief-section="peoples" aria-controls="brief-section-peoples"
+                      aria-selected="false" tabindex="-1"><span class="brief-index-name">Peoples</span><span
+                      class="brief-index-state" data-brief-state="peoples"></span></button>
+              <button type="button" role="tab" id="brief-tab-tongues" class="brief-index-tab"
+                      data-brief-section="tongues" aria-controls="brief-section-tongues"
+                      aria-selected="false" tabindex="-1"><span class="brief-index-name" data-i18n="Tongues">Tongues</span><span
+                      class="brief-index-state" data-brief-state="tongues"></span></button>
+              <button type="button" role="tab" id="brief-tab-tectonics" class="brief-index-tab"
+                      data-brief-section="tectonics" aria-controls="brief-section-tectonics"
+                      aria-selected="false" tabindex="-1"><span class="brief-index-name">Tectonics</span><span
+                      class="brief-index-state" data-brief-state="tectonics"></span></button>
+              <button type="button" role="tab" id="brief-tab-limits" class="brief-index-tab"
+                      data-brief-section="limits" aria-controls="brief-section-limits"
+                      aria-selected="false" tabindex="-1"><span class="brief-index-name">Limits</span><span
+                      class="brief-index-state" data-brief-state="limits"></span></button>
+              <!-- Advanced: every setting, in the same frame as the brief, so
+                   "Your world so far" can show what they do. Its state says
+                   how many differ from the preset (advanced-settings.js). -->
+              <button type="button" role="tab" id="brief-tab-advanced" class="brief-index-tab brief-index-advanced"
+                      data-brief-section="advanced" aria-controls="brief-section-advanced"
+                      aria-selected="false" tabindex="-1"><span class="brief-index-name" data-i18n="Advanced">Advanced</span><span
+                      id="advanced-settings-count" class="brief-index-state">preset</span></button>
+            </div>
           </nav>
           <div class="brief-panel create-frame-pane">
 
@@ -1806,10 +1815,10 @@
                 <button type="button" id="btn-create-deep-time"
                         class="text-btn create-seed-shortcut"
                         data-tip="Simulate plate history first, then keep an era">Start from Deep Time</button>
+                <button type="button" id="btn-create-to-candidates" class="text-btn create-stage-next"
+                        data-create-go="candidates" hidden>Candidates →</button>
               </div>
             </div>
-            <button type="button" id="btn-create-to-candidates" class="text-btn create-stage-next"
-                    data-create-go="candidates" hidden>Candidates →</button>
             <div class="create-search-submit">
               <button type="button" id="btn-brief-review-checks" class="text-btn"
                       aria-controls="brief-thesis-reading">Review search checks</button>

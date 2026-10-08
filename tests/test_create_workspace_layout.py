@@ -369,8 +369,9 @@ def test_describe_is_an_index_a_section_and_your_world_so_far(page):
     reading = _rect(page, "#brief-reading")
     assert stage["y"] >= strip["y"] + strip["height"] - 1
     assert stage["y"] + stage["height"] >= tab["y"] + tab["height"] - 1
-    assert index["y"] + index["height"] <= brief["y"], "one section row above the editor"
-    assert page.locator('#brief-index').get_attribute('aria-orientation') == 'horizontal'
+    assert index["x"] + index["width"] <= brief["x"], "direct sections beside the editor"
+    assert page.locator('#brief-index').get_attribute('aria-orientation') == 'vertical'
+    assert page.locator('.brief-index-heading').all_text_contents() == ['Start here', 'Refine as needed']
     assert brief["width"] >= 560, "the section is the main area, not a drawer"
     assert reading["x"] >= brief["x"] + brief["width"], "the summary sits beside it"
     assert reading["width"] >= 300
@@ -472,8 +473,8 @@ def test_the_ways_around_the_brief_are_one_quiet_line_at_its_head(page):
         assert fill != brass, (control, "never brass")
     assert page.locator("#create-stage-describe .create-stage-head #brief-tab-advanced").count() == 0
     limits, advanced = _rect(page, "#brief-tab-limits"), _rect(page, "#brief-tab-advanced")
-    assert advanced["x"] >= limits["x"] + limits["width"], "Advanced follows Limits in the section row"
-    assert abs(advanced["y"] - limits["y"]) < 2
+    assert advanced["y"] >= limits["y"] + limits["height"], "Advanced follows Limits in the direct section rail"
+    assert abs(advanced["x"] - limits["x"]) < 2
 
 
 # --------------------------------------------------------------------------
@@ -1210,6 +1211,8 @@ def test_the_step_is_one_frame_head_main_side_and_bar(browser):
         # The twelve are all on screen and nothing scrolls.
         last = _rect(page, "#seed-grid .candidate-card:last-child")
         assert last["y"] + last["height"] <= main["y"] + main["height"]
+        assert page.locator('#seed-grid .candidate-name').evaluate_all(
+            'items => items.every(el => el.clientWidth >= 60 && el.clientHeight > 0)')
         assert _scrolls(page) == {"sheet": False, "stage": False, "panes": []}
         style = rail.evaluate(
             "el => { const s = getComputedStyle(el); return [s.borderTopWidth, s.backgroundColor]; }")

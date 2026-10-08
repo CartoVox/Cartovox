@@ -38,6 +38,62 @@ def test_builtin_preset_shows_only_deliberate_recipe_actions(atlas_page):
     assert not page.locator("#btn-settings-export-recipe").is_visible()
 
 
+@pytest.mark.parametrize('theme,density,text_scale', [
+    ('cartovox-dark', 'comfortable', 1), ('parchment-light', 'compact', 1.25),
+])
+def test_brief_sections_and_alternate_starts_stay_direct(atlas_page, tmp_path, theme, density, text_scale):
+    page = atlas_page.page
+    page.evaluate("""([theme, density, textScale]) => {
+      localStorage.setItem('cartovox.appPreferences.v1', JSON.stringify({version: 1,
+        appearance: {theme, density, textScale, motion: 'reduced'}}));
+    }""", [theme, density, text_scale])
+    atlas_page.reload()
+    atlas_page.open_workspace('create', 'explorer')
+    page.get_by_role('button', name='Generate a new world').click()
+    page.get_by_role('button', name='Writing and world building').click()
+    idea = 'A temperate inner sea links rival ports beneath a glaciated north.'
+    page.locator('#brief-thesis').fill(idea)
+    page.locator('#brief-reading .thesis-reading-head').wait_for(state='visible')
+    assert page.locator('.brief-index-heading').all_text_contents() == ['Start here', 'Refine as needed']
+    if page.viewport_size['width'] >= 1100:
+        geometry = page.evaluate("""() => {
+          const index = document.querySelector('#brief-index');
+          const panel = document.querySelector('.brief-panel').getBoundingClientRect();
+          return {allSectionsFit: index.scrollHeight <= index.clientHeight + 1,
+            editorHeight: panel.height,
+            find: document.querySelector('#btn-roll-batch').getBoundingClientRect().bottom <= innerHeight,
+            review: document.querySelector('#btn-brief-review-checks').getBoundingClientRect().bottom <= innerHeight};
+        }""")
+        assert geometry['allSectionsFit'] and geometry['find'] and geometry['review'], geometry
+        assert geometry['editorHeight'] >= 280, geometry
+    page.screenshot(path=str(tmp_path / 'create-hierarchy.png'), full_page=True)
+    for section, control in [
+        ('planet', '#brief-temperature'), ('land', '#brief-coasts'),
+        ('peoples', '#brief-density'), ('tongues', '#brief-tongues'),
+        ('tectonics', '#director-map'), ('limits', '#brief-must-have'),
+        ('advanced', '#settings-search'),
+    ]:
+        page.locator(f'#brief-tab-{section}').click()
+        assert page.locator(control).is_visible(), section
+    page.locator('#brief-tab-advanced').press('Home')
+    assert page.locator('#brief-tab-story').evaluate('el => el === document.activeElement')
+    assert page.locator('#brief-thesis').input_value() == idea
+    page.get_by_role('button', name='Import/Draw', exact=True).click()
+    assert page.locator('#heightfield-drop').is_visible()
+    assert page.locator('#btn-draw-world').is_visible()
+    page.get_by_role('button', name='Generate', exact=True).click()
+    assert page.locator('#brief-thesis').input_value() == idea
+    page.locator('#btn-create-seed-shortcut').click()
+    assert page.locator('#header-seed-input').evaluate('el => el === document.activeElement')
+    page.locator('#create-step-describe').click()
+    page.locator('#btn-open-checklist').click()
+    assert page.locator('#btn-expert-mode').is_visible()
+    page.locator('#btn-close-checklist').click()
+    page.locator('#btn-create-deep-time').click()
+    page.locator('#tab-history.active').wait_for(state='visible')
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+
+
 def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     page = atlas_page.page
     atlas_page.open_workspace("create", "explorer")

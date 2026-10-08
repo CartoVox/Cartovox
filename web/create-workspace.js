@@ -1312,10 +1312,10 @@
       function wireBrief() {
         const index = node('brief-index');
         if (!index) return;
-        // The brief is one tab row on a desktop. Its original controls and
-        // roving focus remain the only owners of section selection.
+        // A grouped section rail on a desktop, wrapping rows on smaller
+        // screens. The original controls keep owning selection and focus.
         const orientation = () => index.setAttribute('aria-orientation',
-          win.matchMedia?.('(min-width: 900px)')?.matches ? 'horizontal' : 'vertical');
+          win.matchMedia?.('(min-width: 1100px)')?.matches ? 'vertical' : 'horizontal');
         orientation();
         listen(win, 'resize', orientation);
         let previewShown = !win.matchMedia?.('(max-width: 899px)')?.matches;
