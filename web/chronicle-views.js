@@ -26,7 +26,7 @@
   function button(row) {
     const status = row.event.canon_status || 'author_canon';
     const provenance = status.startsWith('generated_') ? 'Suggested' : status === 'measured_foundation' ? 'Measured' : 'Canon';
-    return `<button type="button" class="date-event" data-chronicle-edit-event="${esc(row.event.id)}"><strong>${esc(row.event.title)}</strong><small>${esc(date(row))} · ${esc(row.era.title)} · ${provenance}</small></button>`;
+    return `<div class="date-event-entry"><button type="button" class="date-event" data-chronicle-edit-event="${esc(row.event.id)}"><strong>${esc(row.event.title)}</strong><small>${esc(date(row))} · ${esc(row.era.title)} · ${provenance}</small></button><button type="button" class="text-btn chronicle-connect-event" data-chronicle-connect-event="${esc(row.event.id)}" aria-label="Places and writing for ${esc(row.event.title)}">Places &amp; writing ↗</button></div>`;
   }
   function timeline(list) {
     if (!list.length) return '<p class="side-note">No matching events. Add an event in the Chronicle editor.</p>';
@@ -81,7 +81,7 @@
     }).join('');
     return `<p class="side-note">${esc(calendar.year.days)} local days per year. ${calendar.month ? 'Months follow this world’s moon.' : 'No lunar months; shown in blocks of 30 days.'} This calendar places event starts; durations are in Gantt.</p><div class="data-view-controls"><label>Month / day block <select data-calendar-block>${blocks.map((row,i)=>`<option value="${i}" ${row===block?'selected':''}>${esc(row.label)}</option>`).join('')}</select></label>${block.end-block.start >= 60 ? `<button type="button" data-calendar-page="-60" ${offset===0?'disabled':''}>Previous days</button><span>Days ${start}–${end}</span><button type="button" data-calendar-page="60" ${end===block.end?'disabled':''}>Next days</button>` : ''}</div><ol class="event-calendar">${cells}</ol><h4>Year-only events / dates outside this calendar</h4>${without.length ? timeline(without) : '<p class="side-note">No year-only events.</p>'}${list.some(row=>row.start===null)?`<h4>Undated</h4>${timeline(list.filter(row=>row.start===null))}`:''}`;
   }
-  function create({document:doc, state, fetch:request, onSelect = () => {}}) {
+  function create({document:doc, state, fetch:request, onSelect = () => {}, onConnections = () => {}}) {
     let world = null, calendar = null, pending = null, error = '', block = 0, pageOffset = 0, chosenYear = null;
     let active = false;
     const listeners = [];
@@ -118,6 +118,7 @@
       listen(el('chronicle-calendar-year'),'change',()=>{const value=el('chronicle-calendar-year').value; if(value.trim() && Number.isInteger(Number(value)))chosenYear=Number(value);render();});
       listen(el('chronicle-date-content'),'change',event=>{if(event.target.matches('[data-calendar-block]')){block=Number(event.target.value);pageOffset=0;render();}});
       listen(el('chronicle-date-content'),'click',event=>{
+        const connect=event.target.closest('[data-chronicle-connect-event]');if(connect){onConnections(connect.dataset.chronicleConnectEvent);return;}
         const entry=event.target.closest('[data-chronicle-edit-event]');if(entry){onSelect(entry.dataset.chronicleEditEvent);return;}
         const page=event.target.closest('[data-calendar-page]');if(page){pageOffset=Math.max(0,pageOffset+Number(page.dataset.calendarPage));render();}
         if(event.target.closest('[data-calendar-retry]')){error='';render();}

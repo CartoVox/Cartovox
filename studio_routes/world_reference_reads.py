@@ -258,6 +258,18 @@ def get_regional_projects(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def get_chronicle_connections(_world_id: str, world_dir: str, query: Query,
+                              _params: Mapping[str, str]) -> JsonResponse:
+    from world.chronicle_connections import event_connections
+    try:
+        return JsonResponse(event_connections(world_dir, query_value(query, 'event', ''),
+                                              query_value(query, 'branch', 'canon')))
+    except (FileNotFoundError, KeyError) as exc:
+        return JsonResponse({'error': str(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({'error': str(exc)}, 400)
+
+
 def get_historical_map(_world_id: str, world_dir: str, _query: Query,
                        _params: Mapping[str, str]) -> JsonResponse:
     from world.historical_maps import load_historical_map

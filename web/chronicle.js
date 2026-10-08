@@ -180,6 +180,7 @@
     const clearIntervalTimer = context.clearInterval
       || (timer => globalThis.clearInterval(timer));
     let initialized = false;
+    let highlightedEvent = null;
     const Animations = typeof module !== 'undefined' && module.exports
       ? require('./animation-exports.js') : globalThis.AtlasAnimationExports;
     const animation = Animations.create({document, fetch: request,
@@ -187,6 +188,7 @@
     const DateViews = typeof module !== 'undefined' && module.exports
       ? require('./chronicle-views.js') : globalThis.AtlasChronicleViews;
     const dateViews = DateViews?.create({document, state, fetch: request,
+      onConnections: id => connections.open(id),
       onSelect: async id => {
         const era = (state.historicalMapData?.eras || []).find(row => (row.events || []).some(item => item.id === id));
         const event = era?.events.find(item => item.id === id);
@@ -194,6 +196,23 @@
         editChronicleEvent(event, era);
         openEditor('event', {opener: eventRow(id, () => document.getElementById('chronicle-date-content'))});
       }});
+    const Connections = typeof module !== 'undefined' && module.exports
+      ? require('./chronicle-connections.js') : globalThis.AtlasChronicleConnections;
+    const connections = Connections?.create({document, state, fetch: request, escapeHtml, provenance,
+      onEdit: async id => {
+        const era = state.historicalMapData?.eras.find(row => row.events.some(event => event.id === id));
+        const event = era?.events.find(row => row.id === id);
+        if (event && await mayDiscardEvent(id)) { editChronicleEvent(event, era); openEditor('event'); }
+      },
+      onMap: event => {
+        highlightedEvent = {id: event.id, world: state.activeWorldId, branch: state.historicalMapData.branch_id};
+        const index = state.historicalMapData.eras.findIndex(era => era.events.some(row => row.id === event.id));
+        if (index >= 0) { state.historicalEraIndex = index; state.chronicleScale = 'era'; renderChronicle(); }
+        document.getElementById('chronicle-map')?.scrollIntoView?.({block: 'center'});
+      },
+      onPlace: context.openPlace || (() => {}), onWrite: context.writeScene || (() => {}),
+      onScene: context.openScene || (() => {}),
+    });
     const ownedListeners = [];
     const trackWork = (task, options) => Helpers.trackWork(task, options, document);
     /* Living History (web/chronicle-history.js): the run panel, the political
@@ -536,6 +555,7 @@ async function loadHistoricalMap(options = {}) {
   }
   if (state.historicalMapData?.worldId === state.activeWorldId && !options.force) {
     renderChronicle();
+    connections?.refresh();
     return;
   }
   setChronicleStatus('Reading authored historical eras…');
@@ -559,6 +579,7 @@ async function loadHistoricalMap(options = {}) {
     const activeIndex = result.eras.findIndex(row => row.id === result.active_era_id);
     state.historicalEraIndex = activeIndex >= 0 ? activeIndex : Math.max(0, result.eras.length - 1);
     renderChronicle();
+    connections?.refresh();
     history?.load({force: Boolean(options.force)});
   } catch (error) {
     if (state.activeWorldId !== worldId) return false;
@@ -568,6 +589,29 @@ async function loadHistoricalMap(options = {}) {
   }
 }
 
+async function openEvent(id, branch = 'canon') {
+  const worldId = state.activeWorldId;
+  await loadHistoricalMap();
+  if (!worldId || state.activeWorldId !== worldId) return false;
+  const line = state.historicalMapData?.branches?.find(row => row.id === branch);
+  if (!line || !line.eras.some(era => era.events.some(event => event.id === id))) {
+    throw new Error('This Chronicle event or history is unavailable. Its scene reference is kept.');
+  }
+  if (state.historicalMapData.branch_id !== branch) {
+    if (!await mayDiscardEvent() || !await mayDiscardEra()) return false;
+    if (state.activeWorldId !== worldId) return false;
+    await historicalMapCommand({action: 'activate_branch', branch_id: branch});
+  }
+  if (state.activeWorldId !== worldId) return false;
+  stopChroniclePlayback();
+  setChronicleContext('read');
+  const opened = await connections?.open(id);
+  if (!opened && state.activeWorldId === worldId) {
+    throw new Error('This Chronicle event could not be read. Its scene reference is kept; open Chronicle to retry.');
+  }
+  return opened;
+}
+
 function chronicleMapViews() {
   return (state.mapCatalog || []).filter(view =>
     view.available && view.layout === 'world-map' && view.url);
@@ -575,7 +619,7 @@ function chronicleMapViews() {
 
 function chronicleEventGeometry(event, historical = false, change = '') {
   const geometry = event.geometry || {};
-  const classes = `chronicle-event chronicle-${escapeHtml(event.type || 'other')}${historical ? ' is-persistent' : ''}${change ? ` is-${change}` : ''}`;
+  const classes = `chronicle-event chronicle-${escapeHtml(event.type || 'other')}${historical ? ' is-persistent' : ''}${change ? ` is-${change}` : ''}${event.id && event.id === highlightedEvent?.id && state.activeWorldId === highlightedEvent.world && state.historicalMapData?.branch_id === highlightedEvent.branch ? ' is-linked' : ''}`;
   // One renderer for every mark on a map: the same projection and seam
   // handling as a campaign track or a regional route.
   if (geometry.type === 'point' && geometry.coordinates?.length >= 2) {
@@ -845,6 +889,7 @@ function saveRealmGrowth() {
 }
 
 function renderChronicle() {
+  connections?.reconcile();
   dateViews?.render();
   history?.render();
   const data = state.historicalMapData;
@@ -963,7 +1008,7 @@ function renderChronicle() {
     const from = provenance(event);
     const selected = event.id === state.historicalEditingEventId;
     return `
-    <article role="listitem"${selected ? ' class="is-selected"' : ''}><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}><i style="--event-colour:${escapeHtml(event.colour)}"></i><span><strong>${escapeHtml(event.title)}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(event.type)}${escapeHtml(yearText(event))} · ${event.geometry?.coordinates?.length ? 'mapped' : 'unplaced'}${eventMeasure(event)}${event.persistent ? ' · persists' : ''}</small></span></button></article>`;
+    <article role="listitem"${selected ? ' class="is-selected"' : ''}><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}><i style="--event-colour:${escapeHtml(event.colour)}"></i><span><strong>${escapeHtml(event.title)}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(event.type)}${escapeHtml(yearText(event))} · ${event.geometry?.coordinates?.length ? 'mapped' : 'unplaced'}${eventMeasure(event)}${event.persistent ? ' · persists' : ''}</small></span></button><button type="button" class="text-btn chronicle-connect-event" data-chronicle-connect-event="${escapeHtml(event.id)}" aria-label="Places and writing for ${escapeHtml(event.title)}">Places &amp; writing ↗</button></article>`;
   }).join('')
     : `<p class="side-note" data-keep-note>${byYear() ? 'Nothing recorded in this year.' : 'No events in this era.'}</p>`;
   renderReadLine(era);
@@ -1258,6 +1303,7 @@ function setupChronicle() {
   initialized = true;
   animation.init();
   dateViews?.init();
+  connections?.init();
   const el = chronicleElements();
   listen(el.initialize, 'click', initializeChronicle);
   listen(el.emptyInitialize, 'click', initializeChronicle);
@@ -1575,6 +1621,8 @@ function setupChronicle() {
   listen(el.growthEnd, 'change', saveRealmGrowth);
   listen(el.play, 'click', toggleChroniclePlayback);
   listen(el.events, 'click', async event => {
+    const connect = event.target?.closest?.('[data-chronicle-connect-event]');
+    if (connect) { await connections?.open(connect.dataset.chronicleConnectEvent); return; }
     // Selecting an event opens its editor. Read by year, the list holds
     // events of earlier eras too, so its era is looked up.
     const edit = event.target?.closest?.('[data-chronicle-edit-event]');
@@ -1613,6 +1661,7 @@ function setupChronicle() {
     function dispose() {
       animation.dispose();
       dateViews?.dispose();
+      connections?.dispose();
       stopChroniclePlayback();
       history?.dispose();
       while (ownedListeners.length) {
@@ -1630,6 +1679,7 @@ function setupChronicle() {
       elements: chronicleElements,
       load: loadHistoricalMap,
       openYear,
+      openEvent,
       stopPlayback: stopChroniclePlayback,
       eventGeometry: chronicleEventGeometry,
       visibleEvents: visibleChronicleEvents,

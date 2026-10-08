@@ -21,6 +21,22 @@
           requestTextInput: actions.requestTextInput,
           requestConfirmation: actions.requestConfirmation,
           skippedRecordNote: actions.skippedRecordNote,
+          openPlace: place => services.gazetteerDomain.show(place.id),
+          writeScene: (place, event) => services.manuscriptHandoffDomain.open(
+            {gazetteerId: place.id, name: place.name, lat: place.lat, lon: place.lon}, null, event),
+          openScene: async scene => {
+            const worldId = state.activeWorldId;
+            await services.workspaceAssets.ensure('manuscript');
+            if (state.activeWorldId !== worldId || !await services.manuscriptDomain.flush()) return false;
+            if (!await services.manuscriptDomain.load({force: true}) || state.activeWorldId !== worldId) return false;
+            const opened = await services.manuscriptDomain.openChapter(scene.book, scene.chapter);
+            if (!opened || state.activeWorldId !== worldId) return false;
+            if (!services.manuscriptDomain.selectScene(scene.scene, {reveal: true})) {
+              throw new Error('This manuscript scene is unavailable. Refresh the event connections to see its current links.');
+            }
+            await actions.switchTab('manuscript');
+            return true;
+          },
           setInterval: (...args) => window.setInterval(...args),
           clearInterval: timer => window.clearInterval(timer),
         }), {stopPlayback: () => {}});
@@ -61,6 +77,14 @@
             if (opened && state.activeWorldId === worldId) await actions.switchTab('chronicle');
             return opened;
           },
+          openChronicleEvent: async (id, branch) => {
+            const worldId = state.activeWorldId;
+            await services.workspaceAssets.ensure('chronicle');
+            if (state.activeWorldId !== worldId) return false;
+            const opened = await services.chronicleDomain.openEvent(id, branch);
+            if (opened && state.activeWorldId === worldId) await actions.switchTab('chronicle');
+            return opened;
+          },
           copyText: text => navigator.clipboard.writeText(text),
           FileReader,
           setTimeout: (callback, delay) => window.setTimeout(callback, delay),
@@ -85,6 +109,13 @@
               if (!response.ok) throw new Error('The source world is unavailable. The scene reference is kept for review.');
               if (state.activeWorldId !== source.worldId) await actions.loadWorldIntoStudio(source.worldId, {restoreTab:false});
               if (state.activeWorldId !== source.worldId) throw new Error('The source world could not be opened.');
+              if (source.tab === 'chronicle' && source.chronicleEventId) {
+                await services.workspaceAssets.ensure('chronicle');
+                if (state.activeWorldId !== source.worldId) return false;
+                const opened = await services.chronicleDomain.openEvent(source.chronicleEventId, source.chronicleBranch || 'canon');
+                if (opened && state.activeWorldId === source.worldId) await actions.switchTab('chronicle');
+                return opened;
+              }
               if (source.tab === 'region-project') {
                 await services.regionalProjectsDomain.load({force:true});
                 if (!state.regionalProjectData?.projects.some(row => row.id === source.regionId)) throw new Error('The source child map is unavailable. Its reference is kept; no other child map was selected.');

@@ -201,6 +201,7 @@
        workspace. Additive: without it the dock is an unstyled strip. -->
   <link rel="stylesheet" href="generation-dock.css">
   <link rel="stylesheet" href="world-data-views.css">
+  <link rel="stylesheet" href="chronicle-workspace.css">
   <!-- Shared empty/loading/error/success surfaces and disabled prerequisites. -->
   <link rel="stylesheet" href="interaction-state.css">
   <!-- The dashboard shell is deliberately separate from feature styling.
@@ -5676,7 +5677,7 @@
 
           <div class="chronicle-stage">
             <header class="page-head compact chronicle-head">
-              <div><span class="eyebrow">Historical atlas</span><h1 id="chronicle-heading">No historical eras yet</h1><p id="chronicle-summary"></p></div>
+              <div><span class="eyebrow">Chronicle · people and realms</span><h1 id="chronicle-heading">No historical eras yet</h1><p id="chronicle-summary"></p></div>
               <div class="chronicle-playback-controls">
                 <button type="button" id="chronicle-play" class="btn btn-primary btn-sm" disabled>▶ Play</button>
                 <label><input id="chronicle-cumulative" type="checkbox" checked> Persistent consequences</label>
@@ -5684,6 +5685,7 @@
                   <option value="era">Era</option><option value="year" data-i18n="Year">Year</option></select></label>
               </div>
             </header>
+            <section id="chronicle-connections" class="chronicle-connections" aria-label="Event places and writing" hidden></section>
             <div id="chronicle-map" class="chronicle-map" data-map-surface
                  data-map-label="Chronicle map">
               <img id="chronicle-map-image" alt="Chronicle map for the active human era">
@@ -6278,6 +6280,10 @@
                       <ol id="manuscript-scenes-list"></ol>
                       <div id="manuscript-scene-form" class="manuscript-scene-form hidden">
                         <h4 id="manuscript-scene-heading" data-i18n="Scene">Scene</h4>
+                        <div id="manuscript-scene-chronicle" class="manuscript-scene-chronicle" hidden>
+                          <button type="button" id="manuscript-scene-chronicle-open" class="btn btn-ghost btn-sm">Open Chronicle event</button>
+                          <button type="button" id="manuscript-scene-chronicle-unlink" class="btn btn-ghost btn-sm">Unlink event</button>
+                        </div>
                         <label><span data-i18n="Title">Title</span><input id="manuscript-scene-title" type="text" maxlength="120" placeholder="What this scene is called"></label>
                         <label><span>Point of view</span><input id="manuscript-scene-pov" type="text" maxlength="160" placeholder="Whose eyes"></label>
                         <label><span data-i18n="Plotlines">Plotlines</span><input id="manuscript-scene-plotlines" type="text" maxlength="1310" title="Up to 16 names, 80 characters each" placeholder="Names separated by commas"></label>
@@ -6823,6 +6829,7 @@
           <button type="button" id="scene-start-close" class="close-modal" data-panel-close aria-label="Close scene destination">&times;</button></div>
         <div class="modal-body scene-start-body">
           <p id="scene-start-place"></p>
+          <p id="scene-start-event" hidden></p>
           <div class="scene-start-fields">
             <div class="scene-start-destination"><label>Book<select id="scene-start-book"></select></label><label id="scene-start-book-new-label">New book title<input id="scene-start-book-new" maxlength="120" placeholder="New book title"></label></div>
             <div class="scene-start-destination"><label>Chapter<select id="scene-start-chapter"></select></label><label id="scene-start-chapter-new-label">New chapter title<input id="scene-start-chapter-new" maxlength="120" placeholder="New chapter title"></label></div>
@@ -8351,6 +8358,7 @@
   <script src="campaign-table.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="chronicle-history.js" defer></script>
   <script src="chronicle-views.js" defer></script>
+  <script src="chronicle-connections.js" defer></script>
   <script src="chronicle.js" defer type="application/x-cartovox-workspace" data-workspace-asset="chronicle"></script>
   <script src="gazetteer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="prose-analysis.js" defer></script>

@@ -84,6 +84,7 @@
       focusMap: context.focusMap || null,
       showRoute: context.showRoute || null,
       openChronicleYear: context.openChronicleYear || null,
+      openChronicleEvent: context.openChronicleEvent || null,
       copyText: context.copyText || null,
       FileReaderClass: context.FileReader
         || (typeof globalThis !== 'undefined' ? globalThis.FileReader : null),

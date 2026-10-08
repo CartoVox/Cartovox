@@ -216,6 +216,7 @@ SERVICE_OWNER_RULES = (
     ("/hotspots", "world.world_hotspots"),
     ("/regional-projects", "world.regional_projects"),
     ("/historical-map", "world.historical_maps"),
+    ("/chronicle-connections", "world.chronicle_connections"),
     ("}/history", "world.living_history"),
     ("/climate-", "world.climate_lab"),
     ("/weather-year/route", "world.weather_route"),

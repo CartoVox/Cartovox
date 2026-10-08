@@ -562,6 +562,8 @@
       if (form) form.classList?.toggle?.('hidden', !selected);
       const heading = el(ids.sceneHeading);
       if (heading) heading.textContent = selected ? `${sceneLabel(selected, selected.index)} · ${formatWords(selected.words)}` : 'Scene';
+      const chronicle = el('manuscript-scene-chronicle');
+      if (chronicle) chronicle.hidden = !selected?.chronicle_event_id;
       if (selected && dirtyScene !== selected.id) {
         historyChoices();
         for (const field of SCENE_FIELDS) {
@@ -700,6 +702,19 @@
       if (travelMode) travelMode.innerHTML = '<option value="">Choose a mode to measure it</option>'
         + Text.SCENE_TRAVEL_OPTIONS;
       listen(el(ids.newScene), 'click', () => { newScene(); });
+      listen(el('manuscript-scene-chronicle-open'), 'click', async () => {
+        const selected = selectedScene();
+        if (!selected?.chronicle_event_id || !await flush()) return;
+        try { await deps.openChronicleEvent?.(selected.chronicle_event_id, selected.chronicle_event_branch || selected.history_branch || 'canon'); }
+        catch (error) { announceInteraction('unavailable', 'Chronicle event unavailable', error.message); }
+      });
+      listen(el('manuscript-scene-chronicle-unlink'), 'click', async () => {
+        const selected = selectedScene();
+        if (!selected?.chronicle_event_id || !await flush()) return;
+        dirtyScene = selected.id;
+        dirtyDetails = {chronicle_event_id: ''};
+        await saveSceneDetails();
+      });
       listen(el(ids.journeyFigure), 'click', () => { insertChapterFigure('journey'); });
       listen(el(ids.calendarFigure), 'click', () => { insertChapterFigure('calendar'); });
       listen(el(ids.weatherFigure), 'click', () => { insertChapterFigure('weather'); });

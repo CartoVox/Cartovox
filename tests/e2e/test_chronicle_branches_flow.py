@@ -38,7 +38,7 @@ def test_a_history_that_never_was(province_page, tmp_path):
     # branch being read; selecting the war opens it, and it is deleted there.
     province_page.open_chronicle_context("read")
     expect(page.locator("#chronicle-read-line")).to_contain_text("The branch “The salt stayed cheap”")
-    page.locator("#chronicle-events").get_by_role("button", name="The Salt War").click()
+    page.locator("#chronicle-events [data-chronicle-edit-event]").filter(has_text="The Salt War").click()
     expect(page.locator("#chronicle-event-provenance")).to_contain_text("Your event.")
     page.locator("#chronicle-delete-event").click()
     confirm(page, "Delete the event", "Delete event")

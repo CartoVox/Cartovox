@@ -75,6 +75,13 @@ def start_scene(world_dir, command):
     if not isinstance(supplied, dict):
         raise ManuscriptError('Scene details must be an object')
     historical_options = {'year':supplied.get('year'), 'history_branch':supplied.get('history_branch') or 'canon'}
+    if supplied.get('chronicle_event_id'):
+        from ..chronicle_connections import find_event
+        try:
+            find_event(world_dir, supplied['chronicle_event_id'],
+                       supplied.get('chronicle_event_branch') or historical_options['history_branch'])
+        except KeyError as error:
+            raise ManuscriptNotFound(str(error)) from error
     place, token = _place(world_dir, command.get('place_id'), **historical_options)
     if token != command.get('place_fingerprint'):
         raise ManuscriptConflict('The place changed after review. Review its current identity and try again.', {})

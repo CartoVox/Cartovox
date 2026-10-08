@@ -29,7 +29,8 @@ MAX_SCENE_TAGS = 16
 MAX_SCENE_TAG_CHARS = 80
 SCENE_FIELDS = ("title", "pov", "location", "when", "summary", "location_id", "day", "hour", "year",
                 "travel_mode", "travel_profile", "travel_party_size", "travel_season",
-                "journey_from_id", "chronology", "history_branch", "plotlines", "characters")
+                "journey_from_id", "chronology", "history_branch", "plotlines", "characters",
+                "chronicle_event_id", "chronicle_event_branch")
 
 
 def normalise_scene_tags(value: Any, *, strict: bool = False) -> list[str]:
@@ -143,6 +144,9 @@ def normalise_scene(row: Mapping[str, Any]) -> dict[str, Any] | None:
         "hour": _number_field(row.get("hour"), 0, 100),
         "year": _number_field(row.get("year"), -1_000_000, 1_000_000),
         "history_branch": history_branch,
+        **({'chronicle_event_id': _clean_detail(row['chronicle_event_id'], limit=100),
+            'chronicle_event_branch': _clean_detail(row.get('chronicle_event_branch') or history_branch, limit=100)}
+           if row.get('chronicle_event_id') else {}),
         "travel_mode": str(row.get("travel_mode") or "") if row.get("travel_mode") in
                        ("foot", "horse", "caravan", "wagon", "courier", "march", "ship", "rail") else "",
         "travel_profile": settings["profile"],

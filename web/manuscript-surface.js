@@ -805,16 +805,24 @@
         goToScene(index) {
           const markers = scenePositions();
           const hasOpening = markers.length === 0 || markers[0].pos > 1;
-          const doc = editorView.state.doc;
+          let tr = editorView.state.tr;
+          let doc = tr.doc;
           let pos;
           if (hasOpening && index === 0) pos = 1;
           else {
             const marker = markers[hasOpening ? index - 1 : index];
             if (!marker) return false;
+            // A newly linked scene can be only its atomic marker. Give the
+            // author a real paragraph to type in, retaining that marker and
+            // its metadata instead of selecting the ornament itself.
+            if (!readOnly && marker.pos + doc.nodeAt(marker.pos).nodeSize === doc.content.size) {
+              tr = tr.insert(doc.content.size, schema.nodes.paragraph.create());
+              doc = tr.doc;
+            }
             pos = Math.min(doc.content.size, marker.pos + 2);
           }
           const selection = kit.Selection.near(doc.resolve(Math.max(0, Math.min(pos, doc.content.size))), 1);
-          editorView.dispatch(editorView.state.tr.setSelection(selection).scrollIntoView());
+          editorView.dispatch(tr.setSelection(selection).scrollIntoView());
           editorView.focus();
           return true;
         },

@@ -34,11 +34,14 @@
     function changedScene() {
       const scene = chapter()?.scenes.find(row => row.id === value('scene'));
       const journey = pending?.journey;
+      const event = pending?.event;
       const defaults = {'travel-mode':journey?.mode || '', 'travel-profile':journey?.profile || 'balanced',
                         'travel-party-size':journey?.party_size ?? 4, 'travel-season':journey?.season || '',
-                        'year':journey?.year ?? '', 'history-branch':journey?.history_branch || 'canon'};
+                        'year':event?.year ?? journey?.year ?? '', 'history-branch':event?.history_branch || journey?.history_branch || 'canon',
+                        title:event?.title || '', day:event?.day ?? ''};
       for (const field of DETAIL_FIELDS) {
-        const selected = journey && (field.startsWith('travel-') || field === 'year' || field === 'history-branch')
+        const selected = (event && ['year','history-branch','day'].includes(field))
+          || (journey && (field.startsWith('travel-') || field === 'year' || field === 'history-branch'))
           ? defaults[field] : scene?.[field.replaceAll('-', '_')] ?? defaults[field] ?? '';
         if (field === 'history-branch' && selected && ![...node('scene-start-history-branch').options].some(row => row.value === selected))
           node('scene-start-history-branch').innerHTML += `<option value="${escape(selected)}">Unavailable history (${escape(selected)})</option>`;
@@ -76,15 +79,18 @@
         status('Choose where this manuscript scene belongs. Its world place is kept; no prose is generated.');
       } catch(error) { if (mine === version) status(error.message); }
     }
-    async function open(place, journey = null) {
+    async function open(place, journey = null, event = null) {
       if (busy || !ctx.state.activeWorldId) return false;
-      pending = {place, journey, worldId:ctx.state.activeWorldId, source:ctx.captureSource()};
+      pending = {place, journey, event, worldId:ctx.state.activeWorldId, source:{...ctx.captureSource(),
+        ...(event ? {chronicleEventId:event.id, chronicleBranch:event.history_branch} : {})}};
       created = null; review = null;
       node('scene-start-confirm').textContent = 'Start scene';
       node('scene-start-place').textContent = `${place.name || 'Selected place'} · ${place.gazetteerId}`;
       for (const field of ['book-new','chapter-new','title','pov','day','hour','year']) node(`scene-start-${field}`).value = '';
-      const branch = journey?.history_branch || 'canon';
-      node('scene-start-year').value = journey?.year ?? '';
+      const branch = event?.history_branch || journey?.history_branch || 'canon';
+      node('scene-start-year').value = event?.year ?? journey?.year ?? '';
+      const eventNote = node('scene-start-event');
+      if (eventNote) { eventNote.hidden = !event; eventNote.textContent = event ? `Linked Chronicle event: ${event.title}` : ''; }
       node('scene-start-history-branch').innerHTML = `<option value="${escape(branch)}">${escape(branch)}</option>`;
       node('scene-start-modal').classList.remove('hidden');
       await readReview();
@@ -104,6 +110,10 @@
       for (const id of ['confirm','cancel','close','retry']) node(`scene-start-${id}`).disabled = true;
       try {
         const details = Object.fromEntries(DETAIL_FIELDS.map(field => [field.replaceAll('-', '_'), value(field)]));
+        if (pending.event) {
+          details.chronicle_event_id = pending.event.id;
+          details.chronicle_event_branch = pending.event.history_branch;
+        }
         if (pending.journey?.from && details.travel_mode) details.journey_from_id = `cities:${String(pending.journey.from).replace(/^cities:/,'')}`;
         status('Saving both manuscript panes before the handoff…');
         if (!created) created = await manuscript.startLinkedScene({place_id:review.place.id,

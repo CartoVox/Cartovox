@@ -1166,6 +1166,8 @@
     "id:manuscript-replace-with": "input",
     "id:manuscript-save": "button",
     "id:manuscript-scene-characters": "input",
+    "id:manuscript-scene-chronicle-open": "button",
+    "id:manuscript-scene-chronicle-unlink": "button",
     "id:manuscript-scene-chronology": "select",
     "id:manuscript-scene-day": "input",
     "id:manuscript-scene-history-branch": "select",

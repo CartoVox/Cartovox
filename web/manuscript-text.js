@@ -174,6 +174,8 @@
         travel_profile: meta.travel_profile || 'balanced', travel_party_size: meta.travel_party_size ?? 4,
         travel_season: meta.travel_season || '',
         history_branch: meta.history_branch || 'canon',
+        ...(meta.chronicle_event_id ? {chronicle_event_id: meta.chronicle_event_id,
+          chronicle_event_branch: meta.chronicle_event_branch || meta.history_branch || 'canon'} : {}),
       };
     });
   }
