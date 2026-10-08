@@ -43,7 +43,7 @@
 #app .chronicle-linked-scenes :is(strong, span) { grid-column: 1; }
 #app .chronicle-linked-scenes span { color: var(--ink-3); font-size: var(--text-xs); }
 #app .chronicle-event-list article > .chronicle-connect-event {
-  width: auto; margin-left: 25px; padding: 2px var(--space-2) var(--space-2);
+  width: auto; margin-left: var(--space-5); padding: 2px var(--space-2) var(--space-2);
   font-size: var(--text-xs); color: var(--info);
 }
 #app .date-event-entry { min-width: 0; }

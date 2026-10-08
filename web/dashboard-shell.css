@@ -894,16 +894,16 @@ body[data-world-state="preview"] .codex-export-actions { opacity: .52; }
   gap: var(--space-2);
   min-height: 34px;
   padding: 6px var(--space-2);
-  border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+  border: 1px solid var(--dock-line-strong);
   border-radius: var(--r-sm);
   background: var(--map-scrim-strong);
-  color: var(--ink-2);
+  color: var(--dock-ink-2);
   font: 600 var(--text-xs)/1 var(--sans);
   cursor: pointer;
   box-shadow: var(--shadow-1);
   backdrop-filter: blur(10px);
 }
-.map-fullscreen-toggle:hover { border-color: var(--accent-line); color: var(--accent-hi); }
+.map-fullscreen-toggle:hover { border-color: var(--dock-accent-line); color: var(--dock-accent-hi); }
 .map-fullscreen-toggle .icon { width: 15px; height: 15px; }
 }
 
