@@ -17,6 +17,8 @@ from .lore_map import build_lore_overlay
 from .resources import RESOURCE_NAMES
 
 
+from .regional_art import ART_VIEWS
+
 REGION_SCHEMA_VERSION = 1
 REGION_VIEWS = {
     "relief": ("Physical relief", "projection_sources/01_relief.png", "01_relief.png"),
@@ -24,7 +26,14 @@ REGION_VIEWS = {
     "realms": ("Realm territories", "styles/style_realms.png",),
     "precipitation": ("Rainfall bands", "07_precipitation_bands_v1.png",
                       "07_precipitation_annual.png"),
+    **{key: (item["label"],) for key, item in ART_VIEWS.items()},
 }
+
+
+def regional_view_options(world_dir: str):
+    has_terrain = os.path.isfile(os.path.join(world_dir, "world_data.npz"))
+    return [{"id": key, "label": spec[0]} for key, spec in REGION_VIEWS.items()
+            if has_terrain or key not in ART_VIEWS]
 
 
 def _json(path: str, default):
@@ -201,7 +210,7 @@ def region_catalog(world_dir: str) -> Dict[str, Any]:
     return {
         "schema_version": REGION_SCHEMA_VERSION,
         "regions": rows,
-        "views": [{"id": key, "label": value[0]} for key, value in REGION_VIEWS.items()],
+        "views": regional_view_options(world_dir),
         "radius_options_km": radius_options(world_dir),
     }
 
@@ -426,6 +435,9 @@ def render_regional_image(world_dir: str, lat: float, lon: float,
     lat, lon = _clamp_center(lat, lon)
     radius_km = _radius(radius_km, lens_floor_km(world_dir))
     south, north, west, east = _bounds(lat, lon, radius_km)
+    if view in ART_VIEWS:
+        from .regional_art import render_parent
+        return render_parent(world_dir, (south, north, west, east), view, REGIONAL_TARGET_WIDTH)
     path = _scaled_source_path(world_dir, view, east - west)
     with Image.open(path) as source:
         image = source.convert("RGB")

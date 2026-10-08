@@ -8,6 +8,7 @@ from typing import Any, Mapping
 import numpy as np
 
 from . import downscale as ds
+from . import regional_art as art
 from world.regional_refinement_settings import REFINED_VIEWS, SHEET_WIDTH
 
 
@@ -77,6 +78,8 @@ def render_sheet(result: Mapping[str, Any], bounds, view: str,
 
     if view not in REFINED_VIEWS:
         raise ValueError(f"Refined sheets are {', '.join(REFINED_VIEWS)}")
+    artistic = view in art.ART_VIEWS
+    relief_view = view == "relief" or artistic
     rows, cols = _sample(result, bounds, width_px)
     z = np.asarray(result["elevation"], dtype=float)
     shade = _bilinear_at(_hillshade(z, result["dy_km"], result["dx_km"]), rows, cols)
@@ -86,11 +89,13 @@ def render_sheet(result: Mapping[str, Any], bounds, view: str,
     # defines it, so the coast is drawn smooth rather than cell by cell.
     land = elevation > sea_level
     # The relief draws the lakes the parent's relief draws; the biomes all.
-    lakes = result.get("lake_shown") if view == "relief" else result.get("lake")
+    lakes = result.get("lake_shown") if relief_view else result.get("lake")
     lake = land & (_bilinear_at(np.asarray(lakes if lakes is not None else np.zeros(z.shape),
                                            dtype=float), rows, cols) > 0.5)
     sea = np.array([28.0, 62.0, 104.0])
-    if view == "relief":
+    if artistic:
+        rgb = art.colours(view, elevation, sea_level, shade, land)
+    elif view == "relief":
         rgb = np.where(land[..., None], LAND_RAMP(np.maximum(elevation - sea_level, 0.0)),
                        SEA_RAMP(np.minimum(elevation - sea_level, 0.0)))
         rgb = rgb * np.where(land, 0.42 + 0.78 * shade, 0.80 + 0.30 * shade)[..., None]
@@ -110,22 +115,35 @@ def render_sheet(result: Mapping[str, Any], bounds, view: str,
         rgb = tint * (0.55 + 0.6 * shade)[..., None]
         rgb = np.where(land[..., None], rgb, sea * (0.75 + 0.45 * shade[..., None]))
     pans = result.get("salt_pan")
-    if view == "relief" and pans is not None and np.any(pans):
+    if relief_view and pans is not None and np.any(pans):
         # A salt pan is drawn as the world's relief draws it: a pale flat.
         from .biomes import BIOME_INDEX
         pan = land & (_bilinear_at(np.asarray(pans, dtype=float), rows, cols) > 0.5)
-        rgb = np.where(pan[..., None], BIOME_COLORS[BIOME_INDEX["salt_pan"]].astype(float)
-                       * (0.80 + 0.25 * shade[..., None]), rgb)
+        # A flat retains its shape; in an art view its light tone comes from that family.
+        if artistic:
+            from PIL import ImageColor
+            pan_colour = np.array(ImageColor.getrgb(art.ART_VIEWS[view]["local"]["appearance"]["scene"]["background"]))
+        else:
+            pan_colour = BIOME_COLORS[BIOME_INDEX["salt_pan"]].astype(float)
+        rgb = np.where(pan[..., None], pan_colour * (0.80 + 0.25 * shade[..., None]), rgb)
     if view != "precipitation":
-        rgb = np.where(lake[..., None], np.array([66.0, 118.0, 160.0])
+        rgb = np.where(lake[..., None], np.array(art.lake_ink(view) if artistic else [66.0, 118.0, 160.0])
                        * (0.82 + 0.25 * shade[..., None]), rgb)
     water = ~land | lake
     coast = ~water & (np.roll(water, 1, 0) | np.roll(water, -1, 0)
                       | np.roll(water, 1, 1) | np.roll(water, -1, 1))
-    rgb = np.where(coast[..., None], rgb * 0.62, rgb)
+    if artistic:
+        # Sheet edges are not neighbours. Sampling already handles longitude.
+        edge = np.pad(water, 1, mode="edge")
+        coast = ~water & (edge[:-2, 1:-1] | edge[2:, 1:-1]
+                          | edge[1:-1, :-2] | edge[1:-1, 2:])
+        opacity = art.ART_VIEWS[view]["world"]["appearance"]["layer_styles"]["coastline"]["opacity"]
+        rgb = np.where(coast[..., None], rgb * (1 - opacity) + np.array(art.ink(view, "coastline")) * opacity, rgb)
+    else:
+        rgb = np.where(coast[..., None], rgb * 0.62, rgb)
     image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
-    if view in ("relief", "biomes", "realms"):
-        drawn = result.get("river_drawn") if view in ("relief", "realms") else None
+    if artistic or view in ("relief", "biomes", "realms"):
+        drawn = result.get("river_drawn") if relief_view or view == "realms" else None
         rivers = result["is_river"] if drawn is None else drawn
         if view == "realms":
             # Only rivers the size of the world's own: the ones a border
@@ -133,7 +151,9 @@ def render_sheet(result: Mapping[str, Any], bounds, view: str,
             big = float(np.asarray(result.get("parent_river_km2", 0.0)))
             if big > 0:
                 rivers = rivers & (np.asarray(result["drainage_km2"]) >= big)
-        image = _draw_rivers(image, result, rows, cols, rivers)
+        image = _draw_rivers(image, result, rows, cols, rivers,
+                             ink=art.ink(view, "rivers") if artistic else (58, 112, 172),
+                             weight=art.ART_VIEWS[view]["world"]["appearance"]["layer_styles"]["rivers"]["width"] if artistic else 1)
     output = io.BytesIO()
     # Not `optimize`: on a 1,800 px sheet it took two seconds a sheet, most
     # of an author's wait, to save about a tenth of the bytes.
@@ -239,10 +259,15 @@ def _river_curves(result, rivers):
     return curves
 
 
-def _draw_rivers(image, result, rows, cols, rivers):
+def _draw_rivers(image, result, rows, cols, rivers, ink=(58, 112, 172), weight=1):
     """Rivers as smooth lines along the refined channels, widening downstream."""
     from PIL import Image, ImageDraw
 
+    if "receiver" not in result:
+        # Older archives retain the river cells but no routing; display those
+        # cells rather than inventing downstream connections.
+        mask = Image.fromarray(np.clip(_bilinear_at(np.asarray(rivers, float), rows, cols) * 255, 0, 255).astype(np.uint8), "L")
+        return Image.composite(Image.new("RGB", image.size, ink), image, mask)
     supersample = 3
     width_px, height_px = image.size
     overlay = Image.new("L", (width_px * supersample, height_px * supersample), 0)
@@ -257,9 +282,9 @@ def _draw_rivers(image, result, rows, cols, rivers):
         ys = ((points[:, 0] - 0.5 - rows[0]) * row_scale + 0.5) * supersample
         # Width in sheet pixels: a pixel for a headwater, three for a trunk
         # river, and wider still when a fine cell is drawn large.
-        width = max(1, int(round(supersample * (1.0 + 2.2 * grade)
+        width = max(1, int(round(supersample * weight * (1.0 + 2.2 * grade)
                                  * min(max(per_cell / 5.0, 0.8), 2.2))))
         draw.line(list(zip(xs.tolist(), ys.tolist())), fill=255, width=width, joint="curve")
     mask = overlay.resize((width_px, height_px), Image.LANCZOS)
-    blue = Image.new("RGB", (width_px, height_px), (58, 112, 172))
+    blue = Image.new("RGB", (width_px, height_px), ink)
     return Image.composite(blue, image, mask)

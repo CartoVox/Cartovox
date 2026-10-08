@@ -170,9 +170,12 @@ def _rebuild_changes(value: Any) -> Dict[str, Any] | None:
 
 def _decorate(world_dir: str, data: Dict[str, Any]) -> Dict[str, Any]:
     result = copy.deepcopy(data)
-    result["views"] = [
-        {"id": key, "label": spec[0]} for key, spec in REGION_VIEWS.items()
-    ]
+    from .regions import regional_view_options
+    from .regional_art import ART_VIEWS
+    result["views"] = regional_view_options(world_dir)
+    result["art_directions"] = copy.deepcopy([
+        direction for key, direction in ART_VIEWS.items()
+        if any(row["id"] == key for row in result["views"])])
     # Most worlds do not have a child map yet.  Avoid rebuilding the complete
     # lore overlay on every world-open merely to return an empty project list.
     if not result["projects"]:

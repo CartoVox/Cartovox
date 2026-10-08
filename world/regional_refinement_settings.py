@@ -109,7 +109,9 @@ CACHE_DIR = ".regional-refinements"
 
 
 #: The child map views drawn from refined data: every view a child map has.
-REFINED_VIEWS = ("relief", "biomes", "precipitation", "realms")
+from .regional_art import ART_VIEWS
+
+REFINED_VIEWS = ("relief", "biomes", "precipitation", "realms", *ART_VIEWS)
 
 
 SHEET_WIDTH = 1800

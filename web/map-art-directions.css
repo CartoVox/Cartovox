@@ -22,5 +22,8 @@
   .settlement-direction-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
   .settlement-direction-actions .map-direction-keep { margin: 0; }
   .settlement-art-direction > .side-note { margin-block: var(--space-2); }
+  #region-project-art-direction { margin-block: var(--space-3); }
+  #region-project-art-heading { font-size: var(--text-sm); margin: 0; }
+  #region-project-art-direction .side-note { font-size: var(--text-xs); line-height: 1.5; margin-block: var(--space-2); }
   .settlement-art-direction h4 { font-size: var(--text-sm); margin: 0; }
 }

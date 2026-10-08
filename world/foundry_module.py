@@ -197,13 +197,31 @@ def region_source_path(world_dir, view):
 def region_image(world_dir, project, source_files=None):
     """One saved child view on its exact geographic sheet, without simulation."""
     from .regional_refinement import is_fresh, refinement_dir
+    from .regional_art import ART_VIEWS, cache_name, render_parent
     root = Path(world_dir).absolute()
     view = project['view']
     if project.get('refinement'):
         if not is_fresh(str(root), project):
             raise NotReady(f"Refresh the saved refinement for {project['title']} before exporting")
         folder = Path(refinement_dir(str(root), project['id'], project['refinement'].get('input_digest', '')))
+        if view in ART_VIEWS:
+            picture = folder / cache_name(view)
+            if picture.is_file() and picture.stat().st_size:
+                return _read(root, picture.relative_to(root).as_posix())
+            from .regional_refinement import _load_arrays
+            from .regional_refinement_render import render_sheet
+            try:
+                arrays = _read(root, (folder / 'refinement.npz').relative_to(root).as_posix())
+            except FileNotFoundError as error:
+                raise NotReady(f"Open {project['title']} to restore its saved refinement before exporting") from error
+            data = _load_arrays(str(folder), body=arrays)
+            if data['input_digest'] != project['refinement'].get('input_digest', ''):
+                raise NotReady(f"Refresh the saved refinement for {project['title']} before exporting")
+            # Rendering from existing cells writes no cache during capture.
+            return render_sheet(data, project['bounds'], view)
         return _read(root, (folder / f'{view}.png').relative_to(root).as_posix())
+    if view in ART_VIEWS:
+        return render_parent(str(root), project['bounds'], view)
     if view == 'precipitation':
         from .dynamic_maps import render_dynamic_map
         source = render_dynamic_map(str(root), 'precipitation', labels=False, graticule=False)
@@ -219,6 +237,7 @@ def build(world_dir):
     from .gazetteer import build_gazetteer_index, build_gazetteer_entry, bulk_world
     from .lore_scope import with_lore, catalog
     from .regional_projects import load_regional_projects
+    from .regional_art import ART_VIEWS
     from .world_hotspots import read_file
     from .paths import resource_path
 
@@ -236,7 +255,7 @@ def build(world_dir):
     source_files = {'relief': 'projection_sources/01_relief.png'}
     for project in preliminary.get('projects') or []:
         view = project['view']
-        if not project.get('refinement') and view != 'precipitation' and view not in source_files:
+        if not project.get('refinement') and view != 'precipitation' and view not in ART_VIEWS and view not in source_files:
             source_files[view] = Path(region_source_path(root, view)).relative_to(root).as_posix()
     before = _world_stamp(root)
     manifest = _json(root, 'world.json', {})

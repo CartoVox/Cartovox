@@ -56,6 +56,8 @@
     let dataEpoch = 0;
     let sceneReadEpoch = 0;
     let sceneContextKey = '';
+    let artPicker = null;
+    let artPickerSignature = '';
     const ownedListeners = [];
 
     function listen(target, type, handler, options) {
@@ -497,7 +499,8 @@ function regionalProjectImageUrl(project) {
     view: project.view || 'relief',
   });
   const refinement = freshRefinement(project);
-  if (refinement && REFINED_VIEWS.includes(project.view || 'relief')) {
+  if (refinement && (REFINED_VIEWS.includes(project.view || 'relief')
+      || (state.regionalProjectData?.art_directions || []).some(item => `art_${item.id}` === project.view))) {
     // The server draws this child map from its refinement; the stamp keeps
     // a refinement made again from showing the one before it.
     params.set('project_id', project.id);
@@ -605,6 +608,31 @@ function regionalProjectRouteMarkup(project, route, editable = true) {
   return paths + handles;
 }
 
+function renderRegionalArtChoices() {
+  const host = document.getElementById('region-project-art-cards');
+  const tools = globalThis.AtlasRenderArtDirections;
+  if (!host || !document.createElement || !tools) return;
+  const definitions = state.regionalProjectData?.art_directions || [];
+  const signature = JSON.stringify(definitions);
+  if (signature !== artPickerSignature) {
+    host.replaceChildren(); artPicker = null; artPickerSignature = signature;
+    if (definitions.length) {
+      artPicker = tools.mountPicker(host, tools.validateCatalog(definitions), id => {
+        regionalProjectElements().view.value = `art_${id}`;
+        saveRegionalProjectDraft();
+        renderRegionalProjectMap();
+        renderRegionalArtChoices();
+      });
+    }
+  }
+  const view = regionalProjectElements().view?.value || '';
+  artPicker?.select(view.startsWith('art_') ? view.slice(4) : '');
+  const note = document.getElementById('region-project-art-note');
+  if (note) note.textContent = definitions.length
+    ? 'Matching terrain, water and ink for your map series. Pins and routes keep their colours. Save child map to keep the choice.'
+    : 'Shared art directions need the saved terrain grid. Original base layers remain available.';
+}
+
 function renderRegionalProjectMap(project = activeRegionalProject()) {
   const el = regionalProjectElements();
   if (!project) {
@@ -617,6 +645,13 @@ function renderRegionalProjectMap(project = activeRegionalProject()) {
     }
     el.empty?.classList.remove('hidden');
     return;
+  }
+  // A selected base layer is a recoverable draft until Save. Do not mutate
+  // the saved project snapshot or its dirty check when previewing a choice.
+  const selected = el.view?.value;
+  if (project.id === activeRegionalProject()?.id
+      && (state.regionalProjectData?.views || []).some(row => row.id === selected)) {
+    project = {...project, view: selected};
   }
   const url = regionalProjectImageUrl(project);
   if (el.image?.getAttribute('src') !== url) el.image.src = url;
@@ -827,7 +862,7 @@ function composeProjectSections() {
     tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-label', 'Child map editing sections');
     const fields = {
-      map: ['.regional-project-tools', 'region-route-actions', 'region-sculpt-actions', 'region-project-view', '.regional-refine'],
+      map: ['.regional-project-tools', 'region-route-actions', 'region-sculpt-actions', 'region-project-view', 'region-project-art-direction', '.regional-refine'],
       notes: ['region-project-description', 'region-project-notes'],
       connections: ['region-project-refresh', 'region-project-delete'],
     };
@@ -995,6 +1030,7 @@ function renderRegionalProjectStudio() {
     `<option value="${escapeHtml(row.id)}" ${row.id === project.view ? 'selected' : ''}>${escapeHtml(row.label)}</option>`).join('');
   const recoveredProjectDraft = restoreRegionalProjectDraft(project);
   projectDraftStatus(recoveredProjectDraft);
+  renderRegionalArtChoices();
   el.heading.textContent = project.title;
   el.subtitle.textContent = project.description || 'An independently authored child of the global simulation.';
   el.parent.textContent = project.parent_revision
@@ -1241,7 +1277,7 @@ function setupRegionalProjects() {
   listen(el.sculptBrush, 'change', () => renderRegionalSculpt(activeRegionalProject()));
   listen(el.view, 'change', () => {
     const project = activeRegionalProject();
-    if (project) { project.view = el.view.value; renderRegionalProjectMap(project); }
+    if (project) { renderRegionalProjectMap(project); renderRegionalArtChoices(); }
   });
   listen(el.refresh, 'click', async () => {
     const project = activeRegionalProject();
@@ -1491,6 +1527,8 @@ function setupRegionalProjects() {
       dataEpoch += 1;
       sceneReadEpoch += 1;
       sceneContextKey = '';
+      artPicker = null; artPickerSignature = '';
+      document.getElementById?.('region-project-art-cards')?.replaceChildren?.();
       document.getElementById?.('region-project-library')?.remove?.();
       document.getElementById?.('region-project-breadcrumbs')?.remove?.();
       initialized = false;

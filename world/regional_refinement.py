@@ -297,11 +297,13 @@ def _save_arrays(folder: str, result: Mapping[str, Any], input_digest: str = "")
             os.unlink(temporary)
 
 
-def _load_arrays(folder: str) -> Optional[Dict[str, Any]]:
+def _load_arrays(folder: str, *, body: Optional[bytes] = None) -> Optional[Dict[str, Any]]:
+    # Exporters pass confined bytes and never regenerate a missing simulation.
+    import io
     path = os.path.join(folder, "refinement.npz")
-    if not os.path.isfile(path):
+    if body is None and not os.path.isfile(path):
         return None
-    with np.load(path, allow_pickle=False) as archive:
+    with np.load(io.BytesIO(body) if body is not None else path, allow_pickle=False) as archive:
         data = {name: np.asarray(archive[name]) for name in archive.files}
     row0, row1, col0, col1, factor = (int(value) for value in data.pop("window"))
     dlat, dlon, dy_km, sea_level, parent_river_km2 = (float(value) for value in data.pop("geometry"))
@@ -522,7 +524,8 @@ def refined_sheet(world_dir: str, project: Mapping[str, Any], view: str) -> Opti
     if view not in REFINED_VIEWS or not is_fresh(world_dir, project):
         return None
     folder = refinement_dir(world_dir, project["id"], project["refinement"].get("input_digest", ""))
-    path = os.path.join(folder, f"{view}.png")
+    from .regional_art import ART_VIEWS, cache_name
+    path = os.path.join(folder, cache_name(view) if view in ART_VIEWS else f"{view}.png")
     # An empty sheet is a render that died half way (before sheets were
     # written whole); it is drawn again rather than served forever.
     if not os.path.isfile(path) or os.path.getsize(path) == 0:

@@ -15,6 +15,7 @@ from PIL import Image
 
 from .foundry_module import (_dossier_html, _journal, _json, _ready,
                              _text, _world_stamp, NotReady, point, region_image, region_source_path)
+from .regional_art import ART_VIEWS
 
 MAX_PIXELS = 32_000_000
 MAX_BYTES = 64 * 1024 * 1024
@@ -124,7 +125,7 @@ def build(world_dir, kind, size_km=100, bounds=None, *, project_id='', reference
         project = next((row for row in projects.get('projects', []) if row['id'] == project_id), None)
         if project is None:
             raise ValueError('Choose a saved child map for a regional reference')
-        if not project.get('refinement') and project['view'] != 'precipitation':
+        if not project.get('refinement') and project['view'] != 'precipitation' and project['view'] not in ART_VIEWS:
             region_source_path(root, project['view'])
     before = _world_stamp(root)
     if project is not None:
