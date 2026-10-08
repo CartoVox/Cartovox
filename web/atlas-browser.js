@@ -91,15 +91,25 @@
       </div>`;
     }
 
-    function renderAtlasFreshnessCard(freshness) {
-      if (!freshness || !['older', 'unknown'].includes(freshness.status)) return '';
+    function renderAtlasFreshnessCard(freshness, unlabelled = null) {
+      const missing = [freshness, unlabelled].flatMap((report, index) =>
+        (report?.plates || []).filter(row => row.status === 'not_drawn')
+          .map(row => ({ ...row, lettering: index ? 'No labels' : 'Labeled' })));
+      const missingCard = missing.length ? `<div class="atlas-deferred-card">
+        <strong>${missing.length} sheet version${missing.length === 1 ? '' : 's'} not drawn</strong>
+        <ul class="atlas-deferred-list">${missing.map(row => `<li>
+          <strong>${escapeHtml(row.title || row.file)} · ${row.lettering}</strong>
+          <span>${escapeHtml(row.reason || '')}</span></li>`).join('')}</ul>
+        <button type="button" id="atlas-show-generation" class="btn btn-ghost btn-sm">Choose sheets to draw</button>
+      </div>` : '';
+      if (!freshness || !['older', 'unknown'].includes(freshness.status)) return missingCard;
       return `<div class="atlas-deferred-card" role="status">
         <strong>${freshness.status === 'older' ? 'Atlas labels need refreshing' : 'Saved atlas labels need checking'}</strong>
         <p>${escapeHtml(freshness.message || 'Refresh these sheets from the saved world.')}</p>
         ${freshness.can_refresh ? `<button type="button" class="btn btn-primary btn-sm"
           id="btn-refresh-atlas-labels">Refresh atlas labels</button>` :
           '<p>Rebuild this world once to enable atlas refreshing.</p>'}
-      </div>`;
+      </div>` + missingCard;
     }
 
     /* One drawn sheet per capital and seat. A world that predates them, or
@@ -196,7 +206,42 @@
     });
     /* Past this many sheets a name search earns its place. */
     const SEARCH_FROM = 12;
-    const sheetView = { worldId: null, kind: 'all', query: '', lettering: 'named', sheets: [], current: null };
+    const sheetView = { worldId: null, kind: 'all', query: '', review: false, lettering: 'named', sheets: [], current: null, canRefresh: false };
+    const REVIEW_STATUS = ['older', 'unknown'];
+    const FRESHNESS_LABEL = { older: 'Needs refresh', unknown: 'Unverified', current: 'Current' };
+
+    function sheetFreshness(sheet) {
+      return sheet.kind === 'city' ? null : sheetPlate(sheet)?.freshness;
+    }
+
+    function needsReview(sheet) {
+      return REVIEW_STATUS.includes(sheetFreshness(sheet)?.status);
+    }
+
+    function sheetBadgeHtml(sheet) {
+      const freshness = sheetFreshness(sheet);
+      if (!REVIEW_STATUS.includes(freshness?.status)) return '';
+      return `<small class="atlas-sheet-badge" title="${escapeHtml(freshness.reason || '')}">${FRESHNESS_LABEL[freshness.status]}</small>`;
+    }
+
+    function showSheetStatus(sheet) {
+      const notice = doc.getElementById?.('atlas-sheet-status');
+      const text = doc.getElementById?.('atlas-sheet-status-text');
+      const refresh = doc.getElementById?.('atlas-sheet-refresh');
+      const freshness = sheet && sheetFreshness(sheet);
+      const status = FRESHNESS_LABEL[freshness?.status];
+      if (notice) {
+        notice.hidden = !status;
+        notice.dataset.freshness = freshness?.status || '';
+      }
+      if (text) text.textContent = status
+        ? `${sheetPlate(sheet).variant === 'unlabelled' ? 'No labels' : 'Labeled'} · ${status}. ${freshness.reason || ''}` : '';
+      if (refresh) {
+        refresh.hidden = !sheetView.canRefresh || !sheet || !needsReview(sheet);
+        refresh.textContent = sheet && sheetPlate(sheet).variant === 'unlabelled'
+          ? 'Refresh no-label sheets' : 'Refresh atlas labels';
+      }
+    }
 
     function buildSheets(plates) {
       const sheets = [];
@@ -229,6 +274,7 @@
 
     function sheetMatches(sheet) {
       if (sheetView.kind !== 'all' && sheet.kind !== sheetView.kind) return false;
+      if (sheetView.review && !needsReview(sheet)) return false;
       const query = sheetView.query.trim().toLowerCase();
       return !query || sheet.title.toLowerCase().includes(query);
     }
@@ -242,6 +288,7 @@
             <img src="${escapeHtml(plate.preview_url || plate.url)}" alt="" loading="lazy">
             <span>${escapeHtml(sheet.title)}</span>
             ${both || sheet.kind === 'city' ? '' : `<em>${sheet.variants.unlabelled ? 'No labels only' : 'Labeled only'}</em>`}
+            <span class="atlas-sheet-review-badge">${sheetBadgeHtml(sheet)}</span>
           </button>
         </div>`;
     }
@@ -251,6 +298,7 @@
       const kinds = doc.getElementById?.('atlas-sheet-kinds');
       const searchLabel = doc.getElementById?.('atlas-sheet-search-label');
       const search = doc.getElementById?.('atlas-sheet-search');
+      const review = doc.getElementById?.('atlas-sheet-review');
       if (!bar || !kinds) return;
       const sheets = sheetView.sheets;
       const counts = {};
@@ -258,7 +306,15 @@
       const present = SHEET_ORDER.filter(kind => counts[kind]);
       if (present.length < 2 || (sheetView.kind !== 'all' && !counts[sheetView.kind])) sheetView.kind = 'all';
       // A single scale needs no selector; the bar only appears when it helps.
-      bar.hidden = present.length < 2 && sheets.length <= SEARCH_FROM;
+      const reviews = sheets.filter(needsReview).length;
+      if (!reviews) sheetView.review = false;
+      bar.hidden = present.length < 2 && sheets.length <= SEARCH_FROM && !reviews;
+      if (review) {
+        review.hidden = !reviews;
+        review.textContent = `Needs review · ${reviews}`;
+        review.title = 'Show sheets needing review in the displayed lettering';
+        review.setAttribute('aria-pressed', String(sheetView.review));
+      }
       kinds.hidden = present.length < 2;
       kinds.innerHTML = present.length < 2 ? '' : [['all', 'All', sheets.length],
         ...present.map(kind => [kind, SHEET_FILTER[kind], counts[kind]])]
@@ -317,6 +373,7 @@
       sheetView.current = source;
       showAtlasPlate(plate.url, sheet.title, sheet.kind, thumb || null, { keepSheet: true });
       syncLetteringControl();
+      showSheetStatus(sheet);
     }
 
     function setLettering(lettering) {
@@ -330,7 +387,11 @@
         button.dataset.title = plate.title;
         const image = button.querySelector('img');
         if (image) image.src = plate.preview_url || plate.url;
+        const badge = button.querySelector('.atlas-sheet-review-badge');
+        if (badge) badge.innerHTML = sheetBadgeHtml(sheet);
       });
+      renderSheetBar();
+      applySheetFilter();
       if (sheetView.current) showSheet(sheetView.current);
       else syncLetteringControl();
     }
@@ -351,6 +412,7 @@
         if (packs) packs.innerHTML = '<div class="empty-state"><p>Open a world to assemble its reading desks.</p></div>';
         sheetView.sheets = [];
         sheetView.current = null;
+        showSheetStatus(null);
         const bar = doc.getElementById('atlas-sheet-bar');
         if (bar) bar.hidden = true;
         syncLetteringControl();
@@ -369,18 +431,25 @@
         if (generateNote) generateNote.textContent = data.atlas_generation_available
           ? "Draw selected sheets from saved geography. Existing sheets of these types will be redrawn; the simulation is kept."
           : "This older world needs one rebuild to save the geography used for atlas drawing.";
-        const deferredAction = renderAtlasFreshnessCard(data.atlas_freshness)
+        const deferredAction = renderAtlasFreshnessCard(data.atlas_freshness, data.atlas_freshness_by_lettering?.unlabelled)
           + renderAtlasDeferredCard(data.atlas_render, data.author_regions)
           + renderCityPlansCard(data.city_plans);
         const variantAction = renderMissingAtlasVariantCard(plates);
-        sheetView.sheets = buildSheets(plates);
+        // Older servers provide the same proof in the named report only.
+        const namedProof = new Map((data.atlas_freshness?.plates || []).map(row => [row.file, row]));
+        sheetView.sheets = buildSheets(plates.map(plate => ({ ...plate,
+          freshness: plate.freshness || (plate.variant !== 'unlabelled' ? namedProof.get(plate.file) : null),
+        })));
+        sheetView.canRefresh = Boolean(data.atlas_generation_available || data.atlas_freshness?.can_refresh);
         sheetView.current = null;
+        showSheetStatus(null);
         // A filter belongs to the world it was typed for; the lettering is
         // a reading preference and carries over.
         if (sheetView.worldId !== worldId) {
           sheetView.worldId = worldId;
           sheetView.kind = 'all';
           sheetView.query = '';
+          sheetView.review = false;
         }
         renderSheetBar();
         if (!plates.length) {
@@ -392,7 +461,7 @@
               <span class="thumb-group" data-atlas-group="${kind}">${SHEET_HEADING[kind]}</span>
               ${sheetView.sheets.filter(sheet => sheet.kind === kind).map(sheetCardHtml).join('')}
             `).join('')
-            + '<p class="side-note" data-atlas-sheet-none hidden>No sheet matches.</p>';
+            + '<p class="atlas-sheet-empty" role="status" data-atlas-sheet-none hidden>No sheet matches. Clear a category, search, or Needs review filter to see more sheets.</p>';
           applySheetFilter();
           // The gallery can ask for one sheet by URL; it wins over the first
           // plate once, then the request is spent. A no-label sheet asked
@@ -428,6 +497,25 @@
         listenForRender(doc.getElementById('atlas-sheet-search'), 'input', event => {
           sheetView.query = String(event.target?.value || '');
           applySheetFilter();
+        });
+        listenForRender(doc.getElementById('atlas-sheet-review'), 'click', () => {
+          sheetView.review = !sheetView.review;
+          renderSheetBar();
+          applySheetFilter();
+        });
+        listenForRender(doc.getElementById('atlas-sheet-refresh'), 'click', () => {
+          const sheet = sheetView.sheets.find(row => row.source === sheetView.current);
+          if (!sheet || !needsReview(sheet) || !sheetView.canRefresh) return;
+          if (sheetPlate(sheet).variant === 'unlabelled') {
+            renderSavedAtlasVariants({ labelOutput: 'unlabelled' });
+          } else refreshAtlasLabels();
+        });
+        listenForRender(doc.getElementById('atlas-show-generation'), 'click', () => {
+          const form = doc.getElementById('atlas-generate-form');
+          const disclosure = form?.closest('details');
+          if (disclosure) disclosure.open = true;
+          form?.scrollIntoView({ block: 'nearest' });
+          doc.getElementById('atlas-generate-world')?.focus();
         });
         listenForRender(doc.getElementById('atlas-lettering'), 'click', event => {
           const button = event.target?.closest?.('[data-atlas-lettering]');
@@ -751,6 +839,7 @@
         sheetView.current = null;
         syncLetteringControl();
       }
+      if (!options.keepSheet) showSheetStatus(null);
       const image = doc.getElementById('atlas-plate-img');
       const titleNode = doc.getElementById('atlas-plate-title');
       const kindNode = doc.getElementById('atlas-plate-kind');

@@ -100,6 +100,22 @@ def test_a_deleted_recorded_sheet_is_not_silently_left_out(tmp_path):
     assert missing['file'] == '01-karesato.png'
 
 
+def test_deferred_proof_uses_requested_lettering_and_deduplicates_missing_files(tmp_path):
+    from world.atlas_freshness import freshness
+    from world.pdf_atlas import plate_sequence
+    world = _world(tmp_path)
+    rewrite(world, 'world_summary.json', lambda row: row.update(
+        atlas_plates=[{'file': '13-waiting-unlabelled', 'variant': 'unlabelled',
+                       'title': 'Waiting', 'path': 'plates/13-waiting-unlabelled.png'}],
+        atlas_render={'deferred': [{'file': '13-waiting', 'title': 'Waiting',
+                                   'label_output': 'unlabelled'}]}))
+    named = freshness(world, plate_sequence(world))
+    clean = freshness(world, plate_sequence(world, labelled=False), labelled=False)
+    assert named['not_drawn'] == 0
+    assert clean['not_drawn'] == 1
+    assert clean['plates'][-1]['file'] == '13-waiting-unlabelled.png'
+
+
 @pytest.mark.parametrize('change', ['names', 'image', 'config'])
 def test_source_change_during_binding_keeps_previous_pdf(tmp_path, change):
     world = _world(tmp_path)

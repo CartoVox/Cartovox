@@ -680,10 +680,20 @@ def get_plates(world_id: str, world_dir: str, _query: Query,
     # Atlas tab offers "Plates follow my regions" only when there are some.
     records["author_regions"] = len(author_regions(world_dir))
     from world.atlas_freshness import freshness
-    named = [dict(row, path=os.path.join(world_dir, "plates", row["file"]))
-             for row in records["plates"]
-             if row["kind"] != "city" and row["variant"] == "named"]
-    records["atlas_freshness"] = freshness(world_dir, named)
+    by_lettering = {}
+    for variant in ("named", "unlabelled"):
+        sheets = [dict(row, path=os.path.join(world_dir, "plates", row["file"]))
+                  for row in records["plates"]
+                  if row["kind"] != "city" and row["variant"] == variant]
+        by_lettering[variant] = freshness(
+            world_dir, sheets, labelled=variant == "named")
+    records["atlas_freshness"] = by_lettering["named"]
+    records["atlas_freshness_by_lettering"] = by_lettering
+    by_file = {row["file"]: row for report in by_lettering.values()
+               for row in report["plates"] if row["status"] != "not_drawn"}
+    for plate in records["plates"]:
+        if plate["kind"] != "city" and plate["file"] in by_file:
+            plate["freshness"] = by_file[plate["file"]]
     return JsonResponse(records, body_etag=True,
                         cache_control="private, no-cache, must-revalidate")
 

@@ -31,7 +31,7 @@ WORLD_UNLABELLED_FILENAME = "00-world-unlabelled.png"
 LABEL_OUTPUTS = ("named", "unlabelled", "both")
 WORLD_FORMATS = ("projected", "rectangular", "both")
 # Paired sheets must carry the same artwork as well as the same framing.
-ATLAS_ARTWORK_VERSION = 2
+ATLAS_ARTWORK_VERSION = 3
 
 
 def normalise_world_format(value):

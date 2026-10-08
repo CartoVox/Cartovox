@@ -119,3 +119,31 @@ def test_failed_redraw_keeps_stale_state_and_previous_plate(tmp_path):
     assert read_json(str(root / 'world_summary.json'))['names']['world'] == 'New World'
     assert read_json(str(root / 'world.json'))['health']['maps_stale']
     assert get_plates('world_professionalization', world, {}, {}).body['atlas_freshness']['can_refresh']
+
+
+def test_plate_list_attaches_individual_proof_for_both_letterings(tmp_path):
+    root = build_professionalization_world(tmp_path)
+    world = str(root)
+    stamp_atlas(world)
+    (root / 'plates/01-unverified.png').write_bytes((root / 'plates/00-world.png').read_bytes())
+    summary_path = root / 'world_summary.json'
+    summary = json.loads(summary_path.read_text())
+    summary['names']['cities']['C1'] = 'Newhaven'
+    summary_path.write_text(json.dumps(summary))
+    records = get_plates(root.name, world, {}, {}).body
+    by_file = {row['file']: row for row in records['plates']}
+    assert by_file['00-world.png']['freshness']['status'] == 'older'
+    assert 'names have changed' in by_file['00-world.png']['freshness']['reason']
+    assert by_file['00-world-unlabelled.png']['freshness']['status'] == 'current'
+    assert by_file['01-unverified.png']['freshness']['status'] == 'unknown'
+    assert records['atlas_freshness_by_lettering']['unlabelled']['current']
+    assert all('freshness' not in row for row in records['plates'] if row['kind'] == 'city')
+
+    config_path = root / 'world_config.json'
+    config = json.loads(config_path.read_text())
+    config['radius_km'] = 4200
+    config_path.write_text(json.dumps(config))
+    changed = get_plates(root.name, world, {}, {}).body
+    clean = next(row for row in changed['plates'] if row['file'] == '00-world-unlabelled.png')
+    assert clean['freshness']['status'] == 'older'
+    assert 'ground or drawing inputs' in clean['freshness']['reason']

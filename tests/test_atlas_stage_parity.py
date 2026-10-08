@@ -29,6 +29,10 @@ Re-recorded 2026-10-07 for the illustrated atlas redesign: thin frames,
 compact apparatus without compass or scale, restrained coasts and smaller
 continent symbols, and a clearer label hierarchy. Projected world lettering
 is now set after projecting the shared geography.
+
+Re-recorded 2026-10-08 for the scale-aware paper wash, quieter terrain
+texture and relief, smaller realm lettering, and solid water lettering.
+Geography, symbol placement and the available density profiles are retained.
 """
 
 from __future__ import annotations

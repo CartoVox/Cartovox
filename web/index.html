@@ -5153,6 +5153,7 @@
             </details>
             <div id="atlas-sheet-bar" class="atlas-sheet-bar" hidden>
               <div id="atlas-sheet-kinds" class="atlas-sheet-kinds" role="group" aria-label="Show sheets"></div>
+              <button type="button" id="atlas-sheet-review" class="btn btn-ghost btn-sm" aria-pressed="false" hidden>Needs review</button>
               <label id="atlas-sheet-search-label" class="atlas-sheet-search" hidden>
                 <span class="sr-only">Find a sheet</span>
                 <input id="atlas-sheet-search" type="search" placeholder="Find a sheet by name" autocomplete="off">
@@ -5193,6 +5194,10 @@
                   <svg class="icon"><use href="#i-open"/></svg> Original
                 </a>
               </div>
+            </div>
+            <div id="atlas-sheet-status" class="atlas-sheet-status" role="status" aria-live="polite" hidden>
+              <p id="atlas-sheet-status-text"></p>
+              <button type="button" id="atlas-sheet-refresh" class="btn btn-ghost btn-sm" hidden>Refresh atlas labels</button>
             </div>
             <div class="atlas-viewport" id="atlas-viewport" data-map-surface
                  data-map-label="Atlas plate">

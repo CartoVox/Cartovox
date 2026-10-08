@@ -182,7 +182,7 @@ def test_fit_fills_the_stage_and_enlarges_a_small_plate_up_to_the_zoom_cap():
       const nodes = new Map(), observed = [];
       const node = id => {
         if (!nodes.has(id)) nodes.set(id, {
-          id, style: {}, textContent: '', classList: { contains: () => true,
+          id, style: {}, dataset: {}, textContent: '', classList: { contains: () => true,
             toggle() {}, remove() {}, add() {} },
           addEventListener() {}, removeEventListener() {},
         });

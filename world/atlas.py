@@ -1685,8 +1685,8 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
     # is given up on.
     L_CONT = [(F(1.9, "display"), 1, None), (F(1.9, "display"), 0, None),
               (F(1.6, "display"), 1, None), (F(1.35, "display"), 0, None)]
-    L_REALM = [(F(1.5, "display"), 2, None), (F(1.5, "display"), 1, None),
-               (F(1.15, "display"), 1, None)]
+    L_REALM = [(F(1.32, "display"), 2, None), (F(1.32, "display"), 1, None),
+               (F(1.08, "display"), 1, None)]
     L_SEA = [(F(1.6, "italic"), 1, None), (F(1.4, "italic"), 1, None),
              (F(1.2, "italic"), 0, None)]
     L_BAY = [(F(1.05, "italic"), 0, None), (F(0.88, "italic"), 0, None)]
@@ -1737,7 +1737,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
         key = "water " + site["name"]
         set_label("water", key, lambda site=site, key=key: lp.area(
             [xy(site["row"], site["col"])], site["name"], L_BAY,
-            fill=INK_WATER, halo=HALO_WATER, halo_w=1, pad=6,
+            fill=(234, 242, 248), halo=(36, 60, 80), halo_w=2, pad=6,
             want="water", wet_max=0.25, key=key))
 
     # Lakes. A named lake is the difference between a landmark and a blue
@@ -1756,7 +1756,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
         key = "lake " + site["name"]
         set_label("water", key, lambda site=site, key=key: lp.area(
             [xy(site["row"], site["col"])], site["name"], L_BAY,
-            fill=INK_WATER, halo=HALO_WATER, halo_w=1, pad=5,
+            fill=INK_WATER, halo=HALO_WATER, halo_w=2, pad=5,
             want="water", wet_max=0.82, key=key))
 
     # Which measured rank each feature number names, when a rebuild kept
@@ -1810,7 +1810,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                           lambda cands=cands, nm=nm, key=key,
                           subject=subject: lp.area(
                               cands, nm, L_REALM, fill=(94, 70, 48),
-                              halo=(248, 242, 224), halo_w=3, pad=9,
+                              halo=(248, 242, 224), halo_w=2, pad=9,
                               on=subject, on_min=0.80, key=key))
 
     # --- 4. mountain ranges: small caps along the crest ----------------
@@ -1850,7 +1850,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                 if len(line) >= 4:
                     ok = bool(lp.curve(
                         line, nm, L_RANGE, fill=(60, 46, 30),
-                        halo=(248, 242, 226), pad=6, want="land",
+                        halo=(248, 242, 226), halo_w=2, pad=6, want="land",
                         wet_max=0.22, on=near, on_min=0.40, key=key))
                 if not ok:
                     pts = interior_points(m, n=1)
@@ -1863,7 +1863,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                         ok = bool(lp.straight(
                             xy(pts[0][0] + r0, pts[0][1] + c0), nm,
                             L_RANGE, max(-45, min(45, ang)),
-                            fill=(60, 46, 30), halo=(248, 242, 226),
+                            fill=(60, 46, 30), halo=(248, 242, 226), halo_w=2,
                             want="land", wet_max=0.25, key=key))
                 return ok
 
@@ -1945,7 +1945,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                       lambda c=c, name=name, key=key: lp.point(
                           xy(c["row"], c["col"]), name, F_CITY,
                           fill=(32, 24, 16), halo=(250, 245, 230),
-                          radius=rad, leader=(70, 56, 40, 200), key=key))
+                          radius=rad, halo_w=2, leader=(70, 56, 40, 200), key=key))
         for i, c in enumerate(civ.secondary, 1):
             if not inside(c["row"], c["col"]):
                 continue
@@ -1957,7 +1957,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                       lambda c=c, name=name, key=key: lp.point(
                           xy(c["row"], c["col"]), name, F_TOWN,
                           fill=INK_LAND, halo=(250, 245, 230),
-                          radius=rad * 0.75, leader=(92, 76, 58, 170),
+                          radius=rad * 0.75, halo_w=2, leader=(92, 76, 58, 170),
                           key=key))
         # The third tier is named wherever there is room to read it.
         #
@@ -1982,7 +1982,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                           lambda c=c, name=name, key=key: lp.point(
                               xy(c["row"], c["col"]), name, F_VILLAGE,
                               fill=(70, 58, 44), halo=(250, 245, 230),
-                              radius=rad * 0.6, leader=(110, 92, 70, 150),
+                              radius=rad * 0.6, halo_w=2, leader=(110, 92, 70, 150),
                               key=key))
 
     # --- 7. the trade routes worth naming (lowest priority) ------------

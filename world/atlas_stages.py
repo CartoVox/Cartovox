@@ -376,7 +376,7 @@ def prepare_fields(resampler: Resampler, geometry: PlateGeometry, cfg: Any,
 
 def stage_base_paint(fields: PlateFields, geometry: PlateGeometry,
                      resampler: Resampler, cfg: Any) -> Canvas:
-    from .atlas import BIOME_NAMES, SEA_DEEP, SEA_MID, SEA_SHALLOW, _paint_for, _soft
+    from .atlas import BIOME_NAMES, PAPER, SEA_DEEP, SEA_MID, SEA_SHALLOW, _paint_for, _soft
     from .fantasy import FANTASY_COLOR
 
     up = resampler.up
@@ -403,6 +403,12 @@ def stage_base_paint(fields: PlateFields, geometry: PlateGeometry,
         if m.any():
             w = np.clip(FIN[m], 0, 1)[..., None] * 0.88
             base[m] = base[m] * (1 - w) + np.array(col, np.float32) * w
+
+    # Broad sheets need a quieter ground under their names. Wash the land
+    # pigment toward paper without changing any biome, shore or feature mask;
+    # regional sheets retain more of the close-view colour separation.
+    paper_wash = {"world": 0.14, "continent": 0.10, "region": 0.04}[geometry.mode]
+    base[L] = base[L] * (1 - paper_wash) + np.array(PAPER, np.float32) * paper_wash
 
     rgb = np.stack([up(base[..., k]) for k in range(3)], axis=-1)
     # Soften the ground to sub-cell scale.
@@ -443,6 +449,7 @@ def stage_terrain_wash(canvas: Canvas, fields: PlateFields,
     strokes = _brush(rng, (Hp, Wp), max(3.0, Wp / 900.0))
 
     land_f = Lp.astype(np.float32)
+    contrast = {"world": 0.55, "continent": 0.72, "region": 0.90}[geometry.mode]
     # Kept deliberately faint. Brush texture is meant to be felt rather than
     # seen; at full strength the streaks read as weather over the whole sheet
     # and fight every symbol drawn on top of them.
@@ -451,11 +458,11 @@ def stage_terrain_wash(canvas: Canvas, fields: PlateFields,
     # several hundred megabytes each -- so they are dropped the moment the wash
     # they contribute to has been applied. Holding all of them to the end of
     # the function is most of the renderer's peak.
-    rgb *= (1.0 + (0.055 * drift + 0.016 * strokes) * land_f)[..., None]
+    rgb *= (1.0 + contrast * (0.055 * drift + 0.016 * strokes) * land_f)[..., None]
     del strokes
-    rgb *= (1.0 + 0.018 * tooth)[..., None]
+    rgb *= (1.0 + contrast * 0.018 * tooth)[..., None]
     del tooth
-    rgb *= (1.0 + 0.035 * drift * (1 - land_f))[..., None]
+    rgb *= (1.0 + contrast * 0.035 * drift * (1 - land_f))[..., None]
 
     # Elevation gradient: highlands warm and pale, lowlands deeper.
     hi = np.clip((Ep - 200.0) / 3200.0, 0, 1) * land_f
@@ -473,7 +480,7 @@ def stage_terrain_wash(canvas: Canvas, fields: PlateFields,
     # and a ridge reads as a ridge at either scale. Flat ground is left at
     # exactly its painted tone; only slopes brighten or fall into shadow.
     shade = relief_shade(Ep, geometry)
-    rgb *= np.where(Lp, shade, 1.0)[..., None]
+    rgb *= np.where(Lp, 1.0 + contrast * (shade - 1.0), 1.0)[..., None]
     del shade
     canvas.drift = drift
 

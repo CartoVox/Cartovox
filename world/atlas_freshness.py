@@ -172,10 +172,18 @@ def freshness(world_dir, plates, *, labelled=True):
             rows.append({'file': filename, 'title': row.get('title') or row.get('file'),
                          'status': 'not_drawn', 'reason': 'The recorded sheet file is missing; redraw it from saved inputs.'})
             present.add(filename)
-    for row in (summary.get('atlas_render') or {}).get('deferred') or []:
-        rows.append({'file': str(row.get('file') or '') + '.png',
+    render = summary.get('atlas_render') or {}
+    for row in render.get('deferred') or []:
+        output = row.get('label_output') or (render.get('selection') or {}).get('label_output') or 'both'
+        if output == ('unlabelled' if labelled else 'named'):
+            continue
+        filename = str(row.get('file') or '') + ('.png' if labelled else '-unlabelled.png')
+        if filename in present:
+            continue
+        rows.append({'file': filename,
                      'title': row.get('title') or row.get('file'), 'status': 'not_drawn',
-                     'reason': row.get('reason') or 'This requested sheet has not been drawn.'})
+                     'reason': row.get('deferred_reason') or row.get('reason') or 'This requested sheet has not been drawn.'})
+        present.add(filename)
     available = [row for row in rows if row['status'] != 'not_drawn']
     status = ('not_drawn' if not available else 'older' if any(row['status'] == 'older' for row in available)
               else 'unknown' if any(row['status'] == 'unknown' for row in available) else 'current')

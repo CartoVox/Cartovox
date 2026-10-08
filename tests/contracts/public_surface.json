@@ -261,6 +261,8 @@
     "id:atlas-pdf-labels": "select",
     "id:atlas-pdf-older": "input",
     "id:atlas-pdf-page": "select",
+    "id:atlas-sheet-refresh": "button",
+    "id:atlas-sheet-review": "button",
     "id:atlas-sheet-search": "input",
     "id:atlas-startup-reload": "button",
     "id:atlas-zoom-fit": "button",
