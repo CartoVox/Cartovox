@@ -253,6 +253,7 @@
   <link rel="stylesheet" href="/map-saved-views.css">
   <link rel="stylesheet" href="/place-finder.css">
   <link rel="stylesheet" href="/project-review.css">
+  <link rel="stylesheet" href="/make-guides.css">
   <link rel="stylesheet" href="/create-workspace.css">
   <link rel="stylesheet" href="/create-advanced.css">
   <link rel="stylesheet" href="/write-workspace.css">
@@ -394,6 +395,9 @@
                 data-default-tab="archive" aria-current="page">
           <svg class="icon"><use href="#i-library"/></svg><span data-i18n="Library">Library</span>
         </button>
+        <button type="button" id="make-open" class="make-launcher" aria-haspopup="dialog" aria-controls="make-guides" title="Guides to a playable region, chapter maps and finished artwork">
+          <svg class="icon" aria-hidden="true"><use href="#i-route"/></svg><span>Make</span>
+        </button>
       </nav>
 
       <div class="header-actions" data-extension-slot="header-actions">
@@ -454,6 +458,17 @@
       </nav>
       <div class="context-nav-slot" data-extension-slot="workspace-tools"></div>
     </div>
+
+    <dialog id="make-guides" aria-labelledby="make-heading">
+      <header class="make-head"><div><h2 id="make-heading">Make something of your world</h2><p id="make-world"></p></div><button type="button" id="make-close" class="btn btn-ghost btn-sm" aria-label="Close Make guides">×</button></header>
+      <div id="make-choices" role="group" aria-label="Choose what to make"></div>
+      <div class="make-scroll">
+        <div id="make-prerequisite"><p>Open or create a saved world to begin. These guides use its existing maps and books.</p><div class="make-step-actions"><button type="button" class="btn btn-ghost btn-sm" data-make-action="library">Open the Library</button><button type="button" class="text-btn" data-make-action="create">Create a world</button></div></div>
+        <p id="make-intro"></p><ol id="make-steps"></ol>
+      </div>
+      <p id="make-notice" role="status" aria-live="polite"></p>
+      <p class="make-return">Every step opens its usual editor. Return to <strong>Make</strong> whenever you want the next step.</p>
+    </dialog>
 
     <aside id="capability-tour" class="capability-tour hidden"
            aria-labelledby="capability-tour-title" aria-hidden="true">
@@ -8534,6 +8549,8 @@
   <script src="project-review-model.js" defer></script>
   <script src="project-review.js" defer></script>
   <script src="app-project-review.js" defer></script>
+  <script src="make-guides.js" defer></script>
+  <script src="app-make-guides.js" defer></script>
   <script src="map-catalog.js" defer></script>
   <script src="map-exports.js" defer></script>
   <script src="advanced-settings.js" defer></script>

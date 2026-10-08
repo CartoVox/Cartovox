@@ -215,6 +215,7 @@ Object.assign(appActions, window.AtlasAppCreateCandidates.create(appEnvironment)
 Object.assign(appActions, window.AtlasAppFormatting.create(appEnvironment));
 Object.assign(appActions, window.AtlasAppWorldMaps.create(appEnvironment));
 Object.assign(appActions, window.AtlasAppProjectReview.create(appEnvironment));
+Object.assign(appActions, window.AtlasAppMakeGuides.create(appEnvironment));
 Object.assign(appActions, window.AtlasAppWorldInspection.create(appEnvironment));
 Object.assign(appActions, window.AtlasAppWorldExploration.create(appEnvironment));
 Object.assign(appActions, window.AtlasAppHistory.create(appEnvironment));
@@ -578,6 +579,8 @@ const placeFinderDomain = appActions.composePlaceFinderDomain();
 placeFinderDomain.init();
 const projectReviewDomain = appActions.composeProjectReviewDomain();
 projectReviewDomain.init();
+const makeGuidesDomain = appActions.composeMakeGuidesDomain();
+makeGuidesDomain.init();
 
 const atlasPlateBrowserDomain = workspaceAssets.defer('world', () => appActions.composeAtlasPlateBrowserDomain());
 

@@ -72,7 +72,7 @@ def test_manuscript_design_survives_reload_and_print(atlas_page, tmp_path):
     assert editor.locator('p').first.evaluate('e => getComputedStyle(e).textAlign') == 'right'
     figures = page.request.get(atlas_page.server.url + base + '/manuscript/figures').json()['figures']
     figure = figures[0]['path']
-    open_more_menu(page)
+    open_chapter_menu(page)
     page.locator('#manuscript-figure').select_option(figure)
     page.locator('#manuscript-caption').fill('Crossing the jade sea')
     page.locator('#manuscript-figure-width').select_option('50')

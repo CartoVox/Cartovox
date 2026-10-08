@@ -1,0 +1,117 @@
+/* Short routes to finished work. Editors retain every document and decision. */
+(function attach(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasMakeGuides = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+  const GUIDES = [
+    {id:'region', title:'For the table', subtitle:'A playable region', icon:'i-dice',
+      note:'Take one corner of the world from a place to explore to a map you can play.', steps:[
+        {title:'Find your patch of ground', text:'Pick a centre on the world map. Set the lens radius, then choose Open as child map.', action:'region-pick', label:'Choose on the map'},
+        {title:'Give the adventure a shape', text:'Keep local pins, routes and notes in a child map. Refine or sculpt its ground, then save.', action:'region-edit', label:'Open child maps'},
+        {title:'Bring it to the table', text:'Make an illustrated hex map, or choose a saved child-map reference for a VTT bundle. Review the region and scale before downloading.', action:'region-export', label:'Prepare a play map'},
+      ]},
+    {id:'chapter', title:'For the book', subtitle:'Maps inside a chapter', icon:'i-book',
+      note:'Let a map sit beside the words, with its own caption and a place on the page.', steps:[
+        {title:'Open the chapter', text:'Choose or create a book and chapter in the writing desk. Your existing draft stays with its chapter.', action:'chapter-open', label:'Open writing desk'},
+        {title:'Put a map on the page', text:'Place the cursor and choose a saved map or city plan. Set its caption and placement in the dialog, or edit the inserted map reference in a Markdown chapter.', action:'chapter-map', label:'Choose a chapter map'},
+        {title:'Read it as a book', text:'Review the pages, then choose Print / PDF or another book format from Export.', action:'chapter-read', label:'Read the book', secondary:{action:'chapter-export',label:'Book export formats'}},
+      ]},
+    {id:'artwork', title:'For sharing', subtitle:'A finished map', icon:'i-export',
+      note:'Compose a map with a point of view, then take the finished artwork with you.', steps:[
+        {title:'Find the map’s character', text:'Compare illustrated art directions and adjust terrain, water and ink in Edit artwork.', action:'artwork-look', label:'Choose the look'},
+        {title:'Make it yours', text:'Add titles, captions, symbols and other artwork. Existing custom details stay editable.', action:'artwork-edit', label:'Arrange the artwork'},
+        {title:'Preview, then export', text:'Check the composition and output sizes. Create a render bundle, then download its finished files.', action:'artwork-export', label:'Preview & export', secondary:{action:'atlas-export',label:'Or bind an atlas PDF'}},
+      ]},
+  ];
+  const actions = new Set(['library','create', ...GUIDES.flatMap(guide => guide.steps.flatMap(step => [step.action, step.secondary?.action].filter(Boolean)))]);
+
+  function illustration(id) {
+    const ground = '<path d="M8 47 31 35 52 43 78 29 103 37 126 23 152 30" fill="none" stroke="currentColor" opacity=".35"/><path d="m28 31 8-14 9 14m33-9 8-13 10 14" fill="none" stroke="currentColor"/>';
+    const sketch = id === 'region'
+      ? `${ground}<path d="M26 47c12-20 43 16 50-8s27-16 52-27" fill="none" stroke="currentColor" stroke-dasharray="3 3"/><circle cx="26" cy="47" r="3" fill="currentColor"/><path d="M128 12v18m0-18 13 5-13 4" stroke="currentColor" fill="none"/>`
+      : id === 'chapter' ? '<path d="M29 10q28-6 51 4 22-10 51-4v46q-29-6-51 4-23-10-51-4zM80 14v46" stroke="currentColor" fill="none"/><path d="m37 42 9-14 8 10 9-19 9 23M91 24h27m-27 8h22m-22 8h26m-26 8h18" stroke="currentColor" fill="none" opacity=".7"/>'
+      : `<g transform="translate(5 -3) rotate(-5 80 35)"><path d="M15 9h133v51H15z" fill="none" stroke="currentColor"/>${ground}<path d="M108 16h28m-28 5h18" stroke="currentColor"/></g><path d="m114 46 8-4 7 12-8 4zm11 3 13-7 9 16-13 7z" fill="var(--sheet)" stroke="currentColor"/>`;
+    return `<svg viewBox="0 0 160 70" aria-hidden="true" focusable="false">${sketch}</svg>`;
+  }
+
+  function create({document: doc, state, escapeHtml: esc, flush, openTarget}) {
+    const node = id => doc.getElementById(`make-${id}`);
+    const dialog = () => doc.getElementById('make-guides');
+    let selected = 'region', world = null, generation = 0, busy = false, initialized = false;
+    const listeners = [];
+    function listen(target, type, handler) { target?.addEventListener(type, handler); if (target) listeners.push([target,type,handler]); }
+    function render() {
+      const guide = GUIDES.find(row => row.id === selected);
+      node('world').textContent = state.activeWorldData?.name || 'Start with a saved world';
+      node('prerequisite').hidden = Boolean(world);
+      node('intro').textContent = guide.note;
+      for (const button of node('choices').querySelectorAll('[data-make-guide]')) {
+        button.setAttribute('aria-pressed', String(button.dataset.makeGuide === selected));
+      }
+      node('steps').innerHTML = guide.steps.map((step, index) => `<li>
+        <span class="make-step-number" aria-hidden="true">0${index + 1}</span>
+        <div><h3>${esc(step.title)}</h3><p>${esc(step.text)}</p><div class="make-step-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-make-action="${step.action}" ${!world || busy ? 'disabled' : ''}>${esc(step.label)} <span aria-hidden="true">↗</span></button>
+        ${step.secondary ? `<button type="button" class="text-btn" data-make-action="${step.secondary.action}" ${!world || busy ? 'disabled' : ''}>${esc(step.secondary.label)}</button>` : ''}
+        </div></div></li>`).join('');
+      dialog().dataset.guide = selected;
+    }
+    function open() {
+      generation += 1; busy = false; world = state.activeWorldId;
+      node('notice').textContent = ''; render(); dialog().showModal();
+    }
+    function close() {
+      generation += 1; busy = false; dialog().close(); node('open').focus();
+    }
+    async function follow(action) {
+      if (busy || !actions.has(action)) return;
+      const requiresWorld = !['library','create'].includes(action);
+      if (requiresWorld && (!world || world !== state.activeWorldId)) {
+        node('notice').textContent = 'The active world changed. Close and reopen Make to use its guides.'; return;
+      }
+      const token = ++generation, worldId = world;
+      busy = true; render(); node('notice').textContent = 'Opening the workspace…';
+      try {
+        if (!await flush()) throw Error('Save or resolve the open draft before following this guide.');
+        if (token !== generation || !dialog().open) return;
+        if (requiresWorld && worldId !== state.activeWorldId) throw Error('The active world changed. Reopen Make.');
+        dialog().close();
+        await openTarget(action, worldId, () => token === generation);
+      } catch (error) {
+        if (token === generation && error.name !== 'AbortError') {
+          node('notice').textContent = error.message;
+          if (!dialog().open) dialog().showModal();
+        }
+      } finally {
+        if (token === generation) { busy = false; render(); }
+      }
+    }
+    function init() {
+      if (initialized) return controller;
+      initialized = true;
+      node('choices').innerHTML = GUIDES.map(guide => `<button type="button" class="make-choice" data-make-guide="${guide.id}" aria-pressed="false">
+        ${illustration(guide.id)}<span>${esc(guide.title)}</span><small>${esc(guide.subtitle)}</small></button>`).join('');
+      listen(node('open'), 'click', open);
+      listen(node('close'), 'click', close);
+      listen(dialog(), 'cancel', event => { event.preventDefault(); close(); });
+      listen(dialog(), 'click', event => {
+        const choice = event.target.closest('[data-make-guide]');
+        if (choice && !busy) { selected = choice.dataset.makeGuide; node('notice').textContent = ''; render(); }
+        const action = event.target.closest('[data-make-action]');
+        if (action) return follow(action.dataset.makeAction);
+      });
+      return controller;
+    }
+    function dispose() {
+      generation += 1; busy = false; initialized = false;
+      for (const [target,type,handler] of listeners.splice(0)) target.removeEventListener(type, handler);
+      dialog()?.close();
+    }
+    const controller = Object.freeze({init, open, close, dispose});
+    return controller;
+  }
+  return {create, GUIDES};
+}));

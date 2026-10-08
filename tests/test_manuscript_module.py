@@ -700,6 +700,27 @@ def test_phase_two_markup_carries_the_editor_mount_menu_and_panel():
 
 # --------------------------------------------------------------------------
 # Phase 3: typesetting, read view, figures
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize('blocked', ['conflict', 'draftBusy'])
+def test_source_map_insertion_respects_chapter_write_guards(blocked):
+    result = _run("const state={activeWorldId:'w1'}, announcements=[]; let confirmAnswer=false;" + HARNESS + """
+        server.books=[{id:'Book',title:'Book',chapters:[{file:'One',title:'One'}]}];
+        server.chapter.markdown='Existing table source.';
+        controller.init(); await controller.load();
+        controller.view.figures=[{path:'01_relief.png',label:'Relief'}];
+        controller.view.BLOCKED=true; controller.render();
+        const disabled=control('manuscript-figure').disabled;
+        handlers.get('manuscript-figure:change')({target:{value:'01_relief.png'}});
+        controller.insertFigure('01_relief.png');
+        const untouched=controller.view.text;
+        controller.view.BLOCKED=false; controller.render();
+        handlers.get('manuscript-figure:change')({target:{value:'01_relief.png'}});
+        return {disabled, untouched, enabled:!control('manuscript-figure').disabled, text:controller.view.text};
+    """.replace('BLOCKED', blocked))
+    assert result == {'disabled': True, 'untouched':'Existing table source.', 'enabled':True,
+                      'text':'Existing table source.![[01_relief.png|Relief]]'}
 # --------------------------------------------------------------------------
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

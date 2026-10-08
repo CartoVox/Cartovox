@@ -128,7 +128,7 @@ def test_the_marks_a_writer_uses_stay_out_of_the_menu(page):
             f'#manuscript-format > [data-format="{name}"]').count() == 1, name
     # The rest of the formatting is one popover away in Format, not gone.
     more = page.locator("#write-more .write-menu-body")
-    for control in ("manuscript-link-edit", "manuscript-figure"):
+    for control in ("manuscript-link-edit",):
         assert more.locator(f"#{control}").count() == 1, control
     for name in ("heading1", "heading3", "paragraph", "numbered", "break",
                  "align-left", "pagebreak", "indent", "style-verse"):
@@ -137,7 +137,7 @@ def test_the_marks_a_writer_uses_stay_out_of_the_menu(page):
     # lenses -- is a chapter tool, not formatting. Each is bound by its id,
     # so it may leave the format row's delegated listener.
     chapter = page.locator("#write-chapter-menu .write-menu-body")
-    for control in ("manuscript-note-add-toolbar", "manuscript-sprint-toggle",
+    for control in ("manuscript-figure", "manuscript-note-add-toolbar", "manuscript-sprint-toggle",
                     "manuscript-shortcuts-open"):
         assert chapter.locator(f"#{control}").count() == 1, control
         assert more.locator(f"#{control}").count() == 0, control

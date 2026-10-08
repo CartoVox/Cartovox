@@ -1206,7 +1206,7 @@
       const rows = view.figures || [];
       select.innerHTML = '<option value="" data-i18n="Insert map">Insert map</option>' + rows.map(row =>
         `<option value="${escapeHtml(row.path)}">${escapeHtml(row.label)} · ${escapeHtml(row.kind)}</option>`).join('');
-      select.disabled = rows.length === 0;
+      select.disabled = rows.length === 0 || !view.chapter || Boolean(view.conflict || view.draftBusy);
       const cover = el('manuscript-cover-map');
       if (cover) {
         cover.innerHTML = '<option value="">No image · typography only</option>' + rows.map(row =>
@@ -1217,7 +1217,7 @@
 
     function insertFigure(path, fallbackCaption = '') {
       const surface = editor.surface;
-      if (!view.chapter || !surface || !isFigurePath(path)) return;
+      if (!view.chapter || view.conflict || view.draftBusy || !surface || !isFigurePath(path)) return;
       const row = (view.figures || []).find(item => item.path === path);
       const caption = row ? row.label : String(fallbackCaption || '');
       if (surface.kind === 'prosemirror') surface.insertFigure(path, caption);
@@ -1371,7 +1371,11 @@
       listen(el(ids.figure), 'change', event => {
         const path = event?.target?.value;
         if (event?.target) event.target.value = '';
-        if (path) openInsertPanel('figure', null, path);
+        if (!view.chapter || view.conflict || view.draftBusy) return;
+        if (path) {
+          if (editor.surface?.kind === 'prosemirror') openInsertPanel('figure', null, path);
+          else insertFigure(path);
+        }
       });
       listen(el(ids.linkMenu), 'mousedown', event => {
         const button = event?.target?.closest?.('[data-index]');

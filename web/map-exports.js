@@ -1170,7 +1170,7 @@
         }
       }
 
-      function showHexSetup(event) {
+      function showHexSetup(event, options = {}) {
         event?.preventDefault?.();
         const worldId = requireWorld('A hexcrawl needs a saved world',
           'Open or generate a committed world before exporting a hexcrawl.');
@@ -1179,6 +1179,11 @@
         if (!modal) return null;
         modal.dataset.worldId = worldId;
         listChildMaps();
+        if (options.projectId) {
+          const select = node('hexcrawl-region');
+          const choice = `child:${options.projectId}`;
+          if ([...select.options].some(option => option.value === choice)) select.value = choice;
+        }
         modal.classList.remove('hidden');
         closeMenu();
         return renderHexPlan();

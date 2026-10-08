@@ -64,6 +64,7 @@
        where a writer looking for formatting had to read past them. Each is
        bound by id, never through the format row's delegated listener. */
     const CHAPTER_WRITING_TOOLS = Object.freeze([
+      'manuscript-figure',
       'manuscript-note-add-toolbar', 'manuscript-sprint-toggle',
       'manuscript-darling-keep-toolbar', 'manuscript-placeholder-toolbar',
       'manuscript-shortcuts-open',
