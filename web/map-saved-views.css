@@ -30,6 +30,7 @@
 #saved-map-views .saved-map-entry-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-1); }
 #saved-map-views .saved-map-entry-actions .btn { padding: var(--space-1) var(--space-2); min-height: 0; font-size: var(--text-xs); }
 #saved-map-views .saved-map-empty { margin: var(--space-4) 0 var(--space-2); font: var(--text-sm)/1.7 var(--serif); color: var(--ink-3); }
+:where(body.world-workspace-ready) #tab-studio .world-task-saved-tools { display: flex; gap: 2px; }
 
 @media (max-width: 620px) {
   :where(body.world-workspace-ready) #tab-studio .studio-layout {
@@ -37,8 +38,11 @@
     --world-drawer-top: calc(var(--world-workspace-top) + var(--world-task-rail-height)
       + var(--control-h-sm) + var(--space-4));
   }
-  :where(body.world-workspace-ready) #tab-studio #btn-map-views {
+  :where(body.world-workspace-ready) #tab-studio .world-task-saved-tools {
     position: absolute; top: calc(100% + var(--space-2)); left: 0;
+    width: max-content; gap: var(--space-2);
+  }
+  :where(body.world-workspace-ready) #tab-studio .world-task-saved-tools .world-task-button {
     height: var(--control-h-sm); padding: 0 var(--space-3);
     border: 1px solid var(--dock-line-strong); background: var(--dock-surface);
   }

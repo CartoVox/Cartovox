@@ -251,6 +251,7 @@
   <link rel="stylesheet" href="/sculpt-workspace.css">
   <link rel="stylesheet" href="/map-discovery.css">
   <link rel="stylesheet" href="/map-saved-views.css">
+  <link rel="stylesheet" href="/place-finder.css">
   <link rel="stylesheet" href="/create-workspace.css">
   <link rel="stylesheet" href="/create-advanced.css">
   <link rel="stylesheet" href="/write-workspace.css">
@@ -2641,6 +2642,10 @@
                 <button id="btn-map-views" class="world-task-button" type="button"
                         aria-haspopup="dialog" aria-controls="saved-map-views" title="Keep and reopen named map views">
                   <svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg><span>Saved views</span>
+                </button>
+                <button id="btn-place-finder" class="world-task-button" type="button"
+                        aria-haspopup="dialog" aria-controls="place-finder" title="Find named places by geography and keep shortlists">
+                  <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Find places</span>
                 </button>
                 <button id="btn-open-sculptor"
                         class="btn btn-ghost btn-sm workbench-toggle"
@@ -8209,6 +8214,42 @@
       </div>
     </div>
 
+  <dialog id="place-finder" aria-labelledby="finder-title">
+    <header class="finder-head">
+      <div><span class="eyebrow">A field notebook for <span id="finder-world">your world</span></span><h2 id="finder-title">Find a place to begin.</h2></div>
+      <button type="button" id="finder-close" class="btn btn-ghost btn-sm" aria-label="Close place finder">Close</button>
+    </header>
+    <figure class="finder-map"><img id="finder-map-preview" alt=""/><figcaption>Follow the geography. Keep the possibilities.</figcaption></figure>
+    <p class="finder-scope">Search named places with saved map pins. Geography describes the cell at each pin, including a region’s centre or a river’s mouth; it does not describe the whole feature. Danger, story suitability and travel times are not inferred.</p>
+    <div class="finder-status-row"><p id="finder-status" role="status"></p><button type="button" id="finder-reload" class="btn btn-ghost btn-sm">Reload places</button></div>
+    <button id="finder-filter-toggle" type="button" class="btn btn-ghost btn-sm" aria-controls="finder-filters" aria-expanded="false">Criteria</button>
+    <div class="finder-layout">
+      <form id="finder-filters">
+        <div class="finder-filter-title"><svg class="icon" aria-hidden="true"><use href="#i-wc-navigate"/></svg><h3>Your bearings</h3></div>
+        <label>Name or keyword<input id="finder-query" data-criterion="q" maxlength="120" placeholder="A name, a landscape…" autocomplete="off"/></label>
+        <label>Kind of place<select id="finder-kind" data-criterion="kind"><option value="">Any</option></select></label>
+        <div class="finder-filter-pair"><label>Realm at pin<select id="finder-realm" data-criterion="realm"><option value="">Any</option></select></label><label>Biome at pin<select id="finder-biome" data-criterion="biome"><option value="">Any</option></select></label></div>
+        <div id="finder-ranges"></div>
+        <label>Saved port status<select id="finder-port" data-criterion="port"><option value="">Either</option><option value="yes">Port</option><option value="no">Not a port</option></select></label>
+        <p class="finder-evidence-note">Population, port status and distance to sea come from saved settlement summaries. Missing evidence stays unknown.</p>
+        <div class="finder-filter-actions"><button id="finder-search" type="submit" class="btn btn-primary btn-sm">Find places</button><button id="finder-clear" type="button" class="btn btn-ghost btn-sm">Clear</button></div>
+      </form>
+      <section class="finder-notebook" aria-label="Places and shortlists">
+        <div class="finder-tabs"><button type="button" id="finder-results-tab" aria-pressed="true">Matches</button><button type="button" id="finder-shortlist-tab" aria-pressed="false">Shortlist · 0</button></div>
+        <div id="finder-shortlist-tools" hidden>
+          <label>Saved shortlists<select id="finder-saved"><option value="">Unsaved selection</option></select></label>
+          <div class="finder-list-name"><label>Name this shortlist<input id="finder-name" maxlength="80" placeholder="Towns for the opening chapter"/></label><button id="finder-save-new" type="button" class="btn btn-primary btn-sm">Save new list</button></div>
+          <div class="finder-list-actions"><button id="finder-update" type="button" class="btn btn-ghost btn-sm">Update list</button><button id="finder-restore-criteria" type="button" class="btn btn-ghost btn-sm">Restore filters</button><button id="finder-delete" type="button" class="btn btn-ghost btn-sm">Delete list</button><button id="finder-reload-lists" type="button" class="btn btn-ghost btn-sm">Reload saved lists</button></div>
+          <div id="finder-confirm-delete" hidden>Delete this saved list? <button type="button" id="finder-confirm-delete-button" class="btn btn-ghost btn-sm">Delete</button><button type="button" id="finder-cancel-delete" class="btn btn-ghost btn-sm">Cancel</button></div>
+          <p id="finder-save-status" role="status"></p><div class="finder-list-actions"><p id="finder-selection-count"></p><button id="finder-clear-selection" type="button" class="btn btn-ghost btn-sm">Clear selection</button></div>
+        </div>
+        <p id="finder-count" tabindex="-1" aria-live="polite"></p>
+        <div id="finder-results"></div>
+        <nav id="finder-pagination" aria-label="Place result pages" hidden><button type="button" id="finder-previous" class="btn btn-ghost btn-sm">Previous</button><span id="finder-page"></span><button type="button" id="finder-next" class="btn btn-ghost btn-sm">Next</button></nav>
+      </section>
+    </div>
+  </dialog>
+
   <dialog id="saved-map-views" aria-labelledby="saved-map-title">
     <header class="saved-map-head">
       <div><span class="eyebrow">Your world, bookmarked</span><h2 id="saved-map-title">Saved views</h2></div>
@@ -8459,6 +8500,8 @@
   <script src="map-discovery.js" defer></script>
   <script src="map-saved-state.js" defer></script>
   <script src="map-saved-views.js" defer></script>
+  <script src="place-finder-model.js" defer></script>
+  <script src="place-finder.js" defer></script>
   <script src="map-catalog.js" defer></script>
   <script src="map-exports.js" defer></script>
   <script src="advanced-settings.js" defer></script>

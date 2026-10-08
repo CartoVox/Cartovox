@@ -1,0 +1,136 @@
+"""Visible combined search, portable lists and existing map/dossier handoffs."""
+import json
+
+import pytest
+from playwright.sync_api import expect
+
+pytestmark = pytest.mark.e2e
+
+
+@pytest.mark.parametrize('theme', ['dark', 'light'])
+def test_find_keep_reload_update_and_delete_places(atlas_page, theme):
+    page = atlas_page.page
+    atlas_page.failures.ignore_navigation_aborts = True
+    atlas_page.set_theme(theme); atlas_page.open_fixture_world()
+    for selector in ('#btn-place-finder', '#btn-map-views', '#untried-tools-toggle'):
+        control = page.locator(selector)
+        if control.is_visible():
+            bounds = control.bounding_box()
+            assert bounds['x'] >= 0 and bounds['x'] + bounds['width'] <= atlas_page.viewport['width'] + 1
+    page.locator('#btn-place-finder').click()
+    expect(page.locator('#finder-status')).to_contain_text('named places with map pins', timeout=30000)
+    if page.locator('#finder-filter-toggle').is_visible():
+        page.locator('#finder-filter-toggle').click()
+    page.locator('#finder-kind').select_option('cities')
+    page.locator('[data-criterion="elevation_min"]').fill('-100000')
+    page.locator('[data-criterion="elevation_max"]').fill('100000')
+    page.locator('#finder-search').click()
+    expect(page.locator('#finder-results .finder-place').first).to_be_visible()
+    assert page.locator('#finder-results .finder-place').count() > 0
+    row = page.locator('#finder-results .finder-place').first
+    identifier = row.get_attribute('data-place-id')
+    row.locator('input[type="checkbox"]').check()
+    expect(page.locator('#finder-shortlist-tab')).to_have_text('Shortlist · 1')
+    page.locator('#finder-shortlist-tab').click()
+    page.locator('#finder-name').fill('Opening chapter')
+    page.locator('#finder-save-new').click()
+    expect(page.locator('#finder-save-status')).to_contain_text('Shortlist saved')
+    path = atlas_page.server.world_dir / 'place_shortlists.json'
+    saved = json.loads(path.read_text())['shortlists'][0]
+    assert saved['places'][0]['id'] == identifier
+    assert saved['criteria']['kind'] == 'cities'
+    page.locator('#finder-clear-selection').click()
+    expect(page.locator('#finder-count')).to_have_text('0 kept places')
+    assert len(json.loads(path.read_text())['shortlists'][0]['places']) == 1
+    page.locator('#finder-saved').select_option('')
+    page.locator('#finder-saved').select_option(saved['id'])
+    assert page.locator('#place-finder').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+    page.keyboard.press('Escape'); expect(page.locator('#btn-place-finder')).to_be_focused()
+    page.reload(); atlas_page.open_fixture_world(); page.locator('#btn-place-finder').click()
+    expect(page.locator('#finder-status')).to_contain_text('named places with map pins', timeout=30000)
+    page.locator('#finder-shortlist-tab').click()
+    page.locator('#finder-saved').select_option(saved['id'])
+    expect(page.locator('#finder-name')).to_have_value('Opening chapter')
+    expect(page.locator('#finder-count')).to_have_text('1 kept places')
+    page.locator('#finder-name').fill('First chapter'); page.locator('#finder-update').click()
+    expect(page.locator('#finder-save-status')).to_contain_text('Shortlist saved')
+
+    assert json.loads(path.read_text())['shortlists'][0]['name'] == 'First chapter'
+    page.locator('#finder-restore-criteria').click()
+    expect(page.locator('#finder-kind')).to_have_value('cities')
+    page.locator(f'[data-place-id="{identifier}"] [data-place-action="map"]').click()
+    expect(page.locator('#place-finder')).not_to_be_visible()
+    expect(page.locator('#tab-studio')).to_have_class('tab-view active')
+    page.locator('#btn-place-finder').click()
+    expect(page.locator('#finder-status')).to_contain_text('named places with map pins')
+    page.locator('#finder-shortlist-tab').click()
+    page.locator('[data-place-action="dossier"]').click()
+    expect(page.locator('#place-finder')).not_to_be_visible()
+    expect(page.locator('#tab-dossier')).to_have_class('tab-view active')
+    # Return to the existing World workspace and exercise explicit deletion.
+    page.locator('.workspace-btn[data-workspace="world"]').click()
+    if not page.locator('#tab-studio').is_visible():
+        page.locator('.tab-btn[data-tab="studio"]').click()
+    page.locator('#btn-place-finder').click()
+    expect(page.locator('#finder-status')).to_contain_text('named places with map pins')
+    page.locator('#finder-shortlist-tab').click()
+    page.locator('#finder-delete').click(); page.locator('#finder-cancel-delete').click()
+    assert len(json.loads(path.read_text())['shortlists']) == 1
+    page.locator('#finder-delete').click(); page.locator('#finder-confirm-delete-button').click()
+    expect(page.locator('#finder-save-status')).to_contain_text('List deleted')
+    assert json.loads(path.read_text())['shortlists'] == []
+
+
+def test_unknown_evidence_and_shortlist_conflict_preserve_selection(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world(); page.locator('#btn-place-finder').click()
+    expect(page.locator('#finder-status')).to_contain_text('named places with map pins', timeout=30000)
+    if page.locator('#finder-filter-toggle').is_visible():
+        page.locator('#finder-filter-toggle').click()
+    page.locator('#finder-kind').select_option('cities'); page.locator('#finder-search').click()
+    page.locator('#finder-results input[type="checkbox"]').first.check()
+    page.locator('#finder-shortlist-tab').click(); page.locator('#finder-name').fill('Keep my draft')
+    # A different writer saved after the shelf was read.
+    path = atlas_page.server.world_dir / 'place_shortlists.json'
+    path.write_text(json.dumps({'version': 1, 'revision': 1, 'shortlists': []}))
+    page.locator('#finder-save-new').click()
+    expect(page.locator('#finder-save-status')).to_contain_text('another window')
+    expected = 'Failed to load resource: the server responded with a status of 409 (Conflict)'
+    assert atlas_page.failures.console_errors.count(expected) == 1
+    atlas_page.failures.console_errors.remove(expected)
+    expect(page.locator('#finder-name')).to_have_value('Keep my draft')
+    expect(page.locator('#finder-shortlist-tab')).to_have_text('Shortlist · 1')
+    page.locator('#finder-reload-lists').click()
+    expect(page.locator('#finder-save-status')).to_contain_text('reloaded')
+    page.locator('#finder-save-new').click()
+    expect(page.locator('#finder-save-status')).to_contain_text('Shortlist saved')
+
+
+def test_pagination_starts_at_top_and_missing_saved_places_stay_reviewable(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    # Use the real catalog as a basis for a longer UI page, without writing it.
+    def many(route):
+        value = route.fetch().json()
+        place = value['entries'][0]
+        value['entries'] = [{**place, 'id': f'cities:example{i}', 'name': f'Example {i:02d}'} for i in range(35)]
+        route.fulfill(json=value)
+    page.route('**/place-finder', many)
+    page.locator('#btn-place-finder').click()
+    expect(page.locator('#finder-count')).to_have_text('35 matches')
+    page.locator('#finder-results .finder-place').last.locator('input').check()
+    page.locator('#finder-next').click()
+    expect(page.locator('#finder-results .finder-place').first).to_contain_text('Example 30')
+    assert page.locator('#finder-results').evaluate('el=>el.scrollTop') == 0
+    page.locator('#finder-previous').click()
+    expect(page.locator('#finder-results .finder-place').first).to_contain_text('Example 00')
+    page.locator('#finder-close').click(); page.unroute('**/place-finder', many)
+    path = atlas_page.server.world_dir / 'place_shortlists.json'
+    path.write_text(json.dumps({'version': 1, 'revision': 1, 'shortlists': [
+        {'id': 'older', 'name': 'Older places', 'criteria': {}, 'places': [{'id': 'cities:gone', 'name': '<Old town>'}]}]}))
+    page.locator('#btn-place-finder').click(); page.locator('#finder-shortlist-tab').click()
+    page.locator('#finder-saved').select_option('older')
+    expect(page.locator('#finder-results')).to_contain_text('<Old town>')
+    expect(page.locator('#finder-results')).to_contain_text('no current map pin')
+    assert page.locator('#finder-results [data-place-action]').count() == 0
+    assert page.locator('#finder-results h3').inner_text() == '<Old town>'

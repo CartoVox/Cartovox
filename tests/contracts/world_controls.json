@@ -201,6 +201,7 @@
     "btn-pivot-pick": "MODE:render",
     "btn-pivot-reset": "MODE:render",
     "btn-pivot-selection": "MODE:render",
+    "btn-place-finder": "PERSISTENT",
     "btn-planet-advisor": "MODE:tools",
     "btn-promote-region-project": "NESTED:btn-region-lens",
     "btn-redo-edit": "MODE:sculpt",

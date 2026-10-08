@@ -47,9 +47,10 @@ def test_registries_are_unique_governed_and_match_examples():
     # before a settlement could be kept in place through rebuilds, 28 before
     # a realm's arms could be previewed, 29 before an edited Obsidian vault
     # could come back; 31 adds durable geology, 32 sync safety, 33 cave scenes.
-    # Flag-artwork preview is 34; portable named map views add 35.
-    assert len(world_patterns) == len(set(world_patterns)) == 35
+    # Flag-artwork preview is 34; named map views 35; place shortlists 36.
+    assert len(world_patterns) == len(set(world_patterns)) == 36
     assert "/api/worlds/{world_id}/map-views" in world_patterns
+    assert "/api/worlds/{world_id}/place-shortlists" in world_patterns
     assert "/api/worlds/{world_id}/flags/preview" in world_patterns
     assert "/api/worlds/{world_id}/geology" in world_patterns
     history = [(route.method, route.pattern) for route in HISTORY_ROUTES]

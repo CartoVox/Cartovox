@@ -330,7 +330,8 @@ def test_the_rail_is_a_short_horizontal_pill_above_its_drawer(page):
     assert not page.locator(".map-panel > .map-head").is_visible()
     assert [b.get_attribute("data-world-task") for b in
             page.locator("#world-task-rail > [data-world-task]").all()] == ["world", "maps"]
-    assert page.locator('#world-task-rail > #btn-map-views').is_visible()
+    assert page.locator('#world-task-rail #btn-map-views').is_visible()
+    assert page.locator('#world-task-rail #btn-place-finder').is_visible()
     assert rail["y"] - layout["y"] <= 9
     assert rail["height"] <= 44
     page.locator('button[data-world-task="world"]').click()

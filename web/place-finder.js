@@ -1,0 +1,240 @@
+/* A field notebook for finding and keeping places; dossiers and map focus keep
+   their existing owners. Saved lists never silently drop missing references. */
+(function attach(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasPlaceFinder = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+  function create({document: doc, state, fetch: request, escapeHtml: esc, model, focusMap, openDossier}) {
+    const node = id => doc.getElementById(`finder-${id}`);
+    const dialog = () => doc.getElementById('place-finder');
+    const listeners = [];
+    let initialized = false, world = null, catalog = null, saved = null, loading = false, saving = false;
+    let generation = 0, saveGeneration = 0, criteria = {}, selection = new Map(), selectedList = '', mode = 'results', page = 0;
+    const current = token => token === generation && world === state.activeWorldId && dialog().open;
+    const status = message => { node('status').textContent = message; };
+    const savedStatus = message => { node('save-status').textContent = message; };
+    const entry = id => catalog?.entries.find(row => row.id === id);
+    const list = () => saved?.shortlists.find(row => row.id === selectedList);
+    const controls = () => [...node('filters').querySelectorAll('[data-criterion]')];
+    function fillCriteria() {
+      for (const control of controls()) control.value = criteria[control.dataset.criterion] ?? '';
+    }
+    function readCriteria() {
+      const result = {};
+      for (const control of controls()) {
+        if (control.value === '') continue;
+        result[control.dataset.criterion] = control.type === 'number' ? Number(control.value) : control.value;
+      }
+      for (const [key, label] of model.METRICS) {
+        if (result[`${key}_min`] != null && result[`${key}_max`] != null && result[`${key}_min`] > result[`${key}_max`]) {
+          throw new Error(`${label}: the minimum must not exceed the maximum.`);
+        }
+      }
+      return result;
+    }
+    function option(value, name) { return `<option value="${esc(value)}">${esc(name)}</option>`; }
+    function options() {
+      const kinds = new Map(), realms = new Map(), biomes = new Set();
+      for (const row of catalog.entries) {
+        kinds.set(row.kind, row.kind_label);
+        if (row.facts.realm) realms.set(row.facts.realm.id, row.facts.realm.name);
+        if (row.facts.biome) biomes.add(row.facts.biome);
+      }
+      for (const [key, values] of [['kind', kinds], ['realm', realms], ['biome', new Map([...biomes].map(value => [value, value]))]]) {
+        // Obsolete criteria remain visible when a saved list is reopened.
+        if (criteria[key] && !values.has(criteria[key])) values.set(criteria[key], `${criteria[key]} (no longer available)`);
+        node(key).innerHTML = option('', 'Any') + [...values].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => option(id, name)).join('');
+      }
+      for (const control of controls()) {
+        const key = control.dataset.criterion.replace(/_(min|max)$/, '');
+        control.disabled = key in catalog.coverage && !catalog.coverage[key] && criteria[control.dataset.criterion] == null;
+        control.title = control.disabled ? 'No saved evidence for this criterion in this world.' : '';
+      }
+      for (const [key] of model.METRICS) node(`${key}-coverage`).textContent = `${catalog.coverage[key]} places with saved evidence`;
+      fillCriteria();
+    }
+    function updateSavedControls() {
+      node('saved').innerHTML = option('', 'Unsaved selection') + (saved?.shortlists || []).map(row => option(row.id, `${row.name} · ${row.places.length}`)).join('');
+      node('saved').value = selectedList;
+      node('saved').disabled = saving || !saved;
+      node('name').disabled = saving;
+      node('save-new').disabled = saving || !saved || !selection.size;
+      node('update').disabled = saving || !saved || !selectedList || !selection.size;
+      node('delete').disabled = saving || !saved || !selectedList;
+      node('clear-selection').disabled = saving || !selection.size;
+      node('restore-criteria').disabled = !list();
+      node('reload-lists').disabled = saving;
+      node('shortlist-tab').textContent = `Shortlist · ${selection.size}`;
+      node('selection-count').textContent = `${selection.size} selected · up to 200 places per list`;
+    }
+    function card(row, index) {
+      const id = row.id, found = entry(id), checked = selection.has(id);
+      const icon = found?.kind === 'cities' ? 'sc-settlement' : ['rivers', 'lakes', 'waters', 'oceans'].includes(found?.kind) ? 'wc-water' : 'sc-mountains';
+      return `<article class="finder-place" data-place-id="${esc(id)}">
+        <div class="finder-place-heading"><span class="finder-number" aria-hidden="true">${String(index + 1).padStart(2, '0')}</span>
+          <svg class="icon" aria-hidden="true"><use href="#i-${icon}"/></svg>
+          <div><h3>${esc(found?.name || row.name)}</h3><p>${esc(found?.kind_label || 'Missing place')} · ${found ? `${found.lat.toFixed(2)}°, ${found.lon.toFixed(2)}°` : 'Kept for review'}</p></div>
+          <label class="finder-keep"><input type="checkbox" data-select-place="${esc(id)}" ${checked ? 'checked' : ''} aria-label="Keep ${esc(found?.name || row.name)}" ${saving ? 'disabled' : ''}/><span>Keep</span></label></div>
+        ${found ? `<dl>${model.evidence(found).map(([label, value, source]) => `<div><dt>${esc(label)}</dt><dd title="${esc(source)}">${esc(value)}</dd></div>`).join('')}</dl>
+          <div class="finder-place-actions"><span>Cell readings at the map pin</span><button type="button" class="btn btn-ghost btn-sm" data-place-action="map">Show on map ↗</button><button type="button" class="btn btn-ghost btn-sm" data-place-action="dossier">Dossier</button></div>`
+          : '<p>This saved place has no current map pin. Its reference is kept; uncheck Keep to remove it.</p>'}
+      </article>`;
+    }
+    function render({resetScroll = false} = {}) {
+      updateSavedControls();
+      node('filter-toggle').textContent = `Criteria${Object.keys(criteria).length ? ` · ${Object.keys(criteria).length}` : ''}`;
+      node('results-tab').setAttribute('aria-pressed', String(mode === 'results'));
+      node('shortlist-tab').setAttribute('aria-pressed', String(mode === 'shortlist'));
+      node('shortlist-tools').hidden = mode !== 'shortlist';
+      const matches = model.match(catalog?.entries || [], criteria);
+      const rows = mode === 'shortlist' ? [...selection].map(([id, name]) => ({id, name})) : matches.rows;
+      page = Math.max(0, Math.min(page, Math.ceil(rows.length / 30) - 1));
+      node('count').textContent = mode === 'shortlist' ? `${rows.length} kept places` : `${rows.length} matches${matches.unknown ? ` · ${matches.unknown} more lack evidence for these criteria` : ''}`;
+      node('results').innerHTML = rows.slice(page * 30, (page + 1) * 30).map((row, index) => card(row, page * 30 + index)).join('')
+        || `<p class="finder-empty">${loading ? 'Reading the world’s field notes…' : mode === 'shortlist' ? 'A coastline for your opening scene? A town on the edge of winter? Keep places from the results to collect them here.' : 'No places match all these criteria. Widen a range or clear the filters. Unknown readings never count as a match.'}</p>`;
+      node('previous').disabled = page === 0; node('next').disabled = (page + 1) * 30 >= rows.length;
+      node('pagination').hidden = rows.length <= 30;
+      node('page').textContent = `${page + 1} / ${Math.max(1, Math.ceil(rows.length / 30))}`;
+      if (resetScroll) node('results').scrollTop = 0;
+    }
+    async function response(url, init) {
+      const result = await request(url, init); const value = await result.json();
+      if (!result.ok) throw new Error(value.error || 'Could not read this world. Try Reload places.');
+      return value;
+    }
+    async function reloadLists() {
+      const token = ++saveGeneration, worldId = world;
+      saving = true; updateSavedControls();
+      try {
+        const value = await response(`/api/worlds/${encodeURIComponent(worldId)}/place-shortlists`);
+        if (token !== saveGeneration || worldId !== state.activeWorldId || !dialog().open) return;
+        saved = value;
+        if (!list()) selectedList = '';
+        savedStatus('Saved lists reloaded. Your current selection is still here.');
+      } catch (error) {
+        if (token === saveGeneration && worldId === state.activeWorldId && dialog().open) { saved = null; savedStatus(error.message); }
+      } finally {
+        if (token === saveGeneration && worldId === state.activeWorldId && dialog().open) { saving = false; render(); }
+      }
+    }
+    async function reload() {
+      const token = ++generation; loading = true; node('reload').disabled = true; status('Reading named places and saved geography…');
+      try {
+        const value = await response(`/api/worlds/${encodeURIComponent(world)}/place-finder`);
+        if (!current(token)) return;
+        catalog = value; options();
+        node('world').textContent = value.world_name;
+        status(value.warnings.join(' ') || `${value.entries.length} named places with map pins. Combine any of the available criteria.`);
+      } catch (error) { if (current(token)) { catalog = null; status(error.message); } }
+      finally { if (current(token)) { loading = false; node('reload').disabled = false; render(); } }
+    }
+    async function open() {
+      if (world !== state.activeWorldId) {
+        world = state.activeWorldId; catalog = null; saved = null; criteria = {}; selection = new Map(); selectedList = ''; page = 0; mode = 'results'; node('name').value = '';
+      }
+      dialog().showModal(); node('confirm-delete').hidden = true;
+      const preview = doc.getElementById('active-map-img');
+      node('map-preview').src = preview?.currentSrc || preview?.src || '';
+      render({resetScroll: true});
+      if (!world) { status('Open a saved world to find places.'); return; }
+      await Promise.allSettled([reload(), reloadLists()]);
+    }
+    function close() {
+      generation += 1; saveGeneration += 1; loading = false; saving = false;
+      dialog().close(); doc.getElementById('btn-place-finder').focus();
+    }
+    async function mutate(action) {
+      if (saving || !saved || world !== state.activeWorldId) return;
+      const token = ++saveGeneration, worldId = world;
+      saving = true; render(); savedStatus('Saving shortlist…');
+      try {
+        const value = await response(`/api/worlds/${encodeURIComponent(worldId)}/place-shortlists`, {
+          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
+            action, revision: saved.revision, id: selectedList, name: node('name').value.trim(), criteria, places: [...selection.keys()],
+          }),
+        });
+        if (token !== saveGeneration || worldId !== state.activeWorldId || !dialog().open) return;
+        saved = value;
+        if (action === 'create') selectedList = value.shortlists.at(-1).id;
+        if (action === 'delete') { selectedList = ''; node('name').value = ''; }
+        node('confirm-delete').hidden = true;
+        savedStatus(action === 'delete' ? 'List deleted. Your current selection is still here.' : 'Shortlist saved with this world and its project backup.');
+      } catch (error) {
+        if (token === saveGeneration && worldId === state.activeWorldId && dialog().open) savedStatus(error.message);
+      } finally {
+        if (token === saveGeneration && worldId === state.activeWorldId && dialog().open) {
+          saving = false; render(); node(action === 'delete' ? 'name' : selectedList ? 'update' : 'save-new').focus();
+        }
+      }
+    }
+    function listen(target, type, fn) { target.addEventListener(type, fn); listeners.push(() => target.removeEventListener(type, fn)); }
+    function init() {
+      if (initialized) return; initialized = true;
+      node('ranges').innerHTML = model.METRICS.map(([key, label, unit, min, max]) => `<fieldset><legend>${esc(label)} <span>${esc(unit)}</span></legend>
+        <div class="finder-range">${['min', 'max'].map(bound => `<label><span>${bound === 'min' ? 'Min' : 'Max'}</span><input type="number" step="any" min="${min}" max="${max}" data-criterion="${key}_${bound}" aria-label="${esc(label)} ${bound === 'min' ? 'minimum' : 'maximum'}"/></label>`).join('')}</div>
+        <small id="finder-${key}-coverage"></small></fieldset>`).join('');
+      listen(doc.getElementById('btn-place-finder'), 'click', open);
+      listen(node('close'), 'click', close);
+      listen(dialog(), 'cancel', event => { event.preventDefault(); close(); });
+      listen(node('reload'), 'click', reload);
+      listen(node('reload-lists'), 'click', reloadLists);
+      listen(node('clear-selection'), 'click', () => {
+        selection.clear(); page = 0; render({resetScroll: true});
+        savedStatus('Selection cleared. Saved lists are unchanged.'); node('saved').focus();
+      });
+      listen(node('filter-toggle'), 'click', () => {
+        const expanded = node('filter-toggle').getAttribute('aria-expanded') !== 'true';
+        node('filter-toggle').setAttribute('aria-expanded', String(expanded));
+        dialog().dataset.filtersOpen = String(expanded);
+      });
+      listen(node('filters'), 'submit', event => {
+        event.preventDefault();
+        try {
+          criteria = readCriteria(); page = 0; mode = 'results'; render({resetScroll: true});
+          node('filter-toggle').setAttribute('aria-expanded', 'false'); dialog().dataset.filtersOpen = 'false';
+          node('count').focus(); status('Showing places that match every criterion.');
+        }
+        catch (error) { status(error.message); }
+      });
+      listen(node('clear'), 'click', () => { criteria = {}; fillCriteria(); page = 0; mode = 'results'; if (catalog) options(); render({resetScroll: true}); });
+      for (const tab of ['results', 'shortlist']) listen(node(`${tab}-tab`), 'click', () => { mode = tab; page = 0; render({resetScroll: true}); });
+      for (const [id, delta] of [['previous', -1], ['next', 1]]) listen(node(id), 'click', () => { page += delta; render({resetScroll: true}); node('count').focus(); });
+      listen(node('results'), 'change', event => {
+        const id = event.target.dataset.selectPlace; if (!id || saving) return;
+        if (event.target.checked) {
+          if (selection.size >= 200) { event.target.checked = false; status('A shortlist keeps up to 200 places.'); return; }
+          selection.set(id, entry(id).name);
+        } else selection.delete(id);
+        if (mode === 'shortlist') { render(); node('count').focus(); } else updateSavedControls();
+      });
+      listen(node('results'), 'click', async event => {
+        const button = event.target.closest('[data-place-action]');
+        const row = button && entry(button.closest('[data-place-id]').dataset.placeId);
+        if (!row || world !== state.activeWorldId) return;
+        close();
+        if (button.dataset.placeAction === 'map') await focusMap(row); else await openDossier(row.id);
+      });
+      listen(node('saved'), 'change', () => {
+        selectedList = node('saved').value; const savedList = list();
+        if (savedList) {
+          selection = new Map(savedList.places.map(row => [row.id, row.name])); node('name').value = savedList.name;
+          criteria = {...savedList.criteria}; if (catalog) options();
+        }
+        node('confirm-delete').hidden = true; page = 0; render({resetScroll: true});
+        savedStatus(savedList ? 'Saved places and search filters loaded.' : 'Your selection is ready to save as a new list.');
+      });
+      listen(node('restore-criteria'), 'click', () => { if (!list()) return; criteria = {...list().criteria}; if (catalog) options(); mode = 'results'; page = 0; render({resetScroll: true}); });
+      listen(node('save-new'), 'click', () => mutate('create'));
+      listen(node('update'), 'click', () => mutate('update'));
+      listen(node('delete'), 'click', () => { node('confirm-delete').hidden = false; node('confirm-delete-button').focus(); });
+      listen(node('cancel-delete'), 'click', () => { node('confirm-delete').hidden = true; node('delete').focus(); });
+      listen(node('confirm-delete-button'), 'click', () => mutate('delete'));
+    }
+    function dispose() { generation += 1; saveGeneration += 1; for (const remove of listeners.splice(0)) remove(); initialized = false; }
+    return {init, dispose, open};
+  }
+  return {create};
+}));

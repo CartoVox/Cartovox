@@ -210,6 +210,16 @@
         });
       }
 
+      function composePlaceFinderDomain() {
+        return window.AtlasPlaceFinder.create({
+          document, state, fetch: (...args) => window.fetch(...args),
+          escapeHtml: actions.escapeHtml, model: window.AtlasPlaceFinderModel,
+          focusMap: row => actions.focusWorldMapCoordinate(row.lat, row.lon,
+            state.activeLayer || 'relief', true, {label: row.name, glyph: '◆'}),
+          openDossier: id => services.gazetteerDomain.show(id),
+        });
+      }
+
       function composeMapWrapDomain() {
         return window.AtlasMapWrap.create({
           document,
@@ -645,6 +655,7 @@
         composeMapCatalogDomain,
         composeMapExportsDomain,
         composeSavedMapViewsDomain,
+        composePlaceFinderDomain,
         composeMapWrapDomain,
         composeWorldPanelDomain,
         currentMapView,

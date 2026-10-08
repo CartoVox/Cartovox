@@ -573,6 +573,8 @@ worldHotspotsDomain.init();
 
 const savedMapViewsDomain = appActions.composeSavedMapViewsDomain();
 savedMapViewsDomain.init();
+const placeFinderDomain = appActions.composePlaceFinderDomain();
+placeFinderDomain.init();
 
 const atlasPlateBrowserDomain = workspaceAssets.defer('world', () => appActions.composeAtlasPlateBrowserDomain());
 
