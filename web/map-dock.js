@@ -316,18 +316,29 @@
       for (const panel of [viewMenu?.querySelector('.map-dock-popover'), toolList, exportMenu()]) {
         if (panel && !popovers().some(([open]) => open === panel)) clearPlacement(panel);
       }
-      if (!active || !floating()) {
+      if (!active) return;
+      if (!floating()) {
         for (const [panel] of popovers()) clearPlacement(panel);
+        const rail = el('world-task-rail')?.getBoundingClientRect();
+        const ceiling = Math.max(host.getBoundingClientRect().top, rail?.bottom || 0) + EDGE;
+        for (const [panel] of popovers()) {
+          const natural = parseFloat(win.getComputedStyle(panel).maxHeight) || panel.scrollHeight;
+          const room = panel.getBoundingClientRect().bottom - ceiling;
+          panel.style.maxHeight = `${Math.max(0, Math.floor(Math.min(natural, room)))}px`;
+        }
         return;
       }
       const hostBox = host.getBoundingClientRect();
       const barBox = dock.getBoundingClientRect();
       const rise = grip ? Math.max(0, -grip.offsetTop) : 0;
+      const rail = el('world-task-rail')?.getBoundingClientRect();
+      const ceiling = rail && rail.height > 0
+        ? Math.max(hostBox.top, rail.bottom) : hostBox.top;
       for (const [panel, trigger] of popovers()) {
         panel.style.removeProperty('max-height');
         const natural = parseFloat(win.getComputedStyle(panel).maxHeight) || panel.scrollHeight;
         const wanted = Math.min(panel.scrollHeight, natural);
-        const above = barBox.top - rise - hostBox.top - EDGE * 2;
+        const above = barBox.top - rise - ceiling - EDGE * 2;
         const below = hostBox.bottom - barBox.bottom - EDGE * 2;
         const up = above >= wanted || above >= below;
         panel.dataset.open = up ? 'up' : 'down';

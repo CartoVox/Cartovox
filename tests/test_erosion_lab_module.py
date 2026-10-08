@@ -177,9 +177,9 @@ def test_overlay_url_uses_current_settings_and_clear_restores_the_map():
       });
     """)
     assert result["shown"]["src"] == (
-        "/api/worlds/w%2F1/erosion-lab/overlay?key=incision&divisor=4&passes=3"
+        "/api/worlds/w%2F1/erosion-lab/overlay?key=incision&divisor=4&passes=3&projection=equirectangular&centre=0"
     )
-    assert result["shown"]["hidden"] is False
+    assert result["shown"]["hidden"] is True  # Revealed only after this image loads.
     assert result["shown"]["scale"] == "Full colour at the 99th percentile."
     assert result["shown"]["toggles"] == [["active", True]]
     assert result["cleared"] == {"hidden": True, "scale": ""}
@@ -198,4 +198,3 @@ def test_app_commands_use_injected_controllers():
         ('acceptErosion', 'accept', []),
         ('pollErosionJob', 'poll', []),
     ])
-

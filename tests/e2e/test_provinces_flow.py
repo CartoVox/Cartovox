@@ -53,9 +53,12 @@ def open_and_divide(province_page):
     page.locator("#world-dashboard .eyebrow").filter(has_text="Active r0001").wait_for(state="attached")
     province_page.open_workspace("write", "dossier")
     _open_lore_editor(page)
-    expect(page.locator("#le-provinces")).to_be_visible()
+    sections = page.get_by_label("Jump to a Lore editor section", exact=True)
+    sections.select_option("lore-section-le-realm-select")
     # The lore editor fills its realms once the world's lore is in.
     page.locator("#le-realm-select").select_option("realm_0")
+    sections.select_option("le-provinces")
+    expect(page.locator("#le-provinces")).to_be_visible()
     keep = page.locator("#le-provinces-keep")
     expect(page.locator("#le-provinces-rows")).to_contain_text("not been divided into provinces yet")
     expect(keep).to_have_text("Divide every realm")

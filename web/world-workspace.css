@@ -1970,10 +1970,39 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 @layer workspaces {
 #app #tab-studio .render-task-workspace > .world-tool-ledge { flex: none; margin: 0; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); }
 #app #tab-studio #btn-zoom-reset { min-width: 24px; min-height: 24px; }
+
+/* Comparison controls stay together below the rail; the planet clears their
+   measured height and the HD card, including wrapped rows. */
+#app #tab-studio .map-split-labels {
+  top: calc(var(--world-drawer-top) + var(--map-resolution-clearance, 0px) + 8px);
+  left: var(--world-workspace-inset); right: var(--world-workspace-inset);
+  display: flex; align-items: start; justify-content: space-between;
+  flex-wrap: wrap; gap: var(--space-2); z-index: 17;
+}
+#app #tab-studio .map-split-labels[hidden] { display: none; }
+#app #tab-studio .map-split-label {
+  position: static; min-width: 0; max-width: 100%; flex-wrap: wrap;
+  padding: var(--space-2); line-height: 1.3;
+}
+#app #tab-studio .map-split-label-right { margin-left: auto; }
+#app #tab-studio .map-split-pick { min-width: 0; max-width: 100%; flex: 1 1 140px; }
+#app #tab-studio .map-split-close { position: static; flex: none; margin-left: auto; }
+#app #tab-studio .map-hd-card {
+  top: calc(var(--world-drawer-top) + var(--map-resolution-clearance, 0px) + 8px);
+  z-index: 17;
+}
+#app #tab-studio .studio-layout:has(:is(.map-split-labels, .map-hd-card):not([hidden])) :is(#world-planet, #world-context-panel) {
+  top: var(--map-tool-card-bottom, 150px);
+  max-height: calc(100% - var(--map-tool-card-bottom, 150px) - var(--world-readout-clearance, var(--world-workspace-bottom)));
+}
+#app #tab-studio .map-minimap-close { top: 4px; right: 4px; }
 }
 
 @media (max-width: 899px) {
 @layer workspaces {
+  #app #tab-studio .map-split-label-left { display: none; }
+  #app #tab-studio .map-split-label-right { width: 100%; }
+  #app #tab-studio .map-minimap { width: 160px; right: 12px; bottom: 160px; }
   #app #tab-studio #render-studio.render-task-workspace[open] {
     height: min(58dvh, 560px, calc(100% - var(--world-drawer-top) - var(--world-readout-clearance, var(--world-bar-clearance, 112px))));
   }

@@ -21,6 +21,8 @@ MARKUP = """
   <button id="named" type="button"></button>
   <button id="export" type="button" title="Export the finished map">Export</button>
   <button id="solve" type="button">Calculate</button>
+  <label for="look">Map look</label><select id="look"></select>
+  <label>Amount<input id="amount" type="range"></label>
 </main>
 """
 
@@ -196,3 +198,24 @@ def test_the_words_after_the_colon_become_the_icons_description(page):
     set_title(page, "#named", "Pause")
     assert page.eval_on_selector(
         "#named", "node => node.getAttribute('aria-description')") is None
+
+
+@pytest.mark.parametrize('selector,name', [('#look', 'Map look'), ('#amount', 'Amount')])
+def test_loading_hints_preserve_native_control_names(page, selector, name):
+    set_disabled(page, selector, True, 'Waiting for the saved world.')
+    assert label_of(page, selector) is None
+    assert page.get_by_label(name, exact=True).count() == 1
+    set_disabled(page, selector, False)
+    assert label_of(page, selector) is None
+    assert tip_of(page, selector) is None
+
+
+def test_clearing_a_generated_icon_title_releases_only_its_own_name(page):
+    set_title(page, '#named', 'Play: Start the preview')
+    set_title(page, '#named', '')
+    assert label_of(page, '#named') is None
+    assert page.locator('#named').get_attribute('aria-description') is None
+    set_title(page, '#named', 'Play: Start the preview')
+    page.locator('#named').evaluate("el=>el.setAttribute('aria-label','Authored name')")
+    set_title(page, '#named', '')
+    assert label_of(page, '#named') == 'Authored name'

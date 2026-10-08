@@ -1869,12 +1869,6 @@ body.cmdk-open .ui-tip { display: none; }
 #app #map-viewport.has-timeline .map-minimap { bottom: 268px; }
 }
 
-@media (max-width: 899px) {
-@layer overrides {
- #app .map-minimap, #app .map-split-labels { display: none !important; }
-}
-
-}
 @layer components {
 
 #app .map-timeline-tick:first-child { transform: none; align-items: flex-start; }

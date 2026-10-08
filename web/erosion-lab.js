@@ -14,6 +14,7 @@
 
     function create(context = {}) {
       const doc = context.document || {};
+      const win = context.window || {};
       const state = context.state || {};
       const request = context.fetch;
       const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
@@ -37,6 +38,9 @@
       let previewVersion = 0;
       let acceptVersion = 0;
       let pollVersion = 0;
+      let overlayWorld = null;
+      let panelObserver = null;
+      let resizeObserver = null;
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
@@ -93,6 +97,8 @@
 
           const slider = doc.createElement('input');
           slider.type = 'range';
+          slider.id = `erosion-control-${control.id}`;
+          head.htmlFor = slider.id;
           slider.min = String(control.min);
           slider.max = String(control.max);
           slider.step = String(control.step);
@@ -305,12 +311,24 @@
           layer.className = 'erosion-overlay-img';
           layer.alt = '';
           doc.getElementById?.('map-container')?.appendChild(layer);
+          listen(layer, 'load', () => {
+            if (!erosion.overlay || overlayWorld !== state.activeWorldId) return;
+            fitOverlay();
+            layer.classList.remove('hidden');
+          });
+          listen(layer, 'error', () => {
+            if (!erosion.overlay || overlayWorld !== state.activeWorldId) return;
+            layer.classList.add('hidden');
+            const status = doc.getElementById?.('erosion-status');
+            if (status) status.textContent = 'This overlay could not load. Choose it again to retry.';
+          });
         }
         return layer;
       }
 
       function clearOverlay() {
         erosion.overlay = null;
+        overlayWorld = null;
         const layer = doc.getElementById?.('erosion-overlay-img');
         if (layer) layer.classList.add('hidden');
         const scale = doc.getElementById?.('erosion-overlay-scale');
@@ -322,6 +340,7 @@
       function showOverlay(overlay) {
         if (!state.activeWorldId || !makeParameters) return;
         erosion.overlay = overlay.id;
+        overlayWorld = state.activeWorldId;
         const parameters = new makeParameters({
           key: overlay.id,
           divisor: String(erosion.divisor),
@@ -329,15 +348,37 @@
         Object.entries(erosion.settings || {}).forEach(([key, value]) => {
           parameters.set(key, String(value));
         });
+        parameters.set('projection', context.projection?.activeId?.() || 'equirectangular');
+        parameters.set('centre', String(context.projection?.centreLongitude?.() || 0));
         const layer = overlayLayer();
+        layer.classList.add('hidden');
         layer.src = `/api/worlds/${encodeURIComponent(state.activeWorldId)}`
           + `/erosion-lab/overlay?${parameters.toString()}`;
-        layer.classList.remove('hidden');
         doc.querySelectorAll?.('.erosion-overlay-btn').forEach((button) => {
           button.classList.toggle('active', button.textContent === overlay.label);
         });
         const scale = doc.getElementById?.('erosion-overlay-scale');
         if (scale) scale.textContent = overlay.note;
+      }
+
+      function fitOverlay() {
+        const layer = doc.getElementById?.('erosion-overlay-img');
+        const image = doc.getElementById?.('active-map-img');
+        const rect = context.geometry?.geoRectInLayout(image, context.currentGeoFrame?.());
+        if (!layer || !rect) return;
+        Object.assign(layer.style, { inset: 'auto', left: `${rect.left}px`,
+          top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+      }
+
+      function refreshOverlay() {
+        if (!erosion.overlay) return;
+        if (overlayWorld !== state.activeWorldId) { clearOverlay(); return; }
+        const overlay = erosion.catalog?.overlays.find(row => row.id === erosion.overlay);
+        if (overlay) showOverlay(overlay);
+      }
+
+      function hideOverlayWhileMapChanges() {
+        doc.getElementById?.('erosion-overlay-img')?.classList.add('hidden');
       }
 
       async function accept() {
@@ -463,6 +504,21 @@
         listen(doc.getElementById?.('btn-erosion-accept'), 'click', accept);
         listen(doc.getElementById?.('erosion-controls'), 'input', handleControlInput);
         listen(doc.getElementById?.('erosion-overlays'), 'click', handleOverlayClick);
+        listen(doc.getElementById?.('active-map-img'), 'load', refreshOverlay);
+        listen(doc, 'cartovox:projection-changed', hideOverlayWhileMapChanges);
+        listen(doc, 'cartovox:map-turned', hideOverlayWhileMapChanges);
+        listen(win, 'resize', fitOverlay);
+        if (win.ResizeObserver) {
+          resizeObserver = new win.ResizeObserver(fitOverlay);
+          const image = doc.getElementById?.('active-map-img');
+          if (image) resizeObserver.observe(image);
+        }
+        if (win.MutationObserver) {
+          panelObserver = new win.MutationObserver(() => {
+            if (panel.classList.contains('hidden')) clearOverlay();
+          });
+          panelObserver.observe(panel, { attributes: true, attributeFilter: ['class'] });
+        }
         return controller;
       }
 
@@ -473,6 +529,8 @@
         acceptVersion += 1;
         stopPolling();
         clearOverlay();
+        panelObserver?.disconnect();
+        resizeObserver?.disconnect();
         while (ownedListeners.length) {
           const listener = ownedListeners.pop();
           listener.target.removeEventListener?.(

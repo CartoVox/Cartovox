@@ -497,8 +497,8 @@ def overlay_field(world_dir: str, key: str,
             "source": "this bench, at preview resolution"}
 
 
-def render_overlay(overlay: Mapping[str, Any], out_path: str) -> str:
-    """Draw an overlay as a transparent PNG, warm for cut and cool for fill."""
+def overlay_image(overlay: Mapping[str, Any]):
+    """Paint the unprojected transparent sheet, warm for cut and cool for fill."""
     from PIL import Image
 
     field = np.asarray(overlay["field"], dtype=float)
@@ -520,9 +520,14 @@ def render_overlay(overlay: Mapping[str, Any], out_path: str) -> str:
     pixels[..., 3] = np.clip(
         np.where(land, strength, 0.0) * 235.0, 0, 255).astype(np.uint8)
 
+    return Image.fromarray(pixels, mode="RGBA")
+
+
+def render_overlay(overlay: Mapping[str, Any], out_path: str) -> str:
+    """Draw an overlay as a transparent PNG, warm for cut and cool for fill."""
     os.makedirs(os.path.dirname(os.path.abspath(out_path)) or ".",
                 exist_ok=True)
-    Image.fromarray(pixels, mode="RGBA").save(out_path)
+    overlay_image(overlay).save(out_path)
     return out_path
 
 

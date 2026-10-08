@@ -32,7 +32,11 @@
       function composeErosionLabDomain() {
         return window.AtlasErosionLab.create({
           document,
+          window,
           state,
+          projection: window.AtlasMapProjection,
+          geometry: window.AtlasMapGeometry,
+          currentGeoFrame: () => window.AtlasEditorBridge?.currentGeoFrame(),
           fetch: (...args) => window.fetch(...args),
           escapeHtml: actions.escapeHtml,
           displayUnit: actions.displayUnit,

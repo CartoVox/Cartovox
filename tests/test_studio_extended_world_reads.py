@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
-from studio_routes.parsers import FileResponse
+from studio_routes.parsers import BinaryResponse, FileResponse
 from studio_routes.world_read import dispatch_world_read_route
 
 
@@ -98,16 +98,19 @@ def test_feature_and_erosion_reads_publish_typed_outputs(tmp_path):
     with (
         patch("world.erosion_lab.overlay_field",
               return_value=[[0.5]]) as overlay,
-        patch("world.erosion_lab.render_overlay") as render_overlay,
+        patch("world.erosion_lab.overlay_image") as overlay_image,
     ):
+        from PIL import Image
+        overlay_image.return_value = Image.new('RGBA', (16, 8), (255, 100, 0, 120))
         response = _dispatch(
             tmp_path, "erosion-lab/overlay",
             {"key": ["incision"], "divisor": ["4"]})
-    assert isinstance(response, FileResponse)
-    assert response.path == str(world / "erosion_overlay_incision.png")
+    assert isinstance(response, BinaryResponse)
+    assert response.body.startswith(b'\x89PNG')
+    assert not list(world.glob('erosion_overlay_*.png'))
     assert response.content_type == "image/png"
     assert overlay.call_args.kwargs["divisor"] == 4
-    render_overlay.assert_called_once_with([[0.5]], response.path)
+    overlay_image.assert_called_once_with([[0.5]])
 
 
 def test_file_plate_and_style_reads_keep_path_and_catalog_contracts(tmp_path):

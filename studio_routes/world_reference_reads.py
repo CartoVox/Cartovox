@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+import io
 import math
 import os
 import urllib.parse
 import zipfile
 
 from studio_routes.parsers import (
+    BinaryResponse,
     FileResponse,
     JsonResponse,
     RouteResponse,
@@ -497,6 +499,7 @@ def get_classification(_world_id: str, world_dir: str, _query: Query,
 def get_erosion_overlay(_world_id: str, world_dir: str, query: Query,
                         _params: Mapping[str, str]) -> RouteResponse:
     from world import erosion_lab as erosion_lab_mod
+    from world.presentation import project_image, turn_source, normalise_projection
 
     key = query_value(query, "key", "incision") or "incision"
     settings = {}
@@ -505,17 +508,22 @@ def get_erosion_overlay(_world_id: str, world_dir: str, query: Query,
         if raw is not None:
             settings[control["id"]] = raw
     try:
+        projection = normalise_projection(query_value(query, "projection", "equirectangular"))
+        centre = _finite_query(query, "centre", "0")
         divisor = int(query_value(
             query, "divisor", str(erosion_lab_mod.DEFAULT_DIVISOR)))
         overlay = erosion_lab_mod.overlay_field(
             world_dir, key, settings, divisor=divisor)
+        image = project_image(turn_source(erosion_lab_mod.overlay_image(overlay), centre), projection)
+        output = io.BytesIO()
+        image.save(output, format="PNG")
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
-    target = os.path.join(world_dir, f"erosion_overlay_{key}.png")
-    erosion_lab_mod.render_overlay(overlay, target)
-    return FileResponse(target, content_type="image/png")
+    # Concurrent settings/projections must never overwrite the same disk file
+    # between drawing the overlay and the HTTP server sending its bytes.
+    return BinaryResponse(output.getvalue(), content_type="image/png")
 
 
 def get_tectonic_audit(_world_id: str, world_dir: str, _query: Query,

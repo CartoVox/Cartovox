@@ -363,6 +363,11 @@
       const st = stage();
       if (!host || !st) return null;
       split.img = make('img', 'map-split-img', { alt: 'Second map view for comparison', hidden: '' });
+      split.img.addEventListener('load', () => {
+        split.img.hidden = !split.on;
+        fitToPlate(split.img);
+        syncSplit();
+      });
       st.appendChild(split.img);
       split.divider = make('div', 'map-split-divider', { hidden: '', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Split view divider' });
       const handle = make('div', 'map-split-handle');
@@ -370,7 +375,7 @@
       split.divider.appendChild(handle);
       split.labels = make('div', 'map-split-labels', { hidden: '' });
       const left = make('span', 'map-split-label map-split-label-left');
-      const rightWrap = make('label', 'map-split-label map-split-label-right');
+      const rightWrap = make('div', 'map-split-label map-split-label-right');
       const rightCaption = make('span', null, { text: 'Compare with' });
       split.pick = make('select', 'map-split-pick', { 'aria-label': 'Second map view' });
       rightWrap.append(rightCaption, split.pick);
@@ -411,6 +416,7 @@
       rightWrap.append(modes, split.stackControls, closeSplit);
       split.labels.append(left, rightWrap);
       host.append(split.divider, split.labels);
+      resizer?.observe(split.labels);
       /* The map pans on pointerdown anywhere in the viewport and swallows
          the event; the picker must keep its own. */
       ['pointerdown', 'mousedown', 'click', 'wheel', 'dblclick'].forEach(type => {
@@ -464,7 +470,16 @@
     function setSplitView(id) {
       const view = catalogViews().find(row => row.id === id);
       split.view = view ? view.id : null;
-      if (view && split.img) split.img.src = view.url;
+      if (view && split.img) {
+        const address = new (win.URL || URL)(g('mapViewUrl')?.(view) || view.url, win.location?.href || 'http://atlas.local');
+        address.searchParams.set('projection', win.AtlasMapProjection?.activeId?.() || 'equirectangular');
+        address.searchParams.set('centre_lon', String(win.AtlasMapProjection?.centreLongitude?.() || 0));
+        const source = `${address.pathname}${address.search}`;
+        if (split.img.getAttribute('src') !== source) {
+          split.img.hidden = true;
+          split.img.src = source;
+        } else if (split.img.complete && split.img.naturalWidth) split.img.hidden = !split.on;
+      }
       syncSplit();
     }
 
@@ -483,6 +498,7 @@
       if (split.stackControls) split.stackControls.hidden = !stacked;
       split.divider.hidden = stacked;
       split.labels.classList.toggle('is-stacked', stacked);
+      syncCardClearance();
       split.img.style.opacity = stacked ? String(split.opacity) : '';
       split.img.style.mixBlendMode = stacked && split.multiply ? 'multiply' : '';
       if (stacked) {
@@ -831,6 +847,7 @@
       on: false, arming: false, img: null, select: null, box: null, card: null,
       nodes: {}, bounds: null, scale: 4, style: 'relief', summary: null,
       request: 0, drag: null, worldId: null,
+      waitingForFlatMap: false,
     };
 
     function hdButton() { return el('btn-map-hd'); }
@@ -894,10 +911,12 @@
       hd.nodes.redo = make('button', 'map-hd-again', { type: 'button', text: 'New rectangle',
         'data-tip': 'Choose another rectangle.' });
       hd.nodes.leave = make('button', 'map-hd-leave', { type: 'button', text: 'Leave HD region' });
-      controls.append(hd.nodes.style, hd.nodes.scale, hd.nodes.save, hd.nodes.redo, hd.nodes.leave);
+      hd.nodes.prepare = make('button', 'map-hd-again map-hd-prepare', { type: 'button', text: 'Use Stretched & draw', hidden: '' });
+      controls.append(hd.nodes.style, hd.nodes.scale, hd.nodes.save, hd.nodes.redo, hd.nodes.prepare, hd.nodes.leave);
       hd.nodes.note = make('p', 'map-hd-note', { text: '' });
       hd.card.append(head, controls, hd.nodes.note);
       host.appendChild(hd.card);
+      resizer?.observe(hd.card);
 
       ['pointerdown', 'mousedown', 'click', 'wheel', 'dblclick'].forEach(type => {
         hd.card.addEventListener(type, event => event.stopPropagation());
@@ -912,6 +931,21 @@
       });
       hd.nodes.leave.addEventListener('click', () => setHd(false));
       hd.nodes.redo.addEventListener('click', () => armHd());
+      hd.nodes.prepare.addEventListener('click', () => {
+        // Use the presentation owner's normal save/redraw path. The next image
+        // load arms selection only while this same world and request are open.
+        hd.waitingForFlatMap = true;
+        const wasTurned = Boolean(Number(win.AtlasMapProjection?.centreLongitude?.()));
+        el('btn-zoom-reset')?.click();
+        const projection = el('map-projection-select');
+        if (win.AtlasMapProjection?.activeId?.() !== 'equirectangular' && projection && !projection.disabled) {
+          projection.value = 'equirectangular';
+          projection.dispatchEvent(new win.Event('change', { bubbles: true }));
+        } else if (hdUsesFlatMap() && !wasTurned) {
+          hd.waitingForFlatMap = false;
+          armHd();
+        }
+      });
 
       hd.select.addEventListener('pointerdown', event => {
         if (event.button !== 0) return;
@@ -966,9 +1000,36 @@
       hd.box.style.height = `${Math.abs(clientY - hd.drag.y)}px`;
     }
 
+    function hdUsesFlatMap() {
+      const projection = win.AtlasMapProjection;
+      return (!projection?.activeId || projection.activeId() === 'equirectangular')
+        && !Number(projection?.centreLongitude?.());
+    }
+
+    function hdProjectionPrompt() {
+      hd.request += 1;
+      hd.on = false;
+      hd.worldId = worldId();
+      disarmHd();
+      hd.img.hidden = true;
+      hd.card.hidden = false;
+      viewport()?.classList.remove('has-hd');
+      hd.nodes.title.textContent = 'Draw an HD region on a flat map';
+      hd.nodes.caption.textContent = 'Use Stretched at the original meridian to keep the refined terrain aligned.';
+      hd.nodes.note.textContent = '';
+      [hd.nodes.style, hd.nodes.scale, hd.nodes.save, hd.nodes.redo].forEach(node => { node.hidden = true; });
+      hd.nodes.prepare.hidden = false;
+    }
+
     function armHd() {
       ensureHd();
       if (!hd.select) return;
+      if (!hdUsesFlatMap()) { hdProjectionPrompt(); return; }
+      hd.waitingForFlatMap = false;
+      hd.worldId = worldId();
+      hd.nodes.prepare.hidden = true;
+      [hd.nodes.style, hd.nodes.scale, hd.nodes.save, hd.nodes.redo].forEach(node => { node.hidden = false; });
+      hd.card.hidden = true;
       hd.arming = true;
       hd.select.hidden = false;
       hd.select.classList.remove('is-nudged');
@@ -1042,6 +1103,7 @@
       const id = worldId();
       ensureHd();
       if (!id || !hd.card) return;
+      if (!hdUsesFlatMap()) { hdProjectionPrompt(); return; }
       disarmHd();
       hd.on = true;
       hd.worldId = id;
@@ -1096,7 +1158,9 @@
         return;
       }
       hd.request += 1;
+      hd.waitingForFlatMap = false;
       hd.on = false;
+      hd.worldId = null;
       hd.bounds = null;
       hd.summary = null;
       hd.card.hidden = true;
@@ -1108,7 +1172,7 @@
     }
 
     function toggleHd() {
-      if (hd.on) { setHd(false); return; }
+      if (hd.on || (hd.card && !hd.card.hidden)) { setHd(false); return; }
       if (hd.arming) { disarmHd(); return; }
       setHd(true);
     }
@@ -1245,11 +1309,11 @@
     }
 
     function captureGrid() { return {mode: grid.mode, size: {...grid.size}}; }
-    function transientView() { return time.on ? 'Time strip' : split.on ? 'Compare' : hd.on || hd.arming ? 'HD region' : ''; }
+    function transientView() { return time.on ? 'Time strip' : split.on ? 'Compare' : hd.on || hd.arming || (hd.card && !hd.card.hidden) ? 'HD region' : ''; }
     function showMainMap() {
       if (split.on) setSplit(false);
       if (time.on) setTimeline(false);
-      if (hd.on || hd.arming) setHd(false);
+      if (hd.on || hd.arming || (hd.card && !hd.card.hidden)) setHd(false);
     }
     function applyGrid(value) {
       for (const key of ['square', 'hex']) {
@@ -1272,6 +1336,19 @@
     }
 
     /* ============================================================ wiring */
+    function syncCardClearance() {
+      const layout = viewport()?.closest?.('.studio-layout');
+      if (!layout) return;
+      const top = layout.getBoundingClientRect().top;
+      const bottom = Math.max(0, ...[split.labels, hd.card]
+        .filter(node => node && !node.hidden)
+        .map(node => node.getBoundingClientRect().bottom - top));
+      const value = `${Math.ceil(bottom) + 8}px`;
+      if (layout.style.getPropertyValue('--map-tool-card-bottom') !== value) {
+        layout.style.setProperty('--map-tool-card-bottom', value);
+      }
+    }
+
     function onStageChange() {
       syncMinimap();
       if (split.on) syncSplit();
@@ -1281,18 +1358,26 @@
         const lane = time.lanes[time.lane];
         if (lane?.kind === 'frames') fitToPlate(time.frame); else fitToPlate(time.overlay);
       }
+      syncCardClearance();
     }
 
     /* A turned sheet, or one drawn in another projection, puts every
        meridian somewhere else. */
     function onMapTurned() {
       if (grid.mode !== 'off') renderGrid();
+      if (split.on && split.img) split.img.hidden = true;
+      if ((hd.on || hd.arming) && !hdUsesFlatMap()) hdProjectionPrompt();
     }
 
     function onImageLoad() {
-      if (split.on) fitToPlate(split.img);
+      if (split.on) {
+        fillSplitPicker();
+        setSplitView(split.view);
+        fitToPlate(split.img);
+      }
       if (grid.mode !== 'off') renderGrid();
-      if ((hd.on || hd.arming) && hd.worldId && hd.worldId !== worldId()) setHd(false);
+      if (hd.worldId && hd.worldId !== worldId()) setHd(false);
+      if (hd.waitingForFlatMap && hdUsesFlatMap()) armHd();
       if (time.loadedFor && time.loadedFor !== worldId()) { time.loadedFor = null; if (time.on) setTimeline(true); }
       onStageChange();
     }

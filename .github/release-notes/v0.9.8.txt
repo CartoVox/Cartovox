@@ -125,6 +125,27 @@ recorded here before Delta V7 is released.
 
 ## World exploration
 
+- **Map menus stay clear of the workspace rail.** Appearance, Tools and Export
+  now use the available height below the rail, including short and narrow
+  windows. Escape still closes the menu and returns focus to its launcher.
+- **Split, Stack and Minimap stay usable at smaller sizes.** Comparison
+  controls wrap together below the rail; the planet card moves below them.
+  Narrow windows keep their comparison controls and minimap, with close buttons
+  inside the visible frame. Opacity, Multiply and the second map remain reachable.
+  The comparison image refreshes with the current projection, meridian and look.
+- **Erosion previews follow the map.** Overlay colours now use the selected
+  projection and meridian, fit the geographic picture and resize with it.
+  Switching tools clears the overlay; a pending redraw hides the old one.
+  Independent preview requests no longer overwrite a shared image file.
+- **HD regions use the matching map geometry.** From a curved projection or a
+  turned map, Use Stretched & draw opens the supported flat view at its original
+  meridian. Changing projection or turning afterward removes the old HD overlay
+  instead of leaving refined terrain over the wrong location. Regional relief,
+  temperature, rainfall, drainage and PNG export remain available.
+- **Lab readings and control names stay visible and accurate.** Climate Lab's
+  seasonal readings remain on screen as the season or layer changes. Its inputs
+  and Erosion Lab's sliders have explicit labels. Temporary loading explanations
+  no longer replace the names of Map look and Shallows after loading finishes.
 - **Find any map layer from one place.** Map layers offers Search all map layers
   and All, Favourites and Recent views. Search covers names, descriptions and
   categories, including advanced layers without changing the Essentials setting.

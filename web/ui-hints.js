@@ -362,6 +362,14 @@
             clearTip(node);
             node.hintTipFromTitle = undefined;
           }
+          if (node.hintLabelFromTitle && node.getAttribute('aria-label') === node.hintLabelFromTitle) {
+            node.removeAttribute('aria-label');
+            node.hintLabelFromTitle = undefined;
+          }
+          if (node.hintDescriptionFromTitle && node.getAttribute('aria-description') === node.hintDescriptionFromTitle) {
+            node.removeAttribute('aria-description');
+            node.hintDescriptionFromTitle = undefined;
+          }
           node.removeAttribute('title');
           return;
         }
@@ -377,7 +385,8 @@
         const name = title.split(':')[0].trim() || title;
         const rest = title.slice(title.indexOf(':') + 1).trim();
         const labelNow = node.getAttribute('aria-label');
-        if (!node.hasAttribute('aria-labelledby') && !(node.textContent || '').trim()
+        if (!node.hasAttribute('aria-labelledby') && !node.labels?.length
+            && !node.dataset.disabledReason && !(node.textContent || '').trim()
             && (labelNow === null || labelNow === node.hintLabelFromTitle)) {
           node.setAttribute('aria-label', name);
           node.hintLabelFromTitle = name;
