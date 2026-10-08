@@ -80,6 +80,25 @@ def test_sidebar_tools_stay_reachable_and_the_lore_draft_survives_closing(atlas_
     assert footer.is_visible()
 
 
+def test_section_navigation_starts_at_the_top(atlas_page):
+    page = open_desk(atlas_page)
+    page.set_viewport_size({'width': page.viewport_size['width'], 'height': 600})
+    content = page.locator('#dossier-content')
+    # A short window makes the fixture's real Realms page overflow.
+    open_compendium_section(page, 'realms')
+    content.locator('h1').wait_for(state='visible')
+    content.evaluate('el => { el.scrollTop = 250; }')
+    assert content.evaluate('el => el.scrollTop') > 100
+    open_compendium_section(page, 'lands')
+    page.wait_for_function("document.querySelector('#dossier-content').scrollTop === 0")
+    open_compendium_section(page, 'realms')
+    content.evaluate('el => { el.scrollTop = 250; }')
+    assert content.evaluate('el => el.scrollTop') > 100
+    # Reselecting the same page should also return to its heading.
+    open_compendium_section(page, 'realms')
+    page.wait_for_function("document.querySelector('#dossier-content').scrollTop === 0")
+
+
 def test_overview_questions_keep_their_context_and_inline_answer_actions(atlas_page):
     # The standard fixture has no question context. Supply real lore data
     # here so this journey exercises the disclosure as well as inline edits.

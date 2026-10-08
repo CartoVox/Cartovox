@@ -159,6 +159,9 @@
 
     function selectView(view) {
       state.activeCodexView = view;
+      // Navigation starts a new page. Content refreshes (searches, edits,
+      // lazy data) do not pass here, so they retain the reader's position.
+      if (elements.dossierContent) elements.dossierContent.scrollTop = 0;
       if (view === 'lands') state.activeLandRegionId = null;
       codexNavLinks().forEach(link => link.classList.toggle(
         'active', link.dataset.view === view));
