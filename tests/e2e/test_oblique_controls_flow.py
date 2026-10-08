@@ -1,0 +1,93 @@
+"""Adjust an actual saved artwork bundle and download the resulting camera view."""
+import hashlib
+import re
+from pathlib import Path
+
+from PIL import Image
+import pytest
+from playwright.sync_api import expect
+
+from world import render_studio
+
+pytestmark = pytest.mark.e2e
+
+
+@pytest.mark.parametrize('theme', ['dark', 'light'])
+def test_oblique_controls_preview_download_reset_and_return(atlas_page, tmp_path, theme):
+    world = atlas_page.server.world_dir
+    bundle = world / 'renders' / 'Tester artwork'
+    render_studio.render(str(world), str(bundle), resolution=768,
+        layers=['ocean', 'land', 'relief', 'rivers'],
+        appearance={'filter': 'sepia'})
+    originals = [world / 'world_data.npz', bundle / 'render_manifest.json',
+                 *sorted((bundle / 'layers').glob('*.png'))]
+    before = {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in originals}
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.set_theme(theme)
+    atlas_page.open_world_tool('#btn-open-render')
+    expect(page.locator('#btn-open-render')).to_contain_text('Render Studio')
+    page.locator('#render-task-export').click()
+    opener = page.locator('[data-render-oblique="Tester artwork"]')
+    opener.click()
+    dialog = page.locator('#oblique-dialog')
+    expect(dialog).to_be_visible()
+    for label in ('Camera tilt', 'Relief height', 'Side shading'):
+        expect(dialog.get_by_role('slider', name=re.compile('^' + label))).to_be_visible()
+    expect(page.locator('#oblique-status')).to_have_text('Preview is up to date.')
+    page.wait_for_function("document.querySelector('#oblique-image').naturalWidth===768")
+    first_src = page.locator('#oblique-image').get_attribute('src')
+    # Native ranges support the keyboard, including a completely flat view.
+    for name, value in [('pitch', '42'), ('height', '2.5'), ('shade', '65')]:
+        page.locator('#oblique-' + name).fill(value)
+    expect(page.locator('#oblique-map')).to_be_disabled()
+    expect(page.locator('#oblique-download')).to_be_hidden()
+    with page.expect_response(lambda response: response.url.endswith('/render-studio/oblique')
+                              and response.request.method == 'POST') as response:
+        page.locator('#oblique-update').click()
+    report = response.value.json()
+    assert report['pitch_deg'] == 42
+    assert report['relief_share'] == pytest.approx(.55)
+    assert report['face_shade'] == pytest.approx(.35)
+    expect(page.locator('#oblique-status')).to_have_text('Preview is up to date.')
+    page.wait_for_function("document.querySelector('#oblique-image').complete && document.querySelector('#oblique-image').naturalWidth>0")
+    assert page.locator('#oblique-image').get_attribute('src') != first_src
+    with page.expect_download() as download:
+        page.locator('#oblique-download').click()
+    target = tmp_path / 'oblique.png'
+    download.value.save_as(target)
+    with Image.open(target) as image:
+        assert image.size == (report['size']['width'], report['size']['height'])
+        assert 'tilted 42 degrees' in image.info['Description']
+    # Last focusable item wraps to Close; Escape restores the original action.
+    dialog.locator('summary').focus()
+    page.keyboard.press('Tab')
+    expect(page.locator('#oblique-close')).to_be_focused()
+    page.keyboard.press('Shift+Tab')
+    expect(dialog.locator('summary')).to_be_focused()
+    bounds = dialog.evaluate('(el)=>({width:el.clientWidth, scroll:el.scrollWidth, height:el.getBoundingClientRect().height})')
+    assert bounds['scroll'] <= bounds['width'] + 1
+    assert bounds['height'] <= atlas_page.viewport['height']
+    artifacts = Path('out/test-artifacts/oblique-controls')
+    artifacts.mkdir(parents=True, exist_ok=True)
+    dialog.screenshot(path=str(artifacts / f"{atlas_page.viewport['name']}-{theme}.png"))
+    if atlas_page.viewport['name'] == 'desktop':
+        page.set_viewport_size({'width': 760, 'height': 800})
+        assert page.locator('#oblique-stage').bounding_box()['width'] > 650
+        dialog.screenshot(path=str(artifacts / f'midwidth-{theme}.png'))
+        page.set_viewport_size({key: atlas_page.viewport[key] for key in ('width', 'height')})
+    page.keyboard.press('Escape')
+    expect(dialog).to_be_hidden()
+    expect(opener).to_be_focused()
+    opener.click()
+    expect(page.locator('#oblique-height')).to_have_value('2.5')
+    expect(page.locator('#oblique-status')).to_have_text('Preview is up to date.')
+    page.locator('#oblique-reset').click()
+    expect(page.locator('#oblique-height')).to_have_value('1')
+    page.locator('#oblique-height').fill('0')
+    page.locator('#oblique-update').click()
+    expect(page.locator('#oblique-status')).to_have_text('Preview is up to date.')
+    page.locator('#oblique-map').click()
+    expect(dialog).to_be_hidden()
+    expect(page.locator('#active-map-view-title')).to_contain_text('oblique')
+    assert {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in originals} == before

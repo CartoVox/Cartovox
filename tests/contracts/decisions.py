@@ -677,13 +677,13 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
         "and takes the map fullscreen, and reads Exit focus while on. The "
         "accessible name stays Focus map."),
     "btn-open-render": (
-        "Render", "Edit artwork",
-        "Delta V5 (design audit): Render Studio edits a drawing of the world, "
-        "never the world; the tile says what it edits. The workbench keeps "
-        "its name, Render Studio, in its own header."),
+        "Render", "Render Studio",
+        "Delta V7 tester feedback: restore the discoverable Render Studio "
+        "name on its entrance. Edit artwork remains a search alias and "
+        "the tooltip explains colours and oblique terrain views."),
     "btn-view-render-studio": (
-        "Render", "Edit artwork",
-        "Delta V5 (design audit): the Map aids door to Render Studio takes the "
+        "Render", "Render Studio",
+        "Delta V7: the Map aids door to Render Studio takes the "
         "Tools tile's name, so one workbench has one name."),
     "world-tool-group:1": (
         "Change the world", "Inspect",

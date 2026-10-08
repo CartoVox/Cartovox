@@ -82,7 +82,7 @@ def test_tools_are_grouped_by_task_and_a_pin_keeps_one_beside_the_next(atlas_pag
     assert menu.locator(".world-tool-group").all_text_contents() == [
         "Inspect", "Geography", "Simulation", "Artwork"]
     expect(page.locator("#btn-open-sculptor")).to_contain_text("Sculpt terrain")
-    expect(page.locator("#btn-open-render")).to_contain_text("Edit artwork")
+    expect(page.locator("#btn-open-render")).to_contain_text("Render Studio")
     page.locator("#btn-climate-lab").click()
     lab = page.locator("#climate-lab-panel")
     expect(lab).to_be_visible()

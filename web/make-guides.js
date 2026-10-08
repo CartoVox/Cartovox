@@ -21,7 +21,7 @@
       ]},
     {id:'artwork', title:'For sharing', subtitle:'A finished map', icon:'i-export',
       note:'Compose a map with a point of view, then take the finished artwork with you.', steps:[
-        {title:'Find the map’s character', text:'Compare illustrated art directions and adjust terrain, water and ink in Edit artwork.', action:'artwork-look', label:'Choose the look'},
+        {title:'Find the map’s character', text:'Compare illustrated art directions and adjust terrain, water and ink in Render Studio.', action:'artwork-look', label:'Choose the look'},
         {title:'Make it yours', text:'Add titles, captions, symbols and other artwork. Existing custom details stay editable.', action:'artwork-edit', label:'Arrange the artwork'},
         {title:'Preview, then export', text:'Check the composition and output sizes. Create a render bundle, then download its finished files.', action:'artwork-export', label:'Preview & export', secondary:{action:'atlas-export',label:'Or bind an atlas PDF'}},
       ]},

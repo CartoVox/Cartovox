@@ -1,0 +1,148 @@
+/* Adjustable camera over a saved artwork bundle; never edits the terrain. */
+(function (root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.AtlasRenderOblique = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+  const DEFAULTS = Object.freeze({pitch: 58, height: 1, shade: 38});
+
+  function create(context = {}) {
+    const {document: doc, state, showOnMap, URL: urls = globalThis.URL} = context;
+    const request = context.fetch;
+    const node = name => doc.getElementById?.(`oblique-${name}`);
+    const remembered = new Map(), listeners = [];
+    let active = null, generation = 0, imageUrl = null, busy = false;
+    // Keep requests serial even if a dialog closes and reopens during a draw.
+    let pending = Promise.resolve();
+    const values = () => Object.fromEntries(Object.keys(DEFAULTS).map(
+      key => [key, Number(node(key).value)]));
+    const keyFor = (world, entry) => JSON.stringify([world, entry.name]);
+    const matches = (session, revision) => active === session && generation === revision
+      && state.activeWorldId === session.world && node('dialog').open;
+    function listen(target, type, handler) {
+      target?.addEventListener(type, handler);
+      if (target) listeners.push([target, type, handler]);
+    }
+    function releaseImage() {
+      node('image')?.removeAttribute('src');
+      node('download')?.removeAttribute('href');
+      if (imageUrl) urls.revokeObjectURL(imageUrl);
+      imageUrl = null;
+    }
+    function sync() {
+      const chosen = values();
+      node('pitch-value').textContent = `${chosen.pitch}°`;
+      node('height-value').textContent = `${chosen.height}×`;
+      node('shade-value').textContent = `${chosen.shade}%`;
+      if (!active) return;
+      remembered.set(keyFor(active.world, active.entry), chosen);
+      const stale = JSON.stringify(chosen) !== JSON.stringify(active.drawn);
+      node('update').disabled = busy;
+      node('map').disabled = busy || stale || !active.report;
+      node('download').hidden = busy || stale || !imageUrl;
+      if (!busy) node('status').textContent = stale
+        ? 'Settings changed. Update the preview to see them.' : 'Preview is up to date.';
+    }
+    async function draw() {
+      if (!active || busy) return;
+      const session = active, revision = generation, chosen = values();
+      const current = () => matches(session, revision);
+      busy = true; sync();
+      node('status').textContent = 'Drawing the tilted terrain…';
+      node('stage').setAttribute('aria-busy', 'true');
+      const work = async () => {
+        if (!current()) return;
+        const endpoint = `/api/worlds/${encodeURIComponent(session.world)}/render-studio/oblique`;
+        const response = await request(`/api/worlds/${encodeURIComponent(session.world)}/render-studio/oblique`, {method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({name: session.entry.name, pitch: chosen.pitch,
+            relief: chosen.height * 0.22, shade: 1 - chosen.shade / 100})});
+        const report = await response.json();
+        if (!current()) return;
+        if (!response.ok) throw new Error(report.error || 'The oblique view could not be drawn.');
+        const image = await request(`${endpoint}?name=${encodeURIComponent(session.entry.name)}&t=${Date.now()}`);
+        if (!current()) return;
+        if (!image.ok) throw new Error('The drawing could not be opened.');
+        const blob = await image.blob();
+        if (!current()) return;
+        releaseImage();
+        imageUrl = urls.createObjectURL(blob);
+        node('image').src = imageUrl;
+        node('image').hidden = false;
+        node('empty').hidden = true;
+        node('download').href = imageUrl;
+        node('download').download = `${session.entry.name}_oblique.png`;
+        node('details').textContent = [report.statement, ...(report.notes || [])].join('\n\n');
+        session.report = report; session.drawn = chosen;
+      };
+      const task = pending.then(work);
+      pending = task.catch(() => {});
+      try {
+        await task;
+        if (current()) { busy = false; sync(); }
+      } catch (error) {
+        if (current()) {
+          busy = false; sync();
+          node('status').textContent = `${error.message} Update preview to retry.`;
+        }
+      } finally {
+        if (current()) node('stage').setAttribute('aria-busy', 'false');
+      }
+    }
+    function closed() {
+      const opener = active?.opener;
+      generation += 1; active = null; busy = false; releaseImage();
+      if (opener?.isConnected) opener.focus({preventScroll: true});
+    }
+    function close() { node('dialog').close(); closed(); }
+    function open(entry, opener) {
+      if (!entry?.tiltable || !state.activeWorldId || !node('dialog')) return;
+      generation += 1; releaseImage(); busy = false;
+      active = {world: state.activeWorldId, entry, opener};
+      const chosen = remembered.get(keyFor(active.world, entry)) || DEFAULTS;
+      for (const key of Object.keys(DEFAULTS)) node(key).value = chosen[key];
+      node('name').textContent = entry.name;
+      node('image').hidden = true; node('empty').hidden = false;
+      node('details').textContent = '';
+      if (!node('dialog').open) node('dialog').showModal();
+      node('pitch').focus();
+      return draw();
+    }
+    function init() {
+      if (listeners.length || !node('dialog')) return;
+      for (const key of Object.keys(DEFAULTS)) listen(node(key), 'input', sync);
+      listen(node('update'), 'click', draw);
+      listen(node('reset'), 'click', () => {
+        for (const key of Object.keys(DEFAULTS)) node(key).value = DEFAULTS[key];
+        sync();
+      });
+      listen(node('close'), 'click', close);
+      listen(node('dialog'), 'close', () => { if (!node('dialog').open) closed(); });
+      listen(node('dialog'), 'keydown', event => {
+        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
+        if (event.key !== 'Tab') return;
+        const items = [...node('dialog').querySelectorAll('button:not(:disabled),input,a[href],summary')]
+          .filter(item => !item.hidden && item.getClientRects().length);
+        const first = items[0], last = items[items.length - 1];
+        if (event.shiftKey && doc.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && doc.activeElement === last) { event.preventDefault(); first.focus(); }
+      });
+      listen(node('map'), 'click', () => {
+        if (!active?.report || busy || state.activeWorldId !== active.world
+            || JSON.stringify(values()) !== JSON.stringify(active.drawn)) return;
+        const session = active;
+        close();
+        showOnMap(session.entry, session.report, session.world);
+      });
+    }
+    function dispose() {
+      generation += 1; active = null; busy = false; releaseImage();
+      node('dialog')?.close();
+      for (const [target, type, handler] of listeners.splice(0)) target.removeEventListener(type, handler);
+    }
+    return Object.freeze({init, open, dispose});
+  }
+  return {create};
+}));

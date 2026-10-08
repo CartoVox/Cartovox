@@ -2658,7 +2658,8 @@ def oblique_view(world_dir: str, bundle_dir: str, *,
         extra={"render_bundle": os.path.basename(root),
                "oblique": {key: view[key] for key in (
                    "pitch_deg", "exaggeration", "metres_per_pixel",
-                   "face_shade", "supersample")}})
+                   "face_shade", "supersample")}
+                   | {"relief_share": relief_share}})
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(prefix=".oblique-", suffix=".png",
@@ -2685,6 +2686,8 @@ def oblique_view(world_dir: str, bundle_dir: str, *,
         "file": target,
         "size": {"width": view["size"][0], "height": view["size"][1]},
         "pitch_deg": view["pitch_deg"],
+        "relief_share": relief_share,
+        "face_shade": view["face_shade"],
         "exaggeration": view["exaggeration"],
         "metres_per_pixel": view["metres_per_pixel"],
         "supersample": view["supersample"],

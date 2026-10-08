@@ -62,7 +62,7 @@
     ['btn-erosion-lab', 'Erosion Lab', 'e'],
     ['btn-report-map', 'Report this map', null],
     ['btn-open-sculptor', 'Sculpt terrain', 's'],
-    ['btn-open-render', 'Render Studio', 'n'],
+    ['btn-open-render', 'Render Studio', 'n', 'edit artwork oblique relief colours colors layered export'],
     ['btn-toggle-map-library', 'Map library', 'b'],
     ['btn-toggle-world-panel', 'World details panel', 'w'],
     ['btn-export-dropdown', 'Export menu', 'x'],

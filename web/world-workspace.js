@@ -60,7 +60,7 @@
        they edit. Recorded in RELABELLED in tests/contracts/decisions.py. */
     const TOOL_LABELS = Object.freeze({
       'editor-toolbar': 'Sculpt terrain',
-      'render-studio': 'Edit artwork',
+      'render-studio': 'Render Studio',
     });
     const PANEL_TASK = Object.freeze({
       'world-context-panel': 'world',
@@ -514,8 +514,8 @@
             renderJump.className = 'hud-action world-view-aid';
             renderJump.id = 'btn-view-render-studio';
             renderJump.textContent = TOOL_LABELS['render-studio'];
-            renderJump.title = 'Edit artwork in Render Studio: editable paths or a large finished sheet';
-            renderJump.setAttribute('aria-label', 'Edit artwork');
+            renderJump.title = 'Edit artwork, colours and oblique terrain views in Render Studio';
+            renderJump.setAttribute('aria-label', 'Render Studio');
             row.insertBefore(renderJump, row.children[planet ? 3 : 2] || null);
             sentence?.remove();
           }

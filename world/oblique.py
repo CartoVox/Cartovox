@@ -135,12 +135,14 @@ def exaggeration_for(elevation, *, rows: int, pitch_deg: float,
     still report what was done.
     """
     field = np.asarray(elevation, dtype=np.float64)
+    if float(share) == 0:
+        return 0.0
     relief = float(np.nanmax(field) - np.nanmin(field)) if field.size else 0.0
     if not math.isfinite(relief) or relief <= 0.0:
         return DEFAULT_EXAGGERATION
     frame = max(int(rows), 1) * math.cos(_pitch(pitch_deg))
-    wanted = max(frame * float(share), 1.0)
-    return max(wanted * max(float(metres_per_pixel), 1e-6) / relief, 1e-6)
+    wanted = max(frame * float(share), 0.0)
+    return max(wanted * max(float(metres_per_pixel), 1e-6) / relief, 0.0)
 
 
 def project_points(points: Sequence[Sequence[float]], *, rows: int,
@@ -259,6 +261,11 @@ def project_sheet(sheet: np.ndarray, elevation: np.ndarray, *,
             f"Pitch must be between 0 and {MAX_PITCH_DEGREES:g} degrees")
     if not 0.0 <= float(face_shade) <= 1.0:
         raise ValueError("Face shade runs from 0 (black) to 1 (unshaded)")
+    if not 0.0 <= float(relief_share) <= 1.0:
+        raise ValueError("Relief must be a finite share between 0 and 1")
+    if exaggeration is not None and (
+            not math.isfinite(float(exaggeration)) or float(exaggeration) < 0):
+        raise ValueError("Exaggeration must be a finite non-negative number")
     if not 0.0 <= float(sky_share) < 1.0:
         raise ValueError("The sky is a share of the frame, below 1")
 

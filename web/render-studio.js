@@ -134,6 +134,10 @@
       let historyUnsubscribe = null;
       let detailBefore = null;
       let stopTaskLayout = null;
+      const obliqueTools = typeof module !== 'undefined' && module.exports
+        ? require('./render-oblique.js') : globalThis.AtlasRenderOblique;
+      const obliqueCamera = obliqueTools?.create({document: doc, state, fetch: request,
+        URL: objectUrl, showOnMap: showOblique});
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
@@ -721,8 +725,9 @@
               tilt.type = 'button';
               tilt.className = 'btn btn-ghost btn-sm';
               tilt.textContent = 'Oblique view';
-              tilt.title = 'Tilt this sheet so its terrain has a far side. '
-                + 'A picture, not a plate: the vertical scale is invented.';
+              tilt.title = 'Adjust the tilt, relief height and side shading of this artwork.';
+              tilt.setAttribute('aria-haspopup', 'dialog');
+              tilt.setAttribute('aria-controls', 'oblique-dialog');
               tilt.dataset.renderOblique = entry.name;
               actions.appendChild(tilt);
             }
@@ -753,36 +758,12 @@
         const tilt = event.target.closest?.('[data-render-oblique]');
         if (tilt) {
           const tilted = studio.renders.get(tilt.dataset.renderOblique);
-          if (tilted) tiltOutput(tilted, tilt);
+          if (tilted) obliqueCamera?.open(tilted, tilt);
           return;
         }
         const button = event.target.closest?.('[data-render-view]');
         const entry = button && studio.renders.get(button.dataset.renderView);
         if (entry) viewOutput(entry);
-      }
-
-      async function tiltOutput(entry, button) {
-        if (!state.activeWorldId || !entry?.name || !entry.tiltable) return;
-        const worldId = state.activeWorldId;
-        try {
-          const { response, report } = await trackWork(async () => {
-            const answer = await request(
-              `/api/worlds/${encodeURIComponent(worldId)}/render-studio/oblique`,
-              { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: entry.name }) });
-            return { response: answer, report: await answer.json() };
-          }, {
-            control: button, working: 'Tilting…',
-            notice: { title: `Still tilting ${entry.name}`,
-                      detail: 'A large sheet takes a while to flatten and tilt. The saved bundle is not changed.' },
-          });
-          if (!response.ok) throw new Error(report.error || 'the tilt failed');
-          if (state.activeWorldId !== worldId) return;
-          showOblique(entry, report, worldId);
-        } catch (error) {
-          const progress = doc.getElementById?.('render-progress');
-          if (progress) progress.textContent = error.message;
-        }
       }
 
       function showOblique(entry, report, worldId) {
@@ -1014,6 +995,7 @@
         const panel = doc.getElementById?.('render-studio');
         if (!panel) return controller;
         initialized = true;
+        obliqueCamera?.init();
         setupTasks(panel);
         listen(panel, 'toggle', () => {
           if (panel.open) open();
@@ -1081,6 +1063,7 @@
       function dispose() {
         if (!initialized) return;
         initialized = false;
+        obliqueCamera?.dispose();
         stopTaskLayout?.(); stopTaskLayout = null;
         stopHearingClears?.();
         planVersion += 1;

@@ -213,6 +213,7 @@
   <link rel="stylesheet" href="app-settings.css">
   <link rel="stylesheet" href="gallery.css">
   <link rel="stylesheet" href="voxels.css">
+  <link rel="stylesheet" href="render-oblique.css">
   <!-- The studio's chrome: the workspace rail, section bar, two control
        tiers and hover hints, then the Survey Sheet's desk, sheet and
        instruments. Shared chrome sits in components; workspace-owned layout
@@ -2674,9 +2675,9 @@
                         class="btn btn-ghost btn-sm workbench-toggle"
                         type="button" aria-expanded="false"
                         aria-controls="render-studio"
-                        title="Compose a large layered drawing of this world">
+                        title="Render Studio: edit artwork, colours and oblique terrain views">
                   <svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg>
-                  <span>Render</span>
+                  <span>Render Studio</span>
                 </button>
                 <button id="btn-toggle-map-library"
                         class="btn btn-ghost btn-sm map-library-toggle"
@@ -8328,6 +8329,32 @@
 
   <!-- One shared answer to "where is the world on screen", used by the lore
        overlay, the cell inspector and the terrain editor alike. -->
+  <dialog id="oblique-dialog" aria-labelledby="oblique-title">
+    <header class="oblique-head">
+      <div><h2 id="oblique-title">Oblique terrain</h2><p id="oblique-name"></p></div>
+      <button type="button" id="oblique-close" class="icon-btn" aria-label="Close oblique terrain"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </header>
+    <div class="oblique-body">
+      <div id="oblique-stage" aria-label="Oblique artwork preview">
+        <p id="oblique-empty">Your artwork, seen from a new angle.</p>
+        <img id="oblique-image" alt="Oblique preview of the saved map artwork" hidden>
+      </div>
+      <aside class="oblique-settings" aria-label="Oblique display settings">
+        <label for="oblique-pitch">Camera tilt <output id="oblique-pitch-value" for="oblique-pitch">58°</output><input id="oblique-pitch" type="range" min="0" max="75" step="1" value="58"></label>
+        <label for="oblique-height">Relief height <output id="oblique-height-value" for="oblique-height">1×</output><input id="oblique-height" type="range" min="0" max="4" step="0.25" value="1" aria-describedby="oblique-height-note"></label>
+        <p class="oblique-note" id="oblique-height-note">1× uses the automatic height for this sheet. Lower it for gentle relief, or raise it for dramatic peaks.</p>
+        <label for="oblique-shade">Side shading <output id="oblique-shade-value" for="oblique-shade">38%</output><input id="oblique-shade" type="range" min="0" max="100" step="1" value="38"></label>
+        <div class="btn-row"><button type="button" id="oblique-update" class="btn btn-primary btn-sm">Update preview</button><button type="button" id="oblique-reset" class="btn btn-ghost btn-sm">Reset</button></div>
+        <p class="oblique-note">Uses this saved bundle's colours and layers. Change the artwork in Render Studio and draw a new bundle to use a different look.</p>
+      </aside>
+    </div>
+    <footer class="oblique-foot">
+      <p id="oblique-status" role="status"></p>
+      <div class="btn-row"><button type="button" id="oblique-map" class="btn btn-secondary btn-sm" disabled>View on map</button><a id="oblique-download" class="btn btn-ghost btn-sm" hidden>Save PNG</a></div>
+    </footer>
+    <details><summary>About this view</summary><p id="oblique-details"></p></details>
+  </dialog>
+
   <dialog id="voxel-dialog" class="voxel-dialog" aria-labelledby="voxel-title">
     <header class="voxel-header">
       <div><span class="eyebrow">Terrain explorer</span><h2 id="voxel-title">3D terrain</h2><p id="voxel-world-name"></p></div>
@@ -8441,6 +8468,7 @@
   <script src="render-recipes.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>
   <script src="tabletop-launch.js" defer></script>
   <script src="map-documents.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>
+  <script src="render-oblique.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>
   <script src="render-studio.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>
   <script src="tester-reports.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="tectonic-director.js" defer></script>

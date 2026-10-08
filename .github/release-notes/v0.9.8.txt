@@ -272,6 +272,23 @@ recorded here before Delta V7 is released.
 
 ## Map artwork and exports
 
+- **Render Studio is easier to find.** Its Tools and Map appearance entrances
+  now say Render Studio instead of Edit artwork, matching the editor's heading.
+  Search also recognises Edit artwork, oblique, relief and colour terms; Make's
+  artwork guide uses the same name.
+- **Adjust the Oblique view.** A saved render bundle's Oblique view opens a
+  dedicated preview with camera tilt (0–75°), relief height (0–4× the automatic
+  height for that sheet), and side shading. Update preview redraws the view;
+  Reset restores the defaults. Save PNG downloads that preview, or View on map
+  opens it in the main viewer. Settings are remembered per bundle during the
+  session, and the PNG records the camera settings and scale explanation.
+- **Keep the artwork's look while changing its relief.** Oblique carries the
+  saved bundle's colours and terrain layers through the tilt, without changing
+  the artwork document or simulated ground. Zero relief produces a flat view.
+  Pending changes are clearly marked before downloading, rendering errors can
+  be retried, and a late result cannot reopen a closed window or replace another
+  world's view. The preview fits both themes and compact windows, with keyboard
+  focus returned to its opener on close.
 - **Illustrated art directions across the map editors.** World artwork, Scene
   maps, native Settlement Studio and child maps show the three existing art
   families as compact illustrated choices. The regional lens offers them too.
@@ -445,6 +462,13 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- The Render Studio/Oblique tester follow-up passed 110 focused source and
+  module checks, 85 shared layout/stylesheet/theme checks, and 15 browser
+  journeys with six intentional viewport skips. Coverage includes actual PNG
+  downloads, zero and raised relief, camera/shading changes, unchanged source
+  terrain and artwork, retry, delayed-response ownership, session settings,
+  keyboard focus and desktop/laptop/compact layouts in both themes. These are
+  development checks; no installer was built for this follow-up.
 - The application overhaul has a section-by-section implementation and evidence
   record in docs/application-review-implementation.txt. The earlier consistency
   pass is recorded in docs/visual-consistency-pass.md. Checks used disposable

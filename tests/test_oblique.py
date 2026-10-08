@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -502,3 +503,43 @@ def test_the_control_reaches_the_route_it_names():
     assert "data-render-oblique" in source
     assert "render-studio/oblique" in source
     assert "entry.tiltable" in source
+
+
+def test_zero_relief_flattens_saved_hills_without_changing_their_colours():
+    sheet = _ramp_sheet()
+    flattened = oblique.project_sheet(sheet, _cone(), pitch_deg=0,
+        metres_per_pixel=200, relief_share=0, supersample=1, sky_share=0)
+    assert flattened['exaggeration'] == 0
+    assert np.array_equal(flattened['image'], sheet)
+    assert oblique.exaggeration_for(_flat(), rows=SIZE, pitch_deg=58,
+        metres_per_pixel=200, share=0) == 0
+
+
+@pytest.mark.parametrize('settings', [
+    {'relief_share': float('nan')}, {'relief_share': float('inf')},
+    {'relief_share': -1}, {'relief_share': 1.1},
+    {'exaggeration': float('nan')}, {'exaggeration': -1},
+])
+def test_invalid_relief_is_rejected_before_allocating_a_projection(settings):
+    with pytest.raises(ValueError, match='Relief|Exaggeration'):
+        _project(_ramp_sheet(), _cone(), **settings)
+
+
+def test_camera_controls_change_saved_output_and_leave_artwork_and_terrain_intact(world, tmp_path):
+    from studio_routes.world_actions import post_render_studio_oblique
+    bundle = os.path.join(rs.renders_dir(world), 'camera-controls')
+    rs.render(world, bundle, resolution=256, layers=LAYERS)
+    source = Path(world)
+    before = {p: p.read_bytes() for p in [source / 'world_data.npz',
+        Path(bundle) / 'render_manifest.json', *sorted((Path(bundle) / 'layers').glob('*.png'))]}
+    first = post_render_studio_oblique('world', world, {
+        'name': 'camera-controls', 'pitch': 35, 'relief': .11, 'shade': .9}, {})
+    first_pixels = Path(bundle, 'oblique.png').read_bytes()
+    second = post_render_studio_oblique('world', world, {
+        'name': 'camera-controls', 'pitch': 65, 'relief': .44, 'shade': .4}, {})
+    assert first.status == second.status == 200
+    assert second.body['exaggeration'] > first.body['exaggeration']
+    assert second.body['face_shade'] == .4
+    assert second.body['relief_share'] == .44
+    assert Path(bundle, 'oblique.png').read_bytes() != first_pixels
+    assert {p: p.read_bytes() for p in before} == before
