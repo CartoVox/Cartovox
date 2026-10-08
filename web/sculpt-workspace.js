@@ -1,0 +1,122 @@
+/* The Sculpt workbench presents the editor's original controls and actions. */
+'use strict';
+window.AtlasSculptWorkspace = {mount() {
+  const node = id => document.getElementById(id);
+  const panel = node('editor-toolbar');
+  if (!panel || panel.classList.contains('sculpt-workspace-ready')) return null;
+  const body = panel.querySelector('.sculptor-body');
+  const picker = panel.querySelector('.sculpt-tool-picker');
+  const nav = panel.querySelector('.sculpt-task-nav');
+  const shelf = panel.querySelector('.sculpt-tool-shelf');
+  const select = node('sculpt-tool-select');
+  const browse = node('sculpt-browse-tools');
+  const buttons = [...shelf.querySelectorAll('[data-tool]')];
+  for (const group of shelf.children) {
+    const options = document.createElement('optgroup');
+    options.label = group.querySelector(':scope > span').textContent;
+    for (const button of group.querySelectorAll('[data-tool]')) {
+      const option = document.createElement('option');
+      option.value = button.dataset.tool;
+      option.textContent = button.textContent.trim();
+      options.append(option);
+    }
+    select.append(options);
+  }
+  const content = document.createElement('div');
+  content.className = 'sculpt-scroll-content';
+  const actions = node('btn-undo-edit').parentElement;
+  actions.classList.add('sculpt-document-actions');
+  actions.setAttribute('aria-label', 'Sculpt history and rebuild');
+  const status = node('sculpt-status');
+  for (const child of [...body.children]) {
+    if (![picker, nav, actions, status].includes(child)) content.append(child);
+  }
+  body.append(content, actions, status);
+  node('sculpt-control-grid').after(node('sculpt-gesture-hint'));
+
+  const catalogue = document.createElement('section');
+  catalogue.id = 'sculpt-tool-catalogue';
+  catalogue.hidden = true;
+  catalogue.setAttribute('aria-label', 'Browse Sculpt tools');
+  const head = document.createElement('div');
+  head.className = 'sculpt-catalogue-head';
+  const title = document.createElement('strong');
+  title.textContent = `All ${buttons.length} tools`;
+  const close = document.createElement('button');
+  close.type = 'button'; close.className = 'btn btn-ghost btn-sm';
+  close.textContent = 'Back to settings';
+  const search = document.createElement('input');
+  search.type = 'search'; search.placeholder = 'Find a tool';
+  search.setAttribute('aria-label', 'Find a Sculpt tool');
+  head.append(title, close, search);
+  catalogue.append(head, shelf); body.append(catalogue);
+  function filter() {
+    const words = search.value.trim().toLowerCase().split(/\s+/);
+    for (const button of buttons) {
+      const text = `${button.textContent} ${button.title} ${button.dataset.tip || ''}`.toLowerCase();
+      button.hidden = !words.every(word => text.includes(word));
+    }
+    for (const group of shelf.children) group.hidden = ![...group.querySelectorAll('[data-tool]')].some(button => !button.hidden);
+    title.textContent = search.value.trim()
+      ? `${buttons.filter(button => !button.hidden).length} matching tools` : `All ${buttons.length} tools`;
+  }
+  function showCatalogue(show, {focus = true} = {}) {
+    catalogue.hidden = !show;
+    browse.setAttribute('aria-expanded', String(show));
+    for (const element of [picker, content, nav, actions]) element.inert = show;
+    if (show) { search.value = ''; filter(); if (focus) search.focus(); }
+    else { search.value = ''; filter(); if (focus) select.focus({preventScroll: true}); }
+  }
+  browse.addEventListener('click', () => showCatalogue(catalogue.hidden));
+  close.addEventListener('click', () => showCatalogue(false));
+  search.addEventListener('input', filter);
+  catalogue.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault(); event.stopPropagation(); showCatalogue(false);
+  });
+  select.addEventListener('change', () => buttons.find(button => button.dataset.tool === select.value)?.click());
+  shelf.addEventListener('click', event => {
+    if (event.target.closest('[data-tool]')) {
+      showCatalogue(false); content.scrollTop = 0;
+    }
+  });
+
+  const edits = document.createElement('section');
+  edits.id = 'sculpt-edit-review'; edits.setAttribute('aria-label', 'Edits and rebuild plan');
+  const heading = document.createElement('h3'); heading.textContent = 'Edits and rebuild plan';
+  node('editor-impact-preview').before(edits);
+  edits.append(heading, node('pending-edits-count'), node('editor-impact-preview'), node('sculpt-pending-list'),
+    node('applied-edits-panel'), node('editor-edit-plan'));
+  function reveal(target) {
+    showCatalogue(false, {focus: false});
+    if (target.tagName === 'DETAILS') target.open = true;
+    const focus = target.tagName === 'DETAILS' ? target.querySelector('summary') : target;
+    if (!focus.matches('summary,input,select,button,a')) focus.tabIndex = -1;
+    focus.focus({preventScroll: true});
+    content.scrollTop += target.getBoundingClientRect().top - content.getBoundingClientRect().top;
+  }
+  for (const [id, target] of [
+    ['sculpt-open-settings', panel.querySelector('.sculpt-tool-settings')],
+    ['sculpt-open-preview', node('sculpt-quick-look')],
+    ['sculpt-open-edits', edits], ['sculpt-open-compare', node('rebuild-drafts-panel')],
+    ['sculpt-open-help', node('sculpt-shortcuts')],
+  ]) node(id).addEventListener('click', () => reveal(target));
+  // Live preview switches stay at the top of the preview task, before Quick
+  // look's simulation preview. Its terrain-only statement keeps its own owner.
+  node('sculpt-open-preview').addEventListener('click', () => {
+    if (!node('sculpt-preview-panel').matches('.hidden,[hidden]')) reveal(node('sculpt-preview-panel'));
+  });
+  const header = panel.querySelector(':scope > summary');
+  new ResizeObserver(() => panel.style.setProperty('--sculpt-head-h',
+    `${header.getBoundingClientRect().height}px`)).observe(header);
+  panel.addEventListener('toggle', () => { if (!panel.open) showCatalogue(false, {focus: false}); });
+  panel.classList.add('sculpt-workspace-ready');
+  let active;
+  return {focusMap() {
+    const map = node('map-container');
+    if (map) { map.tabIndex = -1; map.focus({preventScroll: true}); }
+  }, sync(tool) {
+    select.value = tool;
+    if (tool !== active) { active = tool; content.scrollTop = 0; }
+  }};
+}};

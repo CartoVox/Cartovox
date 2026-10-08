@@ -50,7 +50,7 @@ def open_select(atlas_page, projection='equirectangular'):
     atlas_page.open_fixture_world()
     choose_projection(page, projection)
     raise_sculptor(page)
-    page.locator('[data-tool="select"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('select')
     # Clear the map of the panel, keeping the tool: on a phone the panel
     # covers the whole sheet.
     page.locator('#btn-minimize-sculptor').click()
@@ -266,7 +266,7 @@ def test_brushes_paint_over_the_landmarks_and_the_switch_hides_them(atlas_page):
     # A brush owns the map: a stroke across a town paints, it does not pick
     # the town up.
     page.locator('#btn-minimize-sculptor').click()
-    page.locator('[data-tool="raise"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('raise')
     page.locator('#btn-minimize-sculptor').click()
     page.wait_for_function('() => window.mapEditor.live?.ready === true')
     assert page.locator('#lore-map-overlay:not(.hidden)').count() == 1

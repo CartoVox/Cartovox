@@ -52,7 +52,7 @@ def open_forest_brush(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     raise_sculptor(page)
-    page.locator('[data-tool="forest"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('forest')
     page.wait_for_function("() => window.mapEditor.live?.ready === true")
     # The brush-size slider is logarithmic; set kilometres directly.
     page.evaluate('window.mapEditor.setBrushRadiusKm(300)')

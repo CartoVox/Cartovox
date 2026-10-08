@@ -108,7 +108,7 @@ def test_a_rail_line_and_a_causeway_are_drawn_built_and_travelled(atlas_page):
     # 1. The Road tool's Kind select: every kind of road, two railway lines
     #    and the sea lane, each label whole on one line.
     raise_sculptor(page)
-    page.locator('[data-tool="road"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('road')
     page.locator("#editor-road-control").wait_for(state="visible")
     kind = page.locator("#editor-road-class")
     assert page.locator('label[for="editor-road-class"]').inner_text().strip() == "Kind"

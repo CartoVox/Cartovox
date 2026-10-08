@@ -27,7 +27,7 @@ def test_select_paint_and_undo_on_two_hemispheres(atlas_page):
     south = (frame['left'] + frame['width'] * .73,
              frame['top'] + frame['height'] * .52)
 
-    page.locator('[data-tool="select"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('select')
     page.locator('#btn-minimize-sculptor').click()
     assert page.locator('#editor-toolbar.is-minimized').count() == 1
     before = page.evaluate('({...window.AtlasEditorBridge.state.mapPan})')
@@ -62,7 +62,7 @@ def test_select_paint_and_undo_on_two_hemispheres(atlas_page):
     assert page.locator('#feature-selection-panel').is_visible()
     # A brush paints: one hand movement is one stroke record, drawn live
     # through the Gott projection by the browser's own engine.
-    page.locator('[data-tool="mountains"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('mountains')
     page.locator('#btn-minimize-sculptor').click()
     page.wait_for_function("() => window.mapEditor.live?.ready === true")
     page.mouse.move(*south)
@@ -132,7 +132,7 @@ def test_where_settlements_fit_lies_on_the_sheet_in_any_projection(atlas_page, p
         && document.querySelector('#active-map-img').getAttribute('src')?.includes('projection={projection}')
         && document.querySelector('#active-map-img').complete""")
     raise_sculptor(page)
-    page.locator('[data-tool="settlement"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('settlement')
     assert page.locator('#editor-settlement-fit').is_checked()
     overlay = page.locator('#settlement-fit-overlay')
     page.wait_for_function("""() => {

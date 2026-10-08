@@ -164,6 +164,7 @@ def test_generated_realms_are_cleared_and_a_drawn_realm_is_founded(atlas_page):
     editor.wait_for(state="visible")
     if editor.get_attribute("open") is None:
         editor.locator(":scope > summary").click()
+    page.get_by_label('Jump to a Lore editor section', exact=True).select_option('le-peoples')
     lore = page.locator('#le-peoples [data-realms-host="lore"]')
     lore.locator("[data-realms-line]").filter(has_text="Only the realms you draw").wait_for()
     assert lore.locator('[data-realms-action="clear"]').is_disabled()
@@ -185,7 +186,7 @@ def test_generated_realms_are_cleared_and_a_drawn_realm_is_founded(atlas_page):
     #    names, places the capital and founds.
     atlas_page.open_workspace("world", "studio")
     raise_sculptor(page)
-    page.locator('[data-tool="realm"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('realm')
     page.locator("#editor-realm-control").wait_for(state="visible")
     source = page.locator('#editor-realm-source[data-realms-host="panel"]')
     source.locator("[data-realms-line]").filter(has_text="Only the realms you draw").wait_for()

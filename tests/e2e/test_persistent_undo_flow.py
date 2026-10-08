@@ -384,7 +384,7 @@ def test_sculptor_undo_survives_reload_and_steps_over_a_changed_world_are_set_as
     page = atlas_page.page
     atlas_page.open_fixture_world()
     raise_sculptor(page)
-    page.locator('[data-tool="mountains"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('mountains')
     page.wait_for_function("() => window.mapEditor.live?.ready === true")
     frame = page.evaluate("""() => window.AtlasMapGeometry.geoRectForImage(
       document.getElementById('active-map-img'), window.AtlasEditorBridge.currentGeoFrame())""")

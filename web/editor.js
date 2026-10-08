@@ -193,6 +193,7 @@ class MapEditor {
 
   init() {
     this.bindEvents();
+    this.workspace = window.AtlasSculptWorkspace?.mount();
     this.refreshUnitLabels();
     this.updateToolControls();
   }
@@ -833,6 +834,7 @@ class MapEditor {
   }
 
   updateToolControls() {
+    this.workspace?.sync(this.activeTool);
     let profile = window.AtlasSculptPreview?.toolProfile(this.activeTool) || {
       name: 'Explore map', controls: [],
       description: 'Pan and inspect without adding terrain edits.',
@@ -1833,6 +1835,9 @@ class MapEditor {
     if (event.button !== 0 || this.spaceHeld) return;
     if (this.activeTool === 'view') return;
     if (editorAppBridge().state?.mapMeasureEnabled) return;
+    // Drawing takes keyboard focus from a tool selector or brush field;
+    // preventDefault below would otherwise leave that field owning the keys.
+    this.workspace?.focusMap();
     if (this.activeTool === 'select') {
       // Selection belongs to the Sculptor. A drag must not move the sheet
       // underneath the feature being chosen, and an earlier pan must not
@@ -5599,6 +5604,7 @@ class MapEditor {
       };
       const hint = document.getElementById('editor-realm-hint');
       if (hint) hint.textContent = `Click inside ${this.realmAwaitingCapital.name} where its capital stands, or press Enter to let CartoVox choose.`;
+      this.workspace?.focusMap();
       this.flashFeedback(`Click where ${this.realmAwaitingCapital.capital || 'its capital'} stands, or press Enter`);
     } finally {
       if (!keep) {

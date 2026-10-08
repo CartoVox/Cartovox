@@ -23,7 +23,7 @@ def test_a_selected_settlement_is_staged_to_stay_in_place(atlas_page):
     longitude = -180 + (capital["col"] + 0.5) * 360 / width
 
     raise_sculptor(page)
-    page.locator('[data-tool="select"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('select')
     page.evaluate("([lat, lon]) => window.mapEditor.selectFeatureAt(lat, lon)",
                   [latitude, longitude])
     page.wait_for_function("""() => (window.mapEditor.featureCandidates || [])

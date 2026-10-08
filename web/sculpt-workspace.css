@@ -1,0 +1,83 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer workspaces {
+/* Keep the map's existing workbench bounds and compact-screen drawing band. */
+#app #tab-studio #editor-toolbar.sculpt-workspace-ready {
+  /* Only the content pane scrolls; focusing a preview control must not
+     scroll the outer workbench and move its persistent actions away. */
+  overflow: clip; scrollbar-gutter: auto;
+}
+#app #tab-studio #editor-toolbar.sculpt-workspace-ready > .sculptor-body {
+  position: absolute; inset: var(--sculpt-head-h, 64px) 0 0;
+  display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  align-items: stretch; gap: var(--space-1); min-height: 0; padding: 0;
+}
+#editor-toolbar .sculpt-tool-picker {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) 0;
+}
+#editor-toolbar #sculpt-tool-select {
+  flex: 1; min-width: 0; width: auto; min-height: var(--control-h-sm);
+  background: var(--dock-bg); color: var(--dock-ink); border: 1px solid var(--dock-line-strong);
+  font: 500 var(--text-base)/1.3 var(--sans); color-scheme: dark;
+}
+#editor-toolbar .sculpt-task-nav {
+  display: flex; flex-wrap: wrap; gap: var(--space-1);
+  padding: 0 var(--space-3) var(--space-1);
+}
+#editor-toolbar .sculpt-task-nav > button { flex: 1; padding-inline: var(--space-1); }
+#editor-toolbar .sculpt-scroll-content {
+  min-height: 0; overflow: auto; overscroll-behavior: contain;
+  scrollbar-gutter: stable; padding: var(--space-2) var(--space-3);
+  display: flex; flex-direction: column; gap: var(--space-3);
+}
+#editor-toolbar .sculpt-scroll-content > * { flex: none; min-width: 0; }
+#editor-toolbar .sculpt-tool-settings { padding: var(--space-2); }
+#editor-toolbar .sculpt-active-tool .eyebrow { display: none; }
+#editor-toolbar .sculpt-active-tool strong { font-size: var(--text-lg); }
+#editor-toolbar .sculpt-active-tool :is(small, p),
+#editor-toolbar .sculpt-gesture-hint { font-size: var(--text-sm); }
+#editor-toolbar .sculpt-document-actions {
+  display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0;
+  padding: var(--space-2) var(--space-3); border-top: 1px solid var(--dock-line-strong);
+  background: var(--dock-bg);
+}
+#editor-toolbar .sculpt-document-actions #btn-apply-resimulate { flex: 1; white-space: normal; }
+#editor-toolbar .sculpt-status {
+  margin: 0; padding: 0 var(--space-3) var(--space-1);
+  max-height: 3.5em; overflow: auto; font-size: var(--text-sm);
+}
+#editor-toolbar #sculpt-edit-review h3 { margin: 0 0 var(--space-2); font-size: var(--text-base); }
+#editor-toolbar #sculpt-tool-catalogue {
+  position: absolute; inset: 0; z-index: 5;
+  display: grid; grid-template-rows: auto minmax(0, 1fr);
+  background: var(--dock-bg); min-height: 0;
+}
+#editor-toolbar .sculpt-catalogue-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--space-2); padding: var(--space-2) var(--space-3);
+}
+#editor-toolbar .sculpt-catalogue-head input {
+  flex: 1 1 100%; min-width: 0; width: 100%;
+  background: var(--dock-bg); color: var(--dock-ink); border: 1px solid var(--dock-line-strong);
+  padding: var(--space-2); font-size: var(--text-base); color-scheme: dark;
+}
+#editor-toolbar .sculpt-tool-shelf {
+  min-height: 0; overflow: auto; padding: var(--space-2) var(--space-3);
+  align-content: start;
+}
+#editor-toolbar .sculpt-tool-group { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+#editor-toolbar .sculpt-tool-group > span { font-size: var(--text-sm); }
+#editor-toolbar .sculpt-tool-group .editor-tool-btn { min-height: var(--control-h-sm); font-size: var(--text-sm); }
+#editor-toolbar :is(#sculpt-tool-select, .sculpt-catalogue-head input):focus-visible {
+  outline: 2px solid var(--dock-accent-hi); outline-offset: 1px;
+}
+@media (max-width: 899px) {
+  /* Reserve usable settings space below the map, including at larger text
+     sizes. Both the plate and workbench use this same boundary. */
+  #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready) {
+    --world-sculpt-stage: clamp(150px, calc(100% - var(--world-readout-clearance,
+      var(--world-bar-clearance, 112px)) - 320px), 300px);
+  }
+}
+}

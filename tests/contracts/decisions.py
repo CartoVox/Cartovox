@@ -193,7 +193,6 @@ WORLD = {
         "#editor-toolbar > summary": "NESTED:btn-open-sculptor",
         "#rebuild-drafts-panel": "NESTED",
         "#sculpt-quick-look": "NESTED",
-        "#render-studio-summary": "NESTED:btn-open-render",
         "#render-group-controls": "NESTED",
         "#render-group-move-controls": "NESTED",
         "#render-object-style-controls": "NESTED",

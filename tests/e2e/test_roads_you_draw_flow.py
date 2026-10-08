@@ -144,7 +144,7 @@ def test_roads_switched_on_and_a_drawn_road_is_built(atlas_page):
     page.keyboard.press("Escape")
     atlas_page.open_workspace("world", "studio")
     raise_sculptor(page)
-    page.locator('[data-tool="road"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('road')
     page.locator("#editor-road-control").wait_for(state="visible")
     page.locator('#editor-road-source[data-realms-host="roads"] [data-realms-line]').filter(
         has_text="Roads: generated").wait_for()

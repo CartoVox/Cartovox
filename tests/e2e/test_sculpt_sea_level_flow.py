@@ -10,7 +10,7 @@ def test_flatten_to_sea_level_stays_water_across_tool_switches(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     raise_sculptor(page)
-    page.locator('[data-tool="flatten"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('flatten')
     page.wait_for_function('window.mapEditor.live?.ready')
     page.locator('#editor-target-input').fill('0')
     page.locator('#editor-target-input').dispatch_event('change')
@@ -36,7 +36,7 @@ def test_flatten_to_sea_level_stays_water_across_tool_switches(atlas_page):
     assert f"{initial['lost']} become sea" in page.locator('#sculpt-preview-summary').inner_text()
 
     for tool in ('settlement', 'flatten'):
-        page.locator(f'[data-tool="{tool}"]').click()
+        page.get_by_label('Sculpt tool', exact=True).select_option(tool)
         assert page.locator('#sculpt-live-canvas').is_visible()
         state = page.evaluate("""() => {
           const live = window.mapEditor.live;

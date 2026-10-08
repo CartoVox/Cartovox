@@ -247,6 +247,7 @@
        workbench, and a stable canvas. Loaded after the legacy map chrome so
        it can re-home those controls without changing their controllers. -->
   <link rel="stylesheet" href="/world-workspace.css">
+  <link rel="stylesheet" href="/sculpt-workspace.css">
   <link rel="stylesheet" href="/create-workspace.css">
   <link rel="stylesheet" href="/create-advanced.css">
   <link rel="stylesheet" href="/write-workspace.css">
@@ -2816,6 +2817,19 @@
                         data-panel-close aria-label="Close Sculptor"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
               </summary>
               <div class="sculptor-body">
+                <div class="sculpt-tool-picker">
+                  <label for="sculpt-tool-select">Tool</label>
+                  <select id="sculpt-tool-select" aria-label="Sculpt tool"></select>
+                  <button id="sculpt-browse-tools" type="button" class="btn btn-ghost btn-sm"
+                          aria-controls="sculpt-tool-catalogue" aria-expanded="false">Browse tools</button>
+                </div>
+                <nav class="sculpt-task-nav" aria-label="Sculpt tasks">
+                  <button id="sculpt-open-settings" type="button" class="btn btn-ghost btn-sm">Settings</button>
+                  <button id="sculpt-open-preview" type="button" class="btn btn-ghost btn-sm">Preview</button>
+                  <button id="sculpt-open-edits" type="button" class="btn btn-ghost btn-sm">Edits</button>
+                  <button id="sculpt-open-compare" type="button" class="btn btn-ghost btn-sm">Compare</button>
+                  <button id="sculpt-open-help" type="button" class="btn btn-ghost btn-sm">Help</button>
+                </nav>
                 <p id="sculpt-status" class="sculpt-status" role="status" hidden></p>
                 <div class="sculpt-workbench">
                   <section class="sculpt-tool-shelf" aria-label="Terrain tools">
@@ -8390,6 +8404,7 @@
   <script src="build-workbench.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="overlay-projection.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="sculpt-landmarks.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="sculpt-workspace.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="rebuild-location-maps.js" defer></script>
   <script src="rebuild-map-browser.js" defer></script>

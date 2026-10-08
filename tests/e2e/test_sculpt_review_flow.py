@@ -23,8 +23,8 @@ def wait_review(page):
 
 def test_measured_review_cancel_leaves_the_world_and_draft(atlas_page,tmp_path):
     page=open_sculpt(atlas_page)
-    page.locator('[data-tool="preserve"]').click(); place(page)
-    page.locator('[data-tool="mountain"]').click(); place(page)
+    page.get_by_label('Sculpt tool', exact=True).select_option('preserve'); place(page)
+    page.get_by_label('Sculpt tool', exact=True).select_option('mountain'); place(page)
     launches=[]
     page.on('request',lambda req: launches.append(req.url) if req.url.endswith('/resimulate') else None)
     before=authored_bytes(atlas_page.server.world_dir)
@@ -100,7 +100,7 @@ def test_described_cave_has_one_truthful_preview_plan_and_review(atlas_page):
 
 def test_described_region_control_stays_readable_in_every_appearance(atlas_page):
     page = open_sculpt(atlas_page)
-    page.locator('[data-tool="region"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('region')
     shape = page.locator('#editor-region-shape')
     shape.wait_for(state='visible')
 
@@ -245,7 +245,7 @@ def test_confirm_submits_exactly_the_reviewed_revision_and_overrides(atlas_page)
 
 def test_a_polygon_region_is_drawn_corner_by_corner_and_kept_exactly(atlas_page):
     page = open_sculpt(atlas_page)
-    page.locator('[data-tool="region"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('region')
     page.locator('#editor-region-shape').select_option('polygon')
     assert 'click the first again' in page.locator('#editor-region-hint').inner_text()
     target = page.locator('#active-map-img')
@@ -285,7 +285,7 @@ def test_a_polygon_region_is_drawn_corner_by_corner_and_kept_exactly(atlas_page)
 
 def test_a_polygon_region_is_dragged_out_from_its_centre(atlas_page):
     page = open_sculpt(atlas_page)
-    page.locator('[data-tool="region"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('region')
     page.locator('#editor-region-shape').select_option('sided')
     assert 'Drag out from the centre' in page.locator('#editor-region-hint').inner_text()
     page.locator('#editor-polygon-sides').fill('6')
@@ -355,7 +355,7 @@ def test_a_world_another_generator_made_is_said_before_the_rebuild(atlas_page):
     statement = page.locator('#sculpt-preview-statement').inner_text()
     assert statement.startswith('Drawn on the saved map')
     assert 'Made with an earlier Delta build' in statement
-    page.locator('[data-tool="mountain"]').click(); place(page)
+    page.get_by_label('Sculpt tool', exact=True).select_option('mountain'); place(page)
     notice = page.locator('#editor-edit-plan .edit-plan-generator')
     notice.wait_for()
     assert 'Made with an earlier Delta build.' in notice.inner_text()

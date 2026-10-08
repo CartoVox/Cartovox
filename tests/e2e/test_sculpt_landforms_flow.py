@@ -25,7 +25,7 @@ def test_canyon_and_mesa_can_be_painted_and_undone(atlas_page):
     for tool in ("canyon", "mesa"):
         if page.locator('#editor-toolbar.is-minimized').count():
             page.locator('#btn-minimize-sculptor').click()
-        page.locator(f'[data-tool="{tool}"]').click()
+        page.get_by_label('Sculpt tool', exact=True).select_option(tool)
         assert tool.title() in page.locator('#sculpt-tool-name').inner_text()
         page.locator('#editor-radius-slider').fill('1000')
         if tool == "mesa":

@@ -31,7 +31,7 @@ def open_sculpt(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     raise_sculptor(page)
-    page.locator('[data-tool="protect"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('protect')
     page.locator('#editor-radius-slider').fill('800')
     assert 'Erosion' in page.locator('#sculpt-tool-description').inner_text()
     assert page.locator('[data-sculpt-control="intensity"]').is_hidden()
@@ -65,7 +65,7 @@ def test_protect_place_overlap_undo_redo_and_reload(atlas_page):
     place(page)
     assert page.locator('#sculpt-pending-list').inner_text().count('protect') == 1
     assert page.locator('.sculpt-operation.is-protect .is-affected').count() == 0
-    page.locator('[data-tool="mountain"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('mountain')
     place(page)
     protected = page.evaluate('window.mapEditor.live.summary().affected_cells')
     artifact = Path('out/test-artifacts/protection')
@@ -113,7 +113,7 @@ def test_saved_protection_preview_and_disable(atlas_page, scope):
         {'elevation_nudges': [p]}))
     page = open_sculpt(atlas_page)
     page.wait_for_function("window.mapEditor.appliedEdits.some(op => op.mode === 'protect')")
-    page.locator('[data-tool="mountain"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('mountain')
     place(page)
     assert page.locator('.sculpt-operation.is-protect.is-applied').count() == 1
     page.locator('#applied-edits-panel > summary').click()
@@ -137,13 +137,13 @@ def test_saved_protection_preview_and_disable(atlas_page, scope):
 
 def test_preserve_saved_terrain_overrides_prior_pending_brush(atlas_page):
     page = open_sculpt(atlas_page)
-    page.locator('[data-tool="mountain"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('mountain')
     # A peak wider than the preserve that follows, so preserve takes back
     # part of it and not all of it.
     page.evaluate('window.mapEditor.setBrushRadiusKm(1400)')
     place(page)
     before = page.evaluate('window.mapEditor.live.summary().affected_cells')
-    page.locator('[data-tool="preserve"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('preserve')
     # Every brush keeps its own size, and the size slider is logarithmic
     # (its positions are not kilometres). Give preserve 800 km so it covers
     # the peak's footprint on this coarse fixture.
@@ -174,7 +174,7 @@ def test_closing_the_sculptor_puts_the_brush_down(atlas_page):
     inside the panel that had just been closed.
     """
     page = open_sculpt(atlas_page)
-    page.locator('[data-tool="mountain"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('mountain')
     assert page.evaluate('() => window.mapEditor.activeTool') == 'mountain'
     assert page.evaluate(
         '() => document.getElementById("map-container").style.cursor') == 'crosshair'
@@ -195,7 +195,7 @@ def test_a_preserved_area_can_have_a_soft_edge(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     raise_sculptor(page)
-    page.locator('[data-tool="preserve"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('preserve')
     page.locator('#editor-radius-slider').fill('800')
     blend = page.locator('#editor-blend-slider')
     blend.wait_for(state='visible')

@@ -21,12 +21,12 @@ def test_flatten_brings_raised_ground_down_and_level_land_clears_it_all(atlas_pa
     raise_sculptor(page)
 
     # Flatten levels to a low plain unless asked for the stroke's start.
-    page.locator('[data-tool="flatten"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('flatten')
     assert page.locator('#editor-target-input').input_value() == '200'
     assert not page.locator('#editor-target-auto').is_checked()
     assert page.locator('#editor-strength-val').inner_text() == '100%'
 
-    page.locator('[data-tool="level"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('level')
     assert 'Level all land' in page.locator('#sculpt-tool-name').inner_text()
     assert page.locator('[data-sculpt-control="intensity"]').is_hidden()
     assert page.locator('#editor-target-auto').is_hidden()

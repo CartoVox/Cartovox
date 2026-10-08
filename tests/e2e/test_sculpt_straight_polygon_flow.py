@@ -41,7 +41,7 @@ def _on_screen(page, frame, path):
 def _choose(page, tool, shape):
     if page.locator('#editor-toolbar.is-minimized').count():
         page.locator('#btn-minimize-sculptor').click()
-    page.locator(f'[data-tool="{tool}"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option(tool)
     page.locator('#editor-stroke-shape').select_option(shape)
     page.locator('#btn-minimize-sculptor').click()
 
@@ -54,7 +54,7 @@ def test_straight_lines_and_filled_polygons(atlas_page, tmp_path):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     raise_sculptor(page)
-    page.locator('[data-tool="raise"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('raise')
     control = page.locator('[data-sculpt-control="stroke-shape"]')
     assert control.is_visible()
     assert page.locator('#editor-stroke-shape').input_value() == 'freehand'
@@ -137,7 +137,7 @@ def test_straight_lines_and_filled_polygons(atlas_page, tmp_path):
 
     # A cliff rises beside a line, so it has no polygon.
     page.locator('#btn-minimize-sculptor').click()
-    page.locator('[data-tool="cliff"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('cliff')
     assert page.evaluate(
         "document.querySelector('#editor-stroke-shape option[value=polygon]').disabled")
     assert page.locator('#editor-stroke-shape').input_value() == 'freehand'
@@ -159,7 +159,7 @@ def test_a_polygon_with_chosen_sides_is_dragged_out_from_its_centre(atlas_page, 
     page = atlas_page.page
     atlas_page.open_fixture_world()
     raise_sculptor(page)
-    page.locator('[data-tool="raise"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('raise')
     page.wait_for_function('window.mapEditor.live?.ready === true')
     frame = _frame(page)
 
@@ -228,7 +228,7 @@ def test_a_polygon_with_chosen_sides_is_dragged_out_from_its_centre(atlas_page, 
 
     # A cliff has neither kind of polygon.
     page.locator('#btn-minimize-sculptor').click()
-    page.locator('[data-tool="cliff"]').click()
+    page.get_by_label('Sculpt tool', exact=True).select_option('cliff')
     assert page.evaluate(
         "document.querySelector('#editor-stroke-shape option[value=sided]').disabled")
     assert not sides_control.is_visible()
