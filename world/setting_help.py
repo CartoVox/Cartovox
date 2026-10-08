@@ -217,6 +217,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "weather_sheet": "climate_lab",
     "erosion_lab": "erosion_lab",
     "render_studio": "render_studio",
+    # Draws and exports saved regional ground without running the simulation.
+    "regional_art": "render_studio",
     "downscale": "zoom",
     "upsample": "zoom",
     # A child map re-simulated at a finer scale: the HD region's zoom, kept.
@@ -231,6 +233,10 @@ MODULE_SYSTEM: Dict[str, str] = {
     "projection": "projection",
     "sphere": "projection",
     "generation_preflight": "generation_preflight",
+    # Execution profiles bound resource use; these reads plan the run rather
+    # than changing the solver's physical equations.
+    "generation_performance": "generation_preflight",
+    "low_memory": "generation_preflight",
     # Coordinates a saved recipe's move between quality tiers; it does not
     # itself simulate any system or make a committed world stale.
     "resolution_upgrade": "generation_preflight",
