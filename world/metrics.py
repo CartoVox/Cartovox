@@ -128,48 +128,57 @@ _SILHOUETTE_COUNT_CHECKS = frozenset(("Major continents",
                                       "Major continent variety"))
 
 
+def topology_check_specs(archetype: str) -> List[Dict[str, Any]]:
+    """Describe the same checks search evaluates, without inventing observations."""
+    rows = {
+        "pangaea": [
+            ("Land in the great continent", "largest_land_share", 100, 85, None, True, "%"),
+            ("Major continents", "major_continent_count", 1, None, 2, True, ""),
+        ],
+        "archipelago": [
+            ("Largest landmass share", "largest_land_share", 100, None, 55, True, "%"),
+            ("Substantial islands", "island_count", 1, 12, None, True, ""),
+        ],
+        "inland_sea": [
+            ("Enclosed sea area", "inland_sea_area_mkm2", 1, .35, None, True, "M km²"),
+            ("Dominant containing landmass", "largest_land_share", 100, 45, None, False, "%"),
+        ],
+        "twin_hemispheres": [
+            ("Major continents", "major_continent_count", 1, 2, 3, True, ""),
+            ("Second-to-first mass ratio", "twin_mass_ratio", 100, 52, None, True, "%"),
+            ("Primary separation", "primary_separation_deg", 1, 55, None, False, "°"),
+        ],
+        "ice_age": [
+            ("High-latitude land available for ice sheets", "high_latitude_land_share", 100, 14, None, True, "%"),
+        ],
+        "tropical": [
+            ("Land inside the tropics", "tropical_land_share", 100, 30, None, True, "%"),
+        ],
+        "balanced": [
+            ("Major continent variety", "major_continent_count", 1, 3, 7, False, ""),
+            ("No overwhelming landmass", "largest_land_share", 100, None, 82, False, "%"),
+        ],
+    }
+    return [{"label": label, "metric": metric, "multiplier": multiplier,
+             "low": low, "high": high, "hard": hard, "unit": unit,
+             "target": _range_target(low, high, unit), "scored": True,
+             "source": "topology", "mode": "must" if hard else "prefer"}
+            for label, metric, multiplier, low, high, hard, unit
+            in rows.get(archetype, rows["balanced"])]
+
+
+def _authored_continent_count(brief: Dict[str, Any]) -> bool:
+    return any(continent_band(rule) is not None
+               for mode in ("must_have", "prefer")
+               for rule in brief.get(mode, []) or [])
+
+
 def evaluate_topology(archetype: str, metrics: Dict[str, Any]) -> Dict[str, Any]:
     """Evaluate the measurable promise made by a topology archetype."""
-    m = metrics
-    checks: List[Dict[str, Any]] = []
-    if archetype == "pangaea":
-        checks = [
-            _check("Land in the great continent", m["largest_land_share"] * 100, low=85, unit="%"),
-            _check("Major continents", m["major_continent_count"], high=2),
-        ]
-    elif archetype == "archipelago":
-        checks = [
-            _check("Largest landmass share", m["largest_land_share"] * 100, high=55, unit="%"),
-            _check("Substantial islands", m["island_count"], low=12),
-        ]
-    elif archetype == "inland_sea":
-        checks = [
-            _check("Enclosed sea area", m["inland_sea_area_mkm2"], low=0.35, unit="M km²"),
-            _check("Dominant containing landmass", m["largest_land_share"] * 100, low=45, unit="%", hard=False),
-        ]
-    elif archetype == "twin_hemispheres":
-        checks = [
-            _check("Major continents", m["major_continent_count"], low=2, high=3),
-            _check("Second-to-first mass ratio", m["twin_mass_ratio"] * 100, low=52, unit="%"),
-            _check("Primary separation", m["primary_separation_deg"], low=55, unit="°", hard=False),
-        ]
-    elif archetype == "ice_age":
-        checks = [
-            _check("High-latitude land available for ice sheets",
-                   m["high_latitude_land_share"] * 100, low=14, unit="%"),
-        ]
-    elif archetype == "tropical":
-        checks = [
-            _check("Land inside the tropics", m["tropical_land_share"] * 100,
-                   low=30, unit="%"),
-        ]
-    else:
-        checks = [
-            _check("Major continent variety", m["major_continent_count"],
-                   low=3, high=7, hard=False),
-            _check("No overwhelming landmass", m["largest_land_share"] * 100,
-                   high=82, unit="%", hard=False),
-        ]
+    checks = [{**spec, **_check(spec["label"],
+                               metrics[spec["metric"]] * spec["multiplier"],
+                               spec["low"], spec["high"], spec["hard"], spec["unit"])}
+              for spec in topology_check_specs(archetype)]
 
     hard = [item for item in checks if item["hard"]]
     passed = all(item["passed"] for item in hard)
@@ -352,7 +361,11 @@ def describe_brief_contract(brief: Dict[str, Any]) -> Dict[str, Any]:
         conflicts.append("Different exact continent counts cannot all be must-haves. Keep one count.")
     if counts & avoided:
         conflicts.append("The same continent count is required and avoided. Choose which rule to keep.")
-    return {"checks": checks, "conflicts": conflicts,
+    topology = topology_check_specs((brief.get("topology") or {}).get("archetype", "balanced"))
+    if _authored_continent_count(brief):
+        topology = [check for check in topology
+                    if check["label"] not in _SILHOUETTE_COUNT_CHECKS]
+    return {"checks": checks, "topology_checks": topology, "conflicts": conflicts,
             "note": "The search also checks each world has the land shape you picked. Climate and story details it can't measure are left for you to judge."}
 
 
@@ -373,9 +386,7 @@ def evaluate_brief_contract(brief: Dict[str, Any], metrics: Dict[str, Any]
     # A silhouette's own continent count is its default, not the author's
     # word. Asked for thirty, a balanced world's "three to seven" would mark
     # every seed that has thirty as only a near match.
-    if any(continent_band(rule) is not None
-           for mode in ("must_have", "prefer")
-           for rule in brief.get(mode, []) or []):
+    if _authored_continent_count(brief):
         checks = [item for item in checks
                   if item.get("label") not in _SILHOUETTE_COUNT_CHECKS]
     for mode in ("must_have", "prefer", "avoid"):

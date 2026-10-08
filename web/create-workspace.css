@@ -1572,7 +1572,8 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
     "map map"
-    "name fit"
+    "name name"
+    "fit fit"
     "numbers numbers";
   align-items: baseline;
   gap: var(--space-1) var(--space-2);
@@ -1626,7 +1627,8 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
 
 :where(body.create-workspace-ready) #tab-explorer .candidate-pick .candidate-fit {
   grid-area: fit;
-  padding-right: var(--space-2);
+  padding: 0 var(--space-2);
+  white-space: normal;
 }
 
 :where(body.create-workspace-ready) #tab-explorer .candidate-fit.review { color: var(--warning); }
@@ -2102,7 +2104,8 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
    beneath; beside it the seed, a globe of the same map, the numbers and
    the whole fit. The sharp map lands over the soft one in the same box. */
 :where(body.create-workspace-ready) #tab-explorer .create-choose-main {
-  --choose-strip-h: 128px;
+  /* Reserve thumbnail, title and a wrapping check label at the text scale. */
+  --choose-strip-h: calc(120px + 3em);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -2211,7 +2214,8 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
     "map map"
-    "name fit";
+    "name name"
+    "fit fit";
   align-items: baseline;
   gap: var(--space-1) 6px;
   margin: 0;
@@ -2265,6 +2269,7 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
 
 :where(body.create-workspace-ready) #tab-explorer .create-choose-neighbour .candidate-fit {
   grid-area: fit;
+  white-space: normal;
   font-size: var(--text-2xs);
 }
 
@@ -4128,4 +4133,38 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 .history-expert > :is(label, .brief-field) { margin-top: var(--space-3); }
 .history-expert > .brief-field { display: grid; }
 #history-start-preview { display: block; width: min(100%, 640px); height: auto; aspect-ratio: 2 / 1; margin: 0 auto var(--space-4); border: 1px solid var(--line); }
+}
+
+@layer workspaces {
+  /* Checks stay one click away beside Find, including from Advanced. */
+  :where(body.create-workspace-ready) #tab-explorer .create-search-submit {
+    display: grid;
+    flex: 0 1 auto;
+    gap: var(--space-1);
+    min-width: 0;
+    justify-items: end;
+  }
+  :where(body.create-workspace-ready) #tab-explorer #btn-brief-review-checks {
+    padding: 0;
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    white-space: normal;
+    text-align: end;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .thesis-pending-note {
+    color: var(--ink-2);
+    margin: var(--space-2) 0;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .thesis-search-contract > summary {
+    display: block;
+  }
+  :where(body.create-workspace-ready) #tab-explorer[data-create-detour="true"] .create-search-submit {
+    display: none;
+  }
+  @media (max-width: 620px) {
+    :where(body.create-workspace-ready) #tab-explorer .create-search-submit {
+      flex: 1 1 100%;
+      justify-items: stretch;
+    }
+  }
 }

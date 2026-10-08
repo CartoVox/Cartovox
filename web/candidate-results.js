@@ -516,9 +516,9 @@
         const judge = reviewCount(contract) || (contract?.fully_evaluated === false ? 1 : 0);
         const stamp = contractStamp(contract);
         const count = scored.length
-          ? `${passed} of ${scored.length}` : `${value(contract?.score, '%')} fit`;
+          ? `${passed} of ${scored.length} active checks passed` : 'No scored checks';
         const text = stamp.tone === 'failed' ? `${count} · missed`
-          : judge ? `${count} · ${judge} to judge` : `${count} ✓`;
+          : judge ? `${count} · ${judge} to judge` : count;
         const lines = checks.map(check => `${check.scored === false ? '?'
           : check.passed ? '✓' : '!'} ${check.label}${check.passed === false
           && check.actual ? `: ${check.actual}, wanted ${check.target}` : ''}`);

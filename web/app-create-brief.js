@@ -21,6 +21,7 @@
             services.createPresetsDomain?.renderComposedName?.();
             // The contract line names the planet too, so it repaints with the strip.
             actions.renderCreateContractInputs();
+            services.worldBriefDomain?.refreshReading?.();
           },
           onGeographyReset: geography => services.createPresetsDomain?.sync?.(geography),
         });
@@ -35,7 +36,10 @@
             presetPills: elements.presetPills,
           },
           fetch: (...args) => window.fetch(...args),
-          renderContract: actions.renderCreateContractInputs,
+          renderContract: () => {
+            actions.renderCreateContractInputs();
+            services.worldBriefDomain?.refreshReading?.();
+          },
           readRecipes: actions.readRecipes,
           loadPlanetTaxonomy,
           geographyIds: () => services.planetClassificationDomain.geographyIds(),

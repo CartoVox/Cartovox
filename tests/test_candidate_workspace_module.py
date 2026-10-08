@@ -134,6 +134,21 @@ def test_quota_fallback_drops_only_regenerable_thumbnails():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_search_summary_keeps_the_search_snapshot_of_unapplied_suggestions():
+    result = _run("""
+      const result={budget:36,pass_count:36,result_count:12,
+        search_contract:{unapplied_cue_count:2}};
+      const state={briefReading:{conflict_count:8},searchResult:result};
+      let saved;
+      const controller=candidates.create({document,state,
+        storage:{setItem:(key,value)=>saved=value,getItem:()=>saved}});
+      controller.save();state.searchResult=null;controller.restore();
+      process.stdout.write(JSON.stringify(controller.searchSummary(state.searchResult)));
+    """)
+    assert result == '36 of 36 passed required checks · 2 suggestions not applied'
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_disposal_cancels_a_pending_clear_confirmation():
     result = _run("""
       let resolveConfirmation;

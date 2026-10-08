@@ -12,6 +12,30 @@ def open_brief(atlas_page):
     return page
 
 
+def test_search_review_is_directly_reachable_from_advanced_and_reports_unapplied_prose(atlas_page, tmp_path):
+    page = open_brief(atlas_page)
+    page.locator('#brief-thesis').fill('Three continents surround a contested sea.')
+    review = page.locator('#btn-brief-review-checks')
+    page.wait_for_function("document.getElementById('btn-brief-review-checks').textContent.includes('unapplied')")
+    assert 'Review 2 active checks' in review.inner_text()
+    assert page.locator('#brief-must-have').input_value() == ''
+    page.locator('#brief-tab-advanced').click()
+    review.click()
+    page.locator('#brief-section-story').wait_for(state='visible')
+    checks = page.locator('.thesis-search-contract')
+    assert checks.get_attribute('open') is not None
+    assert '≥ 3 and ≤ 7' in checks.inner_text()
+    assert checks.locator('summary').evaluate('el => el === document.activeElement')
+    page.locator('[data-thesis-apply="must_have.continent_count"]').click()
+    page.wait_for_function("document.getElementById('brief-must-have').value === 'exactly 3 major continents'")
+    page.locator('.thesis-checklist').filter(has_text='exactly 3 major continents').wait_for()
+    assert 'Major continent variety' not in checks.inner_text()
+    assert 'Author decisions:' in checks.inner_text()
+    review.click()
+    page.wait_for_function("document.activeElement.matches('.thesis-search-contract > summary')")
+    page.screenshot(path=str(tmp_path / 'brief-search-checks.png'))
+
+
 def test_thesis_check_survives_reload_and_is_measured_in_the_real_shortlist(atlas_page):
     page = open_brief(atlas_page)
     page.locator('#brief-thesis').fill('Three continents surround a contested sea.')
@@ -19,7 +43,7 @@ def test_thesis_check_survives_reload_and_is_measured_in_the_real_shortlist(atla
     apply.wait_for()
     assert 'exactly 3' not in page.locator('#brief-must-have').input_value()
     apply.click()
-    page.locator('.thesis-search-contract').filter(has_text='1 it can measure').wait_for()
+    page.locator('.thesis-search-contract').filter(has_text='2 active checks').wait_for()
     assert page.locator('#brief-must-have').input_value() == 'exactly 3 major continents'
     atlas_page.reload()
     atlas_page.open_workspace('create', 'explorer')

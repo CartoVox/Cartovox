@@ -50,10 +50,12 @@
       /* How many seeds met the brief, out of how many were tried. When fewer
          passed than the grid holds, the rest are near misses and say so. */
       function searchSummary(result) {
+        const unapplied = Number(result?.search_contract?.unapplied_cue_count) || 0;
+        const pending = unapplied ? ` · ${unapplied} suggestion${unapplied === 1 ? '' : 's'} not applied` : '';
         if (['queued', 'running', 'failed', 'cancelled'].includes(result?.status)) {
           return `${state.isScanning ? 'Search continuing' : 'Partial shortlist'} · ${
             Number(result.completed) || 0} of ${Number(result.budget) || 0} seeds checked · ${
-            Number(result.pass_count) || 0} passed`;
+            Number(result.pass_count) || 0} passed required checks${pending}`;
         }
         const checked = Math.max(0, Number(result?.budget) || 0);
         const passed = Math.max(0, Number(result?.pass_count) || 0);
@@ -61,9 +63,9 @@
           ? result.results.length
           : Math.max(0, Number(result?.result_count)
             || state.candidateWorlds?.length || 0);
-        const text = `${passed} of ${checked} passed`;
+        const text = `${passed} of ${checked} passed required checks`;
         const misses = Math.max(0, shown - passed);
-        return misses ? `${text} · ${misses} near miss${misses === 1 ? '' : 'es'}` : text;
+        return (misses ? `${text} · ${misses} near miss${misses === 1 ? '' : 'es'}` : text) + pending;
       }
 
       function tasteExample(candidate) {
@@ -110,6 +112,7 @@
             brief: state.searchResult.brief,
             archetype: state.searchResult.archetype,
             search_seed: state.searchResult.search_seed,
+            search_contract: state.searchResult.search_contract,
             budget: state.searchResult.budget,
             pass_count: state.searchResult.pass_count,
             result_count: state.candidateWorlds?.length || 0,

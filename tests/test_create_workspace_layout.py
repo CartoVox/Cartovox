@@ -638,7 +638,7 @@ def test_a_segment_switch_never_flashes_the_chooser(page):
     _frames(page)
     assert page.locator("#tab-explorer").get_attribute("data-create-route-state") == "asking"
     assert not page.locator("#create-start").is_visible()
-    assert page.locator("#tab-explorer .create-describe-foot > #btn-roll-batch").evaluate(
+    assert page.locator("#tab-explorer .create-describe-foot #btn-roll-batch").evaluate(
         "el => getComputedStyle(el).opacity") == "1"
     page.evaluate("document.getElementById('tab-explorer').classList.remove('create-route-switching')")
     assert page.locator("#create-start").is_visible()
@@ -1289,7 +1289,7 @@ def test_the_side_panel_is_the_chosen_world_or_what_the_set_spans(browser):
         assert detail.get_attribute("data-detail") == "chosen"
         assert page.locator("#candidate-detail-name").inner_text() == "World C"
         assert page.locator("#candidate-detail-image").is_visible()
-        assert page.locator("#candidate-detail-fit").inner_text() == "1 of 1 ✓"
+        assert page.locator("#candidate-detail-fit").inner_text() == "1 of 1 active checks passed"
         assert page.locator("#candidate-detail-figures dt").count() == 6
         assert page.locator("#candidate-detail-checks li").count() == 1
         assert page.locator("#candidate-detail-stories li").count() == 1
@@ -1359,7 +1359,7 @@ def test_a_card_is_one_radio_of_the_choice_and_the_way_on_names_it(browser):
         card = page.locator("#seed-grid .candidate-card").nth(2)
         assert card.locator(".candidate-name").inner_text() == "World C"
         assert card.locator(".candidate-numbers > span").count() == 3
-        assert card.locator(".candidate-fit").inner_text() == "1 of 1 ✓"
+        assert card.locator(".candidate-fit").inner_text() == "1 of 1 active checks passed"
         assert "1002" not in card.inner_text()
         assert page.locator("#seed-grid .candidate-generate").count() == 0
         for kept in (".compare-choice", ".card-fav", ".candidate-more"):

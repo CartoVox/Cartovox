@@ -64,6 +64,25 @@ def test_thesis_count_requires_explicit_application_and_plan_has_no_fake_observa
     assert all('value' not in check and 'passed' not in check for check in checks)
 
 
+@pytest.mark.parametrize('archetype', [
+    'balanced', 'pangaea', 'archipelago', 'inland_sea',
+    'twin_hemispheres', 'ice_age', 'tropical',
+])
+@pytest.mark.parametrize('rules', [[], ['exactly 3 major continents', 'a single strait']])
+def test_presearch_plan_describes_exactly_the_checks_the_search_will_use(archetype, rules):
+    brief = starter_brief()
+    brief['topology']['archetype'] = archetype
+    brief['must_have'] = rules
+    plan = describe_brief_contract(brief)
+    declared = plan['topology_checks'] + plan['checks']
+    measured = evaluate_brief_contract(brief, metrics(
+        primary_separation_deg=90, high_latitude_land_share=.25))['checks']
+    assert [(c['label'], c['target'], c['scored'], c['hard']) for c in declared] == [
+        (c['label'], c['target'], c['scored'], c['hard']) for c in measured]
+    assert all('value' not in c and 'passed' not in c for c in declared)
+    assert all(c['source'] == 'topology' for c in plan['topology_checks'])
+
+
 @pytest.mark.parametrize('thesis', [
     'A merchant visits three continents.', 'Not three continents.',
     'Three continents or four would work.', 'Three continents. Four continents.',

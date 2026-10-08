@@ -338,6 +338,7 @@
     "id:btn-brief-example": "button",
     "id:btn-brief-go-land": "button",
     "id:btn-brief-go-planet": "button",
+    "id:btn-brief-review-checks": "button",
     "id:btn-brief-vocabulary": "button",
     "id:btn-build-draft": "button",
     "id:btn-build-workbench": "button",

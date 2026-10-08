@@ -107,6 +107,7 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
     taste = normalize_taste_profile(taste_profile)
     plan = describe_brief_contract(brief)
     reading = read_thesis(brief.get("thesis"), brief)
+    plan["unapplied_cue_count"] = reading["conflict_count"]
     if plan["conflicts"]:
         return {"brief": brief, "archetype": archetype, "search_seed": int(search_seed),
                 "budget": 0, "requested_budget": budget, "pass_count": 0,

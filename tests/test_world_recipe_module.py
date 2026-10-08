@@ -452,9 +452,60 @@ def test_applying_a_continent_check_is_explicit_replaces_only_counts_and_autosav
     assert result['before'] == 'five continents, a single strait'
     assert result['after'] == 'a single strait, exactly 3 major continents'
     assert 'Replace check' in result['html']
-    assert '1 it can measure · 1 left to you' in result['html']
+    assert '1 active check · 1 left to you' in result['html']
     assert [rule['rule'] for rule in result['saved']['must_have']] == [
         'a single strait', 'exactly 3 major continents']
+
+
+def test_reading_invalidates_inflight_results_and_offers_retry_without_stale_guidance():
+    result = _run("""
+      const pending=[];
+      const controller=briefModule.create({document,state,storage,...timing,
+        fetch:()=>new Promise(resolve=>pending.push(resolve))});
+      controller.init();
+      const old=controller.readThesis();
+      node('brief-thesis').value='Three continents';
+      node('brief-thesis').listeners.input();
+      pending.shift()({ok:true,json:async()=>({strength:'thin',word_count:1,
+        cues:[],search_contract:{checks:[]}})});
+      await old;
+      const stale=state.briefReading;
+      const fresh=controller.readThesis();
+      pending.shift()({ok:true,json:async()=>({strength:'workable',word_count:2,
+        cues:[{field:'must_have.continent_count',label:'exactly 3 continents',
+          evidence:'Three continents',agrees:false}],
+        search_contract:{topology_checks:[{label:'Major continent variety',
+          scored:true,target:'3 to 7'}],checks:[]}})});
+      await fresh;
+      const ready=node('btn-brief-review-checks').textContent;
+      const failed=controller.readThesis();
+      pending.shift()({ok:false,json:async()=>({error:'offline'})});await failed;
+      const retry=node('btn-brief-review-checks').textContent;
+      const html=node('brief-thesis-reading').innerHTML;
+      const cleared=state.briefReading;
+      controller.dispose();
+      process.stdout.write(JSON.stringify({stale:stale??null,ready,retry,html,cleared}));
+    """)
+    assert result['stale'] is None
+    assert result['ready'] == 'Review 1 active check · 1 unapplied'
+    assert result['retry'] == 'Review checks · retry'
+    assert result['cleared'] is None
+    assert 'Could not refresh' in result['html']
+    assert 'Major continent variety' not in result['html']
+
+
+def test_reading_uses_the_selected_shape_when_restoring_an_older_brief():
+    result = _run("""
+      state.activePreset='archipelago';
+      state.activeBrief={topology:{archetype:'balanced'},thesis:'Three continents'};
+      let body;
+      const controller=briefModule.create({document,state,storage,...timing,
+        fetch:async(url,options)=>{body=JSON.parse(options.body);
+          return {ok:true,json:async()=>({strength:'empty',search_contract:{checks:[]}})};}});
+      controller.init();await controller.readThesis();controller.dispose();
+      process.stdout.write(JSON.stringify(body));
+    """)
+    assert result['brief']['topology']['archetype'] == 'archipelago'
 
 
 def test_a_fold_the_author_opened_outlives_the_apply_that_rebuilds_the_reading():

@@ -139,7 +139,7 @@ def test_cards_curation_and_comparison_share_one_render_owner():
     assert 'class="candidate-pick"' in result["grid"]
     assert "candidate-generate" not in result["grid"]
     assert "#22" not in result["grid"] and "#11" not in result["grid"]
-    assert "1 of 1 ✓" in result["grid"]
+    assert "1 of 1 active checks passed" in result["grid"]
     # The comparison is facts in rows, one column a candidate.
     assert "<table" in result["comparison"]
     assert result["comparison"].count('<th scope="col">') == 1
@@ -331,7 +331,7 @@ def test_hard_matches_sort_first_and_misses_show_actual_counts_from_the_search_s
     assert result['seeds'] == [11, 22]
     # The fit line says it missed; its tip says what, and what was wanted.
     assert 'Must-have missed: 5 major continents; wanted exactly 3 major continents' in result['html']
-    assert '0 of 1 · missed' in result['html']
+    assert '0 of 1 active checks passed · missed' in result['html']
     assert 'contract-badge failed' in result['html']
     assert 'from your description not applied' not in result['html']
 

@@ -3,6 +3,7 @@
   "needs_decision": {},
   "tabs": {
     "brief": {
+      "advanced-brief-tools": "NESTED:brief-tab-advanced",
       "advanced-preview-seed": "NESTED:brief-tab-advanced",
       "brief-apostrophes": "NESTED:brief-group-languages",
       "brief-avoid": "NESTED:brief-tab-limits",
@@ -52,6 +53,7 @@
       "btn-brief-example": "NESTED:brief-tab-story",
       "btn-brief-go-land": "MODE:brief",
       "btn-brief-go-planet": "MODE:brief",
+      "btn-brief-review-checks": "MODE:brief",
       "btn-brief-vocabulary": "NESTED:brief-tab-story",
       "btn-candidates-back": "MODE:candidates",
       "btn-check-realms": "NESTED:nation-brief-panel",
@@ -188,6 +190,7 @@
       "history-brush": "MODE:mask",
       "history-brush-size": "MODE:mask",
       "history-clear": "MODE:mask",
+      "history-climate-settings": "PERSISTENT",
       "history-duration": "PERSISTENT",
       "history-eraser": "MODE:mask",
       "history-feedback-model": "PERSISTENT",
@@ -208,6 +211,7 @@
       "history-plate-canvas": "MODE:mask",
       "history-plate-clear": "MODE:mask",
       "history-plate-fill": "MODE:mask",
+      "history-plate-settings": "PERSISTENT",
       "history-plates": "PERSISTENT",
       "history-play-loop": "MODE:playback",
       "history-play-speed": "MODE:playback",

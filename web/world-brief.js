@@ -310,6 +310,7 @@
         // Restoring or applying a brief changes Create's next step just as
         // typing one does; keep the contract and primary action in sync.
         renderContract();
+        if (initialized) scheduleReading();
       }
 
       function applyStarter(archetype, overwriteCreativeFields = true) {
@@ -451,7 +452,13 @@
       /* ---- the thesis reading ------------------------------------------- */
 
       function scheduleReading() {
+        if (!initialized) return;
         if (readingTimer) cancel(readingTimer);
+        // Invalidate in-flight replies as soon as the brief changes, including
+        // the debounce interval. A previous reading is not current evidence.
+        readingVersion += 1;
+        const review = doc.getElementById?.('btn-brief-review-checks');
+        if (review) review.textContent = 'Review checks · updating…';
         readingTimer = schedule(() => {
           readingTimer = null;
           readThesis();
@@ -548,26 +555,31 @@
       function renderReading(host, data) {
         if (!host) return;
         const plan = data.search_contract || {};
-        const checks = plan.checks || [];
+        const checks = [...(plan.topology_checks || []), ...(plan.checks || [])];
         const measured = checks.filter(check => check.scored);
         const review = checks.filter(check => !check.scored);
         const method = measured.find(check => check.method)?.method;
         // The reading has a column of its own beside the brief, so the
         // checks stand open as a checklist: what is measured is marked, what
         // is left to the author is not. Folding is still the author's call.
-        const searchContract = checks.length ? `
+        const pending = (data.cues || []).filter(cue => !cue.agrees);
+        const reviewButton = doc.getElementById?.('btn-brief-review-checks');
+        if (reviewButton) reviewButton.textContent = `Review ${measured.length} active check${measured.length === 1 ? '' : 's'}${
+          pending.length ? ` · ${pending.length} unapplied` : ''}`;
+        const searchContract = `
           <details class="thesis-search-contract"${
             foldAttr('search-checks', true)}>
-            <summary><strong>What the search checks</strong> · ${measured.length} it can measure · ${review.length} left to you</summary>
+            <summary><strong>What the search checks</strong> · ${measured.length} active check${measured.length === 1 ? '' : 's'} · ${review.length} left to you</summary>
             <ul class="thesis-checklist">${checks.map(check => `<li class="${
               check.scored ? 'is-measured' : 'is-yours'}"><strong>${check.scored
               ? ({must:'Must have', prefer:'Prefer', avoid:'Avoid'}[check.mode] || 'Check')
               : 'Left to you'}:</strong> ${escapeHtml(check.label)}${check.scored
               ? ` <span>(${escapeHtml(check.target)})</span>` : ''}</li>`).join('')}</ul>
+            <p>Match scores cover these checks. Prose suggestions must be applied first.</p>
             ${method ? `<p>${escapeHtml(method)}</p>` : ''}
-            <p>${escapeHtml(plan.note || '')}</p>
+            <p><strong>Author decisions:</strong> Unmeasured story details remain yours to judge.${review.length ? ' Requirements marked “Left to you” are not scored.' : ''}</p>
             ${(plan.conflicts || []).map(message => `<p class="brief-message error" role="alert">${escapeHtml(message)}</p>`).join('')}
-          </details>` : '';
+          </details>`;
         /* What CartoVox will not model is said out loud. Silence about a
            second moon reads as agreement, and the author only finds out
            when the finished world has one moon in it. */
@@ -583,10 +595,7 @@
           ? `<ul class="thesis-echoes">${data.echoes.map(echo =>
             `<li class="${echo.same ? 'agrees' : 'differs'}">${
               escapeHtml(echo.note)}</li>`).join('')}</ul>` : '';
-        /* An empty thesis says nothing here. The field's own placeholder
-           already says what to write, and "Use an example thesis" sits
-           directly above: this box repeated both, 47px of the column, before
-           the author had typed a word. */
+        // Even an empty thesis has the selected land shape's active checks.
         if (data.strength === 'empty') {
           paint(host, searchContract.trim());
           return;
@@ -595,7 +604,8 @@
           data.strength] || 'Read';
         const all = data.cues || [];
         const groups = CUE_GROUPS.map(group => {
-          const rows = all.filter(cue => (cue.kind || 'brief') === group.kind);
+          const rows = all.filter(cue => (cue.kind || 'brief') === group.kind)
+            .sort((a, b) => Number(a.agrees) - Number(b.agrees));
           if (!rows.length) return '';
           // A thesis that says a great deal produces a reading that says a
           // great deal back, and the brief below it still has to be
@@ -620,7 +630,11 @@
               conflicts ? ` · ${conflicts} not applied yet` : ''}</span>
             ${conflicts > 1 ? '<button type="button" class="text-btn" data-thesis-apply-all>Apply all</button>' : ''}
           </div>
+          <p class="thesis-pending-note">${pending.length
+            ? `<strong>${pending.length} suggestion${pending.length === 1 ? '' : 's'} not applied.</strong> Use Apply or Add check below to include them. You can also search with the current checks.`
+            : 'No recognized suggestions are waiting to be applied. Other story details remain yours to judge.'}</p>
           ${groups ? `<ul class="thesis-cue-groups">${groups}</ul>` : ''}
+          ${searchContract}
           ${echoes}
           ${unsupported}
           ${/* Which channel the author is talking to. The thesis proposes;
@@ -628,7 +642,6 @@
                 was written and never shown until a tester reported the
                 whole feature as vague because of it. */
             data.note ? `<p class="thesis-channel-note">${escapeHtml(data.note)}</p>` : ''}
-          ${searchContract}
           ${(data.advice || []).length
             ? `<details class="thesis-writing-help"${foldAttr('writing-help', false)}>
                 <summary>Writing help</summary>
@@ -830,7 +843,9 @@
             // apply something already on.
             body: JSON.stringify({
               thesis,
-              brief: state.activeBrief || null,
+              brief: state.activeBrief ? { ...state.activeBrief,
+                topology: { ...state.activeBrief.topology,
+                  archetype: state.activePreset || state.activeBrief.topology?.archetype } } : null,
               settings: context.settingsOverrides?.() || {},
               planet_profile: context.planetProfile?.() || null,
             }),
@@ -843,9 +858,31 @@
           renderReading(host, data);
           return data;
         } catch (error) {
-          if (initialized && version === readingVersion) paint(host, '');
+          if (initialized && version === readingVersion) {
+            lastReading = null;
+            state.briefReading = null;
+            paint(host, '<p class="brief-message error" role="status">Could not refresh the search checks. Review checks to retry before relying on this reading.</p>');
+            const review = doc.getElementById?.('btn-brief-review-checks');
+            if (review) review.textContent = 'Review checks · retry';
+          }
           return null;
         }
+      }
+
+      async function reviewChecks() {
+        if (readingTimer) cancel(readingTimer);
+        readingTimer = null;
+        doc.getElementById?.('brief-tab-story')?.click?.();
+        await readThesis();
+        if (!initialized) return;
+        const host = doc.getElementById?.('brief-thesis-reading');
+        const checks = host?.querySelector?.('.thesis-search-contract');
+        if (checks) {
+          checks.open = true;
+          foldState.set('search-checks', true);
+        }
+        (checks || host)?.scrollIntoView?.({ block: 'nearest', behavior: 'auto' });
+        (checks?.querySelector?.('summary') || host)?.focus?.({ preventScroll: true });
       }
 
       /* Applying a cue means writing it into the control that owns it —
@@ -994,6 +1031,8 @@
         LIVE_TEXT_FIELDS.forEach(id =>
           listen(doc.getElementById?.(id), 'input', scheduleReading));
         listen(doc.getElementById?.('brief-thesis-reading'), 'click', onReadingClick);
+        listen(doc.getElementById?.('btn-brief-review-checks'), 'click', reviewChecks);
+        listen(doc.getElementById?.('settings-body'), 'input', scheduleReading);
         listen(doc.getElementById?.('brief-climate-zones'), 'click', onZonesClick);
         // Capture: a fold's own toggle event does not bubble to the panel.
         listen(doc.getElementById?.('brief-thesis-reading'), 'toggle',
@@ -1027,6 +1066,7 @@
       const controller = Object.freeze({
         init,
         readThesis,
+        refreshReading: scheduleReading,
         applyCue,
         applyAllCues,
         useExample,
