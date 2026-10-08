@@ -1030,11 +1030,32 @@
       initialized = false;
     }
 
+    async function openReview({file, variant, missing}, worldId) {
+      await loadAtlasPlates();
+      if (state.activeWorldId !== worldId || sheetView.worldId !== worldId) throw new Error('The atlas changed. Refresh Project review.');
+      selectCollection('plates');
+      if (missing) {
+        const form = doc.getElementById('atlas-generate-form');
+        const disclosure = form?.closest('details');
+        if (disclosure) disclosure.open = true;
+        form?.scrollIntoView({block: 'nearest'});
+        doc.getElementById('atlas-generate-world')?.focus();
+        return;
+      }
+      const sheet = sheetView.sheets.find(row => row.variants[variant]?.file === file);
+      if (!sheet) throw new Error('This sheet is no longer available. Refresh Project review.');
+      sheetView.kind = 'all'; sheetView.query = ''; sheetView.review = false;
+      setLettering(variant); showSheet(sheet.source);
+      const status = doc.getElementById('atlas-sheet-status');
+      if (status) { status.tabIndex = -1; status.scrollIntoView({block: 'nearest'}); status.focus(); }
+    }
+
     const controller = Object.freeze({
       init: setupAtlasViewer,
       render: loadAtlasPlates,
       dispose,
       load: loadAtlasPlates,
+      openReview,
       refreshLabels: refreshAtlasLabels,
       fit: fitAtlasPlate,
       show: showAtlasPlate,

@@ -113,6 +113,7 @@
     "GET /api/worlds/{world_id}/map-documents",
     "GET /api/worlds/{world_id}/maps",
     "GET /api/worlds/{world_id}/meaning",
+    "GET /api/worlds/{world_id}/names",
     "GET /api/worlds/{world_id}/names/by-meaning",
     "GET /api/worlds/{world_id}/nation-brief",
     "GET /api/worlds/{world_id}/physiography",

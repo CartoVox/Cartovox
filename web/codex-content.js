@@ -787,6 +787,7 @@ function trustedActionLink(actionTargets, action, bodyHtml, className = '') {
   return `<a href="#atlas-action-${index}"${classAttribute}>${bodyHtml}</a>`;
 }
 
+let reviewName = null;
 function generateNamingStudio(world, actionTargets = []) {
   const registry = world?.summary?.name_registry || world?.name_registry || {};
   const records = registry.records || [];
@@ -853,8 +854,13 @@ ${trustedActionLink(actionTargets, {
 <div class="name-studio-grid">${group.records.slice(0, 40).map(recordCard).join('')}</div>
 ${group.records.length > 40 ? `<p class="name-review-overflow">Showing 40 of ${group.records.length}.</p>` : ''}
 </details>`).join('');
+  const selected = reviewName && reviewName.worldId === state.activeWorldId
+    ? records.find(record => record.id === reviewName.id) : null;
+  const selection = selected ? `<section class="name-review-selection"><h2>From Project review</h2>${recordCard(selected)}</section>` : '';
   const released = releasedNamesSection(world, actionTargets);
   return `# Naming studio
+
+${selection}
 
 ${released}> Locked names survive regeneration.
 
@@ -1273,6 +1279,7 @@ async function editNameMeaning(entityId) {
       hooks: generateHooksMarkdown,
       names: generateNamingStudio,
       namesDocument: generateNamingDocument,
+      reviewName: (worldId, id) => { reviewName = {worldId, id}; },
       showQuestionOnMap: showAuthorQuestionOnMap,
       openQuestionEditor: openAuthorQuestionEditor,
       handleInlineAnswer,

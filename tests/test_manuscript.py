@@ -1169,3 +1169,16 @@ def test_reading_faces_are_book_fonts_with_a_word_font_name():
     assert normalise_style({"font": "OpenDyslexic"})["font"] == "opendyslexic"
     assert normalise_style({"font": "atkinson"})["font"] == "atkinson"
     assert DOCX_FONTS["atkinson"] == "Atkinson Hyperlegible"
+
+
+def test_unreadable_book_is_reported_in_listing_coverage(tmp_path):
+    world = _world(tmp_path)
+    create_book(world, "Readable")
+    create_book(world, "Damaged")
+    path = world / "codex" / "novels" / "Damaged" / "manuscript.json"
+    path.write_text('{broken', encoding='utf-8')
+    listing = list_manuscript(world)
+    assert [book['id'] for book in listing['books']] == ['Readable']
+    assert listing['unavailable_books'] == [
+        {'id': 'Damaged', 'reason': 'Book metadata could not be read.'}]
+    assert path.read_text() == '{broken'

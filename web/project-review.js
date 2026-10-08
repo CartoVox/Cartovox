@@ -1,0 +1,146 @@
+/* A temporary reading desk. Decisions and persistence stay with the owners. */
+(function attach(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasProjectReview = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+  const SOURCES = [
+    ['atlas', 'Atlas sheets', 'atlas'], ['naming', 'Names', 'lore'],
+    ['continuity', 'Continuity', 'chronicle'], ['questions', 'Author questions', 'search'],
+  ];
+  function create({document: doc, state, fetch: request, escapeHtml: esc, model, flush, openTarget}) {
+    const node = id => doc.getElementById(`review-${id}`);
+    const dialog = () => doc.getElementById('project-review');
+    const listeners = [];
+    let initialized = false, generation = 0, world = null, filter = 'all', query = '', page = 0, sources = {}, opening = false;
+    const current = token => token === generation && world === state.activeWorldId && dialog().open;
+    const key = row => JSON.stringify([row.source, row.target]);
+    const rows = () => SOURCES.flatMap(([id]) => sources[id]?.items || []);
+    function render() {
+      const all = rows(), visible = all.filter(row => (filter === 'all' || row.source === filter)
+        && `${row.title} ${row.detail} ${row.label}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+      const changed = world !== state.activeWorldId;
+      const busy = !changed && Object.values(sources).some(row => row.loading);
+      const failed = Object.values(sources).filter(row => row.error || row.partial).length;
+      node('status').textContent = changed ? 'The active world changed. Refresh reports to review it.' : !world ? 'Open a saved world, then refresh reports to review it.' : busy ? 'Reading saved reports…'
+        : `${all.length} items to consider${failed ? ` · ${failed} sources need another look` : ''}. Decisions stay in their original tools.`;
+      node('reload').disabled = busy || opening;
+      node('all').setAttribute('aria-pressed', String(filter === 'all'));
+      node('all').textContent = `All · ${all.length}`;
+      for (const [id] of SOURCES) {
+        const source = sources[id], count = source?.items.length || 0;
+        node(`source-${id}`).setAttribute('aria-pressed', String(filter === id));
+        node(`source-${id}-count`).textContent = source?.loading ? 'Reading…' : source?.error ? 'Unavailable'
+          : source ? `${count} ${count === 1 ? 'item' : 'items'}${source.partial ? ' · partial' : ''}` : 'Not read';
+      }
+      node('coverage').innerHTML = SOURCES.filter(([id]) => filter === 'all' || filter === id).map(([id, label]) => {
+        const source = sources[id];
+        return source && !source.loading ? `<p><strong>${label}.</strong> ${esc(source.error || source.note || '')}</p>` : '';
+      }).join('');
+      page = Math.max(0, Math.min(page, Math.ceil(visible.length / 25) - 1));
+      const resultsHtml = visible.slice(page * 25, (page + 1) * 25).map(row => `<article class="review-item" data-source="${row.source}">
+        <div class="review-item-copy"><span class="eyebrow">${esc(row.label)}</span><h3>${esc(row.title)}</h3><p>${esc(row.detail)}</p></div>
+        <button type="button" class="btn btn-ghost btn-sm" data-review-item="${esc(key(row))}" ${changed || opening || sources[row.source]?.loading ? 'disabled' : ''}>${esc(row.action)} <span aria-hidden="true">↗</span></button></article>`).join('')
+        || `<p class="review-empty">${busy ? 'Opening the field notes…' : !world ? 'Your world’s unfinished threads will gather here.' : query ? 'No matching items. Try a different name or phrase.' : failed ? 'No items from the reports read so far. Check source coverage below.' : 'No open items in these reports. There is always more to invent.'}</p>`;
+      if (node('results').innerHTML !== resultsHtml) node('results').innerHTML = resultsHtml;
+      node('pagination').hidden = visible.length <= 25;
+      node('previous').disabled = page === 0;
+      node('next').disabled = (page + 1) * 25 >= visible.length;
+      node('page').textContent = `${page + 1} / ${Math.max(1, Math.ceil(visible.length / 25))}`;
+    }
+    async function read(url) {
+      const result = await request(url), data = await result.json();
+      if (!result.ok) throw new Error(data.error || 'This report could not be read. Try Refresh reports.');
+      return data;
+    }
+    async function reload() {
+      if (world !== state.activeWorldId) { filter = 'all'; query = ''; node('search').value = ''; page = 0; }
+      world = state.activeWorldId;
+      node('world').textContent = state.activeWorldData?.name || 'Your world';
+      const token = ++generation, worldId = world;
+      if (!worldId) { sources = {}; render(); return; }
+      sources = Object.fromEntries(SOURCES.map(([id]) => [id, {loading: true, items: []}]));
+      node('notice').textContent = ''; render();
+      const base = `/api/worlds/${encodeURIComponent(worldId)}`;
+      const load = async (id, task) => {
+        try { const result = await task(); if (current(token)) sources[id] = result; }
+        catch (error) { if (current(token)) sources[id] = {items: [], error: error.message}; }
+        if (current(token)) render();
+      };
+      await Promise.allSettled([
+        load('atlas', async () => model.atlas(await read(`${base}/plates`))),
+        load('naming', async () => model.naming(await read(`${base}/names`))),
+        load('questions', async () => model.questions(await read(base))),
+        load('continuity', async () => {
+          if (!await flush()) throw new Error('Save or resolve the open manuscript draft before checking continuity.');
+          if (!current(token)) return {items: []};
+          const listing = await read(`${base}/manuscript`);
+          if (!Array.isArray(listing.books)) throw new Error('The book listing could not be read.');
+          const queue = [...listing.books], results = new Map();
+          const worker = async () => {
+            while (queue.length && current(token)) {
+              const book = queue.shift();
+              try { results.set(book.id, model.continuity(await read(`${base}/manuscript/continuity?book=${encodeURIComponent(book.id)}`))); }
+              catch (error) { results.set(book.id, {items: [], partial: true, note: `${book.title}: ${error.message}`}); }
+              if (current(token)) {
+                sources.continuity = {loading: true, items: listing.books.flatMap(row => results.get(row.id)?.items || [])}; render();
+              }
+            }
+          };
+          await Promise.allSettled([worker(), worker()]);
+          const reports = listing.books.map(book => results.get(book.id)).filter(Boolean);
+          return {items: reports.flatMap(row => row.items), partial: reports.some(row => row.partial) || Boolean(listing.unavailable_books?.length),
+            note: reports.map(row => row.note).concat((listing.unavailable_books || []).map(row => `${row.id}: ${row.reason}`)).join(' ') || 'No listed books to check.'};
+        }),
+      ]);
+      if (token === generation && dialog().open && world !== state.activeWorldId) render();
+    }
+    async function open() {
+      if (world !== state.activeWorldId) { filter = 'all'; query = ''; node('search').value = ''; page = 0; }
+      world = state.activeWorldId;
+      node('world').textContent = state.activeWorldData?.name || 'Your world';
+      dialog().showModal();
+      await reload();
+    }
+    function close() { generation += 1; dialog().close(); node('open').focus(); }
+    async function follow(itemKey) {
+      const row = rows().find(row => key(row) === itemKey), worldId = world, token = generation;
+      if (!row || opening) return;
+      if (worldId !== state.activeWorldId) { node('notice').textContent = 'The active world changed. Close and reopen Project review.'; return; }
+      opening = true; render();
+      try {
+        if (!await flush()) throw new Error('Save or resolve the open manuscript draft before leaving it.');
+        if (!current(token)) return;
+        generation += 1;
+        for (const source of Object.values(sources)) if (source.loading) { source.loading = false; source.error = 'Reading interrupted. Refresh reports to finish.'; }
+        dialog().close();
+        await openTarget(row, worldId);
+      } catch (error) {
+        if (worldId === state.activeWorldId) {
+          if (!dialog().open) dialog().showModal();
+          node('notice').textContent = error.message;
+        }
+      } finally { opening = false; if (dialog().open) render(); }
+    }
+    function init() {
+      if (initialized) return controller;
+      initialized = true;
+      const on = (target, type, callback) => { target.addEventListener(type, callback); listeners.push([target, type, callback]); };
+      on(node('open'), 'click', open); on(node('close'), 'click', close); on(node('reload'), 'click', reload);
+      on(dialog(), 'cancel', event => { event.preventDefault(); close(); });
+      on(node('search'), 'input', event => { query = event.target.value.trim(); page = 0; render(); });
+      on(node('all'), 'click', () => { filter = 'all'; page = 0; render(); });
+      on(node('sources'), 'click', event => { const id = event.target.closest('[data-review-source]')?.dataset.reviewSource; if (id) { filter = id; page = 0; render(); } });
+      on(node('results'), 'click', event => { const button = event.target.closest('[data-review-item]'); if (button) return follow(button.dataset.reviewItem); });
+      on(node('previous'), 'click', () => { page -= 1; render(); node('results').scrollTop = 0; });
+      on(node('next'), 'click', () => { page += 1; render(); node('results').scrollTop = 0; });
+      return controller;
+    }
+    function dispose() { generation += 1; for (const [target, type, callback] of listeners.splice(0)) target.removeEventListener(type, callback); initialized = false; }
+    const controller = Object.freeze({init, dispose, open, reload});
+    return controller;
+  }
+  return {create};
+}));

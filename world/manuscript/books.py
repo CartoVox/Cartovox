@@ -64,6 +64,7 @@ def list_manuscript(world_dir: str) -> dict[str, Any]:
     """Every book in the world, newest edit first, with chapter summaries."""
     root = _novels_root(world_dir)
     books = []
+    unavailable_books = []
     if os.path.isdir(root):
         for name in sorted(os.listdir(root)):
             folder = os.path.join(root, name)
@@ -74,11 +75,12 @@ def list_manuscript(world_dir: str) -> dict[str, Any]:
             try:
                 books.append(_book_summary(folder))
             except (ManuscriptNotFound, ManuscriptError, OSError):
+                unavailable_books.append({"id": name, "reason": "Book metadata could not be read."})
                 continue
     books.sort(key=lambda row: (-row["updated_at"], row["title"].casefold()))
     return {
         "schema_version": SCHEMA_VERSION, "showcase": book_showcase(world_dir),
-        "books": books,
+        "books": books, "unavailable_books": unavailable_books,
         "trash": list_manuscript_trash(world_dir),
         "statuses": list(STATUSES),
         "limits": {

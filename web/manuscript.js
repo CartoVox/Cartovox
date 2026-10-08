@@ -809,6 +809,7 @@
       buildReadView: read.buildReadView,
       printBook: read.printBook,
       runChecks: panels.runChecks,
+      openReview: panels.openReview,
       searchBook: panels.searchBook,
       replaceAllInChapter: panels.replaceAllInChapter,
       saveChapterDetails: panels.saveChapterDetails,

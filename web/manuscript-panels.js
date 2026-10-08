@@ -470,6 +470,20 @@
       return view.checks;
     }
 
+    async function openReview(target) {
+      view.checksShowLow = true;
+      setSideTab('checks');
+      const report = await runChecks();
+      if (!report) throw new Error('Continuity could not be checked. Use Run checks in Manuscript to retry.');
+      const body = el(ids.checksBody);
+      const reference = target.reference && [...(body?.querySelectorAll('[data-review-reference]') || [])].find(row => row.dataset.reviewReference === target.reference && row.dataset.reviewChapter === target.chapter);
+      const match = reference || (target.finding
+        ? [...(body?.querySelectorAll('[data-finding]') || [])].find(row => row.dataset.finding === target.finding)
+        : [...(body?.querySelectorAll('[data-open-chapter]') || [])].find(row => row.dataset.openChapter === target.chapter));
+      const focus = match || body;
+      if (focus) { focus.tabIndex = -1; focus.scrollIntoView({block: 'nearest'}); focus.focus(); }
+    }
+
     function invalidateChecks(reason = 'The book changed since these checks ran.') {
       checksRevision += 1;
       if (view.checks) {
@@ -618,7 +632,7 @@
         }
         for (const link of chapter.unresolved_links || []) {
           const meant = (link.suggestions || []).map(title => `<span class="manuscript-wikilink">${escapeHtml(title)}</span>`);
-          parts.push(`<p class="manuscript-checks-item"><span class="manuscript-wikilink">${escapeHtml(link.target)}</span> ${link.kind === 'figure' ? 'is not an available map or plan of this world.' : 'has no page in the vault.'}${meant.length ? ` Did you mean ${meant.join(' or ')}?` : ''}</p>`);
+          parts.push(`<p class="manuscript-checks-item" data-review-reference="${escapeHtml(link.target)}" data-review-chapter="${escapeHtml(chapter.file)}"><span class="manuscript-wikilink">${escapeHtml(link.target)}</span> ${link.kind === 'figure' ? 'is not an available map or plan of this world.' : 'has no page in the vault.'}${meant.length ? ` Did you mean ${meant.join(' or ')}?` : ''}</p>`);
         }
         for (const issue of visible) parts.push(findingHtml(chapter, issue));
         const uncertain = (chapter.journeys || []).filter(journey => journey.status !== 'available');
@@ -816,7 +830,7 @@
       saveChapterDetails, flushChapterDetails, detailsPending, cancelDetails, scheduleDetailsSave,
       renderSearch, searchBook, scheduleBookSearch, replaceAllInChapter,
       applyStyle, setBookStyle, renderStyleForm, setEditorZoom, stepEditorZoom,
-      runChecks, renderChecks, invalidateChecks, checkFreshness, acceptFinding, addTravelDays, undoTravelDays,
+      runChecks, openReview, renderChecks, invalidateChecks, checkFreshness, acceptFinding, addTravelDays, undoTravelDays,
       bindPanels: bind, disposePanels: dispose,
     };
     Object.assign(hub, panels);

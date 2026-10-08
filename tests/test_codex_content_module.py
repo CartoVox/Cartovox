@@ -345,3 +345,22 @@ def test_a_rebuild_release_names_the_kind_and_offers_notes_to_another_place():
         "cities:t4": {"description": "kept"}, "cities:C1": {"history": "Founded by the river folk."}}}}
     # A lake name typed by lake name locks on that lake.
     assert lock[1] == {"entity_id": "lakes:K1", "selected": "Mere", "locked": True}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_review_can_reveal_a_local_name_beyond_the_regular_group_limit():
+    result = _run('''
+      const state={activeWorldId:'one'}, controller=content.create({state});
+      const records=Array.from({length:80},(_,i)=>({id:'cities:'+i,feature_id:String(i),
+        canonical:'Town '+i,type:'cities',scope:'local',conflicts:[{name:'Clash',severity:'high'}]}));
+      const world={summary:{name_registry:{records}}};
+      controller.reviewName('one','cities:79');
+      const selected=controller.namesDocument(world);
+      state.activeWorldId='two';
+      return {selected:selected.markdown,other:controller.namesDocument(world).markdown,
+        target:selected.actions.some(row=>row.entityId==='cities:79')};
+    ''')
+    assert 'From Project review' in result['selected']
+    assert 'Town 79' in result['selected']
+    assert result['target']
+    assert 'From Project review' not in result['other']

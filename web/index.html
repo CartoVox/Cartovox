@@ -252,6 +252,7 @@
   <link rel="stylesheet" href="/map-discovery.css">
   <link rel="stylesheet" href="/map-saved-views.css">
   <link rel="stylesheet" href="/place-finder.css">
+  <link rel="stylesheet" href="/project-review.css">
   <link rel="stylesheet" href="/create-workspace.css">
   <link rel="stylesheet" href="/create-advanced.css">
   <link rel="stylesheet" href="/write-workspace.css">
@@ -396,6 +397,10 @@
       </nav>
 
       <div class="header-actions" data-extension-slot="header-actions">
+        <button type="button" id="review-open" class="app-settings-launcher" aria-haspopup="dialog"
+                aria-controls="project-review" title="Review this world’s sheets, names, continuity and open questions">
+          <svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg><span>Review</span>
+        </button>
         <button type="button" id="app-settings-launcher" class="app-settings-launcher"
                 data-app-settings-launcher aria-controls="app-settings"
                 aria-expanded="false" aria-label="App settings" title="App settings (⌘,)" data-i18n-attrs="aria-label">
@@ -8214,6 +8219,21 @@
       </div>
     </div>
 
+  <dialog id="project-review" aria-labelledby="review-title">
+    <header class="review-head"><div><span class="eyebrow" id="review-world">Your world</span><h2 id="review-title">The unfinished threads</h2></div>
+      <button type="button" id="review-close" class="btn btn-ghost btn-sm" aria-label="Close project review">Close</button></header>
+    <p class="review-intro">A reading desk for your atlas, names, and stories. Follow a thread to make it yours.</p>
+    <div id="review-sources" role="group" aria-label="Review sources">
+      <button type="button" id="review-source-atlas" data-review-source="atlas" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg><span>Atlas sheets<small id="review-source-atlas-count">Not read</small></span></button><button type="button" id="review-source-naming" data-review-source="naming" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-lore"/></svg><span>Names<small id="review-source-naming-count">Not read</small></span></button><button type="button" id="review-source-continuity" data-review-source="continuity" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-chronicle"/></svg><span>Continuity<small id="review-source-continuity-count">Not read</small></span></button><button type="button" id="review-source-questions" data-review-source="questions" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Author questions<small id="review-source-questions-count">Not read</small></span></button>
+    </div>
+    <div class="review-toolbar"><button type="button" id="review-all" class="btn btn-ghost btn-sm" aria-pressed="true">All</button>
+      <p id="review-status" role="status"></p><button type="button" id="review-reload" class="btn btn-ghost btn-sm">Refresh reports</button></div>
+    <input type="search" id="review-search" aria-label="Find a review item" placeholder="Find a name, sheet, question, or passage…">
+    <p id="review-notice" role="alert"></p>
+    <div class="review-scroll"><div id="review-results"></div><div id="review-coverage" aria-label="Report coverage"></div></div>
+    <div id="review-pagination" hidden><button type="button" id="review-previous" class="btn btn-ghost btn-sm">Previous</button><span id="review-page"></span><button type="button" id="review-next" class="btn btn-ghost btn-sm">Next</button></div>
+  </dialog>
+
   <dialog id="place-finder" aria-labelledby="finder-title">
     <header class="finder-head">
       <div><span class="eyebrow">A field notebook for <span id="finder-world">your world</span></span><h2 id="finder-title">Find a place to begin.</h2></div>
@@ -8502,6 +8522,9 @@
   <script src="map-saved-views.js" defer></script>
   <script src="place-finder-model.js" defer></script>
   <script src="place-finder.js" defer></script>
+  <script src="project-review-model.js" defer></script>
+  <script src="project-review.js" defer></script>
+  <script src="app-project-review.js" defer></script>
   <script src="map-catalog.js" defer></script>
   <script src="map-exports.js" defer></script>
   <script src="advanced-settings.js" defer></script>

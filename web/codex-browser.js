@@ -400,7 +400,7 @@
         context.renderBulkDescribe?.();
         return;
       }
-      if (!lore && !dossier) {
+      if (!lore && !dossier && view !== 'names') {
         elements.dossierContent.innerHTML = `
           <div class="empty-state">
             <p>Open a world to write its Compendium.</p>
@@ -412,7 +412,7 @@
       let markdown = '';
       let trustedActions = [];
       let trustedFigures = [];
-      if (view === 'raw_dossier' || !lore) {
+      if (view === 'raw_dossier' || (!lore && view !== 'names')) {
         markdown = dossier
           || '# World Physical Dossier\n\nNo physical dossier available.';
       } else {
@@ -504,7 +504,7 @@
       selectView(view);
       // Links also appear outside Write. Route to the workspace before its tab
       // handler renders the selected page instead of updating hidden content.
-      switchTab('dossier');
+      return switchTab('dossier');
     }
 
     function writingStatus(message, isError = false) {
