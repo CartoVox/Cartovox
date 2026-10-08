@@ -35,7 +35,7 @@ SCHEMA_VERSION = 5
 TABS = ("explorer", "history", "studio", "region-project",
         "atlas", "travel", "campaign", "chronicle",
         "dossier", "manuscript", "archive", "gallery", "scenes",
-        "settlement")
+        "settlement", "tabletop")
 
 # The promise an author should read before committing a long run. The exact
 # number belongs to the generated world's km-per-cell badge; the invariant is
@@ -134,6 +134,7 @@ WORKSPACE_ROUTES = {
     # settlement -- both the campaign purpose's encounter-map road.
     "scenes": "purpose:campaign and the World Scenes tab",
     "settlement": "purpose:campaign via Scenes, New settlement",
+    "tabletop": "Library Tabletop and Campaign Open tabletop",
 }
 
 

@@ -616,6 +616,10 @@ class DockToolTests(unittest.TestCase):
                          "the dock adopted a control the browser suite still "
                          "expects to find where it used to be")
         markup = (WEB / "index.html").read_text(encoding="utf-8")
+        # Child maps is constructed by the shell itself. Existing instruments
+        # are adopted from index.html; both kinds are exercised by the live
+        # dock layout journeys in test_world_workspace_layout.py.
+        constructed = set(re.findall(r"\w+\.id = '([a-z0-9-]+)'", shell))
         for control in owned:
-            self.assertIn(f'id="{control}"', markup,
-                          f"the dock adopts #{control}, which does not exist")
+            self.assertTrue(f'id="{control}"' in markup or control in constructed,
+                            f"the dock adopts #{control}, which does not exist")

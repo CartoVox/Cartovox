@@ -148,7 +148,8 @@ class AtlasBrowserPage:
     #: this against so the two cannot drift apart unnoticed.
     DOCK_TOOLS = (
         "btn-map-measure", "btn-lore-overlay", "btn-climate-explain",
-        "btn-region-lens", "btn-add-hotspot", "btn-report-map", "btn-turn-world",
+        "btn-region-lens", "btn-saved-child-maps", "btn-add-hotspot",
+        "btn-report-map", "btn-turn-world",
         "btn-open-voxels", "btn-open-render",
         "btn-climate-lab", "btn-weather-year", "btn-director-audit",
         "btn-erosion-lab", "btn-planet-advisor",
