@@ -180,6 +180,36 @@
         });
       }
 
+      function composeSavedMapViewsDomain() {
+        const savedState = window.AtlasMapSavedState.create({
+          state, catalog: services.mapCatalogDomain, interactions: services.mapInteractionsDomain,
+          projection: window.AtlasMapProjection, image: () => elements.activeMapImg,
+          extras: () => window.AtlasMapExtras.instance,
+          loadLandmarks: () => services.worldExplorationDomain.load(),
+          applyLandmarks: value => {
+            state.loreOverlayCategories = new Set(value.categories);
+            state.relationsRealm = value.realm;
+            services.worldExplorationDomain.setLoreEnabled(value.enabled);
+            services.worldExplorationDomain.render();
+            services.politicalLayersDomain.render();
+          },
+          pauseDrawing: () => services.mapDetailDomain.pause(),
+          setTimeout: (...args) => window.setTimeout(...args), clearTimeout: timer => window.clearTimeout(timer),
+        });
+        return window.AtlasMapSavedViews.create({
+          document, state, fetch: (...args) => window.fetch(...args),
+          interactionState: InteractionState,
+          escapeHtml: actions.escapeHtml,
+          capture: () => {
+            if (document.getElementById('map-viewport')?.getAttribute('aria-busy') === 'true') {
+              throw new Error('Wait for the map appearance to finish changing before saving a view.');
+            }
+            return savedState.capture();
+          },
+          restore: savedState.restore,
+        });
+      }
+
       function composeMapWrapDomain() {
         return window.AtlasMapWrap.create({
           document,
@@ -614,6 +644,7 @@
         composeSurfaceDepthDomain,
         composeMapCatalogDomain,
         composeMapExportsDomain,
+        composeSavedMapViewsDomain,
         composeMapWrapDomain,
         composeWorldPanelDomain,
         currentMapView,

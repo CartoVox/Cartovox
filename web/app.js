@@ -571,6 +571,9 @@ const politicalLayersDomain = workspaceAssets.defer('world', () => appActions.co
 const worldHotspotsDomain = workspaceAssets.defer('world', () => appActions.composeWorldHotspotsDomain(), {isArmed: () => false, armedFor: () => null});
 worldHotspotsDomain.init();
 
+const savedMapViewsDomain = appActions.composeSavedMapViewsDomain();
+savedMapViewsDomain.init();
+
 const atlasPlateBrowserDomain = workspaceAssets.defer('world', () => appActions.composeAtlasPlateBrowserDomain());
 
 // ==========================================================================

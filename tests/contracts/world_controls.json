@@ -161,6 +161,7 @@
     "btn-map-document-restore": "MODE:render",
     "btn-map-document-save": "MODE:render",
     "btn-map-measure": "MODE:tools",
+    "btn-map-views": "PERSISTENT",
     "btn-mask-clear": "MODE:render",
     "btn-measure-clear": "NESTED:btn-map-measure",
     "btn-measure-clear-all": "NESTED:btn-map-measure",

@@ -1,0 +1,46 @@
+@layer workspaces {
+#saved-map-views {
+  box-sizing: border-box; width: min(460px, calc(100vw - var(--space-5)));
+  max-height: calc(100dvh - var(--space-5)); overflow: auto;
+  margin: auto; padding: var(--space-4); border: 1px solid var(--rule);
+  border-radius: var(--space-3); background: var(--bg-panel); color: var(--ink);
+  box-shadow: var(--shadow-3); font: var(--text-sm)/1.4 var(--sans);
+}
+#saved-map-views::backdrop { background: color-mix(in srgb, var(--dock-bg) 45%, transparent); }
+#saved-map-views .saved-map-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+#saved-map-views h2 { margin: var(--space-1) 0 var(--space-3); font: 500 var(--text-xl)/1.15 var(--serif); }
+#saved-map-views .eyebrow { font-size: var(--text-xs); color: var(--ink-3); }
+#saved-map-views .saved-map-preview { position: relative; margin: 0; overflow: hidden; border-radius: var(--space-2); background: var(--bg); }
+#saved-map-views .saved-map-preview img { display: block; width: 100%; height: 130px; object-fit: cover; }
+#saved-map-views figcaption { position: absolute; inset: auto 0 0; padding: var(--space-3); background: linear-gradient(transparent, var(--dock-surface)); color: var(--dock-ink); font: var(--text-xs)/1.3 var(--mono); }
+#saved-map-views .saved-map-intro { margin: var(--space-3) 0; color: var(--ink-2); }
+#saved-map-form label { display: block; margin-bottom: var(--space-1); font-size: var(--text-xs); }
+#saved-map-views .saved-map-form-row { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+#saved-map-name { flex: 1 1 170px; min-width: 0; width: 100%; font: inherit; }
+#saved-map-views .saved-map-status-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: var(--space-3) 0; }
+#saved-map-status { margin: 0; font-size: var(--text-xs); color: var(--ink-2); }
+#saved-map-views .saved-map-entry { border-top: 1px solid var(--rule); padding: var(--space-2) 0; }
+#saved-map-views .saved-map-open { display: flex; align-items: center; width: 100%; gap: var(--space-3); padding: var(--space-2); background: transparent; border: 0; color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
+#saved-map-views .saved-map-open:hover { background: var(--bg); }
+#saved-map-views .saved-map-open > span:first-of-type { flex: 1; min-width: 0; }
+#saved-map-views .saved-map-open strong { display: block; font-weight: 550; overflow-wrap: anywhere; }
+#saved-map-views .saved-map-open small { display: block; font: var(--text-xs)/1.5 var(--mono); color: var(--ink-3); }
+#saved-map-views .saved-map-open .icon { width: 24px; height: 24px; color: var(--info); flex-shrink: 0; }
+#saved-map-views .saved-map-entry:nth-child(2n) .icon { color: var(--ok); }
+#saved-map-views .saved-map-entry-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-1); }
+#saved-map-views .saved-map-entry-actions .btn { padding: var(--space-1) var(--space-2); min-height: 0; font-size: var(--text-xs); }
+#saved-map-views .saved-map-empty { margin: var(--space-4) 0 var(--space-2); font: var(--text-sm)/1.7 var(--serif); color: var(--ink-3); }
+
+@media (max-width: 620px) {
+  :where(body.world-workspace-ready) #tab-studio .studio-layout {
+    /* Drawers and Sculpt's clickable map band start below both rows. */
+    --world-drawer-top: calc(var(--world-workspace-top) + var(--world-task-rail-height)
+      + var(--control-h-sm) + var(--space-4));
+  }
+  :where(body.world-workspace-ready) #tab-studio #btn-map-views {
+    position: absolute; top: calc(100% + var(--space-2)); left: 0;
+    height: var(--control-h-sm); padding: 0 var(--space-3);
+    border: 1px solid var(--dock-line-strong); background: var(--dock-surface);
+  }
+}
+}

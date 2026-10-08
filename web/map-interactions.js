@@ -741,6 +741,32 @@
         pendingFocus = null;
       }
 
+      // Store the centre as a fraction of the fitted sheet so a saved view
+      // survives a different window size or a higher-resolution drawing.
+      function captureCamera() {
+        const stage = elements.mapContainer;
+        const image = elements.activeMapImg;
+        const plate = image?.complete && geometry.geoRectInLayout?.(image, null);
+        if (!stage || !plate?.width || !plate.height) return null;
+        return {zoom: state.mapZoom,
+          x: (stage.clientWidth / 2 - state.mapPan.x / state.mapZoom - plate.left) / plate.width,
+          y: (stage.clientHeight / 2 - state.mapPan.y / state.mapZoom - plate.top) / plate.height};
+      }
+
+      function restoreCamera(camera) {
+        const stage = elements.mapContainer;
+        const image = elements.activeMapImg;
+        const plate = image?.complete && geometry.geoRectInLayout?.(image, null);
+        if (!stage || !plate?.width || !plate.height || !camera
+            || ![camera.zoom, camera.x, camera.y].every(Number.isFinite)) return false;
+        cancelPendingFocus();
+        applyView({zoom: camera.zoom, pan: {
+          x: (stage.clientWidth / 2 - plate.left - camera.x * plate.width) * camera.zoom,
+          y: (stage.clientHeight / 2 - plate.top - camera.y * plate.height) * camera.zoom,
+        }}, true);
+        return true;
+      }
+
       function focusCoordinate(
         latitude, longitude, layer = 'relief', inspectCell = true, marker = null,
       ) {
@@ -811,6 +837,8 @@
         updateTransform,
         focusCoordinate,
         cancelPendingFocus,
+        captureCamera,
+        restoreCamera,
         turnSheet,
         turnTo,
         setTurnArmed,

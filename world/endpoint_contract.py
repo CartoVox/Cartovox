@@ -273,6 +273,7 @@ SERVICE_OWNER_RULES = (
     ("/lore", "world.lore"),
     ("/atlas/", "world.plates"),
     ("/annotations", "world.annotations"),
+    ("/map-views", "world.map_views"),
     ("/plates", "world.plates"),
     ("/plate-preview/", "world.plates"),
     ("/gallery", "world.gallery"),

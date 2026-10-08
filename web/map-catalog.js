@@ -1666,6 +1666,7 @@
         updateMapViewDetails,
         displayMapView,
         refreshActiveDynamicMap,
+        changePresentation,
         selectMapView,
         setDynamicVariant,
         createMapView,

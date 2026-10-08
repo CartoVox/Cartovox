@@ -789,6 +789,8 @@
         rail.id = 'world-task-rail';
         rail.setAttribute('aria-label', 'World workspace modes');
         for (const task of TASKS) rail.appendChild(taskButton(task));
+        const savedViews = node('btn-map-views');
+        if (savedViews) rail.appendChild(savedViews);
         const children = element('button', 'hud-action');
         children.id = 'btn-saved-child-maps';
         children.type = 'button';

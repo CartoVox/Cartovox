@@ -123,6 +123,25 @@ def test_init_is_idempotent_and_dispose_removes_every_listener_and_observer():
     assert result["initialized"] is False
 
 
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_saved_camera_keeps_sheet_position_at_a_different_window_size():
+    result = _run("""
+      let plate={left:0,top:0,width:800,height:400};
+      state.mapZoom=2;state.mapPan={x:-160,y:80};
+      const controller=mapInteractions.create({document,window:windowTarget,state,elements,
+        mapGeometry:{geoRectInLayout:()=>plate}});
+      const before=controller.captureCamera();
+      stage.clientWidth=400;stage.clientHeight=200;
+      plate={left:0,top:0,width:400,height:200};
+      state.mapZoom=1;state.mapPan={x:0,y:0};
+      const restored=controller.restoreCamera(before);
+      process.stdout.write(JSON.stringify({before,after:controller.captureCamera(),restored,pan:state.mapPan}));
+    """)
+    assert result['restored'] is True
+    assert result['before'] == result['after'] == {'x': .6, 'y': .4, 'zoom': 2}
+    assert result['pan'] == {'x': -80, 'y': 40}
+
+
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_numbered_map_points_align_to_the_plate_and_open_farming_details():
     result = _run("""

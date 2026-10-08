@@ -619,7 +619,7 @@
       time.overlay.setAttribute('viewBox', '0 0 1000 500');
       time.overlay.setAttribute('preserveAspectRatio', 'none');
       time.overlay.setAttribute('aria-hidden', 'true');
-      time.overlay.hidden = true;
+      time.overlay.setAttribute('hidden', '');
       time.frame = make('img', 'map-timeline-frame', { alt: '', hidden: '' });
       st.append(time.frame, time.overlay);
 
@@ -688,7 +688,7 @@
         n.range.max = '0';
         n.range.disabled = true;
         n.legend.replaceChildren();
-        time.overlay.hidden = true;
+        time.overlay.setAttribute('hidden', '');
         time.frame.hidden = true;
         return;
       }
@@ -722,7 +722,7 @@
         tick.classList.toggle('is-past', index < time.index);
       });
       if (lane.kind === 'frames') {
-        time.overlay.hidden = true;
+        time.overlay.setAttribute('hidden', '');
         time.frame.hidden = false;
         fitToPlate(time.frame);
         if (time.frame.getAttribute('src') !== step.frameUrl) time.frame.src = step.frameUrl;
@@ -734,7 +734,7 @@
         return;
       }
       time.frame.hidden = true;
-      time.overlay.hidden = false;
+      time.overlay.removeAttribute('hidden');
       fitToPlate(time.overlay);
       drawEvents(lane, time.index);
     }
@@ -798,7 +798,7 @@
       if (!on) {
         setPlaying(false);
         time.strip.hidden = true;
-        time.overlay.hidden = true;
+        time.overlay.setAttribute('hidden', '');
         time.frame.hidden = true;
         viewport()?.classList.remove('has-timeline');
         return;
@@ -807,7 +807,9 @@
       viewport()?.classList.add('has-timeline');
       time.nodes.title.textContent = 'Reading the world’s history…';
       time.nodes.caption.textContent = '';
+      const requestedWorld = worldId();
       await loadTimeline();
+      if (!time.on || worldId() !== requestedWorld) return;
       time.lane = 0;
       renderTimeline();
     }
@@ -1242,6 +1244,20 @@
       setGrid(next);
     }
 
+    function captureGrid() { return {mode: grid.mode, size: {...grid.size}}; }
+    function transientView() { return time.on ? 'Time strip' : split.on ? 'Compare' : hd.on || hd.arming ? 'HD region' : ''; }
+    function showMainMap() {
+      if (split.on) setSplit(false);
+      if (time.on) setTimeline(false);
+      if (hd.on || hd.arming) setHd(false);
+    }
+    function applyGrid(value) {
+      for (const key of ['square', 'hex']) {
+        if (GRID_SIZES[key].some(row => row[0] === value?.size?.[key])) grid.size[key] = value.size[key];
+      }
+      setGrid(value?.mode);
+    }
+
     function restoreGrid() {
       let saved = null;
       try { saved = JSON.parse(win.localStorage.getItem('cartovox.mapGrid') || 'null'); } catch (_error) { saved = null; }
@@ -1333,6 +1349,8 @@
     return Object.freeze({
       init, dispose, setMinimap, setSplit, setTimeline, setHd, buildHd, setGrid, cycleGrid, gridPatternMarkup,
       syncMinimap, plateBox, lonLatToPlate, plateFractionToLonLat, visibleBounds,
+      captureGrid, applyGrid,
+      transientView, showMainMap,
     });
   }
 

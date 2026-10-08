@@ -1,0 +1,76 @@
+"""Portable named views, conflict protection and non-destructive validation."""
+import copy
+import json
+
+import pytest
+
+from studio_routes.map_views import get_map_views, post_map_views
+from world import map_views
+from world.manifest import ensure_manifest, update_manifest
+from world.project_backup import export_project_backup, import_project_backup
+
+
+@pytest.fixture
+def view():
+    return {'name': 'Northern kingdoms', 'layer': 'relief', 'layer_title': 'Physical relief',
+            'camera': {'zoom': 3, 'x': .72, 'y': .31}, 'turn': 20,
+            'presentation': {'projection': 'equirectangular', 'map_style': 'natural', 'shallows': 'glow'},
+            'filters': {'selected': ['mountain'], 'overlays': {'rivers': True},
+                        'variant': 'terrain', 'parameters': {'season': 'winter'}},
+            'landmarks': {'enabled': True, 'categories': ['realm_borders', 'capitals'], 'realm': ''},
+            'grid': {'mode': 'hex', 'size': {'square': '10', 'hex': '500'}}}
+
+
+def test_views_round_trip_project_backup_and_do_not_touch_simulation(tmp_path, view):
+    root = tmp_path / 'source'; root.mkdir()
+    ensure_manifest(str(root), world_id='world_old', seed=7, name='Old Home', project_status='completed')
+    update_manifest(str(root), {'active_revision': 'r0001'})
+    (root / 'world_summary.json').write_text(json.dumps({'names': {'world': 'Old Home'}}))
+    (root / 'world_data.npz').write_bytes(b'untouched simulation')
+    before = {p.name: p.read_bytes() for p in root.iterdir() if p.is_file()}
+    assert get_map_views('', str(root), {}, {}).body['revision'] == 0
+    result = post_map_views('', str(root), {'action': 'create', 'revision': 0, 'view': view}, {})
+    assert result.status == 200
+    saved = result.body
+    assert all((root / name).read_bytes() == content for name, content in before.items())
+    assert map_views.read(str(root)) == saved
+    destination = tmp_path / 'library'; destination.mkdir()
+    restored = import_project_backup(export_project_backup(str(root)), str(destination))
+    assert map_views.read(str(destination / restored['world_id'])) == saved
+
+
+def test_rename_replace_delete_require_current_revision_and_keep_identity(tmp_path, view):
+    root = str(tmp_path)
+    one = map_views.change(root, {'action': 'create', 'revision': 0, 'view': view})
+    identifier = one['views'][0]['id']
+    stale = post_map_views('', root, {'action': 'delete', 'revision': 0, 'id': identifier}, {})
+    assert stale.status == 409 and map_views.read(root) == one
+    renamed = map_views.change(root, {'action': 'rename', 'revision': 1, 'id': identifier, 'name': 'North'})
+    assert renamed['views'][0]['camera'] == view['camera']
+    replacement = copy.deepcopy(view); replacement['camera']['zoom'] = 2
+    two = map_views.change(root, {'action': 'replace', 'revision': 2, 'id': identifier, 'view': replacement})
+    assert two['views'][0]['name'] == 'North' and two['views'][0]['id'] == identifier
+    assert two['views'][0]['camera']['zoom'] == 2
+    deleted = map_views.change(root, {'action': 'delete', 'revision': 3, 'id': identifier})
+    assert deleted['views'] == [] and deleted['revision'] == 4
+
+
+@pytest.mark.parametrize('bad', [float('nan'), float('inf'), True, 10**500, -1, 8])
+def test_invalid_camera_never_writes(tmp_path, view, bad):
+    view['camera']['zoom'] = bad
+    response = post_map_views('', str(tmp_path), {'action': 'create', 'revision': 0, 'view': view}, {})
+    assert response.status == 400
+    assert not (tmp_path / map_views.FILENAME).exists()
+
+
+def test_unreadable_or_linked_views_are_never_replaced(tmp_path, view):
+    path = tmp_path / map_views.FILENAME
+    path.write_text('{broken')
+    response = post_map_views('', str(tmp_path), {'action': 'create', 'revision': 0, 'view': view}, {})
+    assert response.status == 400 and path.read_text() == '{broken'
+    path.unlink()
+    target = tmp_path / 'unrelated'; target.write_text('untouched')
+    path.symlink_to(target)
+    assert get_map_views('', str(tmp_path), {}, {}).status == 400
+    assert post_map_views('', str(tmp_path), {'revision': 0, 'action': 'create', 'view': view}, {}).status == 400
+    assert target.read_text() == 'untouched'

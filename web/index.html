@@ -250,6 +250,7 @@
   <link rel="stylesheet" href="/world-workspace.css">
   <link rel="stylesheet" href="/sculpt-workspace.css">
   <link rel="stylesheet" href="/map-discovery.css">
+  <link rel="stylesheet" href="/map-saved-views.css">
   <link rel="stylesheet" href="/create-workspace.css">
   <link rel="stylesheet" href="/create-advanced.css">
   <link rel="stylesheet" href="/write-workspace.css">
@@ -2636,6 +2637,10 @@
                         title="Explore saved terrain as a landscape, voxel model or planet">
                   <svg class="icon" aria-hidden="true"><use href="#i-voxels"/></svg>
                   3D terrain
+                </button>
+                <button id="btn-map-views" class="world-task-button" type="button"
+                        aria-haspopup="dialog" aria-controls="saved-map-views" title="Keep and reopen named map views">
+                  <svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg><span>Saved views</span>
                 </button>
                 <button id="btn-open-sculptor"
                         class="btn btn-ghost btn-sm workbench-toggle"
@@ -8204,6 +8209,25 @@
       </div>
     </div>
 
+  <dialog id="saved-map-views" aria-labelledby="saved-map-title">
+    <header class="saved-map-head">
+      <div><span class="eyebrow">Your world, bookmarked</span><h2 id="saved-map-title">Saved views</h2></div>
+      <button type="button" id="saved-map-close" class="btn btn-ghost btn-sm" aria-label="Close saved views">Close</button>
+    </header>
+    <figure class="saved-map-preview"><img id="saved-map-preview" alt=""/><figcaption id="saved-map-caption"></figcaption></figure>
+    <p class="saved-map-intro">Keep this spot, its zoom and map appearance, with class filters, borders &amp; places, and grid.</p>
+    <form id="saved-map-form">
+      <label for="saved-map-name">Name this view</label>
+      <div class="saved-map-form-row">
+        <input id="saved-map-name" maxlength="80" placeholder="The northern kingdoms" required autocomplete="off"/>
+        <button id="saved-map-save" class="btn btn-primary btn-sm" type="submit">Save this view</button>
+        <button id="saved-map-cancel" class="btn btn-ghost btn-sm" type="button" hidden>Cancel</button>
+      </div>
+    </form>
+    <div class="saved-map-status-row"><p id="saved-map-status" role="status"></p>
+      <button id="saved-map-reload" class="btn btn-ghost btn-sm" type="button">Reload views</button></div>
+    <div id="saved-map-list" aria-label="Saved map views"></div>
+  </dialog>
   </div>
 
   <!-- One shared answer to "where is the world on screen", used by the lore
@@ -8433,6 +8457,8 @@
   <script src="map-detail.js" defer></script>
   <script src="map-legend.js" defer></script>
   <script src="map-discovery.js" defer></script>
+  <script src="map-saved-state.js" defer></script>
+  <script src="map-saved-views.js" defer></script>
   <script src="map-catalog.js" defer></script>
   <script src="map-exports.js" defer></script>
   <script src="advanced-settings.js" defer></script>
@@ -8524,6 +8550,8 @@
   <script src="app-state.js" defer></script>
   <script src="app-elements.js" defer></script>
   <script src="app-startup.js" defer></script>
+
+
   <script src="app.js" defer></script>
 
   <!-- The command surface: palette, world switcher, map keys, ambient desk.

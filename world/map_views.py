@@ -1,0 +1,145 @@
+"""Named World-map views, carried in project backups with revision-safe writes.
+
+Camera coordinates are fractions of the fitted sheet, not window pixels. The
+catalogue remains the authority for available layers and filter choices; missing
+choices are reported on reopening, never silently substituted in this file.
+"""
+import json
+import math
+from pathlib import Path
+import re
+import uuid
+
+from .manifest import atomic_write_json
+from .map_documents import DocumentConflict, synchronized
+
+FILENAME = 'map_views.json'
+MAX_VIEWS = 50
+MAX_BYTES = 256 * 1024
+
+
+def text(value, limit=120):
+    if not isinstance(value, str) or not value.strip() or len(value) > limit \
+            or any(ord(c) < 32 for c in value):
+        raise ValueError(f'Use 1 to {limit} printable characters')
+    return value.strip()
+
+
+def number(value, low, high):
+    if type(value) not in (int, float) or not low <= value <= high or not math.isfinite(value):
+        raise ValueError('Invalid saved map position')
+    return value
+
+
+def strings(value):
+    if not isinstance(value, list) or len(value) > 200:
+        raise ValueError('Invalid saved map layers')
+    return list(dict.fromkeys(text(item) for item in value))
+
+
+def mapping(value, boolean=False):
+    if not isinstance(value, dict) or len(value) > 100:
+        raise ValueError('Invalid saved map filter')
+    result = {}
+    for key, item in value.items():
+        if boolean and type(item) is not bool:
+            raise ValueError('A map overlay is on or off')
+        result[text(key)] = item if boolean else text(item)
+    return result
+
+
+def clean_view(value):
+    if not isinstance(value, dict) or set(value) != {
+            'id', 'name', 'layer', 'layer_title', 'camera', 'presentation',
+            'turn', 'filters', 'landmarks', 'grid'}:
+        raise ValueError('Invalid saved map view')
+    if not isinstance(value['id'], str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,80}', value['id']):
+        raise ValueError('Invalid map view identity')
+    camera, look, layers, grid = (value[key] for key in ('camera', 'presentation', 'landmarks', 'grid'))
+    if not isinstance(camera, dict) or set(camera) != {'x', 'y', 'zoom'}:
+        raise ValueError('A map view needs a position and zoom')
+    if not isinstance(look, dict) or set(look) != {'projection', 'map_style', 'shallows'}:
+        raise ValueError('A map view needs its map appearance')
+    if not isinstance(layers, dict) or set(layers) != {'enabled', 'categories', 'realm'} \
+            or type(layers['enabled']) is not bool or not isinstance(layers['realm'], str):
+        raise ValueError('Invalid borders and places selection')
+    if not isinstance(grid, dict) or set(grid) != {'mode', 'size'} \
+            or grid['mode'] not in ('off', 'square', 'hex') \
+            or not isinstance(grid['size'], dict) or set(grid['size']) != {'square', 'hex'} \
+            or grid['size']['square'] not in ('5', '10', '15', '30') \
+            or grid['size']['hex'] not in ('250', '500', '1000', '2000'):
+        raise ValueError('Invalid map grid')
+    filters = value['filters']
+    if filters is not None:
+        if not isinstance(filters, dict) or set(filters) != {'selected', 'overlays', 'variant', 'parameters'}:
+            raise ValueError('Invalid map class filters')
+        filters = {'selected': strings(filters['selected']),
+                   'overlays': mapping(filters['overlays'], boolean=True),
+                   'variant': text(filters['variant']) if filters['variant'] is not None else None,
+                   'parameters': mapping(filters['parameters'])}
+    return {'id': value['id'], 'name': text(value['name'], 80),
+            'layer': text(value['layer']), 'layer_title': text(value['layer_title']),
+            'camera': {'x': number(camera['x'], -4, 5), 'y': number(camera['y'], -4, 5),
+                       'zoom': number(camera['zoom'], .6, 6)},
+            'presentation': {key: text(item) for key, item in look.items()},
+            'turn': number(value['turn'], -180, 180), 'filters': filters,
+            'landmarks': {'enabled': layers['enabled'], 'categories': strings(layers['categories']),
+                          'realm': text(layers['realm']) if layers['realm'] else ''},
+            'grid': {'mode': grid['mode'], 'size': dict(grid['size'])}}
+
+
+def _path(world_dir):
+    path = Path(world_dir) / FILENAME
+    if path.is_symlink():
+        raise ValueError('Map views must be stored inside their project')
+    return path
+
+
+@synchronized
+def read(world_dir):
+    path = _path(world_dir)
+    if not path.exists():
+        return {'version': 1, 'revision': 0, 'views': []}
+    if path.stat().st_size > MAX_BYTES:
+        raise ValueError('Saved map views exceed 256 KiB')
+    data = json.loads(path.read_text(encoding='utf-8'))
+    if not isinstance(data, dict) or set(data) != {'version', 'revision', 'views'} \
+            or type(data['version']) is not int or data['version'] != 1 \
+            or type(data['revision']) is not int or data['revision'] < 0 \
+            or not isinstance(data['views'], list) or len(data['views']) > MAX_VIEWS:
+        raise ValueError('Saved map views are damaged or unsupported')
+    views = [clean_view(row) for row in data['views']]
+    if len({row['id'] for row in views}) != len(views):
+        raise ValueError('Saved map views have duplicate identities')
+    return {**data, 'views': views}
+
+
+@synchronized
+def change(world_dir, command):
+    before = read(world_dir)
+    if not isinstance(command, dict) or type(command.get('revision')) is not int \
+            or command['revision'] != before['revision']:
+        raise DocumentConflict('Saved views changed in another window. Reload views before saving again.')
+    rows = before['views']
+    action = command.get('action')
+    if action == 'create':
+        if len(rows) >= MAX_VIEWS:
+            raise ValueError('A world keeps up to 50 saved views. Delete one first.')
+        rows.append(clean_view({**command.get('view', {}), 'id': uuid.uuid4().hex}))
+    else:
+        index = next((i for i, row in enumerate(rows) if row['id'] == command.get('id')), None)
+        if index is None:
+            raise ValueError('That saved view is no longer in this world. Reload views.')
+        if action == 'rename':
+            rows[index] = {**rows[index], 'name': text(command.get('name'), 80)}
+        elif action == 'replace':
+            rows[index] = clean_view({**command.get('view', {}), 'id': rows[index]['id'], 'name': rows[index]['name']})
+        elif action == 'delete':
+            rows.pop(index)
+        else:
+            raise ValueError('Unknown saved view action')
+    result = {**before, 'revision': before['revision'] + 1, 'views': rows}
+    if len((json.dumps(result, ensure_ascii=False, indent=2) + '\n').encode('utf-8')) > MAX_BYTES:
+        raise ValueError('Saved map views exceed 256 KiB')
+    atomic_write_json(str(_path(world_dir)), result)
+    return result
