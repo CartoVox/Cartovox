@@ -86,7 +86,7 @@
       if (theme) theme.value = style.page_theme;
       const maps = el('manuscript-brew-map');
       if (maps) {
-        setHtml(maps, '<option value="">Choose a map…</option>' + (view.figures || []).map(row =>
+        setHtml(maps, '<option value="">Choose a map</option>' + (view.figures || []).map(row =>
           `<option value="${deps.escapeHtml(row.path)}">${deps.escapeHtml(row.label || row.path)}</option>`).join(''));
         maps.disabled = readonly || !view.figures?.length;
       }
