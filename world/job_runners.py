@@ -215,6 +215,16 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                     name=spec.world_name or f"World {seed}",
                     brief=resolved_brief, resolved_config=cfg,
                     project_status="generating")
+    from .creation_names import recipe_key
+    update_manifest(out_dir, {"creation_name_key": recipe_key(
+        cfg, brief=resolved_brief, nation_brief=spec.nation_brief,
+        tectonic_intent=spec.tectonic_intent, terrain_bytes=spec.terrain_bytes,
+        foundation_path=spec.foundation_path)})
+    if spec.world_name:
+        from .lore_override import get_lore_overrides, save_lore_overrides
+        author = get_lore_overrides(out_dir)
+        author["renames"]["world"] = spec.world_name
+        save_lore_overrides(out_dir, author)
     if spec.manifest_extras:
         update_manifest(out_dir, dict(spec.manifest_extras))
     rebuild_index()

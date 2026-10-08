@@ -1579,7 +1579,10 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
 
     # 8. Naming & Lore Forge
     step("naming the world", phase="names")
-    forge = NameForge(grid, cfg, civ, story_seed, nation_brief=nation_brief)
+    from .manifest import load_manifest
+    creation_key = (load_manifest(out_dir) or {}).get("creation_name_key", 0)
+    forge = NameForge(grid, cfg, civ, story_seed, nation_brief=nation_brief,
+                      world_key=creation_key)
     from world.physiography import name_regions
     # A natural region that is still the same ground keeps its number and its
     # name, as a settlement does (world/name_continuity.keep_regions).
@@ -1604,6 +1607,9 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     from .imported_structure import world_name as _imported_world_name
     if _imported_world_name(out_dir):
         named["world"] = _imported_world_name(out_dir)
+    elif creation_key and not continuing and not get_lore_overrides(out_dir)["renames"].get("world"):
+        from .creation_names import reserve_generated_name
+        named["world"] = reserve_generated_name(out_dir, named["world"])
     if feature_order and feature_order["order"]:
         named["feature_order"] = feature_order["order"]
     name_sites = _continuity.current_sites(grid, _pre, civ, named, fant, settle)

@@ -630,3 +630,39 @@ def test_derived_output_jobs_leave_live_map_drawing_available(kind):
       controller.dispose();process.stdout.write(JSON.stringify({pauses}));
     """.replace("KIND", json.dumps(kind)))
     assert result["pauses"] == 0
+
+
+@pytest.mark.parametrize('drawn', [False, True])
+@pytest.mark.parametrize('answer', [None, 'The Glass Sea', ''])
+def test_imported_and_drawn_worlds_ask_for_a_name_before_starting(drawn, answer):
+    result = _run("""
+      const prompts=[], requests=[];
+      let resolveName;
+      const state={isGenerating:false,terrainImportUpload:{
+        name:'coast.png',drawn:DRAWN,interpretation:{confirmed:true}}};
+      const controller=generationRunner.create({document,state,elements,
+        setInterval,clearInterval,seedValue:Number,
+        requestTextInput:options=>{prompts.push(options);
+          return new Promise(resolve=>{resolveName=resolve;});},
+        fetch:async(url,options)=>{requests.push(JSON.parse(options.body));
+          return {ok:true,json:async()=>({world_id:'named-world'})};}});
+      controller.init();
+      const first=controller.start(17,'balanced');
+      const pending={requests:requests.length,generating:state.isGenerating};
+      controller.start(17,'balanced').then(second=>{
+        resolveName(ANSWER);
+        first.then(value=>{
+          controller.dispose();
+          process.stdout.write(JSON.stringify({prompts,requests,pending,second,value}));
+        });
+      });
+    """.replace('DRAWN', json.dumps(drawn)).replace('ANSWER', json.dumps(answer)))
+    assert result['prompts'][0]['title'] == 'Name your world'
+    assert len(result['prompts']) == 1
+    assert result['pending'] == {'requests': 0, 'generating': False}
+    assert result['second'] is False
+    if answer is None:
+        assert result['requests'] == [] and result['value'] is False
+    else:
+        assert len(result['requests']) == 1
+        assert result['requests'][0].get('name', '') == answer

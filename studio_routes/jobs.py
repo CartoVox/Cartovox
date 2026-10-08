@@ -838,6 +838,9 @@ def post_generate(body: Body, context: Context,
     except ValueError as exc:
         return JsonResponse({"error": str(exc)}, 400)
     world_name = body.get("name", "")
+    if not isinstance(world_name, str) or len(world_name) > 120:
+        return JsonResponse({"error": "World name must be text of at most 120 characters"}, 400)
+    world_name = " ".join(world_name.split())
     user_overrides = body.get("overrides") or {}
     world_brief = (body.get("brief")
                    if isinstance(body.get("brief"), dict) else None)

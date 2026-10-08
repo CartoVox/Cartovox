@@ -137,6 +137,7 @@
           // A run blocked by an unchecked foundation map offers to drop it rather
           // than dumping the author in Advanced settings with no way out.
           requestConfirmation: actions.requestConfirmation,
+          requestTextInput: actions.requestTextInput,
           clearTerrainImport: actions.clearTerrainImport,
           reviewImportMap: () => services.importWorkshopDomain.reviewMap(),
           loadArchive: actions.loadArchive,

@@ -24,6 +24,7 @@
       const clearIntervalFn = context.clearInterval || clearInterval;
       const logError = context.logError || (() => {});
       let initialized = false;
+      let namingPending = false;
       let operationVersion = 0;
       let pollVersion = 0;
       let activeTimers = { tick: null, poll: null };
@@ -338,7 +339,7 @@
       }
 
       async function start(seed, preset, options = {}) {
-        if (!initialized) return false;
+        if (!initialized || namingPending) return false;
         if (state.isGenerating) {
           elements.generationModal?.classList?.remove('hidden');
           return false;
@@ -347,6 +348,22 @@
             && !state.terrainImportUpload.interpretation?.confirmed
             && !await resolveUncheckedImport()) {
           return false;
+        }
+
+        const imported = state.terrainImportUpload;
+        if (imported && context.requestTextInput) {
+          namingPending = true;
+          let answer;
+          try {
+            answer = await context.requestTextInput({
+              title: 'Name your world',
+              description: 'Give your map a name. Leave it blank for a generated name.',
+              initial: imported.world_name || imported.drawn?.world_name || '',
+              confirmLabel: 'Build world',
+            });
+          } finally { namingPending = false; }
+          if (answer === null || !initialized || imported !== state.terrainImportUpload) return false;
+          imported.world_name = String(answer || '').trim().slice(0, 120);
         }
 
         const version = ++operationVersion;
@@ -434,6 +451,7 @@
               brief,
               foundation_history_id: options.foundationHistoryId || null,
               terrain_import: state.terrainImportUpload,
+              ...(imported?.world_name ? { name: imported.world_name } : {}),
               nation_brief: context.nationBriefPayload?.(),
               tectonic_intent: context.directorPayload?.(),
             }),

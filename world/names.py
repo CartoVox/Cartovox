@@ -1957,11 +1957,12 @@ class NameForge:
     whichever hearth is nearest.
     """
 
-    def __init__(self, grid, cfg, civ, seed, nation_brief=None):
+    def __init__(self, grid, cfg, civ, seed, nation_brief=None, *, world_key=0):
         self.g = grid
         self.cfg = cfg
         self.civ = civ
         self.seed = int(seed)
+        self.world_key = world_key
         rng = np.random.default_rng(self.seed ^ 0x5EED)
 
         cradles = list(civ.cradles)
@@ -2336,7 +2337,11 @@ class NameForge:
                "language_intent": self.language_intent}
 
         if self.hearth_lang:
-            rec = self._fresh(self.hearth_lang[0], ("world", 0), "world")
+            rec = self._fresh(self.hearth_lang[0], ("world", self.world_key), "world")
+            out["world"] = rec["name"]
+            self._record("world", "world", rec)
+        elif self.world_key:
+            rec = self._fresh(self.ancient, ("world", self.world_key), "world")
             out["world"] = rec["name"]
             self._record("world", "world", rec)
         else:

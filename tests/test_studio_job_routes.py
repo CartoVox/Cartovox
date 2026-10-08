@@ -173,6 +173,9 @@ def test_saved_atlas_validates_and_passes_selected_sheet_formats(tmp_path):
 def test_generation_validates_options_and_mints_its_own_identity(tmp_path):
     bad, launcher = _dispatch(tmp_path, "/api/generate", {"seed": "x"})
     assert bad.status == 400 and bad.body == {"error": "seed must be a number"}
+    for name in [42, 'x' * 121]:
+        bad, _ = _dispatch(tmp_path, '/api/generate', {'name': name})
+        assert bad.status == 400 and 'World name' in bad.body['error']
     bad, _ = _dispatch(tmp_path, "/api/generate", {
         "atlas_options": {"label_profile": "loud"}})
     assert bad.status == 400 and "label profile" in bad.body["error"]
@@ -192,6 +195,7 @@ def test_generation_validates_options_and_mints_its_own_identity(tmp_path):
         response, launcher = _dispatch(
             tmp_path, "/api/generate",
             {"seed": 42, "preset": "pangaea", "tier": "quick",
+             "name": "  The Glass Sea  ",
              "overrides": {"n_plates": 9},
              "atlas_options": {"village_label_density": 0.9,
                                "lake_profile": "major"}})
@@ -211,6 +215,7 @@ def test_generation_validates_options_and_mints_its_own_identity(tmp_path):
     assert generation.atlas_options["label_profile"] == "reference"
     assert generation.atlas_options["lake_profile"] == "major"
     assert generation.user_overrides == {"n_plates": 9}
+    assert generation.world_name == 'The Glass Sea'
 
 
 def test_resimulate_and_erosion_validate_before_launching(tmp_path):

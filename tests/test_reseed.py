@@ -338,6 +338,12 @@ def test_generation_runner_uses_effective_config_without_applying_quick_twice(tm
         pass
     def build(cfg, **kwargs):
         captured['config'] = cfg
+        from world.lore_override import get_lore_overrides, apply_lore_overrides
+        author = get_lore_overrides(cfg.out_dir)
+        names = {'world': 'Generated suggestion'}
+        lore = apply_lore_overrides({'world_name': names['world']}, author, names=names)
+        captured['names'] = names
+        captured['lore'] = lore
         raise StopAtBuild()
     monkeypatch.setattr(generate, 'build_world', build)
     monkeypatch.setattr(manager, 'rebuild_index', lambda: None)
@@ -345,7 +351,7 @@ def test_generation_runner_uses_effective_config_without_applying_quick_twice(tm
     assert error is None
     spec = GenerationSpec(
         world_id='new', out_dir=str(tmp_path / 'new'), seed=99, preset='balanced',
-        atlas=False, atlas_options=options, tier="quick", world_name='',
+        atlas=False, atlas_options=options, tier="quick", world_name='The Glass Sea',
         user_overrides={'relief_scale': 1.3}, world_brief={'topology': {'archetype': 'inland_sea'}},
         foundation_history_id='', foundation_path='', terrain_bytes=None,
         terrain_filename='', terrain_source_bytes=None, terrain_source_filename='',
@@ -360,4 +366,6 @@ def test_generation_runner_uses_effective_config_without_applying_quick_twice(tm
     cfg = captured['config']
     assert (cfg.width, cfg.height, cfg.moisture_iterations) == (960, 480, 175)
     assert (cfg.seed, cfg.story_seed, cfg.relief_scale) == (99, 7, 2.0)
+    assert captured['names']['world'] == 'The Glass Sea'
+    assert captured['lore']['world_name'] == 'The Glass Sea'
     assert isinstance(failed[0][0], StopAtBuild)
