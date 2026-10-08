@@ -5,8 +5,62 @@ since Delta V6, which was shared with invited testers on 6 October 2026.
 This note grows as completed work lands, with each implementation section
 recorded here before Delta V7 is released.
 
+## Interface and navigation
+
+- **A more expressive, compact workspace.** Illustrated tools, coloured icons
+  and large map imagery give each workspace its own character. Default interface
+  text and buttons are smaller again: 13 px body/control text, 12 px secondary
+  text and 32/28 px control heights. Bundled Archivo gives workspace headings
+  and Library titles a new look; narrative and manuscript typography retain
+  their own controls. Text scaling and compact/comfortable density remain.
+- **More room for the work.** Editing rails, scrollable inspectors and compact
+  action rows adapt to desktop, laptop and narrow windows in both themes.
+  Enlarged text no longer pushes floating map tools over fixed zoom controls.
+  Unavailable actions have clearer neutral styling, warning/error states remain
+  distinct, and newly mounted controls become usable when loading finishes.
+- **Visible search and clearer destinations.** Search has a visible label;
+  Cmd/Ctrl-K returns to it without clearing the current query. Scene maps and
+  settlements are distinguished from Manuscript chapter scenes, with existing
+  encounter, battlemap, interior and settlement search terms retained. Layout
+  gives Advanced, Deep Time plate/crust and climate/orbit sections clearer names.
+- **Consistent viewing controls.** World, scene, tabletop, import and drawing
+  views use Zoom out, Fit and Zoom in consistently. Scene and artwork editors
+  show the zoom percentage and offer Fit width without marking the document
+  changed. World's former Actual size/1:1 action is labelled Fit. Fullscreen
+  toolbars stay readable in both themes, and compact drawers have named close
+  buttons. Setting help also explains resource planning and regional rendering.
+
+## Make
+
+- **Make is a fifth primary workspace.** It opens its own page alongside Create,
+  World, Write and Library, with the same active navigation and arrow-key
+  behaviour. Its selected guide remains selected when leaving and returning;
+  Escape does not dismiss the workspace.
+- **Three illustrated paths to a finished piece.** Make a playable region,
+  put maps in a chapter, or finish map artwork. Each path has three steps that
+  open the relevant existing editor, with book export and Atlas PDF routes
+  available too. Missing worlds or books lead to their starting controls.
+- **Guides preserve the work in progress.** Handoffs save pending writing or
+  artwork first, retain child-map drafts and preselect the current child map
+  for hex/VTT export. Delayed loads or failed saves cannot pull you away from
+  a newer workspace. Opening a step does not automatically create content,
+  export a file or mark the task complete.
+
 ## Library
 
+- **The world takes centre stage.** Resume pairs a large, full-proportion map
+  with the world's story and measured details, always visible below Resume.
+  Removed the details toggle, decorative gold background and the map's black
+  inset, border and rounded frame. Compact creation buttons with coloured icons
+  stay above the saved projects. Book covers retain their saved proportions.
+- **Browse a growing collection.** One to three worlds use compact project
+  rows; larger collections use a card grid. Search matches world names, seeds
+  and stories, including accented names. Filter favourites, unfinished projects
+  or worlds needing a version update; sort by recent save, creation or name.
+  Reset view restores the complete shelf without changing the saved collection.
+- **Recovery is easier to find.** A visible Trash shortcut shows the recoverable
+  count and opens the existing recovery controls. Open, favourite, update and
+  deletion actions remain available on each project.
 - **Library actions share one row.** Tabletop now has a dice icon alongside
   Scenes, Map gallery and Import project backup. The row uses the full width
   below a saved world's summary; narrow windows scroll horizontally while
@@ -18,6 +72,26 @@ recorded here before Delta V7 is released.
 
 ## Create
 
+- **A shorter route from an idea to candidates.** Describe your world keeps
+  Story, Planet and Land together, with Peoples, Tongues, Tectonics, Limits and
+  Advanced directly available. Section names are centred; their empty/default/
+  configured status appears on hover or keyboard focus. A smaller header and
+  footer leave more space for the story and settings. Candidate names have
+  their own row, with room for the candidate grid on shorter laptop screens.
+- **See what the search will actually check.** Review checks sits beside Find
+  and remains available from Advanced. It distinguishes active requirements
+  from suggestions you have not applied, includes land-shape checks, and shows
+  how many active checks a candidate passed. The searched brief is saved with
+  the results. Failed readings can be retried; late replies cannot overwrite a
+  changed brief, and editing a land shape refreshes its reading.
+- **Different creation recipes get distinct automatic world names.** New
+  names use the seed together with the generation settings, brief and starting
+  terrain. Duplicate automatic Library names receive a numeric suffix. Existing
+  saved world names stay unchanged.
+- **Name a drawn or imported world before building it.** The generation dialog
+  asks for a world name; leaving it blank chooses an automatic one. Cancel
+  starts no job. An entered name is saved before generation so the naming pass
+  cannot replace it.
 - **Fast builds can use spare CPU and RAM beyond atlas rendering.** Build →
   Build performance → Fast evaluates up to four climate seasons concurrently.
   The chosen detail, solver budgets, seasonal sampling and physical results stay
@@ -29,6 +103,75 @@ recorded here before Delta V7 is released.
   serial climate took 31.06 seconds and four workers took 14.02 seconds, with
   identical output hashes. This measures that stage on macOS; whole-world
   runtime and other platforms depend on their remaining work and hardware.
+
+## Deep Time
+
+- **Start from your own work.** Opening Deep Time restores saved history or a
+  saved crust drawing. With neither present, it offers a blank start and a
+  direct drawing action instead of generating a starting continent. Generating
+  an outline remains an explicit option in the drawing editor. Restoration now
+  happens before saving an initial state, preserving the drawing and its Undo
+  history.
+- **A clearer drawing and history view.** Crust previews use their full saved
+  1200 × 600 resolution, smoother display sampling and a faint graticule. Era
+  images use thin, antialiased plate boundaries instead of enlarged black cell
+  edges. Older saved frames refresh their presentation when needed without
+  rerunning simulation, retaining saved ice, sea level and isostatic displacement.
+  Simulation resolution and saved drawing coordinates stay unchanged.
+- **Fullscreen leaves the picture and caption visible.** The caption and
+  fullscreen action share a footer outside the drawing, including in fullscreen,
+  so the button no longer covers information. Specialist plate and orbital
+  settings are grouped separately from the main starting controls.
+
+## World exploration
+
+- **Find any map layer from one place.** Map layers offers Search all map layers
+  and All, Favourites and Recent views. Search covers names, descriptions and
+  categories, including advanced layers without changing the Essentials setting.
+  Enter selects the first available match; Escape clears the local search first.
+  Empty results leave the current map intact. Category headings show available
+  and total counts again, and failed catalogue loads retain a retry action.
+- **Keep favourite and recent layers.** Star the active layer beside its title;
+  each world remembers favourites and its last 12 distinct layers locally.
+  If local storage is unavailable, the app explains that these shortcuts last
+  only for the session. Resetting these preferences leaves world data intact.
+- **Save named map views.** Saved views on the World map can save, open, rename,
+  replace and delete a view. Views include layer, pan/zoom, projection, meridian,
+  appearance, dynamic filters, overlays, borders, places and grid spacing.
+  They travel in project backups. Missing layers or obsolete filters are
+  explained rather than silently replaced; revision checks protect changes
+  made in another window. Temporary Compare, Time strip and HD region views
+  must be closed before saving a main-map view.
+- **Closed history overlays stay closed.** A delayed Time strip response can
+  no longer redraw its overlay after closure, and hidden SVG overlays honour
+  their hidden state.
+- **Find places using the world's saved evidence.** Combine name, place kind,
+  realm, biome, elevation, annual temperature/rainfall, population, distance to
+  sea and port status. Numbered results open the map location or place dossier.
+  Coverage counts show which readings exist; missing values remain unknown,
+  and incomplete matches are counted separately. Regional readings describe
+  the map pin, not every part of a realm, river or region.
+- **Keep named place shortlists.** Save up to 30 lists of 200 places, with
+  rename, update, restore-search and delete controls. Draft selections survive
+  filtering and dossier visits; saved lists survive reload and project backup.
+  Missing places remain labelled and removable. Concurrent-save conflicts keep
+  the draft and offer to reload the saved lists. Compact layouts put results
+  first and keep filters behind a visible Criteria button.
+
+## Sculpt terrain
+
+- **An illustrated palette for all 31 tools.** Coloured tool illustrations,
+  the original selector and searchable Browse tools make every sculpting tool
+  reachable. Settings, Preview, Edits, Compare and Help open directly; active
+  settings precede explanatory hints. Search matches names and descriptions.
+- **Less crowding beside the map.** Smaller icons and descriptions, reduced
+  nested padding and a wider desktop settings area give the right-hand controls
+  more room. Compact layouts separate the map from scrolling settings. Undo,
+  Redo, Review & re-simulate and Discard stay reachable, with the editing scope
+  and pending changes visible.
+- **Keyboard editing returns to the canvas.** Undo and finishing a gesture work
+  after using settings fields. Naming a realm returns focus to the map so Enter
+  can continue to its capital selection.
 
 ## Maps
 
@@ -82,8 +225,159 @@ recorded here before Delta V7 is released.
   choosing a map tool brings the canvas into view for the next click. Map,
   Notes and Connections also support keyboard section navigation.
 
+## Scene maps and settlements
+
+- **An illustrated scene library.** More compact starting cards introduce
+  a blank canvas, settlement planning or bringing a map. Saved scenes retain
+  their open and play actions, with visible scene and recoverable-trash counts.
+  Saved-scene import options open in a dedicated dialog with keyboard focus
+  kept inside it and returned to the trigger on close.
+- **A drawing desk built around the canvas.** Scene Studio has a labelled tool
+  rail, an independently scrolling inspector and direct access to canvas/grid,
+  text, appearance, connections, exports and saved-map history. Save, Undo,
+  Redo, preview, map selection and tool search stay reachable. Compact windows
+  keep the document bar visible and the action row outside the drawing.
+- **Preview and drawing stay connected.** Preview remains beside hotspot and
+  fog controls. Returning restores drawing keyboard access, including after a
+  delayed preview. Isometric pointer edits focus the canvas so Undo works after
+  inspector changes. Scene links, geometry, lighting, fog and exports retain
+  their existing editing and saving behaviour.
+- **Settlement planning gives the map more space.** Plan settings sit beside
+  the drawing where room permits; naming and saving sit near the result.
+  Planning reports and drawing/tabletop exports follow the map, with export
+  grid settings beside those exports. The world picker opens deliberately or
+  from a linked world/place.
+
+## Atlas
+
+- **Choose the world-sheet format.** Draw projected world sheets, full-pole
+  rectangular sheets, or both, alongside selected continent and regional
+  sheets. Named and unlabelled variants remain available. Existing worlds can
+  draw the selected sheets from saved geography without regenerating terrain;
+  unselected sheets remain untouched and interrupted plans can be resumed.
+- **Cleaner illustrated sheets and lettering.** Lighter land washes, quieter
+  texture and relief, prominent continent names and smaller realm names improve
+  the hierarchy. Water and lake labels have clearer contrast, while settlement
+  and mountain-range halos are narrower. Projected labels follow their actual
+  geography and are drawn crisply after projection. World and continent sheets
+  omit the former compass and scale decoration. Existing saved pictures change
+  when explicitly redrawn.
+- **Review the exact sheet that needs attention.** Needs review filters sheets;
+  Needs refresh and Unverified badges explain their cause and lead to the
+  relevant refresh or drawing choice. Freshness follows the displayed named or
+  unlabelled variant, including fallbacks, so a rename need not invalidate an
+  unlabelled sheet. Changing a sheet's shape retires an incompatible old
+  companion instead of offering a mismatched image. Missing or deferred sheets
+  name what is absent and offer Choose sheets to draw.
+
+## Map artwork and exports
+
+- **Illustrated art directions across the map editors.** World artwork, Scene
+  maps, native Settlement Studio and child maps show the three existing art
+  families as compact illustrated choices. The regional lens offers them too.
+  World previews appear beside the choice and clear when the selection changes;
+  the cover illustrations are examples, while Preview uses your actual map.
+- **Keep individual style adjustments.** The preservation option is visible
+  and checked by default. Custom inks, grid/caption settings, atmosphere and
+  vector styling remain while untouched values follow the next family. Custom
+  assets, colours, text, light sources and geometry retain their owners. Full
+  supported-style replacement remains available. Reapplying a family no longer
+  repeatedly increases vector line widths; settlement palette edits use the
+  existing Undo/Redo, recovery, saving and export controls.
+- **Regional artwork uses the saved ground.** Parent and refined child maps,
+  including sculpted ground, can use those families without terrain generation.
+  Rivers, lakes, salt flats, features, pins and routes remain. Original scientific
+  views stay available. A base-layer change remains a recoverable draft until
+  Save child map; restored drafts now show their selected layer correctly.
+- **The chosen map appearance travels with exports.** Open base PNG and
+  child-map Foundry, Universal VTT and Atlas VTT exports use the selected saved art,
+  including available refinement data. Export does not rerun simulation. Missing
+  refinement asks for restoration first. Base PNG remains the base image;
+  annotations follow each format's existing support.
+- **World artwork controls follow the task.** Look, Layers, Artwork and Export
+  show one task at a time, with preview and bundle actions kept at the bottom.
+  Saved-document/version controls and detailed resolution help can be expanded
+  when needed. Keyboard navigation works across task tabs, and a successful
+  composition preview opens Export.
+
+## Travel
+
+- **Read the journey before choosing the next step.** Time, distance and key
+  facts appear above the route map. Write scene at destination, Save to Campaign
+  and CSV/GPX exports sit beside the result. Route alternatives, supplies/trade,
+  the journal and departure weather are directly reachable.
+- **Changed plans cannot reuse an old result silently.** Changing endpoints,
+  transport, season, objective or party marks the route stale and asks for a
+  recalculation before saving or exporting it. Late calculations cannot replace
+  a newer world or journey. Selecting the same historical year no longer
+  needlessly reloads and discards the route. Compact layouts bring results into
+  view and keep fields clear of enlarged headings.
+
+## Manuscript and Chronicle
+
+- **More writing space and direct panels.** Plan, Draft, World, Find, Style,
+  Insights and Trash have visible tabs above a shorter toolbar. Closing a panel
+  keeps its destinations available. Chapters has a labelled button and a
+  narrower laptop rail; side panels dock only where there is room. Save stays
+  on the first row while secondary fields wrap. Focus and Read remain clear.
+- **Compact rulebooks remain editable.** Very short windows use a compact
+  Chapters/Panel toolbar while retaining the source editor and preview. Brew
+  map/snippet choices show their complete labels. Existing formatting, Markdown,
+  versions, split views, autosave, conflict recovery, trash and exports remain.
+- **Chapter maps are available in both editors.** Chapter tools offers the map
+  chooser for rich writing, Markdown and rulebooks. Rich chapters retain caption
+  and placement controls; source chapters insert portable map references.
+  Conflicts and draft recovery prevent insertion until resolved.
+- **Move from a Chronicle event to its places and writing.** Places & writing
+  is available in Read, Timeline, Gantt and Calendar. It shows the event's date,
+  history branch and evidence, with direct edit, mapped-place, dossier and
+  Write scene actions. Missing historical location evidence is stated explicitly.
+- **Keep the exact event attached to a scene.** Linked manuscript scenes retain
+  the event and history-branch identity separately from their scene setting.
+  Plan can reopen the Chronicle event or unlink it; Chronicle reopens linked
+  writing. Changing a scene's year does not silently retarget the event, and
+  unlinking keeps the prose and place details. Pending writing saves before
+  handoffs; missing references are shown without substituting another event.
+
+## Compendium and Lore
+
+- **Sections open at the top.** Choosing or reselecting a Compendium section
+  resets its reading pane, so opening Realms after scrolling Land starts at the
+  beginning. Refreshing the same content preserves its reading position.
+- **A clearer Lore editing desk.** A section chooser leads to world details,
+  realm records, arms, flags, diplomacy, provinces, armies, markets, events,
+  hooks, notes and language/religion trees. Undo/Redo remains reachable; existing
+  drafts and selections are retained. Tree diagrams sit beside their fields
+  when space permits and stack in narrow windows.
+- **Arms and flags have room to show their design.** Larger named previews sit
+  above grouped shield/field, ordinary, charge, pattern, palette and emblem
+  controls. Keep/save actions and feedback have a clear footer, with flag
+  downloads grouped separately. Intermediate-width Compendium layouts also
+  leave more room for the record being read or edited.
+
+## Review
+
+- **One desk for unfinished threads.** Review is visible in the main and compact
+  navigation. Four illustrated tabs gather Atlas freshness, naming conflicts
+  and famous-name decisions, book continuity, and unanswered author questions.
+  Search and paginated results keep larger projects browsable.
+- **Go straight to the relevant editor.** Open the exact Atlas sheet/lettering,
+  Naming Studio record, book finding or inline answer. Saved answers leave the
+  unanswered list; accepted findings stay settled. Similar names remain an
+  author decision and low-confidence findings remain labelled.
+- **Report gaps stay visible.** Refresh reads the current reports, completed
+  sources remain usable while others load, and unavailable/stale sources or
+  damaged book metadata are explained. Pending writing and inline answers are
+  preserved through handoffs. An empty queue describes the available reports,
+  rather than certifying that the entire project has no problems.
+
 ## Virtual tabletops
 
+- **A more compact GM desk.** Movement, fog and view controls are grouped;
+  token position, combat details and GM notes expand separately, with Save and
+  Cancel reachable. Connections separates scene context, session details, pins
+  and backup. Narrow windows and enlarged text wrap the controls, and the empty
+  table's create/import action stays clear of the inspector.
 - **Scene entry points.** Scenes offers Open tabletop even before a map has
   been created. Set up a blank scene brings its form into view, selects the
   scene name and explains the next step; Create scene opens the new canvas.
@@ -137,6 +431,9 @@ recorded here before Delta V7 is released.
 
 ## Desktop
 
+- **Build-time estimates learn from completed builds again.** Fixed a dropped
+  timing record by passing the actual climate worker count into the record.
+  Estimates can distinguish serial/parallel climate and deferred city-map work.
 - **Closing during a build asks first, and no longer freezes the app.** If a
   world is being built (or rebuilt, or its maps drawn) when you close the
   window or quit, CartoVox now says so, with how far along it is, and asks
@@ -148,6 +445,30 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- The application overhaul has a section-by-section implementation and evidence
+  record in docs/application-review-implementation.txt. The earlier consistency
+  pass is recorded in docs/visual-consistency-pass.md. Checks used disposable
+  worlds and documents, not edits to the author's saved projects.
+- The main review passed 222 distinct browser integration cases and 70 visual
+  checks against reviewed Darwin/arm64 captures, alongside focused source,
+  contract, theme, stylesheet, calibration and determinism checks. The earlier
+  consistency pass also reported zero violations in 24 automated accessibility
+  probes across 12 surfaces and both themes at 125% text; this is bounded
+  evidence, not complete screen-reader qualification.
+- The corrected full-source run reported 9,834 passed, 14 failed and 2,322 skipped
+  across 12,170 tests, plus 85 passing subtests. All 14 failures passed a fresh
+  rerun at review runtime commit 3cc11565 after fixes. Fixes landed during the
+  broad run, so it is not recorded as a clean full-suite run on one final commit.
+  Archived review test copies were removed from normal test discovery.
+- Later feedback has separate focused coverage: Library frame removal passed
+  12 visual comparisons; Deep Time/Create/Sculpt passed 15. Make's own workspace
+  passed 161 focused checks including 24 guide journeys, then all 20 expanded
+  Make module checks and 30 visual comparisons across the five workspaces.
+  Real small-world builds verified recipe-dependent names and preservation of
+  supplied names; a full drawn-world journey retained its named towns and road.
+- These records cover source and browser development work. They do not replace
+  final-candidate release checks, native installer verification, Linux visual
+  qualification or human usability feedback. Delta V7 remains in development.
 - The starter-pack removal passed 247 focused checks and three responsive
   Library journeys. Existing adopted worlds retain their metadata and numerical
   data through opening and backup/restore. About 227 MiB of bundled resources
