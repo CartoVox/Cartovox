@@ -62,9 +62,15 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
         }''')
     page.screenshot(path=str(tmp_path / 'library-collection.png'), full_page=True)
     resume = page.locator('#library-continue-name').inner_text()
-    page.locator('#library-continue-details-toggle').click()
     expect(page.locator('.library-continue-facts')).to_be_visible()
-    page.locator('#library-continue-details-toggle').click()
+    expect(page.locator('.library-continue-thesis')).to_have_text('Rival sea ports')
+    expect(page.locator('#library-continue-details-toggle')).to_have_count(0)
+    details = page.locator('#library-continue-details').bounding_box()
+    resume_button = page.locator('.library-continue-actions').bounding_box()
+    assert details['y'] >= resume_button['y'] + resume_button['height']
+    if atlas_page.viewport['width'] >= 900:
+        assert details['x'] + details['width'] <= media['x']
+        assert details['y'] < media['y'] + media['height']
 
     page.locator('#library-filter').select_option('favourites')
     expect(cards).to_have_count((count + 1) // 2)

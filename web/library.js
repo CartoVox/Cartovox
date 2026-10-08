@@ -85,7 +85,6 @@
     const request = context.fetch;
     let initialized = false;
     const shelfView = { query: '', filter: 'all', order: 'recent' };
-    let resumeWorldId = null;
 
     /* Every Library action that waits on the server says so on the control
        that started it. Node tests run this module with no window, so the
@@ -291,10 +290,6 @@
       const openNow = state.activeWorldId === world.id;
       const thesis = String(world.brief?.thesis || world.manifest?.brief?.thesis || '').trim();
       const facts = continueFacts(world);
-      const previousDetails = section.querySelector?.('.library-continue-details');
-      const detailsOpen = resumeWorldId === world.id && previousDetails
-        ? previousDetails.open : false;
-      resumeWorldId = world.id;
       section.innerHTML = `
         <button type="button" class="library-continue-media${cover.book ? ' has-book-cover' : ''}"
                 aria-label="Resume ${name}" tabindex="-1"
@@ -310,21 +305,21 @@
           <div class="library-continue-actions">
             <button type="button" class="btn btn-primary" data-ui-action="open-world" data-world-id="${worldId}">Resume</button>
           </div>
+          ${thesis || facts ? `<section id="library-continue-details" class="library-continue-details" aria-labelledby="library-continue-details-heading">
+            <h3 id="library-continue-details-heading">World details</h3>
+            <div class="library-continue-details-body">
+              ${thesis ? `<p class="library-continue-thesis">${escapeHtml(thesis)}</p>` : ''}
+              ${facts ? `<dl class="library-continue-facts" aria-label="About ${name}">${facts}</dl>` : ''}
+            </div>
+          </section>` : ''}
         </div>
-        ${thesis || facts ? `<details id="library-continue-details" class="library-continue-details"${detailsOpen ? ' open' : ''}>
-          <summary id="library-continue-details-toggle">World details</summary>
-          <div class="library-continue-details-body">
-            ${thesis ? `<p class="library-continue-thesis">${escapeHtml(thesis)}</p>` : ''}
-            ${facts ? `<dl class="library-continue-facts" aria-label="About ${name}">${facts}</dl>` : ''}
-          </div>
-        </details>` : ''}
         <div class="library-continue-more" id="library-continue-more"></div>`;
       section.hidden = false;
       wireThumbFallbacks(section);
     }
 
     /* Creation stays above the shelf. Small libraries use project rows;
-       collections use cards. Full resume details are a single disclosure. */
+       collections use cards. World details stay visible beside the map. */
     function arrangeLibrary(worlds) {
       const tab = doc?.getElementById?.('tab-archive');
       const page = tab?.querySelector?.('.page');
