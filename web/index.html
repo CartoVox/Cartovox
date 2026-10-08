@@ -248,6 +248,7 @@
        it can re-home those controls without changing their controllers. -->
   <link rel="stylesheet" href="/world-workspace.css">
   <link rel="stylesheet" href="/sculpt-workspace.css">
+  <link rel="stylesheet" href="/map-discovery.css">
   <link rel="stylesheet" href="/create-workspace.css">
   <link rel="stylesheet" href="/create-advanced.css">
   <link rel="stylesheet" href="/write-workspace.css">
@@ -370,6 +371,7 @@
           <span class="brand-name">CartoVox</span>
           <span class="brand-sub">simulated worlds, drawn by hand</span>
         </span>
+        <span class="search-entry-label"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="Search">Search</span></span>
       </button>
       <nav class="workspace-nav" aria-label="Main workspaces">
         <button class="workspace-btn" type="button" data-workspace="create"
@@ -2706,6 +2708,8 @@
                 <div class="map-view-copy">
                   <span class="eyebrow">Generated views</span>
                   <strong id="active-map-view-title">Physical relief</strong>
+                  <button id="btn-favourite-map" type="button" class="btn btn-ghost btn-sm"
+                          aria-pressed="false" disabled>☆ Favourite</button>
                   <p id="active-map-view-description">Open a generated world to browse every rendered map.</p>
                 </div>
                 <div class="map-browser-actions">
@@ -2737,6 +2741,17 @@
                     </div>
                   </details>
                 </div>
+              </div>
+              <div id="map-discovery" class="map-discovery" aria-label="Find map layers">
+                <input id="map-layer-search" type="search" aria-label="Search map layers"
+                       placeholder="Search all map layers" autocomplete="off">
+                <div class="map-discovery-actions" role="group" aria-label="Map layer lists">
+                  <button id="map-list-all" type="button" class="btn btn-ghost btn-sm" data-map-list="all" aria-pressed="true">All</button>
+                  <button id="map-list-favourites" type="button" class="btn btn-ghost btn-sm" data-map-list="favourites" aria-pressed="false">Favourites</button>
+                  <button id="map-list-recent" type="button" class="btn btn-ghost btn-sm" data-map-list="recent" aria-pressed="false">Recent</button>
+                  <button id="map-discovery-reset" type="button" class="btn btn-ghost btn-sm" hidden>Reset filters</button>
+                </div>
+                <p id="map-discovery-status" role="status" hidden></p>
               </div>
               <div class="map-evidence-toolbar">
                 <details id="active-map-evidence" class="active-map-evidence">
@@ -8344,6 +8359,7 @@
   <script src="map-tiles.js" defer></script>
   <script src="map-detail.js" defer></script>
   <script src="map-legend.js" defer></script>
+  <script src="map-discovery.js" defer></script>
   <script src="map-catalog.js" defer></script>
   <script src="map-exports.js" defer></script>
   <script src="advanced-settings.js" defer></script>

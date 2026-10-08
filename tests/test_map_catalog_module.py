@@ -18,6 +18,7 @@ def _run(script):
     module = (WEB / "map-catalog.js").as_posix()
     source = textwrap.dedent(f"""
         const mapCatalog = require({json.dumps(module)});
+        const mapWorkspace = require({json.dumps((WEB / 'map-workspace.js').as_posix())});
         function control(id) {{
           const listeners=new Map(),classes=new Set(),attrs=new Map();
           return {{id,listeners,classes,attrs,dataset:{{}},style:{{}},
@@ -34,6 +35,7 @@ def _run(script):
             setAttribute(name,value){{attrs.set(name,String(value));}},
             getAttribute(name){{return name==='src'?this.src:attrs.get(name)||null;}},
             removeAttribute(name){{attrs.delete(name);}},
+            insertAdjacentHTML(position,markup){{this.innerHTML+=markup;}},
             querySelector(){{return null;}},querySelectorAll(){{return []; }},
             scrollBy(){{}},
           }};
@@ -84,6 +86,25 @@ def _run(script):
     if result.returncode != 0:
         raise AssertionError(result.stderr.strip() or "node failed")
     return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_no_matches_in_essentials_keeps_the_catalogue_for_reset():
+    result = _run("""
+      const state={...baseState,mapEvidenceClasses:[{id:'proxy',label:'Proxy'}],
+        mapCatalogGroups:[{id:'terrain',title:'Terrain'}],mapCatalog:[
+          {id:'relief',title:'Relief',group:'terrain',available:true},
+          {id:'resources',title:'Resources',group:'terrain',available:false,
+            contract:{evidence:{included_classes:['proxy']}}}]};
+      const controller=mapCatalog.create({document,window:windowTarget,state,elements,
+        mapWorkspace,requestAnimationFrame:()=>{},
+        surfaceDepth:{isEssentials:()=>true,isRevealed:()=>false,hidesMap:id=>id!=='relief'}});
+      controller.init();controller.handleEvidenceFilterChange({target:{value:'proxy'}});
+      const empty={count:state.mapCatalog.length,active:state.activeLayer,hasLayer:layerBar.innerHTML.includes('data-layer=')};
+      controller.handleEvidenceFilterChange({target:{value:'all'}});
+      process.stdout.write(JSON.stringify({empty,restored:layerBar.innerHTML.includes('Relief')}));
+    """)
+    assert result == {'empty': {'count': 2, 'active': 'relief', 'hasLayer': False}, 'restored': True}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -234,6 +255,7 @@ def test_catalog_errors_distinguish_server_responses_from_lost_connections(failu
     result = _run("""
       const failure=""" + json.dumps(failure) + """;
       const announcements=[];let requests=0;
+      categoryBar.hidden=true; // A layer search was open before reloading.
       const controller=mapCatalog.create({document,window:windowTarget,
         state:{...baseState},elements,requestAnimationFrame:()=>{},
         setTimeout:fn=>fn(),announce:(...args)=>announcements.push(args),
@@ -246,10 +268,11 @@ def test_catalog_errors_distinguish_server_responses_from_lost_connections(failu
       controller.init();controller.loadMapCatalog().then(loaded=>{
         process.stdout.write(JSON.stringify({loaded,requests,
           announcement:announcements.at(-1),description:description.textContent,
-          retry:categoryBar.innerHTML.includes('data-retry-map-catalog')}));});
+          retry:categoryBar.innerHTML.includes('data-retry-map-catalog'),hidden:categoryBar.hidden}));});
     """)
     assert result["loaded"] is False and result["requests"] == 3
     assert result["retry"] is True
+    assert result["hidden"] is False
     if failure == "network":
         assert result["announcement"][1] == "Saved maps are temporarily unavailable"
         assert "could not be reached" in result["description"]

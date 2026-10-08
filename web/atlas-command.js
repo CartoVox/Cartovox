@@ -100,6 +100,7 @@
 
   function createApi(doc, win) {
     let palette = null;
+    let paletteReturnFocus = null;
     let input = null;
     let list = null;
     let items = [];
@@ -561,19 +562,23 @@
     }
 
     async function openPalette() {
+      const origin = doc.activeElement;
       ensurePalette();
       await ensureWorlds();
       all = catalogue();
       palette.hidden = false;
       doc.body.classList.add('cmdk-open');
+      paletteReturnFocus = origin;
       input.value = '';
       render();
-      win.setTimeout(() => input.focus(), 0);
+      win.setTimeout(() => { if (!palette.hidden) input.focus(); }, 0);
     }
     function closePalette() {
       if (!palette || palette.hidden) return;
       palette.hidden = true;
       doc.body.classList.remove('cmdk-open');
+      paletteReturnFocus?.focus?.({preventScroll: true});
+      paletteReturnFocus = null;
     }
     function togglePalette() {
       if (palette && !palette.hidden) closePalette(); else openPalette();

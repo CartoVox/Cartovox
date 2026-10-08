@@ -537,10 +537,10 @@
       return attributes;
     }
 
-    function announce(attributes) {
+    function announce(attributes, resetAll = false) {
       try {
         win.dispatchEvent(new win.CustomEvent(CHANGE_EVENT, {
-          detail: { preferences: normalize(current), root: attributes },
+          detail: { preferences: normalize(current), root: attributes, resetAll },
         }));
       } catch (_error) { /* CustomEvent is unavailable in no browser we ship */ }
     }
@@ -577,6 +577,7 @@
       'cartovox.workspaceTabs.v1',
       'cartovox.worldPanelCollapsed',
       'cartovox.mapClassesCollapsed',
+      'cartovox.mapDiscovery.v1',
       'cartovox.worldPlanetVisible',
       'cartovox.worldPlanetFolded',
       'cartovox.advancedGroup.v1',
@@ -650,7 +651,7 @@
           catch (_error) { /* a reset that cannot persist still applies now */ }
         });
         current = defaults();
-        announce(apply());
+        announce(apply(), true);
         return controller.get();
       },
       resolvedTheme() {

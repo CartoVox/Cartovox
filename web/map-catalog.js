@@ -154,6 +154,10 @@
       let picturesWorldId = null;
       let prefetchTimer = null;
       let presentationPause = null;
+      const discovery = (context.mapDiscovery || win.AtlasMapDiscovery)?.create({
+        state, storage: context.storage, document: doc, window: win,
+        onChange: () => renderMapCatalog({reveal: false}),
+      });
 
       function releasePresentationDrawing(owner = presentationPause) {
         if (!owner || owner.released) return;
@@ -246,6 +250,7 @@
       function init() {
         if (initialized) return controller;
         initialized = true;
+        discovery?.init();
         elements.layerBar?.addEventListener?.('click', handleLayerClick);
         elements.mapCategoryBar?.addEventListener?.('click', handleCategoryClick);
         elements.mapEvidenceFilter?.addEventListener?.(
@@ -281,6 +286,7 @@
         releasePresentationDrawing();
         if (!initialized) return;
         initialized = false;
+        discovery?.dispose();
         catalogVersion += 1;
         creationVersion += 1;
         elements.mapProjectionSelect?.removeEventListener?.('change', handleProjectionChange);
@@ -511,7 +517,11 @@
         state.mapEvidenceFilter = 'all';
         state.activeMapGroup = 'terrain';
         state.activeLayer = 'relief';
-        if (elements.mapCategoryBar) elements.mapCategoryBar.innerHTML = '';
+        discovery?.render(0);
+        if (elements.mapCategoryBar) {
+          elements.mapCategoryBar.innerHTML = '';
+          elements.mapCategoryBar.hidden = false;
+        }
         if (elements.mapEvidenceFilter) {
           elements.mapEvidenceFilter.innerHTML =
             '<option value="all">All map methods</option>';
@@ -588,7 +598,7 @@
         if (!held && depth.isRevealed?.('maps')) return true;
         // Whatever is on screen stays reachable: changing depth must never
         // strand an author on a map its own library denies exists.
-        if (view?.id && view.id === state.activeMapView) return true;
+        if (view?.id && view.id === state.activeLayer) return true;
         return !depth.hidesMap?.(view?.id);
       }
 
@@ -850,18 +860,19 @@
         });
       }
 
-      function renderMapCatalog() {
+      function renderMapCatalog({reveal = true} = {}) {
+        discovery?.syncWorld();
         const focusedBar = doc.activeElement?.closest?.(
           '#layer-bar, #map-category-bar')?.id || null;
         const groups = state.mapCatalogGroups.filter(group =>
           catalogViewsForGroup(group.id).length > 0);
-        if (!groups.length) {
+        if (!state.mapCatalog.length) {
           clearMapCatalog(
             state.activeWorldId ? 'Maps unavailable' : 'No world open');
           return;
         }
         renderEvidenceFilter();
-        if (!groups.some(group => group.id === state.activeMapGroup)) {
+        if (groups.length && !groups.some(group => group.id === state.activeMapGroup)) {
           state.activeMapGroup = groups[0].id;
         }
         if (elements.mapCategoryBar) {
@@ -883,10 +894,21 @@
                     </button>`;
           }).join('');
         }
-        const groupEntries = mapLibraryEntriesForGroup(state.activeMapGroup);
+        const searching = Boolean(discovery?.filtering());
+        // Searching and saved shortcuts cross category and depth boundaries;
+        // they narrow the list without changing or clearing the displayed map.
+        const matches = searching ? discovery.filter(state.mapCatalog.filter(
+          view => mapMatchesEvidence(view))) : null;
+        const groupEntries = searching ? discovery.orderEntries(state.mapCatalogGroups.flatMap(
+          group => mapLibraryEntriesForGroup(group.id, matches)))
+          : mapLibraryEntriesForGroup(state.activeMapGroup);
+        if (elements.mapCategoryBar) elements.mapCategoryBar.hidden = searching;
         if (elements.layerBar) {
           elements.layerBar.innerHTML = groupEntries.map(
             entry => renderMapLibraryEntry(entry)).join('');
+          if (searching && !elements.layerBar.querySelector?.('.layer-btn.active')) {
+            elements.layerBar.querySelector?.('.layer-btn:not(:disabled)')?.setAttribute('tabindex', '0');
+          }
         }
         const allEntries = state.mapCatalogGroups.flatMap(
           group => mapLibraryEntriesForGroup(group.id));
@@ -902,7 +924,7 @@
         // ends in "More maps · N", which shows them here (surface-depth.js
         // handles the press) and never moves the author to Everything.
         const held = heldBackEntryCount();
-        if (elements.layerBar && held > 0) {
+        if (elements.layerBar && held > 0 && !searching) {
           const open = Boolean(context.surfaceDepth?.isRevealed?.('maps'));
           const words = (context.window || globalThis).AtlasSurfaceDepth?.moreLabel?.('maps', held, open)
             || (open ? 'Fewer maps' : `More maps · ${held}`);
@@ -914,7 +936,8 @@
           node(focusedBar)
             ?.querySelector?.('[role="tab"][aria-selected="true"]')?.focus?.();
         }
-        requestFrame(revealActiveLayerButton);
+        discovery?.render(groupEntries.length);
+        if (reveal) requestFrame(revealActiveLayerButton);
       }
 
       function selectMapGroup(groupId) {
@@ -1223,6 +1246,7 @@
         state.activeLayer = view.id;
         state.activeMapGroup = view.group;
         rememberView(state.activeWorldId, view.id);
+        discovery?.record(view);
         renderMapCatalog();
         const viewName = node('map-view-name');
         if (viewName) viewName.textContent = view.title || view.id;
