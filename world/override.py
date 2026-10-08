@@ -2137,7 +2137,8 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
 
     prog.finish()
     if ctx.generation:
-        _finish_generation(ctx, stats, plates_meta, deferred_plates)
+        _finish_generation(ctx, stats, plates_meta, deferred_plates,
+                           climate_workers=getattr(sim.clim, 'execution_workers', 1))
     else:
         step(f"Re-simulation complete in {time.time() - t_start:.1f}s!")
     return stats
@@ -2558,7 +2559,8 @@ def _follow_prose_links(ctx: SimpleNamespace, places_before: Mapping[str, Any],
 
 def _finish_generation(ctx: SimpleNamespace, stats: Dict[str, Any],
                        plates_meta: List[Dict[str, Any]],
-                       deferred_plates: List[Dict[str, Any]]) -> None:
+                       deferred_plates: List[Dict[str, Any]], *,
+                       climate_workers: int) -> None:
     """Say what a new world holds, and record what it took on this machine."""
     cfg, request, o = ctx.cfg, ctx.atlas_request, ctx.out_dir
     if request["later"] and deferred_plates and not plates_meta:
@@ -2605,7 +2607,7 @@ def _finish_generation(ctx: SimpleNamespace, stats: Dict[str, Any],
                      render_bundles=["maps", "vectors", "record", "writing"]
                      + (["atlas"] if request["draw"] else []),
                      atlas_source=os.path.exists(os.path.join(o, "atlas_source.json")),
-                     climate_workers=getattr(clim, 'execution_workers', 1), city_maps=cfg.generate_city_maps,
+                     climate_workers=climate_workers, city_maps=cfg.generate_city_maps,
                      output_bytes=directory_size(o))
     except Exception as exc:                      # noqa: BLE001 - never fatal
         print(f"Warning: could not record build time: {exc}")

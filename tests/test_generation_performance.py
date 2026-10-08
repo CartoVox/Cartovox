@@ -115,6 +115,8 @@ def test_timing_history_does_not_mix_fast_or_deferred_outputs(tmp_path):
 
 def test_small_real_world_fast_matches_serial_archive_and_lore(tmp_path, monkeypatch):
     from generate import build_world
+    from world.build_history import load
+    monkeypatch.setenv('CARTOVOX_DATA_DIR', str(tmp_path))
     monkeypatch.setattr('world.plate_memory.machine_memory', lambda: (48 * 1024**3, 64 * 1024**3))
     monkeypatch.setattr('os.cpu_count', lambda: 8)
     cfg = replace(CONFIG, seed=24681357, width=180, height=90,
@@ -129,3 +131,8 @@ def test_small_real_world_fast_matches_serial_archive_and_lore(tmp_path, monkeyp
             np.testing.assert_array_equal(a[field], b[field], err_msg=field)
     same(serial['names'], fast['names'])
     same(serial['lore'], fast['lore'])
+    # Generation's completion path must actually record both runs, using
+    # the workers that ran rather than an unavailable local or a request.
+    history = load(str(tmp_path))
+    assert [row['climate_workers'] for row in history] == [1, 4]
+    assert all(row['width'] == 180 and row['height'] == 90 for row in history)
