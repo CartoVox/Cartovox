@@ -77,7 +77,10 @@ def test_a_road_drawn_on_the_canvas_is_a_road_of_the_world(atlas_page):
     assert not page.locator("#header-atlas").is_checked()
     with page.expect_response("**/api/generate") as started:
         page.locator("#btn-generate-full").click()
+        page.locator("#text-input-value").fill("The Salt Coast")
+        page.get_by_role("button", name="Build world", exact=True).click()
     payload = started.value.request.post_data_json
+    assert payload["name"] == "The Salt Coast"
     world_id = started.value.json()["world_id"]
     (drawn,) = payload["terrain_import"]["drawn"]["roads"]
     assert len(drawn["points"]) == 3
@@ -86,6 +89,7 @@ def test_a_road_drawn_on_the_canvas_is_a_road_of_the_world(atlas_page):
 
     # The road is one of the world's applied edits, as the Road tool's is.
     base = f"/api/worlds/{world_id}"
+    assert api(page, f"{base}/file/world.json")["name"] == "The Salt Coast"
     overrides = api(page, f"{base}/file/overrides.json")
     (edit,) = [row for row in overrides["feature_removals"] if row.get("action") == "draw"]
     assert (edit["id"], edit["origin"], edit["feature_type"]) == (

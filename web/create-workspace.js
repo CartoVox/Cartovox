@@ -1289,6 +1289,8 @@
         for (const [name, text] of Object.entries(states)) {
           const slot = doc.querySelector?.(`#brief-index [data-brief-state="${name}"]`);
           if (slot && slot.textContent !== text) slot.textContent = text;
+          const button = slot?.closest?.('[role="tab"]');
+          if (button) button.dataset.tip = `${button.querySelector('.brief-index-name')?.textContent.trim() || name}: ${text}`;
         }
         syncWorldSoFar(states);
         syncDepthChoices();

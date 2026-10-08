@@ -55,6 +55,16 @@ def test_brief_sections_and_alternate_starts_stay_direct(atlas_page, tmp_path, t
     page.locator('#brief-thesis').fill(idea)
     page.locator('#brief-reading .thesis-reading-head').wait_for(state='visible')
     assert page.locator('.brief-index-heading').all_text_contents() == ['Start here', 'Refine as needed']
+    assert page.locator('.brief-index-state:visible').count() == 0
+    story = page.locator('#brief-tab-story')
+    story.hover()
+    page.locator('.ui-tip').filter(has_text='Story:').wait_for(state='visible')
+    for button in page.locator('.brief-index-tab').all():
+        assert button.evaluate('''el => {
+          const box = el.getBoundingClientRect();
+          const text = el.querySelector('.brief-index-name').getBoundingClientRect();
+          return Math.abs((box.left + box.right) - (text.left + text.right)) < 2;
+        }''')
     if page.viewport_size['width'] >= 1100:
         geometry = page.evaluate("""() => {
           const index = document.querySelector('#brief-index');

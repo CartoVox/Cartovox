@@ -26,6 +26,7 @@ from typing import Dict, List, Optional
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+from PIL.PngImagePlugin import PngInfo
 
 from .analysis import label_components
 from .manifest import atomic_savez_compressed, atomic_write_json
@@ -59,6 +60,7 @@ EVENT_NAMES = {
 
 HISTORY_FRAME_RENDER_SCALE = 5
 HISTORY_FRAME_BANNER_HEIGHT = 64
+HISTORY_FRAME_RENDER_VERSION = "2"
 
 
 def cycle_phase(config: "CycleConfig", age_myr: float,
@@ -2735,7 +2737,7 @@ def write_foundation_copy(foundation: GeologicFoundation, output_dir: str,
     return manifest
 
 
-def _snapshot_colours(snapshot: GeologicSnapshot) -> np.ndarray:
+def _snapshot_colours(snapshot: GeologicSnapshot, *, boundaries: bool = True) -> np.ndarray:
     state = snapshot.state
     ocean = state.crust_kind == OCEANIC
     elevation = state.elevation_m
@@ -2772,7 +2774,8 @@ def _snapshot_colours(snapshot: GeologicSnapshot) -> np.ndarray:
         np.roll(pid, 1, axis=1) != pid,
         np.roll(pid, -1, axis=1) != pid,
     ]), axis=0)
-    image[boundary] = image[boundary] * 0.35
+    if boundaries:
+        image[boundary] = image[boundary] * 0.35
 
     active = state.last_event_myr == state.time_myr
     palette = {
@@ -2806,9 +2809,26 @@ def render_snapshot(snapshot: GeologicSnapshot, output_path: str,
     is a separate concern: a high-quality resample keeps the time machine fast
     without presenting those cells as a blocky nearest-neighbour preview.
     """
-    raster = Image.fromarray(_snapshot_colours(snapshot), mode="RGB")
+    # Separate the climate colours from the plate strokes. Enlarging the
+    # two-cell boundary raster made every edge a thick black staircase.
+    raster = Image.fromarray(_snapshot_colours(snapshot, boundaries=False), mode="RGB")
     raster = raster.resize(
         (raster.width * scale, raster.height * scale), Image.Resampling.LANCZOS)
+    import contourpy
+    overlay = Image.new("RGBA", (raster.width * 2, raster.height * 2))
+    ink = ImageDraw.Draw(overlay)
+    # Trace between cell centres, including the longitude seam. Draw at
+    # twice the display resolution for crisp, antialiased plate boundaries.
+    for plate in np.unique(snapshot.state.plate_id):
+        mask = (snapshot.state.plate_id == plate).astype(np.float32)
+        padded = np.pad(mask, ((1, 1), (0, 0)), mode="edge")
+        padded = np.pad(padded, ((0, 0), (1, 1)), mode="wrap")
+        for line in contourpy.contour_generator(z=padded).lines(0.5):
+            points = [((x - 0.5) * scale * 2, (y - 0.5) * scale * 2)
+                      for x, y in line]
+            ink.line(points, fill=(10, 25, 42, 150), width=3, joint="curve")
+    overlay = overlay.resize(raster.size, Image.Resampling.LANCZOS)
+    raster = Image.alpha_composite(raster.convert("RGBA"), overlay).convert("RGB")
     banner = HISTORY_FRAME_BANNER_HEIGHT
     canvas = Image.new("RGB", (raster.width, raster.height + banner), "#11151b")
     canvas.paste(raster, (0, banner))
@@ -2828,7 +2848,9 @@ def render_snapshot(snapshot: GeologicSnapshot, output_path: str,
               f"largest {largest:.0%}",
               fill="#e8edf3", font=_history_frame_font())
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
-    canvas.save(output_path, format="PNG", compress_level=4)
+    metadata = PngInfo()
+    metadata.add_text("cartovox-history-render", HISTORY_FRAME_RENDER_VERSION)
+    canvas.save(output_path, format="PNG", compress_level=4, pnginfo=metadata)
     return output_path
 
 
@@ -2850,7 +2872,8 @@ def ensure_saved_history_frame(history_dir: str, filename: str) -> str:
     output_path = os.path.join(history_dir, "frames", clean_name)
     try:
         with Image.open(output_path) as existing:
-            if target_width > 0 and existing.width >= target_width:
+            if (target_width > 0 and existing.width >= target_width
+                    and existing.info.get("cartovox-history-render") == HISTORY_FRAME_RENDER_VERSION):
                 return output_path
     except (FileNotFoundError, OSError):
         pass
@@ -2874,11 +2897,18 @@ def ensure_saved_history_frame(history_dir: str, filename: str) -> str:
             if key not in data.files:
                 raise ValueError(f"saved geological frame is missing {name}")
             arrays[name] = np.asarray(data[key]).copy()
+        for name in ("ice_thickness_m", "isostatic_depression_m"):
+            key = f"{prefix}_{name}"
+            if key in data.files:
+                arrays[name] = np.asarray(data[key]).copy()
 
     age_myr = float(row.get("age_myr", 0.0))
     state = GeologicState(
         time_myr=age_myr,
-        **{name: arrays[name] for name in state_names})
+        **{name: arrays[name] for name in state_names},
+        ice_thickness_m=arrays.get("ice_thickness_m"),
+        isostatic_depression_m=arrays.get("isostatic_depression_m"),
+        sea_level_m=float((row.get("metrics") or {}).get("sea_level_m") or 0))
     snapshot = GeologicSnapshot(
         age_myr=age_myr,
         state=state,

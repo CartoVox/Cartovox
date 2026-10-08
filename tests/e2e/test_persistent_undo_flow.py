@@ -260,6 +260,7 @@ def test_deep_time_drawing_and_its_undo_survive_reload(atlas_page):
         pytest.skip("layout is covered by the Deep Time journeys; this is about what is kept")
     page = atlas_page.page
     canvas = _open_deep_time(page)
+    page.locator('#history-generated').click()
     page.wait_for_function(
         "document.getElementById('history-mask-state').textContent === 'Generated outline'")
     page.locator("#history-brush-size").evaluate(
@@ -277,7 +278,7 @@ def test_deep_time_drawing_and_its_undo_survive_reload(atlas_page):
         stroke(y)
         digests.append(_crust_digest(page))
     assert len(set(digests)) == 4
-    _kept(page, "deep-time:", steps=3)
+    _kept(page, "deep-time:", steps=4)
 
     atlas_page.reload()
     canvas = _open_deep_time(page)
@@ -286,8 +287,12 @@ def test_deep_time_drawing_and_its_undo_survive_reload(atlas_page):
     for index in (2, 1, 0):
         page.locator("#history-undo").click()
         assert _crust_digest(page) == digests[index]
-    assert page.locator("#history-undo").is_disabled()
     assert page.locator("#history-mask-state").inner_text() == "Generated outline"
+    page.locator("#history-undo").click()
+    assert page.locator("#history-mask-state").inner_text() == "Blank canvas"
+    assert page.locator("#history-undo").is_disabled()
+    page.locator("#history-redo").click()
+    assert _crust_digest(page) == digests[0]
     page.locator("#history-redo").click()
     assert _crust_digest(page) == digests[1]
 

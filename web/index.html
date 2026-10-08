@@ -2428,7 +2428,7 @@
             </details>
             <button id="btn-open-history-editor" class="history-start-summary" type="button">
               <span class="field-label">Starting crust</span>
-              <strong id="history-start-summary">Generated outline</strong>
+              <strong id="history-start-summary">No drawing yet</strong>
               <p>A drawing uses its own land share, not the target.</p>
               <span class="history-start-summary-action">Open drawing editor →</span>
             </button>
@@ -2453,11 +2453,11 @@
             </header>
 
             <div id="history-editor-closed" class="empty-state history-editor-closed">
-              <canvas id="history-start-preview" width="720" height="360" role="img" aria-label="Preview of the current starting continental crust"></canvas>
-              <span class="eyebrow">Optional custom crust</span>
-              <h3>Use the generated continent, or draw your own</h3>
-              <p>The generated outline is ready to simulate.</p>
-              <button id="btn-open-history-editor-stage" class="btn btn-ghost" type="button">Open custom drawing editor</button>
+              <canvas id="history-start-preview" width="1200" height="600" role="img" aria-label="Preview of the current starting continental crust" hidden></canvas>
+              <span class="eyebrow">A world before time</span>
+              <h3 id="history-start-title">Every history begins with a shape</h3>
+              <p id="history-start-copy">Draw your starting continents, then watch them drift, divide and collide.</p>
+              <button id="btn-open-history-editor-stage" class="btn btn-ghost" type="button">Draw starting continents</button>
             </div>
 
             <div id="history-empty" class="history-authoring hidden">
@@ -2467,7 +2467,7 @@
                   <h3>Draw a supercontinent at map scale, and place its plates</h3>
                 </div>
                 <div class="history-authoring-head-actions">
-                  <span id="history-mask-state" class="badge">Loading generated outline…</span>
+                  <span id="history-mask-state" class="badge">Blank canvas</span>
                   <button id="btn-close-history-editor" class="btn btn-ghost btn-sm" type="button">Close editor</button>
                 </div>
               </div>
@@ -2536,17 +2536,19 @@
                 <div><span>Landmasses</span><strong id="history-landmasses">—</strong></div>
                 <div><span>Plates placed</span><strong id="history-plate-count">none</strong></div>
                 <div><span>Plates painted</span><strong id="history-plates-painted">none</strong></div>
-                <p id="history-mask-guidance">Preparing the generated starting continent…</p>
+                <p id="history-mask-guidance">Draw continental crust to begin.</p>
               </div>
             </div>
 
             <div id="history-result" class="history-result hidden">
               <div class="history-frame-shell" data-map-surface data-map-label="Deep Time map">
                 <img id="history-frame" alt="Selected geological era">
-                <div class="history-frame-caption">
-                  <strong id="history-age">0 Myr</strong>
-                  <span id="history-phase">assembled supercontinent</span>
-                  <span id="history-relative" class="history-relative"></span>
+                <div class="map-view-controls history-view-controls">
+                  <div class="history-frame-caption">
+                    <strong id="history-age">0 Myr</strong>
+                    <span id="history-phase">assembled supercontinent</span>
+                    <span id="history-relative" class="history-relative"></span>
+                  </div>
                 </div>
               </div>
               <div class="history-playback" aria-label="Deep Time playback controls">

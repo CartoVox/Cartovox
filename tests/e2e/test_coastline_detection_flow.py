@@ -112,7 +112,10 @@ def test_detected_drawing_can_generate_directly_from_visible_review_actions(atla
     page.locator("#create-stage-build").wait_for(state="visible")
     with page.expect_request("**/api/generate") as request:
         page.locator("#btn-generate-full").click()
+        page.locator("#text-input-value").fill("The Glass Sea")
+        page.get_by_role("button", name="Build world", exact=True).click()
     payload = request.value.post_data_json
+    assert payload["name"] == "The Glass Sea"
     assert payload["terrain_import"]["data_url"] == original
     assert payload["terrain_import"]["interpretation"]["confirmed"] is True
     assert payload["terrain_import"]["interpretation"]["kind"] == "land-water"

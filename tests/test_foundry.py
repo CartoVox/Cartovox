@@ -612,11 +612,15 @@ class GeologicHistoryTests(unittest.TestCase):
             snapshot_interval_myr=20.0)
         history = GeologicCycle(cfg).run()
         with tempfile.TemporaryDirectory() as root:
+            history.snapshots[0].state.ice_thickness_m = np.full((24, 48), 300, dtype=np.float32)
+            history.snapshots[0].state.sea_level_m = -120
+            history.snapshots[0].metrics['sea_level_m'] = -120
             manifest = save_history(history, root, render_frames=True)
             frame_name = os.path.basename(manifest["snapshots"][0]["frame"])
             frame_path = os.path.join(root, "frames", frame_name)
             with Image.open(frame_path) as rendered:
                 self.assertEqual(rendered.size, (240, 184))
+                expected = np.asarray(rendered).copy()
 
             render_snapshot(history.snapshots[0], frame_path, scale=3)
             with Image.open(frame_path) as legacy:
@@ -624,6 +628,15 @@ class GeologicHistoryTests(unittest.TestCase):
             ensure_saved_history_frame(root, frame_name)
             with Image.open(frame_path) as upgraded:
                 self.assertEqual(upgraded.size, (240, 184))
+                np.testing.assert_array_equal(np.asarray(upgraded), expected)
+                # A same-size old PNG also needs the improved plate strokes.
+                legacy_pixels = upgraded.copy()
+            legacy_pixels.info.clear()
+            legacy_pixels.save(frame_path)
+            ensure_saved_history_frame(root, frame_name)
+            with Image.open(frame_path) as upgraded:
+                self.assertEqual(upgraded.info['cartovox-history-render'], '2')
+                np.testing.assert_array_equal(np.asarray(upgraded), expected)
 
     def test_cycle_is_deterministic_and_records_real_boundary_events(self):
         cfg = CycleConfig(

@@ -383,7 +383,7 @@
         let mode = 'land';
         let lastPoint = null;
         let outlinePoints = [];
-        let maskSource = 'loading';
+        let maskSource = 'empty';
         /* Plates the author placed: {x, y} on the canvas and a compass
            heading, or -1 to leave the motion to the breakup plan. */
         let plateHints = [];
@@ -416,7 +416,8 @@
           if (startSummary) {
             startSummary.textContent = source === 'generated'
               ? 'Generated outline' : source === 'loading'
-                ? 'Preparing outline' : 'Custom drawing';
+                ? 'Preparing outline' : source === 'empty'
+                  ? 'No drawing yet' : 'Custom drawing';
           }
         };
 
@@ -439,6 +440,7 @@
           return image;
         };
         let keepSoon = () => {};
+        let restoringDrawing = true;
         const updateUndoButtons = () => {
           undoButton.disabled = undoStack.length === 0;
           redoButton.disabled = redoStack.length === 0;
@@ -479,7 +481,7 @@
         const runBlockedReason = () => {
           if (historyRunning) return 'Simulating the cycle now. The button returns when the run finishes.';
           if (maskSource === 'loading') return 'The starting crust is still being prepared.';
-          if (!maskValid) return 'The starting crust needs land on it before a cycle can run.';
+          if (!maskValid) return 'Draw starting continents before simulating a cycle.';
           return plateProblem();
         };
         const updateRunAvailability = () => {
@@ -622,7 +624,8 @@
           const preview = doc.getElementById('history-start-preview');
           if (preview?.getContext) {
             const previewContext = preview.getContext('2d');
-            previewContext.imageSmoothingEnabled = false;
+            previewContext.imageSmoothingEnabled = true;
+            previewContext.imageSmoothingQuality = 'high';
             previewContext.drawImage(canvas, 0, 0, preview.width, preview.height);
           }
           if (!editor) {
@@ -644,6 +647,17 @@
           const audit = editor.analyseMask(
             mask, auditCanvas.width, auditCanvas.height);
           const fraction = audit.landFraction;
+          if (preview) preview.hidden = fraction === 0;
+          const closedTitle = doc.getElementById('history-start-title');
+          const closedCopy = doc.getElementById('history-start-copy');
+          const closedAction = doc.getElementById('btn-open-history-editor-stage');
+          if (closedTitle) closedTitle.textContent = fraction > 0
+            ? 'Your starting continents' : 'Every history begins with a shape';
+          if (closedCopy) closedCopy.textContent = fraction > 0
+            ? 'Continue your drawing or simulate its journey through Deep Time.'
+            : 'Draw your starting continents, then watch them drift, divide and collide.';
+          if (closedAction) closedAction.textContent = fraction > 0
+            ? 'Continue drawing' : 'Draw starting continents';
           const target = Number(
             doc.getElementById('history-land-fraction').value || 0.36);
           const custom = maskSource !== 'generated';
@@ -1068,7 +1082,8 @@
           const image = new ImageClass();
           image.onload = () => {
             if (requestId !== generatedRequest || !initialized) return;
-            drawingContext.imageSmoothingEnabled = false;
+            drawingContext.imageSmoothingEnabled = true;
+            drawingContext.imageSmoothingQuality = 'high';
             drawingContext.drawImage(
               image, 0, 0, canvas.width, canvas.height);
             state.historyMaskDirty = false;
@@ -1160,9 +1175,8 @@
           } else {
             setHistoryStageMode(true);
             elements.historyEditorClosed.classList.remove('hidden');
-            elements.historyRunStatus.textContent = state.historyMaskDirty
-              ? 'Your custom crust is ready to simulate.'
-              : 'The generated outline is ready to simulate.';
+            elements.historyRunStatus.textContent = maskValid
+              ? 'Your starting crust is ready to simulate.' : '';
             elements.historyEditorClosed.scrollIntoView({
               behavior: 'smooth', block: 'start',
             });
@@ -1313,7 +1327,7 @@
         });
 
         keepSoon = () => {
-          if (!keptHistory || !undoTools) return;
+          if (!keptHistory || !undoTools || restoringDrawing) return;
           keptHistory.later(KEPT_HISTORY, () => {
             // Mid-stroke the canvas holds half a stroke: wait for its end.
             if (drawing || plateStroke || plateDrag || maskSource === 'loading') {
@@ -1372,7 +1386,7 @@
             redoStack.splice(0, redoStack.length, ...redo);
             updateUndoButtons();
           } catch (_error) {
-            /* the generated outline stays */
+            /* Leave the blank canvas available if a stored drawing is invalid. */
           }
         };
         keptHistory?.onCleared(() => {
@@ -1386,8 +1400,15 @@
         renderPlateLayer();
         updateBrushReadout();
         updateUndoButtons();
-        loadGeneratedMask();
-        restoreKeptDrawing();
+        setMaskStatus('Blank canvas', 'empty');
+        analyseDrawing();
+        // Do not queue an empty record before take(): it flushes pending
+        // writes and would erase the drawing we are about to restore.
+        restoreKeptDrawing().catch(error => warn('Could not restore crust drawing:', error))
+          .finally(() => {
+            restoringDrawing = false;
+            if (undoStack.length || redoStack.length) keepSoon();
+          });
       }
 
       function init() {

@@ -39,7 +39,8 @@ def test_merak_review_build_and_saved_source_keep_named_geometry(atlas_page):
       atlas.dispatchEvent(new Event('change',{bubbles:true}));
     }""")
     with page.expect_response('**/api/generate',timeout=60000) as started:
-        page.evaluate("triggerFullGeneration(4243,'balanced')")
+        page.evaluate("void triggerFullGeneration(4243,'balanced')")
+        page.get_by_role('button', name='Build world', exact=True).click()
     assert started.value.ok
     world_id=started.value.json()['world_id']
     page.wait_for_function("id => state.activeWorldId === id && !state.isGenerating",

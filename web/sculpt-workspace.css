@@ -36,7 +36,7 @@
 }
 #editor-toolbar .sculpt-task-nav > button:hover { color: var(--dock-accent-hi); border-color: var(--dock-accent-hi); }
 #editor-toolbar .sculpt-workarea {
-  display: grid; grid-template-columns: 142px minmax(0, 1fr);
+  display: grid; grid-template-columns: 136px minmax(0, 1fr);
   min-height: 0; overflow: hidden;
   border-block: 1px solid var(--dock-line);
 }
@@ -48,18 +48,18 @@
 }
 #editor-toolbar .sculpt-scroll-content {
   min-height: 0; overflow: auto; overscroll-behavior: contain;
-  scrollbar-gutter: stable; padding: var(--space-2);
-  display: flex; flex-direction: column; gap: var(--space-3);
+  scrollbar-gutter: stable; padding: var(--space-2) var(--space-3);
+  display: flex; flex-direction: column; gap: var(--space-2);
 }
 #editor-toolbar .sculpt-scroll-content > * { flex: none; min-width: 0; }
-#editor-toolbar .sculpt-tool-settings { padding: var(--space-2); border: 0; background: transparent; }
+#editor-toolbar .sculpt-tool-settings { padding: 0; border: 0; background: transparent; }
 #editor-toolbar .sculpt-active-tool .eyebrow { display: none; }
-#editor-toolbar .sculpt-active-tool { position: relative; padding-left: 44px; min-height: 36px; }
+#editor-toolbar .sculpt-active-tool { position: relative; padding-left: 36px; min-height: 28px; }
 #editor-toolbar .sculpt-selected-icon { position: absolute; left: 0; top: 0; color: var(--dock-accent-hi); }
-#editor-toolbar .sculpt-selected-icon .icon { width: 34px; height: 34px; stroke-width: 1.2; }
-#editor-toolbar .sculpt-active-tool strong { font-size: var(--text-md); font-weight: 650; }
+#editor-toolbar .sculpt-selected-icon .icon { width: 26px; height: 26px; stroke-width: 1.4; }
+#editor-toolbar .sculpt-active-tool strong { font-size: var(--text-base); font-weight: 650; }
 #editor-toolbar .sculpt-active-tool :is(small, p),
-#editor-toolbar .sculpt-gesture-hint { font-size: var(--text-sm); }
+#editor-toolbar .sculpt-gesture-hint { font-size: var(--text-xs); line-height: 1.45; }
 /* The palette shares the desk with the settings. Brush readouts sit above
    their tracks, and named choices get the full width of this smaller pane. */
 #editor-toolbar .sculpt-control-grid .slider { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-2); }
@@ -110,6 +110,7 @@
   min-height: 0; padding: var(--space-2);
   align-content: start;
 }
+#editor-toolbar .sculpt-palette .sculpt-tool-shelf { padding-inline: var(--space-1); }
 #editor-toolbar .sculpt-tool-group {
   --sculpt-pigment: var(--dock-accent-hi);
   grid-template-columns: minmax(0, 1fr); gap: var(--space-2);
@@ -133,14 +134,14 @@
 }
 #editor-toolbar .sculpt-tool-group .editor-tool-btn {
   display: flex; flex-direction: column; justify-content: center;
-  gap: var(--space-1); min-width: 0; min-height: 58px; padding: 6px 2px;
+  gap: var(--space-1); min-width: 0; min-height: 50px; padding: var(--space-1) 2px;
   border: 1px solid transparent; border-radius: 8px;
   background: color-mix(in srgb, var(--sculpt-pigment) 6%, var(--dock-bg-sunken));
   color: var(--dock-ink-2); font-size: var(--text-2xs); line-height: 1.2;
   white-space: normal; overflow-wrap: anywhere;
 }
 #editor-toolbar .sculpt-tool-group .editor-tool-btn .icon {
-  width: 26px; height: 26px; color: var(--sculpt-pigment); stroke-width: 1.4;
+  width: 22px; height: 22px; color: var(--sculpt-pigment); stroke-width: 1.4;
 }
 #editor-toolbar .sculpt-tool-group[data-tool-group="navigate"] .editor-tool-btn { min-height: 42px; }
 #editor-toolbar .sculpt-tool-group[data-tool-group="navigate"] .icon { width: 20px; height: 20px; }
@@ -160,7 +161,7 @@
 }
 @media (min-width: 900px) {
   #app #tab-studio #editor-toolbar.sculpt-workspace-ready[open]:not(.is-minimized) {
-    width: 430px; max-width: calc(100% - 24px);
+    width: 470px; max-width: calc(100% - 24px);
     height: min(570px, calc(100% - var(--world-drawer-top, 64px) - var(--world-readout-clearance, 112px)));
     max-height: none;
   }
