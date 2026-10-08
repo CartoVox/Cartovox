@@ -32,7 +32,7 @@
     });
   }
 
-  function compose(settings, direction, context = 'world', restyleObjects = true) {
+  function compose(settings, direction, context = 'world', restyleObjects = true, options = {}) {
     if (!settings || !direction || !ids.includes(direction.id) || !['world', 'local'].includes(context)) {
       throw Error('Choose a supported art direction.');
     }
@@ -42,35 +42,116 @@
     const appearance = result.appearance ||= {};
     const values = patch.appearance;
     appearance.art_direction = direction.id;
-    for (const key of ['map_style', 'filter', 'ocean_bands']) {
-      if (Object.hasOwn(values, key)) appearance[key] = values[key];
+    const previous = (options.catalog?.art_directions || []).find(item => item.id === settings.appearance?.art_direction);
+    const defaults = options.catalog?.appearance_defaults || {};
+    const baseline = previous?.[context]?.appearance || defaults;
+    const preserve = options.preserveOverrides === true;
+    // Compare individual fields with their last preset (or the editor's defaults).
+    // No second document is kept: the existing settings remain the source of truth,
+    // so this also works after recipe import, saved-map reopen and Undo.
+    const same = (a, b) => typeof a === 'number' && typeof b === 'number'
+      ? Math.abs(a - b) < 1e-8 : a === b;
+    function merge(target, source, before = {}) {
+      for (const [key, value] of Object.entries(source)) {
+        if (!preserve || target[key] === undefined || same(target[key], before[key])) target[key] = clone(value);
+      }
     }
-    if (values.label_layout) appearance.label_layout = {...appearance.label_layout, ...clone(values.label_layout)};
-    if (values.scene) appearance.scene = {...appearance.scene, ...clone(values.scene)};
-    if (values.lighting) {
-      // Mood values coordinate the palette. Authored sources and whether the
-      // layer is enabled remain the author's decisions.
-      appearance.lighting = {...appearance.lighting, ...clone(values.lighting)};
+    for (const key of ['map_style', 'filter', 'ocean_bands']) {
+      if (Object.hasOwn(values, key)) merge(appearance, {[key]: values[key]}, baseline);
+    }
+    for (const key of ['label_layout', 'scene', 'lighting']) {
+      if (!values[key]) continue;
+      appearance[key] ||= {};
+      const initial = key === 'scene' ? options.catalog?.scene_defaults : defaults[key];
+      merge(appearance[key], values[key], {...initial, ...baseline[key]});
     }
     appearance.layer_styles ||= {};
     for (const [layer, style] of Object.entries(values.layer_styles || {})) {
-      appearance.layer_styles[layer] = {...appearance.layer_styles[layer], ...clone(style)};
+      appearance.layer_styles[layer] ||= {};
+      merge(appearance.layer_styles[layer], style, baseline.layer_styles?.[layer]);
     }
     if (restyleObjects) {
       const style = direction.object_style;
+      const initial = options.catalog?.object_defaults || {};
+      const before = previous?.object_style || initial;
+      const sameDirection = settings.appearance?.art_direction === direction.id;
       appearance.objects = (appearance.objects || []).map(item => {
         if (item.kind === 'art') return {...item};
+        const next = {...item};
+        for (const key of ['stroke', 'shadow', 'shadow_blur', 'shadow_x', 'shadow_y', 'shadow_color']) {
+          merge(next, {[key]: style[key]}, before);
+        }
+        if (item.fill !== 'none') merge(next, {fill: style.fill}, before);
         const width = Number.isFinite(Number(item.width)) ? Number(item.width) : 1.5;
-        const next = {...item, stroke: style.stroke, shadow: style.shadow,
-          shadow_blur: style.shadow_blur, shadow_x: style.shadow_x,
-          shadow_y: style.shadow_y, shadow_color: style.shadow_color,
-          width: clamp(width * Number(style.width_scale), .25, 40)};
-        if (item.fill !== 'none') next.fill = style.fill;
+        const defaultWidth = Number(initial.width) || 1.5;
+        const oldScale = Number(previous?.object_style.width_scale) || 1;
+        if (preserve) {
+          // A custom width is authored geometry styling, not a new base to scale
+          // on every click. Only preset/default weights follow the chosen family.
+          if (same(width, defaultWidth * oldScale) || same(width, defaultWidth)) {
+            next.width = clamp(defaultWidth * Number(style.width_scale), .25, 40);
+          }
+        } else if (!sameDirection) {
+          next.width = clamp(width / oldScale * Number(style.width_scale), .25, 40);
+        }
         return next;
       });
     }
-    result.detail = patch.detail;
+    if (!preserve || settings.detail === undefined || same(settings.detail, previous?.[context]?.detail ?? 0)) result.detail = patch.detail;
     return result;
+  }
+
+  function mountPicker(container, directions, choose) {
+    const doc = container.ownerDocument;
+    const names = {adventure: 'Adventure', engraved: 'Engraved', tabletop: 'Tabletop'};
+    container.classList.add('map-direction-cards');
+    container.setAttribute('role', 'group');
+    container.setAttribute('aria-label', 'Illustrated art directions');
+    const buttons = new Map();
+    container.replaceChildren();
+    for (const direction of directions) {
+      const button = doc.createElement('button'); button.type = 'button';
+      button.className = 'map-direction-card'; button.dataset.direction = direction.id;
+      button.setAttribute('aria-label', direction.label);
+      button.title = `${direction.note} Illustrative palette sample.`;
+      const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 160 85'); svg.setAttribute('aria-hidden', 'true');
+      const [sea, water, green, sand, ink] = direction.swatches;
+      const land = direction.id === 'adventure' ? sand : direction.local.appearance.scene.background;
+      function shape(tag, attributes) {
+        const node = doc.createElementNS(svg.namespaceURI, tag);
+        for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+        svg.append(node); return node;
+      }
+      shape('rect', {width: 160, height: 85, fill: sea});
+      const coast = 'M0 0H108C104 16 135 20 121 34S86 29 91 48 67 62 72 85H0Z';
+      shape('path', {d: coast, fill: land, stroke: water, 'stroke-width': 7});
+      shape('path', {d: coast, fill: land, stroke: ink, 'stroke-width': .7});
+      if (direction.id === 'tabletop') {
+        for (let x = 10; x < 160; x += 15) shape('path', {d: `M${x} 0V85`, stroke: ink, opacity: .2, 'stroke-width': .6});
+        for (let y = 10; y < 85; y += 15) shape('path', {d: `M0 ${y}H160`, stroke: ink, opacity: .2, 'stroke-width': .6});
+      }
+      if (direction.id === 'engraved') {
+        for (let x = 12; x < 87; x += 7) shape('path', {d: `M${x} 7l-8 10m13 42l-8 11`, stroke: green, opacity: .55, 'stroke-width': .7});
+      }
+      shape('path', {d: 'M35 0C32 21 76 19 66 39S77 47 90 49', fill: 'none', stroke: direction.world.appearance.layer_styles.rivers.color, 'stroke-width': 2.2});
+      shape('path', {d: 'M8 73Q27 49 67 59L84 50', fill: 'none', stroke: direction.world.appearance.layer_styles.roads.color, 'stroke-width': 1.5, 'stroke-dasharray': '3 2'});
+      for (const [x, y, size] of [[20, 33, 13], [34, 30, 17], [50, 36, 12]]) {
+        shape('path', {d: `M${x-size/2} ${y}l${size/2} ${-size} ${size/2} ${size}m${-size/2} ${-size}l-2 ${size-3}`, fill: direction.id === 'adventure' ? green : 'none', stroke: ink, 'stroke-width': .8});
+      }
+      for (const [x, y] of [[66, 53], [73, 58], [80, 53], [75, 47]]) {
+        shape('path', {d: `M${x} ${y}v-5l3-3 3 3v5Z`, fill: green, stroke: ink, 'stroke-width': .8});
+      }
+      shape('path', {d: 'M138 55v21m-7-10h14m-7-11l-3 8 3-2 3 2Z', fill: land, stroke: land, 'stroke-width': .8});
+      shape('path', {d: 'M12 77h23m-23-2v4m23-4v4', fill: 'none', stroke: ink, 'stroke-width': 1});
+      const label = doc.createElement('span'); label.textContent = names[direction.id] || direction.label;
+      button.append(svg, label);
+      button.addEventListener('click', () => choose(direction.id));
+      container.append(button); buttons.set(direction.id, button);
+    }
+    return {select(id) {
+      for (const [key, button] of buttons) button.setAttribute('aria-pressed', String(key === id));
+    }};
   }
 
   function create({document: doc, studio, settings, apply, preview, message, isLocal}) {
@@ -78,6 +159,7 @@
     const listeners = [];
     let chosen = '';
     let observedApplied = 'custom';
+    let picker = null;
     function listen(id, event, handler) {
       const target = node(id); if (!target) return;
       target.addEventListener(event, handler); listeners.push([target, event, handler]);
@@ -87,10 +169,14 @@
     function selected() { return definitions().find(item => item.id === node('render-art-direction')?.value); }
     function describe() {
       const direction = selected(); if (!direction) return;
+      if (chosen && chosen !== direction.id) {
+        node('render-art-direction-preview')?.querySelector('img')?.classList.add('hidden');
+        node('render-art-direction-status').textContent = `${direction.label} selected. Preview or apply it.`;
+      }
       chosen = direction.id;
       node('render-art-direction-name').textContent = direction.label;
-      // The swatches and the preview show the look; no description.
-      node('render-art-direction-note').textContent = '';
+      node('render-art-direction-note').textContent = direction.note;
+      picker?.select(direction.id);
       node('render-art-direction-best').textContent = `Best for: ${direction.best_for}.`;
       const swatches = node('render-art-direction-swatches'); swatches.replaceChildren();
       direction.swatches.forEach((color, index) => {
@@ -119,6 +205,11 @@
       } else if (!chosen || !definitions.some(item => item.id === chosen)) {
         chosen = ids.includes(applied) ? applied : context() === 'local' ? 'tabletop' : 'adventure';
       }
+      if (!picker && node('render-art-direction-cards')) {
+        picker = mountPicker(node('render-art-direction-cards'), definitions, id => {
+          select.value = id; describe();
+        });
+      }
       select.value = chosen;
       describe();
       const current = definitions.find(item => item.id === applied);
@@ -126,20 +217,27 @@
         ? `Last applied direction: ${current.label}. Individual controls may refine it.`
         : 'No coordinated direction has been applied to this composition yet.';
     }
+    function proposal(direction) {
+      return compose(settings(), direction, context(), node('render-art-direction-objects').checked, {
+        catalog: studio.catalog, preserveOverrides: node('render-art-direction-preserve')?.checked !== false
+      });
+    }
     async function previewSelected() {
       try {
         const direction = selected();
-        const proposal = compose(settings(), direction, context(), node('render-art-direction-objects').checked);
-        const shown = await preview(proposal);
+        const shown = await preview(proposal(direction));
         if (!shown) return;
+        if (chosen !== direction.id) {
+          node('render-art-direction-preview')?.querySelector('img')?.classList.add('hidden');
+          return;
+        }
         node('render-art-direction-status').textContent = `Temporary preview: ${direction.label}. Apply it to keep these settings.`;
       } catch (error) { message(error.message); }
     }
     function applySelected() {
       try {
         const direction = selected();
-        const proposal = compose(settings(), direction, context(), node('render-art-direction-objects').checked);
-        apply(proposal, `apply ${direction.label.toLowerCase()}`);
+        apply(proposal(direction), `apply ${direction.label.toLowerCase()}`);
         chosen = direction.id;
         render();
         message(`${direction.label} applied. Undo restores the previous composition.`);
@@ -154,5 +252,5 @@
       listeners.splice(0).forEach(([target, event, handler]) => target.removeEventListener(event, handler));
     }};
   }
-  return {ids, validateCatalog, compose, create};
+  return {ids, validateCatalog, compose, create, mountPicker};
 }));

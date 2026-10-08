@@ -261,3 +261,25 @@ def test_overlapping_reads_release_regions_only_when_both_finish(
         assert region.get_attribute("aria-busy") is None
         assert "busy-region" not in region.get_attribute("class").split()
     page.unroute("**/api/settings?busy-region=*")
+
+
+def test_controls_added_during_loading_unlock_with_their_fieldset(atlas_page):
+    page = atlas_page.page
+    page.evaluate('''async () => {
+      const group = document.createElement('fieldset');
+      group.id = 'loading-example'; group.disabled = true;
+      document.querySelector('main').prepend(group);
+      const button = document.createElement('button');
+      button.id = 'loading-choice'; button.textContent = 'Choose the loaded map';
+      button.addEventListener('click', () => button.textContent = 'Map chosen');
+      group.append(button);
+      // Let the real disabled-explanation observer see the inherited state.
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }''')
+    choice = page.locator('#loading-choice')
+    assert choice.is_disabled()
+    assert choice.evaluate('(node) => node.disabled') is False
+    page.locator('#loading-example').evaluate('(node) => node.disabled = false')
+    choice.click()
+    assert choice.inner_text() == 'Map chosen'
+    assert choice.get_attribute('aria-disabled') != 'true'

@@ -1,4 +1,5 @@
 import json
+import pytest
 from test_settlement_generator import worker
 
 
@@ -83,4 +84,37 @@ assert.throws(()=>model.propose({action:'delete-many',ids:[]}),/at least one/);
 assert.throws(()=>model.propose({action:'delete-many',ids:['nope']}),/no longer on the map/);
 model.propose({action:'properties-many',ids,properties:{locked:false}}).commit();
 assert.ok(ids.every(id=>!model.scene.features.find(f=>f.id===id).properties.locked),'unlocking several is allowed while locked');
+""")
+
+
+@pytest.mark.parametrize("population", [250, 2500])
+def test_shared_directions_keep_overrides_geometry_artwork_and_export_through_undo(population):
+    from world.cartography import ART_DIRECTIONS
+    worker("const directions=" + json.dumps(ART_DIRECTIONS) + ";recipe.settlement.population=" + str(population) + ";" + r"""
+import {SettlementEdits} from './web/cartovox-settlement-edit.js';
+import {themeCommand} from './web/settlement-art-direction.js';
+import {paintFor,validateSkin} from './web/cartovox-settlement.js';
+recipe.skin={format:'cartovox-settlement-skin',version:1,style:'adobe',colors:{road:'#ff00ff'},biomes:{temperate:{colors:{land:'#aabbcc'}}}};
+recipe[recipe.settlement.population>1000?'svg':'village']={theme:{waterColor:'#aa22ff'}};
+const generated=await generate(),model=new SettlementEdits(generated.semantic);
+const house=model.scene.features.find(f=>f.properties.kind==='house');
+model.propose({action:'properties',id:house.id,properties:{colors:{roof:'#dd2233'}}}).commit();
+const before=structuredClone(model.scene),renders=new Set();
+for(const direction of directions){
+ model.propose(themeCommand(model.scene.recipe,direction,directions)).commit();
+ const painted=await call('edit-scene',{scene:model.scene});assert.equal(painted.error,undefined);
+ const colors=paintFor(model.scene.recipe);
+ assert.equal(colors.road,'#ff00ff');assert.equal(colors.land,'#aabbcc');assert.equal(colors.water,'#aa22ff');
+ assert.equal(colors.ink,direction.settlement.colors.ink);
+ assert.equal(model.scene.recipe.skin.style,'adobe');
+ assert.deepEqual(model.scene.features,before.features);
+ assert.equal(painted.source.geojson.metadata.cartovox_generator.recipe.skin.art_direction,direction.id);
+ assert.ok(painted.source.svg.includes(direction.settlement.colors.ink));renders.add(painted.source.svg);
+ const saved=structuredClone(model.scene);model.undo().commit();model.redo().commit();assert.deepEqual(model.scene,saved);
+}
+assert.equal(renders.size,3);
+model.propose(themeCommand(model.scene.recipe,directions[0],directions,false)).commit();
+assert.equal(paintFor(model.scene.recipe).road,directions[0].settlement.colors.road);
+assert.deepEqual(model.scene.features,before.features);
+assert.throws(()=>validateSkin({format:'cartovox-settlement-skin',version:1,art_direction:'missing'}),/art direction/);
 """)

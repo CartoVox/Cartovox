@@ -59,7 +59,7 @@
         durable: Boolean(globalThis.AtlasMapDocuments),
         sceneOnly: Boolean(context.sceneOnly),
         requestConfirmation: context.requestConfirmation, settings: payload,
-        history: commandHistory, previewSettings: value => runPreview(value),
+        history: commandHistory, previewSettings: value => runPreview(value, 'look'),
         previewBlob: value => requestPreviewBlob(value),
         renderSettings: value => startBundle(value),
         refreshPlan: () => refreshPlan(),
@@ -532,7 +532,7 @@
         return response.blob();
       }
 
-      async function runPreview(settingsOverride = null) {
+      async function runPreview(settingsOverride = null, destination = 'export') {
         const button = doc.getElementById?.('btn-render-preview');
         const image = doc.getElementById?.('render-preview-img');
         const progress = doc.getElementById?.('render-progress');
@@ -556,7 +556,11 @@
           image.dataset.objectUrl = url;
           image.src = url;
           image.classList.remove('hidden');
-          selectTask('export');
+          if (!context.sceneOnly) {
+            const target = doc.getElementById(destination === 'look' ? 'render-art-direction-preview' : 'render-task-view-export');
+            if (target) target.prepend(image);
+          }
+          selectTask(destination);
           return true;
         } catch (error) {
           if (currentWorld(version, previewVersion, worldId) && progress) {

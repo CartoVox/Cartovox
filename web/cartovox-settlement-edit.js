@@ -35,7 +35,7 @@ function withPoints(f,pts){f.geometry.coordinates=f.geometry.type==='Polygon'?[[
 export class SettlementEdits{
  constructor(scene){this.scene=clone(validateEditableScene(scene));this.past=[];this.future=[];}
  propose(command){
-  if(command.action==='theme'){const recipe=clone(this.scene.recipe);recipe.skin={format:'cartovox-settlement-skin',version:1,...recipe.skin,colors:clone(command.colors)};validateRecipe(recipe);return this.prepare({recipeBefore:this.scene.recipe,recipeAfter:recipe},'edit');}
+  if(command.action==='theme'){const recipe=clone(this.scene.recipe);recipe.skin={format:'cartovox-settlement-skin',version:1,...recipe.skin,colors:clone(command.colors)};if(command.artDirection)recipe.skin.art_direction=command.artDirection;validateRecipe(recipe);return this.prepare({recipeBefore:this.scene.recipe,recipeAfter:recipe},'edit');}
   if(['transform-many','delete-many','properties-many'].includes(command.action))return this.proposeMany(command);
   if(command.action==='reroute')return this.proposeReroute(command);
   const index=this.scene.features.findIndex(f=>f.id===command.id),before=index<0?null:this.scene.features[index];let after=before?clone(before):null;

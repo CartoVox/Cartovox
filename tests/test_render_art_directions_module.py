@@ -95,3 +95,53 @@ def test_browser_rejects_incomplete_or_duplicate_direction_catalogs():
         [NODE, "-e", script, str(MODULE), json.dumps(rs.catalog()["art_directions"])],
         capture_output=True, text=True, check=True)
     assert result.stdout == "ok"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_switching_preserves_hand_tuned_values_and_never_compounds_width():
+    script = r"""
+      const assert = require('assert/strict'), api = require(process.argv[1]);
+      const catalog = JSON.parse(process.argv[2]), [adventure, engraved, tabletop] = catalog.art_directions;
+      const original = {detail:0,appearance:{...structuredClone(catalog.appearance_defaults),
+        scene:structuredClone(catalog.scene_defaults),objects:[{...catalog.object_defaults,id:'wall',kind:'rectangle'}]}};
+      const options = {catalog,preserveOverrides:true};
+      let styled = api.compose(original, engraved, 'local', true, options);
+      assert.equal(styled.appearance.scene.background, '#eadfca');
+      assert.ok(Math.abs(styled.appearance.objects[0].width - 1.08) < 1e-8);
+      assert.deepEqual(api.compose(styled,engraved,'local',true,options),styled);
+      // A tuned ink and hand-drawn width survive a different family, export/reload,
+      // and a second family switch; untouched grid/lighting/paper follow the family.
+      styled.appearance.scene.color = '#123456';
+      styled.appearance.objects[0].stroke = '#654321';
+      styled.appearance.objects[0].width = 8;
+      styled.appearance.layer_styles.captions.size = 1.3;
+      styled.detail = .83;
+      const saved = JSON.parse(JSON.stringify(styled));
+      for (const direction of [tabletop, adventure, engraved]) {
+        styled = api.compose(styled,direction,'local',true,options);
+        assert.equal(styled.appearance.scene.color,'#123456');
+        assert.equal(styled.appearance.objects[0].stroke,'#654321');
+        assert.equal(styled.appearance.objects[0].width,8);
+        assert.equal(styled.appearance.layer_styles.captions.size,1.3);
+        assert.equal(styled.detail,.83);
+        assert.equal(styled.appearance.scene.background,direction.local.appearance.scene.background);
+      }
+      assert.deepEqual(saved.appearance.objects,styled.appearance.objects);
+      // Explicit full replacement remains available, and applying it twice is stable.
+      const forced = api.compose(saved,tabletop,'local',true,{catalog});
+      assert.equal(forced.appearance.scene.color,'#4f6070');
+      assert.deepEqual(api.compose(forced,tabletop,'local',true,{catalog}),forced);
+      // First use also respects explicit overrides; custom ramps are always kept.
+      original.appearance.layer_styles.rivers = {color:'#123456',width:2};
+      original.appearance.custom_ramp = {land:[[0,'#abcdef']],sea:[[-1000,'#123456']]};
+      original.appearance.objects[0].fill = '#ff00ff';
+      const fresh = api.compose(original,adventure,'world',true,options);
+      assert.deepEqual(fresh.appearance.layer_styles.rivers,original.appearance.layer_styles.rivers);
+      assert.equal(fresh.appearance.objects[0].fill,'#ff00ff');
+      assert.deepEqual(fresh.appearance.custom_ramp,original.appearance.custom_ramp);
+      process.stdout.write('ok');
+    """
+    result = subprocess.run([NODE, "-e", script, str(MODULE), json.dumps(rs.catalog())],
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "ok"

@@ -190,7 +190,7 @@
        arrives with the world list; fetched only then, its face swapped in a
        frame later and moved the whole Continue block. -->
   <link rel="preload" href="vendor/fonts/Newsreader-Italic-Variable.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="map-art-directions.css">
   <!-- The "what does this change?" panel on Advanced Settings. Additive: the
        sheet renders correctly without this file, only unexplained. -->
   <link rel="stylesheet" href="settings-help.css">
@@ -3361,6 +3361,8 @@
                   <section id="render-art-direction-panel" class="render-art-direction" aria-labelledby="render-art-direction-heading">
                     <span class="eyebrow">Coordinate the whole look</span>
                     <h5 id="render-art-direction-heading">Art direction</h5>
+                    <div id="render-art-direction-cards"></div>
+                    <div id="render-art-direction-preview"></div>
                     <div class="render-row render-art-direction-actions">
                       <label>Visual direction <select id="render-art-direction"></select></label>
                       <button type="button" id="btn-render-art-direction-preview" class="btn btn-ghost btn-sm">Preview direction</button>
@@ -3372,9 +3374,11 @@
                       <p id="render-art-direction-note"></p>
                       <p id="render-art-direction-best" class="side-note"></p>
                     </div>
+                    <label class="map-direction-keep"><input id="render-art-direction-preserve" type="checkbox" checked> Keep my individual style adjustments</label>
                     <details>
                       <summary>What applying changes</summary>
                       <p id="render-art-direction-scope" class="side-note"></p>
+                      <p class="side-note">With “Keep my individual style adjustments” on, values you changed from the last direction or editor defaults stay yours. Custom ramps, image artwork and positions always stay. Turn it off to replace the supported style settings.</p>
                       <label><input id="render-art-direction-objects" type="checkbox" checked> Harmonize editable vector artwork colors, shadows and line weight</label>
                       <p class="side-note">Images, labels, geometry and world data stay as they are.</p>
                     </details>

@@ -355,7 +355,10 @@
             if (record.type === 'childList') {
               record.addedNodes.forEach(node => {
                 if (node.nodeType !== 1) return;
-                if (node.matches?.(
+                // :disabled also matches controls inside a busy fieldset.
+                // Do not turn that temporary inherited state into a permanent
+                // lock on a newly mounted control.
+                if (controlIsDisabled(node) && node.matches?.(
                   'button:disabled, input:disabled, select:disabled, textarea:disabled, [aria-disabled="true"]')) {
                   setDisabled(node, true, reasonFor(node, reasons));
                 }

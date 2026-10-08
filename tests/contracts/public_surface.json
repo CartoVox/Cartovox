@@ -1319,6 +1319,7 @@
     "id:render-arrange-target": "select",
     "id:render-art-direction": "select",
     "id:render-art-direction-objects": "input",
+    "id:render-art-direction-preserve": "input",
     "id:render-art-import": "input",
     "id:render-art-list": "select",
     "id:render-art-name": "input",

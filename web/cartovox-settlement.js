@@ -161,6 +161,7 @@ export function validateSkin(input){
  const skin=dict(input,'Skin');bounded(skin,8*1024*1024,'Skin');
  if(skin.format!=='cartovox-settlement-skin'||skin.version!==1)throw Error('Use a CartoVox settlement skin v1 file.');
  if(skin.style&&!ART_STYLES.includes(skin.style))throw Error('Choose a supported procedural artwork style.');
+ if(skin.art_direction&&!['adventure','engraved','tabletop'].includes(skin.art_direction))throw Error('Choose a supported map art direction.');
  for(const [key,value] of Object.entries(skin.colors||{})){if(!CATALOG.tokens.includes(key))throw Error('Unknown colour token: '+key);colour(value);}
  for(const [name,glyph] of Object.entries(skin.glyphs||{})){
   if(!CATALOG.slots.includes(name))throw Error('Unknown artwork slot: '+name);

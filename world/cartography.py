@@ -20,6 +20,7 @@ ART_DIRECTIONS = (
         "note": "Luminous water, storybook terrain, warm ink and confident display lettering.",
         "best_for": "Continents, coastal regions, ports and wilderness journeys",
         "swatches": ["#173f72", "#36bec5", "#6b9f4d", "#d8bd7d", "#4a3025"],
+        "settlement": {"colors": {"paper": "#eadcb9", "land": "#d8bd7d", "water": "#36bec5", "road": "#8b6241", "roof": "#b45f42", "ink": "#4a3025"}},
         "world": {"detail": .35, "appearance": {
             "map_style": "illustrated", "filter": "none", "ocean_bands": 3,
             "label_layout": {"density": "balanced"},
@@ -55,6 +56,7 @@ ART_DIRECTIONS = (
         "note": "Restrained sepia paper, fine contour engraving and quiet blue-grey water.",
         "best_for": "Political regions, historical maps, ruins and handout-style lore",
         "swatches": ["#4c6470", "#e8d9b6", "#b99768", "#6f5638", "#4b3927"],
+        "settlement": {"colors": {"paper": "#eadfca", "land": "#e8d9b6", "water": "#82979b", "road": "#b99768", "roof": "#b7a080", "ink": "#4b3927"}},
         "world": {"detail": .2, "appearance": {
             "map_style": "paper", "filter": "none", "ocean_bands": 7,
             "label_layout": {"density": "spacious"},
@@ -91,6 +93,7 @@ ART_DIRECTIONS = (
         "note": "Bright neutral ground, strong silhouettes, restrained colour and an unmistakable grid.",
         "best_for": "Port districts, villages, taverns, camps, ruins and encounter play",
         "swatches": ["#f3f1e8", "#4f6070", "#277fa3", "#9b693f", "#27343a"],
+        "settlement": {"colors": {"paper": "#f3f1e8", "land": "#e4e4d5", "water": "#277fa3", "road": "#9b693f", "roof": "#89939b", "ink": "#27343a"}},
         "world": {"detail": 0, "appearance": {
             "map_style": "natural", "filter": "none", "ocean_bands": 0,
             "label_layout": {"density": "balanced"},
