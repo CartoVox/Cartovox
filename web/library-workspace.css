@@ -5,11 +5,10 @@
    Library: resume first.
 
    A returning author meets the world they were last working in — its map,
-   its name, when it was last saved and one Resume — then the shelf, then a
-   compact row of ways to start something new, then the folded Trash. An
+   its name, when it was last saved and one Resume — then creation routes,
+   a searchable shelf, and recoverable Trash. An
    empty library keeps the full welcome with the large mark (library.js
-   decides which, and moves the welcome below the shelf when there are
-   worlds). Loaded after survey-sheet.css, so these rules win where they
+   decides which). Loaded after survey-sheet.css, so these rules win where they
    overlap it.
    ===================================================================== */
 
@@ -35,79 +34,76 @@
 #app .library-continue[hidden] { display: none; }
 #app .library-continue {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 1fr);
-  gap: var(--space-5) 40px;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: var(--space-3) var(--space-5);
   align-items: center;
-  margin: 0 0 28px;
-  padding: 0 0 28px;
+  margin: 0 0 var(--space-4);
+  padding: 0 0 var(--space-4);
   border-bottom: 1px solid var(--rule-2);
 }
+#app #tab-archive[data-library-size="collection"] .library-continue { grid-template-columns: 160px minmax(0, 1fr); }
 #app .library-continue-media {
   display: block;
   width: 100%;
   aspect-ratio: 2 / 1;
   padding: 0;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--r-sm);
   overflow: hidden;
   background: var(--sheet-3);
-  box-shadow: inset 0 1px 0 var(--lift-edge), var(--lift-shadow);
   cursor: pointer;
 }
 #app .library-continue-media img { display: block; width: 100%; height: 100%; object-fit: cover; }
-#app .library-continue-media.has-book-cover { aspect-ratio: auto; max-height: 360px; }
-
-/* Name and Resume on the left; the world's figures in the column beside
-   them and Library actions across the full width below, so the hero's right side
-   reads instead of standing empty. */
+#app .library-continue-media.has-book-cover {
+  display: grid; place-items: center; height: 110px; aspect-ratio: auto;
+  container-type: size;
+}
+#app .library-continue-media.has-book-cover .ms-cover {
+  width: auto; height: calc(100cqh - 16px); aspect-ratio: 2 / 3;
+}
 #app .library-continue-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(176px, 232px);
-  gap: var(--space-5) 40px;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
+  gap: var(--space-4);
   min-width: 0;
 }
-#app .library-continue-lead { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); min-width: 0; }
-/* The mark, at a reading size: the title page's imprint, not its subject. */
-#app .library-continue-logo {
-  width: 64px; height: 64px;
-  margin-bottom: var(--space-1);
-  filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--shadow-ink) 55%, transparent));
-  user-select: none; -webkit-user-drag: none;
-}
-:root[data-app-theme="parchment-light"] #app .library-continue-logo {
-  content: url("brand-logo-light.png");
-}
+#app .library-continue-lead { display: grid; gap: var(--space-1); min-width: 0; }
 #app .library-continue-body h2 {
   margin: 0;
-  max-width: 100%;
-  font-family: var(--serif);
-  font-size: var(--text-5xl);
-  font-weight: 500;
-  line-height: 1.1;
+  font: 500 var(--text-3xl)/1.15 var(--serif);
   color: var(--ink);
   overflow-wrap: anywhere;
 }
-#app .library-continue-when { margin: 0; font-family: var(--mono); font-size: var(--text-sm); color: var(--ink-3); }
+#app .library-continue-when { margin: 0; font-size: var(--text-sm); color: var(--ink-3); }
+#app .library-continue-actions .btn { min-width: 120px; }
+#app .library-continue-details { grid-column: 1 / -1; min-width: 0; }
+#app .library-continue-details > summary {
+  width: fit-content;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-5);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+#app .library-continue-details-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-3) var(--space-5);
+  padding-top: var(--space-2);
+}
 #app .library-continue-thesis {
   margin: 0;
-  max-width: 44ch;
-  font-family: var(--serif);
-  font-size: var(--text-md);
-  font-style: italic;
-  line-height: 1.4;
+  font: italic var(--text-base)/1.5 var(--serif);
   color: var(--ink-2);
 }
-#app .library-continue-side { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
 #app .library-continue-facts {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 6px var(--space-4);
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
   margin: 0;
-  font-family: var(--mono);
-  font-size: var(--text-xs);
+  font: var(--text-xs)/1.5 var(--mono);
 }
-#app .library-continue-facts dt { color: var(--ink-3); white-space: nowrap; }
+#app .library-continue-facts dt { color: var(--ink-3); }
 #app .library-continue-facts dd { margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
 #app .library-continue-more:empty { display: none; }
 #app .library-continue-more { grid-column: 1 / -1; min-width: 0; }
@@ -153,12 +149,9 @@
   color: var(--ink);
 }
 #app .library-actions .btn:hover .icon { color: var(--accent); }
-#app .library-continue-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
-#app .library-continue-actions .btn { min-width: 160px; }
 
 /* --- the shelf -------------------------------------------------------------- */
-/* Every card is the same size now: the feature plate at the head of the shelf
-   was the world to resume, and Continue says that plainly above it. */
+/* Project actions and metadata stay with their cards in both rows and grids. */
 #app .world-card .card-activity { margin: 0; font-size: var(--text-sm); color: var(--ink-2); }
 #app .world-card .card-activity time { font-family: var(--mono); font-size: var(--text-xs); color: var(--ink-3); }
 #app .world-card .card-details {
@@ -193,7 +186,7 @@
 #app .home-start-title { display: none; }
 #app .home-hero.is-compact {
   display: block;
-  margin: 36px 0 0;
+  margin: 0 0 var(--space-4);
   padding: 0;
   border: 0;
   background: none;
@@ -203,11 +196,11 @@
 #app .home-hero.is-compact .home-hero-intro { display: none; }
 #app .home-hero.is-compact .home-start-title {
   display: block;
-  margin: 0 0 var(--space-3);
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--rule-2);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  border: 0;
   font-family: var(--serif);
-  font-size: var(--text-xl);
+  font-size: var(--text-base);
   font-weight: 500;
   color: var(--ink);
 }
@@ -224,6 +217,7 @@
   padding: var(--space-2) 6px var(--space-2) 2px;
   border-top: 0;
   border-bottom: 1px solid var(--rule);
+  min-height: 44px;
 }
 #app .home-hero.is-compact .home-start-card strong { font-size: var(--text-md); }
 #app .home-hero.is-compact .home-start-card small { font-size: var(--text-xs); }
@@ -256,41 +250,6 @@
 }
 
 
-/* --- mid widths: the figures fold under the name ------------------------------ */
-@media (max-width: 1280px) {
-@layer workspaces {
-
-  #app .library-continue-body { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
-  #app .library-continue-facts { grid-template-columns: repeat(2, auto minmax(0, 1fr)); }
-}
-
-}
-
-/* --- narrow ----------------------------------------------------------------- */
-@media (max-width: 820px) {
-@layer workspaces {
-
-  #app .library-continue {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
-    margin-bottom: 20px;
-    padding-bottom: 20px;
-  }
-  #app .library-continue-logo { display: none; }
-  #app .library-continue-body h2 { font-size: var(--text-4xl); }
-  #app .library-continue-actions,
-  #app .library-continue-actions .btn { width: 100%; }
-  #app .home-hero.is-compact { margin-top: 28px; }
-}
-
-}
-@media (max-width: 620px) {
-@layer workspaces {
-
-  #app .library-continue-facts { grid-template-columns: auto minmax(0, 1fr); }
-}
-
-}
 @layer workspaces {
 
 
@@ -348,36 +307,52 @@
 
   /* Library: the resume plate and project shelf share the first screen. */
   #app #tab-archive .page { padding: var(--space-5) 32px; }
-  #app .library-continue {
-    grid-template-columns: minmax(0, 1.2fr) minmax(380px, 1fr);
-    gap: 32px;
-    margin-bottom: var(--space-5);
-    padding-bottom: var(--space-5);
-  }
-  #app .library-continue-media { max-height: 300px; }
-  #app .library-continue-body {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
-  }
-  #app .library-continue-lead { position: relative; padding-right: 56px; }
-  #app .library-continue-logo { position: absolute; right: 0; top: 0; width: 48px; height: 48px; }
-  #app .library-continue-body h2 { font-size: var(--text-6xl); }
-  #app .library-continue-side { gap: var(--space-3); }
-  #app .library-continue-facts {
-    grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
-    gap: 6px var(--space-3);
-  }
   #app .world-card { box-shadow: none; border: 1px solid var(--rule); }
 }
 
 }
 
-@media (min-width: 900px) and (max-height: 820px) {
 @layer workspaces {
-  #app .library-continue { grid-template-columns: minmax(240px, .85fr) minmax(0, 1.15fr); gap: var(--space-5); margin-bottom: var(--space-4); padding-bottom: var(--space-4); }
-  #app .library-continue-media { aspect-ratio: auto; height: 190px; }
-  #app .library-continue-media.has-book-cover { height: 190px; }
-  #app .library-continue-body { gap: var(--space-3) var(--space-5); }
-  #app .library-continue-logo { width: 40px; height: 40px; margin: 0; }
+#app .library-head-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+#app .library-shelf-tools[hidden] { display: none; }
+#app .library-shelf-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-4);
+}
+#app .library-shelf-tools label { display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--ink-2); }
+#app .library-shelf-tools .library-search { flex: 1 1 220px; }
+#app .library-shelf-tools :is(input, select) { width: 100%; min-width: 0; min-height: var(--control-h); }
+#app .library-shelf-tools > .text-btn { min-height: var(--control-h); }
+#app .library-shelf-status { align-self: center; color: var(--ink-3); font-size: var(--text-xs); }
+#app #archive-grid > .empty-state { grid-column: 1 / -1; }
+#app #tab-archive[data-library-size="small"] #archive-grid { grid-template-columns: minmax(0, 1fr); }
+#app #tab-archive[data-library-size="small"] .world-card { display: grid; grid-template-columns: 160px minmax(0, 1fr); }
+#app #tab-archive[data-library-size="small"] .world-card .card-media { width: 100%; min-width: 0; height: 100%; min-height: 120px; aspect-ratio: auto; }
+#app #tab-archive[data-library-size="small"] .card-media-open { height: 100%; aspect-ratio: auto; }
+#app #tab-archive[data-library-size="small"] .card-media-open img { object-fit: contain; }
+#app #tab-archive[data-library-size="small"] .card-media.has-book-cover .ms-cover {
+  height: min(176px, calc(100cqh - 36px), calc((100cqw - 36px) * 1.5));
+}
+#app #tab-archive[data-library-size="small"] .world-card .card-actions { max-width: 320px; }
+}
+
+@media (max-width: 899px) {
+@layer workspaces {
+  #app .library-continue,
+  #app #tab-archive[data-library-size="collection"] .library-continue { grid-template-columns: 96px minmax(0, 1fr); gap: var(--space-3); }
+  #app .library-continue-body { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  #app .library-continue-body h2 { font-size: var(--text-2xl); }
+  #app .library-continue-media { align-self: start; }
+  #app .library-continue-details-body { grid-template-columns: minmax(0, 1fr); }
+  #app .library-continue-facts { grid-template-columns: auto minmax(0, 1fr); }
+  #app .library-shelf-tools label:not(.library-search) { flex: 1 1 130px; min-width: 0; }
+  #app .library-shelf-status { margin-left: auto; }
+  #app .home-hero.is-compact .home-start-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #app .home-hero.is-compact .home-start-card { grid-template-columns: 20px minmax(0, 1fr); }
+  #app .home-hero.is-compact .home-start-card::after { display: none; }
+  #app #tab-archive[data-library-size="small"] .world-card { grid-template-columns: 96px minmax(0, 1fr); }
 }
 }

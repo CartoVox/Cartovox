@@ -1,0 +1,118 @@
+"""Visible Library browsing and recovery across collection sizes."""
+from copy import deepcopy
+
+import pytest
+from playwright.sync_api import expect
+
+pytestmark = pytest.mark.e2e
+
+
+@pytest.mark.parametrize('count', [1, 3, 12])
+@pytest.mark.parametrize('appearance', [('cartovox-dark', 'comfortable', 1),
+                                        ('parchment-light', 'compact', 1.25)])
+def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, count, appearance):
+    page = atlas_page.page
+    base = page.request.get(f'{atlas_page.server.url}/api/worlds').json()['worlds'][0]
+    worlds = []
+    for index in range(count):
+        world = deepcopy(base)
+        world.update(id=f'shelf-{index}', name=f'World {index:02d}', seed=700 + index,
+                     updated_at=100 + index, created_at=200 - index,
+                     is_favorite=index % 2 == 0, brief={'thesis': 'Rival sea ports'})
+        world.pop('version_update', None)
+        world.pop('kept_version', None)
+        worlds.append(world)
+    worlds[0]['name'] = 'Élan Coast'
+    if count > 1:
+        worlds[-1].update(project_status='failed', ready=False,
+                         last_failure={'error': 'Fixture interruption'})
+        worlds[1]['version_update'] = {'available': True, 'made_with': 'Earlier build'}
+    page.route('**/api/worlds', lambda route: route.fulfill(json={'worlds': worlds}))
+    # Population, labels, seeds and statuses are synthetic; maps use the server fixture.
+    def thumbnail(route):
+        suffix = route.request.url.split('/file/', 1)[1]
+        response = route.fetch(url=f'{atlas_page.server.url}/api/worlds/{base["id"]}/file/{suffix}')
+        route.fulfill(response=response)
+    page.route('**/api/worlds/shelf-*/file/**', thumbnail)
+    page.evaluate("""([theme,density,textScale]) => {
+      localStorage.setItem('cartovox.appPreferences.v1', JSON.stringify({version:1,
+        appearance:{theme,density,textScale,motion:'reduced'}}));
+    }""", list(appearance))
+    atlas_page.reload()
+    cards = page.locator('#archive-grid .world-card')
+    expect(cards).to_have_count(count)
+    expect(page.locator('#tab-archive')).to_have_attribute('data-library-size', 'small' if count <= 3 else 'collection')
+    assert page.locator('.home-start-actions button').count() == 4
+    assert page.locator('.home-hero').bounding_box()['y'] < cards.first.bounding_box()['y']
+    if atlas_page.viewport['width'] >= 900:
+        assert page.locator('#library-search').bounding_box()['y'] < atlas_page.viewport['height']
+        assert cards.first.bounding_box()['y'] < atlas_page.viewport['height'] - 70
+    if count <= 3:
+        assert page.locator('#archive-grid .world-card:not(.world-card-pending)').first.evaluate('''el => {
+          const media = el.querySelector('.card-media').getBoundingClientRect();
+          const body = el.querySelector('.card-body').getBoundingClientRect();
+          return media.right <= body.left + 1;
+        }''')
+    if count > 1:
+        assert page.locator('.world-card-progress').evaluate('''el => {
+          const box = el.getBoundingClientRect(), media = el.parentElement.getBoundingClientRect();
+          return box.right <= media.right + 1 && box.bottom <= media.bottom + 1;
+        }''')
+    page.screenshot(path=str(tmp_path / 'library-collection.png'), full_page=True)
+    resume = page.locator('#library-continue-name').inner_text()
+    page.locator('#library-continue-details-toggle').click()
+    expect(page.locator('.library-continue-facts')).to_be_visible()
+    page.locator('#library-continue-details-toggle').click()
+
+    page.locator('#library-filter').select_option('favourites')
+    expect(cards).to_have_count((count + 1) // 2)
+    page.locator('#library-search').fill('elan 700')
+    expect(cards).to_have_count(1)
+    assert 'Élan Coast' in cards.first.inner_text()
+    page.locator('#library-search').fill('no match here')
+    expect(cards).to_have_count(0)
+    expect(page.get_by_text('No worlds match this view.', exact=True)).to_be_visible()
+    assert page.locator('#library-continue-name').inner_text() == resume
+    page.locator('#btn-library-reset-view').click()
+    expect(page.locator('#library-search')).to_be_focused()
+    expect(cards).to_have_count(count)
+    page.locator('#library-sort').select_option('created')
+    assert 'Élan Coast' in cards.first.inner_text()
+    page.locator('#library-filter').select_option('unfinished')
+    expect(cards).to_have_count(1 if count > 1 else 0)
+    page.locator('#library-filter').select_option('updates')
+    expect(cards).to_have_count(1 if count > 1 else 0)
+    if count > 1:
+        expect(cards.first.get_by_role('button', name='Update', exact=True)).to_be_visible()
+    page.locator('#btn-open-project-trash').click()
+    expect(page.locator('#trash-section')).to_have_attribute('open', '')
+    expect(page.locator('#trash-summary')).to_be_focused()
+    expect(page.locator('#btn-trash-refresh')).to_be_visible()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+
+
+def test_saved_favourites_remain_openable_and_filter_tracks_changes(atlas_page):
+    page = atlas_page.page
+    worlds = page.request.get(f'{atlas_page.server.url}/api/worlds').json()['worlds']
+    world = next(item for item in worlds if item['name'] == 'Meridian Test World')
+    card = page.locator('#archive-grid .world-card').filter(has=page.locator(
+        f'[data-ui-action="open-world"][data-world-id="{world["id"]}"]'))
+    if not world.get('is_favorite'):
+        card.get_by_role('button', name='Add to favourites', exact=True).click()
+    expect(card.get_by_role('button', name='Remove from favourites', exact=True)).to_be_visible()
+    page.locator('#library-filter').select_option('favourites')
+    card.get_by_role('button', name='Open', exact=True).click()
+    page.locator('#tab-studio.active').wait_for(state='visible')
+    page.locator('#active-world-badge').wait_for(state='hidden')
+    atlas_page.open_workspace('home', 'archive')
+    expect(page.locator('#library-filter')).to_have_value('favourites')
+    card.get_by_role('button', name='Remove from favourites', exact=True).click()
+    expect(card).to_have_count(0)
+    atlas_page.reload()
+    expect(card.get_by_role('button', name='Add to favourites', exact=True)).to_be_visible()
+    page.locator('#library-filter').select_option('favourites')
+    expect(card).to_have_count(0)
+    if world.get('is_favorite'):
+        page.locator('#library-filter').select_option('all')
+        card.get_by_role('button', name='Add to favourites', exact=True).click()
+        expect(card.get_by_role('button', name='Remove from favourites', exact=True)).to_be_visible()

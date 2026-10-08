@@ -46,6 +46,9 @@ def test_library_lifecycle_is_idempotent_and_disposable():
           'trash-list': control('list'),
           'btn-trash-empty': control('empty'),
           'btn-trash-refresh': control('refresh'),
+          'library-shelf-tools': control('browse'),
+          'btn-library-reset-view': control('reset-view'),
+          'btn-open-project-trash': control('recovery'),
         };
         const controller = library.create({
           document: {getElementById: id => controls[id] || null},
@@ -69,9 +72,15 @@ def test_library_lifecycle_is_idempotent_and_disposable():
             ["add", "refresh", "click"],
             ["add", "empty", "click"],
             ["add", "list", "click"],
+            ["add", "browse", "input"],
+            ["add", "reset-view", "click"],
+            ["add", "recovery", "click"],
             ["remove", "refresh", "click"],
             ["remove", "empty", "click"],
             ["remove", "list", "click"],
+            ["remove", "browse", "input"],
+            ["remove", "reset-view", "click"],
+            ["remove", "recovery", "click"],
         ],
     }
 
@@ -289,14 +298,13 @@ def test_continue_leads_with_the_world_last_open_or_last_saved():
 def test_the_library_head_and_the_trash_follow_the_resume_first_order():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     page = index[index.index('<section id="tab-archive"'):index.index('<section id="tab-gallery"')]
-    # Continue comes first; the welcome is moved below the shelf by
-    # library.js only when there are worlds.
+    # Resume and creation both precede the shelf, whatever its size.
     assert page.index('id="library-continue"') < page.index('class="home-hero"')
     assert '<details id="trash-section" class="trash-section">' in page
     assert 'id="trash-count"' in page
     source = (WEB / "library.js").read_text(encoding="utf-8")
     assert "page.insertBefore(hero, anchor)" in source
-    assert "const anchor = returning ? trash : head;" in source
+    assert "const anchor = head;" in source
 
 
 def test_the_library_ships_blank_until_its_worlds_are_read():
@@ -454,3 +462,28 @@ def test_world_open_waits_for_assets_and_respects_navigation_during_loading():
     assert ['editor','saved'] in result['calls']
     assert not any(call[0] == 'tab' for call in result['calls'])
     assert [call for call in result['calls'] if call[0] == 'announceInteraction'] == []
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_library_views_search_filter_and_sort_without_changing_the_source():
+    result = _run_library("""
+        const worlds = [
+          {id:'c',name:'Zulu',seed:42,updated_at:200,created_at:10,is_favorite:true,
+           brief:{thesis:'Rival sea ports'},ready:true},
+          {id:'a',name:'Élan',seed:84,updated_at:100,created_at:30,
+           manifest:{brief:{thesis:'Frozen north'}},version_update:{available:false}},
+          {id:'b',name:'Ash',seed:96,updated_at:300,created_at:20,
+           project_status:'failed',is_favorite:true},
+        ];
+        const original = JSON.stringify(worlds);
+        const ids = options => library.selectWorlds(worlds,options).map(w=>w.id);
+        return {recent:ids({}),created:ids({order:'created'}),names:ids({order:'name'}),
+          accent:ids({query:'elan frozen'}),seed:ids({query:'#42'}),
+          favourites:ids({filter:'favourites'}),unfinished:ids({filter:'unfinished'}),
+          updates:ids({filter:'updates'}),combined:ids({filter:'favourites',query:'sea'}),
+          noMatch:ids({filter:'favourites',query:'north'}),unchanged:original===JSON.stringify(worlds)};
+    """)
+    assert result == {'recent': ['b', 'c', 'a'], 'created': ['a', 'b', 'c'],
+                      'names': ['b', 'a', 'c'], 'accent': ['a'], 'seed': ['c'],
+                      'favourites': ['b', 'c'], 'unfinished': ['b'], 'updates': ['a'],
+                      'combined': ['c'], 'noMatch': [], 'unchanged': True}

@@ -151,6 +151,15 @@ def test_manuscript_design_survives_reload_and_print(atlas_page, tmp_path):
     media_box = page.locator('.card-media').filter(has=card).bounding_box()
     assert card_box['y'] >= media_box['y']
     assert card_box['y'] + card_box['height'] <= media_box['y'] + media_box['height']
+    assert card_box['x'] >= media_box['x']
+    assert card_box['x'] + card_box['width'] <= media_box['x'] + media_box['width']
+    resume_cover = page.locator('.library-continue-media .ms-cover')
+    assert resume_cover.locator('h1').inner_text() == 'The Jade Sea'
+    assert resume_cover.evaluate('''el => {
+      const cover = el.getBoundingClientRect(), media = el.parentElement.getBoundingClientRect();
+      return cover.left >= media.left && cover.right <= media.right
+        && cover.top >= media.top && cover.bottom <= media.bottom;
+    }''')
     atlas_page.open_fixture_world()
     page.locator('.world-chip-button').click()
     assert page.locator('.world-chip-row[data-world-id="world_professionalization"] .ms-cover h1').inner_text() == 'The Jade Sea'

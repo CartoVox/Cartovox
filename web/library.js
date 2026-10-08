@@ -18,6 +18,31 @@
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
+  const PENDING = ['generating', 'editing', 'interrupted', 'failed', 'incomplete'];
+  const isPending = w => PENDING.includes(w?.project_status);
+  const lastActivity = w => Number(w.updated_at) || Number(w.created_at) || 0;
+  const searchText = value => String(value ?? '').normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
+
+  /* A shelf view never changes the complete list used by Resume, updates,
+     recovery or the workspace count. Sorting also leaves the server list alone. */
+  function selectWorlds(worlds, view = {}) {
+    const terms = searchText(view.query).trim().split(/\s+/).filter(Boolean);
+    return (worlds || []).filter(world => {
+      if (view.filter === 'favourites' && !world.is_favorite) return false;
+      if (view.filter === 'unfinished' && !isPending(world)) return false;
+      if (view.filter === 'updates' && !(world.version_update && !isPending(world))) return false;
+      const haystack = searchText([world.name, world.seed == null ? '' : `#${world.seed}`, world.brief?.thesis,
+        world.manifest?.brief?.thesis].filter(value => value != null).join(' '));
+      return terms.every(term => haystack.includes(term));
+    }).sort((a, b) => {
+      const names = String(a.name || a.id).localeCompare(String(b.name || b.id));
+      if (view.order === 'name') return names || String(a.id).localeCompare(String(b.id));
+      const stamp = view.order === 'created' ? w => Number(w.created_at) || 0 : lastActivity;
+      return stamp(b) - stamp(a) || names || String(a.id).localeCompare(String(b.id));
+    });
+  }
+
   function durationText(seconds) {
     const minutes = Math.max(1, Math.round(Number(seconds) / 60));
     return minutes < 60 ? `about ${minutes} minute${minutes === 1 ? '' : 's'}`
@@ -59,6 +84,8 @@
     const elements = context.elements || {};
     const request = context.fetch;
     let initialized = false;
+    const shelfView = { query: '', filter: 'all', order: 'recent' };
+    let resumeWorldId = null;
 
     /* Every Library action that waits on the server says so on the control
        that started it. Node tests run this module with no window, so the
@@ -128,9 +155,6 @@
         + (failure.advice ? ` ${failure.advice}` : '');
     }
 
-    const PENDING = ['generating', 'editing', 'interrupted', 'failed', 'incomplete'];
-    const isPending = w => PENDING.includes(w?.project_status);
-
     function statusLabelFor(w) {
       if (updates.current === w.id) {
         return `Updating to ${updates.running || 'this version'}`;
@@ -152,8 +176,6 @@
         return new Date(seconds * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
       } catch (_error) { return new Date(seconds * 1000).toLocaleString(); }
     }
-    const lastActivity = w => Number(w.updated_at) || Number(w.created_at) || 0;
-
     /* Every card shows the same picture of its world: the biomes sheet,
        stretched edge to edge and without its title band. It used to be the
        relief in the world's chosen projection and style, so the card changed
@@ -269,6 +291,10 @@
       const openNow = state.activeWorldId === world.id;
       const thesis = String(world.brief?.thesis || world.manifest?.brief?.thesis || '').trim();
       const facts = continueFacts(world);
+      const previousDetails = section.querySelector?.('.library-continue-details');
+      const detailsOpen = resumeWorldId === world.id && previousDetails
+        ? previousDetails.open : false;
+      resumeWorldId = world.id;
       section.innerHTML = `
         <button type="button" class="library-continue-media${cover.book ? ' has-book-cover' : ''}"
                 aria-label="Resume ${name}" tabindex="-1"
@@ -277,25 +303,28 @@
         </button>
         <div class="library-continue-body">
           <div class="library-continue-lead">
-            <img class="library-continue-logo" src="brand-logo.png" alt="" width="64" height="64" decoding="async">
+            <span class="eyebrow">Continue your world</span>
             <h2 id="library-continue-name">${name}</h2>
-            ${thesis ? `<p class="library-continue-thesis">${escapeHtml(thesis)}</p>` : ''}
             <p class="library-continue-when">${openNow ? 'Open now · ' : ''}${saved ? `Last saved ${escapeHtml(saved)}` : escapeHtml(statusLabelFor(world))}</p>
-            <div class="library-continue-actions">
-              <button type="button" class="btn btn-primary" data-ui-action="open-world" data-world-id="${worldId}">Resume</button>
-            </div>
           </div>
-          <div class="library-continue-side">
-            ${facts ? `<dl class="library-continue-facts" aria-label="About ${name}">${facts}</dl>` : ''}
+          <div class="library-continue-actions">
+            <button type="button" class="btn btn-primary" data-ui-action="open-world" data-world-id="${worldId}">Resume</button>
           </div>
         </div>
+        ${thesis || facts ? `<details id="library-continue-details" class="library-continue-details"${detailsOpen ? ' open' : ''}>
+          <summary id="library-continue-details-toggle">World details</summary>
+          <div class="library-continue-details-body">
+            ${thesis ? `<p class="library-continue-thesis">${escapeHtml(thesis)}</p>` : ''}
+            ${facts ? `<dl class="library-continue-facts" aria-label="About ${name}">${facts}</dl>` : ''}
+          </div>
+        </details>` : ''}
         <div class="library-continue-more" id="library-continue-more"></div>`;
       section.hidden = false;
       wireThumbFallbacks(section);
     }
 
-    /* A returning author meets their work first; the four ways in follow the
-       shelf as a compact row. An empty library keeps the full welcome. */
+    /* Creation stays above the shelf. Small libraries use project rows;
+       collections use cards. Full resume details are a single disclosure. */
     function arrangeLibrary(worlds) {
       const tab = doc?.getElementById?.('tab-archive');
       const page = tab?.querySelector?.('.page');
@@ -305,9 +334,10 @@
       if (!tab || !page || !hero || !head || !trash) return;
       const returning = (worlds || []).length > 0;
       tab.classList.toggle('is-returning', returning);
+      tab.dataset.librarySize = !returning ? 'empty' : worlds.length <= 3 ? 'small' : 'collection';
       hero.classList.toggle('is-compact', returning);
       hero.setAttribute('aria-labelledby', returning ? 'home-start-title' : 'home-heading');
-      const anchor = returning ? trash : head;
+      const anchor = head;
       if (hero.nextElementSibling !== anchor) page.insertBefore(hero, anchor);
       const actions = libraryActions();
       const slot = doc?.getElementById?.('library-continue-more');
@@ -318,7 +348,15 @@
 
     function renderArchiveGrid(worlds) {
       if (!elements.archiveGrid) return;
-      if (!worlds || worlds.length === 0) {
+      const allWorlds = worlds || [];
+      worlds = selectWorlds(allWorlds, shelfView);
+      const tools = doc?.getElementById?.('library-shelf-tools');
+      if (tools) tools.hidden = !allWorlds.length;
+      const count = doc?.getElementById?.('library-shelf-status');
+      if (count) count.textContent = `${worlds.length} of ${allWorlds.length} world${allWorlds.length === 1 ? '' : 's'}`;
+      const reset = doc?.getElementById?.('btn-library-reset-view');
+      if (reset) reset.hidden = !shelfView.query && shelfView.filter === 'all' && shelfView.order === 'recent';
+      if (!allWorlds.length) {
         // The one screen a newcomer reaches before deciding whether any of
         // this is worth their afternoon. The offer belongs here, not only
         // behind Create's third step.
@@ -335,9 +373,14 @@
         doc?.dispatchEvent?.(new CustomEvent('cartovox:example-world-mount'));
         return;
       }
+      if (!worlds.length) {
+        elements.archiveGrid.innerHTML = '<div class="empty-state"><p>No worlds match this view.</p>'
+          + '<p class="side-note">Change your search or choose Reset view above.</p></div>';
+        return;
+      }
 
       // The newest generation wears a stamp.
-      const newestCreated = Math.max(0, ...worlds
+      const newestCreated = Math.max(0, ...allWorlds
         .filter(w => !isPending(w))
         .map(w => Number(w.created_at) || 0));
       elements.archiveGrid.innerHTML = worlds.map(w => {
@@ -438,6 +481,8 @@
       state.trashData = data;
       const entries = data?.entries || [];
       const retention = data?.retention || {};
+      const shortcut = doc?.getElementById?.('library-trash-count');
+      if (shortcut) shortcut.textContent = entries.length ? ` (${entries.length})` : '';
 
       if (el.policy) {
         el.policy.textContent = `Kept ${retention.completed_days || 30} days; `
@@ -642,6 +687,27 @@
     }
 
     const handlers = {
+      shelf: event => {
+        const key = { 'library-search': 'query', 'library-filter': 'filter', 'library-sort': 'order' }[event.target.id];
+        if (!key) return;
+        shelfView[key] = event.target.value;
+        renderArchiveGrid(state.savedWorlds);
+      },
+      resetShelf: () => {
+        Object.assign(shelfView, { query: '', filter: 'all', order: 'recent' });
+        for (const [id, key] of [['library-search', 'query'], ['library-filter', 'filter'], ['library-sort', 'order']]) {
+          const control = doc?.getElementById?.(id);
+          if (control) control.value = shelfView[key];
+        }
+        renderArchiveGrid(state.savedWorlds);
+        doc?.getElementById?.('library-search')?.focus?.();
+      },
+      showTrash: () => {
+        const section = trashElements().section;
+        if (section) section.open = true;
+        section?.scrollIntoView?.({ block: 'start', behavior: 'auto' });
+        doc?.getElementById?.('trash-summary')?.focus?.({ preventScroll: true });
+      },
       refresh: () => trackWork(loadTrash, {
         control: trashElements().refresh, working: 'Refreshing…', notice: false,
       }),
@@ -660,6 +726,9 @@
       el.empty?.addEventListener('click', handlers.empty);
       el.list.addEventListener('click', handlers.list);
       libraryActions()?.addEventListener('focusin', handlers.actionFocus);
+      doc?.getElementById?.('library-shelf-tools')?.addEventListener('input', handlers.shelf);
+      doc?.getElementById?.('btn-library-reset-view')?.addEventListener('click', handlers.resetShelf);
+      doc?.getElementById?.('btn-open-project-trash')?.addEventListener('click', handlers.showTrash);
       doc?.addEventListener?.('atlas:manuscript-cover-changed', loadArchive);
       initialized = true;
       return controller;
@@ -672,6 +741,9 @@
       el.empty?.removeEventListener('click', handlers.empty);
       el.list?.removeEventListener('click', handlers.list);
       libraryActions()?.removeEventListener('focusin', handlers.actionFocus);
+      doc?.getElementById?.('library-shelf-tools')?.removeEventListener('input', handlers.shelf);
+      doc?.getElementById?.('btn-library-reset-view')?.removeEventListener('click', handlers.resetShelf);
+      doc?.getElementById?.('btn-open-project-trash')?.removeEventListener('click', handlers.showTrash);
       doc?.removeEventListener?.('atlas:manuscript-cover-changed', loadArchive);
       initialized = false;
     }
@@ -1087,5 +1159,5 @@
     return controller;
   }
 
-  return { create, versionUpdateText };
+  return { create, versionUpdateText, selectWorlds };
 }));
