@@ -308,24 +308,24 @@
      distinct sizes, twelve of them inside one 4px band, so neighbouring
      rules disagreed by half a pixel for no reason a reader could name.
      test_theme_tokens rejects a rem size written as a literal. */
-  --text-2xs:  0.625rem;   /* 10px  stamps, folios, micro labels */
-  --text-xs:   0.6875rem;  /* 11px  metadata, captions, eyebrows */
-  --text-sm:   0.75rem;    /* 12px  secondary text, compact controls */
-  --text-base: 0.8125rem;  /* 13px  body and controls */
-  --text-md:   0.875rem;   /* 14px  emphasised body, panel titles */
-  --text-lg:   1rem;       /* 16px  section titles */
-  --text-xl:   1.125rem;   /* 18px  dialog and card titles */
-  --text-2xl:  1.25rem;    /* 20px  panel headings */
-  --text-3xl:  1.375rem;   /* 22px  page titles */
-  --text-4xl:  1.5rem;     /* 24px  workspace headings */
-  --text-5xl:  1.75rem;    /* 28px  display */
-  --text-6xl:  2.125rem;   /* 34px  the Library greeting */
+  --text-2xs:  0.75rem;    /* 12px  stamps, folios, micro labels */
+  --text-xs:   0.8125rem;  /* 13px  metadata, captions, eyebrows */
+  --text-sm:   0.875rem;   /* 14px  secondary text, compact controls */
+  --text-base: 0.9375rem;  /* 15px  body and controls */
+  --text-md:   1rem;       /* 16px  emphasised body, panel titles */
+  --text-lg:   1.125rem;   /* 18px  section titles */
+  --text-xl:   1.25rem;    /* 20px  dialog and card titles */
+  --text-2xl:  1.375rem;   /* 22px  panel headings */
+  --text-3xl:  1.5rem;     /* 24px  page titles */
+  --text-4xl:  1.625rem;   /* 26px  workspace headings */
+  --text-5xl:  1.875rem;   /* 30px  display */
+  --text-6xl:  2.25rem;    /* 36px  the Library greeting */
 
   /* --- density ---------------------------------------------------------- */
   /* Two control tiers only: primary controls and the smaller controls that
      live inside panels and sub-menus. */
-  --control-h:    34px;
-  --control-h-sm: 28px;
+  --control-h:    36px;
+  --control-h-sm: 32px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -11576,6 +11576,37 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 }
 
 @layer overrides {
+  /* Disabled describes availability, not legibility. A shared neutral fill
+     and dashed edge survive theme, hover and workspace button variants;
+     fading the whole control used to fade its explanation too. Native
+     checks and sliders retain their platform's checked/track rendering. */
+  :is(button, select, textarea):disabled,
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):disabled,
+  .btn.disabled,
+  :is(a, button, [role=button], [role=option], [role=tab])[aria-disabled="true"] {
+    opacity: 1;
+    color: var(--control-ink-muted);
+    -webkit-text-fill-color: currentColor;
+    background: var(--control-bg-disabled);
+    border: 1px dashed var(--control-border);
+    box-shadow: none;
+    text-decoration: none;
+    cursor: not-allowed;
+  }
+
+  /* Status notes must keep their meaning even when a workspace gives its
+     ordinary helper text a more specific secondary-text selector. */
+  :is(.side-note, .settings-hint, .brief-message):is(.warning, .is-warning) {
+    color: var(--warning);
+    border-inline-start: 2px solid var(--warning);
+    padding-inline-start: var(--space-2);
+  }
+  :is(.side-note, .settings-hint, .brief-message):is(.error, .is-error) {
+    color: var(--danger);
+    border-inline-start: 2px solid var(--danger);
+    padding-inline-start: var(--space-2);
+  }
+
   #app .regional-project-sections > button[aria-selected="true"] {
     color: var(--accent-hi);
     border-bottom: 2px solid var(--accent);

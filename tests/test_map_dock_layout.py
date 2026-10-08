@@ -581,7 +581,10 @@ def test_the_grip_moves_by_keyboard_and_home_returns_it(page):
     page.keyboard.press('ArrowUp')
     page.keyboard.press('ArrowRight')
     moved = page.locator('.map-dock').bounding_box()
-    assert moved['y'] == home['y'] - 16 and moved['x'] == home['x'] + 16
+    # Position is deliberately rounded to whole pixels after the nudge;
+    # text metrics can put the unrounded home between two pixels.
+    assert abs(moved['y'] - (home['y'] - 16)) <= 1
+    assert abs(moved['x'] - (home['x'] + 16)) <= 1
     page.keyboard.press('Home')
     assert page.locator('.map-dock').bounding_box() == home
 

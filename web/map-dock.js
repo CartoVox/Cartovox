@@ -362,8 +362,11 @@
       let box = null;
       if (float && !dock.hidden) {
         box = frame();
-        if (!drag) apply(position(box));
         hud.style.setProperty('--map-readout-room', `${Math.max(220, Math.floor(box.home - GAP))}px`);
+        // The room above changes the stack's wrapping. Measure its final
+        // bounds before choosing the home position and workbench clearance.
+        box = frame();
+        if (!drag) apply(position(box));
       } else {
         dock.style.removeProperty('left');
         dock.style.removeProperty('bottom');
@@ -408,8 +411,14 @@
         const dockClearance = !shown ? 0 : box
           ? Math.max(0, Math.ceil(hostBox.bottom - hudBox.bottom + box.height + box.rise) + GAP)
           : Math.max(0, Math.ceil(hostBox.bottom - hudBox.bottom + dockBox.height) + GAP);
+        // Enlarged text can lift the home position above both readout and
+        // zoom controls. The left workbench must clear that raised bar too,
+        // while dragging it must still leave the workbench's bounds stable.
+        const homeClearance = box && shown
+          ? dockClearance + clear({ left: box.home, bottom: 0 }, box).bottom
+          : dockClearance;
         const readoutClearance = hudBox.height > 0 ? Math.max(
-          dockClearance, Math.ceil(hostBox.bottom - hudBox.top) + GAP) : dockClearance;
+          homeClearance, Math.ceil(hostBox.bottom - hudBox.top) + GAP) : homeClearance;
         layout.style.setProperty(
           '--world-bar-clearance', `${dockClearance}px`);
         const previous = layout.style.getPropertyValue?.('--world-readout-clearance');

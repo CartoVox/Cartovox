@@ -97,3 +97,53 @@ def test_fullscreen_fallback_keeps_inline_zoom_inside_the_surface(page):
     controls = page.locator('.map-view-controls').bounding_box()
     assert canvas['y'] >= 0 and canvas['y'] + canvas['height'] <= 900
     assert controls['y'] + controls['height'] <= 900
+
+
+@pytest.mark.parametrize('theme', ['cartovox-dark', 'parchment-light'])
+@pytest.mark.parametrize('scale,density', [(1, 'comfortable'), (1.25, 'compact')])
+def test_readable_type_and_disabled_warning_states_keep_their_contrast(page, theme, scale, density):
+    """Measure final CSS paint, including the opacity token-pair checks miss."""
+    page.evaluate('''({theme,scale,density}) => {
+      Object.assign(document.documentElement.dataset, {
+        appTheme: theme, textScale: String(scale), uiDensity: density
+      });
+      const host = document.createElement('section');
+      host.id = 'readability-proof';
+      host.innerHTML = `<p class="side-note">A secondary explanation remains readable.</p>
+        <p class="side-note is-warning">Review this choice before continuing.</p>
+        <p class="side-note is-error">The saved file could not be opened. Retry.</p>
+        <button class="btn btn-primary" disabled>Review & re-simulate</button>
+        <button class="btn btn-ghost" disabled>Undo</button>
+        <button class="layer-btn" disabled>An unavailable map</button>
+        <a class="btn disabled" aria-disabled="true">Original drawing</a>
+        <input disabled value="An unavailable setting">
+        <select disabled><option>A retained choice</option></select>`;
+      document.querySelector('#tab-atlas').append(host);
+    }''', dict(theme=theme, scale=scale, density=density))
+    report = page.locator('#readability-proof').evaluate('''async host => {
+      await Promise.all([...host.querySelectorAll('*')].flatMap(el => el.getAnimations()
+        .map(animation => animation.finished.catch(() => {}))));
+      const rgb = text => text.match(/[\\d.]+/g).map(Number);
+      const mix = (over, under) => under.map((v,i) => over[i]*(over[3]??1)+v*(1-(over[3]??1)));
+      const luminance = rgb => rgb.map(v => {v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;})
+        .reduce((sum,v,i) => sum+v*[.2126,.7152,.0722][i],0);
+      return [...host.children].map(el => {
+        const style = getComputedStyle(el), layers = []; let opacity = 1;
+        for (let node=el;node;node=node.parentElement) {
+          const css = getComputedStyle(node); opacity *= Number(css.opacity);
+          layers.push(rgb(css.backgroundColor));
+        }
+        const background = layers.reverse().reduce((under,over) => mix(over,under), [255,255,255]);
+        const foreground = rgb(style.color); foreground[3] = (foreground[3]??1)*opacity;
+        const a = luminance(mix(foreground,background)), b = luminance(background);
+        return {text:el.textContent||el.value,font:parseFloat(style.fontSize),opacity,
+          colour:style.color,edge:style.borderLeftColor,border:style.borderLeftStyle,
+          width:style.borderLeftWidth,contrast:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
+      });
+    }''')
+    assert all(row['font'] >= 13 * scale for row in report), report
+    assert all(row['opacity'] == 1 and row['contrast'] >= 4.5 for row in report), report
+    for note in report[1:3]:
+        assert note['colour'] != report[0]['colour'], report
+        assert note['edge'] == note['colour'] and note['width'] == '2px', report
+    assert all(row['border'] == 'dashed' for row in report[3:]), report

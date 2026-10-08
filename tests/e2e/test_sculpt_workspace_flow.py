@@ -20,17 +20,30 @@ def controls_in_view(page):
         });
     }""")
     assert all(row['visible'] for row in seen), seen
+    assert page.locator('#btn-apply-resimulate').evaluate("""el => {
+      const range = document.createRange(); range.selectNodeContents(el);
+      const box = el.getBoundingClientRect();
+      return [...range.getClientRects()].every(r => r.left >= box.left && r.right <= box.right
+        && r.top >= box.top && r.bottom <= box.bottom);
+    }"""), 'The complete review label fits inside its button at enlarged text sizes'
     content = page.locator('.sculpt-scroll-content').bounding_box()
     actions = page.locator('.sculpt-document-actions').bounding_box()
     assert content['height'] >= 60
     assert content['y'] + content['height'] <= actions['y']
+    if page.viewport_size['width'] < 900:
+        # All latitudes fit the reserved drawing band, including with enlarged
+        # text; checking only its centre misses a plate hidden under the desk.
+        drawing = page.locator('#active-map-img').bounding_box()
+        panel = page.locator('#editor-toolbar').bounding_box()
+        assert drawing['y'] + drawing['height'] <= panel['y'], (drawing, panel)
 
 
-def test_tool_discovery_and_persistent_actions(atlas_page, tmp_path):
+@pytest.mark.parametrize('density', ['compact', 'comfortable'])
+def test_tool_discovery_and_persistent_actions(atlas_page, tmp_path, density):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     atlas_page.set_theme('light')
-    page.evaluate("atlasAppSettings.set({appearance:{density:'compact',textScale:1.25}})")
+    page.evaluate("density => atlasAppSettings.set({appearance:{density,textScale:1.25}})", density)
     raise_sculptor(page)
     picker = page.get_by_label('Sculpt tool', exact=True)
     for tool, title in [('raise','Raise'), ('land','Add island'), ('ridge','Draw a range'),

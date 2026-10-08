@@ -205,6 +205,27 @@ def test_enlarged_map_toolbar_leaves_fixed_zoom_controls_clear(page, width):
     assert _approximately_equal(dock, _rect(page, '#map-dock'))
 
 
+def test_enlarged_toolbar_and_readout_leave_the_workbench_clear(page):
+    page.set_viewport_size({'width': 1280, 'height': 720})
+    page.evaluate("""() => {
+      document.documentElement.dataset.textScale = '1.25';
+      const legend = document.getElementById('map-layer-legend');
+      legend.hidden = false; legend.classList.remove('hidden');
+      legend.innerHTML = '<p>Elevation, sea floor to summit</p><p>−11,151 m — 10,746 m</p>';
+      AtlasMapDock.instance.goHome();
+    }""")
+    page.locator('#btn-open-sculptor').click()
+    page.evaluate('() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+    panel = _rect(page, '#editor-toolbar')
+    dock = _rect(page, '#map-dock')
+    assert panel['y'] + panel['height'] <= dock['y']
+    # A user-dragged toolbar does not make the active workbench jump.
+    page.locator('#map-dock-grip').press('ArrowUp')
+    assert _approximately_equal(panel, _rect(page, '#editor-toolbar'))
+    page.locator('#map-dock-grip').press('Home')
+    assert _approximately_equal(dock, _rect(page, '#map-dock'))
+
+
 def test_original_actions_fill_the_dock_tools_menu_and_open_the_shared_slot(page):
     assert page.locator('button[data-world-task="tools"]').count() == 0
     menu = page.locator("#map-tools-menu")
@@ -311,9 +332,9 @@ def test_the_rail_is_a_short_horizontal_pill_above_its_drawer(page):
             page.locator("#world-task-rail > *").all()] == ["world", "maps"]
     assert rail["y"] - layout["y"] <= 9
     assert rail["height"] <= 44
-    assert rail["width"] < 260
     page.locator('button[data-world-task="world"]').click()
     drawer = _rect(page, "#world-context-panel")
+    assert rail["width"] <= drawer["width"]
     assert drawer["y"] >= rail["y"] + rail["height"]
     assert abs(drawer["x"] - rail["x"]) <= 1
 

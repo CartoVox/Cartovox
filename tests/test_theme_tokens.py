@@ -857,8 +857,10 @@ class TypeAndSpaceScaleTests(unittest.TestCase):
             self.assertRegex(tokens.get(name, ""), r"^\d*\.?\d+rem$", name)
             values.append(float(tokens[name][:-3]))
         self.assertEqual(values, sorted(set(values)), "steps must rise")
-        self.assertGreaterEqual(values[0] * 16, 10,
-                                "nothing in the interface is set below 10px")
+        self.assertGreaterEqual(values[0] * 16, 12,
+                                "the smallest chrome labels remain readable at default scale")
+        self.assertGreaterEqual(float(tokens['--text-base'][:-3]) * 16, 15,
+                                "body text must be comfortable without changing preferences")
         declared = {t for t in tokens if t.startswith("--text-")
                     and t != "--text-scale"}
         self.assertEqual(declared, set(names), "one scale, no side steps")

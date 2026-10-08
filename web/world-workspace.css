@@ -13,7 +13,7 @@
 body.world-workspace-ready {
   --world-task-rail-height: 40px;
   --world-drawer-top: calc(var(--world-workspace-top) + var(--world-task-rail-height) + 8px);
-  --world-workbench-width: clamp(330px, 28vw, 390px);
+  --world-workbench-width: clamp(20.625rem, 28vw, 24.375rem);
   --world-workspace-inset: 8px;
   --world-workspace-top: 8px;
   /* A single fixed readout line plus the command dock live at the bottom.

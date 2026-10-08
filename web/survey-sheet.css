@@ -2942,7 +2942,7 @@ body {
 
   body {
     --context-nav-h: var(--title-h);
-    --rail-w: 72px;
+    --rail-w: max(72px, 4.5rem);
   }
 
   /* ---- the rail: the atlas's thumb index --------------------------------- */
