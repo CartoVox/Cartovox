@@ -26,7 +26,12 @@ def test_region_guide_creates_a_child_and_exports_its_selected_ground(atlas_page
     expect(page.locator('#make-steps li')).to_have_count(3)
     assert page.locator('#make-guides').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
     page.screenshot(path=str(tmp_path / 'make-region.png'))
-    page.keyboard.press('Escape'); expect(page.locator('#make-open')).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(page.locator('#tab-make')).to_be_visible()
+    expect(page.locator('#make-open')).to_have_attribute('aria-current', 'page')
+    assert not page.locator('#make-open').get_attribute('aria-haspopup')
+    page.locator('.workspace-btn[data-workspace="home"]').click()
+    expect(page.locator('#tab-archive')).to_be_visible()
     guide(page, 'region', 'region-pick')
     expect(page.locator('#btn-region-lens')).to_have_attribute('aria-pressed','true')
     relief = page.locator('#active-map-img'); box = relief.bounding_box()
@@ -172,3 +177,26 @@ def test_chapter_map_guide_preserves_markdown_source(atlas_page, tmp_path, kind)
     assert source.split('\n\n', 1)[1] in target.read_text()
     assert f'](../../{option})' in target.read_text()
     assert (root/'codex/novels/Source book/Encounters.md').read_text() == text
+
+
+@pytest.mark.parametrize('theme', ['dark', 'light'])
+def test_make_is_a_workspace_and_remembers_the_selected_guide(atlas_page, tmp_path, theme):
+    page = atlas_page.page
+    atlas_page.set_theme(theme)
+    guide(page, 'artwork')
+    expect(page.locator('#tab-make')).to_be_visible()
+    expect(page.locator('#workspace-context-label')).to_have_text('Make')
+    expect(page.locator('#make-open')).to_have_attribute('aria-current', 'page')
+    assert page.locator('dialog[open]').count() == 0
+    assert page.locator('.tab-view.active').count() == 1
+    assert page.locator('#make-guides').evaluate('el => el.closest("main") !== null && el.scrollWidth <= el.clientWidth + 1')
+    page.keyboard.press('Escape')
+    expect(page.locator('#tab-make')).to_be_visible()
+    page.locator('.workspace-btn[data-workspace="home"]').click()
+    expect(page.locator('#tab-archive')).to_be_visible()
+    page.locator('#make-open').click()
+    expect(page.locator('[data-make-guide="artwork"]')).to_have_attribute('aria-pressed', 'true')
+    page.screenshot(path=str(tmp_path / f'make-workspace-{theme}.png'))
+    page.locator('.workspace-btn[data-workspace="home"]').focus()
+    page.keyboard.press('ArrowRight')
+    expect(page.locator('#make-open')).to_be_focused()

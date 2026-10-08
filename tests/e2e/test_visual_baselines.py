@@ -51,6 +51,7 @@ SCREENS = (
     ("home-library", ("home", "archive"), None),
     ("create-sheet", ("create", "explorer"), None),
     ("create-route", ("create", "explorer"), "route"),
+    ("make-guides", ("make", "make"), "world"),
     ("app-settings", ("home", "archive"), "settings"),
     ("world-map", ("world", "studio"), "world"),
     ("world-atlas", ("world", "atlas"), "world"),
@@ -121,7 +122,7 @@ def one_world_in_the_library(atlas_server):
 #: drifted unwatched while the dark one was held (DESIGN-REVIEW.md finding
 #: 4). These screens are photographed again in it -- one per workspace, plus
 #: the settings dialog and Scene Studio, which loads the tokens on its own.
-LIGHT_SCREENS = ("home-library", "create-sheet", "app-settings", "world-map",
+LIGHT_SCREENS = ("home-library", "create-sheet", "make-guides", "app-settings", "world-map",
                  "world-atlas", "write-manuscript", "scene-studio")
 
 

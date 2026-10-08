@@ -97,6 +97,7 @@ const appServices = {};
 Object.defineProperties(appServices, {
   workspaceAssets: { get: () => workspaceAssets },
   dialogsDomain: { get: () => dialogsDomain },
+  makeGuidesDomain: { get: () => makeGuidesDomain },
   voxelViewer: { get: () => voxelViewer },
   libraryDomain: { get: () => libraryDomain },
   generationJobsDomain: { get: () => generationJobsDomain },

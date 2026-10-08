@@ -540,6 +540,9 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    "id:make-close": (
+        "Make is a primary workspace at the author's request; leave through "
+        "the workspace rail instead of closing a modal."),
     "data:button:data-starter-refresh=": "User-requested V7 removal of the bundled starter-world gallery; no catalog remains to refresh.",
     "label:summary:Explore an offline starter world": (
         "User-requested V7 removal (2026-10-07): retire the bundled example "

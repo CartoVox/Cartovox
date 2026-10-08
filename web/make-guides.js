@@ -37,9 +37,10 @@
     return `<svg viewBox="0 0 160 70" aria-hidden="true" focusable="false">${sketch}</svg>`;
   }
 
-  function create({document: doc, state, escapeHtml: esc, flush, openTarget}) {
+  function create({document: doc, state, escapeHtml: esc, flush, openTarget, openWorkspace}) {
     const node = id => doc.getElementById(`make-${id}`);
-    const dialog = () => doc.getElementById('make-guides');
+    const surface = () => doc.getElementById('make-guides');
+    const visible = () => doc.getElementById('tab-make').classList.contains('active');
     let selected = 'region', world = null, generation = 0, busy = false, initialized = false;
     const listeners = [];
     function listen(target, type, handler) { target?.addEventListener(type, handler); if (target) listeners.push([target,type,handler]); }
@@ -57,33 +58,38 @@
         <button type="button" class="btn btn-ghost btn-sm" data-make-action="${step.action}" ${!world || busy ? 'disabled' : ''}>${esc(step.label)} <span aria-hidden="true">↗</span></button>
         ${step.secondary ? `<button type="button" class="text-btn" data-make-action="${step.secondary.action}" ${!world || busy ? 'disabled' : ''}>${esc(step.secondary.label)}</button>` : ''}
         </div></div></li>`).join('');
-      dialog().dataset.guide = selected;
+      surface().dataset.guide = selected;
     }
-    function open() {
+    function tabShown(tabId) {
+      if (tabId !== 'make') return;
       generation += 1; busy = false; world = state.activeWorldId;
-      node('notice').textContent = ''; render(); dialog().showModal();
-    }
-    function close() {
-      generation += 1; busy = false; dialog().close(); node('open').focus();
+      node('notice').textContent = ''; render();
     }
     async function follow(action) {
-      if (busy || !actions.has(action)) return;
+      if (busy || !visible() || !actions.has(action)) return;
       const requiresWorld = !['library','create'].includes(action);
       if (requiresWorld && (!world || world !== state.activeWorldId)) {
-        node('notice').textContent = 'The active world changed. Close and reopen Make to use its guides.'; return;
+        tabShown('make');
+        node('notice').textContent = 'The active world changed. Choose a step for this world.'; return;
       }
       const token = ++generation, worldId = world;
+      const navigation = state.primaryNavigationRevision || 0;
+      let handingOff = false;
       busy = true; render(); node('notice').textContent = 'Opening the workspace…';
       try {
         if (!await flush()) throw Error('Save or resolve the open draft before following this guide.');
-        if (token !== generation || !dialog().open) return;
+        if (token !== generation || !visible()
+            || (state.primaryNavigationRevision || 0) !== navigation) return;
         if (requiresWorld && worldId !== state.activeWorldId) throw Error('The active world changed. Reopen Make.');
-        dialog().close();
+        handingOff = true;
         await openTarget(action, worldId, () => token === generation);
       } catch (error) {
         if (token === generation && error.name !== 'AbortError') {
+          // A failed handoff returns to its guide. An unrelated navigation
+          // while a save was pending keeps the workspace the author chose.
+          if (!handingOff && (!visible() || (state.primaryNavigationRevision || 0) !== navigation)) return;
+          if (!visible()) await openWorkspace();
           node('notice').textContent = error.message;
-          if (!dialog().open) dialog().showModal();
         }
       } finally {
         if (token === generation) { busy = false; render(); }
@@ -94,10 +100,7 @@
       initialized = true;
       node('choices').innerHTML = GUIDES.map(guide => `<button type="button" class="make-choice" data-make-guide="${guide.id}" aria-pressed="false">
         ${illustration(guide.id)}<span>${esc(guide.title)}</span><small>${esc(guide.subtitle)}</small></button>`).join('');
-      listen(node('open'), 'click', open);
-      listen(node('close'), 'click', close);
-      listen(dialog(), 'cancel', event => { event.preventDefault(); close(); });
-      listen(dialog(), 'click', event => {
+      listen(surface(), 'click', event => {
         const choice = event.target.closest('[data-make-guide]');
         if (choice && !busy) { selected = choice.dataset.makeGuide; node('notice').textContent = ''; render(); }
         const action = event.target.closest('[data-make-action]');
@@ -108,9 +111,8 @@
     function dispose() {
       generation += 1; busy = false; initialized = false;
       for (const [target,type,handler] of listeners.splice(0)) target.removeEventListener(type, handler);
-      dialog()?.close();
     }
-    const controller = Object.freeze({init, open, close, dispose});
+    const controller = Object.freeze({init, tabShown, dispose});
     return controller;
   }
   return {create, GUIDES};

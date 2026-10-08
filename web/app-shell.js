@@ -64,6 +64,7 @@
           onLoadError: error => announceInteraction('failed', 'Workspace could not open', error.message, 'Open it again to retry.'),
           onTabShown: tabId => {
             services.embeddedPagesDomain.tabShown(tabId);
+            services.makeGuidesDomain?.tabShown(tabId);
             // Opening a saved world writes its seed into Create's field; on the way
             // back the chosen candidate takes it again.
             if (tabId === 'explorer') actions.syncGenerationAction();

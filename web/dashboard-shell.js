@@ -2,7 +2,7 @@
  * CartoVox dashboard shell
  *
  * Feature controllers continue to own their own tabs and data. This file maps
- * those tabs into four user-goal destinations and enhances opt-in panels/maps.
+ * those tabs into five user-goal destinations and enhances opt-in panels/maps.
  * Adding a feature should require attributes, not another shell rewrite.
  */
 (function () {
@@ -18,6 +18,7 @@
     create: { label: 'Create', defaultTab: 'explorer', sessionOnly: true },
     world: { label: 'World', defaultTab: 'studio' },
     write: { label: 'Write', defaultTab: 'dossier' },
+    make: { label: 'Make', defaultTab: 'make' },
   });
   const PANEL_STORE = 'cartovox.collapsedPanels.v1';
   const LAYOUT_STORE = 'cartovox.layoutPreferences.v1';
@@ -29,6 +30,7 @@
     create: 'Create',
     world: 'World',
     write: 'Write',
+    make: 'Make',
   });
   const LAYOUT_REGION_CATALOG = Object.freeze([
     { key: 'home.continue', selector: '#library-continue', label: 'Continue where you left off', note: 'The world you last worked in, with one Resume' },

@@ -395,7 +395,7 @@
                 data-default-tab="archive" aria-current="page">
           <svg class="icon"><use href="#i-library"/></svg><span data-i18n="Library">Library</span>
         </button>
-        <button type="button" id="make-open" class="make-launcher" aria-haspopup="dialog" aria-controls="make-guides" title="Guides to a playable region, chapter maps and finished artwork">
+        <button class="workspace-btn" type="button" id="make-open" data-workspace="make" data-default-tab="make" aria-controls="tab-make" title="Guides to a playable region, chapter maps and finished artwork">
           <svg class="icon" aria-hidden="true"><use href="#i-route"/></svg><span>Make</span>
         </button>
       </nav>
@@ -455,20 +455,13 @@
           <svg class="icon"><use href="#i-library"/></svg><span data-i18n="Library">Library</span>
           <span class="tab-count" id="archive-count">0</span>
         </button>
+        <button class="tab-btn" data-workspace="make" data-tab="make" aria-label="Making guides" aria-controls="tab-make" title="Routes to finished maps and books">
+          <svg class="icon" aria-hidden="true"><use href="#i-route"/></svg><span>Guides</span>
+        </button>
       </nav>
       <div class="context-nav-slot" data-extension-slot="workspace-tools"></div>
     </div>
 
-    <dialog id="make-guides" aria-labelledby="make-heading">
-      <header class="make-head"><div><h2 id="make-heading">Make something of your world</h2><p id="make-world"></p></div><button type="button" id="make-close" class="icon-btn" data-panel-close aria-label="Close Make guides">×</button></header>
-      <div id="make-choices" role="group" aria-label="Choose what to make"></div>
-      <div class="make-scroll">
-        <div id="make-prerequisite"><p>Open or create a saved world to begin. These guides use its existing maps and books.</p><div class="make-step-actions"><button type="button" class="btn btn-ghost btn-sm" data-make-action="library">Open the Library</button><button type="button" class="text-btn" data-make-action="create">Create a world</button></div></div>
-        <p id="make-intro"></p><ol id="make-steps"></ol>
-      </div>
-      <p id="make-notice" role="status" aria-live="polite"></p>
-      <p class="make-return">Every step opens its usual editor. Return to <strong>Make</strong> whenever you want the next step.</p>
-    </dialog>
 
     <aside id="capability-tour" class="capability-tour hidden"
            aria-labelledby="capability-tour-title" aria-hidden="true">
@@ -6831,6 +6824,22 @@
           </a>
         </div>
       </dialog>
+      <section id="tab-make" class="tab-view" aria-labelledby="make-heading">
+        <div id="make-guides">
+          <header class="make-head"><div><h1 id="make-heading">Make something of your world</h1><p id="make-world"></p></div></header>
+          <div id="make-choices" role="group" aria-label="Choose what to make"></div>
+          <div class="make-body">
+            <div class="make-context">
+              <p id="make-intro"></p>
+              <div id="make-prerequisite"><p>Open or create a saved world to begin. These guides use its existing maps and books.</p><div class="make-step-actions"><button type="button" class="btn btn-ghost btn-sm" data-make-action="library">Open the Library</button><button type="button" class="text-btn" data-make-action="create">Create a world</button></div></div>
+            </div>
+            <ol id="make-steps"></ol>
+          </div>
+          <p id="make-notice" role="status" aria-live="polite"></p>
+          <p class="make-return">Every step opens its usual editor. Return to <strong>Make</strong> whenever you want the next step.</p>
+        </div>
+      </section>
+
     </main>
 
     <!-- ============================================ Progress dock ==== -->

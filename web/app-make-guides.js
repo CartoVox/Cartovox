@@ -37,56 +37,62 @@
           await pending; current();
           if (!node(`tab-${tab}`)?.classList.contains('active')) throw Error('The workspace could not be opened. Try again.');
         }
-        current();
-        if (action.startsWith('chapter-')) {
-          await services.workspaceAssets.ensure('manuscript'); current();
-          const manuscript = services.manuscriptDomain;
-          const loaded = await manuscript.load(); current();
-          if (!loaded) throw Error('The book could not be loaded. Try opening the writing desk again.');
-          await move('manuscript');
-          manuscript.setFocus(false);
-          if (manuscript.writeState() !== 'writing') {
-            reveal(manuscript.writeState() === 'no-book' ? 'manuscript-new-book' : 'manuscript-new-chapter'); return;
+        try {
+          current();
+          if (action.startsWith('chapter-')) {
+            await services.workspaceAssets.ensure('manuscript'); current();
+            const manuscript = services.manuscriptDomain;
+            const loaded = await manuscript.load(); current();
+            if (!loaded) throw Error('The book could not be loaded. Try opening the writing desk again.');
+            await move('manuscript');
+            manuscript.setFocus(false);
+            if (manuscript.writeState() !== 'writing') {
+              reveal(manuscript.writeState() === 'no-book' ? 'manuscript-new-book' : 'manuscript-new-chapter'); return;
+            }
+            if (action === 'chapter-map') {
+              await manuscript.setReading(false); current();
+              await manuscript.loadFigures(); current(); reveal('manuscript-figure');
+            } else if (action === 'chapter-read') {
+              if (!await manuscript.setReading(true)) throw Error('The book preview could not be opened. Check the writing desk and try again.');
+              current(); reveal('manuscript-read-toggle');
+            } else if (action === 'chapter-export') {
+              await manuscript.setReading(false); current(); reveal('manuscript-export');
+            } else reveal('manuscript-book-select');
+            return;
           }
-          if (action === 'chapter-map') {
-            await manuscript.setReading(false); current();
-            await manuscript.loadFigures(); current(); reveal('manuscript-figure');
-          } else if (action === 'chapter-read') {
-            if (!await manuscript.setReading(true)) throw Error('The book preview could not be opened. Check the writing desk and try again.');
-            current(); reveal('manuscript-read-toggle');
-          } else if (action === 'chapter-export') {
-            await manuscript.setReading(false); current(); reveal('manuscript-export');
-          } else reveal('manuscript-book-select');
-          return;
+          await services.workspaceAssets.ensure('world'); current();
+          if (action === 'region-edit') {
+            await move('region-project', {refresh:true});
+            const library = node('region-project-library');
+            if (library) { library.open = true; library.scrollIntoView({block:'nearest'}); }
+            reveal('region-project-select');
+            return;
+          }
+          await move('studio');
+          if (action === 'region-pick') {
+            services.worldExplorationDomain.setRegionArmed(true);
+            reveal('map-viewport'); return;
+          }
+          if (action === 'region-export') {
+            await services.regionalProjectsDomain.load(); current();
+            const project = services.regionalProjectsDomain.active();
+            services.mapExportsDomain.showHexSetup(null, {projectId:project?.id});
+            reveal('hexcrawl-region'); return;
+          }
+          if (action === 'atlas-export') {
+            await services.mapExportsDomain.exportPdfAtlas(); current(); reveal('atlas-pdf-page'); return;
+          }
+          await services.workspaceAssets.ensure('render'); current();
+          if (!node('render-studio').open) node('btn-open-render').click();
+          const task = {'artwork-look':'look','artwork-edit':'artwork','artwork-export':'export'}[action];
+          node(`render-task-${task}`).click(); reveal(`render-task-${task}`);
+        } catch (error) {
+          current();
+          throw error;
         }
-        await services.workspaceAssets.ensure('world'); current();
-        if (action === 'region-edit') {
-          await move('region-project', {refresh:true});
-          const library = node('region-project-library');
-          if (library) { library.open = true; library.scrollIntoView({block:'nearest'}); }
-          reveal('region-project-select');
-          return;
-        }
-        await move('studio');
-        if (action === 'region-pick') {
-          services.worldExplorationDomain.setRegionArmed(true);
-          reveal('map-viewport'); return;
-        }
-        if (action === 'region-export') {
-          await services.regionalProjectsDomain.load(); current();
-          const project = services.regionalProjectsDomain.active();
-          services.mapExportsDomain.showHexSetup(null, {projectId:project?.id});
-          reveal('hexcrawl-region'); return;
-        }
-        if (action === 'atlas-export') {
-          await services.mapExportsDomain.exportPdfAtlas(); current(); reveal('atlas-pdf-page'); return;
-        }
-        await services.workspaceAssets.ensure('render'); current();
-        if (!node('render-studio').open) node('btn-open-render').click();
-        const task = {'artwork-look':'look','artwork-edit':'artwork','artwork-export':'export'}[action];
-        node(`render-task-${task}`).click(); reveal(`render-task-${task}`);
       }
       return window.AtlasMakeGuides.create({document, state, escapeHtml:actions.escapeHtml,
+        openWorkspace: () => actions.switchTab('make'),
         flush: async () => await services.manuscriptDomain.flush() && await services.renderStudioDomain.flush(), openTarget});
     }
     return {composeMakeGuidesDomain};
