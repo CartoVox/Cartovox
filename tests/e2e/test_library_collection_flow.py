@@ -44,9 +44,11 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
     expect(page.locator('#tab-archive')).to_have_attribute('data-library-size', 'small' if count <= 3 else 'collection')
     assert page.locator('.home-start-actions button').count() == 4
     assert page.locator('.home-hero').bounding_box()['y'] < cards.first.bounding_box()['y']
-    if atlas_page.viewport['width'] >= 900:
-        assert page.locator('#library-search').bounding_box()['y'] < atlas_page.viewport['height']
-        assert cards.first.bounding_box()['y'] < atlas_page.viewport['height'] - 70
+    # The author's visual feedback puts a large world image first. Browsing
+    # remains on this page, without requiring its cards above the fold.
+    media = page.locator('.library-continue-media').bounding_box()
+    assert media['width'] >= (450 if atlas_page.viewport['width'] >= 900 else 250)
+    assert media['height'] >= (225 if atlas_page.viewport['width'] >= 900 else 120)
     if count <= 3:
         assert page.locator('#archive-grid .world-card:not(.world-card-pending)').first.evaluate('''el => {
           const media = el.querySelector('.card-media').getBoundingClientRect();

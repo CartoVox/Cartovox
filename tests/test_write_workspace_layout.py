@@ -300,10 +300,8 @@ def test_while_writing_nothing_is_brass_and_save_state_is_shown_once(page):
 
 
 def test_functional_text_is_body_size_in_comfortable_and_tighter_in_compact(page):
-    """The audit measured 12px/28px controls on the strip and 11px under the
-    page. Comfortable density uses the shared body size (15px) on 30-32px;
-    Compact keeps the tighter set. Targeted: nothing outside the manuscript
-    toolbar and its status line moves."""
+    """Use the author's compact shared type scale without shrinking the
+    writing desk's established control hit areas."""
     controls = ('#manuscript-format > [data-format="bold"]', "#write-more > summary",
                 "#write-chapter-menu > summary", "#write-book-menu > summary",
                 "#write-panel-toggle", "#manuscript-save")
@@ -315,18 +313,18 @@ def test_functional_text_is_body_size_in_comfortable_and_tighter_in_compact(page
 
     for selector in controls:
         size, height = measure(selector)
-        assert size == 15 and 32 <= height <= 34, (selector, size, height)
+        assert size == 13 and 32 <= height <= 34, (selector, size, height)
     for selector in under:
         size, height = measure(selector)
-        assert size == 15 and 30 <= height <= 32, (selector, size, height)
+        assert size == 13 and 30 <= height <= 32, (selector, size, height)
     page.evaluate("document.documentElement.dataset.uiDensity = 'compact'")
     _settle(page)
     for selector in controls:
         size, height = measure(selector)
-        assert size == 14 and height <= 30, (selector, size, height)
+        assert size == 12 and height <= 30, (selector, size, height)
     for selector in under:
         size, height = measure(selector)
-        assert size == 14 and height <= 26, (selector, size, height)
+        assert size == 12 and height <= 26, (selector, size, height)
     page.evaluate("delete document.documentElement.dataset.uiDensity")
     # The strip still holds one line at 1440 in Comfortable.
     assert _rect(page, "#write-strip")["height"] <= 64

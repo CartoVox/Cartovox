@@ -31,7 +31,15 @@ window.AtlasSculptWorkspace = {mount() {
   for (const child of [...body.children]) {
     if (![picker, nav, actions, status].includes(child)) content.append(child);
   }
-  body.append(content, actions, status);
+  // The illustrated originals stay beside their settings. Browse temporarily
+  // expands this same shelf; there is still only one owner for every tool.
+  const workarea = document.createElement('div');
+  workarea.className = 'sculpt-workarea';
+  const palette = document.createElement('div');
+  palette.className = 'sculpt-palette';
+  palette.append(shelf);
+  workarea.append(palette, content);
+  body.append(workarea, actions, status);
   node('sculpt-control-grid').after(node('sculpt-gesture-hint'));
 
   const catalogue = document.createElement('section');
@@ -49,7 +57,7 @@ window.AtlasSculptWorkspace = {mount() {
   search.type = 'search'; search.placeholder = 'Find a tool';
   search.setAttribute('aria-label', 'Find a Sculpt tool');
   head.append(title, close, search);
-  catalogue.append(head, shelf); body.append(catalogue);
+  catalogue.append(head); body.append(catalogue);
   function filter() {
     const words = search.value.trim().toLowerCase().split(/\s+/);
     for (const button of buttons) {
@@ -60,12 +68,20 @@ window.AtlasSculptWorkspace = {mount() {
     title.textContent = search.value.trim()
       ? `${buttons.filter(button => !button.hidden).length} matching tools` : `All ${buttons.length} tools`;
   }
+  function revealSelection() {
+    const button = buttons.find(item => item.dataset.tool === select.value);
+    if (!button || !catalogue.hidden) return;
+    const bounds = button.getBoundingClientRect(), viewport = palette.getBoundingClientRect();
+    if (viewport.height && (bounds.top < viewport.top || bounds.bottom > viewport.bottom))
+      palette.scrollTop += bounds.top - viewport.top - 28;
+  }
   function showCatalogue(show, {focus = true} = {}) {
     catalogue.hidden = !show;
     browse.setAttribute('aria-expanded', String(show));
-    for (const element of [picker, content, nav, actions]) element.inert = show;
+    (show ? catalogue : palette).append(shelf);
+    for (const element of [picker, workarea, nav, actions]) element.inert = show;
     if (show) { search.value = ''; filter(); if (focus) search.focus(); }
-    else { search.value = ''; filter(); if (focus) select.focus({preventScroll: true}); }
+    else { search.value = ''; filter(); revealSelection(); if (focus) select.focus({preventScroll: true}); }
   }
   browse.addEventListener('click', () => showCatalogue(catalogue.hidden));
   close.addEventListener('click', () => showCatalogue(false));
@@ -77,7 +93,8 @@ window.AtlasSculptWorkspace = {mount() {
   select.addEventListener('change', () => buttons.find(button => button.dataset.tool === select.value)?.click());
   shelf.addEventListener('click', event => {
     if (event.target.closest('[data-tool]')) {
-      showCatalogue(false); content.scrollTop = 0;
+      if (!catalogue.hidden) showCatalogue(false);
+      content.scrollTop = 0;
     }
   });
 
@@ -111,12 +128,21 @@ window.AtlasSculptWorkspace = {mount() {
     `${header.getBoundingClientRect().height}px`)).observe(header);
   panel.addEventListener('toggle', () => { if (!panel.open) showCatalogue(false, {focus: false}); });
   panel.classList.add('sculpt-workspace-ready');
+  const activeIcon = document.createElement('span');
+  activeIcon.className = 'sculpt-selected-icon'; activeIcon.setAttribute('aria-hidden', 'true');
+  node('sculpt-tool-name').before(activeIcon);
   let active;
   return {focusMap() {
     const map = node('map-container');
     if (map) { map.tabIndex = -1; map.focus({preventScroll: true}); }
   }, sync(tool) {
     select.value = tool;
-    if (tool !== active) { active = tool; content.scrollTop = 0; }
+    if (tool !== active) {
+      active = tool; content.scrollTop = 0;
+      const button = buttons.find(item => item.dataset.tool === tool);
+      const icon = button?.querySelector('svg');
+      activeIcon.replaceChildren(...(icon ? [icon.cloneNode(true)] : []));
+      revealSelection();
+    }
   }};
 }};

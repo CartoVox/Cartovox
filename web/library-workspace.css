@@ -2,10 +2,10 @@
 
 @layer workspaces {
 /* =====================================================================
-   Library: resume first.
+   Library: a window into the world.
 
-   A returning author meets the world they were last working in — its map,
-   its name, when it was last saved and one Resume — then creation routes,
+   A returning author meets a large map and its name, last save and Resume,
+   with an illustrated row of creation routes,
    a searchable shelf, and recoverable Trash. An
    empty library keeps the full welcome with the large mark (library.js
    decides which). Loaded after survey-sheet.css, so these rules win where they
@@ -33,50 +33,79 @@
 /* --- continue ------------------------------------------------------------ */
 #app .library-continue[hidden] { display: none; }
 #app .library-continue {
+  position: relative;
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-columns: minmax(240px, .75fr) minmax(0, 1.25fr);
   gap: var(--space-3) var(--space-5);
   align-items: center;
-  margin: 0 0 var(--space-4);
-  padding: 0 0 var(--space-4);
-  border-bottom: 1px solid var(--rule-2);
+  margin: 0 0 var(--space-5);
+  padding: var(--space-5) var(--space-5) var(--space-3);
+  border: 1px solid var(--rule-2);
+  border-radius: 18px 18px 4px 4px;
+  background: radial-gradient(ellipse at 0 0, color-mix(in srgb, var(--accent) 12%, transparent), transparent 55%),
+    radial-gradient(ellipse at 100% 70%, color-mix(in srgb, var(--info) 10%, transparent), transparent 60%), var(--sheet-2);
+  overflow: hidden;
 }
-#app #tab-archive[data-library-size="collection"] .library-continue { grid-template-columns: 160px minmax(0, 1fr); }
+#app .library-continue::before {
+  content: ''; position: absolute; pointer-events: none;
+  width: 360px; height: 360px; left: -140px; top: -190px; border-radius: 50%;
+  border: 1px solid var(--accent-line);
+  box-shadow: 0 0 0 18px color-mix(in srgb, var(--accent) 3%, transparent),
+    0 0 0 19px color-mix(in srgb, var(--accent) 12%, transparent),
+    0 0 0 56px color-mix(in srgb, var(--accent) 3%, transparent);
+}
 #app .library-continue-media {
+  grid-column: 2; grid-row: 1;
+  position: relative;
   display: block;
   width: 100%;
+  min-height: 250px;
   aspect-ratio: 2 / 1;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-sm);
+  padding: var(--space-2);
+  border: 1px solid var(--rule-2);
+  border-radius: 8px;
   overflow: hidden;
-  background: var(--sheet-3);
+  background: var(--graticule), var(--bg-sunken);
   cursor: pointer;
 }
-#app .library-continue-media img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#app .library-continue-media::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  border: 1px solid var(--accent-line); border-radius: inherit;
+  box-shadow: inset 0 0 28px color-mix(in srgb, var(--shadow-ink) 22%, transparent);
+}
+#app .library-continue-media img { display: block; width: 100%; height: 100%; object-fit: contain; }
+#app .library-continue-media:hover { border-color: var(--accent); }
 #app .library-continue-media.has-book-cover {
-  display: grid; place-items: center; height: 110px; aspect-ratio: auto;
+  display: grid; place-items: center; height: 280px; aspect-ratio: auto;
   container-type: size;
 }
 #app .library-continue-media.has-book-cover .ms-cover {
   width: auto; height: calc(100cqh - 16px); aspect-ratio: 2 / 3;
 }
 #app .library-continue-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-4);
+  grid-column: 1; grid-row: 1;
+  position: relative;
+  display: flex; flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-5);
+  padding: var(--space-4) 0;
   min-width: 0;
 }
-#app .library-continue-lead { display: grid; gap: var(--space-1); min-width: 0; }
+#app .library-continue-lead { display: grid; gap: var(--space-3); min-width: 0; }
+#app .library-continue-lead .eyebrow { color: var(--accent); letter-spacing: .16em; }
 #app .library-continue-body h2 {
   margin: 0;
-  font: 500 var(--text-3xl)/1.15 var(--serif);
+  font: 530 clamp(var(--text-3xl), 3.2vw, var(--text-6xl))/1.05 var(--sans);
+  font-stretch: 112%; letter-spacing: -.045em;
   color: var(--ink);
   overflow-wrap: anywhere;
 }
 #app .library-continue-when { margin: 0; font-size: var(--text-sm); color: var(--ink-3); }
-#app .library-continue-actions .btn { min-width: 120px; }
+#app .library-continue-actions .btn {
+  min-width: 150px; min-height: 36px; border-radius: 5px;
+  display: inline-flex; justify-content: space-between; gap: var(--space-5);
+}
+#app .library-continue-actions .btn::after { content: '↗'; font-size: var(--text-lg); }
 #app .library-continue-details { grid-column: 1 / -1; min-width: 0; }
 #app .library-continue-details > summary {
   width: fit-content;
@@ -106,7 +135,7 @@
 #app .library-continue-facts dt { color: var(--ink-3); }
 #app .library-continue-facts dd { margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
 #app .library-continue-more:empty { display: none; }
-#app .library-continue-more { grid-column: 1 / -1; min-width: 0; }
+#app .library-continue-more { grid-column: 1 / -1; min-width: 0; border-top: 1px solid var(--rule); padding-top: var(--space-2); }
 /* One row at every width. Narrow windows scroll within this bar; keyboard
    focus brings each complete, labelled action into view. */
 #app .library-actions {
@@ -127,9 +156,10 @@
   justify-content: flex-start;
   gap: var(--space-2);
   height: auto;
-  min-height: 40px;
+  min-height: 34px;
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--rule);
+  border: 0;
+  border-radius: 5px;
   background: transparent;
   color: var(--ink);
   font-size: var(--text-sm);
@@ -212,14 +242,24 @@
 }
 #app .home-hero.is-compact .home-start-card,
 #app .home-hero.is-compact .home-start-card:last-child {
-  grid-template-columns: 24px minmax(0, 1fr) auto;
+  --library-route-colour: var(--accent);
+  grid-template-columns: 36px minmax(0, 1fr) auto;
   gap: var(--space-2);
-  padding: var(--space-2) 6px var(--space-2) 2px;
-  border-top: 0;
-  border-bottom: 1px solid var(--rule);
-  min-height: 44px;
+  padding: var(--space-3);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--library-route-colour) 5%, var(--sheet-2));
+  min-height: 68px;
 }
-#app .home-hero.is-compact .home-start-card strong { font-size: var(--text-md); }
+#app .home-hero.is-compact .home-start-card:nth-child(2) { --library-route-colour: var(--info); }
+#app .home-hero.is-compact .home-start-card:nth-child(3) { --library-route-colour: var(--ok); }
+#app .home-hero.is-compact .home-start-card:nth-child(4) { --library-route-colour: var(--warning); }
+#app .home-hero.is-compact .home-start-card::before { display: none; }
+#app .home-hero.is-compact .home-start-card .icon {
+  display: block; width: 28px; height: 28px; color: var(--library-route-colour); stroke-width: 1.3;
+}
+#app .home-hero.is-compact .home-start-card strong { font: 550 var(--text-base)/1.25 var(--sans); }
+#app .home-hero.is-compact .home-start-card:hover { border-color: var(--library-route-colour); background: color-mix(in srgb, var(--library-route-colour) 11%, var(--sheet-2)); }
 #app .home-hero.is-compact .home-start-card small { font-size: var(--text-xs); }
 
 /* --- trash, folded ---------------------------------------------------------- */
@@ -305,7 +345,7 @@
 @layer workspaces {
 
 
-  /* Library: the resume plate and project shelf share the first screen. */
+  /* Let the map lead; the shelf follows without compressing the artwork. */
   #app #tab-archive .page { padding: var(--space-5) 32px; }
   #app .world-card { box-shadow: none; border: 1px solid var(--rule); }
 }
@@ -341,17 +381,16 @@
 
 @media (max-width: 899px) {
 @layer workspaces {
-  #app .library-continue,
-  #app #tab-archive[data-library-size="collection"] .library-continue { grid-template-columns: 96px minmax(0, 1fr); gap: var(--space-3); }
-  #app .library-continue-body { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
-  #app .library-continue-body h2 { font-size: var(--text-2xl); }
-  #app .library-continue-media { align-self: start; }
+  #app .library-continue { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-3); }
+  #app .library-continue-body { grid-column: 1; grid-row: 2; gap: var(--space-3); padding: var(--space-1) 0; }
+  #app .library-continue-body h2 { font-size: var(--text-5xl); }
+  #app .library-continue-media { grid-column: 1; grid-row: 1; min-height: 0; aspect-ratio: 2 / 1; }
   #app .library-continue-details-body { grid-template-columns: minmax(0, 1fr); }
   #app .library-continue-facts { grid-template-columns: auto minmax(0, 1fr); }
   #app .library-shelf-tools label:not(.library-search) { flex: 1 1 130px; min-width: 0; }
   #app .library-shelf-status { margin-left: auto; }
   #app .home-hero.is-compact .home-start-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #app .home-hero.is-compact .home-start-card { grid-template-columns: 20px minmax(0, 1fr); }
+  #app .home-hero.is-compact .home-start-card { grid-template-columns: 28px minmax(0, 1fr); padding: var(--space-2); }
   #app .home-hero.is-compact .home-start-card::after { display: none; }
   #app #tab-archive[data-library-size="small"] .world-card { grid-template-columns: 96px minmax(0, 1fr); }
 }

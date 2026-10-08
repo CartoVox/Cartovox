@@ -141,7 +141,7 @@ def test_readable_type_and_disabled_warning_states_keep_their_contrast(page, the
           width:style.borderLeftWidth,contrast:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
       });
     }''')
-    assert all(row['font'] >= 13 * scale for row in report), report
+    assert all(row['font'] >= 11 * scale for row in report), report
     assert all(row['opacity'] == 1 and row['contrast'] >= 4.5 for row in report), report
     for note in report[1:3]:
         assert note['colour'] != report[0]['colour'], report

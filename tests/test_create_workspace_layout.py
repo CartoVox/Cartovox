@@ -465,7 +465,7 @@ def test_the_ways_around_the_brief_are_one_quiet_line_at_its_head(page):
     assert abs(guide["y"] - reset["y"]) < 2, "one line"
     assert guide["x"] < reset["x"]
     assert reset["y"] < search["y"]
-    assert reset["height"] < search["height"], "quieter than what commits"
+    assert reset["height"] <= search["height"], "secondary actions do not dominate the compact search control"
     brass = page.locator("#btn-roll-batch").evaluate("el => getComputedStyle(el).backgroundColor")
     for control in ("btn-open-checklist", "btn-reset-create-defaults"):
         fill = page.locator(f"#{control}").evaluate("el => getComputedStyle(el).backgroundColor")

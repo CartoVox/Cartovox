@@ -45,6 +45,13 @@ def test_tool_discovery_and_persistent_actions(atlas_page, tmp_path, density):
     atlas_page.set_theme('light')
     page.evaluate("density => atlasAppSettings.set({appearance:{density,textScale:1.25}})", density)
     raise_sculptor(page)
+    palette = page.locator('.sculpt-palette')
+    assert palette.locator('[data-tool]').count() == 31
+    assert palette.locator('[data-tool] svg').count() == 31
+    palette.get_by_role('button', name='Raise', exact=True).click()
+    assert page.evaluate('window.mapEditor.activeTool') == 'raise'
+    assert page.locator('.sculpt-selected-icon svg').is_visible()
+    assert page.locator('#sculpt-tool-catalogue').is_hidden()
     picker = page.get_by_label('Sculpt tool', exact=True)
     for tool, title in [('raise','Raise'), ('land','Add island'), ('ridge','Draw a range'),
                         ('protect','Protect'), ('region','Describe a region'), ('road','Draw a road')]:
@@ -52,6 +59,11 @@ def test_tool_discovery_and_persistent_actions(atlas_page, tmp_path, density):
         assert page.evaluate('window.mapEditor.activeTool') == tool
         assert page.locator('#sculpt-tool-name').inner_text().startswith(title)
         controls_in_view(page)
+        assert page.locator('.sculpt-scroll-content').evaluate('el => el.scrollWidth <= el.clientWidth + 1'), tool
+    # Every original tool's form must fit beside the illustrated palette.
+    for tool in picker.locator('option').evaluate_all('options => options.map(option => option.value)'):
+        picker.select_option(tool)
+        assert page.locator('.sculpt-scroll-content').evaluate('el => el.scrollWidth <= el.clientWidth + 1'), tool
     picker.select_option('raise')
     assert page.locator('#editor-radius-slider').is_visible()
     controls_in_view(page)
@@ -67,6 +79,11 @@ def test_tool_discovery_and_persistent_actions(atlas_page, tmp_path, density):
     catalogue.get_by_role('button', name='Clearing', exact=True).click()
     assert picker.input_value() == 'clearing'
     assert catalogue.is_hidden()
+    assert palette.locator('[data-tool]').count() == 31
+    assert palette.locator('[data-tool="clearing"]').evaluate('''button => {
+      const tool = button.getBoundingClientRect(), pane = button.closest('.sculpt-palette').getBoundingClientRect();
+      return tool.top >= pane.top && tool.bottom <= pane.bottom;
+    }''')
     page.get_by_role('button', name='Browse tools', exact=True).click()
     search.press('Escape')
     assert catalogue.is_hidden()

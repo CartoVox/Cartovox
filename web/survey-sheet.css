@@ -20,7 +20,7 @@
        controls that live inside panels at --control-h-sm, nothing else;
      * explanation on demand: notes collapse into hover hints so the sheet
        shows options, not paragraphs (see ui-hints.js);
-     * the maps stay the only saturated thing on screen.
+     * each workspace can use colour and illustration to invite exploration.
 
    Shared chrome lives in components; workspace layout and theme layers take
    precedence without extra ancestor IDs. The #app scope limits where chrome
@@ -45,9 +45,9 @@
    ########################################################################## */
 
 :where(:root):not(:has(> .scene-page)) {
-  /* Titles are set in the reading serif, sentence case. Cinzel keeps the
-     wordmark alone (see --wordmark in styles.css). */
-  --display: 'Newsreader', 'Iowan Old Style', Georgia, serif;
+  /* A modern instrument face for workspace headings. Newsreader stays with
+     stories and authored pages; Cinzel keeps the CartoVox wordmark. */
+  --display: 'Archivo', 'Helvetica Neue', Arial, system-ui, sans-serif;
   --rail-w: 76px;
   --context-nav-h: 52px;
   --tip-bg: #f3f0e8;
@@ -98,7 +98,7 @@ body {
   letter-spacing: .1em;
 }
 
-/* Titles: the reading serif, sentence case, medium weight. */
+/* Workspace titles use the display face; prose keeps its reading face. */
 #app .page-head h1,
 #app .page-head h2,
 #app .side-head h1,
@@ -2907,7 +2907,7 @@ body {
   font-stretch: 88%;
 }
 
-/* Titles: the reading serif, sentence case, medium weight, optical size on. */
+/* Workspace titles use the compact modern face; prose retains its reading face. */
 #app .page-head h1,
 #app .page-head h2,
 #app .side-head h1,
@@ -2916,9 +2916,9 @@ body {
 #app .modal-head h2,
 #app .workspace-empty-state h1,
 #app .create-start-head h2 {
-  font-family: var(--serif);
-  font-weight: 500;
-  letter-spacing: -.005em;
+  font-family: var(--display);
+  font-weight: 550;
+  letter-spacing: -.025em;
   font-optical-sizing: auto;
 }
 #app .page-head h1 { font-size: var(--text-3xl); line-height: 1.2; }
