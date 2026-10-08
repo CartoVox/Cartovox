@@ -253,9 +253,12 @@ window.AtlasSceneWorkspace = {init() {
     const selectedCount = Number(selectedText.match(/\d+/)?.[0] || 0);
     const activeName = selectedCount ? node('render-object-list').selectedOptions?.[0]?.textContent?.replace(/^✓\s*/, '').replace(/\s+\[[\s\S]*$/, '') || '' : '';
     inspectorSummary.textContent = `${selectedText}${activeName ? ` · Active: ${activeName}` : ''}.`;
-    if (switchPanel) activateInspector(['select'].includes(currentMode) ? 'selection'
+    if (switchPanel) {
+      activateInspector(['select'].includes(currentMode) ? 'selection'
       : ['vertices', 'mask-erase', 'mask-restore'].includes(currentMode) ? 'look'
       : ['light', 'layer-mask-erase', 'layer-mask-restore'].includes(currentMode) ? 'layers' : 'tool');
+      inspector.scrollIntoView({block: 'start'});
+    }
   }
   for (const [value, button] of modeButtons) button.addEventListener('click', () => {
     node('render-object-mode').value = value;
@@ -300,9 +303,12 @@ window.AtlasSceneWorkspace = {init() {
     }
     if (focus.matches(':disabled')) focus = focus.parentElement;
     if (!focus.matches('input,select,button,a,summary')) focus.tabIndex = -1;
-    focus.focus(); focus.scrollIntoView({block:'center'});
+    focus.focus(); focus.scrollIntoView({block: target.closest('.scene-task-sidebar') ? 'start' : 'center'});
+    if (target === inspector && matchMedia('(max-width: 899px)').matches) {
+      canvasColumn.scrollIntoView({block: 'start'});
+    }
   }
-  for (const [title, target] of [['Canvas & grid',scene],['Draw & arrange',authoring],['Text',caption],['Layers & style',look],['Connect scenes',navigation],['Export',exportPanel]]) {
+  for (const [title, target] of [['Canvas & grid',scene],['Draw & arrange',inspector],['Text',caption],['Layers & style',look],['Connect scenes',navigation],['Export',exportPanel]]) {
     const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-ghost'; button.textContent = title;
     button.addEventListener('click', () => reveal(target)); finder.querySelector('nav').append(button);
   }
@@ -325,7 +331,10 @@ window.AtlasSceneWorkspace = {init() {
   }
   node('scene-tool-search').addEventListener('input', search);
   node('scene-tool-search').addEventListener('keydown', event => { if (event.key === 'Escape') {event.target.value = ''; search();} });
+  const desk = window.AtlasSceneDesk.mount({editor, authoring, canvasColumn,
+    toolRail, inspector, finder, composition, modeRow, previewButton, backToTools, reveal});
   return {refresh() {
+    desk.refresh();
     previewRequested = false;
     // Keep any task the author deliberately opened visible while moving among
     // parent and child scenes. Initial disclosure is established above; a

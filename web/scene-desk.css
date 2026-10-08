@@ -1,0 +1,162 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer workspaces {
+/* The scene library keeps its page layout. An open document owns the viewport. */
+html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
+.scene-desk-open main {
+  display: flex; flex-direction: column;
+  width: 100%; max-width: none; height: 100dvh; min-height: 0;
+  padding: var(--space-2);
+}
+.scene-desk-open main > .scene-header { display: none; }
+.scene-desk-open #scene-editor,
+.scene-desk-open #scene-editor-host,
+.scene-desk-open #render-studio {
+  flex: 1 1 auto; min-width: 0; min-height: 0; height: 100%;
+  margin: 0; padding: 0; overflow: visible;
+}
+.scene-desk-open #render-studio > .render-studio-body {
+  position: absolute; inset: 0; display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: var(--space-2); min-height: 0;
+  padding: 0; overflow: visible;
+}
+.scene-desk-open #render-studio { position: relative; overflow: clip; }
+.scene-desk-open .scene-document-bar {
+  display: flex; align-items: center; flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2); margin: 0; padding: 0;
+}
+.scene-document-bar #scene-title {
+  flex: 1 1 130px; min-width: 0; margin: 0;
+  font-size: var(--text-lg); overflow-wrap: anywhere;
+}
+.scene-document-bar .btn-row { gap: var(--space-1); margin: 0; }
+.scene-document-bar .btn {
+  min-height: var(--control-h-sm); padding: var(--space-1) var(--space-2);
+  font-size: var(--text-sm);
+}
+.scene-document-commands { margin-inline-start: auto; }
+.scene-document-commands #btn-render-preview { white-space: normal; }
+.scene-document-bar :is(#btn-object-undo, #btn-object-redo) {
+  max-width: 13rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.scene-desk-open .scene-tool-finder {
+  position: relative; display: flex; flex-wrap: wrap; align-items: end;
+  gap: var(--space-1) var(--space-2); margin: 0; padding: var(--space-1) var(--space-2);
+  background: var(--bg-raised);
+}
+.scene-tool-finder > label:has(#map-document-select) {
+  display: flex; align-items: center; gap: var(--space-2);
+  flex: 0 1 200px; min-width: 0; margin: 0;
+  font-weight: 500; font-size: var(--text-sm);
+}
+.scene-tool-finder #map-document-select { flex: 1; min-width: 0; }
+.scene-desk-open #scene-tool-search { flex: 1 1 190px; width: auto; }
+.scene-desk-open .scene-tool-finder > nav {
+  display: flex; flex: 1 1 auto; gap: var(--space-1); margin: 0;
+}
+.scene-tool-finder > nav .btn {
+  flex: 1 0 auto; min-height: var(--control-h-sm);
+  padding: var(--space-1) var(--space-2); font-size: var(--text-sm);
+}
+.scene-search-popover {
+  position: absolute; top: 100%; right: 0;
+  z-index: 20; width: min(100%, 560px); max-height: 55dvh;
+  overflow: auto; padding: var(--space-3);
+  background: var(--bg-panel); box-shadow: var(--shadow-sheet);
+  border: 1px solid var(--line-strong);
+}
+.scene-search-popover:has(#scene-search-results:empty):has(#scene-search-status:empty) { display: none; }
+.scene-desk-open .scene-authoring-workspace {
+  display: grid; grid-template-columns: 76px minmax(0, 1fr) minmax(300px, 340px);
+  align-items: stretch; gap: var(--space-2);
+  min-height: 0; margin: 0; overflow: hidden;
+}
+.scene-desk-open .scene-tool-rail {
+  display: flex; flex-direction: column; gap: var(--space-1);
+  align-self: stretch; overflow: auto; padding: var(--space-1);
+}
+.scene-desk-open .scene-tool-button { flex: 0 0 auto; min-height: 42px; padding: var(--space-2) var(--space-1); }
+.scene-desk-open .scene-canvas-column {
+  position: relative; top: auto; max-height: none; min-height: 0;
+  gap: var(--space-1); overflow: auto;
+}
+.scene-desk-open .scene-canvas-column > .render-row {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: var(--space-1) var(--space-2); padding: var(--space-1) var(--space-2);
+}
+.scene-desk-open .scene-canvas-column > .render-row > label {
+  display: flex; flex-direction: row; flex: 1 1 150px; align-items: center;
+  gap: var(--space-1); width: auto; font-size: var(--text-sm);
+}
+.scene-desk-open .scene-canvas-column > .render-row > label:has(#render-object-zoom) { flex: 0 1 180px; }
+.scene-desk-open .scene-canvas-column > .render-row select { flex: 1; min-width: 0; width: auto; }
+.scene-desk-open .scene-canvas-column #render-object-viewport {
+  flex: 1 1 auto; min-height: 260px; max-height: none;
+}
+.scene-desk-open .scene-canvas-column.has-iso #render-object-viewport { flex: 0 0 300px; }
+.scene-desk-open .scene-canvas-column #scene-tool-help { margin: 0; padding-inline: var(--space-2); font-size: var(--text-sm); }
+.scene-desk-open .scene-canvas-status { min-height: 0; font-size: var(--text-sm); }
+.scene-canvas-status > p { margin-block: 0; }
+.scene-desk-open .scene-task-sidebar {
+  overflow: auto; min-height: 0; min-width: 0; background: var(--bg-raised);
+  scrollbar-gutter: stable;
+}
+.scene-desk-open .scene-contextual-inspector {
+  position: static; max-height: none; overflow: visible;
+}
+.scene-desk-open .scene-inspector-panel { overflow: visible; max-height: none; scrollbar-gutter: auto; }
+.scene-desk-open .scene-inspector-head { padding: var(--space-2); }
+.scene-desk-open .scene-inspector-head strong { font-size: var(--text-lg); }
+.scene-desk-open .scene-inspector-head span { display: none; }
+.scene-desk-open .scene-inspector-summary { padding: 0 var(--space-2) var(--space-2); font-size: var(--text-sm); }
+.scene-desk-open .scene-inspector-tabs { margin-top: var(--space-1); }
+.scene-desk-open #render-composition-controls { padding: 0 var(--space-2) var(--space-3); }
+.scene-desk-open #scene-canvas-settings > .render-row,
+.scene-desk-open .map-document-controls { grid-template-columns: minmax(0, 1fr); }
+.scene-desk-open #render-composition-controls .render-row { flex-wrap: wrap; }
+.scene-desk-open #render-composition-controls .render-row > label { min-width: 0; flex: 1 1 130px; }
+.scene-desk-open #render-composition-controls :is(select, input, textarea) { max-width: 100%; }
+.scene-document-status {
+  display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3);
+  max-height: 5rem; overflow: auto; min-height: 0;
+  padding: 0 var(--space-2); color: var(--ink-2); font-size: var(--text-sm);
+}
+.scene-document-status > :is(p, #scene-status) { margin: 0; min-height: 0; font-size: inherit; }
+.scene-document-status > :empty { display: none; }
+.scene-preview-surface {
+  position: absolute; inset: 0; z-index: 2;
+  display: grid; grid-template-rows: auto minmax(0, 1fr);
+  background: var(--bg-sunken);
+}
+.scene-preview-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--space-2); padding: var(--space-2); background: var(--bg-raised);
+}
+.scene-preview-body { min-height: 0; overflow: auto; padding: var(--space-2); }
+.scene-preview-body .hotspot-stage { width: 100%; max-width: none; margin: var(--space-2) 0; }
+.scene-preview-body #render-preview-img { width: 100%; height: auto; max-height: none; }
+.scene-preview-body #scene-output { margin: 0; max-height: none; width: 100%; }
+}
+
+@media (max-width: 899px) {
+@layer workspaces {
+  html:has(body.scene-desk-open) { overflow: auto; }
+  .scene-desk-open { height: auto; overflow: visible; }
+  html:has(body.scene-desk-open) { scroll-padding-top: calc(var(--scene-document-bar-h, 100px) + var(--space-2)); }
+  .scene-desk-open main { display: block; height: auto; min-height: 100dvh; }
+  .scene-desk-open #render-studio > .render-studio-body { position: static; display: block; height: auto; }
+  .scene-desk-open .scene-document-bar {
+    position: sticky; top: 0; z-index: 30; padding-block: var(--space-1); background: var(--sheet);
+  }
+  .scene-document-bar .btn-row { flex-wrap: wrap; }
+  .scene-desk-open .scene-tool-finder { margin-block: var(--space-2); }
+  .scene-desk-open .scene-authoring-workspace { grid-template-columns: minmax(0, 1fr); overflow: visible; }
+  .scene-desk-open .scene-tool-rail { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .scene-desk-open .scene-tool-button { min-height: 44px; font-size: var(--text-sm); }
+  .scene-desk-open .scene-canvas-column { overflow: visible; }
+  .scene-desk-open .scene-canvas-column #render-object-viewport { flex: none; height: 48dvh; min-height: 260px; }
+  .scene-desk-open .scene-task-sidebar { max-height: 65dvh; }
+  .scene-desk-open .scene-document-status { margin-block: var(--space-2); }
+}
+}

@@ -14,6 +14,7 @@ def test_scenes_tab_keeps_the_world_open_behind_it(atlas_page):
     """Scenes runs inside the app window: going there and back is a tab
     change, not two page loads, so the map the author left stays shown and
     the scene they left stays open."""
+    from test_scene_workspace_flow import assert_document_controls_stay_in_view
     page = atlas_page.page
     shutil.rmtree(atlas_page.server.data_root/'scenes', ignore_errors=True)
     atlas_page.open_fixture_world()
@@ -29,6 +30,9 @@ def test_scenes_tab_keeps_the_world_open_behind_it(atlas_page):
     scene.locator('#scene-name').fill('Kept open')
     scene.get_by_role('button', name='Create scene', exact=True).click()
     scene.locator('#scene-editor').wait_for(state='visible')
+    scene.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    scene.get_by_role('button', name='Export', exact=True).click()
+    assert_document_controls_stay_in_view(scene)
     scene.locator('#scene-back-world').click()
     page.locator('#tab-studio.active').wait_for()
     assert page.url == world_url

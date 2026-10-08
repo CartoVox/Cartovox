@@ -29,7 +29,7 @@ def studio_frame(atlas_page, kind='scenes'):
 
 def open_scene_sections(page):
     """Expose controls used by legacy workflow regressions through real task navigation."""
-    for task in ['Draw & arrange', 'Layers & style', 'Connect scenes', 'Export']:
+    for task in ['Draw & arrange', 'Layers & style', 'Connect scenes', 'Export', 'Saved maps']:
         page.get_by_role('button', name=task, exact=True).click()
     panels = [('#scene-context', None), ('#scene-object-properties', 'Look'),
               ('#scene-object-effects', 'Look'), ('#scene-brush-settings', 'Tool'),

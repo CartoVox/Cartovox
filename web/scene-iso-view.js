@@ -57,6 +57,7 @@
         value, checked: value === 'plan'}), ' ' + label]));
     }
     const canvas = make('canvas', {id: 'scene-iso-canvas', role: 'img', 'aria-label': 'Isometric view of the scene'});
+    canvas.tabIndex = 0;
     const status = make('p', {id: 'scene-iso-status', role: 'status', 'aria-live': 'polite'});
     const exportStatus = make('p', {id: 'scene-iso-export-status', role: 'status', 'aria-live': 'polite'});
     const corner = make('span', {id: 'scene-iso-corner', class: 'scene-iso-corner'});
@@ -271,6 +272,9 @@
        the pointer; the move is made once, on release. */
     canvas.addEventListener('pointerdown', event => {
       if (event.button !== 0 || !lastModel || !lastPixels || busy) return;
+      // Keep document Undo/Redo with the drawing after a pointer edit, even
+      // when the last focused control was a checkbox in the inspector.
+      canvas.focus({preventScroll: true});
       const [px, py] = pixelAt(event);
       const picked = iso.pick(lastModel, lastPixels, px, py);
       const id = picked && lastModel.units.some(u => u.object === picked) ? picked : null;

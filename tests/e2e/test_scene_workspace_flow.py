@@ -27,6 +27,25 @@ CANVAS_COLUMN_GEOMETRY = """
 """
 
 
+def assert_document_controls_stay_in_view(page):
+    """A deep task must not move the drawing or its save/history bar offscreen."""
+    seen = page.evaluate("""() => {
+      const ids = ['btn-map-document-save', 'btn-object-undo', 'btn-object-redo',
+                   'btn-render-preview', 'scene-tool-search', 'map-document-select'];
+      const fits = element => {
+        const r = element.getBoundingClientRect();
+        return r.width > 0 && r.left >= 0 && r.right <= innerWidth + 1
+          && r.top >= 0 && r.bottom <= innerHeight;
+      };
+      return {desktop: innerWidth >= 900, scrollY,
+        controls: ids.every(id => fits(document.getElementById(id))),
+        canvas: fits(document.getElementById('render-object-viewport')),
+        status: fits(document.querySelector('.scene-document-status'))};
+    }""")
+    if seen['desktop']:
+        assert seen == dict(desktop=True, scrollY=0, controls=True, canvas=True, status=True)
+
+
 def test_scene_tasks_help_and_search(atlas_page, tmp_path):
     shutil.rmtree(atlas_page.server.data_root / "scenes", ignore_errors=True)
     page = atlas_page.page
@@ -57,6 +76,7 @@ def test_scene_tasks_help_and_search(atlas_page, tmp_path):
         "el => el.compareDocumentPosition(document.querySelector('#scene-authoring-workspace')) & Node.DOCUMENT_POSITION_PRECEDING")
     assert page.locator('#btn-render-preview').is_visible()
     assert page.locator('#btn-map-document-save').is_visible()
+    assert_document_controls_stay_in_view(page)
     page.screenshot(path=str(tmp_path / 'scene-workspace-initial.png'), full_page=True)
     page.get_by_role('button', name='Canvas & grid', exact=True).click()
     # The one thing an author could not guess about the field is on hover,
@@ -119,6 +139,11 @@ def test_scene_tasks_help_and_search(atlas_page, tmp_path):
     assert page.locator('#scene-backup').is_visible()
     assert page.locator('#btn-render-bundle').is_visible()
     assert page.locator('#btn-render-preview').is_visible()
+    assert_document_controls_stay_in_view(page)
+    page.get_by_role('button', name='Saved maps', exact=True).click()
+    assert page.locator('#btn-map-document-copy').is_visible()
+    assert page.locator('#map-document-name').is_visible()
+    assert_document_controls_stay_in_view(page)
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), page.evaluate("[...document.querySelectorAll('main *')].filter(el=>el.getBoundingClientRect().right>innerWidth+1 && el.getBoundingClientRect().width).map(el=>[el.tagName,el.id,el.className,Math.round(el.getBoundingClientRect().right)]).slice(-25)")
     page.screenshot(path=str(tmp_path / 'scene-workspace.png'), full_page=True)
     page.locator('#scene-back').click()
@@ -215,3 +240,31 @@ def test_one_scene_history_spans_canvas_text_and_artwork(atlas_page):
     undo.click()
     assert page.locator('#render-object-list option').count() == 0
     assert undo.is_disabled()
+
+
+def test_returning_to_tools_while_preview_loads_keeps_the_canvas_active(atlas_page):
+    page = atlas_page.page
+    atlas_page.failures.ignore_navigation_aborts = True
+    page.goto(atlas_page.server.url.rstrip('/') + '/scene-studio.html')
+    page.locator('#scene-name').fill('Late preview check')
+    page.get_by_role('button', name='Create scene', exact=True).click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    held = []
+    page.route('**/render-studio/preview', lambda route: held.append(route))
+    with page.expect_request('**/render-studio/preview'):
+        page.locator('#btn-render-preview').click()
+    assert len(held) == 1
+    assert page.locator('#render-object-viewport').evaluate('el => el.inert')
+    page.get_by_role('button', name='Back to scene tools', exact=True).click()
+    held[0].continue_()
+    page.wait_for_function("document.querySelector('#render-preview-img').naturalWidth > 0")
+    assert page.locator('.scene-preview-surface').is_hidden()
+    assert not page.locator('#render-object-viewport').evaluate('el => el.inert')
+    page.locator('[data-scene-mode="place"]').click()
+    page.locator('#btn-object-add').click()
+    assert page.locator('#render-object-list option').count() == 1
+    page.unroute('**/render-studio/preview')
+    page.locator('#btn-render-preview').click()
+    page.locator('.scene-preview-surface').wait_for(state='visible')
+    page.get_by_role('button', name='Back to scene tools', exact=True).press('Escape')
+    assert page.locator('.scene-preview-surface').is_hidden()
