@@ -13,7 +13,7 @@ def check_row(atlas_page):
     buttons = row.locator(':scope > .btn')
     expect(buttons).to_have_count(4)
     assert [text.strip() for text in buttons.all_text_contents()] == [
-        'Scenes and encounter maps', 'Tabletop', 'Map gallery', 'Import project backup']
+        'Scene maps and settlements', 'Tabletop', 'Map gallery', 'Import project backup']
     geometry = row.evaluate("""el => ({
       width: el.clientWidth, scrollWidth: el.scrollWidth,
       buttons: [...el.querySelectorAll(':scope > .btn')].map(button => {

@@ -53,6 +53,12 @@ def test_tabletop_and_blank_canvas_open_inside_the_app_and_resume(atlas_page, tm
     scene.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     scene.locator('#scene-open-tabletop').click()
     gm = studio_frame(atlas_page, 'tabletop'); ready(gm)
+    sheet = gm.locator('#tabletop-sheet')
+    fitted = sheet.evaluate('el => el.style.transform')
+    gm.get_by_role('group', name='Map view', exact=True).get_by_role('button', name='Zoom in', exact=True).click()
+    assert sheet.evaluate('el => el.style.transform') != fitted
+    gm.get_by_role('button', name='Fit map', exact=True).click()
+    assert sheet.evaluate('el => el.style.transform') == fitted
     assert len(page.context.pages) == count
     assert page.evaluate("document.body.dataset.activeWorkspace") == 'world'
     gm.locator('#tabletop-new-token').click()

@@ -52,7 +52,7 @@ CRITICAL_CONTROLS = (
         "#btn-zoom-out", "map", "Zoom out", "view_state", "active map",
         "reduces map scale", "session only"),
     ControlContract(
-        "#btn-zoom-reset", "map", "Actual size", "view_state", "active map",
+        "#btn-zoom-reset", "map", "Fit world", "view_state", "active map",
         "resets map scale and pan", "session only"),
     ControlContract(
         "#btn-zoom-in", "map", "Zoom in", "view_state", "active map",

@@ -68,5 +68,10 @@
   .tabletop-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tabletop-tabs button { font-size: var(--text-base); }
   .tabletop-tools .tabletop-tool-group { border-right: 0; padding-right: 0; }
+  /* The empty-state action must take up layout space, including when the
+     wrapped toolbar is taller than the usual map band. */
+  .tabletop-map-area:has(#tabletop-empty:not([hidden])) { height: auto; min-height: 65dvh; }
+  #tabletop-board:has(#tabletop-empty:not([hidden])) { flex: none; touch-action: auto; }
+  #tabletop-empty { position: static; }
 }
 }

@@ -45,6 +45,8 @@ def test_painted_map_review_and_trace(atlas_page, tmp_path, source):
     page.wait_for_function("document.querySelector('#import-workshop').getAttribute('aria-busy') !== 'true'")
     page.screenshot(path=str(tmp_path / 'painted-map-review.png'))
     page.locator('[data-import-trace]').first.click()
+    page.locator('#import-viewer').get_by_role('button', name='Zoom in', exact=True).click()
+    page.locator('#import-viewer-zoom-fit').click()
     page.locator('#import-viewer-auto-trace').click()
     page.wait_for_function("!document.querySelector('#import-viewer-apply').disabled", timeout=60000)
     with page.expect_response('**/api/import-workshop/inspect', timeout=60000):

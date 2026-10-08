@@ -30,12 +30,14 @@
     explorer: 'Brief', history: 'Deep Time', studio: 'Map',
     atlas: 'Atlas', travel: 'Travel', campaign: 'Campaign', chronicle: 'Chronicle',
     dossier: 'Compendium', manuscript: 'Manuscript', archive: 'Library', settings: 'Advanced settings',
-    'region-project': 'Regional project',
+    'region-project': 'Regional project', scenes: 'Scene maps',
   });
   /* Words a section still answers to that its label no longer says: the
      Compendium was called the Codex, so "codex" still finds it. */
   const TAB_KEYWORDS = Object.freeze({
     dossier: 'codex lore encyclopedia',
+    scenes: 'scenes encounter battlemap settlement interior dungeon map',
+    manuscript: 'narrative chapter scenes writing prose',
   });
   const TAB_OF_SECTION = Object.freeze({
     'tab-explorer': 'explorer', 'tab-history': 'history',
@@ -48,7 +50,7 @@
      wherever that was free. */
   const MAP_TOOLS = Object.freeze([
     ['btn-toggle-planet', 'Planet globe', 'p'],
-    ['btn-focus-map', 'Focus map', 'f'],
+    ['btn-focus-map', 'Fullscreen', 'f', 'focus map'],
     ['btn-map-measure', 'Measure distance', 'm'],
     ['btn-lore-overlay', 'Landmarks and routes', 'l'],
     ['btn-deposits', 'Deposits: metals, gems, minerals, oil and gas', 'o'],
@@ -72,7 +74,7 @@
     ['btn-planet-advisor', 'Planet Advisor', 'a'],
     ['btn-zoom-in', 'Zoom in', '='],
     ['btn-zoom-out', 'Zoom out', '-'],
-    ['btn-zoom-reset', 'Actual size', '0'],
+    ['btn-zoom-reset', 'Fit and recentre the world', '0', 'actual size reset zoom'],
   ]);
 
   /* --- fuzzy match ---------------------------------------------------- */
@@ -218,9 +220,9 @@
     }
 
     function toolCommands() {
-      return MAP_TOOLS.map(([id, label, key]) => ({
+      return MAP_TOOLS.map(([id, label, key, keywords]) => ({
         id: `tool:${id}`, group: 'Map tool', label,
-        hint: key ? `Key ${key.toUpperCase()}` : '',
+        hint: key ? `Key ${key.toUpperCase()}` : '', keywords: keywords || '',
         needsWorld: true,
         run: () => { go('studio'); after(() => click(id), 80); },
       }));

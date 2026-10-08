@@ -14,7 +14,15 @@ pytestmark=pytest.mark.e2e
 def test_object_editing_roundtrip_and_vector_export(atlas_page,tmp_path):
     page=_open_render(atlas_page)
     page.locator('#render-recipe').select_option('landmass')
+    page.get_by_text('Map document & saved versions', exact=True).click()
+    page.get_by_role('tab', name='Artwork', exact=True).click()
     open_object_panel(page)
+    width = page.locator('#render-object-canvas').bounding_box()['width']
+    page.locator('#btn-object-zoom-in').click()
+    assert page.locator('#render-object-zoom').input_value() == '2'
+    assert page.locator('#render-object-canvas').bounding_box()['width'] == pytest.approx(width * 2, abs=2)
+    page.locator('#btn-object-zoom-fit').click()
+    assert page.locator('#render-object-zoom').input_value() == '1'
     page.locator('#btn-object-background').click()
     page.locator('#render-object-bg-status').get_by_text('Background loaded.',exact=False).wait_for()
     page.locator('#render-object-kind').select_option('castle')
@@ -56,6 +64,7 @@ def test_object_editing_roundtrip_and_vector_export(atlas_page,tmp_path):
     assert canvas.locator(f'[data-object-id="{selected}"]').count()==0
     page.locator('#btn-object-undo').click()
     assert canvas.locator(f'[data-object-id="{selected}"]').count()==1
+    page.get_by_role('tab', name='Look', exact=True).click()
     page.locator('#render-recipe-name').fill('Castles and coast')
     page.locator('#btn-render-save-recipe').click()
     with page.expect_download() as download:
@@ -67,6 +76,7 @@ def test_object_editing_roundtrip_and_vector_export(atlas_page,tmp_path):
     assert len(objects)==2
     assert objects[0]['id']==selected
     assert objects[0]['angle']==30 and objects[0]['opacity']==.65
+    reveal(page, '#btn-map-document-save')
     page.locator('#btn-map-document-save').click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload()
@@ -79,6 +89,7 @@ def test_object_editing_roundtrip_and_vector_export(atlas_page,tmp_path):
     assert page.locator('#render-object-list option').count()==2
     page.locator('#render-resolution').select_option('1k')
     page.locator('#btn-render-preview').click()
+    page.get_by_role('tab', name='Export', exact=True).click()
     page.locator('#render-preview-img').wait_for(state='visible')
     page.locator('#btn-render-bundle').click()
     page.wait_for_function("document.querySelector('#render-progress').textContent.includes('Written to renders/')",timeout=60000)
@@ -90,6 +101,7 @@ def test_object_editing_roundtrip_and_vector_export(atlas_page,tmp_path):
     assert len(svg.findall('.//{http://www.w3.org/2000/svg}g[@id]'))==2
     # Capture the actual interactive editor at each supported viewport.
     atlas_page.open_world_tool('#btn-open-render')
+    page.get_by_role('tab', name='Artwork', exact=True).click()
     if not canvas.is_visible():
         open_object_panel(page)
     artifact=Path('out/test-artifacts/map-objects')/atlas_page.viewport['name']

@@ -89,7 +89,7 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
   display: flex; flex-direction: row; flex: 1 1 150px; align-items: center;
   gap: var(--space-1); width: auto; font-size: var(--text-sm);
 }
-.scene-desk-open .scene-canvas-column > .render-row > label:has(#render-object-zoom) { flex: 0 1 180px; }
+.scene-canvas-column:has(#render-object-viewport[hidden]) #render-object-view-controls { display: none; }
 .scene-desk-open .scene-canvas-column > .render-row select { flex: 1; min-width: 0; width: auto; }
 .scene-desk-open .scene-canvas-column #render-object-viewport {
   flex: 1 1 auto; min-height: 260px; max-height: none;

@@ -427,8 +427,8 @@
         <button class="tab-btn" data-workspace="world" data-tab="campaign" aria-label="Campaign" aria-controls="tab-campaign" title="Campaign and player-safe world view" data-i18n-attrs="aria-label">
           <svg class="icon"><use href="#i-target"/></svg><span data-i18n="Campaign">Campaign</span>
         </button>
-        <button id="world-scenes" class="tab-btn" data-workspace="world" data-tab="scenes" aria-label="Scenes" aria-controls="tab-scenes" title="Scenes, encounter maps and settlements" data-i18n-attrs="aria-label">
-          <svg class="icon"><use href="#i-lore"/></svg><span data-i18n="Scenes">Scenes</span>
+        <button id="world-scenes" class="tab-btn" data-workspace="world" data-tab="scenes" aria-label="Scene maps" aria-controls="tab-scenes" title="Draw encounter maps, interiors and settlements" data-i18n-attrs="aria-label">
+          <svg class="icon"><use href="#i-lore"/></svg><span data-i18n="Scene maps">Scene maps</span>
         </button>
         <button class="tab-btn" data-workspace="write" data-tab="chronicle" aria-label="Chronicle people and realms" aria-controls="tab-chronicle" title="Authored history of people, realms, wars, and migrations">
           <svg class="icon"><use href="#i-chronicle"/></svg><span data-i18n="Chronicle">Chronicle</span>
@@ -3599,7 +3599,12 @@
                     </details>
                   </details>
                   <div class="render-row">
-                    <label>Canvas zoom <select id="render-object-zoom"><option value="1">100%</option><option value="2">200%</option><option value="4">400%</option></select></label>
+                    <div id="render-object-view-controls" class="map-view-controls" role="group" aria-label="Canvas view">
+                      <button id="btn-object-zoom-out" type="button" aria-label="Zoom out" title="Zoom out of the drawing" disabled>−</button>
+                      <button id="btn-object-zoom-fit" type="button" title="Fit the drawing to the canvas width and return to its top-left">Fit width</button>
+                      <button id="btn-object-zoom-in" type="button" aria-label="Zoom in" title="Zoom into the drawing">+</button>
+                      <label>Canvas zoom <select id="render-object-zoom" title="Scale relative to the canvas width"><option value="1">100%</option><option value="2">200%</option><option value="4">400%</option></select></label>
+                    </div>
                     <label>Snap (% of sheet width) <input id="render-object-snap" type="number" min="0" max="10" step="0.5" value="0"></label>
                     <label><input id="render-object-art-snap" type="checkbox"> Snap to artwork</label>
                     <label title="Drawing points, dragged vertices and moved objects settle on the nearest line of the reference map image: its coasts, rivers, borders and colour edges. Hold Alt to place freely."><input id="render-object-reference-snap" type="checkbox" disabled> Snap to reference map lines</label>
@@ -4945,7 +4950,7 @@
                           title="Drag sideways to move where the sheet is cut">Turn world</button>
                   <div class="zoom-controls">
                     <button id="btn-zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
-                    <button id="btn-zoom-reset" title="Actual size, centred on the world's own meridian" aria-label="Actual size and recentre the world">1:1</button>
+                    <button id="btn-zoom-reset" title="Fit the world and restore its original meridian (0)" aria-label="Fit and recentre the world">Fit</button>
                     <button id="btn-zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
                   </div>
                 </div>
@@ -5053,7 +5058,7 @@
               </div>
               <div class="btn-row">
                 <span id="region-project-parent" class="badge"></span>
-                <a id="region-project-scenes" class="btn btn-ghost btn-sm" href="/scene-studio.html">Linked scenes</a>
+                <a id="region-project-scenes" class="btn btn-ghost btn-sm" href="/scene-studio.html">Linked scene maps</a>
                 <a id="region-project-open-base" class="btn btn-ghost btn-sm disabled" href="#" target="_blank" rel="noopener" aria-disabled="true">Open base PNG</a>
               </div>
             </header>
@@ -5474,7 +5479,7 @@
            frame so the open world stays loaded behind them. The frame is
            given an address when its tab is first opened (embedded-pages.js). -->
       <section id="tab-scenes" class="tab-view embedded-view">
-        <iframe id="scenes-frame" class="embedded-frame" title="Scenes and encounter maps" data-i18n-attrs="title"></iframe>
+        <iframe id="scenes-frame" class="embedded-frame" title="Scene maps and settlements" data-i18n-attrs="title"></iframe>
       </section>
       <section id="tab-tabletop" class="tab-view embedded-view">
         <iframe id="tabletop-frame" class="embedded-frame" title="Tabletop game master"></iframe>
@@ -6232,7 +6237,7 @@
                     <label><span>Private notes</span><textarea id="manuscript-plan-notes" maxlength="8000" rows="4" placeholder="Questions, edits, research"></textarea></label>
                     <div class="manuscript-plan-save" id="manuscript-plan-save" role="status" aria-live="polite"></div>
                     <section class="manuscript-scenes" aria-labelledby="manuscript-scenes-title">
-                      <div class="manuscript-scenes-head"><h3 id="manuscript-scenes-title" data-i18n="Scenes">Scenes</h3><button type="button" id="manuscript-new-scene" class="btn btn-ghost btn-sm" >＋ Scene break</button></div>
+                      <div class="manuscript-scenes-head"><h3 id="manuscript-scenes-title" data-i18n="Chapter scenes">Chapter scenes</h3><button type="button" id="manuscript-new-scene" class="btn btn-ghost btn-sm" >＋ Scene break</button></div>
                       <div class="manuscript-scene-figures btn-row">
                         <button type="button" id="manuscript-figure-journey" class="btn btn-ghost btn-sm" title="The scenes' places joined in order on the relief map">Journey figure</button>
                         <button type="button" id="manuscript-figure-calendar" class="btn btn-ghost btn-sm" title="The world's year with each scene's day marked">Calendar strip</button>
@@ -6617,7 +6622,7 @@
             <button id="btn-update-all-worlds" type="button" class="btn btn-ghost btn-sm" data-ui-action="update-all-worlds" hidden><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg><span>Update all</span></button>
             <!-- Below Continue when there is a world to continue (library.js). -->
             <div class="btn-row library-actions" id="library-actions">
-              <a class="btn btn-ghost" href="/scene-studio.html"><svg class="icon" aria-hidden="true"><use href="#i-wc-territory"/></svg><span data-i18n="Scenes and encounter maps">Scenes and encounter maps</span></a>
+              <a class="btn btn-ghost" href="/scene-studio.html"><svg class="icon" aria-hidden="true"><use href="#i-wc-territory"/></svg><span data-i18n="Scene maps and settlements">Scene maps and settlements</span></a>
               <button class="btn btn-ghost" type="button" id="library-open-tabletop" data-open-tabletop=""><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg><span>Tabletop</span></button>
               <button id="btn-open-gallery" type="button" class="btn btn-ghost"><svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg><span>Map gallery</span></button>
               <button id="btn-import-project" type="button" class="btn btn-ghost"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Import project backup</span></button>
@@ -7301,10 +7306,10 @@
         </div>
         <div class="import-viewer-toolbar">
           <div class="import-viewer-group" role="group" aria-label="Zoom">
-            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-zoom-out" title="Zoom out (-)">&minus;</button>
-            <span id="import-viewer-zoom-label" class="import-viewer-zoom">100%</span>
-            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-zoom-in" title="Zoom in (+)">+</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-zoom-out" aria-label="Zoom out" title="Zoom out (-)">&minus;</button>
             <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-zoom-fit" title="Fit to window (0)">Fit</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-zoom-in" aria-label="Zoom in" title="Zoom in (+)">+</button>
+            <span id="import-viewer-zoom-label" class="import-viewer-zoom">100%</span>
           </div>
           <label class="import-viewer-group import-viewer-opacity-field">
             <span>Map opacity</span>
@@ -7480,7 +7485,11 @@
           <div class="wc-strip">
             <span class="wc-strip-title">Draw your world</span>
             <div class="wc-strip-group" id="world-canvas-strip-navigate" data-wc-group="navigate" role="group" aria-label="Navigate">
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-pan" aria-pressed="false" title="Pan (P): drag to move; right-drag or hold Space with any tool">Pan</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-out" title="Zoom out (-)">&minus;</button> <span id="world-canvas-zoom-label" class="world-canvas-zoom">100%</span> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-in" title="Zoom in (+)">+</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-fit" title="Fit the whole world (0)">Fit</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-tool-pan" aria-pressed="false" title="Pan (P): drag to move; right-drag or hold Space with any tool">Pan</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-out" aria-label="Zoom out" title="Zoom out (-)">&minus;</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-fit" title="Fit the whole world (0)">Fit</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-zoom-in" aria-label="Zoom in" title="Zoom in (+)">+</button>
+              <span id="world-canvas-zoom-label" class="world-canvas-zoom">100%</span>
             </div>
             <div class="wc-strip-group" id="world-canvas-strip-land" data-wc-group="land" role="group" aria-label="Land" data-i18n-attrs="aria-label">
               <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-land" id="world-canvas-tool-land" aria-pressed="true" title="Land (1): raise open ocean into lowland" data-i18n="Land">Land</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-water" id="world-canvas-tool-water" aria-pressed="false" title="Water (2): return land to open ocean" data-i18n="Water">Water</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-islands" id="world-canvas-tool-islands" aria-pressed="false" title="Islands (I): scatter islets under the brush">Islands</button>
@@ -7917,7 +7926,7 @@
             <article><strong data-i18n="Create">Create</strong><span>Brief, Deep Time, shortlist, compare, and generate.</span></article>
             <article><strong data-i18n="World">World</strong><span>Map, Atlas, Travel and Campaign: explore, edit, draw, plan journeys, and prepare play.</span></article>
             <article><strong data-i18n="Write">Write</strong><span>Chronicle, Compendium and Manuscript: history, lore, and the book itself.</span></article>
-            <article><strong data-i18n="Library">Library</strong><span>Resume worlds, open Scenes and the Map gallery, import projects, or recover trash.</span></article>
+            <article><strong data-i18n="Library">Library</strong><span>Resume worlds, open Scene maps and the Map gallery, import projects, or recover trash.</span></article>
           </section>
 
           <ol class="manual-workflow" aria-label="Recommended workflow">
@@ -8042,7 +8051,7 @@
                  levels deep; snapping, alignment, transform pivots; scene lighting; imported
                  reference images you can calibrate against two world coordinates. One 40-step
                  Undo/Redo history covers all of it, and nothing here alters simulation data.</p>
-              <p><strong data-i18n="Scenes and encounter maps">Scenes and encounter maps</strong> (Library → Scenes) draw a room,
+              <p><strong data-i18n="Scene maps and settlements">Scene maps and settlements</strong> (World → Scene maps) draw a room,
                  settlement or encounter with no generated world at all, in square, landscape or
                  portrait proportions. Scenes nest into parent/child trees, link back to a world,
                  region or mapped place, and export as portable backups. Reusable artwork lives in a

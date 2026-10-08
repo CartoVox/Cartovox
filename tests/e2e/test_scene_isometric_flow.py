@@ -268,6 +268,7 @@ def test_the_fog_and_a_dragged_piece_come_through_in_isometric(atlas_page, tmp_p
     # before the view is switched: a settings read landing later puts the plan back.
     page.wait_for_function("document.querySelector('#fog-status').textContent.includes('revealed')")
     everything = drawn(page, lambda: page.locator('#scene-view-iso').check())
+    assert page.locator('#render-object-view-controls').is_hidden()
     fogged = drawn(page, lambda: page.locator('#fog-show').check(), fog='shown')
     assert page.locator('#scene-iso-canvas').get_attribute('data-fog') == 'shown'
     assert 'As the players see it' in page.locator('#scene-iso-status').inner_text()

@@ -6,7 +6,10 @@
 
 /* View actions use the same order and surface, outside the drawing. World
    retains its movable tools; these are only the fixed viewing controls. */
-#app .map-view-controls {
+:is(#app, .scene-page) .map-view-controls {
+  --control-bg-disabled: var(--dock-bg-panel);
+  --control-ink-muted: var(--dock-ink-3);
+  --control-border: var(--dock-line-strong);
   display: flex;
   flex: none;
   align-items: center;
@@ -18,7 +21,7 @@
   border-top: 1px solid var(--dock-line-strong);
   color: var(--dock-ink-2);
 }
-#app .map-view-controls > :is(button, .map-fullscreen-toggle) {
+:is(#app, .scene-page) .map-view-controls > :is(button, .map-fullscreen-toggle) {
   position: static;
   display: inline-flex;
   align-items: center;
@@ -38,9 +41,18 @@
   white-space: normal;
   cursor: pointer;
 }
-#app .map-view-controls > button:hover { background: var(--dock-bg-hover); color: var(--dock-ink); }
-#app .map-view-controls > button:focus-visible {
+:is(#app, .scene-page) .map-view-controls > button:hover { background: var(--dock-bg-hover); color: var(--dock-ink); }
+:is(#app, .scene-page) .map-view-controls > button:focus-visible {
   outline: var(--focus-width) solid var(--focus-ring); outline-offset: -2px;
+}
+:is(#app, .scene-page) #render-object-view-controls > label {
+  display: flex; flex-direction: row; align-items: center; gap: var(--space-1);
+  margin: 0 0 0 auto; width: auto; font-size: var(--text-sm);
+}
+:is(#app, .scene-page) #render-object-view-controls select {
+  width: auto; min-width: 5rem; min-height: var(--control-h-sm);
+  background: var(--dock-bg); color: var(--dock-ink); border-color: var(--dock-line-strong);
+  font-size: var(--text-sm); color-scheme: dark;
 }
 #app .map-view-scale { order: 1; margin-left: auto; font: 400 var(--text-xs)/1.2 var(--mono); }
 #app :is(.travel-map, .campaign-map) { display: flex; flex-direction: column; aspect-ratio: auto; }

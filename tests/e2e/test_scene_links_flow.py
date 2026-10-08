@@ -20,10 +20,15 @@ def test_scenes_tab_keeps_the_world_open_behind_it(atlas_page):
     atlas_page.open_fixture_world()
     page.evaluate("selectMapView('biomes')")
     world_url = page.url
-    page.locator('#world-scenes').click()
+    assert page.locator('#world-scenes').inner_text().strip() == 'Scene maps'
+    page.get_by_role('button', name='Open search', exact=True).click()
+    page.get_by_role('textbox', name='Search commands', exact=True).fill('encounter')
+    page.get_by_role('option').filter(has=page.get_by_text('World · Scene maps', exact=True)).click()
     scene = studio_frame(atlas_page)
     scene.wait_for_url('**/scene-studio.html?world_id=*')
     assert page.evaluate("document.body.dataset.activeWorkspace") == 'world'
+    assert scene.get_by_role('heading', name='Scene maps and settlements', exact=True).is_visible()
+    assert 'Chapter scenes section in Write → Manuscript' in scene.locator('.scene-library-intro').inner_text()
     # The frame wears the window's appearance.
     assert scene.locator('html').get_attribute('data-app-theme') \
         == page.locator('html').get_attribute('data-app-theme')
@@ -36,6 +41,7 @@ def test_scenes_tab_keeps_the_world_open_behind_it(atlas_page):
     scene.locator('#scene-back-world').click()
     page.locator('#tab-studio.active').wait_for()
     assert page.url == world_url
+
     assert page.evaluate("state.activeLayer") == 'biomes'
     page.locator('#world-scenes').click()
     page.locator('#tab-scenes.active').wait_for()
@@ -50,6 +56,12 @@ def test_scenes_tab_keeps_the_world_open_behind_it(atlas_page):
     scene.locator('#scene-world-library').click()
     page.locator('#tab-archive.active').wait_for()
     assert page.url == world_url
+
+    page.get_by_role('button', name='Open search', exact=True).click()
+    page.get_by_role('textbox', name='Search commands', exact=True).fill('narrative scenes')
+    page.get_by_role('option').filter(has=page.get_by_text('Write · Manuscript', exact=True)).click()
+    page.locator('#tab-manuscript.active').wait_for()
+    assert page.locator('#manuscript-scenes-title').text_content() == 'Chapter scenes'
 
 
 def test_return_from_a_standalone_scenes_page_shows_world_loading_without_library_flash(atlas_page):

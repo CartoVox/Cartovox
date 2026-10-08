@@ -62,8 +62,8 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
     node('scene-tool-search').dispatchEvent(new Event('input', {bubbles: true}));
   });
 
-  const zoom = node('render-object-zoom').closest('label');
-  modeRow.append(zoom);
+  const zoom = node('render-object-view-controls');
+  node('render-object-viewport').after(zoom);
   const footer = make('footer', 'scene-document-status');
   footer.setAttribute('aria-label', 'Document status');
   footer.append(node('map-document-status'), node('render-command-history-status'),

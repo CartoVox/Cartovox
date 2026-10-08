@@ -354,6 +354,10 @@ CREATE = {
 #: `id:<id>` are the same control. Renaming the visible label of a control
 #: with no id changes its identity (`label:<tag>:<text>`), so it lands here.
 RENAMED: dict[str, tuple[str, str]] = {
+    "label:a:Scenes and encounter maps": (
+        "label:a:Scene maps and settlements",
+        "The same Scene Studio links distinguish visual maps from Manuscript chapter scenes; destinations and saved scene formats are unchanged.",
+    ),
     "world.dynamic_maps:DYNAMIC_MAP_SCHEMA_VERSION": (
         "world.dynamic_map_types:DYNAMIC_MAP_SCHEMA_VERSION",
         "D-02 moves the shared dynamic-map schema constant to its focused type owner without changing its version"),

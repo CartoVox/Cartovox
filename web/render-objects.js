@@ -3677,7 +3677,21 @@
         canvas().style.width = `${Number(event.target.value) * 100}%`;
         layout = null;
         draw();
+        syncZoomButtons();
       });
+      const zoom = node('render-object-zoom');
+      const syncZoomButtons = () => {
+        if (node('btn-object-zoom-out')) node('btn-object-zoom-out').disabled = zoom.selectedIndex <= 0;
+        if (node('btn-object-zoom-in')) node('btn-object-zoom-in').disabled = zoom.selectedIndex >= zoom.options.length - 1;
+      };
+      for (const [id, step] of [['btn-object-zoom-out', -1], ['btn-object-zoom-in', 1], ['btn-object-zoom-fit', 0]]) {
+        listen(id, 'click', () => {
+          zoom.selectedIndex = step ? clamp(zoom.selectedIndex + step, 0, zoom.options.length - 1) : 0;
+          zoom.dispatchEvent(new Event('change', {bubbles: true}));
+          if (!step) { node('render-object-viewport').scrollLeft = 0; node('render-object-viewport').scrollTop = 0; }
+        });
+      }
+      if (zoom) syncZoomButtons();
       listen('render-object-snap', 'change', draw);
       listen('render-object-viewport', 'scroll', viewMoved);
       listen('render-object-mode', 'change', () => { cancelStylePreview(); cancelReferenceAlignment(); finishTransform(true); cancelDrawing(); structureStatus(); sightModeChanged(); draw(); });

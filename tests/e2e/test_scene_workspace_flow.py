@@ -89,6 +89,26 @@ def test_scene_tasks_help_and_search(atlas_page, tmp_path):
     assert page.locator('#scene-authoring-workspace').is_visible()
     assert page.locator('#render-object-canvas').is_visible()
     assert page.locator('#scene-contextual-inspector').is_visible()
+    view = page.get_by_role('group', name='Canvas view', exact=True)
+    assert view.locator('button').evaluate_all('nodes => nodes.map(n => n.textContent)') == ['−', 'Fit width', '+']
+    canvas = page.locator('#render-object-canvas')
+    width = canvas.bounding_box()['width']
+    saved = page.locator('#map-document-status').inner_text()
+    view.get_by_role('button', name='Zoom in', exact=True).click()
+    assert canvas.bounding_box()['width'] == pytest.approx(width * 2, abs=2)
+    page.locator('#render-object-zoom').select_option('4')
+    assert view.get_by_role('button', name='Zoom in', exact=True).is_disabled()
+    view.get_by_role('button', name='Zoom out', exact=True).click()
+    assert page.locator('#render-object-zoom').input_value() == '2'
+    page.locator('#render-object-viewport').evaluate('el => {el.scrollLeft=150;el.scrollTop=100;}')
+    view.get_by_role('button', name='Fit width', exact=True).click()
+    assert canvas.bounding_box()['width'] == pytest.approx(width, abs=2)
+    assert page.locator('#render-object-viewport').evaluate('el => [el.scrollLeft,el.scrollTop]') == [0, 0]
+    assert view.get_by_role('button', name='Zoom out', exact=True).is_disabled()
+    assert page.locator('#map-document-status').inner_text() == saved
+    if page.viewport_size['width'] >= 900:
+        assert view.bounding_box()['y'] + view.bounding_box()['height'] <= page.viewport_size['height']
+    page.screenshot(path=str(tmp_path / 'scene-view-controls.png'), full_page=True)
     assert page.locator('#scene-inspector-title').inner_text() == 'Objects'
     assert page.locator('[data-scene-mode="select"]').get_attribute('aria-pressed') == 'true'
     page.get_by_role('button', name='Stamp: Place the chosen stamp, shape or imported artwork', exact=True).click()

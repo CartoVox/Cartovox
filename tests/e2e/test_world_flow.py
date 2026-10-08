@@ -75,7 +75,7 @@ def test_map_travel_and_fullscreen_controls(atlas_page):
     # The button resets the turn as well as the zoom now that a world map can
     # be turned on its axis, and its accessible name says both.
     page.get_by_role(
-        "button", name="Actual size and recentre the world", exact=True).click()
+        "button", name="Fit and recentre the world", exact=True).click()
     assert "scale(1)" in map_stage.evaluate(
         "element => element.style.transform")
 
