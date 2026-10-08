@@ -5286,9 +5286,8 @@
             </label>
             <div class="travel-actions" role="group" aria-label="Journey actions">
             <button type="button" id="travel-solve" class="btn btn-primary btn-block" disabled data-i18n="Calculate journey">Calculate journey</button>
-            <button type="button" id="travel-save-campaign" class="btn btn-ghost btn-block" disabled>Save journey to campaign</button>
             </div>
-            <p id="travel-note" class="side-note">Commit or open a generated world to begin.</p>
+            <p id="travel-note" class="travel-status" role="status">Commit or open a generated world to begin.</p>
           </aside>
           <div class="travel-stage">
             <header class="page-head compact">
@@ -5298,6 +5297,25 @@
                 <p id="travel-subtitle"></p>
               </div>
             </header>
+            <div id="travel-results" class="travel-results">
+            <section id="travel-overview" class="travel-overview" aria-label="Journey result" hidden data-no-hints>
+              <div id="travel-summary"></div>
+              <p id="travel-result-state" class="travel-result-state" role="status" hidden></p>
+              <div class="travel-next-actions" role="group" aria-label="Use this journey">
+                <button type="button" id="travel-write-scene" class="btn btn-primary btn-sm" data-travel-write-scene disabled>Write a scene at the destination</button>
+                <button type="button" id="travel-save-campaign" class="btn btn-ghost btn-sm" disabled>Save journey to campaign</button>
+                <button type="button" id="travel-download-csv" class="btn btn-ghost btn-sm" data-travel-journal-csv disabled>Download the journey (CSV)</button>
+                <button type="button" id="travel-download-gpx" class="btn btn-ghost btn-sm" data-travel-journal-gpx disabled>Download the route (GPX)</button>
+              </div>
+              <nav class="travel-report-nav" aria-label="Journey reports">
+                <span>Explore</span>
+                <button type="button" id="travel-open-route" data-travel-report="travel-route-details">Route details &amp; options</button>
+                <button type="button" id="travel-open-logistics" data-travel-report="travel-logistics-details">Supplies &amp; trade</button>
+                <button type="button" id="travel-open-journal" data-travel-report="travel-journal">Travel journal</button>
+                <button type="button" id="travel-open-weather" data-travel-report="travel-weather">Departure &amp; weather</button>
+              </nav>
+            </section>
+            </div>
             <div id="travel-map" class="travel-map" data-map-surface
                  data-map-label="Journey map">
               <div id="travel-map-canvas" class="travel-map-canvas">
@@ -5317,8 +5335,8 @@
                 <button type="button" id="travel-zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
               </div>
             </div>
-            <div id="travel-results" class="travel-results"></div>
-            <section id="travel-weather" class="travel-weather hidden" data-no-hints
+            <div id="travel-report" class="travel-report"></div>
+            <section id="travel-weather" class="travel-weather hidden" data-no-hints tabindex="-1"
                      aria-label="Weather for this journey">
               <div class="travel-weather-head">
                 <span class="eyebrow">Weather for this journey</span>

@@ -69,7 +69,7 @@ def test_chronicle_map_change_dates_travel_handoff_reload_and_show_route(atlas_p
         solved = solved_response.value.json()
         assert solved['year'] == 50 and solved['history']['transport'] == 'partial'
         expect(page.locator('[data-travel-history]')).to_contain_text('Year 50')
-        expect(page.locator('#travel-results')).to_contain_text('Current economic records do not establish past tolls')
+        expect(page.locator('#travel-report')).to_contain_text('Current economic records do not establish past tolls')
         page.locator('[data-travel-write-scene]').click()
         expect(page.locator('#scene-start-confirm')).to_be_enabled()
         expect(page.locator('#scene-start-year')).to_have_value('50')

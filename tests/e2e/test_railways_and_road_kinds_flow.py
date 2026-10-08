@@ -246,6 +246,6 @@ def test_a_rail_line_and_a_causeway_are_drawn_built_and_travelled(atlas_page):
     ridden = journey("rail")
     assert ridden["mode_label"] == "By rail" and ridden["rail_share"] > 0.5
     assert ridden["travel_days"] < walked["travel_days"] / 4
-    page.locator("#travel-results").get_by_text("On the railway", exact=True).wait_for(
+    page.locator("#travel-report").get_by_text("On the railway", exact=True).wait_for(
         state="visible")
     page.screenshot(path=str(Path("/tmp") / "railways-travel.png"))

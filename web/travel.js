@@ -121,6 +121,9 @@
     const escapeHtml = formatting.escapeHtml;
     const displayUnit = context.displayUnit;
     let initialized = false;
+    let solveVersion = 0;
+    let solving = false;
+    let solvedInputs = null;
 
     function travelElements() {
       return {
@@ -148,6 +151,14 @@
         overlay: doc.getElementById('travel-route-overlay'),
         empty: doc.getElementById('travel-map-empty'),
         results: doc.getElementById('travel-results'),
+        overview: doc.getElementById('travel-overview'),
+        summary: doc.getElementById('travel-summary'),
+        report: doc.getElementById('travel-report'),
+        resultState: doc.getElementById('travel-result-state'),
+        writeScene: doc.getElementById('travel-write-scene'),
+        downloadCsv: doc.getElementById('travel-download-csv'),
+        downloadGpx: doc.getElementById('travel-download-gpx'),
+        journalLink: doc.getElementById('travel-open-journal'),
         map: doc.getElementById('travel-map-canvas') || doc.getElementById('travel-map'),
         stage: doc.getElementById('travel-map-stage'),
         mapView: doc.getElementById('travel-map-view'),
@@ -619,6 +630,52 @@
       ].filter(Boolean).join(' · ');
     }
 
+    function routeInputs() {
+      const el = travelElements();
+      return {
+        start_id: el.start?.value || '', end_id: el.end?.value || '',
+        mode: el.mode?.value || '', season: el.season?.value || '',
+        profile: el.profile?.value || 'balanced', party_size: Number(el.partySize?.value || 4),
+        year: el.year?.value || '', history_branch: el.historyBranch?.value || 'canon',
+      };
+    }
+
+    function routeInputKey() {
+      return JSON.stringify([state.activeWorldId, routeInputs()]);
+    }
+
+    function syncResultState() {
+      const el = travelElements();
+      const result = state.travelResult;
+      const changed = Boolean(result && solvedInputs && solvedInputs !== routeInputKey());
+      const ready = Boolean(result && !solving && !changed);
+      [el.saveCampaign, el.writeScene].forEach(control => { if (control) control.disabled = !ready; });
+      [el.downloadCsv, el.downloadGpx].forEach(control => {
+        if (control) control.disabled = !ready || !result?.journal?.length;
+      });
+      if (el.journalLink) el.journalLink.disabled = !result?.journal?.length;
+      if (el.resultState) {
+        el.resultState.textContent = solving ? 'Calculating the new journey. The previous result remains visible.'
+          : changed ? 'Inputs changed. Calculate journey again to update this result and use it.' : '';
+        el.resultState.hidden = !result || (!solving && !changed);
+      }
+      return ready;
+    }
+
+    function clearTravelResult() {
+      solveVersion += 1;
+      solving = false;
+      solvedInputs = null;
+      state.travelResult = null;
+      const el = travelElements();
+      if (el.overview) el.overview.hidden = true;
+      if (el.summary) el.summary.innerHTML = '';
+      if (el.report) el.report.innerHTML = '';
+      if (el.title) el.title.textContent = 'No journey selected';
+      if (el.subtitle) el.subtitle.textContent = '';
+      syncResultState();
+    }
+
     let picking = null;
 
     function pickLayer() {
@@ -717,7 +774,7 @@
     function resetTravelLab() {
       setPicking(null);
       state.travelCatalog = null;
-      state.travelResult = null;
+      clearTravelResult();
       state.travelDisplayedAlternative = null;
       const el = travelElements();
       if (el.start) el.start.innerHTML = '<option value="">Open a world first</option>';
@@ -745,7 +802,6 @@
         el.empty.textContent = 'Open a world to plan a journey.';
         el.empty.classList.remove('hidden');
       }
-      if (el.results) el.results.innerHTML = '';
       resetRouteWeather();
       if (el.weatherSeed) el.weatherSeed.value = '';
     }
@@ -772,9 +828,10 @@
       }).join('');
       const keep = [...el.mode.options].find(option => option.value === prior && !option.disabled);
       el.mode.value = keep ? prior : ([...el.mode.options].find(option => !option.disabled)?.value || '');
-      if (el.solve) el.solve.disabled = !start || !end || start.id === end.id || !el.mode.value;
+      if (el.solve) el.solve.disabled = solving || !start || !end || start.id === end.id || !el.mode.value;
       syncEndpointNames();
       syncAssumptions();
+      syncResultState();
     }
 
     /* One catalog load at a time per world and set of included places: a
@@ -826,7 +883,7 @@
         catalog.worldId = state.activeWorldId;
         catalog.includeKey = key;
         state.travelCatalog = catalog;
-        state.travelResult = null;
+        clearTravelResult();
         setPicking(null);
         [el.start, el.end, el.mode, el.season, el.profile, el.partySize, el.year, el.historyBranch, el.swap,
           el.pickStart, el.pickEnd]
@@ -994,7 +1051,7 @@
       renderTravelRouteGeometry(choice.route, index < 0 ? null : colours[index % colours.length]);
       const el = travelElements();
       el.subtitle.textContent = index < 0
-        ? `${result.mode_label} · ${result.season_label} · ${result.profile_label || 'Balanced'} · ${displayUnit('distance-km', result.distance_km, 0)}`
+        ? `${result.mode_label} · ${result.season_label} · ${result.profile_label || 'Balanced'} · party of ${Number(result.party_size || 4)}`
         : `Map showing ${choice.profile_label} alternative · ${displayUnit('distance-km', choice.distance_km, 0)} · ${choice.travel_days.toLocaleString()} days`;
       doc.querySelectorAll('[data-travel-choice]').forEach(button =>
         button.classList.toggle('active', Number(button.dataset.travelChoice) === index));
@@ -1018,10 +1075,10 @@
     function renderTravelRoute(result) {
       const el = travelElements();
       state.travelResult = result;
+      solvedInputs = routeInputKey();
       state.travelDisplayedAlternative = -1;
-      if (el.saveCampaign) el.saveCampaign.disabled = false;
       el.title.textContent = `${result.start.name} → ${result.end.name}`;
-      el.subtitle.textContent = `${result.mode_label} · ${result.season_label} · ${result.profile_label || 'Balanced'} · ${displayUnit('distance-km', result.distance_km, 0)}`;
+      el.subtitle.textContent = `${result.mode_label} · ${result.season_label} · ${result.profile_label || 'Balanced'} · party of ${Number(result.party_size || 4)}`;
       renderTravelRouteGeometry(result.route);
 
       const hazardHtml = result.hazards?.length
@@ -1046,15 +1103,10 @@
           : '<li><strong>No dominant trade good inferred</strong></li>';
       const journal = Array.isArray(result.journal) ? result.journal : [];
       const journalHtml = journal.length ? `
-        <div class="travel-journal">
+        <div id="travel-journal" class="travel-journal" tabindex="-1" aria-label="Travel journal">
           <span class="eyebrow">Travel journal</span>
           <ol class="travel-journal-days">${journal.map(row => `<li class="travel-journal-day" ${Number.isFinite(row.lat) ? `data-travel-journal-lat="${Number(row.lat)}" data-travel-journal-lon="${Number(row.lon)}"` : ''}>
             <strong>${escapeHtml(row.title)}</strong><span>${escapeHtml(row.text)}</span></li>`).join('')}</ol>
-          <div class="btn-row">
-            <button type="button" class="btn btn-ghost btn-sm" data-travel-write-scene>Write a scene at the destination</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-travel-journal-csv>Download the journey (CSV)</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-travel-journal-gpx>Download the route (GPX)</button>
-          </div>
         </div>` : '';
       const stopHtml = stops.length ? stops.map(row =>
         `<span class="travel-chip">${escapeHtml(row.name)}${row.port ? ' · port' : ''}</span>`).join('')
@@ -1111,19 +1163,29 @@
           </ul>${supplies.resupply_warning ? `<p class="travel-warning-copy">${escapeHtml(supplies.resupply_warning)}</p>` : ''}</article>
           <article><span class="eyebrow">Markets and resupply</span><ul>${marketHtml}</ul><div class="travel-chips">${stopHtml}</div></article>
         </div>`;
-      el.results.innerHTML = `
-        ${result.history?.year !== null && result.history?.year !== undefined ? `<article class="travel-analysis" data-travel-history><div><span class="eyebrow">Year ${escapeHtml(result.history.year)} · ${escapeHtml(result.history.branch_title)} · ${escapeHtml(result.history.status)}</span><p>${escapeHtml(result.history.note)}</p><p class="side-note">${escapeHtml(result.history.physical_basis)}</p></div></article>` : ''}
-        <div class="travel-metrics">
-          <article><span data-i18n="Distance">Distance</span><strong>${escapeHtml(displayUnit('distance-km', result.distance_km, 0))}</strong></article>
+      if (el.summary) el.summary.innerHTML = `
+        <div class="travel-metrics travel-summary-metrics">
           <article><span>Estimated time</span><strong>${result.travel_days.toLocaleString()} days</strong></article>
-          ${routeMetrics}
+          <article><span data-i18n="Distance">Distance</span><strong>${escapeHtml(displayUnit('distance-km', result.distance_km, 0))}</strong></article>
         </div>
+        <p class="travel-key-facts">${isShip
+          ? `${Number(nautical.longest_open_water_leg_days || 0)} days on the longest open-water leg · ${Number(nautical.port_calls?.length || 0)} plausible port calls`
+          : `${Math.round(Number(result.road_share || 0) * 100)}% ${dated ? 'recorded' : 'established'} road · ${Number(result.river_crossings || 0)} river crossings · ${Number(result.border_crossings || 0)} ${dated ? 'known' : 'mapped'} realm borders`}</p>
+        <p class="travel-estimate-note">Saved-world estimate. Explore departure weather for conditions along this journey.</p>
+        ${supplies.resupply_warning ? `<p class="travel-summary-warning">${escapeHtml(supplies.resupply_warning)}</p>` : ''}
+        ${dated && result.history ? `<article class="travel-history-summary" data-travel-history><strong>Year ${escapeHtml(result.history.year)} · ${escapeHtml(result.history.branch_title)} · ${escapeHtml(result.history.status)}</strong><p>${escapeHtml(result.history.note)}</p><p>${escapeHtml(result.history.physical_basis)}</p></article>` : ''}`;
+      if (el.overview) el.overview.hidden = false;
+      if (el.report) el.report.innerHTML = `
+        <section id="travel-route-details" class="travel-report-section" tabindex="-1" aria-label="Route details and options">
         <div class="travel-route-choices"><span class="eyebrow">Map route</span><div>${alternativesHtml}</div></div>
+        <div class="travel-metrics">${routeMetrics}</div>
         ${profilePanel}
         <div class="travel-analysis">
           <article><span class="eyebrow">Journey pressures</span><ul>${hazardHtml}</ul></article>
           <article><span class="eyebrow">Trade and extraction</span><div class="travel-chips">${resourceHtml}</div></article>
         </div>
+        </section>
+        <section id="travel-logistics-details" class="travel-report-section" tabindex="-1" aria-label="Supplies and trade">
         ${logisticsPanel}
         ${isShip ? '' : `<div class="travel-analysis travel-logistics">
           <article><span class="eyebrow">Borders and toll pressure</span><ul>${borderHtml}</ul></article>
@@ -1132,7 +1194,13 @@
             <li><strong>Likely border delay</strong><span>${Number(tolls.estimated_delay_days || 0).toLocaleString()} days</span></li>
           </ul></article>`}
         </div>`}
+        </section>
         ${journalHtml}`;
+      syncResultState();
+      el.overview?.closest?.('.travel-stage')?.scrollTo?.({ top: 0 });
+      if (win?.matchMedia?.('(max-width: 1099px)').matches) {
+        el.title?.closest?.('.page-head')?.scrollIntoView?.({ block: 'start' });
+      }
       loadRouteWeather();
     }
 
@@ -1140,6 +1208,11 @@
       if (!state.activeWorldId) return;
       const el = travelElements();
       const solvedCatalogKey = catalogKey().key;
+      const inputKey = routeInputKey();
+      const inputs = routeInputs();
+      const version = ++solveVersion;
+      solving = true;
+      syncResultState();
       if (el.note) el.note.textContent = 'Solving across the saved world grid…';
       try {
         // The solver walks the whole saved grid, so the button keeps a clock
@@ -1148,30 +1221,29 @@
           const answer = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/travel/route`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              start_id: el.start.value,
-              end_id: el.end.value,
-              mode: el.mode.value,
-              season: el.season.value,
-              profile: el.profile?.value || 'balanced',
-              party_size: Number(el.partySize?.value || 4),
-              year: el.year?.value || '', history_branch: el.historyBranch?.value || 'canon',
-            }),
+            body: JSON.stringify(inputs),
           });
           return { response: answer, result: await answer.json() };
         }, {
-          control: el.solve, working: 'Calculating…', region: el.results,
+          control: el.solve, working: 'Calculating…', region: [el.results, el.report],
           notice: { title: 'Still calculating the journey',
             detail: 'Long routes take a while to solve across the saved grid. The journey is still being worked out.' },
         });
+        if (version !== solveVersion || catalogKey().key !== solvedCatalogKey) return;
+        if (routeInputKey() !== inputKey) {
+          if (el.note) el.note.textContent = 'Inputs changed during calculation. Calculate journey again.';
+          return;
+        }
         if (!response.ok) throw new Error(result.error || 'Could not solve that journey');
-        if (catalogKey().key !== solvedCatalogKey) return;
         renderTravelRoute(result);
         if (el.note) el.note.textContent = '';
       } catch (error) {
-        if (el.note) el.note.textContent = error.message;
+        if (version === solveVersion && catalogKey().key === solvedCatalogKey && el.note) el.note.textContent = error.message;
       } finally {
-        refreshTravelModes();
+        if (version === solveVersion) {
+          solving = false;
+          refreshTravelModes();
+        }
       }
     }
 
@@ -1179,9 +1251,17 @@
       start: () => refreshTravelModes(),
       end: () => refreshTravelModes(),
       solve: () => solveTravelRoute(),
-      saveCampaign: () => context.saveToCampaign(),
+      saveCampaign: () => { if (syncResultState()) context.saveToCampaign(); },
       results: event => {
+        const report = event.target.closest('[data-travel-report]');
+        if (report) {
+          const target = doc.getElementById(report.dataset.travelReport);
+          target?.scrollIntoView?.({ block: 'start' });
+          target?.focus?.({ preventScroll: true });
+          return;
+        }
         if (event.target.closest('[data-travel-write-scene]')) {
+          if (!syncResultState()) return;
           const result = state.travelResult;
           if (result?.end) context.writeScene?.({id:result.end.id, gazetteerId:`cities:${result.end.id}`, name:result.end.name},
                                                {from:result.start.id, mode:result.mode, profile:result.profile,
@@ -1189,10 +1269,10 @@
                                                 year:result.year, history_branch:result.history_branch || 'canon'});
           return;
         }
-        if (event.target.closest('[data-travel-journal-csv]')) { downloadJourney('csv'); return; }
-        if (event.target.closest('[data-travel-journal-gpx]')) { downloadJourney('gpx'); return; }
+        if (event.target.closest('[data-travel-journal-csv]')) { if (syncResultState()) downloadJourney('csv'); return; }
+        if (event.target.closest('[data-travel-journal-gpx]')) { if (syncResultState()) downloadJourney('gpx'); return; }
         const button = event.target.closest('[data-travel-choice]');
-        if (button) showTravelRouteChoice(Number(button.dataset.travelChoice));
+        if (button && !solving) showTravelRouteChoice(Number(button.dataset.travelChoice));
       },
       departure: () => scheduleRouteWeather(),
       weatherSeed: () => loadRouteWeather(),
@@ -1210,15 +1290,19 @@
       },
       pickStart: () => setPicking(picking === 'start' ? null : 'start'),
       pickEnd: () => setPicking(picking === 'end' ? null : 'end'),
-      assumptions: () => syncAssumptions(),
+      assumptions: () => { syncAssumptions(); syncResultState(); },
+      mode: () => syncResultState(),
       history: () => {
-        state.travelResult = null;
+        // A repeated change event for the same year must not discard a route
+        // being solved against the catalog that is already loaded or loading.
+        const key = catalogKey().key;
+        if (state.travelCatalog?.includeKey === key || catalogLoad?.key === key) return;
+        clearTravelResult();
         const el = travelElements();
-        if (el.results) el.results.innerHTML = '';
         if (el.overlay) el.overlay.innerHTML = '';
         resetRouteWeather();
         if (el.saveCampaign) el.saveCampaign.disabled = true;
-        loadTravelLab({force:true});
+        loadTravelLab();
       },
       key: event => {
         if (event.key !== 'Escape' || !picking) return;
@@ -1236,9 +1320,11 @@
       const el = travelElements();
       el.start?.addEventListener('change', handlers.start);
       el.end?.addEventListener('change', handlers.end);
+      el.mode?.addEventListener('change', handlers.mode);
       el.solve?.addEventListener('click', handlers.solve);
       el.saveCampaign?.addEventListener('click', handlers.saveCampaign);
       el.results?.addEventListener('click', handlers.results);
+      el.report?.addEventListener('click', handlers.results);
       el.swap?.addEventListener('click', handlers.swap);
       el.pickStart?.addEventListener('click', handlers.pickStart);
       el.pickEnd?.addEventListener('click', handlers.pickEnd);
@@ -1270,9 +1356,11 @@
       const el = travelElements();
       el.start?.removeEventListener('change', handlers.start);
       el.end?.removeEventListener('change', handlers.end);
+      el.mode?.removeEventListener('change', handlers.mode);
       el.solve?.removeEventListener('click', handlers.solve);
       el.saveCampaign?.removeEventListener('click', handlers.saveCampaign);
       el.results?.removeEventListener('click', handlers.results);
+      el.report?.removeEventListener('click', handlers.results);
       el.swap?.removeEventListener('click', handlers.swap);
       el.pickStart?.removeEventListener('click', handlers.pickStart);
       el.pickEnd?.removeEventListener('click', handlers.pickEnd);

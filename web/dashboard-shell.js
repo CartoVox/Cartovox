@@ -56,7 +56,7 @@
     { key: 'write.codex-content', selector: '#dossier-content', label: 'Compendium writing content', note: 'Generated and authored world reference material' },
     { key: 'write.chronicle-timeline', selector: '#tab-chronicle .chronicle-timeline-panel', label: 'Chronicle timeline', note: 'Era sequence and timeline navigation' },
     { key: 'write.chronicle-details', selector: '#tab-chronicle .chronicle-lower', label: 'Chronicle legend and comparison', note: 'Event colours and what changed between two years' },
-    { key: 'play.travel-results', selector: '#travel-results', label: 'Journey analysis results', note: 'Solved routes, time, risk, and alternatives' },
+    { key: 'play.travel-results', selector: '#travel-results, #travel-report', label: 'Journey analysis results', note: 'Solved routes, time, risk, and alternatives' },
     { key: 'play.campaign-footer', selector: '#tab-campaign .campaign-player-footer', label: 'Campaign knowledge lists', note: 'Player-safe known and hidden information' },
   ]);
   /* Tools shown, as Layout offers it: the one depth preference that App
@@ -609,10 +609,10 @@
   function registerLayoutRegions() {
     const seen = new Map();
     LAYOUT_REGION_CATALOG.forEach(definition => {
-      const element = document.querySelector(definition.selector);
-      if (!element) return;
-      registerLayoutZone({ ...definition, element,
-        group: layoutGroupForElement(element) });
+      document.querySelectorAll(definition.selector).forEach(element => {
+        registerLayoutZone({ ...definition, element,
+          group: layoutGroupForElement(element) });
+      });
     });
 
     document.querySelectorAll('.tab-view [data-collapsible]').forEach(element => {
