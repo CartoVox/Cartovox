@@ -1294,9 +1294,10 @@ class Climate:
 # ---------------------------------------------------------------------------
 #: Seasonal climate is solved and rendered but was never saved, so nothing
 #: downstream could scrub through the year. Kept at half resolution in
-#: float16 because a scrubber is for reading the pattern — the cell inspector
-#: still answers exact values from the full-resolution annual fields. Full
-#: precision would have doubled the data bundle; this costs about a tenth.
+#: float16 where it preserves the rainfall support. Seasonal rain also feeds
+#: food and climate interpretations: a positive raw solver sample rounded to
+#: zero can contradict annual rainfall. Such rain frames retain float32 at the
+#: same half resolution; the other compact fields keep their original encoding.
 #:
 #: This lives beside the climate model rather than in the build script because
 #: the re-simulation needs it too, and the version that lived only in
@@ -1320,5 +1321,13 @@ def seasonal_frames(climate):
                 continue
             values = np.asarray(values, dtype=np.float32)
             small = box_grid(values, compact_shape(values.shape, divisor))
-            out[f"season_{name}_{field}"] = small.astype(np.float16)
+            with np.errstate(over="ignore", under="ignore"):
+                compact = small.astype(np.float16)
+            if field == "precip_raw" and (
+                    np.any((small > 0) & (compact == 0))
+                    or not np.isfinite(compact).all()):
+                # Raw rain has arbitrary solver units; its seasonal ratios,
+                # including positive support, must survive archive precision.
+                compact = small
+            out[f"season_{name}_{field}"] = compact
     return out

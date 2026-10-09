@@ -565,6 +565,12 @@ recorded here before Delta V7 is released.
   seasonal pattern receives an explicit error; existing pictures remain readable.
   Affected map caches refresh, and previous history runs are marked stale against
   the revised food calculation. Saved simulation data does not need rewriting.
+- **Tiny seasonal rain survives saving.** Some imported worlds could fail to
+  finish because compact seasonal saves rounded real rain samples to zero while
+  annual rainfall stayed positive. Affected rain frames now retain float32 at
+  the same resolution; ordinary frames keep their compact format. The original
+  seasonal pattern survives, and checks still reject genuinely missing evidence.
+  Re-simulation can regenerate older erased samples from their original inputs.
 - **Damaged seasons no longer break the map library.** Seasonal redraws reject
   malformed, non-finite or mismatched saved grids instead of crashing the whole
   catalog or interpreting bad values as climate. Existing pictures stay available;
