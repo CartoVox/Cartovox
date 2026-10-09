@@ -869,6 +869,12 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- Repeated basin preparation in the experimental lake integrator is now reused
+  within each calculation. The same full-size recorded interval took about
+  105 seconds before and 44 seconds after, preserving depths, water budgets and
+  all spill contacts. Changing inflow, water state and forcing still receive
+  validation. Seasonal settling, broader performance and production integration
+  remain open; this does not change the application's current lake model.
 - The experimental lake model now integrates actual nested basins on a shared
   event clock: overflow arrives while losses occur, full basins join at saddles,
   and receding lakes separate again. Receiving-water contacts follow shoreline

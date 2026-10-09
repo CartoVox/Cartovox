@@ -112,11 +112,90 @@ def exchange_reservoir(ground_m, area_m2, *, initial_storage_m3,
             capacity = math.inf if ceiling is None else math.fsum((ceiling-z)*areas)
         except (FloatingPointError, OverflowError) as error:
             raise ValueError('Reservoir exchange exceeds finite numeric range') from error
+    return _advance_reservoir(ground,area,z,areas,order,cumulative,area_sum,capacity,
+        initial,external,ceiling,stop,record_segments,initial_level_m)
+
+
+class _PreparedReservoir:
+    """One immutable geometry/forcing snapshot for repeated reference events.
+
+    Duration scales each original per-cell field before area multiplication
+    and prefix sums, preserving the standalone primitive's arithmetic order.
+    Water state, incoming flow and stop levels are validated on every advance.
+    Nothing is reused across a new forcing snapshot or changed terrain.
+    """
+    def __init__(self, ground_m, area_m2, *, runoff_m3, rain_m,
+                 evaporation_m, seepage_m, spill_level_m=None):
+        ground = np.array(ground_m,dtype=float,copy=True)
+        if ground.ndim != 1 or not ground.size or not np.isfinite(ground).all():
+            raise ValueError('Reservoir ground must be a finite nonempty one-dimensional array')
+        def field(value,name,positive=False):
+            try:
+                array = np.broadcast_to(np.asarray(value,dtype=float),ground.shape).copy()
+            except (ValueError,TypeError) as error:
+                raise ValueError(f'{name} must match reservoir cells') from error
+            if (not np.isfinite(array).all() or (array < 0).any()
+                    or (positive and (array <= 0).any())):
+                raise ValueError(f'{name} must be finite and '+('positive' if positive else 'nonnegative'))
+            return array
+        area = field(area_m2,'Reservoir area',True)
+        ceiling = None if spill_level_m is None else float(spill_level_m)
+        if ceiling is not None and (not math.isfinite(ceiling) or np.any(ground > ceiling)):
+            raise ValueError('Reservoir outlet must be finite and at or above its ground cells')
+        order = np.argsort(ground,kind='stable');z = ground[order];areas = area[order]
+        fields = tuple(field(value,name)[order] for value,name in (
+            (runoff_m3,'Reservoir runoff'),(rain_m,'Reservoir rain'),
+            (evaporation_m,'Reservoir evaporation'),(seepage_m,'Reservoir seepage')))
+        with np.errstate(over='raise',invalid='raise'):
+            try:
+                area_sum = np.r_[0.,np.cumsum(areas)]
+                capacity = math.inf if ceiling is None else math.fsum((ceiling-z)*areas)
+            except (FloatingPointError,OverflowError) as error:
+                raise ValueError('Reservoir exchange exceeds finite numeric range') from error
+        forcing = np.stack(fields)
+        for array in (ground,area,order,z,areas,area_sum,forcing):array.setflags(write=False)
+        self.ground,self.area,self.order,self.z,self.areas = ground,area,order,z,areas
+        self.area_sum,self.capacity,self.ceiling,self.fields = area_sum,capacity,ceiling,forcing
+
+    def advance(self, *, initial_storage_m3, external_inflow_m3=0., duration=1.,
+                record_segments=False, stop_level_m=None, initial_level_m=None):
+        inputs = np.asarray([initial_storage_m3,external_inflow_m3,duration],dtype=float)
+        if inputs.shape != (3,) or not np.isfinite(inputs).all() or (inputs < 0).any():
+            raise ValueError('Reservoir state, inflow and duration must be finite nonnegative scalars')
+        initial,external,elapsed = map(float,inputs)
+        stop = None
+        if stop_level_m is not None:
+            value = np.asarray(stop_level_m)
+            if value.shape != () or value.dtype.kind not in 'iuf':
+                raise ValueError('Reservoir stop level must be a finite scalar within its storage range')
+            stop = float(value)
+            if (not math.isfinite(stop) or stop < float(self.z[0])
+                    or (self.ceiling is not None and stop > self.ceiling)):
+                raise ValueError('Reservoir stop level must be a finite scalar within its storage range')
+        with np.errstate(over='raise',invalid='raise'):
+            try:
+                rates = self.fields*elapsed
+                rates[1:] *= self.areas
+                cumulative = np.empty((4,self.z.size+1))
+                cumulative[:,0] = 0.
+                np.cumsum(rates,axis=1,out=cumulative[:,1:])
+                applied_external = external*elapsed
+                if not math.isfinite(applied_external):raise OverflowError
+            except (FloatingPointError,OverflowError) as error:
+                raise ValueError('Reservoir exchange exceeds finite numeric range') from error
+        return _advance_reservoir(self.ground,self.area,self.z,self.areas,self.order,
+            cumulative,self.area_sum,self.capacity,initial,applied_external,self.ceiling,
+            stop,record_segments,initial_level_m)
+
+
+def _advance_reservoir(ground,area,z,areas,order,cumulative,area_sum,capacity,
+                       initial,external,ceiling,stop,record_segments,initial_level_m):
+    """Shared dynamic water solve after validated preparation; no cached state."""
     if initial > capacity:
         raise ValueError('Initial storage exceeds the reservoir outlet capacity')
     # Reusing an exactly full state must begin at the outlet, not one ulp
     # below it after inverting the hypsometry in a different summation order.
-    level = ceiling if ceiling is not None and initial == capacity else _water_level(z, areas, initial, ceiling)
+    level = None
     if initial_level_m is not None:
         supplied_level = np.asarray(initial_level_m)
         if supplied_level.shape != () or supplied_level.dtype.kind not in 'iuf':
@@ -133,6 +212,8 @@ def exchange_reservoir(ground_m, area_m2, *, initial_storage_m3,
         if abs(expected-initial) > 32*np.finfo(float).eps*max(expected,initial,np.finfo(float).tiny):
             raise ValueError('Initial reservoir level disagrees with its storage volume')
         level = supplied_level
+    else:
+        level = ceiling if ceiling is not None and initial == capacity else _water_level(z,areas,initial,ceiling)
     remaining = 1.; wet_time = np.zeros(z.size); fluxes = []; outflows = []
     events = 0
     segments = [] if record_segments else None

@@ -13,7 +13,7 @@ import numpy as np
 
 from .depression_storage import _initial_storage, _water_level
 from .depression_paths import SpillTransfer, SpillChannel, spill_channel
-from .reservoir_exchange import exchange_reservoir
+from .reservoir_exchange import _PreparedReservoir
 from .progress import checkpoint
 
 
@@ -84,7 +84,7 @@ def advance_coupled_storage(geometry, initial_depth_m, *, runoff_m3, rain_m,
     z = geometry.elevation.ravel(); area = geometry.areas
     # Finite capacities are computed with the same hypsometry as exchange,
     # not the sweep's differently ordered moments.
-    cells_cache = {}; capacity = {}; birth_volume = {}
+    cells_cache = {}; capacity = {}; birth_volume = {};prepared = {}
     def cells(node_id):
         if node_id not in cells_cache:cells_cache[node_id] = hierarchy.cells(node_id)
         return cells_cache[node_id]
@@ -108,7 +108,7 @@ def advance_coupled_storage(geometry, initial_depth_m, *, runoff_m3, rain_m,
     wet_time = np.zeros(z.size)
     budgets = [[] for _ in range(5)]  # runoff, rain, evaporation, seepage, ocean
     raw_spills = [] if record_spills else None
-    last_spill = {};full_exchange = {}
+    last_spill = {};full_exchange = {};stationary_exchange = {}
     elapsed = 0.; event_count = 0
 
     def head(n):
@@ -140,34 +140,55 @@ def advance_coupled_storage(geometry, initial_depth_m, *, runoff_m3, rain_m,
         ocean_rate = float(direct[0])
         return member,external,ocean_rate,float(external_source.sum())
 
-    def args(n, external, duration=1.):
-        ids = cells(n)
-        return dict(external_inflow_m3=external*duration,runoff_m3=runoff[ids]*duration,
-                    rain_m=rain[ids]*duration,evaporation_m=evap[ids]*duration,seepage_m=seep[ids]*duration)
+    def reservoir(n):
+        if n not in prepared:
+            ids = cells(n)
+            prepared[n] = _PreparedReservoir(z[ids],area[ids],runoff_m3=runoff[ids],
+                rain_m=rain[ids],evaporation_m=evap[ids],seepage_m=seep[ids],
+                spill_level_m=nodes[n-1].spill_m)
+        return prepared[n]
 
     def exchange(n, external, duration, stop=None):
+        def scale(unit):
+            fields = ('external_inflow_m3','runoff_m3','rain_m3','evaporation_m3','seepage_m3','outflow_m3')
+            totals = {key:getattr(unit,key)*duration for key in fields}
+            residual = _sum((unit.initial_storage_m3,totals['external_inflow_m3'],totals['runoff_m3'],
+                totals['rain_m3'],-totals['evaporation_m3'],-totals['seepage_m3'],-totals['outflow_m3'],-unit.final_storage_m3))
+            supply = _sum((unit.initial_storage_m3,totals['external_inflow_m3'],totals['runoff_m3'],totals['rain_m3']))
+            piece = replace(unit.segments[0],**totals)
+            return replace(unit,relative_closure=abs(residual)/max(supply,1.),segments=(piece,),**totals)
+
         # Only a full, non-receding pool has a constant wet footprint and
         # outlet rate throughout this interval. Cache its immutable unit-rate
-        # result against exact incoming forcing, scoped to this one step.
-        if stop is None and n in full and net[n] >= 0:
+        # result against exact incoming forcing, scoped to this one step. A
+        # requested lower saddle cannot be reached by a stationary full pool.
+        if n in full and net[n] >= 0 and stop != nodes[n-1].spill_m:
             cached = full_exchange.get(n)
             if cached is None or cached[0] != external:
-                unit = exchange_reservoir(z[cells(n)],area[cells(n)],initial_storage_m3=active[n],
-                    initial_level_m=levels.get(n),spill_level_m=nodes[n-1].spill_m,
-                    record_segments=True,**args(n,external))
+                unit = reservoir(n).advance(initial_storage_m3=active[n],external_inflow_m3=external,
+                    initial_level_m=levels.get(n),
+                    record_segments=True)
                 full_exchange[n] = (external,unit)
             else:unit = cached[1]
             if unit.level_m == nodes[n-1].spill_m:
-                fields = ('external_inflow_m3','runoff_m3','rain_m3','evaporation_m3','seepage_m3','outflow_m3')
-                totals = {key:getattr(unit,key)*duration for key in fields}
-                residual = _sum((unit.initial_storage_m3,totals['external_inflow_m3'],totals['runoff_m3'],
-                    totals['rain_m3'],-totals['evaporation_m3'],-totals['seepage_m3'],-totals['outflow_m3'],-unit.final_storage_m3))
-                supply = _sum((unit.initial_storage_m3,totals['external_inflow_m3'],totals['runoff_m3'],totals['rain_m3']))
-                piece = replace(unit.segments[0],**totals)
-                return replace(unit,relative_closure=abs(residual)/max(supply,1.),segments=(piece,),**totals)
-        return exchange_reservoir(z[cells(n)],area[cells(n)],initial_storage_m3=active[n],
-            initial_level_m=levels.get(n),spill_level_m=nodes[n-1].spill_m,stop_level_m=stop,
-            record_segments=True,**args(n,external,duration))
+                return scale(unit)
+        # An empty/pinned pool may likewise have a stationary shoreline. Reuse
+        # only a complete unit interval that independently demonstrated one
+        # constant segment and exactly unchanged storage. Incoming flow, storage
+        # or known head changes invalidate it; no approximate equilibrium test.
+        cached = stationary_exchange.get(n)
+        if cached is not None:
+            forcing,unit = cached
+            if (external == forcing and active[n] == unit.initial_storage_m3
+                    and levels.get(n,unit.level_m) == unit.level_m and stop != unit.level_m):
+                return scale(unit)
+        result = reservoir(n).advance(initial_storage_m3=active[n],external_inflow_m3=external,
+            initial_level_m=levels.get(n),stop_level_m=stop,duration=duration,record_segments=True)
+        if (duration == 1. and not result.stop_reached and len(result.segments) == 1
+                and result.initial_storage_m3 == result.final_storage_m3
+                and result.segments[0].start_level_m == result.segments[0].end_level_m):
+            stationary_exchange[n] = (external,result)
+        return result
 
     while elapsed < 1.:
         checkpoint()

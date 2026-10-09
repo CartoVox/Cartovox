@@ -191,3 +191,43 @@ def test_spill_recording_cannot_change_physical_water_or_occupation(seed):
         np.testing.assert_array_equal(getattr(recorded,name),getattr(plain,name))
     for name in ('initial_storage_m3','runoff_m3','direct_rain_m3','evaporation_m3','seepage_m3','ocean_m3','final_storage_m3','relative_closure','events'):
         assert getattr(recorded,name)==getattr(plain,name)
+
+
+def test_stationary_receiver_updates_when_new_spill_arrives():
+    g=bowls();source=np.zeros(g.land.shape);source[2,5]=40.
+    evap=np.zeros(g.land.shape);evap[3:5,9:11]=100.
+    result=run(g,runoff_m3=source,evaporation_m=evap)
+    # The right pit has no incoming water before t=.4. Afterward its dry
+    # influx is40m3/interval, against400m3/interval if its four cells are wet.
+    # It stays empty, but occupies the wet boundary for0.6*0.1 of the interval.
+    np.testing.assert_allclose(result.depth_m[3:5,5:7],4.)
+    assert not result.depth_m[3:5,9:11].any()
+    np.testing.assert_allclose(result.wet_time_fraction[3:5,9:11],.06)
+    assert result.evaporation_m3==pytest.approx(24.)
+    assert result.final_storage_m3==pytest.approx(16.)
+    assert len(result.spills)==1
+    assert result.spills[0].start_fraction==pytest.approx(.4)
+    assert result.spills[0].transfer.volume_m3==pytest.approx(24.)
+    budget(g,result)
+
+
+def test_full_parent_does_not_pause_at_unreachable_lower_saddle():
+    g=bowls();source=np.zeros(g.land.shape);source[2,5]=100.
+    initial=g.fill(source).depth_m
+    assert initial[3,5]==8.
+    source[2,5]=20.
+    result=run(g,initial,runoff_m3=source)
+    np.testing.assert_array_equal(result.depth_m,initial)
+    assert result.ocean_m3==pytest.approx(20.) and result.events==1
+    assert result.final_storage_m3==pytest.approx(76.)
+    budget(g,result)
+
+
+def test_stationary_water_does_not_reuse_forcing_from_another_call():
+    g=flat();evap=np.full(g.land.shape,100.)
+    pinned=run(g,runoff_m3=.4,rain_m=.4,evaporation_m=evap)
+    rising=run(g,runoff_m3=.4,rain_m=.4)
+    assert not pinned.depth_m.any()
+    np.testing.assert_allclose(pinned.wet_time_fraction,.004)
+    np.testing.assert_allclose(rising.depth_m,.4)
+    budget(g,pinned);budget(g,rising)
