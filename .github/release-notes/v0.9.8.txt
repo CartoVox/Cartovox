@@ -882,6 +882,10 @@ recorded here before Delta V7 is released.
   downstream lakes. Analytical checks and 856 eligible native basins verify
   water accounting and time subdivision. Merging lakes, backwater and full
   production integration remain unfinished; this is internal model groundwork.
+- The reference reservoir calculation can now pause at an exact saddle level,
+  returning the actual elapsed time and water budget. Analytical join/split and
+  native leaf checks verify pause/resume; automatic merging lake networks and
+  production integration remain unfinished.
 - Reference spill traces now distinguish dry channels from submerged paths,
   marking where they meet a receiving lake or the ocean. All 1,100 checked
   native transfers preserve their water and original routes. Contacts describe
