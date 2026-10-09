@@ -332,6 +332,31 @@ def freshwater_flow_columns(width: int = 65, height: int = 33) -> ReferenceWorld
         tolerances={'mass_relative': 1e-11, 'energy_relative': 1e-11})
 
 
+def freshwater_vapor_inflow_columns(width: int = 65, height: int = 33) -> ReferenceWorld:
+    """Closed warm/cold/dry columns with explicit received vapor enthalpy."""
+    c = np.broadcast_to(np.arange(width)[None, :] % 3, (height, width))
+    fusion = 333500.; vaporization = 2500000.
+    incoming_h = fusion + vaporization
+    fields = {
+        'mass_kg_m2': np.choose(c, [100., 10., 0.]),
+        'initial_enthalpy_j_m2': np.choose(c, [100. * fusion, -420000., 0.]),
+        'vapor_input_kg_m2': np.full((height, width), .1),
+        'vapor_specific_enthalpy_j_kg': np.full((height, width), incoming_h),
+        'non_evaporative_heat_j_m2': np.choose(c, [0., 0., -.1 * vaporization]),
+        'expected_mass_kg_m2': np.choose(c, [100.1, 10.1, .1]),
+        'expected_enthalpy_j_m2': np.choose(c, [100. * fusion + .1 * incoming_h,
+            -420000. + .1 * incoming_h, .1 * fusion]),
+        'expected_temperature_c': np.choose(c, [.1 * vaporization / (100.1 * 4180.),
+            (-420000. + .1 * incoming_h) / (10.1 * 2100.), 0.]),
+    }
+    return _world('freshwater-vapor-inflow-columns',
+        'Received vapor mass and full enthalpy in an explicit constant-Lv reference.', fields,
+        exact=('warm liquid gains vapor mass and latent heat exactly once',
+               'cold ice gains vapor mass and warms without premature melting',
+               'dry liquid forms only with explicit removal of condensation heat'),
+        tolerances={'mass_relative': 1e-12, 'energy_relative': 1e-12})
+
+
 def surface_energy_columns(width: int = 65, height: int = 33) -> ReferenceWorld:
     """Radiative balance and independently signed bulk interface transfer."""
     column=np.broadcast_to(np.arange(width)[None,:]%3,(height,width))
@@ -417,6 +442,7 @@ BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
     'freshwater-phase-columns': freshwater_phase_columns,
     'freshwater-surface-columns': freshwater_surface_columns,
     'freshwater-flow-columns': freshwater_flow_columns,
+    'freshwater-vapor-inflow-columns': freshwater_vapor_inflow_columns,
     'surface-energy-columns': surface_energy_columns,
     'moist-air-columns': moist_air_columns,
     'water-saturation-columns': water_saturation_columns,
