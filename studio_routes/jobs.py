@@ -1591,6 +1591,15 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
         return JsonResponse({
             "error": "override_strategy must be append or replace",
         }, 400)
+    recovery = body.get("recovery") is True
+    if recovery:
+        from world.rebuild_recovery import offer
+        plan = offer(world_dir)
+        if not plan or not plan["available"]:
+            return JsonResponse({"error": (plan or {}).get("reason") or "This world does not need recovery.",
+                                 "reason": "recovery_unavailable"}, 409)
+        if overrides or override_strategy != "append":
+            return JsonResponse({"error": "Recovery rebuilds the saved edits without replacing them."}, 400)
 
     # Replacing the durable operation list is safe only if the browser edited
     # the same revision that is still active on disk.
@@ -1652,17 +1661,17 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
                 "requested_seed": requested, "seed": seed,
             }, 409)
     spec = world_update_job_runners.ResimulateSpec(
-        world_id, world_dir, seed, preset, overrides, override_strategy)
+        world_id, world_dir, seed, preset, overrides, override_strategy, recovery=recovery)
     # Two re-simulations of one world write the same directory. The registry
     # refuses the second rather than letting them interleave.
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] re-simulating {world_id} with your edits",
-        first_step="Applying sculpt edits…",
+        first_step="Rebuilding saved world…" if recovery else "Applying sculpt edits…",
         runner=lambda handle: world_update_job_runners.run_resimulate(handle, spec),
         # Cancellable while it is only simulating; the worker withdraws the
         # offer itself once it starts rewriting the world's files.
-        kind="resimulate", cancellable=True, world_dir=world_dir,
+        kind="world_recovery" if recovery else "resimulate", cancellable=True, world_dir=world_dir,
         world_conflict=_project_conflict(world_id),
         started_response={"seed": seed,
                           "override_strategy": override_strategy}))

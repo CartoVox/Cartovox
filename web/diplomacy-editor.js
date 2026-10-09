@@ -85,7 +85,7 @@
       rows.innerHTML = others.map(other => {
         const relation = byId.get(other.id) || {stance: 'neutral'};
         return `<label class="le-diplomacy-row" data-realm="${escapeHtml(other.id)}">
-          <span>${escapeHtml(other.name)}${relation.authored ? ' <em>(yours)</em>' : ''}</span>
+          <span>${escapeHtml(other.name)}${relation.authored ? ' <em>(yours)</em>' : ' <em>(suggested)</em>'}</span>
           <select data-stance="${escapeHtml(other.id)}" data-was="${escapeHtml(relation.stance)}" aria-label="Stance toward ${escapeHtml(other.name)}">${STANCES.map(([id, label]) =>
             `<option value="${id}"${id === relation.stance ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`;
       }).join('');

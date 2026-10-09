@@ -84,7 +84,8 @@ def _render(data_path: str, view_id: str, variant_key: str,
 
         if spec.get("mode") in {"scalar", "variants"}:
             rgb = _paint_scalar(
-                rgb, render_data, view_id, land, variant_key or None, spec["map_style"])
+                rgb, render_data, view_id, land, variant_key or None, spec["map_style"],
+                value_scale=spec.get("value_scale"))
         elif view_id == "resources":
             rgb = _paint_resources(
                 rgb, shade, render_data, categories, selected, land)

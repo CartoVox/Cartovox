@@ -1125,10 +1125,10 @@
         .map(row => `${row.label} ${Math.round(Number(row.share || 0) * 100)}%`).join(' · ');
       const routeMetrics = isShip ? `
           <article><span>Open water</span><strong>${escapeHtml(displayUnit('distance-km', nautical.open_water_distance_km || 0, 0))}</strong><small>${Math.round(Number(nautical.open_water_share || 0) * 100)}% beyond coastal cells</small></article>
-          <article><span>Longest sea leg</span><strong>${escapeHtml(displayUnit('distance-km', nautical.longest_open_water_leg_km || 0, 0))}</strong><small>${Number(nautical.longest_open_water_leg_days || 0).toLocaleString()} days without coastal shelter</small></article>
+          <article><span>Longest sea leg</span><strong>${escapeHtml(displayUnit('distance-km', nautical.longest_open_water_leg_km || 0, 0))}</strong><small>${Number(nautical.longest_open_water_leg_days || 0).toLocaleString()} days outside the coastal zone</small></article>
           <article><span>Port interval</span><strong>${escapeHtml(displayUnit('distance-km', nautical.longest_port_interval_km || 0, 0))}</strong></article>
           <article><span>Current effect</span><strong>${current ? `${current.estimated_speed_effect_pct > 0 ? '+' : ''}${current.estimated_speed_effect_pct}%` : '—'}</strong><small>${escapeHtml(current?.interpretation || 'No current field saved')}</small></article>
-          <article><span>Wind effect</span><strong>${wind ? `${wind.estimated_speed_effect_pct > 0 ? '+' : ''}${wind.estimated_speed_effect_pct}%` : '—'}</strong><small>${escapeHtml(wind?.interpretation || 'No wind field saved')}</small></article>` : `
+          <article><span>Wind direction</span><strong>${wind ? (wind.mean_alignment > .12 ? 'Following' : wind.mean_alignment < -.12 ? 'Opposing' : 'Mixed') : '—'}</strong><small>${escapeHtml(wind?.interpretation || 'No wind field saved')} · not included in sailing time</small></article>` : `
           <article><span>Total ascent</span><strong>${escapeHtml(displayUnit('length-m', elevation.ascent_m || 0, 0))}</strong><small>${escapeHtml(displayUnit('length-m', elevation.highest_m || 0, 0))} highest route point</small></article>
           <article><span>${dated ? 'Known realm borders' : 'Realm borders'}</span><strong>${result.border_crossings}</strong></article>
           <article><span>River crossings</span><strong>${result.river_crossings}</strong></article>
@@ -1171,7 +1171,8 @@
         <p class="travel-key-facts">${isShip
           ? `${Number(nautical.longest_open_water_leg_days || 0)} days on the longest open-water leg · ${Number(nautical.port_calls?.length || 0)} plausible port calls`
           : `${Math.round(Number(result.road_share || 0) * 100)}% ${dated ? 'recorded' : 'established'} road · ${Number(result.river_crossings || 0)} river crossings · ${Number(result.border_crossings || 0)} ${dated ? 'known' : 'mapped'} realm borders`}</p>
-        <p class="travel-estimate-note">Saved-world estimate. Explore departure weather for conditions along this journey.</p>
+        <p class="travel-estimate-note">${isShip ? 'Sailing time covers the water passage. ' : 'Saved-world estimate. '}Explore departure weather for conditions along this journey.</p>
+        ${isShip && result.endpoint_access?.length ? `<p class="travel-estimate-note">Harbour approaches, excluded from sailing time: ${result.endpoint_access.map(row => `${escapeHtml(row.name)} ${escapeHtml(displayUnit('distance-km', row.distance_km, 1))}`).join(' · ')}.</p>` : ''}
         ${supplies.resupply_warning ? `<p class="travel-summary-warning">${escapeHtml(supplies.resupply_warning)}</p>` : ''}
         ${dated && result.history ? `<article class="travel-history-summary" data-travel-history><strong>Year ${escapeHtml(result.history.year)} · ${escapeHtml(result.history.branch_title)} · ${escapeHtml(result.history.status)}</strong><p>${escapeHtml(result.history.note)}</p><p>${escapeHtml(result.history.physical_basis)}</p></article>` : ''}`;
       if (el.overview) el.overview.hidden = false;

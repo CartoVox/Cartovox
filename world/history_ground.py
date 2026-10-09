@@ -3,8 +3,8 @@
 A history run does not re-simulate the planet. It advances polities over the
 world as it was solved, and it needs that world in a form a few hundred years
 of yearly ticks can afford: the land divided into *parcels*, each a patch of
-ground one realm can hold, with what the ground gives (people it can feed,
-how much its rain swings from year to year, trade it touches) measured once.
+ground one realm can hold, with scenario capacity and rain variability
+inferred once from its saved suitability and climate, and its recorded routes.
 
 Parcels are seeded at the world's own settlements, and at evenly spaced
 points on land no settlement claims, then grown from their seeds by travel
@@ -32,23 +32,31 @@ import numpy as np
 
 from .manifest import read_json
 
-GROUND_SCHEMA_VERSION = 1
-#: The history grid is at most this many cells across.
-MAX_WIDTH = 480
+GROUND_SCHEMA_VERSION = 4
+FINGERPRINT_VERSION = 4
+# Every numerical field consumed by build_ground, including seasonal rain.
+GROUND_FIELDS = (
+    "land", "elevation", "suitability", "realm", "precip_annual", "drainage_km2",
+    "resource_development_potential", "lake",
+) + tuple(f"season_{name}_precip_raw" for name in ("midwinter", "spring", "midsummer", "autumn"))
+from .history_capacity import FOOD_FIELDS
+GROUND_FIELDS = tuple(dict.fromkeys((*GROUND_FIELDS, *FOOD_FIELDS)))
+HISTORY_INPUT_FILES = (
+    "world_data.npz", "world_summary.json", "world_lore.json", "world_features.geojson",
+    "world.json", "world_config.json", "world_brief.json", "lexicon.json", "transport_source.json",
+)
 #: A parcel is about this big, unless the world's land asks for fewer.
 TARGET_PARCEL_KM2 = 110_000.0
-#: And there are never more than this many of them.
-MAX_PARCELS = 1400
+#: A spacing target, not permission to merge disconnected islands or owners.
+TARGET_PARCELS = 1400
 #: Crossing onto a river draining this much is a step of its own.
 RIVER_KM2 = 80_000.0
-#: People a square kilometre of the best ground feeds, before any surplus.
+#: Scenario residents per square kilometre of the best settlement ground.
 PEAK_DENSITY = 30.0
-#: Suitability below this feeds nobody.
+#: Suitability below this contributes no residential capacity.
 SUITABILITY_FLOOR = 0.08
-#: Two port parcels this close across water trade, and can reach one another.
-SEA_LINK_KM = 900.0
 
-_NEIGHBOURS = ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1))
+_NEIGHBOURS = ((-1, 0), (0, -1), (0, 1), (1, 0))
 
 
 class Ground:
@@ -133,24 +141,45 @@ def _languages(summary: Mapping[str, Any]) -> Dict[str, str]:
 
 
 def read_world(world_dir: str, *, fingerprint_only=False) -> Dict[str, Any]:
-    """The saved fields and records a history run reads, and nothing else."""
+    """One input snapshot for the engine and its freshness proof.
+
+    ``fingerprint_only`` remains accepted for callers of the older API, but
+    cannot omit fields the engine uses. The saved fingerprint is memoized by
+    all its input file stamps instead.
+    """
     path = os.path.join(world_dir, "world_data.npz")
-    wanted = ("land", "elevation", "suitability", "realm", "precip_annual", "drainage_km2",
-              "resource_development_potential", "lake")
-    seasons = [f"season_{name}_precip_raw" for name in ("midwinter", "spring", "midsummer", "autumn")]
-    if fingerprint_only:
-        wanted, seasons = ("land", "realm", "suitability"), []
     arrays: Dict[str, np.ndarray] = {}
     with np.load(path, allow_pickle=False) as data:
         files = set(data.files)
-        for key in wanted + tuple(seasons):
+        for key in GROUND_FIELDS:
             if key in files:
                 arrays[key] = np.asarray(data[key])
     if "land" not in arrays or "realm" not in arrays:
         raise ValueError("This world has no saved realms to run history over; rebuild it once first.")
     summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
-    return {"arrays": arrays, "summary": summary, "lore": lore}
+    from .manager import saved_world_seed
+    from .tongues import specs_from_world_dir
+    from .decision_maps import season_weights_for
+    seed = saved_world_seed(world_dir)
+    if seed is None:
+        seed = (summary.get("planet") or {}).get("seed")
+    return {"arrays": arrays, "summary": summary, "lore": lore,
+            "seed": seed, "routes": history_routes(world_dir, summary=summary,
+                shape=arrays["land"].shape, radius_km=(summary.get("planet") or {}).get("radius_km") or 6371.0),
+            "tongue_specs": specs_from_world_dir(world_dir),
+            "growing_season_weights": season_weights_for(world_dir).tolist()}
+
+
+def history_routes(world_dir, **kwargs):
+    """The exact map routes used by the current history engine, without prose."""
+    from .history_transport import read_routes
+    return read_routes(world_dir, **kwargs)
+
+
+def political_sources(row):
+    from .lore_status import field_status
+    return {key: field_status(row, key) for key in ("allies", "rivals", "disputes")}
 
 
 @lru_cache(maxsize=32)
@@ -161,7 +190,7 @@ def _saved_fingerprint(root, stamp):
 def saved_fingerprint(world_dir):
     from .freshness import input_stamp
     root = os.path.realpath(world_dir)
-    stamp = input_stamp(root, ("world_data.npz", "world_summary.json", "world_lore.json"))
+    stamp = input_stamp(root, HISTORY_INPUT_FILES)
     return _saved_fingerprint(root, stamp)
 
 
@@ -204,7 +233,7 @@ def _snap(L: np.ndarray, r: int, c: int, radius: int = 3) -> Optional[Tuple[int,
 
 
 def _components(mask: np.ndarray) -> Tuple[np.ndarray, int]:
-    """8-connected components, wrapping east-west."""
+    """Edge-connected components, wrapping east-west."""
     H, W = mask.shape
     comp = np.full(mask.shape, -1, np.int32)
     n = 0
@@ -222,6 +251,20 @@ def _components(mask: np.ndarray) -> Tuple[np.ndarray, int]:
                     stack.append((rr, cc))
         n += 1
     return comp, n
+
+
+def _label_boxes(labels: np.ndarray, count: int):
+    """Bounding slices for dense labels without an optional SciPy dependency."""
+    rows, cols = np.nonzero(labels >= 0)
+    indices = labels[rows, cols]
+    low_r, low_c = np.full(count, labels.shape[0]), np.full(count, labels.shape[1])
+    high_r, high_c = np.full(count, -1), np.full(count, -1)
+    np.minimum.at(low_r, indices, rows)
+    np.minimum.at(low_c, indices, cols)
+    np.maximum.at(high_r, indices, rows)
+    np.maximum.at(high_c, indices, cols)
+    return [(slice(int(r0), int(r1) + 1), slice(int(c0), int(c1) + 1))
+            for r0, r1, c0, c1 in zip(low_r, high_r, low_c, high_c)]
 
 
 def _flood(L: np.ndarray, owner_label: np.ndarray, seeds: Sequence[Tuple[int, int]],
@@ -275,18 +318,31 @@ def fingerprint(world: Mapping[str, Any]) -> str:
     """What a history run depends on, hashed: if it changes, the run is stale."""
     arrays = world["arrays"]
     digest = hashlib.sha256()
-    for key in ("land", "realm", "suitability"):
+    digest.update(f"history-inputs-v{FINGERPRINT_VERSION}".encode())
+    for key in GROUND_FIELDS:
+        digest.update(key.encode())
         if key in arrays:
             value = np.ascontiguousarray(arrays[key])
-            digest.update(key.encode())
+            digest.update(str(value.dtype).encode())
             digest.update(str(value.shape).encode())
             digest.update(value.tobytes())
+        else:
+            digest.update(b"missing")
     summary, lore = world["summary"], world["lore"]
-    towns = [(row["id"], row["row"], row["col"], row["name"]) for row in _settlement_rows(summary)]
-    realms = [(row.get("id"), row.get("name"), row.get("capital"))
-              for row in lore.get("realms") or [] if isinstance(row, Mapping)]
-    digest.update(json.dumps([towns, realms, (summary.get("planet") or {}).get("seed")],
-                             sort_keys=True, default=str).encode())
+    planet = summary.get("planet") or {}
+    realms = [{"owner": owner, "political_sources": political_sources(row), **{key: row.get(key) for key in
+               ("id", "name", "capital", "culture_id", "allies", "rivals", "disputes")}}
+              for owner, row in sorted(_realm_rows(lore).items())]
+    # Empty custom-tongue mappings may still carry a catalogue lexicon overlay.
+    specs = world.get("tongue_specs", {})
+    inputs = {"towns": _settlement_rows(summary), "realms": realms,
+              "languages": _languages(summary),
+              "seed": world.get("seed", planet.get("seed")),
+              "radius_km": planet.get("radius_km") or 6371.0,
+              "growing_season_weights": world.get("growing_season_weights"),
+              "routes": world.get("routes") or [],
+              "tongues": dict(specs), "lexicon": getattr(specs, "lexicon", None)}
+    digest.update(json.dumps(inputs, sort_keys=True, separators=(",", ":"), default=str).encode())
     return digest.hexdigest()[:24]
 
 
@@ -295,38 +351,55 @@ def build_ground(world: Mapping[str, Any], seed: int) -> Ground:
     from .names import _stable_hash
 
     arrays, summary, lore = world["arrays"], world["summary"], world["lore"]
-    land = np.asarray(arrays["land"], bool)
-    h, w = land.shape
-    k = max(1, -(-w // MAX_WIDTH))
-    while h % k or w % k:
-        k += 1
-        if k > w:
-            k = 1
-            break
-    H, W = h // k, w // k
-    radius = float((summary.get("planet") or {}).get("radius_km") or 6371.0)
-    lake = np.asarray(arrays.get("lake", np.zeros_like(land)), bool)
-    ground_land = land & ~lake
-    share = _block(ground_land.astype(np.float32), k)
-    L = share >= 0.5
-    realm_full = np.asarray(arrays["realm"], np.int32)
-    owner_label = _block_mode(realm_full, ground_land, k)
-    owner_label = np.where(L, owner_label, -1)
-    # A block that is land but whose own cells hold no realm stays unclaimed.
-    suit = _block(np.nan_to_num(np.asarray(arrays.get("suitability", land.astype(np.float32)), np.float32)),
-                  k, weights=ground_land.astype(np.float32))
-    elev = _block(np.nan_to_num(np.asarray(arrays.get("elevation", np.zeros_like(land, np.float32)))),
-                  k, weights=ground_land.astype(np.float32))
-    precip = _block(np.nan_to_num(np.asarray(arrays.get("precip_annual", np.full(land.shape, 600.0)))),
-                    k, weights=ground_land.astype(np.float32))
-    drainage = _block(np.nan_to_num(np.asarray(arrays.get("drainage_km2", np.zeros(land.shape)))), k, how="max")
-    resource = _block(np.nan_to_num(np.asarray(arrays.get("resource_development_potential",
-                                                          np.full(land.shape, 0.4, np.float32)))),
-                      k, weights=ground_land.astype(np.float32))
+    from .history_parcels import MAX_HISTORY_CELLS, MAX_HISTORY_PARCELS
+    land = np.asarray(arrays["land"])
+    if land.ndim != 2 or not land.size or land.size > MAX_HISTORY_CELLS:
+        raise ValueError(f"History needs a two-dimensional ground grid of at most {MAX_HISTORY_CELLS:,} cells.")
+    if land.dtype.kind not in "biu" or not np.isin(land, [0, 1]).all():
+        raise ValueError("History land must be a binary cell mask.")
+    land = land.astype(bool, copy=False)
+    H, W = land.shape
+    k = 1  # Never replace coastlines or owner boundaries with a block majority.
+    radius = float((summary.get("planet") or {}).get("radius_km", 6371.0))
+    if not np.isfinite(radius) or radius <= 0:
+        raise ValueError("History needs a finite positive planet radius.")
+    lake = np.asarray(arrays.get("lake", np.zeros_like(land)))
+    if lake.shape != land.shape or lake.dtype.kind not in "biu" or not np.isin(lake, [0, 1]).all():
+        raise ValueError("History lakes must be a binary mask on the saved land grid.")
+    lake = lake.astype(bool, copy=False)
+    L = land & ~lake
+    if not L.any():
+        raise ValueError("This world has no non-lake land on which to run history.")
+    realm_full = np.asarray(arrays["realm"])
+    if (realm_full.shape != land.shape or realm_full.dtype.kind not in "iu"
+            or realm_full.min() < -1 or realm_full.max() > np.iinfo(np.int32).max):
+        raise ValueError("History realm owners must be integer IDs on the saved land grid.")
+    realm_full = realm_full.astype(np.int32, copy=False)
+    owner_label = np.where(L, realm_full, -1)
+    unknown_owners = set(np.unique(owner_label[L]).tolist()) - {-1} - set(_realm_rows(lore))
+    if unknown_owners:
+        raise ValueError("History cannot identify all saved realm owners; restore the realm records or rebuild this world.")
+    missing = []
+
+    def field(key, fallback):
+        if key not in arrays:
+            missing.append(key)
+        value = np.asarray(arrays[key] if key in arrays else fallback(), np.float64)
+        if value.shape != land.shape or not np.isfinite(value).all():
+            raise ValueError(f"History {key} must contain finite values on the saved ground grid.")
+        return value
+
+    suit = field("suitability", lambda: land.astype(float))
+    elev = field("elevation", lambda: np.zeros(land.shape))
+    precip = field("precip_annual", lambda: np.full(land.shape, 600.0))
+    drainage = field("drainage_km2", lambda: np.zeros(land.shape))
+    resource = field("resource_development_potential", lambda: np.full(land.shape, 0.4))
     seasonal = None
     keys = [f"season_{name}_precip_raw" for name in ("midwinter", "spring", "midsummer", "autumn")]
     if all(key in arrays for key in keys):
-        stack = np.stack([np.nan_to_num(np.asarray(arrays[key], np.float32)) for key in keys])
+        stack = np.stack([np.asarray(arrays[key], np.float32) for key in keys])
+        if stack.ndim != 3 or not stack.size or not np.isfinite(stack).all():
+            raise ValueError("History seasonal rain must have matching finite grids.")
         total = np.maximum(stack.sum(axis=0), 1e-6)
         peak = stack.max(axis=0) / total  # 0.25 = even through the year
         sh, sw = peak.shape
@@ -343,7 +416,7 @@ def build_ground(world: Mapping[str, Any], seed: int) -> Ground:
     cost = 1.0 + 2.0 * np.clip((elev - 900.0) / 1800.0, 0.0, 1.5)
 
     land_km2 = float(area[L].sum())
-    target = max(TARGET_PARCEL_KM2, land_km2 / MAX_PARCELS)
+    target = max(TARGET_PARCEL_KM2, land_km2 / TARGET_PARCELS)
     spacing = math.sqrt(target) * 1.05
 
     # Seeds: settlements first, then evenly spaced ground none of them claims.
@@ -355,9 +428,6 @@ def build_ground(world: Mapping[str, Any], seed: int) -> Ground:
         cell = _snap(L, int(row["row"]) // k, int(row["col"]) // k)
         town_cell.append(cell)
     order = sorted(range(len(towns)), key=lambda i: (towns[i]["tier"], -towns[i]["score"], towns[i]["id"]))
-    seed_lat: List[float] = []
-    seed_lon: List[float] = []
-    seed_label: List[int] = []
     # The distance from each cell to the nearest seed of the same owner,
     # kept within one spacing of every seed (further is "far enough").
     nearest = np.full((H, W), np.inf)
@@ -387,9 +457,6 @@ def build_ground(world: Mapping[str, Any], seed: int) -> Ground:
         seeds.append((r, c))
         seed_town.append(i)
         place(r, c, label)
-        seed_lat.append(float(lat[r]))
-        seed_lon.append(float(lon[c]))
-        seed_label.append(label)
     rng = np.random.default_rng(_stable_hash((int(seed), "living-history/ground")) % (2 ** 31))
     rr, cc = np.nonzero(L)
     for idx in rng.permutation(len(rr)):
@@ -400,34 +467,25 @@ def build_ground(world: Mapping[str, Any], seed: int) -> Ground:
         seeds.append((r, c))
         seed_town.append(None)
         place(r, c, label)
-        seed_lat.append(float(lat[r]))
-        seed_lon.append(float(lon[c]))
-        seed_label.append(label)
-    # Every piece of every realm's ground (and of the unclaimed land) is
-    # reached: a piece with no seed of its own gets one if it is big enough,
-    # and otherwise joins the nearest parcel of the same owner.
+        if len(seeds) > MAX_HISTORY_PARCELS:
+            raise ValueError("This ground needs too many separate history parcels; reduce the source grid detail.")
+    # Every disconnected piece needs its own parcel. Assigning a tiny island
+    # to a distant parcel would silently create transport and a shared granary.
     labels = _flood(L, owner_label, seeds, cost, river, dy, dx)
     stray = L & (labels < 0)
     if stray.any():
-        comp, n = _components(stray)
-        for index in range(n):
-            cells = np.argwhere(comp == index)
-            comp_area = float(area[cells[:, 0], cells[:, 1]].sum())
-            label = int(owner_label[cells[0, 0], cells[0, 1]])
-            same = [s for s, value in enumerate(seed_label) if value == label]
-            if comp_area >= target * 0.15 or not same:
+        for label in np.unique(owner_label[stray]):
+            comp, n = _components(stray & (owner_label == label))
+            if len(seeds) + n > MAX_HISTORY_PARCELS:
+                raise ValueError("This ground needs too many separate history parcels; reduce the source grid detail.")
+            boxes = _label_boxes(comp, n)
+            for index, box in enumerate(boxes):
+                rows, cols = np.nonzero(comp[box] == index)
+                cells = np.column_stack((rows + box[0].start, cols + box[1].start))
                 best = max(cells.tolist(), key=lambda rc: (suit[rc[0], rc[1]], -rc[0], -rc[1]))
                 seeds.append((best[0], best[1]))
                 seed_town.append(None)
-                seed_lat.append(float(lat[best[0]]))
-                seed_lon.append(float(lon[best[1]]))
-                seed_label.append(label)
                 labels[cells[:, 0], cells[:, 1]] = len(seeds) - 1
-            else:
-                cy, cx = cells.mean(axis=0)
-                d = gc_km(lat[int(cy)], lon[int(cx)], np.asarray(seed_lat)[same],
-                          np.asarray(seed_lon)[same], radius)
-                labels[cells[:, 0], cells[:, 1]] = same[int(np.argmin(d))]
     # Seeds whose parcel ended up empty are dropped, and the rest renumbered.
     used = np.unique(labels[labels >= 0])
     remap = np.full(len(seeds), -1, np.int32)
@@ -444,6 +502,13 @@ def build_ground(world: Mapping[str, Any], seed: int) -> Ground:
     p_area = np.bincount(idx, weights=area_f, minlength=P)
     density = PEAK_DENSITY * np.clip(suit.ravel()[on] - SUITABILITY_FLOOR, 0.0, None) ** 1.6
     capacity = np.bincount(idx, weights=area_f * density, minlength=P)
+    suitability = np.bincount(idx, weights=area_f * suit.ravel()[on], minlength=P) / np.maximum(p_area, 1e-9)
+    from .history_capacity import food_density
+    crop_density, food_evidence = food_density(arrays, radius,
+        season_weights=world.get("growing_season_weights"))
+    food_capacity = capacity if crop_density is None else np.bincount(
+        idx, weights=area_f * crop_density.ravel()[on], minlength=P)
+    food_evidence['total_person_years'] = float(food_capacity.sum())
     p_precip = np.bincount(idx, weights=area_f * precip.ravel()[on], minlength=P) / np.maximum(p_area, 1e-9)
     p_elev = np.bincount(idx, weights=area_f * elev.ravel()[on], minlength=P) / np.maximum(p_area, 1e-9)
     p_resource = np.bincount(idx, weights=area_f * resource.ravel()[on], minlength=P) / np.maximum(p_area, 1e-9)
@@ -452,9 +517,8 @@ def build_ground(world: Mapping[str, Any], seed: int) -> Ground:
         p_season = np.bincount(idx, weights=area_f * seasonal.ravel()[on], minlength=P) / np.maximum(p_area, 1e-9)
     else:
         p_season = np.full(P, 0.32)
-    # How much the rain swings from one year to the next. On Earth the
-    # coefficient of variation of annual rainfall is about 0.1-0.15 in wet,
-    # even climates and 0.3-0.5 in dry or strongly seasonal ones.
+    # Scenario variability inferred from static rainfall and seasonal contrast,
+    # not an observed annual-rainfall series or a calibrated climate prediction.
     seasonality = np.clip((p_season - 0.25) / 0.5, 0.0, 1.0)
     rain_cv = np.clip(0.08 + 0.28 * np.exp(-p_precip / 500.0) + 0.12 * seasonality, 0.08, 0.5)
     rough = np.clip((p_elev - 400.0) / 2200.0, 0.0, 1.0)
@@ -507,15 +571,6 @@ def build_ground(world: Mapping[str, Any], seed: int) -> Ground:
     for (a, b), count in pairs.items():
         neighbours[a][b] = count
         neighbours[b][a] = count
-    sea_links: List[List[int]] = [[] for _ in range(P)]
-    ports = np.flatnonzero(port)
-    if len(ports) > 1:
-        d = gc_km(cy[ports][:, None], cx[ports][:, None], cy[ports][None, :], cx[ports][None, :], radius)
-        for i, a in enumerate(ports.tolist()):
-            for j, b in enumerate(ports.tolist()):
-                if a < b and d[i, j] <= SEA_LINK_KM and b not in neighbours[a]:
-                    sea_links[a].append(b)
-                    sea_links[b].append(a)
     # Climate zones: harvests across a region rise and fail together. Zones
     # are tiles about 1,500 km on a side.
     zone_deg = max(6.0, math.degrees(1500.0 / radius))
@@ -531,16 +586,45 @@ def build_ground(world: Mapping[str, Any], seed: int) -> Ground:
         realms.append({"value": int(value), "id": str(row["id"]), "name": str(row.get("name") or row["id"]),
                        "capital": str(row.get("capital") or ""), "culture_id": row.get("culture_id"),
                        "allies": list(row.get("allies") or []), "rivals": list(row.get("rivals") or []),
+                       "political_sources": political_sources(row),
                        "disputes": [str(d) for d in row.get("disputes") or [] if isinstance(d, str)],
                        "family": languages.get(f"C{value + 1}")})
-    return Ground(
+    ground = Ground(
         labels=labels, shape=(H, W), step=k, radius_km=radius, area=p_area, capacity=capacity,
+        food_capacity=food_capacity, suitability=suitability,
         rain_cv=rain_cv, trade=trade, rough=rough, port=port, river=p_river, market=market,
         resource=p_resource, precip=p_precip, elevation=p_elev, seasonality=seasonality,
         lon=cx, lat=cy, seed_lonlat=(p_lon, p_lat), zone=zone, initial_owner=initial, seat=seat,
-        towns=parcel_towns, neighbours=neighbours, edge_cells=pairs, sea_links=sea_links,
+        towns=parcel_towns, neighbours=neighbours, edge_cells=pairs,
         settlements=towns, realms=realms, fingerprint=fingerprint(world),
         land_km2=land_km2, target_km2=target)
+    from .history_transport import project_routes
+    ground.recorded_routes, ground.transport_evidence = project_routes(ground, world.get("routes") or [])
+    sea_links = [set() for _ in range(P)]
+    land_links = set()
+    for route in ground.recorded_routes:
+        for a, b in zip(route["parcels"], route["parcels"][1:]):
+            if route["kind"] == "sea_lane":
+                sea_links[a].add(b)
+                sea_links[b].add(a)
+            else:
+                land_links.add((min(a, b), max(a, b)))
+    ground.sea_links = [sorted(links) for links in sea_links]
+    ground.land_route_links = sorted(land_links)
+    ground.evidence = {
+        "version": GROUND_SCHEMA_VERSION, "method": "native_grid_connected_parcels",
+        "source_shape": [H, W], "represented_land_km2": float(p_area.sum()),
+        "source_land_km2": land_km2, "parcels": P,
+        "capacity_people": float(capacity.sum()),
+        "capacity_basis": "Sum of cell area in km2 × 30 × max(settlement suitability − 0.08, 0)^1.6. A scenario capacity proxy for residence, growth and storage, not crop yield or a measured population.",
+        "food_capacity": food_evidence,
+        "suitability_basis": "Area-weighted mean of saved settlement suitability on non-lake parcel land; not inferred by inverting population capacity.",
+        "variability_basis": "Scenario rain variability inferred from static rainfall and seasonal concentration; no observed interannual series.",
+        "fallback_fields": missing + ([] if seasonal is not None else ["seasonal_rain"])
+            + ([] if "lake" in arrays else ["lake"]),
+        "limits": "Land is the saved non-lake cell mask. A parcel retains its source owner and edge-connected land. Cell detail below the saved resolution is unknown; suggested parcel spacing never overrides islands or realm boundaries.",
+    }
+    return ground
 
 
 def parcel_at(ground: Ground, lon: float, lat: float) -> int:
@@ -581,13 +665,12 @@ def geometry(ground: Ground) -> Dict[str, Any]:
     labels = ground.labels
     H, W = labels.shape
     parcels = []
-    for parcel in range(ground.count):
-        rows_idx, cols_idx = np.nonzero(labels == parcel)
-        mask = np.zeros((H, W), bool)
-        mask[rows_idx, cols_idx] = True
+    for parcel, box in enumerate(_label_boxes(labels, ground.count)):
+        mask = labels[box] == parcel
         rings = []
         for ring in _rings(mask):
-            simple = simplify_ring([(float(y), float(x)) for y, x in ring], 0.35)
+            simple = simplify_ring([(float(y + box[0].start), float(x + box[1].start))
+                                    for y, x in ring], 0.35)
             if len(simple) >= 3:
                 rings.append(_lonlat(simple, H, W))
         parcels.append(rings)

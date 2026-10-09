@@ -1,32 +1,10 @@
-"""Is this history plausible? Measured checks in the style of ``world/health.py``.
+"""Scenario diagnostics in the style of ``world/health.py``.
 
-A history that produces a continent-spanning empire in year 40 is worse than
-no history. Each check below measures one thing a Living History run did and
-compares it with a band read from Earth's own pre-modern record. The bands
-are deliberately wide -- a fantasy world may be more turbulent than medieval
-Europe -- but outside them a run reads as a generator rather than as history,
-and the author should know before they write against it.
-
-Reference rates the bands come from (orders of magnitude, not targets):
-
-* **Growth of the largest state.** Even the fastest pre-modern conquests
-  (the Mongols, the early Caliphate, Alexander) took decades to double a
-  state that was already large; a realm that more than doubles its share of
-  the world in fifty years is the year-40 empire the spec warns about.
-* **Turnover.** Of Europe's independent polities between 1000 and 1500, very
-  roughly a tenth to a third disappeared in any given century (annexed,
-  united or broken up); a few percent is a quiet century, half is a
-  catastrophe.
-* **Border churn.** In a typical pre-modern century a tenth to a quarter of
-  a region's land changed rulers at least once.
-* **Population.** Pre-modern growth averaged about 0.05-0.2% a year, with
-  crashes (the Black Death took a third of Europe) and recoveries.
-* **Famine.** Regional famines struck most agrarian states once or several
-  times a century.
-* **Plague.** Great pandemics came a few times a millennium, regional
-  epidemics more often: from one in several centuries to about three a century.
-* **War.** A pre-modern state fought a border-changing war about once or a
-  few times a century.
+These are deliberately broad product-design bands for an agrarian-inspired
+fictional history. They measure runaway growth, churn and event frequency;
+they have not been fitted to a historical dataset. Passing does not validate
+Earth-like realism, political causality or a world's particular technology.
+Pins are checked separately as explicit author constraints.
 """
 from __future__ import annotations
 
@@ -60,6 +38,28 @@ def history_health(stats: Mapping[str, Sequence[Any]], events: Sequence[Mapping[
         checks.append({"id": check_id, "system": "History", "status": status, "title": title,
                        "message": message, "evidence": dict(evidence), "expectation": expectation})
 
+    food = stats.get('food_budget')
+    if food:
+        errors = [float(row['max_relative_error']) for row in food]
+        for row in food:
+            values = [float(row[key]) for key in ('opening', 'production', 'need', 'consumed', 'closing', 'discarded', 'unmet')]
+            if not np.isfinite(values).all() or min(values) < 0:
+                errors.append(float('inf'))
+                continue
+            opening, production, need, consumed, closing, discarded, unmet = values
+            errors.extend([abs(opening + production - consumed - closing - discarded) / max(opening + production, 1),
+                           abs(need - consumed - unmet) / max(need, 1)])
+        # Population/ownership changes between food steps cannot rescale stock.
+        errors += [abs(float(b['opening']) - float(a['closing'])) / max(float(a['closing']), 1)
+                   for a, b in zip(food, food[1:])]
+        worst = max(errors) if all(np.isfinite(errors)) else float('inf')
+        okay = worst <= 1e-10 and len(food) == span
+        add('history.food_conservation', 'pass' if okay else 'error',
+            'Food stocks balance between years and connected regions',
+            f"{len(food)} annual ledgers checked; maximum relative discrepancy {worst:.2g}.",
+            {'years': len(food), 'expected_years': span, 'max_relative_error': worst if np.isfinite(worst) else None},
+            'Opening stock plus harvest equals consumption, closing stock and discarded surplus; regional transfers sum to zero. Relative tolerance 1e-10.')
+
     start_share = float(share[0]) if share.size else 0.0
     early = float(share[: min(50, share.size)].max()) if share.size else 0.0
     ratio = early / max(start_share, 1e-9)
@@ -68,7 +68,7 @@ def history_health(stats: Mapping[str, Sequence[Any]], events: Sequence[Mapping[
         f"The largest realm held {start_share:.1%} of the land at the start and at most {early:.1%} in the first "
         f"fifty years ({ratio:.2f}×).",
         {"start_share": round(start_share, 4), "first_fifty_max_share": round(early, 4), "ratio": round(ratio, 3)},
-        "Pass at 1.6× or less; a warning to 2.2×. Even the fastest pre-modern conquests took decades to double a large state.")
+        "Scenario guardrail: pass at 1.6× or less; a warning to 2.2×.")
 
     peak = float(share.max()) if share.size else 0.0
     peak_ratio = peak / max(start_share, 1e-9)
@@ -82,7 +82,7 @@ def history_health(stats: Mapping[str, Sequence[Any]], events: Sequence[Mapping[
              and row.get("ended") != row.get("founded")]
     turnover = len(ended) / max(initial_realms, 1) / centuries
     add("history.turnover", _band(turnover, 0.015, 0.4, 0.0, 0.6),
-        "Realms rise and fall at an Earth-like pace",
+        "Realm turnover stays within the scenario range",
         f"{len(ended)} realm{'s' if len(ended) != 1 else ''} ended over {span} years: "
         f"{turnover:.2f} of the starting count per century.",
         {"ended": len(ended), "initial": initial_realms, "per_century_share": round(turnover, 3)},
@@ -106,12 +106,14 @@ def history_health(stats: Mapping[str, Sequence[Any]], events: Sequence[Mapping[
         {"start": initial_realms, "end": int(final), "min": int(counts.min()), "max": int(counts.max())},
         "Pass when the end count is between half and 1.9× the start.")
 
-    growth = (population[-1] / max(population[0], 1e-9)) ** (1.0 / max(span, 1)) - 1.0
+    initial_population = float(stats.get('initial_population', population[0]))
+    growth = ((population[-1] / max(initial_population, 1e-9)) ** (1.0 / max(span, 1)) - 1.0
+              if initial_population or population[-1] else 0.)
     add("history.population", _band(growth * 100, -0.1, 0.3, -0.3, 0.6),
-        "Population grows at a pre-modern pace",
-        f"The world's people went from {population[0] / 1e6:.0f} to {population[-1] / 1e6:.0f} million: "
+        "Population growth stays within the scenario range",
+        f"The world's people went from {initial_population / 1e6:.0f} to {population[-1] / 1e6:.0f} million: "
         f"{growth * 100:+.3f}% a year.",
-        {"start": round(float(population[0])), "end": round(float(population[-1])),
+        {"start": round(initial_population), "end": round(float(population[-1])),
          "annual_percent": round(growth * 100, 4)},
         "Pass between -0.1% and +0.3% a year on average.")
 
@@ -120,7 +122,7 @@ def history_health(stats: Mapping[str, Sequence[Any]], events: Sequence[Mapping[
     realm_centuries = float(counts.mean()) * centuries if counts.size else initial_realms * centuries
     famines = count("famine") / max(realm_centuries, 1e-9)
     add("history.famine", _band(famines, 0.2, 6.0, 0.05, 10.0),
-        "Famines come as often as they did in agrarian states",
+        "Famine frequency stays within the scenario range",
         f"{count('famine')} famines: {famines:.2f} per realm per century.",
         {"famines": count("famine"), "per_realm_century": round(famines, 3)},
         "Pass between 0.2 and 6 per realm per century.")
@@ -129,10 +131,10 @@ def history_health(stats: Mapping[str, Sequence[Any]], events: Sequence[Mapping[
         "Plagues spread a few times a century",
         f"{count('plague')} plagues in {span} years: {plagues:.2f} per century.",
         {"plagues": count("plague"), "per_century": round(plagues, 3)},
-        "Pass between 0.2 and 3 per century: one great plague in four or five centuries is Earth's own record.")
+        "Scenario guardrail: pass between 0.2 and 3 per century.")
     wars = (count("conquest") + count("annexation")) / max(realm_centuries, 1e-9)
     add("history.war", _band(wars, 0.3, 5.0, 0.1, 8.0),
-        "Wars change borders about as often as pre-modern wars did",
+        "Border-changing wars stay within the scenario range",
         f"{count('conquest') + count('annexation')} wars changed borders: {wars:.2f} per realm per century "
         f"({count('war')} more ended with no ground changing hands).",
         {"border_wars": count("conquest") + count("annexation"), "stalemates": count("war"),
@@ -152,4 +154,6 @@ def history_health(stats: Mapping[str, Sequence[Any]], events: Sequence[Mapping[
 
     summary = {status: sum(1 for row in checks if row["status"] == status) for status in ("pass", "warning", "error")}
     overall = "error" if summary["error"] else ("warning" if summary["warning"] else "pass")
-    return {"schema_version": SCHEMA_VERSION, "status": overall, "summary": summary, "checks": checks}
+    return {"schema_version": SCHEMA_VERSION, "status": overall, "summary": summary, "checks": checks,
+            "basis": "scenario_guardrails",
+            "limits": "The food ledger checks numerical conservation. Other design ranges flag extreme simulated outcomes; they are not calibrated historical rates or proof of realism."}

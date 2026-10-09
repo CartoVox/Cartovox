@@ -459,22 +459,30 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     from .tongues import specs_from_world_dir
     from .progress import cancel_scope
     from .precommit_hold import PreCommitHold
+    from . import publication
     world_dir = output_dir or os.path.join(worlds_dir(), world_id)
     os.makedirs(world_dir, exist_ok=True)
     # Stopping before the commit point puts back what the run already wrote.
     hold = PreCommitHold(world_dir)
     committed = False
+    publication_started = None
 
     def _commit() -> None:
         nonlocal committed
+        # A late checkpoint miss falls back to a full simulation inside this
+        # same publication. Its commit point has already been crossed.
+        if committed:
+            return
         if commit_callback is not None:
             commit_callback()
         # The caller may need to publish its recovery copy at this boundary.
         # If that fails, the input hold still puts the original back.
+        publication.writing(world_dir)
         committed = True
         hold.close()
 
     try:
+        publication_started = publication.begin(world_dir)
         with installed_tongues(specs_from_world_dir(world_dir)), cancel_scope(cancel_callback):
             return _resimulate_with_overrides(
                 world_id, seed, preset, overrides_data, log_callback=log_callback,
@@ -486,6 +494,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     except BaseException:
         if not committed:
             hold.restore()
+        publication.abandon(world_dir, publication_started, committed=committed)
         raise
     finally:
         hold.close()
@@ -558,6 +567,9 @@ def generate_world(cfg: PlanetConfig, atlas_enabled: bool = False,
         step(f"  story seed {ctx.story_seed} for places of power, names and lore")
     if adopted_roads:
         step(recipe_roads.describe(adopted_roads))
+    from . import publication
+    publication.begin(out_dir)
+    ctx.commit_callback = lambda: publication.writing(out_dir)
     return _publish_world(ctx, _simulate_world(ctx))
 
 
@@ -990,39 +1002,45 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     if tec.foundation is not None:
         selected_orbit = (tec.foundation.manifest.get("metrics") or {}).get(
             "orbital_state")
-    clim = Climate(
-        grid, cfg, elev, land, orbital_state=selected_orbit).run(
-            progress=prog.subfn())
-    climate_workers = getattr(clim, 'execution_workers', 1)
-    step(f"climate seasons: {climate_workers} worker{'s' if climate_workers != 1 else ''}; simulation detail unchanged")
-    if terrain_import is not None and getattr(tec, "map_moisture_intent", None) is not None:
-        from .map_intent import apply_configured_climate_intent
-        terrain_import.report["climate_steer"] = apply_configured_climate_intent(
-            clim, tec, land, cfg)
-        atomic_write_json(os.path.join(cfg.out_dir, "terrain_import.json"),
-                          terrain_import.report)
-    # Climates the author placed: in the World Brief ("a large desert in the
-    # centre of the continent") and in the words of a described region
-    # ("desert" written inside a drawn circle).
     from .climate_zones import apply_zones, load_zones
     from .region_briefs import climate_masks as _region_climates
     from .region_briefs import sealed_mask as _region_sealed
-    _masks, _mask_climates = _region_climates(grid, region_briefs)
-    climate_zone_report = apply_zones(
-        clim, grid, land, load_zones(cfg.out_dir), masks=_masks,
-        mask_climates=_mask_climates, seed=cfg.seed)
-    if climate_zone_report:
-        step(f"  climate placed by the author on "
-             f"{climate_zone_report['steered_land_share']:.0%} of land")
-    sealed_ground = _region_sealed(grid, region_briefs)
-    # The ground a described region is made of ("white gypsum sand", "black
-    # volcanic sand") moves the air over it a little, as White Sands does.
     from .desert_ground import apply_air_temperature as _sand_air
-    sand_air_report = _sand_air(clim, grid, cfg, land, region_briefs)
-    if sand_air_report and sand_air_report["applied"]:
-        low, high = sand_air_report["summer_air_shift_c"]
-        step(f"  described sand on {sand_air_report['cells']} cells: summer air "
-             f"{low:+.1f} to {high:+.1f} °C")
+    _masks, _mask_climates = _region_climates(grid, region_briefs)
+    authored_climate_zones = load_zones(cfg.out_dir)
+    sealed_ground = _region_sealed(grid, region_briefs)
+
+    def solve_climate(height):
+        clim = Climate(
+            grid, cfg, height, land, orbital_state=selected_orbit).run(
+                progress=prog.subfn())
+        climate_workers = getattr(clim, 'execution_workers', 1)
+        step(f"climate seasons: {climate_workers} worker{'s' if climate_workers != 1 else ''}; simulation detail unchanged")
+        if terrain_import is not None and getattr(tec, "map_moisture_intent", None) is not None:
+            from .map_intent import apply_configured_climate_intent
+            terrain_import.report["climate_steer"] = apply_configured_climate_intent(
+                clim, tec, land, cfg)
+            atomic_write_json(os.path.join(cfg.out_dir, "terrain_import.json"),
+                              terrain_import.report)
+        # Climates the author placed: in the World Brief ("a large desert in the
+        # centre of the continent") and in the words of a described region
+        # ("desert" written inside a drawn circle).
+        climate_zone_report = apply_zones(
+            clim, grid, land, authored_climate_zones, masks=_masks,
+            mask_climates=_mask_climates, seed=cfg.seed)
+        if climate_zone_report:
+            step(f"  climate placed by the author on "
+                 f"{climate_zone_report['steered_land_share']:.0%} of land")
+        # The ground a described region is made of ("white gypsum sand", "black
+        # volcanic sand") moves the air over it a little, as White Sands does.
+        sand_air_report = _sand_air(clim, grid, cfg, land, region_briefs)
+        if sand_air_report and sand_air_report["applied"]:
+            low, high = sand_air_report["summer_air_shift_c"]
+            step(f"  described sand on {sand_air_report['cells']} cells: summer air "
+                 f"{low:+.1f} to {high:+.1f} °C")
+        return clim, climate_zone_report, sand_air_report
+
+    clim, climate_zone_report, sand_air_report = solve_climate(elev)
 
     step("glacial history: ice extent, flow, erosion and retreat deposits",
          phase="glaciation")
@@ -1060,16 +1078,56 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
                 step(f"  author rivers forced: {forced['count']} lines cut "
                      f"into {forced['cells']} channel cells, "
                      f"mean {forced['mean_cut_m']:.0f} m deep")
-    hyd = Hydrology(
-        grid, cfg, elev, land, clim.precip_annual, clim.temp_annual,
-        climate=clim, glaciation=glacial, tectonics=tec, sealed=sealed_ground,
-        terrain_protection=wear_protection)
-    hyd.land = land
-    if terrain_import is not None:
-        hyd.authored_land_mask = terrain_import.authored_land
     feature_removals = overrides_data.get("feature_removals", [])
-    configure_hydrology_feature_removals(grid, hyd, feature_removals)
-    hyd.run()
+
+    def make_hydrology(height, climate):
+        water = Hydrology(
+            grid, cfg, height, land, climate.precip_annual, climate.temp_annual,
+            climate=climate, glaciation=glacial, tectonics=tec, sealed=sealed_ground,
+            terrain_protection=wear_protection)
+        if terrain_import is not None:
+            water.authored_land_mask = terrain_import.authored_land
+        configure_hydrology_feature_removals(grid, water, feature_removals)
+        return water
+
+    hyd = make_hydrology(elev, clim).run()
+    repair_before = np.asarray(hyd.elev, dtype=np.float32).copy()
+    from .drainage_terrain import repair as repair_drainage_terrain
+    repair_protected = np.zeros(land.shape, dtype=bool)
+    if wear_protection is not None:
+        repair_protected |= wear_protection.mask
+    if sealed_ground is not None:
+        repair_protected |= np.asarray(sealed_ground, dtype=bool)
+    # Authored land remains land without an automatic channel cut through it.
+    if terrain_import is not None:
+        repair_protected |= np.asarray(terrain_import.authored_land, dtype=bool)
+    elev, repair_delta, terrain_repair = repair_drainage_terrain(
+        grid, cfg, hyd.elev, land, protected=repair_protected)
+    hyd.elev = elev
+    from .climate_coupling import terrain_change, report as coupling_report
+    coupling_change = terrain_change(grid, clim.elev, elev, land, cfg.lapse_rate_c_per_km)
+    recalculate_climate = not np.array_equal(clim.elev, elev)
+    if recalculate_climate:
+        step("climate: reconciling winds and rainfall with the finished terrain",
+             phase="climate_final")
+        # Glaciation is a historic landform record. Release its old climate and
+        # the first water solver before allocating another set of seasonal fields.
+        glacial.climate = None
+        hyd = None
+        clim = None
+        clim, climate_zone_report, sand_air_report = solve_climate(elev)
+        step("hydrology: routing final rainfall without further terrain erosion")
+        hyd = make_hydrology(elev, clim).run(erosion_passes=0)
+        if not np.array_equal(elev, hyd.elev):
+            raise ValueError("Final hydrology changed the terrain used by climate")
+    climate_coupling = coupling_report(
+        grid, coupling_change, elev, land, clim, recomputed=recalculate_climate)
+    hyd.terrain_repair_delta_m = repair_delta
+    hyd.terrain_repair_before_m = repair_before
+    hyd.terrain_repair_protected = repair_protected
+    from .drainage_validation import reach_elevation_report
+    terrain_repair.update(reach_elevation_report(elev, hyd.river_reaches))
+    climate_coupling["terrain_repair"] = terrain_repair
     feature_edit_report = {
         "hydrology": apply_hydrology_feature_removals(
             grid, hyd, feature_removals),
@@ -1218,6 +1276,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
             getattr(cfg, "data_map_detail_scale", 1),
             getattr(cfg, "data_map_coast_detail", 0.0)),
         "climate_zones": climate_zone_report,
+        "climate_coupling": climate_coupling,
         "ridge_skeleton": ridge_analysis["report"],
         "surface_geology": surface.summary,
         "glacial_history": glacial.summary,
@@ -1231,6 +1290,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         published["desert_ground"] = {
             "air": sand_air_report,
             "regions": _sand_report(grid, ground_surface, region_briefs)}
+    atomic_write_json(os.path.join(out_dir, "climate_coupling.json"), climate_coupling)
     from .tectonic_provenance import write_tectonic_provenance
     published["tectonic_provenance"] = write_tectonic_provenance(
         out_dir, grid, tec, elev, land)
@@ -1507,6 +1567,8 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     # that resumes from the saved world draws exactly what this one does.
     simulation_kept = None
     if not resumed:
+        from .population import prepare_simulation
+        prepare_simulation(sim)
         try:
             simulation_kept = stage_checkpoint.capture(ctx, sim)
         except Exception as exc:  # a cache must never cost a rebuild
@@ -1733,6 +1795,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                             biome_id, canopy, aridity, f"{out_dir}/WORLDBOOK.md",
                             fantasy=fant, settle=settle, names=named)
     stats["region_briefs"] = region_report
+    stats["climate_coupling"] = published["climate_coupling"]
     if published["climate_zones"]:
         stats["climate_zones"] = published["climate_zones"]
     if published.get("desert_ground"):
@@ -1835,13 +1898,18 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         names=named, specs=installed_specs(),
         imported=imported_structure.provinces(out_dir))
     lore_data["provinces"] = json.loads(json.dumps(province_geometry["provinces"]))
-    from .regiments import generated as generated_regiments, stations as regiment_stations
-    lore_data["regiments"] = generated_regiments(lore_data, stats, province_geometry["realms"], named)
+    from .regiments import stations as regiment_stations
+    from .population import simulation_reference
+    stats['population_reference'] = simulation_reference(sim, stats, lore_data, seed, grid)
     lore_data["realm_settlements"] = regiment_stations(province_geometry["realms"], stats, named)
     from .markets import generated as generated_markets
+    from .transport_facts import transport_records
     lore_data["markets"] = generated_markets(lore_data, stats, province_geometry["realms"], named,
-                                             float(cfg.radius_km))
-    lore_data = apply_lore_overrides(lore_data, author_lore, names=named)
+                                             float(cfg.radius_km), transport=transport_records(settle, named, grid=grid))
+    lore_data = apply_lore_overrides(lore_data, author_lore, names=named,
+        regiment_context={'summary': stats, 'realms': province_geometry['realms'],
+                          'population': stats['population_reference'],
+                          'previous': ((previous_summary or {}).get('lore') or {}).get('regiments') or []})
     stats["lore"] = lore_data
     # Everything above is recomputed in memory, apart from a few small files
     # that resimulate_with_overrides puts back if the run stops before here
@@ -1852,6 +1920,8 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         cancel_callback()
     if commit_callback is not None:
         commit_callback()
+    from .publication import retire_disabled_outputs
+    retire_disabled_outputs(out_dir, numerical=bool(cfg.save_npz), summary=bool(cfg.save_json))
     _write_author_edits()
     if author_carry is not None:
         _continuity.write_released(out_dir, author_carry, named)
@@ -1885,6 +1955,11 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         step("city maps deferred; settlements and lore kept")
         stats["city_plans"] = []
     stats["city_maps_deferred"] = not cfg.generate_city_maps
+
+    # Retain route evidence after canon names are applied, including compact
+    # builds without an illustrated atlas or optional JSON summary.
+    from .transport_facts import write_transport_source
+    write_transport_source(out_dir, settle, grid, named)
 
     # 9. Re-render the WHOLE stack, so every layer the studio shows (relief,
     # biomes, plates, climate, civilisation, hand-drawn atlas, styles, vectors)
@@ -2078,11 +2153,12 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     # roads and features. Only now are all of them written, so the markets
     # are reckoned again here -- the same reading every later lore save makes
     # -- and the Compendium and the summary follow when the goods changed.
-    if cfg.save_json:
+    if cfg.save_json and cfg.save_npz:
         step("reckoning the markets' goods from the finished world")
         if _reckon_goods(out_dir, lore_data, stats, province_geometry["realms"], named,
                          author_lore, float(cfg.radius_km)):
             build_codex_vault(out_dir, lore_data, stats)
+            build_handbooks(out_dir, lore_data, stats)
             atomic_write_json(f"{o}/world_summary.json", stats)
     if places_before is not None and follow_pairs is not None:
         _follow_prose_links(ctx, places_before, follow_pairs, named)
@@ -2141,6 +2217,9 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         except OSError as exc:
             step(f"  the plates were not recorded for the next rebuild: {exc}")
 
+    from . import publication
+    step("verifying the saved world and recording its completed outputs")
+    publication.finish(out_dir, numerical=bool(cfg.save_npz), summary=bool(cfg.save_json))
     prog.finish()
     if ctx.generation:
         _finish_generation(ctx, stats, plates_meta, deferred_plates,
@@ -2623,16 +2702,12 @@ def _reckon_goods(out_dir: str, lore_data: Dict[str, Any], stats: Dict[str, Any]
                   realms: Mapping[str, List[str]], named: Mapping[str, Any],
                   author_lore: Mapping[str, Any], radius_km: float) -> bool:
     """The markets again, read from the saved world (world/goods.py) with the
-    author's changes in; True when they differ from the summary-word
-    reckoning the build began with. A world the reading fails on keeps that
-    reckoning."""
+    author's changes in. Failure stops publication instead of keeping stale
+    summary-word goods beside a newly written numerical archive."""
     from .markets import apply as apply_markets, generated as generated_markets
     before = json.dumps(lore_data.get("markets"), sort_keys=True, default=str)
-    try:
-        rows = generated_markets(lore_data, stats, realms, named, radius_km, world_dir=out_dir)
-    except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
-        print(f"Warning: the markets kept the summary's goods: {type(exc).__name__}: {exc}")
-        return False
+    rows = generated_markets(lore_data, stats, realms, named, radius_km,
+                             world_dir=out_dir, strict_ground=True)
     lore_data["markets"] = rows
     apply_markets(lore_data, author_lore.get("markets"), named)
     stats["lore"] = lore_data
@@ -2650,6 +2725,7 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
     physiography, aquifers = sim.physiography, sim.aquifers
     ridge_analysis = sim.ridge_analysis
     if cfg.save_npz:
+        from .field_schema import ARCHIVE_SCHEMA_VERSION
         from .moisture import moisture_export_fields
         from .ridge_skeleton import ridge_export_fields
         geologic_arrays = {}
@@ -2668,6 +2744,8 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
             sand_arrays = {"ground_surface": sim.ground_surface.astype(np.int8)}
         atomic_savez_compressed(
             f"{o}/world_data.npz",
+            archive_schema_version=np.array(ARCHIVE_SCHEMA_VERSION, dtype=np.int16),
+            climate_coupling_schema=np.array(sim.published["climate_coupling"]["schema_version"], dtype=np.int16),
             elevation=elev.astype(np.float32),
             land=land,
             plate_id=tec.plate_id.astype(np.int16),

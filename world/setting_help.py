@@ -233,6 +233,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "projection": "projection",
     "sphere": "projection",
     "generation_preflight": "generation_preflight",
+    # Validates the saved recipe before recovering an interrupted build.
+    "rebuild_recovery": "generation_preflight",
     # Execution profiles bound resource use; these reads plan the run rather
     # than changing the solver's physical equations.
     "generation_performance": "generation_preflight",
@@ -1192,9 +1194,9 @@ DEFINITIONS: Dict[str, str] = {
     "delta_min_drainage_km2": "How much catchment a river must carry before a "
                               "delta is drawn at its mouth. A delta is only "
                               "drawn where the simulation says one is owed.",
-    "lake_min_area_km2": "How large a basin must be to be drawn as a lake at "
-                         "all. This is what gives a world a few great lakes "
-                         "rather than a rash of puddles.",
+    "lake_min_area_km2": "Area needed for the substantial-lake class. Smaller "
+                         "freshwater lakes still hold and route water; use Lake "
+                         "display profile to hide minor lakes on general maps.",
 
     # --- glacial history ---
     "glaciation_enabled": "Whether a cold phase is reconstructed at all. Off "
@@ -1576,8 +1578,8 @@ HINTS: Dict[str, str] = {
     "delta_max_slope": "Steepest final reach, in metres per metre, for a delta.",
     "delta_max_depth_m": "Deepest sea floor at a mouth that still builds a delta.",
     "delta_reach_km": "Fan length for the largest rivers.",
-    "lake_min_depth_m": "A lake's deepest point must reach this.",
-    "lake_min_area_km2": "Smaller basins are not lakes: fewer, greater lakes.",
+    "lake_min_depth_m": "Depth needed for the substantial-lake class; shallower lakes still hold water.",
+    "lake_min_area_km2": "Area needed for the substantial-lake class; not a water-removal threshold.",
     # --- surface ---
     "soil_profile_depth_m": "Mature soil depth on workable ground.",
     # --- glacial history ---

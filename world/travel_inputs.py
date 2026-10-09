@@ -39,6 +39,8 @@ def travel_places(world_dir: str, town_limit: int = 90,
     summary = _load_json(os.path.join(world_dir, "world_summary.json"), {})
     if not summary:
         raise FileNotFoundError("This world has no saved summary")
+    config = _load_json(os.path.join(world_dir, "world_config.json"), {})
+    port_reach = float(config.get("port_max_coast_km", 160.))
     names = summary.get("names") or {}
     city_names = names.get("cities") or {}
     realm_names = names.get("realms") or {}
@@ -64,7 +66,7 @@ def travel_places(world_dir: str, town_limit: int = 90,
         if realm is None and isinstance(realm_id, (int, float)):
             realm = realm_names.get(f"C{int(realm_id) + 1}")
         modes = list(LAND_COSTS)
-        if port or coast <= 80.0:
+        if port or coast <= port_reach:
             modes.append("ship")
         if railed:
             modes.append("rail")
@@ -93,7 +95,9 @@ def travel_places(world_dir: str, town_limit: int = 90,
         if history.metadata["status"] == "unavailable":
             places = []
         else:
-            places = [copy for copy in history.places.values() if copy.get("presence") != "absent"]
+            # Dated states are cached. Route-specific modes/cells must never
+            # modify another reader's historical facts.
+            places = [dict(row) for row in history.places.values() if row.get("presence") != "absent"]
             railed = any(str((row.get("properties") or {}).get("type") or '').lower() == "railway" for row in history.routes)
             for row in places:
                 row["modes"] = [mode for mode in row.get("modes", LAND_COSTS) if mode != "rail"]
@@ -114,6 +118,6 @@ def travel_places(world_dir: str, town_limit: int = 90,
 
 def _has_railways(world_dir: str) -> bool:
     """Whether the world has a railway a train can take."""
-    features = _load_json(os.path.join(world_dir, "world_features.geojson"), {})
+    from .transport_facts import saved_transport_features
     return any(str((feature.get("properties") or {}).get("type") or "").casefold() == "railway"
-               for feature in features.get("features") or [] if isinstance(feature, Mapping))
+               for feature in saved_transport_features(world_dir))

@@ -1,0 +1,259 @@
+"""Transport facts shared by generated descriptions and GeoJSON exports.
+
+A solved or drawn line proves a mapped connection, not cargo volume, traffic,
+institutional control or hazards. Endpoints must be explicitly recorded; a
+nearby capital is never substituted for an unassigned end in open country.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from pathlib import Path
+from types import SimpleNamespace
+import numpy as np
+
+from .feature_routes import ROUTE_LISTS, drawn_road_name
+from .measurements import route_length_km
+
+VERSION = 1
+
+
+def read_transport_source(world_dir):
+    """Modern recorded paths take precedence over optional illustrated inputs."""
+    path = Path(world_dir) / "transport_source.json"
+    if not path.exists():
+        return None
+    return validate_transport_source(json.loads(path.read_text(encoding="utf-8")))
+
+
+def validate_transport_source(source):
+    """Validate the shared saved-route contract without guessing missing ends.
+
+    Empty/missing endpoint lists are allowed for old records and open drawn
+    paths. A supplied identity must actually name one of the saved places.
+    """
+    if (not isinstance(source, dict) or type(source.get("schema_version")) is not int
+            or source["schema_version"] != VERSION):
+        raise ValueError("Unsupported saved transport source")
+    grid = source.get("grid") or {}
+    if not isinstance(grid, dict) or any(type(grid.get(key)) is not int or grid[key] <= 0
+                                       for key in ("width", "height")):
+        raise ValueError("Saved transport grid dimensions are invalid")
+    radius = grid.get("radius_km", 0)
+    if type(radius) not in (int, float) or not math.isfinite(radius) or radius <= 0:
+        raise ValueError("Saved transport planet radius is invalid")
+    settlement = source.get("settlement")
+    if not isinstance(settlement, dict):
+        raise ValueError("Saved transport paths are missing")
+    names = source.get("names")
+    cities = names.get("cities") if isinstance(names, dict) else None
+    if not isinstance(cities, dict) or any(not isinstance(key, str) or not key or
+            not isinstance(value, str) or not value.strip() for key, value in cities.items()):
+        raise ValueError("Saved transport settlement names are invalid")
+    for kind, path_key, role_key, drawn_key, name_key in ROUTE_LISTS:
+        for key in (path_key, role_key, drawn_key, name_key):
+            if key in settlement and not isinstance(settlement[key], list):
+                raise ValueError(f"Saved transport {key} must be a list")
+        for pair in settlement.get(role_key, []):
+            if pair is None or pair == []:
+                continue
+            if not isinstance(pair, list) or len(pair) != 2:
+                raise ValueError(f"Saved {kind} endpoints must contain two roles")
+            for role in pair:
+                if role is not None and role != "" and (not isinstance(role, str) or role not in cities):
+                    raise ValueError(f"Saved {kind} endpoint names an unsaved settlement: {role!r}")
+    for key in ("road_class", "road_kind", "railway_class"):
+        if key in settlement and not isinstance(settlement[key], list):
+            raise ValueError(f"Saved transport {key} must be a list")
+    from .transport_integrity import native_route_issues
+    issues, _counts = native_route_issues(source)
+    if issues:
+        raise ValueError("; ".join(issues[:10]))
+    return source
+
+
+def write_transport_source(world_dir, settlement, grid, names):
+    """Keep the route evidence even when a build omits illustrated atlas data."""
+    from pathlib import Path
+    from .manifest import atomic_write_json
+    payload = {}
+    for _kind, path_key, role_key, drawn_key, name_key in ROUTE_LISTS:
+        payload[path_key] = [np.asarray(path).tolist() for path in getattr(settlement, path_key, []) or []]
+        for key in (role_key, drawn_key, name_key):
+            payload[key] = list(getattr(settlement, key, []) or [])
+    for key in ("road_class", "road_kind", "railway_class"):
+        payload[key] = list(getattr(settlement, key, []) or [])
+    if getattr(settlement, "routing_model", None) is not None:
+        payload["routing_model"] = settlement.routing_model
+        payload["route_places"] = {
+            role: [int(row), int(col)] for role, row, col, _record in settlement._author_road_places()}
+        payload["sea_lane_access"] = list(getattr(settlement, "sea_lane_access", []) or [])
+    source = {
+        "schema_version": VERSION, "grid": {"width": int(grid.w), "height": int(grid.h),
+                                            "radius_km": float(grid.radius_km)},
+        "coordinate_units": "grid row, column", "settlement": payload,
+        "names": {"cities": (names or {}).get("cities") or {}}}
+    validate_transport_source(source)
+    if payload.get("routing_model") is not None:
+        from .transport_integrity import native_route_issues
+        issues, _counts = native_route_issues(source, settlement.land,
+            np.asarray(getattr(settlement.hyd, "lake", np.zeros_like(settlement.land)), dtype=bool))
+        if issues:
+            raise ValueError("Generated transport cannot be published: " + "; ".join(issues[:10]))
+    atomic_write_json(str(Path(world_dir) / "transport_source.json"), source)
+
+
+def transport_records(settlement, names, *, grid=None) -> list[dict]:
+    if settlement is None:
+        return []
+    cities = (names or {}).get("cities") or {}
+    grid = grid if grid is not None else getattr(settlement, "g", None)
+    rows = []
+    for kind, path_key, role_key, drawn_key, name_key in ROUTE_LISTS:
+        paths = list(getattr(settlement, path_key, []) or [])
+        ends = list(getattr(settlement, role_key, []) or [])
+        drawn = list(getattr(settlement, drawn_key, []) or [])
+        given = list(getattr(settlement, name_key, []) or [])
+        drawn_number = 0
+        for index, path in enumerate(paths):
+            edit = drawn[index] if index < len(drawn) else None
+            drawn_number += bool(edit)
+            points = np.asarray(path)
+            if points.size == 0:
+                continue
+            if points.ndim != 2 or points.shape[1] != 2 or not np.isfinite(points).all():
+                raise ValueError(f"Invalid {kind} path {index + 1}")
+            if len(points) < 2:
+                continue
+            if grid is None:
+                raise ValueError("Transport measurements require the world's grid")
+            if (np.any(points[:, 0] < 0) or np.any(points[:, 0] >= grid.h)
+                    or np.any(points[:, 1] < 0) or np.any(points[:, 1] >= grid.w)):
+                raise ValueError(f"{kind} path {index + 1} leaves the saved grid")
+            pair = list(ends[index]) if index < len(ends) and isinstance(ends[index], (list, tuple)) else []
+            pair = [str(value) if value else "" for value in pair]
+            known = len(pair) == 2 and all(value in cities for value in pair) and pair[0] != pair[1]
+            noun = {"road": "road", "sea_lane": "passage", "railway": "railway"}[kind]
+            name = (drawn_road_name(given[index] if index < len(given) else None,
+                                    pair, cities, drawn_number, kind) if edit else
+                    f"{cities[pair[0]]}–{cities[pair[1]]} {noun}" if known else
+                    f"{noun.capitalize()} {index + 1}")
+            fingerprint = hashlib.sha256()
+            fingerprint.update(np.asarray(points, dtype="<f8").tobytes())
+            fingerprint.update(json.dumps({"kind": kind, "ends": pair,
+                "radius_km": float(grid.radius_km), "grid": [int(grid.h), int(grid.w)]},
+                sort_keys=True).encode())
+            rows.append({
+                "id": f"{kind}_{index + 1}", "kind": kind, "index": index,
+                "name": name, "endpoints": pair, "connection_known": known,
+                "origin": cities.get(pair[0]) if len(pair) == 2 else None,
+                "destination": cities.get(pair[1]) if len(pair) == 2 else None,
+                "length_km": round(route_length_km(grid, points), 1),
+                "source": "author" if edit or kind == "railway" else "simulation", "edit_id": str(edit) if edit else None,
+                "source_fingerprint": fingerprint.hexdigest(),
+            })
+    return rows
+
+
+def transport_features(settlement, names, *, grid) -> list[dict]:
+    """One native-cell alignment and property contract for maps and dated state."""
+    from .line_geometry import cell_centres, line_geometry
+    from .recipe_roads import origin_of_edit
+    from .route_kinds import ROAD_RANKS, kinds_of
+
+    paths = {kind: key for kind, key, *_ in ROUTE_LISTS}
+    classes = list(getattr(settlement, "road_class", []) or [])
+    kinds = kinds_of(classes, getattr(settlement, "road_kind", None))
+    rails = list(getattr(settlement, "railway_class", []) or [])
+    out = []
+    for row in transport_records(settlement, names, grid=grid):
+        kind, index = row["kind"], row["index"]
+        properties = {key: row[key] for key in ("id", "name", "length_km", "source_fingerprint")}
+        properties["endpoints"] = [role for role in row["endpoints"] if role]
+        if kind == "road":
+            rank = classes[index] if index < len(classes) else "spur"
+            properties.update(type="Road", route_class=rank)
+            ground_kind = kinds[index] if index < len(kinds) else rank
+            if ground_kind not in ROAD_RANKS:
+                properties["road_kind"] = ground_kind
+        elif kind == "railway":
+            properties.update(type="Railway", route_class=rails[index] if index < len(rails) else "mainline",
+                              source="author")
+        else:
+            properties.update(type="Sea Lane", route_class="sea_lane")
+        if row["edit_id"]:
+            properties.update(source="author", edit_id=row["edit_id"])
+            origin = origin_of_edit({"id": row["edit_id"]})
+            if origin:
+                properties["origin"] = origin
+        out.append({"type": "Feature", "properties": properties,
+                    "geometry": line_geometry(cell_centres(grid, getattr(settlement, paths[kind])[index]))})
+    return out
+
+
+def transport_kind(row):
+    kind = str((row.get("properties") or {}).get("type") or "").lower().replace("_", "").replace(" ", "")
+    if kind == "sealane":
+        return "sea_lane"
+    if kind == "railway":
+        return "railway"
+    if "road" in kind or "highway" in kind:
+        return "road"
+    return None
+
+
+def is_transport_feature(row) -> bool:
+    return transport_kind(row) is not None and (row.get("geometry") or {}).get("type") in (
+        "LineString", "MultiLineString")
+
+
+def saved_transport_features(world_dir) -> list[dict]:
+    """Prefer validated native routes; optional exports are a legacy fallback.
+
+    A present empty source means no routes. A damaged source is an error, never
+    permission to revive a different network from an older export.
+    """
+    root = Path(world_dir)
+
+    def optional(name):
+        try:
+            value = json.loads((root / name).read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return {}
+        if not isinstance(value, dict):
+            raise ValueError(f"{name} must contain an object")
+        return value
+
+    source = read_transport_source(root)
+    if source is None:
+        return [row for row in optional("world_features.geojson").get("features") or []
+                if isinstance(row, dict) and is_transport_feature(row)]
+    grid = source["grid"]
+    summary = optional("world_summary.json") if optional("world_config.json").get("save_json", True) else {}
+    return transport_features(SimpleNamespace(**source["settlement"]), summary.get("names") or source["names"],
+        grid=SimpleNamespace(w=grid["width"], h=grid["height"], radius_km=grid["radius_km"]))
+
+
+def lore_routes(settlement, names):
+    records = transport_records(settlement, names)
+    routes = []
+    for row in records:
+        if not row["connection_known"]:
+            continue
+        routes.append({
+            "id": f"trade_{row['id']}", "name": row["name"], "origin": row["origin"],
+            "destination": row["destination"], "endpoint_ids": row["endpoints"],
+            "kind": row["kind"], "length_km": row["length_km"],
+            "goods_traded": None, "major_hazard": None,
+            "evidence": {"version": VERSION, "source": "world_features.geojson",
+                         "feature_id": row["id"], "source_fingerprint": row["source_fingerprint"],
+                         "origin": row["source"], "edit_id": row["edit_id"],
+                         "method": "mapped_path_with_recorded_endpoints",
+                         "limits": "A mapped connection; traffic, cargo and hazards are not measured."},
+            "field_status": {"name": "author" if row["edit_id"] else "generated", "origin": "measured", "destination": "measured",
+                             "length_km": "measured", "goods_traded": "unset", "major_hazard": "unset"},
+        })
+    coverage = {"mapped_paths": len(records), "named_connections": len(routes),
+                "unassigned_endpoints": [row["id"] for row in records if not row["connection_known"]]}
+    return routes, coverage

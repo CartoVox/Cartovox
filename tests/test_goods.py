@@ -65,7 +65,7 @@ def test_a_town_gives_itself_to_the_three_crops_its_ground_suits_best():
 
 def test_sugar_is_distilled_into_rum_and_a_port_brings_in_what_lives_off_it():
     place = {"biome": "Tropical savanna", "kind": "maritime / archipelagic", "port": True}
-    evidence = {"species": {"sugarcane": 0.8}, "sea": {"pearl_oyster": 0.9, "murex": 0.3, "whale": 0.6},
+    evidence = {"species": {"sugarcane": 0.8}, "sea": {"pearl_oyster": 0.9, "murex": 0.3, "whale": 0.6, "warm_water_fish": 0.8},
                 "site": _site(temp=25.0)}
     made, why = markets.goods_at(place, evidence)
     assert {"sugar", "spirits", "pearls", "shells", "whale_oil", "fish"} <= set(made)

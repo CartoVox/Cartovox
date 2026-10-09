@@ -207,3 +207,11 @@ services/delta-service/node_modules/
 !docs/scientific-evidence/painted-stamps-2026-09-28/contact-sheet-drawn.png
 !docs/scientific-evidence/painted-stamps-2026-09-28/crop-4k-painted.png
 !docs/scientific-evidence/painted-stamps-2026-09-28/crop-4k-drawn.png
+!docs/scientific-evidence/world-trust-measurements-2026-10-08/before.png
+!docs/scientific-evidence/world-trust-measurements-2026-10-08/after.png
+# Keep the figures and run logs referenced by the world-trust evidence packets.
+!docs/scientific-evidence/world-trust-*/*.png
+!docs/scientific-evidence/world-trust-*/*.log
+
+# Disposable world-trust hierarchy cohorts retained across goal continuations.
+.tmp-world-trust-hierarchy-20261009/

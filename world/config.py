@@ -438,14 +438,14 @@ class PlanetConfig:
     delta_max_depth_m: float = -260.0          # sea floor at the mouth
     delta_reach_km: float = 190.0              # fan length for the largest rivers
 
-    # A lake node needs real depth and real area, or every shallow flat the
-    # depression fill closed comes out under water. Depth is judged at the
-    # basin's deepest point and area for its wet surface; the lake-node solver
-    # decides from the basin's water balance whether it holds, fills seasonally
-    # or dries to a salt pan.
+    # Size/depth classify a substantial lake versus smaller/shallow standing
+    # water. Every preserved basin still participates in the water balance;
+    # display-scale thresholds cannot grant it an unaccounted river outlet.
+    # Small fresh water remains a lake, not a salt pan. This static classification
+    # does not establish an observed seasonal drying cycle.
     lake_min_depth_m: float = 55.0     # a lake's DEEPEST point must reach this
-    # And a real lake is a place, not a puddle: anything smaller than this is
-    # dropped, so a world gets a few great lakes rather than a rash of them.
+    # Area threshold for the substantial-lake class; smaller solved freshwater
+    # footprints remain represented with their small/shallow class.
     lake_min_area_km2: float = 6000.0
 
     # ================================================================
@@ -615,7 +615,7 @@ class PlanetConfig:
     # Road tool) are built. They are built with generated roads off too
     # ("Only the roads I draw"); off as well is "No roads".
     drawn_roads: bool = True
-    road_coarsen: int = 4                      # solve routes on a coarser grid
+    road_coarsen: int = 4                      # realm flood resolution; routes use native cells
     road_max_link_km: float = 2600.0           # longest single road drawn
     road_wall_elev_m: float = 4000.0           # above this a road detours to a pass
     build_realms: bool = True                  # political regions around hearths
@@ -1180,6 +1180,34 @@ def config_schema(cfg: PlanetConfig = None):
     return groups
 
 
+def _coerce_config_value(name, raw, current):
+    """One conversion contract for applied settings and migration evidence."""
+    if isinstance(current, bool):
+        if isinstance(raw, bool):
+            return raw
+        value = str(raw).strip().lower()
+        if value not in {"1", "true", "yes", "on", "0", "false", "no", "off"}:
+            raise ValueError(f"{name} must be true or false")
+        return value in {"1", "true", "yes", "on"}
+    if isinstance(current, int):
+        if isinstance(raw, bool) or (isinstance(raw, float) and
+                                    (not math.isfinite(raw) or not raw.is_integer())):
+            raise ValueError(f"{name} must be a whole number")
+        return int(raw)
+    if isinstance(current, float):
+        if isinstance(raw, bool):
+            raise ValueError(f"{name} must be a number")
+        value = float(raw)
+        if not math.isfinite(value):
+            raise ValueError(f"{name} must be a finite number")
+        return value
+    if isinstance(current, tuple):
+        return tuple(raw) if isinstance(raw, (list, tuple)) else tuple(x.strip() for x in str(raw).split(","))
+    if isinstance(current, str) and not isinstance(raw, str):
+        raise ValueError(f"{name} must be text")
+    return raw
+
+
 def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
     """Apply a {field: value} map, coercing to each field's declared type."""
     if not overrides:
@@ -1189,30 +1217,9 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
     for key, raw in overrides.items():
         if key not in known:
             continue
-        cur = getattr(cfg, key)
         try:
-            if isinstance(cur, bool):
-                if isinstance(raw, bool):
-                    val = raw
-                else:
-                    val = str(raw).strip().lower() in ("1", "true", "yes", "on")
-            elif isinstance(cur, int) and not isinstance(cur, bool):
-                val = int(raw)
-            elif isinstance(cur, float):
-                # float() happily accepts "nan", "inf" and "-inf", and
-                # json.loads accepts the bare NaN and Infinity literals, so
-                # this is a reachable path and not a theoretical one.
-                val = float(raw)
-                if not math.isfinite(val):
-                    raise ValueError(f"{key} must be a finite number")
-            elif isinstance(cur, tuple):
-                if isinstance(raw, (list, tuple)):
-                    val = tuple(raw)
-                else:
-                    val = tuple(x.strip() for x in str(raw).split(","))
-            else:
-                val = raw
-        except (TypeError, ValueError) as exc:
+            val = _coerce_config_value(key, raw, getattr(cfg, key))
+        except (TypeError, ValueError, OverflowError) as exc:
             print(f"    note: ignoring {key}: {exc}", flush=True)
             continue
         # Last line of defence: the studio bounds its inputs, but the API is
@@ -1394,8 +1401,9 @@ def load_saved_config(saved: dict, *, base: "PlanetConfig" = None):
         if key not in known:
             continue
         try:
-            clamped_value, was_clamped = clamp_field(key, value)
-        except ValueError as exc:
+            coerced = _coerce_config_value(key, value, getattr(base, key))
+            clamped_value, was_clamped = clamp_field(key, coerced)
+        except (TypeError, ValueError, OverflowError) as exc:
             report["rejected"][key] = str(exc)
             continue
         if was_clamped:

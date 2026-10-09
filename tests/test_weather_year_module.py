@@ -471,3 +471,26 @@ def test_changing_steps_keeps_session_choices_instead_of_reloading_the_saved_she
       })();
     """)
     assert result == dict(steps="48", seed="888", frequency="3", sheets=1)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_hover_keeps_wind_velocity_distinct_from_relative_current_strength():
+    result = _run(FAKE_DOM + """
+      const domain = weatherYear.create({ document: doc, state, fetch: fetchImpl, createImage,
+        escapeHtml: value => String(value ?? ''), window: {} });
+      nodes.get('weather-year-canvas').getBoundingClientRect = () =>
+        ({ left: 0, top: 0, width: 720, height: 360 });
+      index.overlays.find(row => row.id === 'current').available = true;
+      nodes.get('weather-year-currents').checked = true;
+      domain.init();
+      domain.open();
+      return new Promise(resolve => setTimeout(() => {
+        fire('weather-year-canvas', 'mousemove', { clientX: 300, clientY: 180 });
+        const text = nodes.get('weather-year-reading').textContent;
+        domain.dispose();
+        resolve({ text });
+      }, 30));
+    """)
+    assert 'wind 1.0 m/s toward E' in result['text']
+    assert 'current strength 1.00 relative toward E' in result['text']
+    assert 'current 1.00 m/s' not in result['text']

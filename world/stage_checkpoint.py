@@ -20,7 +20,8 @@ raises :class:`CheckpointMiss` (a ``BaseException``, so no ``except
 Exception`` in the maps or lore can swallow it), and the rebuild starts again
 from tectonics.
 
-**Precision.** The archive keeps float fields as float32. The second half of
+**Precision.** The archive keeps most float fields as float32. Exact drainage
+height differences remain float64, as in the numerical archive. The second half of
 every rebuild, resumed or not, reads the float fields it uses at that
 precision, rounded in place when the simulation ends, so a resumed rebuild and
 a full one draw the same maps and write the same numbers. It is also what any
@@ -86,7 +87,7 @@ TERRAIN_DATA_NAME = "terrain.ckpt"
 TERRAIN_SIGNATURE_NAME = "terrain.sig"
 
 #: Pipeline phases a resumed rebuild does not run.
-SKIPPED_PHASES = ("tectonics", "sculpt", "climate", "glaciation", "hydrology",
+SKIPPED_PHASES = ("tectonics", "sculpt", "climate", "glaciation", "hydrology", "climate_final",
                   "biomes", "resources", "civilisation", "fantasy")
 
 #: The stage objects of the simulated world, as :func:`_simulate_world` names them.
@@ -99,18 +100,20 @@ READ: Dict[str, frozenset] = {
     "Climate": frozenset({
         "dist_to_sea", "precip_annual", "sst_anomaly", "temp_annual",
         "temp_coldest", "temp_warmest", "wind_u_annual", "wind_v_annual",
-        "orbital_state"}),
+        "orbital_state", "population_frames", "season_weights"}),
     "Hydrology": frozenset({
         "channel_regime_id", "drainage_basins", "drainage_km2", "flow_angle_rad",
         "is_major_river", "is_river", "lake", "lake_depth", "lake_id",
         "lake_nodes", "lake_outlet", "lake_regime_id", "river_reaches", "rivers",
-        "salt_pan", "depression_basins", "deltas", "tides"}),
+        "salt_pan", "depression_basins", "deltas", "tides", "groundwater_storage_mm"}),
+    "SurfaceGeology": frozenset({"fertility", "soil_depth_m", "drainage", "rockiness"}),
+    "GeologicalResources": frozenset({"development_potential"}),
     "Tides": frozenset({"stats"}),
     "Civilization": frozenset({"suitability", "towns", "secondary", "cradles"}),
     "Fantasy": frozenset({"id_map", "intensity", "leylines", "regions"}),
     "Settlements": frozenset({"land", "realm", "realm_seats", "roads", "road_ends",
                               "road_class", "road_kind", "railways", "sea_lanes",
-                              "sea_lane_ends", "sea_lane_roles", "forts", "realm_reach"}),
+                              "sea_lane_ends", "sea_lane_roles", "sea_lane_access", "forts", "realm_reach"}),
 }
 
 #: Large attributes of the ground's stage objects the peoples and the publishing
@@ -132,7 +135,7 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
         "current_solver", "current_u", "current_v", "dist_to_sea",
         "evaporation_annual_mm", "ice_fraction",
         "ice_target_temperature_offset_c", "land_evapotranspiration_mm", "moisture_provenance",
-        "moisture_unresolved_fraction", "ocean_evaporation_mm", "orbital_state",
+        "moisture_unresolved_fraction", "ocean_evaporation_mm", "orbital_state", "population_frames", "season_weights",
         "precip_annual", "precip_driest",
         "precip_ocean_source_mm", "precip_recycled_source_mm",
         "precip_unresolved_source_mm", "precip_wettest", "radiative_temperature_offset_c",
@@ -155,6 +158,7 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
         "permanence_index", "river_branches", "river_diagnostics",
         "river_geometry_diagnostics", "river_nodes", "river_reaches", "rivers",
         "routing_elevation", "runoff_annual_mm", "runoff_seasonal_mm", "salt_pan",
+        "land", "sealed", "lake_routing", "terrain_repair_delta_m", "terrain_repair_before_m", "terrain_repair_protected",
         "snowmelt_fraction", "snowpack_mm", "stream_order", "substrate_permeability", "tides",
         "water"}),
     "Tides": frozenset({
@@ -199,7 +203,7 @@ SIMULATION_OUTPUTS = (
     "14_seasonal_precipitation.png", "16_tidal_range.png", "17_soils.png",
     "18_glacial_legacy.png", "19_resources.png", "physiography.json",
     "aquifers.json", "domestication.json", "hydrology_graph.json",
-    "tectonic_provenance.json", "orbital_forcing.json", "moisture_provenance.json",
+    "tectonic_provenance.json", "orbital_forcing.json", "moisture_provenance.json", "climate_coupling.json",
     "ridge_skeleton.json", "ridge_skeleton.geojson",
     os.path.join("projection_sources", "02_biomes.png"),
     os.path.join("projection_sources", "17_soils.png"),
@@ -584,6 +588,11 @@ def _round_to_archive(value: np.ndarray) -> None:
         value[...] = value.astype(np.float32)
 
 
+# These saved fields deliberately retain float64. A difference of float32
+# heights need not itself be exactly representable in float32.
+EXACT_ARCHIVE_FIELDS = frozenset({('Hydrology', 'terrain_repair_delta_m')})
+
+
 def _stage_objects(sim: SimpleNamespace) -> List[Any]:
     objects = [getattr(sim, name) for name in STAGES if getattr(sim, name, None) is not None]
     tides = getattr(getattr(sim, "hyd", None), "tides", None)
@@ -675,6 +684,10 @@ class _Pickler(pickle.Pickler):
         self.ctx = ctx
         self.stages = stages
         self.round_floats = round_floats
+        self.exact_archive_ids = {
+            id(value) for obj, state, _dropped in stages.values()
+            for name, value in state.items()
+            if (_base_class(type(obj)).__name__, name) in EXACT_ARCHIVE_FIELDS}
         self.buffers: List[np.ndarray] = []
 
     def persistent_id(self, obj):
@@ -694,7 +707,8 @@ class _Pickler(pickle.Pickler):
         if entry is not None and entry[0] is obj:
             _obj, state, dropped = entry
             return (_restore_stage, (_base_class(type(obj)), dropped), state)
-        if self.round_floats and isinstance(obj, np.ndarray) and obj.size >= LIGHT_ELEMENTS:
+        if (self.round_floats and isinstance(obj, np.ndarray) and obj.size >= LIGHT_ELEMENTS
+                and id(obj) not in self.exact_archive_ids):
             # Everything the saved ground holds is read from here on at the
             # archive's precision, simulated or read back alike.
             _round_to_archive(obj)
@@ -728,8 +742,9 @@ def capture(ctx: SimpleNamespace, sim: SimpleNamespace) -> Capture:
     stages = {}
     for obj in objects:
         kept, dropped = _cut(obj, kept_whole)
-        for value in kept.values():
-            if isinstance(value, np.ndarray) and value.size >= LIGHT_ELEMENTS:
+        for name, value in kept.items():
+            if (isinstance(value, np.ndarray) and value.size >= LIGHT_ELEMENTS
+                    and (_base_class(type(obj)).__name__, name) not in EXACT_ARCHIVE_FIELDS):
                 _round_to_archive(value)
         stages[id(obj)] = (obj, kept, dropped)
     for name in ("elev", "canopy", "aridity"):
@@ -1294,7 +1309,7 @@ TERRAIN_WORLD = ("elev", "land", "biome_id", "canopy", "aridity", "ground_surfac
 #: as they are, so they must still be the ones the saved ground's rebuild wrote.
 TERRAIN_OUTPUTS = ("ridge_skeleton.json", "ridge_skeleton.geojson", "terrain_import.json",
                    "tectonic_provenance.json", "orbital_forcing.json",
-                   "moisture_provenance.json")
+                   "moisture_provenance.json", "climate_coupling.json")
 
 #: Settings only the peoples read: which places the world invents, how many,
 #: where they may stand, and the roads, sea lanes and realms between them.

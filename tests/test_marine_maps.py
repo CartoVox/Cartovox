@@ -62,3 +62,78 @@ def test_both_maps_are_in_the_library_with_honest_caveats():
     assert fisheries["scalar"]["mask_land"] is True
     from world.map_catalog import MAP_SPECIFIC_LIMITATIONS
     assert "not a stock assessment" in MAP_SPECIFIC_LIMITATIONS["fisheries"]
+
+
+def test_marine_temperature_does_not_join_opposite_poles_and_preserves_longitude_seam():
+    land = np.zeros((12, 24), bool)
+    temperature = np.zeros(land.shape)
+    temperature[-1] = 40.
+    mixed = marine.effective_sst(temperature, land)
+    np.testing.assert_array_equal(mixed[0], 0.)
+    assert mixed[-2].max() > 0
+    temperature[:] = 0
+    temperature[6, 0] = 40
+    mixed = marine.effective_sst(temperature, land)
+    assert mixed[6, -1] > 0
+    np.testing.assert_allclose(
+        marine.effective_sst(np.roll(temperature, 7, axis=1), land),
+        np.roll(mixed, 7, axis=1))
+
+
+def test_marine_scalar_neighbours_match_the_world_sphere_at_both_poles():
+    from world.sphere import Grid
+    for height, width in ((12, 24), (13, 25), (1, 4)):
+        grid = Grid(width, height, 6100)
+        values = np.arange(height * width, dtype=float).reshape(height, width)
+        expected = (values + grid.roll_y(values, 1) + grid.roll_y(values, -1)
+                    + grid.roll_x(values, 1) + grid.roll_x(values, -1))
+        np.testing.assert_array_equal(marine._cross_sum(values), expected)
+
+
+def test_temperature_mixing_excludes_land_and_cannot_cross_a_coastal_wall():
+    land = np.zeros((12, 24), bool)
+    land[:, [0, 10, 20]] = True
+    temperature = np.full(land.shape, 8.)
+    temperature[land] = 1000.
+    mixed = marine.effective_sst(temperature, land)
+    np.testing.assert_allclose(mixed[~land], 8.)
+    temperature[4:8, 11:20] = 30.
+    mixed = marine.effective_sst(temperature, land)
+    np.testing.assert_allclose(mixed[4:8, 1:10], 8.)
+    np.testing.assert_array_equal(temperature[land], 1000.)
+
+
+def test_river_nutrients_do_not_wrap_poles_or_cross_land_but_do_cross_longitude_seam():
+    # At this width there are three spread passes, enough to expose tunnelling
+    # through a one-cell barrier next to a river mouth in the old implementation.
+    shape = (20, 360)
+    land = np.zeros(shape, bool)
+    land[0, 180] = True
+    land[10, 0] = True
+    land[10, 40] = True
+    land[:, 42] = True
+    discharge = np.zeros(shape)
+    discharge[0, 180] = discharge[10, 0] = discharge[10, 40] = 1e5
+    args = dict(elevation=np.full(shape, -200.), land=land,
+                temp_annual=np.full(shape, 8.), temp_coldest=np.full(shape, 8.),
+                ice_fraction=np.zeros(shape), is_river=land)
+    baseline = marine.productivity_arrays(**args)
+    with_rivers = marine.productivity_arrays(**args, discharge_mean_m3s=discharge)
+    delta = with_rivers - baseline
+    np.testing.assert_array_equal(delta[-1, ~land[-1]], 0.)
+    assert delta[1, 180] > 0
+    assert delta[10, -1] > 0
+    assert delta[10, 41] > 0
+    np.testing.assert_array_equal(delta[4:16, 43:47], 0.)
+    assert np.isnan(with_rivers[land]).all()
+    assert np.nanmin(with_rivers) >= 0 and np.nanmax(with_rivers) <= 1
+
+
+def test_coast_proximity_uses_same_pole_and_longitude_neighbors_as_marine_mixing():
+    land = np.zeros((12, 24), bool)
+    land[0, 0] = True
+    distance = marine._coast_distance_cells(land, 1)
+    assert distance[0, 12] == 1  # Across this pole, not to the south pole.
+    assert distance[0, -1] == 1
+    assert distance[1, 0] == 1
+    assert np.all(distance[-1] == 2)

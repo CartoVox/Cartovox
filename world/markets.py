@@ -1,44 +1,32 @@
-"""Goods and markets: what each place makes, where it is sold, and what it costs.
+"""Local goods potential and route-based cost estimates, not a solved economy.
 
-A world does not simulate an economy, so this is a reckoning from what it
-does know. Each settlement makes the goods of its ground. Read from a saved
-world (world/goods.py), that is what the species ranges say thrives around
-the town -- the vines, the barley and hops, the hives, the mulberry groves,
-the flocks -- what the worked deposits beside it yield, and for a port what
-lives in the water within a day or two's sail. Some goods are made from
-others: grapes are pressed into wine, barley brewed into ale, cane boiled
-into sugar and distilled into rum, flax spun into linen; a market with fibre
-enough weaves cloth, dyes it where a dye reaches it, saws the timber its
-towns bring, and casts bronze where copper and tin both reach it. Without a
-saved world to read, a place makes the goods of the words its summary keeps:
-its biome, the way its people live (a river valley grows grain and flax, a
-steppe margin breeds horses), the rock beneath it where the prospect is good,
-and fish where it has a harbour.
+Raw availability adds settlement tier weights (3, 2, 1) for each qualifying
+habitat, worked deposit or summary-description good. Crafts assume knowledge
+and labour; the resulting supply index is not output tonnage. Every realm seat
+has a market, including town seats. Other towns join the nearest market in their
+own realm; that local collection remains a geographic assumption.
 
-Capitals and regional centres are markets, and every town brings its goods to
-the nearest market of its own realm. A market sells what its towns make;
-everything else it must bring in, and the further away the nearest market
-that sells a good, the dearer it is (half as far by sea when both are ports).
-A market buys the dearest goods it can reach.
+Outside suppliers and bronze feedstocks follow recorded roads, sea lanes and
+railways. Bidirectional edge costs are path kilometres times an explicit factor
+(road/rail 1, sea 0.5). Physical path length is kept separately. No cargo, demand,
+capacity, tariffs, border restrictions or actual shipments are inferred. Legacy
+worlds without a transport source retain an explicitly unverified distance proxy.
 
-A town whose ground makes a drink or a luxury is known for it by name: "Vaniath
-red", "Askdun black ale", "the saffron of the Dhur hills", a few in the realm's
-own tongue ("Aurvel, the heather mead of Askdun"), each with a line drawn from
-the ground it grows on. The names are composed when the lore is applied, from
-the town's name as it stands, so a renamed town's wine follows it.
-
-An author's changes are lore overrides (``markets``: by market id, goods
-``added`` to or ``removed`` from what it sells, what it is ``famous_for``,
-and ``notes``). Because prices are reckoned from every market's goods when
-the lore is applied, a good an author adds to one market is cheaper at its
-neighbours too; a good struck from a market takes its towns' specialties of
-that good with it.
+Specialty names and descriptions are creative proposals based on qualifying
+goods. Author overrides add/remove goods and name specialties; dependent crafts
+and prices are recalculated after each edit, without promoting the whole model
+to author canon. Resources and writing prompts use the same effective market
+outputs through world/economic_facts.py.
 """
 from __future__ import annotations
 
+import copy
 import math
 import zlib
+from functools import lru_cache
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
+
+MARKET_RULES_VERSION = 2  # habitat-backed staples and dependent charcoal
 
 #: The goods' groups, in the order the market editor's picker shows them.
 CATEGORIES: Tuple[Tuple[str, str], ...] = (
@@ -63,7 +51,7 @@ GOODS: Dict[str, tuple] = {
     # staples
     "grain": ("grain", "staples", 1.0),
     "rice": ("rice", "staples", 1.1),
-    "fruit": ("orchard fruit", "staples", 1.5),
+    "fruit": ("fruit", "staples", 1.5),
     "dates": ("dates", "staples", 1.8),
     "dairy": ("cheese and preserved dairy", "staples", 1.6),
     "livestock": ("livestock", "staples", 2.0),
@@ -259,7 +247,29 @@ _SEA_GOODS = (("pearl_oyster", ("pearls", "shells")), ("murex", ("purple_dye", "
               ("mollusk", ("fish", "shells")), ("crab", ("fish",)),
               ("salmon", ("fish",)), ("eel", ("fish",)), ("warm_water_fish", ("fish",)))
 #: Summary-word goods the species ranges decide instead, once they can be read.
-_SPECIES_DECIDE = frozenset({"wine", "oil", "spices", "dyes", "dates", "rice", "flax"})
+_SPECIES_DECIDE = frozenset({"wine", "oil", "spices", "dyes", "dates", "rice", "flax",
+                           "grain", "fruit", "wool", "livestock", "dairy", "horses",
+                           "hides", "furs", "timber", "resin", "charcoal"})
+
+
+@lru_cache(maxsize=1)
+def _staple_sources():
+    """Reuse the species catalogue's declared uses for ordinary local goods."""
+    from .species_ranges import SPECIES, is_sea_species
+    pairs = list(_STAPLE_SPECIES)
+    uses_to_goods = {"grain": "grain", "fruit": "fruit", "milk": "dairy", "wool": "wool",
+                     "leather": "hides", "fur": "furs", "timber": "timber", "resin": "resin"}
+    for species in SPECIES:
+        if is_sea_species(species):
+            continue
+        for use, good in uses_to_goods.items():
+            if use in species.get("uses", ()) and not (species["id"] == "rice" and good == "grain"):
+                pairs.append((species["id"], good))
+        if species["group"] == "livestock":
+            pairs.append((species["id"], "livestock"))
+        if species["id"] == "horse":
+            pairs.append((species["id"], "horses"))
+    return tuple(dict.fromkeys(pairs))
 #: Rock-province goods the worked deposits decide instead. Pitch stays with
 #: the rock province too: a worked oil field adds it, but a hydrocarbon basin
 #: with no field in reach still sells the tar that seeps from it.
@@ -341,7 +351,7 @@ def _site(place: Mapping[str, Any], evidence: Mapping[str, Any]) -> Dict[str, An
 
 
 def goods_at(place: Mapping[str, Any], evidence: Mapping[str, Any], *, species_known: bool = True,
-             deposits_known: bool = True) -> Tuple[List[str], Dict[str, Dict[str, Any]]]:
+             deposits_known: bool = True, sea_known: Optional[bool] = None) -> Tuple[List[str], Dict[str, Dict[str, Any]]]:
     """What one settlement makes from its ground, and why (for its specialty).
 
     ``evidence`` is one place of world/goods.py's reading: ``species`` and
@@ -350,10 +360,18 @@ def goods_at(place: Mapping[str, Any], evidence: Mapping[str, Any], *, species_k
     decided them.
     """
     base = _ground_goods(place)
+    sea_known = species_known if sea_known is None else sea_known
     if species_known:
         base = [good for good in base if good not in _SPECIES_DECIDE]
+    if sea_known:
+        # Marine habitat must support marine goods. Freshwater fish has no
+        # species envelope here: retain only an explicit wetland/water proxy.
+        freshwater = (place.get("biome") in {"Marsh", "Swamp forest"}
+                      or place.get("kind") == "monsoon delta") and bool((evidence.get("site") or {}).get("water"))
+        base = [good for good in base if good != "shells" and (good != "fish" or freshwater)]
     rock = _rock_goods(place)
     if deposits_known:
+        base = [good for good in base if good not in _DEPOSITS_DECIDE]
         rock = [good for good in rock if good not in _DEPOSITS_DECIDE]
     goods = base + rock
     why: Dict[str, Dict[str, Any]] = {}
@@ -362,9 +380,11 @@ def goods_at(place: Mapping[str, Any], evidence: Mapping[str, Any], *, species_k
     grows = lambda species: suit.get(species, 0.0) >= GROWS  # noqa: E731
 
     if species_known:
-        for species, good in _STAPLE_SPECIES:
+        for species, good in _staple_sources():
             if grows(species):
                 goods.append(good)
+                why.setdefault(good, {"species": species, "suitability": round(suit[species], 3),
+                                      "method": "habitat_potential"})
         # A pastoral people keeps no vineyards, so its hives and barley are its drink.
         wine_country = grows("grape") and str(place.get("kind") or "") != _PASTORAL
         temp = float(site.get("temp", 12.0))
@@ -408,7 +428,7 @@ def goods_at(place: Mapping[str, Any], evidence: Mapping[str, Any], *, species_k
                 goods.append("honey")
             elif good == "cider":
                 goods.append("fruit")
-    if place.get("port"):
+    if place.get("port") and sea_known:
         sea = {str(key): float(value) for key, value in (evidence.get("sea") or {}).items()}
         for species, made in _SEA_GOODS:
             if sea.get(species, 0.0) >= GROWS:
@@ -425,6 +445,16 @@ def goods_at(place: Mapping[str, Any], evidence: Mapping[str, Any], *, species_k
             if not held or _grade(record) > _grade(held.get("deposit") or {}):
                 why[good] = {"deposit": {key: record.get(key) for key in (
                     "name", "grade", "size", "reason", "mineral_name") if record.get(key)}}
+    for good in _unique(goods):
+        reason = why.setdefault(good, {"method": "biome_or_settlement_proxy", "biome": place.get("biome"),
+                                       "kind": place.get("kind"), "port": bool(place.get("port"))})
+        if reason.get("species"):
+            reason["method"] = "habitat_potential"
+            witness = (evidence.get("sea_evidence" if reason.get("sea") else "species_evidence") or {}).get(reason["species"])
+            if witness:
+                reason["sample"] = dict(witness)
+        if good == "fish" and reason.get("method") == "biome_or_settlement_proxy" and sea_known:
+            reason["method"] = "freshwater_habitat_proxy"
     return _unique(goods), why
 
 
@@ -665,31 +695,71 @@ def _km(a: Mapping[str, float], b: Mapping[str, float], radius_km: float = 6100.
 # Markets and what they hold
 # ---------------------------------------------------------------------------
 
-def manufacture(supply: Dict[str, int]) -> None:
-    """Interpret local feedstocks as craft potential, without factory output.
-
-    The market reckoning assumes the craft is known. Values still count
-    supplying settlements, never tonnes or industrial capacity.
-    """
-    fuel = any(supply.get(key, 0) > 0 for key in ("charcoal", "coal"))
+def manufacture(supply: Dict[str, int], blocked=()) -> None:
+    """Craft potential from available feedstocks; no output tonnage is implied."""
+    blocked = set(blocked)
+    def add(good, count=1):
+        if good not in blocked:
+            supply[good] = count
+    fibre = sum(supply.get(good, 0) for good in _FIBRES)
+    if fibre >= CLOTH_FIBRE:
+        add("textiles", min(fibre, TIER_WEIGHT[0]))
+    if supply.get("textiles", 0) and any(supply.get(good, 0) for good in _DYES):
+        add("dyed_cloth")
     if supply.get("timber", 0) > 0:
-        supply["lumber"] = min(supply["timber"], TIER_WEIGHT[0])
-        supply["cellulose"] = min(supply["timber"], TIER_WEIGHT[0])
+        add("charcoal", min(supply["timber"], TIER_WEIGHT[0]))
+        add("lumber", min(supply["timber"], TIER_WEIGHT[0]))
+        add("cellulose", min(supply["timber"], TIER_WEIGHT[0]))
+    fuel = any(supply.get(key, 0) > 0 for key in ("charcoal", "coal"))
     if any(supply.get(key, 0) > 0 for key in ("cellulose", "linen", "flax", "hemp_rope")) and fuel:
-        supply["paper"] = 1
+        add("paper")
     if supply.get("iron", 0) > 0 and fuel:
-        supply["steel"] = 1
+        add("steel")
     if supply.get("limestone", 0) > 0 and fuel:
-        supply["lime"] = 1
+        add("lime")
     if supply.get("marble", 0) > 0:
-        supply["dressed_marble"] = 1
+        add("dressed_marble")
     if any(supply.get(key, 0) > 0 for key in ("garnet", "diamond", "ruby", "sapphire")):
-        supply["abrasives"] = 1
+        add("abrasives")
+
+
+def _craft_markets(rows, radius_km):
+    """Recompute dependent goods after every author's addition/removal."""
+    for row in rows:
+        if "raw_supply" not in row:
+            continue  # A legacy record cannot separate feedstocks from crafts.
+        blocked = set(row.get("removed") or []) - set(row.get("added") or [])
+        supply = {good: value for good, value in row["raw_supply"].items() if good not in blocked}
+        for good in row.get("added") or []:
+            supply[good] = max(supply.get(good, 0), 1)
+        manufacture(supply, blocked)
+        row["supply"] = supply
+    for row in rows:
+        if "raw_supply" not in row or ("bronze" in row.get("removed", []) and "bronze" not in row.get("added", [])):
+            continue
+        supply = row["supply"]
+        for have, want in (("copper", "tin"), ("tin", "copper")):
+            if not supply.get(have) or "bronze" in supply:
+                continue
+            for other in rows:
+                if not other.get("supply", {}).get(want):
+                    continue
+                if other is row:
+                    cost = 0.0
+                elif row.get("market_connections") is not None:
+                    path = row["market_connections"].get(other["settlement"])
+                    cost = path["cost_km"] if path else None
+                else:
+                    cost = _km(row, other, radius_km) * (SEA if row.get("port") and other.get("port") else 1)
+                if cost is not None and cost <= BRONZE_REACH_KM:
+                    supply["bronze"] = 1
+                    break
 
 
 def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlements: Mapping[str, List[str]],
               names: Optional[Mapping[str, Any]] = None, radius_km: float = 6100.0, *,
-              world_dir: Optional[str] = None, ground: Optional[Mapping[str, Any]] = None
+              world_dir: Optional[str] = None, ground: Optional[Mapping[str, Any]] = None,
+              transport: Optional[List[Dict[str, Any]]] = None, strict_ground: bool = False
               ) -> List[Dict[str, Any]]:
     """Every market: where it is, the towns that trade there, what they make
     and what they are known for.
@@ -706,24 +776,40 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
     places = {row["id"]: {**row, "port": bool((rows.get(row["id"]) or {}).get("port"))}
               for row in all_settlements(summary, names)}
     realm_of = {key: str(realm_id) for realm_id, ids in (realm_settlements or {}).items() for key in ids}
-    markets = [place for place in places.values() if place["tier"] < 2]
+    # Secondary polities may be seated in a town. They need a local market;
+    # otherwise their goods were silently assigned to another realm's capital.
+    realm_rows = {str(row["id"]): row for row in lore.get("realms") or [] if row.get("id")}
+    seats = {realm_id: next((key for key in members if key in places
+                            and places[key]["name"] == realm_rows.get(realm_id, {}).get("capital")), None)
+             for realm_id, members in (realm_settlements or {}).items()}
+    for realm_id, members in (realm_settlements or {}).items():
+        if not seats[realm_id] and not any(key in places and places[key]["tier"] < 2 for key in members):
+            candidates = [key for key in members if key in places]
+            seats[realm_id] = min(candidates, key=lambda key: (places[key]["tier"], key), default=None)
+    markets = [place for place in places.values() if place["tier"] < 2 or place["id"] in seats.values()]
     if not markets:
         return []
     if ground is None and world_dir:
         from .goods import read as read_ground
-        ground = read_ground(world_dir, {key: rows.get(key) or places[key] for key in places})
+        ground = read_ground(world_dir, {key: rows.get(key) or places[key] for key in places}, strict=strict_ground)
     reading = (ground or {}).get("places") or {}
     namer = (ground or {}).get("namer")
-    capital = {str(realm_id): _capital_of(str(realm_id), ids) for realm_id, ids in (realm_settlements or {}).items()}
+    capital = {str(realm_id): seats.get(realm_id) or _capital_of(str(realm_id), ids)
+               for realm_id, ids in (realm_settlements or {}).items()}
     catchment: Dict[str, List[str]] = {place["id"]: [place["id"]] for place in markets}
     for place in places.values():
-        if place["tier"] < 2:
+        if place["id"] in catchment:
             continue
         own = [market for market in markets if realm_of.get(market["id"]) == realm_of.get(place["id"])
                and realm_of.get(place["id"])]
         nearest = min(own or markets, key=lambda market: (_km(place, market, radius_km), market["id"]))
         catchment[nearest["id"]].append(place["id"])
     ordered = sorted(markets, key=lambda row: (row["tier"], row["id"]))
+    from .market_transport import connections, saved_records
+    if transport is None and world_dir:
+        transport = saved_records(world_dir, names or summary.get("names") or {})
+    access = connections(transport, catchment, REACH_KM)
+
     # What every place makes first: a town's specialty is weighed against how
     # many places in the whole world make the same good.
     made_by: Dict[str, Tuple[List[str], Dict[str, Any]]] = {}
@@ -732,6 +818,7 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
         if ground is not None:
             made_by[key] = goods_at(row, reading.get(key) or {},
                                     species_known=bool(ground.get("species_known")),
+                                    sea_known=bool(ground.get("sea_known", ground.get("species_known"))),
                                     deposits_known=bool(ground.get("deposits_known")))
         else:
             made_by[key] = (made_at(row), {})
@@ -740,54 +827,66 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
         for good in made:
             makers[good] = makers.get(good, 0) + 1
     supplies: Dict[str, Dict[str, int]] = {}
+    raw_supplies, evidence_by_market = {}, {}
     specialties: Dict[str, List[Dict[str, Any]]] = {}
     for market in ordered:
         supply: Dict[str, int] = {}
         found: List[Dict[str, Any]] = []
+        contributors = {}
         for key in catchment[market["id"]]:
             row = rows.get(key) or {}
             made, why = made_by[key]
             for good in made:
                 supply[good] = supply.get(good, 0) + TIER_WEIGHT[places[key]["tier"]]
+                contributors.setdefault(good, []).append({"settlement": key,
+                    "weight": TIER_WEIGHT[places[key]["tier"]],
+                    "basis": copy.deepcopy(why.get(good)) or {
+                        "method": "settlement_description", "biome": row.get("biome"),
+                        "kind": row.get("kind"), "port": bool(row.get("port"))}})
             family = namer.family(capital.get(realm_of.get(key, ""))) if namer is not None else None
             record = _specialty(key, row, made, why, reading.get(key) or {}, namer, family, makers)
             if record:
                 found.append(record)
-        # What the market makes of what its towns bring.
-        fibre = sum(supply.get(good, 0) for good in _FIBRES)
-        if fibre >= CLOTH_FIBRE:
-            supply["textiles"] = min(fibre, TIER_WEIGHT[0])
-            if any(good in supply for good in _DYES):
-                supply["dyed_cloth"] = 1
-        manufacture(supply)
+        raw_supplies[market["id"]] = dict(supply)
+        evidence_by_market[market["id"]] = contributors
         supplies[market["id"]] = supply
         specialties[market["id"]] = sorted(
             found, key=lambda item: (places[item["settlement"]]["tier"], -item["score"], item["settlement"]))
-    # Bronze is cast where copper and tin meet: a market with one of them and
-    # the other within reach (half the distance between two ports).
-    for market in ordered:
-        supply = supplies[market["id"]]
-        for have, want in (("copper", "tin"), ("tin", "copper")):
-            if have not in supply or "bronze" in supply:
-                continue
-            for other in ordered:
-                if want not in supplies[other["id"]]:
-                    continue
-                distance = 0.0 if other is market else _km(market, other, radius_km) * (
-                    SEA if market["port"] and other["port"] else 1.0)
-                if distance <= BRONZE_REACH_KM:
-                    supply["bronze"] = 1
-                    break
     out = []
     for market in ordered:
         supply = supplies[market["id"]]
+        from .freshness import digest
+        members = catchment[market["id"]]
+        inputs = {key: {"summary": rows.get(key) or {}, "ground": reading.get(key) or {}}
+                  for key in members}
+        provenance = {"version": MARKET_RULES_VERSION,
+                      "source_fingerprint": digest(inputs, default=str),
+                      "scope": {"settlements": members},
+                      "method": "habitat_and_deposit_potential" if ground and ground.get("species_known") and ground.get("deposits_known")
+                          else "partial_ground_potential" if ground and (ground.get("species_known") or ground.get("deposits_known"))
+                          else "summary_suggestions",
+                      "species_known": bool((ground or {}).get("species_known")),
+                      "sea_known": bool((ground or {}).get("sea_known")),
+                      "deposits_known": bool((ground or {}).get("deposits_known")),
+                      "ground_evidence": copy.deepcopy((ground or {}).get("evidence") or {
+                          "method": "summary_only", "missing": ["saved species and deposit readings"]}),
+                      "supply_units": "relative goods availability index",
+                      "raw_supply_units": "weighted supplying-settlement index",
+                      "tier_weights": list(TIER_WEIGHT),
+                      "limits": "Potential goods, not measured output. Local collection and craft knowledge are assumed; labour, yield and demand are not solved."}
         out.append({"id": f"market_{market['id']}", "settlement": market["id"], "name": market["name"],
                     "radius_km": float(radius_km),
                     "realm_id": realm_of.get(market["id"], ""), "tier": "great market" if market["tier"] == 0 else "market",
                     "lat": round(market["lat"], 4), "lon": round(market["lon"], 4), "port": market["port"],
                     "towns": [key for key in catchment[market["id"]] if key != market["id"]],
                     "supply": dict(sorted(supply.items(), key=lambda item: (-item[1], item[0]))),
-                    "specialties": specialties[market["id"]]})
+                    "specialties": specialties[market["id"]],
+                    "raw_supply": raw_supplies[market["id"]],
+                    "goods_evidence": evidence_by_market[market["id"]], "provenance": provenance,
+                    "market_connections": access["connections"][market["id"]] if access is not None else None,
+                    "transport_basis": {key: value for key, value in access.items() if key != "connections"}
+                        if access is not None else {"method": "straight_line_proxy", "verified": False}})
+    _craft_markets(out, radius_km)
     return out
 
 
@@ -810,20 +909,31 @@ def reckon(rows: List[Dict[str, Any]], radius_km: float = 6100.0) -> None:
     for row in rows:
         prices: Dict[str, Dict[str, Any]] = {}
         for good, sources in makers.items():
-            best, source = None, None
+            best, source, best_path = None, None, None
             for other in sources:
                 if other is row:
-                    best, source = 0.0, other
+                    best, source, best_path = 0.0, other, {"cost_km": 0.0, "distance_km": 0.0, "path_ids": []}
                     break
-                distance = _km(row, other, radius_km) * (SEA if row.get("port") and other.get("port") else 1.0)
+                if row.get("market_connections") is not None:
+                    path = row["market_connections"].get(other["settlement"])
+                    if path is None:
+                        continue
+                else:
+                    length = _km(row, other, radius_km)
+                    path = {"cost_km": length * (SEA if row.get("port") and other.get("port") else 1.0),
+                            "distance_km": length, "path_ids": []}
+                distance = path["cost_km"]
                 if distance <= REACH_KM and (best is None or distance < best):
-                    best, source = distance, other
+                    best, source, best_path = distance, other, path
             if best is None:
                 continue
             value = GOODS.get(good, ("", "", 3.0))[2]
             prices[good] = {"price": round(value * (0.7 if best == 0 else 1.0 + best / 1500.0), 2),
                             "word": _price_word(best), "from": source["id"], "from_name": source["name"],
-                            "distance_km": int(round(best))}
+                            "distance_km": round(best_path["distance_km"], 1),
+                            "cost_km": round(best, 1), "cost_units": "road-equivalent km",
+                            "price_units": "relative price index", "path_ids": best_path["path_ids"],
+                            "method": "local" if source is row else "mapped_path_cost" if row.get("market_connections") is not None else "straight_line_proxy"}
         row["prices"] = dict(sorted(prices.items()))
         supply = row.get("supply") or {}
         row["sells"] = [{"good": good, "label": label(good), "supply": count}
@@ -832,7 +942,8 @@ def reckon(rows: List[Dict[str, Any]], radius_km: float = 6100.0) -> None:
                         key=lambda good: (-prices[good]["price"], good))
         row["buys"] = [{"good": good, "label": label(good), "word": prices[good]["word"],
                         "from": prices[good]["from"], "from_name": prices[good]["from_name"],
-                        "distance_km": prices[good]["distance_km"]} for good in wanted[:MAX_LIST]]
+                        "distance_km": prices[good]["distance_km"], "cost_km": prices[good]["cost_km"],
+                        "method": prices[good]["method"], "path_ids": prices[good]["path_ids"]} for good in wanted[:MAX_LIST]]
         valued = sorted(supply, key=lambda good: (-GOODS.get(good, ("", "", 0))[2], -supply[good], good))
         known = row.get("specialties") or []
         own = next((item for item in known if item.get("settlement") == row.get("settlement")), None)
@@ -870,8 +981,9 @@ def apply(lore: Dict[str, Any], overrides: Any, names: Optional[Mapping[str, Any
     radius_km = float((rows[0].get("radius_km") if rows else None) or 6100.0)
     for row in rows:
         edit = edits.get(row["id"]) or {}
-        supply = {good: count for good, count in (row.get("generated_supply") or row.get("supply") or {}).items()}
-        row["generated_supply"] = dict(supply)
+        baseline = row["generated_supply"] if "generated_supply" in row else row.get("supply") or {}
+        row["generated_supply"] = dict(baseline)
+        supply = dict(baseline)
         for good in edit.get("removed") or []:
             supply.pop(good, None)
         for good in edit.get("added") or []:
@@ -879,6 +991,10 @@ def apply(lore: Dict[str, Any], overrides: Any, names: Optional[Mapping[str, Any
         row["supply"] = supply
         row["added"] = list(edit.get("added") or [])
         row["removed"] = list(edit.get("removed") or [])
+    _craft_markets(rows, radius_km)
+    for row in rows:
+        edit = edits.get(row["id"]) or {}
+        supply = row["supply"]
         row["name"] = str(cities.get(row.get("settlement")) or row.get("name") or row.get("settlement"))
         # The towns' specialties, named from the towns' names as they stand;
         # a good the author struck from the market takes its specialties.
@@ -896,11 +1012,17 @@ def apply(lore: Dict[str, Any], overrides: Any, names: Optional[Mapping[str, Any
         row["specialties"] = named
         row["notes"] = edit.get("notes") or ""
         row["authored"] = bool(edit)
+        row["field_status"] = {"famous_for": "author" if edit.get("famous_for") else "generated_suggestion",
+                               "notes": "author" if edit.get("notes") else "unset",
+                               "supply": "mixed" if row["added"] or row["removed"] else "modelled",
+                               "specialties": "generated_suggestion", "prices": "modelled"}
         row["_famous"] = edit.get("famous_for") or ""
     reckon(rows, radius_km)
     for row in rows:
         row["famous_for"] = row.pop("_famous") or row.get("generated_famous_for") or ""
     lore["markets"] = rows
+    from .economic_facts import sync
+    sync(lore)
     return rows
 
 
@@ -939,7 +1061,7 @@ def realm_trade(lore: Mapping[str, Any], realm_id: str) -> Dict[str, List[str]]:
     others = [row for row in lore.get("markets") or [] if isinstance(row, Mapping) and row.get("realm_id") != realm_id]
     made = {good for row in mine for good in row.get("supply") or {}}
     exports = sorted((good for good in made
-                      if any((row.get("prices") or {}).get(good, {}).get("word") in ("dear", "rare", None)
+                      if any((row.get("prices") or {}).get(good, {}).get("word") in ("dear", "rare")
                              and good not in (row.get("supply") or {}) for row in others)),
                      key=lambda good: (-GOODS.get(good, ("", "", 0))[2], good))
     imports = sorted({item["good"] for row in mine for item in row.get("buys") or []} - made,

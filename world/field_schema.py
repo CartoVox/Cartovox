@@ -1,0 +1,314 @@
+"""Shared numerical field names, units and storage contracts.
+
+The export allowlist is intentionally separate from the complete archive schema:
+metadata scalars and compressed seasonal frames are not full-grid GIS layers.
+"""
+from __future__ import annotations
+
+from typing import Dict
+
+CURRENT_UNITS = "relative vector"
+CURRENT_BASIS = (
+    "Wind-driven circulation normalized by the ocean's 98th-percentile vector "
+    "magnitude before smoothing and coastal projection. Direction and relative "
+    "strength only; not calibrated metres per second or an absolute comparison "
+    "between worlds."
+)
+
+# Public, documented cell fields only.  Keeping this allowlist here makes the
+# download's privacy boundary auditable and prevents later project files from
+# being swept into the archive accidentally.
+FIELD_METADATA: Dict[str, Dict[str, str]] = {
+    "drainage_terrain_before_m": {"title": "Terrain before bounded drainage repair", "units": "metres"},
+    "elevation": {"title": "Surface elevation", "units": "metres"},
+    "land": {"title": "Land mask", "units": "boolean, 1 land"},
+    "plate_id": {"title": "Tectonic plate identifier", "units": "category"},
+    "boundary_type": {"title": "Plate boundary classification", "units": "category"},
+    "boundary_intensity": {"title": "Relative boundary intensity", "units": "0 to 1.4, relative to the 96th percentile"},
+    "plate_velocity_east": {"title": "Eastward plate motion", "units": "radians per million years"},
+    "plate_velocity_north": {"title": "Northward plate motion", "units": "radians per million years"},
+    "continental_crust": {"title": "Continental crust mask", "units": "boolean, 1 continental"},
+    "temp_annual": {"title": "Mean annual temperature", "units": "degrees Celsius"},
+    "temp_warmest": {"title": "Warmest seasonal temperature", "units": "degrees Celsius"},
+    "temp_coldest": {"title": "Coldest seasonal temperature", "units": "degrees Celsius"},
+    "precip_annual": {"title": "Annual precipitation", "units": "millimetres per year"},
+    "wind_u": {"title": "Annual mean eastward near-surface wind", "units": "metres per second"},
+    "wind_v": {"title": "Annual mean northward near-surface wind", "units": "metres per second"},
+    "current_u": {"title": "Eastward surface-ocean current", "units": CURRENT_UNITS, "basis": CURRENT_BASIS},
+    "current_v": {"title": "Northward surface-ocean current", "units": CURRENT_UNITS, "basis": CURRENT_BASIS},
+    "sst_anomaly": {"title": "Sea-surface temperature anomaly from ocean circulation", "units": "degrees Celsius"},
+    "drainage_km2": {"title": "Upstream drainage area", "units": "square kilometres"},
+    "is_river": {"title": "Rendered river network", "units": "boolean, 1 river"},
+    "lake": {"title": "Standing lake mask (fresh or saline)", "units": "boolean, 1 lake"},
+    "salt_pan": {"title": "Endorheic salt-pan mask", "units": "boolean, 1 salt pan"},
+    "flow_angle_rad": {"title": "Continuous downslope flow bearing", "units": "radians clockwise from north"},
+    "hydrology_routing_elevation_m": {"title": "Conditioned hydrology routing surface, including flat gradients", "units": "metres"},
+    "hydrology_filled_elevation_m": {"title": "Depression-filled hydrology surface", "units": "metres"},
+    "flow_receiver_a": {"title": "Primary distributed-flow receiver", "units": "zero-based flattened cell index"},
+    "flow_receiver_b": {"title": "Secondary distributed-flow receiver", "units": "zero-based flattened cell index"},
+    "flow_fraction_a": {"title": "Flow fraction to primary receiver", "units": "0 to 1"},
+    "flow_fraction_b": {"title": "Flow fraction to secondary receiver", "units": "0 to 1"},
+    "drainage_basin_id": {"title": "Outlet-defined drainage basin", "units": "category"},
+    "depression_id": {"title": "Topographic depression identifier", "units": "category, negative is none"},
+    "depression_depth_m": {"title": "Depression depth below spill surface", "units": "metres"},
+    "lake_id": {"title": "Solved lake-node identifier", "units": "category, negative is none"},
+    "lake_regime_id": {"title": "Lake water-balance regime", "units": "category: 1 open, 2 closed fresh, 3 closed saline, 4 small or shallow freshwater lake, 5 evaporative pan"},
+    "lake_depth_m": {"title": "Solved standing-water depth", "units": "metres"},
+    "lake_outlet": {"title": "Solved lake outlet cell", "units": "boolean, 1 outlet"},
+    "runoff_annual_mm": {"title": "Annual surface and baseflow runoff", "units": "millimetres per year"},
+    "drainage_terrain_delta_m": {"title": "Delivered terrain repair before climate reconciliation; positive fill, negative cut", "units": "m"},
+    "drainage_terrain_protected": {"title": "Ground excluded from automatic drainage terrain repair", "units": "boolean"},
+    "hydrology_runoff_source": {"title": "Land contributing local runoff before lake interception", "units": "boolean, 1 contributes; authored sealed ground excluded"},
+    "runoff_midwinter_mm": {"title": "Midwinter runoff", "units": "millimetres in season"},
+    "runoff_spring_mm": {"title": "Spring runoff", "units": "millimetres in season"},
+    "runoff_midsummer_mm": {"title": "Midsummer runoff", "units": "millimetres in season"},
+    "runoff_autumn_mm": {"title": "Autumn runoff", "units": "millimetres in season"},
+    "snowpack_mm": {"title": "End-of-cycle snow-water storage", "units": "millimetres water equivalent"},
+    "snowmelt_fraction": {
+        "title": "Snow and glacier melt input divided by annual runoff",
+        "units": "nonnegative ratio; may exceed 1",
+        "note": "Melt input is measured before interception, infiltration and evapotranspiration losses; this is not a fraction of runoff attributed to melt.",
+    },
+    "groundwater_storage_mm": {"title": "Equilibrated shallow groundwater storage", "units": "millimetres"},
+    "aquifer_id": {
+        "title": "Aquifer body identifier",
+        "units": "category, negative is none",
+        "categories": "metadata/aquifers.json::aquifers",
+    },
+    "depth_to_water_m": {"title": "Water-table depth below the surface", "units": "metres"},
+    "aquifer_thickness_m": {"title": "Saturated aquifer thickness", "units": "metres"},
+    "substrate_permeability": {"title": "Hydrologic substrate permeability", "units": "0 to 1"},
+    "permafrost_fraction": {"title": "Seasonal permafrost fraction", "units": "0 to 1"},
+    "discharge_mean_m3s": {"title": "Mean annual river discharge", "units": "cubic metres per second"},
+    "discharge_min_m3s": {"title": "Minimum seasonal river discharge", "units": "cubic metres per second"},
+    "discharge_peak_m3s": {"title": "Peak seasonal river discharge", "units": "cubic metres per second"},
+    "discharge_midwinter_m3s": {"title": "Midwinter river discharge", "units": "cubic metres per second"},
+    "discharge_spring_m3s": {"title": "Spring river discharge", "units": "cubic metres per second"},
+    "discharge_midsummer_m3s": {"title": "Midsummer river discharge", "units": "cubic metres per second"},
+    "discharge_autumn_m3s": {"title": "Autumn river discharge", "units": "cubic metres per second"},
+    "permanence_index": {"title": "Low-flow to mean-flow permanence", "units": "0 to 1"},
+    "channel_regime_id": {"title": "River permanence class", "units": "category: 1 perennial, 2 seasonal, 3 ephemeral"},
+    "stream_order": {"title": "Strahler stream order", "units": "integer order"},
+    "channel_morphology_id": {"title": "Channel morphology", "units": "category: 1 confined, 2 wandering, 3 meandering, 4 braided, 5 anastomosing"},
+    "channel_width_m": {"title": "Estimated bankfull channel width", "units": "metres"},
+    "channel_depth_m": {"title": "Estimated bankfull channel depth", "units": "metres"},
+    "floodplain_width_km": {"title": "Estimated active floodplain width", "units": "kilometres"},
+    "tidal_range_m": {"title": "Equilibrium tidal range", "units": "metres"},
+    "coastal_tidal_range_m": {"title": "Amplified coastal tidal range", "units": "metres"},
+    "intertidal_fraction": {"title": "Intertidal cell fraction", "units": "0 to 1"},
+    "ice_fraction": {"title": "Annual ice-cover fraction", "units": "0 to 1"},
+    "biome_id": {"title": "Biome identifier", "units": "category"},
+    "canopy": {"title": "Vegetation canopy fraction", "units": "0 to 1"},
+    "aridity": {"title": "Precipitation divided by the Koppen dry-climate threshold", "units": "dimensionless; larger is wetter"},
+    "ridge_evidence": {
+        "title": "Mountain-range ridge evidence", "units": "0 to 1",
+        "note": "descriptive crest evidence; never edits elevation"},
+    "ridge_skeleton_id": {
+        "title": "Ridge centerline system identifier",
+        "units": "category, zero is none",
+        "categories": "metadata/ridge_skeleton.json::systems"},
+    "physiographic_region": {
+        "title": "Natural physiographic region identifier",
+        "units": "category, negative is none",
+        "categories": "metadata/physiography.json::regions",
+    },
+    "lithology_id": {"title": "Effective named rock candidate", "units": "category", "categories": "metadata/geology.json::rocks"},
+    "rock_family_id": {"title": "Effective rock family", "units": "category", "categories": "metadata/geology.json::families"},
+    "surface_cover_id": {"title": "Surficial deposit cover", "units": "category", "categories": "metadata/geology.json::covers"},
+    "present_ice_cover": {"title": "Present ice cover", "units": "boolean", "categories": "metadata/geology.json::ice"},
+    "lithology_authored": {"title": "Author-selected bedrock", "units": "boolean", "categories": "metadata/geology.json::authored"},
+    "bedrock_id": {"title": "Bedrock parent-material class", "units": "category"},
+    "soil_id": {"title": "Terrestrial soil class", "units": "category"},
+    "soil_depth_m": {"title": "Estimated soil profile depth", "units": "metres"},
+    "soil_fertility": {"title": "Relative soil fertility", "units": "0 to 1"},
+    "soil_rockiness": {"title": "Surface rockiness", "units": "0 to 1"},
+    "soil_drainage": {"title": "Free-drainage index", "units": "0 to 1"},
+    "soil_organic_carbon": {"title": "Relative soil organic carbon", "units": "0 to 1"},
+    "surface_crust_age_myr": {"title": "Estimated surface-parent crust age", "units": "million years"},
+    "igneous_province_intensity": {
+        "title": "Flood-basalt province intensity",
+        "units": "relative index, 0 to 2",
+    },
+    "glacial_intensity": {"title": "Cold-phase glacial legacy", "units": "0 to 1"},
+    "glacial_maximum_ice_thickness_m": {"title": "Maximum reconstructed ice thickness", "units": "metres"},
+    "glacial_ice_flux": {"title": "Normalized palaeo-ice flux", "units": "0 to 1"},
+    "glacial_erosion_m": {"title": "Glacial erosion depth", "units": "metres"},
+    "glacial_deposition_m": {"title": "Glacial till deposition depth", "units": "metres"},
+    "glacial_lake_potential": {"title": "Post-glacial lake potential", "units": "0 to 1"},
+    "glacial_lake_density_per_10000_km2": {"title": "Estimated sub-grid glacial lake density", "units": "lakes per 10000 square kilometres"},
+    "resource_primary_id": {"title": "Dominant geological resource province", "units": "category"},
+    "resource_prospectivity": {"title": "Strongest geological prospectivity", "units": "0 to 1"},
+    "resource_diversity": {"title": "Deposit families above prospectivity threshold", "units": "count"},
+    "resource_development_potential": {"title": "Accessible resource-development potential", "units": "0 to 1"},
+    "resource_hydrocarbons": {"title": "Hydrocarbon prospectivity", "units": "0 to 1"},
+    "resource_coal": {"title": "Coal prospectivity", "units": "0 to 1"},
+    "resource_iron": {"title": "Iron prospectivity", "units": "0 to 1"},
+    "resource_banded_iron": {"title": "Banded iron formation prospectivity",
+                             "units": "0 to 1"},
+    "resource_copper": {"title": "Copper and base-metal prospectivity", "units": "0 to 1"},
+    "resource_precious": {"title": "Precious-metal prospectivity", "units": "0 to 1"},
+    "resource_evaporites": {"title": "Salt and evaporite prospectivity", "units": "0 to 1"},
+    "resource_strategic": {"title": "Strategic-mineral prospectivity", "units": "0 to 1"},
+    "resource_geothermal": {"title": "Geothermal prospectivity", "units": "0 to 1"},
+    "suitability": {"title": "Settlement suitability", "units": "0 to 1"},
+    "realm": {"title": "Realm assignment", "units": "category, negative is wilderness"},
+    "realm_growth_km": {"title": "How far its realm had grown to take this ground (-1 outside every realm)",
+                       "units": "kilometres of travel from the realm's seat"},
+    "fantasy_id": {"title": "Fantasy-region identifier", "units": "category"},
+    "fantasy_intensity": {"title": "Fantasy influence intensity", "units": "0 to 1"},
+    "ground_surface": {"title": "Described desert ground (1 gypsum, 2 quartz, 3 golden, "
+                                "4 red, 5 basalt, 6 salt, 7 stony; 0 none)",
+                       "units": "category"},
+    "geologic_terrane_id": {"title": "Deep-time terrane identifier", "units": "category"},
+    "geologic_crust_age_myr": {"title": "Crust age", "units": "million years"},
+    "geologic_crust_thickness_km": {"title": "Crust thickness", "units": "kilometres"},
+}
+
+CATEGORICAL_FIELDS = {
+    "plate_id", "boundary_type", "biome_id", "realm", "fantasy_id",
+    "geologic_terrane_id", "bedrock_id", "soil_id", "lithology_id", "rock_family_id", "surface_cover_id",
+    "resource_primary_id", "resource_diversity",
+    "drainage_basin_id", "depression_id", "lake_id", "lake_regime_id",
+    "channel_regime_id", "stream_order", "channel_morphology_id", "aquifer_id",
+    "physiographic_region", "ridge_skeleton_id", "ground_surface",
+}
+BOOLEAN_FIELDS = {
+    "land", "continental_crust", "is_river", "lake", "salt_pan",
+    "lake_outlet", "present_ice_cover", "lithology_authored", "hydrology_runoff_source", "drainage_terrain_protected",
+}
+
+# Version 1 describes the complete generation archive, not the optional export
+# bundle. An unversioned archive remains readable as legacy; absence must never
+# be used to downgrade a declared v1 archive to the legacy contract.
+ARCHIVE_SCHEMA_VERSION = 2
+SCALAR_FIELDS = {
+    "archive_schema_version": ((), "version", "integer"),
+    "drainage_terrain_schema": ((), "version", "integer"),
+    "lake_routing_schema": ((), "version", "integer"),
+    "climate_coupling_schema": ((), "version", "integer"),
+    "lithology_model_version": ((), "version", "integer"),
+    "moisture_provenance_schema": ((1,), "version", "integer"),
+    "ridge_skeleton_schema": ((1,), "version", "integer"),
+    "orbital_obliquity_deg": ((1,), "degrees", "real"),
+    "orbital_eccentricity": ((1,), "fraction", "real"),
+    "orbital_precession_deg": ((1,), "degrees", "real"),
+    "orbital_distance_au": ((1,), "AU", "real"),
+    "annual_mean_stellar_flux_wm2": ((1,), "W/m2", "real"),
+    "geologic_foundation_age_myr": ((1,), "Myr", "real"),
+}
+EXTRA_GRID_FIELDS = {
+    "precip_ocean_source_mm": ("mm/year", "real"),
+    "precip_recycled_source_mm": ("mm/year", "real"),
+    "precip_unresolved_source_mm": ("mm/year", "real"),
+    "moisture_unresolved_fraction": ("fraction", "real"),
+    "ocean_evaporation_mm": ("mm/year", "real"),
+    "land_evapotranspiration_mm": ("mm/year", "real"),
+    "evaporation_annual_mm": ("mm/year", "real"),
+    "farming_potential": ("fraction", "real"),
+    "farming_origin": ("category, negative is none", "integer"),
+    "wild_crop_count": ("count", "integer"),
+}
+SEASONAL_UNITS = {
+    "temperature": "degC", "pressure": "hPa anomaly relative to 1013 hPa",
+    "wind_u": "m/s", "wind_v": "m/s", "precip_raw": "raw solver rainfall before annual scaling",
+}
+SEASONAL_FIELDS = {
+    f"season_{season}_{field}": units
+    for season in ("midwinter", "spring", "midsummer", "autumn")
+    for field, units in SEASONAL_UNITS.items()
+}
+GEOLOGIC_FIELDS = frozenset({
+    "geologic_terrane_id", "geologic_crust_age_myr",
+    "geologic_crust_thickness_km", "geologic_foundation_age_myr",
+})
+OPTIONAL_FIELDS = GEOLOGIC_FIELDS | {"ground_surface", "lithology_authored"}
+# Frozen for v1. Adding a new optional export must not invalidate older v1
+# worlds. A changed required set needs a new archive version and reader branch.
+REQUIRED_V1_FIELDS = frozenset("""
+annual_mean_stellar_flux_wm2 aquifer_id aquifer_thickness_m archive_schema_version aridity
+bedrock_id biome_id boundary_intensity boundary_type canopy channel_depth_m
+channel_morphology_id channel_regime_id channel_width_m coastal_tidal_range_m continental_crust
+current_u current_v depression_depth_m depression_id depth_to_water_m discharge_autumn_m3s
+discharge_mean_m3s discharge_midsummer_m3s discharge_midwinter_m3s discharge_min_m3s
+discharge_peak_m3s discharge_spring_m3s drainage_basin_id drainage_km2 elevation
+evaporation_annual_mm fantasy_id fantasy_intensity farming_origin farming_potential
+floodplain_width_km flow_angle_rad flow_fraction_a flow_fraction_b flow_receiver_a
+flow_receiver_b glacial_deposition_m glacial_erosion_m glacial_ice_flux glacial_intensity
+glacial_lake_density_per_10000_km2 glacial_lake_potential glacial_maximum_ice_thickness_m
+groundwater_storage_mm hydrology_filled_elevation_m hydrology_routing_elevation_m ice_fraction
+igneous_province_intensity intertidal_fraction is_river lake lake_depth_m lake_id lake_outlet
+lake_regime_id land land_evapotranspiration_mm lithology_id lithology_model_version
+moisture_provenance_schema moisture_unresolved_fraction ocean_evaporation_mm orbital_distance_au
+orbital_eccentricity orbital_obliquity_deg orbital_precession_deg permafrost_fraction
+permanence_index physiographic_region plate_id plate_velocity_east plate_velocity_north
+precip_annual precip_ocean_source_mm precip_recycled_source_mm precip_unresolved_source_mm
+present_ice_cover realm realm_growth_km resource_banded_iron resource_coal resource_copper
+resource_development_potential resource_diversity resource_evaporites resource_geothermal
+resource_hydrocarbons resource_iron resource_precious resource_primary_id resource_prospectivity
+resource_strategic ridge_evidence ridge_skeleton_id ridge_skeleton_schema rock_family_id
+runoff_annual_mm runoff_autumn_mm runoff_midsummer_mm runoff_midwinter_mm runoff_spring_mm
+salt_pan season_autumn_precip_raw season_autumn_pressure season_autumn_temperature
+season_autumn_wind_u season_autumn_wind_v season_midsummer_precip_raw season_midsummer_pressure
+season_midsummer_temperature season_midsummer_wind_u season_midsummer_wind_v
+season_midwinter_precip_raw season_midwinter_pressure season_midwinter_temperature
+season_midwinter_wind_u season_midwinter_wind_v season_spring_precip_raw season_spring_pressure
+season_spring_temperature season_spring_wind_u season_spring_wind_v snowmelt_fraction
+snowpack_mm soil_depth_m soil_drainage soil_fertility soil_id soil_organic_carbon soil_rockiness
+sst_anomaly stream_order substrate_permeability suitability surface_cover_id
+surface_crust_age_myr temp_annual temp_coldest temp_warmest tidal_range_m wild_crop_count wind_u
+wind_v
+""".split())
+REQUIRED_V1_COMPANIONS = (
+    "moisture_provenance.json", "hydrology_graph.json",
+    "tectonic_provenance.json", "orbital_forcing.json",
+)
+REQUIRED_V2_FIELDS = REQUIRED_V1_FIELDS | {"climate_coupling_schema"}
+REQUIRED_V2_COMPANIONS = REQUIRED_V1_COMPANIONS + ("climate_coupling.json",)
+
+
+def storage_contract(name: str, shape: tuple[int, int]) -> dict | None:
+    """Describe shape/type/units without guessing the meaning of unknown data."""
+    if name in SCALAR_FIELDS:
+        dimensions, units, kind = SCALAR_FIELDS[name]
+        return {"shape": dimensions, "units": units, "kind": kind}
+    if name in SEASONAL_FIELDS:
+        # Matches Climate.seasonal_frames: trim odd trailing cells, average 2x2;
+        # tiny test worlds retain the full field instead of collapsing a frame.
+        small = tuple(size // 2 for size in shape)
+        dimensions = shape if min(small) < 2 else small
+        return {"shape": dimensions, "units": SEASONAL_FIELDS[name], "kind": "real"}
+    if name in EXTRA_GRID_FIELDS:
+        units, kind = EXTRA_GRID_FIELDS[name]
+    elif name in FIELD_METADATA:
+        units = FIELD_METADATA[name]["units"]
+        kind = ("boolean" if name in BOOLEAN_FIELDS else "integer"
+                if name in CATEGORICAL_FIELDS or name.startswith("flow_receiver_")
+                else "real")
+    else:
+        return None
+    return {"shape": shape, "units": units, "kind": kind}
+
+
+def category_bounds() -> dict[str, tuple[int, int | None]]:
+    """Use the same category tables as the simulation and its readers."""
+    from .biomes import BIOME_NAMES
+    from .hydrology import CHANNEL_MORPHOLOGY_IDS, CHANNEL_REGIME_NAMES, LAKE_REGIME_NAMES
+    from .lithology import ROCKS, FAMILIES, COVERS
+    from .resources import RESOURCE_NAMES
+    from .surface import BEDROCK_NAMES, SOIL_NAMES
+    bounds = {name: (-1, None) for name in CATEGORICAL_FIELDS}
+    for name, size in {
+        "biome_id": len(BIOME_NAMES), "boundary_type": 7,
+        "bedrock_id": len(BEDROCK_NAMES), "soil_id": len(SOIL_NAMES),
+        "lithology_id": len(ROCKS), "rock_family_id": len(FAMILIES),
+        "surface_cover_id": len(COVERS), "resource_primary_id": len(RESOURCE_NAMES),
+        "lake_regime_id": len(LAKE_REGIME_NAMES),
+        "channel_regime_id": len(CHANNEL_REGIME_NAMES),
+        "channel_morphology_id": len(CHANNEL_MORPHOLOGY_IDS),
+        "ground_surface": 8,
+    }.items():
+        bounds[name] = (0, size - 1)
+    for name in ("plate_id", "resource_diversity", "stream_order", "ridge_skeleton_id", "wild_crop_count"):
+        bounds[name] = (0, None)
+    bounds["farming_origin"] = (-1, None)
+    return bounds

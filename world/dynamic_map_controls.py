@@ -359,8 +359,8 @@ def _view_categories(world_dir: str, view_id: str,
             _category("open", "Open lake with outlet", (49, 118, 183), 1),
             _category("closed_fresh", "Closed fresh lake", (75, 157, 201), 2),
             _category("closed_saline", "Closed saline lake", (144, 118, 170), 3),
-            _category("seasonal_lake", "Seasonal lake", (86, 176, 173), 4),
-            _category("seasonal_salt_pan", "Seasonal salt pan", (202, 171, 115), 5),
+            _category("seasonal_lake", "Small freshwater lake", (86, 176, 173), 4),
+            _category("seasonal_salt_pan", "Evaporative pan", (202, 171, 115), 5),
         ]
     if view_id == "drainage_basins":
         basin = np.asarray(data["drainage_basin_id"], dtype=np.int32)
@@ -568,6 +568,20 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
             recipe = derived_map_recipe(view_id)
             if recipe:
                 result["derived_recipe"] = recipe
+            if view_id == "border_trade":
+                result["reading_note"] = (
+                    "Access cost follows passable ground to saved roads and marine ports. "
+                    "Blank access cells have no reachable network. Equivalent caravan days "
+                    "are a barrier-based comparison, not Travel's itinerary time. Resource "
+                    "contrasts describe potential, not production or traded goods.")
+            elif view_id == "maritime_accessibility":
+                result["reading_note"] = (
+                    "Equivalent sailing days compare wind, current, ice and depth costs; "
+                    "they are not Travel's itinerary time. Ground approaches to the quay "
+                    "are excluded. Unreachable water and lakes have no sailing estimate.")
+            if view_id in {"border_trade", "maritime_accessibility"} and "lake" not in fields:
+                result["reading_note"] += (
+                    " This older archive has no lake mask, so inland water cannot be distinguished.")
             if view_id == "maritime_accessibility":
                 from .decision_maps import maritime_ports
                 from world.travel_settings import SEASONS

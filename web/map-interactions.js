@@ -13,6 +13,7 @@
       '.cell-inspector',
       '.lore-marker',
       '.map-point-marker',
+      '.map-focus-status',
       '.lore-overlay-panel',
       '.lore-feature-card',
       '.deposits-panel',
@@ -98,6 +99,10 @@
           activateMapPoint(event);
         });
         listen(elements.btnCloseCellInspector, 'click', closeCellInspector);
+        listen(node('btn-clear-map-focus'), 'click', () => {
+          closeCellInspector();
+          elements.btnZoomReset?.focus?.({ preventScroll: true });
+        });
         const ResizeObserverClass = context.ResizeObserver;
         if (ResizeObserverClass && image) {
           resizeObserver = new ResizeObserverClass(handleOverlaySync);
@@ -110,7 +115,7 @@
       function dispose() {
         if (!initialized) return;
         initialized = false;
-        cancelPendingFocus();
+        clearFocusMarker();
         for (const entry of listeners.splice(0).reverse()) {
           entry.target.removeEventListener?.(
             entry.type, entry.handler, entry.options);
@@ -185,6 +190,7 @@
       function renderMapInteractionPoints(view) {
         const overlay = elements.mapPointOverlay;
         if (!overlay) return;
+        showFocusMarker(null);
         const points = (view?.interaction_points || []).filter(point =>
           Number.isFinite(Number(point.latitude))
           && Number.isFinite(Number(point.longitude)));
@@ -216,6 +222,10 @@
          look, and goes when the map view is redrawn or another point is
          located. */
       function showFocusMarker(marker) {
+        const status = node('map-focus-status');
+        const label = node('map-focus-label');
+        if (status) status.hidden = true;
+        if (label) label.textContent = '';
         const overlay = elements.mapPointOverlay;
         if (!overlay) return;
         overlay.querySelector?.('.map-focus-marker')?.remove?.();
@@ -226,6 +236,8 @@
         const latitude = Number(marker.latitude);
         const longitude = Number(marker.longitude);
         if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+        if (label) label.textContent = marker.label || 'Located point';
+        if (status) status.hidden = false;
         overlay.insertAdjacentHTML?.('beforeend', `
           <g class="map-point-marker map-focus-marker is-active" tabindex="0" role="button"
              data-map-point="focus"
@@ -242,6 +254,11 @@
           </g>`);
         overlay.classList?.remove('hidden');
         syncMapPointOverlay();
+      }
+
+      function clearFocusMarker() {
+        cancelPendingFocus();
+        showFocusMarker(null);
       }
 
       function syncMapPointOverlay() {
@@ -691,6 +708,7 @@
 
       function closeCellInspector() {
         elements.cellInspector?.classList?.add('hidden');
+        clearFocusMarker();
       }
 
       function clampPan() {
@@ -831,6 +849,7 @@
         mapEventTargetsInterface,
         renderMapInteractionPoints,
         showFocusMarker,
+        clearFocusMarker,
         syncMapPointOverlay,
         activateMapPoint,
         clampPan,

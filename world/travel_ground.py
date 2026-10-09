@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import math
-import os
 from typing import Any, Dict, List, Mapping, Tuple
 
 import numpy as np
 
-from .graph_routes import shortest_paths
 from .route_kinds import (
     RAIL_KINDS,
     ROAD_KIND_PRIORITY,
@@ -19,7 +17,6 @@ from .route_kinds import (
     road_kind,
 )
 from .sphere import Grid
-from world.travel_inputs import _load_json
 from world.travel_settings import MODES
 
 
@@ -76,7 +73,8 @@ def _route_layers(world_dir: str, height: int, width: int, *, features=None
     road = np.full((height, width), len(ROAD_KIND_PRIORITY), dtype=np.int16)
     rail = np.full((height, width), len(RAIL_KINDS), dtype=np.int16)
     if features is None:
-        features = (_load_json(os.path.join(world_dir, "world_features.geojson"), {}).get("features") or [])
+        from .transport_facts import saved_transport_features
+        features = saved_transport_features(world_dir)
     for feature in features:
         geometry = feature.get("geometry") or {}
         properties = feature.get("properties") or {}
@@ -122,11 +120,12 @@ def _road_going(cell_cost: np.ndarray, road_code: np.ndarray, mode: str, *,
 
 
 def _route_kinds_along(path: List[Tuple[int, int]], road_code: np.ndarray,
-                       rail_code: np.ndarray) -> List[Dict[str, Any]]:
-    """Which roads and railways a route runs on, by share of its cells."""
-    total = max(1, len(path))
-    counts: Dict[Tuple[str, str], int] = {}
-    for cell in path:
+                       rail_code: np.ndarray, *, weights=None) -> List[Dict[str, Any]]:
+    """Infrastructure shares, weighted by traversed distance when supplied."""
+    weights = np.ones(len(path)) if weights is None else np.asarray(weights)
+    total = float(weights.sum()) or 1.
+    counts: Dict[Tuple[str, str], float] = {}
+    for cell, weight in zip(path, weights):
         if rail_code[cell] >= 0:
             kind = RAIL_KINDS[int(rail_code[cell])]
             key = ("railway", kind)
@@ -134,7 +133,7 @@ def _route_kinds_along(path: List[Tuple[int, int]], road_code: np.ndarray,
             key = ("road", ROAD_KIND_PRIORITY[int(road_code[cell])])
         else:
             continue
-        counts[key] = counts.get(key, 0) + 1
+        counts[key] = counts.get(key, 0) + float(weight)
     from .route_kinds import route_label
     return [{"type": kind_type, "kind": kind, "label": route_label(kind_type, kind),
              "share": round(count / total, 3)}
@@ -179,79 +178,85 @@ def _edge_cost_km(grid: Grid, start: Tuple[int, int], end: Tuple[int, int],
     rr, cc = end
     edge_km = float(grid.great_circle_km(
         grid.xyz[row, col], grid.xyz[rr, cc]))
-    directional = 1.0
-    if current_u is not None and current_v is not None:
-        width = cell_cost.shape[1]
-        dx = ((cc - col + width // 2) % width) - width // 2
-        dy = rr - row
-        norm = math.hypot(dx, dy) or 1.0
-        flow_norm = math.hypot(float(current_u[row, col]),
-                               float(current_v[row, col])) or 1.0
-        alignment = ((float(current_u[row, col]) / flow_norm) * dx / norm
-                     + (float(current_v[row, col]) / flow_norm) * (-dy) / norm)
-        directional = 1.0 - 0.23 * float(np.clip(alignment, -1.0, 1.0))
+    directional = _current_factor(grid, start, end, current_u, current_v)
     return edge_km * 0.5 * (
         float(cell_cost[row, col]) + float(cell_cost[rr, cc])) * directional
+
+
+def _current_factor(grid, start, end, current_u, current_v):
+    if current_u is None or current_v is None:
+        return 1.
+    if hasattr(grid, "bearing"):
+        east, north = grid.bearing(start, end)
+    else:
+        # The same spherical bearing for callers providing a simulation Grid.
+        row, col = start
+        rr, cc = end
+        delta = grid.lon[cc] - grid.lon[col]
+        east = math.cos(grid.lat[rr]) * math.sin(delta)
+        north = math.cos(grid.lat[row]) * math.sin(grid.lat[rr]) - math.sin(grid.lat[row]) * math.cos(grid.lat[rr]) * math.cos(delta)
+        norm = math.hypot(east, north) or 1.
+        east, north = east / norm, north / norm
+    u, v = float(current_u[start]), float(current_v[start])
+    if not math.isfinite(u) or not math.isfinite(v):
+        raise ValueError("Saved current directions must be finite")
+    norm = math.hypot(u, v)
+    if norm <= 1e-9:
+        return 1.
+    alignment = (u * east + v * north) / norm
+    return 1. - .23 * min(1., max(-1., alignment))
 
 
 def _path_effective_distance(grid: Grid, path: List[Tuple[int, int]],
                              cell_cost: np.ndarray, current_u=None,
                              current_v=None) -> float:
     """Evaluate a chosen path with the common physical movement model."""
-    return float(sum(
-        _edge_cost_km(grid, start, end, cell_cost, current_u, current_v)
-        for start, end in zip(path, path[1:])
-    ))
+    return float(_physical_edge_costs(grid, path, cell_cost, current_u, current_v).sum())
+
+
+def _edge_distances(grid, path):
+    if len(path) < 2:
+        return np.empty(0)
+    cells = np.asarray(path, dtype=int)
+    xyz = grid.xyz[cells[:, 0], cells[:, 1]]
+    return np.asarray(grid.great_circle_km(xyz[:-1], xyz[1:]))
+
+
+def _physical_edge_costs(grid, path, cell_cost, current_u=None, current_v=None):
+    if len(path) < 2:
+        return np.empty(0)
+    cells = np.asarray(path, dtype=int)
+    cost = cell_cost[cells[:, 0], cells[:, 1]]
+    effective = _edge_distances(grid, path) * .5 * (cost[:-1] + cost[1:])
+    if current_u is not None and current_v is not None:
+        effective *= [_current_factor(grid, a, b, current_u, current_v) for a, b in zip(path, path[1:])]
+    return effective
+
+
+def _cell_distance_weights(grid, path):
+    weights = np.zeros(len(path))
+    edge = _edge_distances(grid, path) / 2
+    weights[:-1] += edge
+    weights[1:] += edge
+    return weights
 
 
 def _astar(passable: np.ndarray, cell_cost: np.ndarray, grid: Grid,
            start: Tuple[int, int], goal: Tuple[int, int],
-           current_u=None, current_v=None) -> Tuple[List[Tuple[int, int]], float]:
-    h, w = passable.shape
-    start_i, goal_i = start[0] * w + start[1], goal[0] * w + goal[1]
-    goal_xyz = grid.xyz[goal]
-
-    def heuristic(node):
-        row, col = divmod(node, w)
-        # Keep Travel's established heuristic and physical edge model.
-        return 0.5 * float(grid.great_circle_km(grid.xyz[row, col], goal_xyz))
-
-    offsets = ((-1, -1), (-1, 0), (-1, 1), (0, -1),
-               (0, 1), (1, -1), (1, 0), (1, 1))
-
-    def neighbors(node):
-        row, col = divmod(node, w)
-        for dy, dx in offsets:
-            rr, cc = row + dy, (col + dx) % w
-            if rr < 0 or rr >= h or not passable[rr, cc]:
-                continue
-            # The router skips settled targets before measuring an edge.
-            yield rr * w + cc, lambda start=(row, col), end=(rr, cc): _edge_cost_km(
-                grid, start, end, cell_cost, current_u, current_v)
-
-    routes = shortest_paths(h * w, [start_i], neighbors, goal=goal_i,
-                            heuristic=heuristic)
-    distance, parent = routes.distance, routes.previous
-
-    if not np.isfinite(distance[goal_i]):
+           current_u=None, current_v=None, *, router=None) -> Tuple[List[Tuple[int, int]], float]:
+    from .transport_routing import NativeRouter
+    router = router if router is not None else NativeRouter(passable, grid.radius_km)
+    currents = current_u is not None and current_v is not None
+    multiplier = (lambda a, b: _current_factor(grid, a, b, current_u, current_v)) if currents else None
+    path = router.solve(cell_cost, start, goal, edge_multiplier=multiplier,
+                        min_multiplier=.77 if currents else 1.)
+    if path is None:
         raise ValueError("No route connects those places in this travel mode")
-    nodes = []
-    cursor = goal_i
-    while cursor >= 0:
-        nodes.append(divmod(int(cursor), w))
-        if cursor == start_i:
-            break
-        cursor = int(parent[cursor])
-    if not nodes or nodes[-1] != start:
-        raise ValueError("The route solver could not reconstruct a connected path")
-    nodes.reverse()
-    return nodes, float(distance[goal_i])
+    return path, _path_effective_distance(grid, path, cell_cost, current_u, current_v)
 
 
 def _route_distance(grid: Grid, path: List[Tuple[int, int]]) -> float:
-    return float(sum(
-        grid.great_circle_km(grid.xyz[a], grid.xyz[b])
-        for a, b in zip(path, path[1:])))
+    return float(_edge_distances(grid, path).sum())
 
 
 def _realm_boundary_mask(realm: np.ndarray, land: np.ndarray) -> np.ndarray:
@@ -278,7 +283,7 @@ def _profile_cost(base: np.ndarray, profile: str, *, mode: str,
         # compressed terrain penalties here, then divided this preference
         # score by speed and presented it as elapsed time.  That let Trade road
         # appear faster than Fastest for identical geometry.
-        return np.clip(cost, 0.55, None)
+        return cost
     if profile == "safer":
         cost += 1.10 * np.clip(fantasy, 0.0, 1.0)
         cost += 0.58 * np.clip((np.abs(temperature - 17.0) - 13.0) / 25.0,
@@ -292,6 +297,6 @@ def _profile_cost(base: np.ndarray, profile: str, *, mode: str,
         cost *= 1.0 - 0.18 * settled
         cost *= np.where(resources > 0, 0.94, 1.0)
         cost += 0.10 * boundary
-    # _astar's 0.5× great-circle heuristic remains admissible while still
-    # letting established corridors materially outperform raw ground.
+    # Preference floors are separate from elapsed time. A* derives its lower
+    # bound from the actual selected costs and any current assistance.
     return np.clip(cost, 0.55, None)

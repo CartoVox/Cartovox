@@ -75,7 +75,7 @@ EXPORT_FILES = frozenset({
     "realm_handbooks.zip", "vectors_bundle.zip", "scientific_data.zip",
 })
 EXPORT_DIRS = frozenset({"renders", "handbooks", "vectors", "exports"})
-REVISION_DIRS = frozenset({"revisions", "snapshots", ".migration-backup"})
+REVISION_DIRS = frozenset({"revisions", "snapshots", ".migration-backup", ".retired-generated"})
 BACKUP_FILES = frozenset({"project_backup.cartovox"})
 # ``.export-cache`` holds bundles packed on request from files the world
 # already keeps (the Obsidian vault is zipped from ``codex/`` when asked for).

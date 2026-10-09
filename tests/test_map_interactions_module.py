@@ -326,6 +326,39 @@ def test_new_focus_request_cancels_the_old_image_callback():
     assert result["loadListeners"] == 1
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_dismissing_a_place_cancels_its_pending_focus_without_removing_map_labels():
+    result = _run("""
+      image.complete=false; image.naturalWidth=0;
+      const calls=[],status=control('map-focus-status'),label=control('map-focus-label');
+      document.getElementById=id=>id==='map-focus-status'?status:
+        id==='map-focus-label'?label:null;
+      let marker=null;
+      const ordinary={};
+      pointOverlay.querySelector=selector=>selector==='.map-focus-marker'?marker:ordinary;
+      pointOverlay.insertAdjacentHTML=()=>{marker={remove:()=>{marker=null;}};};
+      const controller=mapInteractions.create({document,window:windowTarget,state,elements,
+        mapGeometry:{geoRectInLayout:()=>({width:800,height:400}),
+          latLonToPoint:()=>({x:2,y:1})},
+        mapWorkspace:{focusPoint:()=>{calls.push('focused');return {zoom:3,pan:{x:0,y:0}};}},
+        inspectMapCell:()=>calls.push('inspected')});
+      controller.focusCoordinate(1,2,'relief',true,{label:'Town'});
+      const stale=[...image.listeners.get('load')][0];
+      controller.showFocusMarker({latitude:1,longitude:2,label:'Town'});
+      const before={hidden:status.hidden,label:label.textContent,marker:Boolean(marker)};
+      controller.clearFocusMarker();
+      image.naturalWidth=100; stale();
+      process.stdout.write(JSON.stringify({before,calls,marker:Boolean(marker),
+        hidden:status.hidden,ordinaryStillVisible:!pointOverlay.classes.has('hidden'),
+        remainingLoads:image.listeners.get('load').size,zoom:state.mapZoom}));
+    """)
+    assert result == {
+        "before": {"hidden": False, "label": "Town", "marker": True},
+        "calls": [], "marker": False, "hidden": True,
+        "ordinaryStillVisible": True, "remainingLoads": 0, "zoom": 1,
+    }
+
+
 def test_app_commands_use_injected_controllers():
     from app_composition_probe import assert_app_commands
     assert_app_commands('world-inspection', 'mapInteractionsDomain', [

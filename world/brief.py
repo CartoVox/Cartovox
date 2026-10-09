@@ -556,7 +556,7 @@ THESIS_SETTING_CUES = (
      r"a thousand lakes?|inland waters)\b",
      {"lake_min_area_km2": 2500.0, "lake_min_depth_m": 35.0,
       "glacial_lake_density": 1.7},
-     "many more mapped lakes"),
+     "stronger glacial lake imprint; lower substantial-lake thresholds"),
     (r"\b(salt lakes?|salt ?pans?|playas?|dry lake|soda lakes?|"
      r"bitter lakes?|closed basins?)\b",
      {"lake_closed_salinity_aridity": 0.62, "lake_evaporation_scale": 1.45},

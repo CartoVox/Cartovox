@@ -62,7 +62,9 @@ def graph(world_dir: str) -> Dict[str, Any]:
             stance = relation.get("stance")
             other = lore_to_node.get(str(relation.get("id")))
             if other and stance and stance != "neutral":
-                edge(own, other, "stance", LABELS.get(stance, stance), COLOURS.get(stance, ""))
+                edge(own, other, "stance", LABELS.get(stance, stance)
+                     + (" (your canon)" if relation.get("authored") else " (suggested)"),
+                     COLOURS.get(stance, ""))
         overlord = realm_ids.get(str(realm.get("overlord") or "").casefold())
         if overlord:
             edge(own, overlord, "vassal", "vassal of", "", directed=True)

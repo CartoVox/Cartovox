@@ -184,23 +184,13 @@ def _route_segments(geometry: Mapping[str, Any]) -> list[list[list[float]]]:
     coordinates = geometry.get("coordinates") or []
     lines = [coordinates] if geometry_type == "LineString" else (
         coordinates if geometry_type == "MultiLineString" else [])
+    from .line_geometry import split_longitude
     output = []
     for line in lines:
-        current = []
-        previous_lon = None
-        for point in line:
-            try:
-                lon, lat = float(point[0]), float(point[1])
-            except (IndexError, TypeError, ValueError):
-                continue
-            if previous_lon is not None and abs(lon - previous_lon) > 180.0:
-                if len(current) >= 2:
-                    output.append(current)
-                current = []
-            current.append([round(lon, 6), round(lat, 6)])
-            previous_lon = lon
-        if len(current) >= 2:
-            output.append(current)
+        try:
+            output.extend(split_longitude(line))
+        except (TypeError, ValueError):
+            continue  # A damaged legacy line cannot establish a connection.
     return output
 
 
@@ -293,17 +283,17 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
         seen.add(marker)
         features.append(row)
 
-    for index, item in enumerate((geojson or {}).get("features") or [], 1):
+    from .transport_facts import saved_transport_features, is_transport_feature, transport_kind
+    mapped = [item for item in (geojson or {}).get("features") or [] if not is_transport_feature(item)]
+    mapped.extend(saved_transport_features(world_dir))
+    for index, item in enumerate(mapped, 1):
         geometry = item.get("geometry") or {}
         properties = item.get("properties") or {}
         coordinates = geometry.get("coordinates") or []
-        route_kind = " ".join(str(properties.get(key) or "")
-                              for key in ("type", "route_class")).lower()
+        route_kind = transport_kind(item)
         segments = _route_segments(geometry)
-        if segments and ("road" in route_kind or "highway" in route_kind
-                         or "sea lane" in route_kind or "railway" in route_kind):
-            category = ("sea_lanes" if "sea lane" in route_kind
-                        else "railways" if "railway" in route_kind else "roads")
+        if segments and route_kind:
+            category = {"sea_lane": "sea_lanes", "railway": "railways", "road": "roads"}[route_kind]
             route_id = str(properties.get("id") or f"route_{index}")
             routes.append({
                 "id": route_id,
@@ -680,8 +670,8 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
         features.append(_feature(
             str(row["id"]), f"Market of {row.get('name')}", "markets", float(row["lat"]), float(row["lon"]),
             source="markets", properties={"kind": row.get("tier")},
-            lore={"summary": (f"Sells {sells}." if sells else "Sells little of its own.")
-                             + (f" Famous for {row['famous_for']}." if row.get("famous_for") else ""),
+            lore={"summary": (f"Potential goods: {sells}." if sells else "No qualifying goods recorded.")
+                             + (f" {'Author specialty' if (row.get('field_status') or {}).get('famous_for') == 'author' else 'Suggested specialty'}: {row['famous_for']}." if row.get("famous_for") else ""),
                   "canon_status": "author_canon" if row.get("authored") else "generated",
                   "codex_view": "realms"}))
 

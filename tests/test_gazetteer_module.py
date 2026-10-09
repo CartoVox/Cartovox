@@ -55,10 +55,12 @@ def test_renderers_escape_everything_and_honour_their_options():
         const closed = gazetteer.renderers({ escapeHtml: esc, figureSrc: path => gazetteer.figureUrl('w1', path) });
         const open = gazetteer.renderers({ escapeHtml: esc, figureSrc: () => null, canInsertFigure: true, openAll: true });
         dossier.name = 'Zhar <b>';
+        dossier.sections[0].facts.push({label:'Potential goods',value:'Iron',status:'modelled'});
         const html = closed.dossierHtml(dossier);
         const all = open.dossierHtml(dossier);
         return {
           escaped: html.includes('Zhar &lt;b&gt;') === false && closed.headerHtml(dossier).includes('Zhar &lt;b&gt;'),
+          modelled: html.includes('Modelled') && html.includes('Potential goods'),
           figure: html.includes('src="/api/worlds/w1/file/city_plans/C1-z.png"') && !html.includes('evil'),
           insertDisabled: html.includes('data-insert-figure="city_plans/C1-z.png" data-caption="Plan" disabled'),
           noFigureWhenUnmapped: !all.includes('<summary>Figures</summary>'),
@@ -74,6 +76,7 @@ def test_renderers_escape_everything_and_honour_their_options():
         };
     """)
     assert result["escaped"] is True
+    assert result["modelled"] is True
     assert result["figure"] is True and result["insertDisabled"] is True
     assert result["noFigureWhenUnmapped"] is True
     assert result["storyClosed"] is True and result["storyOpen"] is True

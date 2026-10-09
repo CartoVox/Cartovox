@@ -507,6 +507,9 @@ class Climate:
         cu, cv = cu * wet, cv * wet
         mag = np.hypot(cu, cv)
         ref = float(np.percentile(mag[wet], 98)) if wet.any() else 1.0
+        # The resulting vector is relative circulation strength, not m/s.
+        from .field_schema import CURRENT_UNITS, CURRENT_BASIS
+        self.current_solver.update(vector_units=CURRENT_UNITS, vector_basis=CURRENT_BASIS)
         scale = 1.0 / max(ref, 1e-12)
         cu, cv = cu * scale, cv * scale
 
@@ -543,6 +546,8 @@ class Climate:
         g, cfg = self.g, self.cfg
         wet = self.ocean
         t = t_ref.copy()
+        # A fixed pseudo-advection scale applied to normalized currents;
+        # this is a modelled SST response, not elapsed physical travel time.
         dt = 2.4e5
         wet_f = wet.astype(float)
         # Fixed wet-cell weights keep both transport and mixing from importing

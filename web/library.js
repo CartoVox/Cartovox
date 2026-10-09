@@ -18,7 +18,7 @@
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
-  const PENDING = ['generating', 'editing', 'interrupted', 'failed', 'incomplete'];
+  const PENDING = ['generating', 'editing', 'interrupted', 'failed', 'incomplete', 'cancelled'];
   const isPending = w => PENDING.includes(w?.project_status);
   const lastActivity = w => Number(w.updated_at) || Number(w.created_at) || 0;
   const searchText = value => String(value ?? '').normalize('NFKD')
@@ -156,13 +156,14 @@
 
     function statusLabelFor(w) {
       if (updates.current === w.id) {
-        return `Updating to ${updates.running || 'this version'}`;
+        return updates.recovering ? 'Rebuilding saved world' : `Updating to ${updates.running || 'this version'}`;
       }
       return w.project_status === 'generating'
         ? 'Generation in progress'
         : w.project_status === 'editing' ? 'Rebuilding edits'
         : w.project_status === 'interrupted' ? 'Generation interrupted'
         : w.project_status === 'failed' ? 'Generation failed'
+        : w.project_status === 'cancelled' ? 'Generation cancelled'
         : w.project_status === 'incomplete' ? 'Incomplete project'
         : w.legacy ? 'Migration ready' : 'Saved';
     }
@@ -405,10 +406,13 @@
             ? `<span class="card-made-with" data-tip="${escapeHtml(`Kept as it was when ${w.kept_version.name || 'its world'} was updated to ${w.kept_version.updated_to || 'a newer version'}.`)}">Previous version</span>` : '',
         ].filter(Boolean);
         const updateOffered = Boolean(w.version_update && !pending);
+        const recovery = w.rebuild_recovery;
+        const unfinishedMessage = recovery?.reason || (w.project_status === 'failed' && w.last_failure?.error
+          ? failureSentence(w.last_failure) : 'The saved outputs could not be verified as a finished world.');
         return `
           <article class="world-card${pending ? ' world-card-pending' : ''}">
             <div class="card-media${showcase?.kind === 'book' ? ' has-book-cover' : ''}">
-              ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' || w.project_status === 'editing' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${w.project_status === 'generating' ? '' : w.project_status === 'editing' ? 'Its maps update when the rebuild finishes.' : w.project_status === 'interrupted' ? 'Closed before its first save.' : w.project_status === 'failed' && w.last_failure?.error ? escapeHtml(failureSentence(w.last_failure)) : 'It never reached a usable save.'}</span></div>`
+              ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' || w.project_status === 'editing' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${w.project_status === 'generating' ? '' : w.project_status === 'editing' ? 'Its maps update when the rebuild finishes.' : escapeHtml(unfinishedMessage)}</span></div>`
                 : `<button class="card-media-open" type="button"
                            aria-label="Open ${escapeHtml(w.name)}"
                            data-ui-action="open-world" data-world-id="${worldId}">
@@ -428,7 +432,9 @@
               <p class="card-activity"><span class="card-status">${escapeHtml(statusLabel)}</span>${saved && !pending ? ` · <time>${escapeHtml(saved)}</time>` : ''}</p>
               ${details.length ? `<p class="card-details">${details.join('<span aria-hidden="true"> · </span>')}</p>` : ''}
               <div class="card-actions">
-                ${pending ? '<button class="btn btn-primary" disabled>Unavailable until committed</button>'
+                ${pending ? recovery?.available
+                  ? `<button class="btn btn-primary btn-sm" data-ui-action="rebuild-world" data-world-id="${worldId}"${updates.current ? ' disabled data-disabled-reason="Another world is being rebuilt."' : ''}>Rebuild saved world</button>`
+                  : '<button class="btn btn-primary" disabled>Unavailable until committed</button>'
                   : `<button class="btn btn-ghost" data-ui-action="open-world" data-world-id="${worldId}" data-i18n="Open">Open</button>`}
                 ${w.legacy && !pending ? `<button class="btn btn-ghost" data-ui-action="migrate-world" data-world-id="${worldId}">Adopt safely</button>` : ''}
                 ${updateOffered ? `<button class="btn btn-ghost" data-ui-action="update-world-version" data-world-id="${worldId}"${!w.version_update.available ? ` disabled data-disabled-reason="${escapeHtml(w.version_update.reason)}"` : updates.current ? ' disabled data-disabled-reason="Another world is updating."' : ''}>Update</button>` : ''}
@@ -834,7 +840,7 @@
        strip above the shelf says which world is updating and can stop. */
     const updates = {
       queue: [], current: null, currentName: '', running: '', total: 0,
-      done: 0, stopping: false, progress: 0, step: '', note: '',
+      done: 0, stopping: false, progress: 0, step: '', note: '', recovering: false,
     };
 
     let restoringUpdates = false;
@@ -848,13 +854,14 @@
         if (!response.ok) throw new Error(data.error || 'Update status unavailable');
         if (updates.current) return; // A local update started during this read.
         const jobs = (data.running || []).filter(job => job.world_id
-          && job.kind === 'version_update' && ['running', 'queued'].includes(job.status));
+          && ['version_update', 'world_recovery'].includes(job.kind) && ['running', 'queued'].includes(job.status));
         jobs.sort((a, b) => Number(b.status === 'running') - Number(a.status === 'running'));
         if (!jobs.length) return;
         const worlds = jobs.map(job => ({
           id: job.world_id,
           name: (state.savedWorlds || []).find(world => world.id === job.world_id)?.name || job.world_id,
           alreadyStarted: true, progress: job.progress, step: job.current_step,
+          recovering: job.kind === 'world_recovery',
         }));
         // Observe the jobs the server already owns; never submit them again.
         enqueue(worlds).catch(error => context.logError?.('Update observer stopped:', error));
@@ -911,7 +918,7 @@
       if (updates.current) {
         const position = Math.min(updates.total, updates.done + 1);
         const percent = Math.round(Number(updates.progress) || 0);
-        html = `<span class="library-update-state"><strong>Updating ${updates.total > 1 ? `${position} of ${updates.total} · ` : ''}${escapeHtml(updates.currentName)}</strong>`
+        html = `<span class="library-update-state"><strong>${updates.recovering ? 'Rebuilding' : 'Updating'} ${updates.total > 1 ? `${position} of ${updates.total} · ` : ''}${escapeHtml(updates.currentName)}</strong>`
           + `<span class="library-update-step">${percent}%${updates.step ? ` · ${escapeHtml(updates.step)}` : ''}</span></span>`
           + `<button type="button" class="btn btn-ghost btn-sm" data-ui-action="stop-world-updates"${updates.stopping ? ' disabled data-disabled-reason="Stopping."' : ''}>${updates.stopping ? 'Stopping…' : 'Stop'}</button>`;
       } else if (updates.note) {
@@ -920,7 +927,7 @@
       strip.innerHTML = html;
       strip.hidden = !html;
       const phase = updates.current
-        ? `${updates.stopping ? 'Stopping' : 'Updating'} ${updates.currentName}${updates.step ? ` · ${updates.step}` : ''}`
+        ? `${updates.stopping ? 'Stopping' : updates.recovering ? 'Rebuilding' : 'Updating'} ${updates.currentName}${updates.step ? ` · ${updates.step}` : ''}`
         : updates.note;
       announceUpdatePhase(phase);
     }
@@ -941,6 +948,16 @@
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'The update did not start');
+      return result;
+    }
+
+    async function startRecovery(worldId) {
+      const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/resimulate`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ recovery: true, overrides: {}, override_strategy: 'append' }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'The rebuild did not start');
       return result;
     }
 
@@ -979,16 +996,21 @@
 
     async function runUpdates() {
       const updated = [];
+      const rebuilt = [];
       let ending = '';
       while (updates.queue.length && !updates.stopping) {
         const world = updates.queue.shift();
         updates.current = world.id;
         updates.currentName = world.name || world.id;
+        updates.recovering = Boolean(world.recovering);
         updates.progress = Number(world.progress) || 0;
         updates.step = String(world.step || '');
         renderUpdateStrip();
         try {
-          if (!world.alreadyStarted) await startUpdate(world.id);
+          if (!world.alreadyStarted) {
+            if (world.recovering) await startRecovery(world.id);
+            else await startUpdate(world.id);
+          }
         } catch (error) {
           ending = `${updates.currentName} did not start: ${error.message}`;
           break;
@@ -996,13 +1018,15 @@
         await loadArchive();
         const result = await waitForUpdate(world.id);
         if (result.status === 'completed') {
-          updated.push(updates.currentName);
+          (world.recovering ? rebuilt : updated).push(updates.currentName);
           updates.done += 1;
         } else if (result.status === 'cancelled') {
-          ending = `Stopped. ${updates.currentName} is unchanged.`;
+          ending = world.recovering
+            ? `Stopped. ${updates.currentName} still needs rebuilding.`
+            : `Stopped. ${updates.currentName} is unchanged.`;
           break;
         } else {
-          ending = `${updates.currentName} did not update: ${result.error || 'it failed'}.`;
+          ending = `${updates.currentName} did not ${world.recovering ? 'rebuild' : 'update'}: ${result.error || 'it failed'}.`;
           break;
         }
         await loadArchive();
@@ -1011,16 +1035,19 @@
         ? `Updated ${updated.length === 1 ? updated[0] : `${updated.length} worlds`}; ${updated.length === 1 ? 'its previous version is' : 'their previous versions are'} in the Library.`
         : '';
       const failed = ending && !ending.startsWith('Stopped');
-      updates.note = [ending || (updates.stopping ? 'Stopped.' : ''), kept].filter(Boolean).join(' ');
+      const recovered = rebuilt.length ? `Rebuilt ${rebuilt.length === 1 ? rebuilt[0] : `${rebuilt.length} worlds`}.` : '';
+      const wasRecovery = updates.recovering;
+      updates.note = [ending || (updates.stopping ? 'Stopped.' : ''), kept, recovered].filter(Boolean).join(' ');
       Object.assign(updates, {
         queue: [], current: null, currentName: '', stopping: false,
-        progress: 0, step: '', total: 0, done: 0,
+        progress: 0, step: '', total: 0, done: 0, recovering: false,
       });
       await loadArchive();
       renderUpdateStrip();
       if (failed) {
-        context.announce?.('failed', 'An update stopped', ending,
-          'Each world updated so far keeps its previous version in the Library.');
+        context.announce?.('failed', wasRecovery ? 'The rebuild stopped' : 'An update stopped', ending,
+          wasRecovery ? 'The world remains in the Library for another recovery attempt.'
+            : 'Each world updated so far keeps its previous version in the Library.');
       }
     }
 
@@ -1032,6 +1059,22 @@
       updates.running = running || updates.running;
       renderUpdateStrip();
       return runUpdates();
+    }
+
+    async function rebuildWorld(worldId) {
+      if (updates.current) return;
+      const world = (state.savedWorlds || []).find(w => w.id === worldId);
+      if (!world?.rebuild_recovery?.available) return;
+      if (!await context.requestConfirmation({
+        eyebrow: 'Recover world', title: `Rebuild ${world.name || worldId}?`,
+        description: 'Rebuild its maps and world details from the saved settings and applied edits. '
+          + 'Your writing and notes are kept. This runs the current generator and replaces unfinished generated outputs. '
+          + (world.rebuild_recovery.configuration_note || ''),
+        confirmLabel: 'Rebuild',
+      })) return;
+      // A different action may have started while the confirmation was open.
+      if (updates.current) return;
+      await enqueue([{ id: worldId, name: world.name, recovering: true }]);
     }
 
     async function updateWorldVersion(worldId) {
@@ -1146,6 +1189,7 @@
       toggleFavorite,
       deleteArchivedWorld,
       updateWorldVersion,
+      rebuildWorld,
       updateAllWorlds,
       stopWorldUpdates,
       renderUpdateStrip,

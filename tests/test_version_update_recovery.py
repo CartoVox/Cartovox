@@ -122,7 +122,7 @@ run_version_update(Handle(), VersionUpdateSpec(
     assert "world_kept" not in {row["id"] for row in manager.list_worlds()}
 
     assert studio._reconcile_interrupted_generations() == [
-        {"world_id": source.name, "status": "completed"}]
+        {"world_id": source.name, "status": "incomplete"}]
     kept = worlds / "world_kept"
     assert not private.exists()
     assert "world_kept" in {row["id"] for row in manager.list_worlds()}

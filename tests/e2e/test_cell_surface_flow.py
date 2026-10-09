@@ -16,8 +16,18 @@ def test_lake_inspection_and_return_to_land_keep_readings_in_their_domain(atlas_
     with np.load(archive, allow_pickle=False) as saved:
         fields = {key: saved[key] for key in saved.files}
     shape = fields["land"].shape
+    fields["current_u"] = np.full(shape, .3)
+    fields["current_v"] = np.full(shape, .4)
     fields["lake"] = np.zeros(shape, dtype=bool)
     fields["lake"][10, 10] = True
+    fields["lake_routing_schema"] = np.asarray(1, dtype=np.int16)
+    fields["lake_regime_id"] = np.zeros(shape, dtype=np.int8)
+    fields["lake_regime_id"][10, 10] = 4
+    fields['drainage_terrain_schema'] = np.asarray(1, dtype=np.int16)
+    fields['drainage_terrain_delta_m'] = np.zeros(shape)
+    fields['drainage_terrain_delta_m'][10, 11] = -12.345
+    fields['drainage_terrain_protected'] = np.zeros(shape, dtype=bool)
+    fields['drainage_terrain_protected'][10, 10] = True
     fields["biome_id"][10, 10] = BIOME_INDEX["lake"]
     for key, value in (("canopy", 1.0), ("soil_depth_m", 1.71),
                        ("soil_rockiness", 0.39), ("tidal_range_m", 4.11),
@@ -45,6 +55,17 @@ def test_lake_inspection_and_return_to_land_keep_readings_in_their_domain(atlas_
     water.scroll_into_view_if_needed()
     assert water.get_by_text("Not modelled for lakes", exact=True).is_visible()
     assert "4.11" not in water.inner_text()
+    assert 'small or shallow freshwater lake' in water.inner_text()
+    assert water.get_by_text('Protected ground', exact=True).count() == 1
+    assert water.get_by_text('Unchanged', exact=True).count() == 1
+    note = water.locator('[data-cell-lake-model]')
+    note.scroll_into_view_if_needed()
+    assert note.is_visible() and 'both downstream flow branches' in note.inner_text()
+    import os
+    from pathlib import Path
+    packet = Path(os.environ.get('ATLAS_E2E_ARTIFACTS', '/private/tmp/cartovox-lake-inspector'))
+    packet.mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=str(packet / f'lake-accounting-{page.viewport_size["width"]}.png'))
     # The note and final action remain reachable when the inspector is scrolled.
     page.locator("#cell-why-run").scroll_into_view_if_needed()
     assert page.locator("#cell-why-run").is_visible()
@@ -55,6 +76,10 @@ def test_lake_inspection_and_return_to_land_keep_readings_in_their_domain(atlas_
     assert "Profile depth" in geology.inner_text()
     assert "1.71" in geology.inner_text()
     assert "Not applicable inland" in water.inner_text()
+    assert 'Lowered' in water.inner_text()
+    assert '12.35' in water.inner_text()
+    water.scroll_into_view_if_needed()
+    page.screenshot(path=str(packet / f'drainage-terrain-{page.viewport_size["width"]}.png'))
 
     inspect(10, 40)  # Open ocean: zero coastal raster must not hide its tide.
     assert "Ocean tidal estimate" in water.inner_text()
@@ -62,3 +87,8 @@ def test_lake_inspection_and_return_to_land_keep_readings_in_their_domain(atlas_
     assert "not a local tide table" in water.inner_text()
     assert geology.locator("h4").text_content() == "Underlying geology"
     assert climate.get_by_text("Canopy", exact=True).count() == 0
+
+    assert climate.get_by_text("Current strength", exact=True).count() == 1
+    assert climate.get_by_text("0.50 relative", exact=True).count() == 1
+    climate.scroll_into_view_if_needed()
+    page.screenshot(path=str(packet / f'ocean-strength-{page.viewport_size["width"]}.png'))

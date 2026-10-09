@@ -580,6 +580,8 @@
       function rehomeReadout() {
         const readout = node('map-dock-readout');
         if (!readout) return;
+        const focusStatus = node('map-focus-status');
+        if (focusStatus) readout.prepend(focusStatus);
         const line = element('div', 'world-readout-line');
         line.id = 'world-readout-line';
         for (const id of ['map-mouse-coords', 'map-hover-reading']) {
@@ -612,6 +614,24 @@
       }
 
       function wireWorkbenchCloses() {
+        for (const [buttonId, panelId, task] of [
+          ['btn-close-world-overview', 'world-context-panel', 'world'],
+          ['btn-close-map-library', 'generated-map-library', 'maps'],
+        ]) {
+          const close = node(buttonId);
+          listen(close, 'click', () => {
+            if (task === 'world') setWorldPanel(false);
+            else hideCompetingPanel(panelId);
+            syncFromPanels();
+            doc.querySelector(`[data-world-task="${task}"]`)?.focus({ preventScroll: true });
+          });
+          listen(node(panelId), 'keydown', event => {
+            if (event.key !== 'Escape' || event.defaultPrevented) return;
+            if (event.target?.matches?.('input[type="search"]') && event.target.value) return;
+            event.preventDefault();
+            close?.click();
+          });
+        }
         for (const [buttonId, panelId] of [
           ['btn-close-render-studio', 'render-studio'],
           ['btn-close-sculptor', 'editor-toolbar'],

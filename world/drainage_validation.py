@@ -1,0 +1,135 @@
+"""Saved visible-terrain repair evidence, independently measured from arrays."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import numpy as np
+
+FIELDS = frozenset({'drainage_terrain_schema', 'drainage_terrain_delta_m', 'drainage_terrain_before_m',
+                    'drainage_terrain_protected'})
+
+
+def reach_elevation_report(elevation, reaches, *, path_key='path'):
+    """Measure delivered precision, including climbs hidden by a reach's net fall.
+
+    These are channel centreline heights, not a water-surface solution. Lake
+    crossings and preserved depressions remain visible in this diagnostic.
+    """
+    z = np.asarray(elevation, dtype=np.float32).astype(float).ravel()
+    net_rises, edge_rises = [], []
+    for reach in reaches:
+        raw = np.asarray(reach[path_key])
+        if raw.ndim != 1 or not np.issubdtype(raw.dtype, np.integer):
+            raise ValueError('River reach cells must be one-dimensional integer indices')
+        if np.any(raw < 0) or np.any(raw >= z.size):
+            raise ValueError('River reach points outside the saved terrain')
+        if raw.size < 2:
+            continue
+        profile = z[raw]
+        net_rises.append(float(profile[-1] - profile[0]))
+        edge_rises.extend(np.diff(profile).tolist())
+    return {
+        'assessed_reaches': len(net_rises),
+        'remaining_uphill_reaches': sum(r > .001 for r in net_rises),
+        'maximum_remaining_rise_m': max([0., *net_rises]),
+        'assessed_channel_edges': len(edge_rises),
+        'remaining_uphill_channel_edges': sum(r > .001 for r in edge_rises),
+        'maximum_channel_edge_rise_m': max([0., *edge_rises]),
+        'height_tolerance_m': .001,
+    }
+
+
+def saved_checks(root, archive):
+    from .climate_coupling import field_fingerprint
+    from .drainage_terrain import MODEL_VERSION
+    from .scientific_validation import InvariantResult
+    from .sphere import Grid
+    root = Path(root)
+    identifier = 'hydrology.terrain_repair'
+    try:
+        report_path = root / 'climate_coupling.json'
+        report = (json.loads(report_path.read_text()).get('terrain_repair')
+                  if report_path.is_file() else None)
+        names = set(archive)
+        if not names.intersection(FIELDS) and report is None:
+            return [InvariantResult(identifier, 'warning',
+                'This world has no recorded visible drainage repair',
+                {'scope': 'Legacy terrain remains readable; repair is unverified'})]
+        if not FIELDS <= names or not isinstance(report, dict):
+            raise ValueError('Visible drainage repair evidence is incomplete')
+        marker = np.asarray(archive['drainage_terrain_schema'])
+        if (marker.shape != () or marker.dtype.kind not in 'iu'
+                or int(marker) != MODEL_VERSION or type(report.get('model_version')) is not int
+                or report['model_version'] != MODEL_VERSION):
+            raise ValueError('Unsupported visible drainage repair version')
+        z = np.asarray(archive['elevation'], dtype=float)
+        land = np.asarray(archive['land'])
+        delta = np.asarray(archive['drainage_terrain_delta_m'])
+        before = np.asarray(archive['drainage_terrain_before_m'])
+        protected = np.asarray(archive['drainage_terrain_protected'])
+        if (z.ndim != 2 or not z.size or delta.shape != z.shape or land.shape != z.shape
+                or protected.shape != z.shape or land.dtype.kind != 'b'
+                or protected.dtype.kind != 'b' or delta.dtype.kind not in 'fiu'
+                or before.shape != z.shape or before.dtype.kind not in 'fiu'
+                or not np.isfinite(before).all()
+                or not np.isfinite(delta).all() or not np.isfinite(z).all()):
+            raise ValueError('Visible drainage repair fields have invalid shapes, types or values')
+        # Two rounded float32 heights may differ by many orders of magnitude.
+        # Subtracting their delta can lose a tiny original height even in
+        # float64. Keep both surfaces instead of weakening fingerprint checks.
+        if not np.array_equal(delta, z-before.astype(float)):
+            raise ValueError('Visible drainage repair delta differs from its saved before/after heights')
+        if np.any(delta[protected | ~land] != 0):
+            raise ValueError('Visible drainage repair modified protected or ocean ground')
+        cfg = json.loads((root / 'world_config.json').read_text())
+        radius = float(cfg['radius_km'])
+        if not np.isfinite(radius) or radius <= 0 or report['radius_km'] != radius:
+            raise ValueError('Visible drainage repair planet radius differs from settings')
+        if (report['shape'] != list(z.shape)
+                or z.shape != (cfg['height'], cfg['width'])):
+            raise ValueError('Visible drainage repair grid differs from settings')
+        for field, value, mask in (
+                ('before_fingerprint', before, False), ('after_fingerprint', z, False),
+                ('land_fingerprint', land, True), ('protected_fingerprint', protected, True)):
+            if report[field] != field_fingerprint(value, mask=mask):
+                raise ValueError(f'Visible drainage repair {field} is stale')
+        bounds = {'maximum_allowed_fill_m': 'hydro_micro_depression_depth_m',
+                  'maximum_allowed_cut_m': 'hydro_breach_max_depth_m',
+                  'maximum_path_cells': 'hydro_breach_max_length_cells'}
+        for recorded, setting in bounds.items():
+            value = float(cfg[setting])
+            if not np.isfinite(value) or value < 0 or report[recorded] != value:
+                raise ValueError(f'Visible drainage repair bound differs from {setting}')
+        # Delta is a difference of two independently rounded float32 heights.
+        tolerance = max(1e-6, 2*float(np.spacing(np.float32(np.max(np.abs(before))))))
+        if (np.any(delta > report['maximum_allowed_fill_m'] + tolerance)
+                or np.any(-delta > report['maximum_allowed_cut_m'] + tolerance)):
+            raise ValueError('Visible drainage repair exceeds its configured height bounds')
+        grid = Grid(z.shape[1], z.shape[0], radius)
+        measured = {
+            'changed_cells': int(np.count_nonzero(delta)),
+            'protected_cells': int(protected.sum()),
+            'maximum_fill_m': float(max(0., delta.max())),
+            'maximum_cut_m': float(max(0., -delta.min())),
+            'filled_volume_km3': float((np.maximum(delta, 0)*grid.cell_area_km2).sum()/1000),
+            'cut_volume_km3': float((np.maximum(-delta, 0)*grid.cell_area_km2).sum()/1000),
+        }
+        for field, value in measured.items():
+            matches = ((type(report[field]) is int and report[field] == value)
+                       if type(value) is int else np.isclose(report[field], value, rtol=1e-10, atol=1e-10))
+            if not matches:
+                raise ValueError(f'Visible drainage repair {field} differs from saved heights')
+        graph = json.loads((root / 'hydrology_graph.json').read_text())
+        geometry = reach_elevation_report(z, graph['river_reaches'], path_key='cells')
+        for field, value in geometry.items():
+            if report[field] != value:
+                raise ValueError(f'Visible drainage repair {field} differs from saved river geometry')
+    except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
+        return [InvariantResult(identifier, 'error', str(error), {})]
+    return [InvariantResult(identifier, 'pass',
+                'Recorded terrain changes match saved heights, protection and configured bounds', measured),
+            InvariantResult('hydrology.visible_channel_heights',
+                'warning' if geometry['remaining_uphill_channel_edges'] else 'pass',
+                'Some channel edges still climb the delivered terrain; inspect lake crossings and preserved depressions'
+                if geometry['remaining_uphill_channel_edges'] else 'Recorded channel edges do not climb the delivered terrain',
+                {**geometry, 'scope': 'All saved channel edges; no lake/depression exclusion. Not a water-surface calculation.'})]

@@ -28,12 +28,14 @@ from typing import Any, Dict, Iterable, Iterator, List, Mapping, Optional, Seque
 
 from .freshness import input_stamp
 from .manifest import read_json
+from .lore_status import field_status, lore_value
 from .political_presentation import NO_REALMS_YET
 
 SCHEMA_VERSION = 1
 
 MEASURED = "measured"
 DERIVED = "derived"
+MODELLED = "modelled"
 SUGGESTION = "suggestion"
 AUTHORED = "authored"
 PROMPT = "prompt"
@@ -44,6 +46,7 @@ PROMPT = "prompt"
 STATUS_LABELS = {
     MEASURED: "Measured by the simulation",
     DERIVED: "Measured: derived from measured fields",
+    MODELLED: "Modelled potential under stated assumptions; not measured production or actual trade",
     SUGGESTION: "Suggested by CartoVox; yours to accept or change",
     AUTHORED: "Your canon: written or accepted by you",
     PROMPT: "Writing prompt that follows from the measurements",
@@ -453,15 +456,19 @@ class _World:
 
     @cached_property
     def features(self) -> List[dict]:
+        from .transport_facts import saved_transport_features, is_transport_feature
         report = self._json("world_features.geojson", {}) or {}
-        return [row for row in (report.get("features") or []) if isinstance(row, Mapping)]
+        return [row for row in (report.get("features") or []) if isinstance(row, Mapping)
+                and not is_transport_feature(row)] + saved_transport_features(self.dir)
 
     @cached_property
     def routes_by_endpoint(self) -> Dict[str, List[dict]]:
+        from .transport_facts import transport_kind
         out: Dict[str, List[dict]] = {}
         for feature in self.features:
             props = feature.get("properties") or {}
-            if props.get("type") not in ("Road", "Sea Lane", "Railway"):
+            kind = transport_kind(feature)
+            if kind is None:
                 continue
             ends = props.get("endpoints") or []
             if len(ends) != 2:
@@ -469,8 +476,7 @@ class _World:
             for here, there in ((ends[0], ends[1]), (ends[1], ends[0])):
                 out.setdefault(str(here), []).append({
                     "to": str(there), "name": props.get("name"),
-                    "kind": {"Sea Lane": "sea lane", "Railway": "railway"}.get(
-                        props.get("type"), "road"),
+                    "kind": kind.replace('_', ' '),
                     "route_class": props.get("route_class"),
                     "length_km": _num(props.get("length_km")),
                 })
@@ -730,7 +736,8 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
     root = os.path.realpath(world_dir)
     stamp = input_stamp(root, ("world_summary.json", "world_lore.json", "physiography.json",
                                "codex/_generated", "city_plans/city_plans.json",
-                               "codex/characters", "divisions.json", "lore_overrides.json"))
+                               "codex/characters", "divisions.json", "lore_overrides.json",
+                               "world_config.json", "world_features.geojson", "transport_source.json"))
     cached = _INDEX_CACHE.get(root)
     if cached and cached[0] == stamp:
         return cached[1]
@@ -1178,7 +1185,7 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
         facts.append(_fact("Sea surface anomaly", f"{_fmt(climate.get('sst_anomaly_c'), 1)} °C against the latitude norm", DERIVED))
     current_from = _compass_from(climate.get("current_east"), climate.get("current_north"))
     if current_from:
-        facts.append(_fact("Current", f"setting from the {current_from} at {_fmt(climate.get('current_speed'), 2)} m/s"))
+        facts.append(_fact("Current", f"flowing from the {current_from}; relative strength {_fmt(climate.get('current_speed'), 2)} (not a measured speed)", DERIVED))
     section = _section("climate", "Climate", facts)
     if section:
         out.append(section)
@@ -1667,12 +1674,18 @@ def _people_section(world: _World, realm_fid: Optional[str]) -> Tuple[Optional[d
             text += f" — {tongue['blurb']}"
         facts.append(_fact("Tongue", text, DERIVED))
         related.append({"id": f"tongues:{language}", "name": str(language).title(), "kind": "tongues", "relation": "tongue"})
-    if lore.get("allies"):
-        facts.append(_fact("Allies", ", ".join(map(str, lore["allies"])), SUGGESTION))
-    if lore.get("rivals"):
-        facts.append(_fact("Rivals", ", ".join(map(str, lore["rivals"])), SUGGESTION))
+    if lore.get("neighbours"):
+        facts.append(_fact("Mapped neighbours", ", ".join(map(str, lore["neighbours"])), MEASURED))
+    if lore.get("relations"):
+        facts.extend((_relations_section(lore) or {}).get("facts") or [])
+    else:
+        for field in ("allies", "rivals"):
+            if lore.get(field):
+                facts.append(_fact(field.title(), ", ".join(map(str, lore[field])),
+                                   AUTHORED if field_status(lore, field) == "author" else SUGGESTION))
     for dispute in lore.get("disputes") or []:
-        facts.append(_fact("Dispute", str(dispute), SUGGESTION))
+        facts.append(_fact("Dispute", str(dispute),
+                           AUTHORED if field_status(lore, "disputes") == "author" else SUGGESTION))
     return _section("people", "People and power", facts), related, language
 
 
@@ -1728,15 +1741,25 @@ def _story_material(world: _World, name: str, *, realm_name: str = "",
     trade = lore.get("trade") or {}
     for bundle in trade.get("resources") or []:
         if isinstance(bundle, Mapping) and _mentions(bundle.get("location"), name):
-            items.append({"kind": "produce", "title": f"Produces {bundle.get('name')}",
-                          "text": f"{bundle.get('category') or ''} — {bundle.get('use') or ''}".strip(" —"), "status": DERIVED})
+            authored = field_status(trade, "resources") == "author"
+            modelled = trade.get("resource_evidence_version") == 1
+            label = "Authored produce" if authored else "Potential goods" if modelled else "Suggested produce"
+            items.append({"kind": "produce", "title": f"{label}: {bundle.get('name')}",
+                          "text": f"{bundle.get('category') or ''} — {bundle.get('use') or ''}".strip(" —"),
+                          "status": AUTHORED if authored else MODELLED if modelled else SUGGESTION})
     for route in trade.get("routes") or []:
         if not isinstance(route, Mapping):
             continue
         if _mentions(route.get("origin"), name) or _mentions(route.get("destination"), name):
+            authored = field_status(trade, "routes") == "author"
+            mapped = (route.get("evidence") or {}).get("method") == "mapped_path_with_recorded_endpoints"
+            cargo, hazard = lore_value(route, "goods_traded"), lore_value(route, "major_hazard")
+            detail = str(cargo or "") + (f"; hazard: {hazard}" if hazard else "")
+            if mapped and not authored:
+                detail = f"Mapped length: {route.get('length_km')} km. Cargo, traffic and hazards are not measured."
             items.append({"kind": "trade", "title": f"{route.get('name')}: {route.get('origin')} ⇄ {route.get('destination')}",
-                          "text": f"{route.get('goods_traded') or ''}" + (f"; hazard: {route['major_hazard']}" if route.get("major_hazard") else ""),
-                          "status": SUGGESTION})
+                          "text": detail, "source_evidence": route.get("evidence") if mapped else None,
+                          "status": AUTHORED if authored else DERIVED if mapped else SUGGESTION})
     for alt in lore.get("interpretation_alternatives") or []:
         if isinstance(alt, Mapping) and name and _mentions(alt.get("subject"), name) and alt.get("subject") == name:
             options = ", ".join(str(row.get("type")) for row in (alt.get("alternatives") or []) if isinstance(row, Mapping) and row.get("type"))
@@ -2126,10 +2149,15 @@ def _relations_section(lore: Mapping[str, Any]) -> Dict[str, Any]:
         if isinstance(item, Mapping) and item.get("stance") not in (None, "neutral"):
             grouped.setdefault(str(item["stance"]), []).append(item)
     for stance in STANCES:
-        rows = grouped.get(stance)
-        if rows:
-            facts.append(_fact(LABELS[stance], ", ".join(str(row.get("name")) for row in rows),
-                               AUTHORED if any(row.get("authored") for row in rows) else DERIVED))
+        rows = grouped.get(stance) or []
+        # One author's decision cannot promote other suggested relations in
+        # the same stance group into authored canon.
+        for authored in (True, False):
+            members = [row for row in rows if bool(row.get("authored")) == authored]
+            if members:
+                label = LABELS[stance] + (" (suggested)" if not authored and any(row.get("authored") for row in rows) else "")
+                facts.append(_fact(label, ", ".join(str(row.get("name")) for row in members),
+                                   AUTHORED if authored else SUGGESTION))
     return _section("relations", "Relations", facts)
 
 
@@ -2235,15 +2263,16 @@ def _division_dossier(world: _World, fid: str) -> Dict[str, Any]:
 
 def _armies_section(world: _World, realm: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     """The realm's regiments and fleets (world/regiments.py): the world's are suggestions."""
-    from .regiments import describe, of_realm
+    from .regiments import describe, of_realm, evidence_text, personnel_complete
     rows = sorted(of_realm(world.lore, str(realm.get("id") or "")),
                   key=lambda row: (row.get("kind") != "army", -int(row.get("total") or 0)))
-    if not rows:
+    if not rows and not (world.lore.get('military_reference') or {}).get('realms', {}).get(str(realm.get('id'))):
         return None
     men = sum(int(row.get("total") or 0) for row in rows)
     ships = sum(int((row.get("units") or {}).get("warships") or 0) for row in rows)
-    facts = [_fact("Under arms", f"{men:,}" + (f", and {ships:,} warships" if ships else ""),
+    facts = [_fact("Under arms" if personnel_complete(rows) else "Recorded personnel (crew incomplete)", f"{men:,}" + (f", and {ships:,} warships" if ships else ""),
                    AUTHORED if any(row.get("authored") for row in rows) else SUGGESTION)]
+    facts.append(_fact('Suggestion basis', evidence_text(world.lore, realm.get('id')), SUGGESTION))
     for row in rows:
         # The author's notes ride as the note, which a player vault leaves out.
         facts.append(_fact(str(row.get("name")), f"{describe(row)} · at {row.get('station_name')}",
@@ -2256,10 +2285,10 @@ def _trade_section(world: _World, realm: Mapping[str, Any]) -> Optional[Dict[str
     from .markets import realm_trade
     trade = realm_trade(world.lore, str(realm.get("id") or ""))
     return _section("trade", "Trade", [
-        _fact("Exports", ", ".join(trade["exports"]), DERIVED, "made here and dear in other realms' markets"),
-        _fact("Imports", ", ".join(trade["imports"]), DERIVED, "dear or rare in every market of the realm"),
-        _fact("Known for", ", ".join(trade.get("specialties") or []), DERIVED,
-              "its towns' named drinks and luxuries")])
+        _fact("Possible exports", ", ".join(trade["exports"]), MODELLED, "local goods with higher estimated costs at reachable markets; demand and shipments are not established"),
+        _fact("Possible imports", ", ".join(trade["imports"]), MODELLED, "nonlocal goods with higher estimated access costs; actual purchases are not established"),
+        _fact("Suggested specialties", ", ".join(trade.get("specialties") or []), SUGGESTION,
+              "proposed names and descriptions based on local goods potential")])
 
 
 def _market_section(world: _World, fid: str) -> Optional[Dict[str, Any]]:
@@ -2272,23 +2301,35 @@ def _market_section(world: _World, fid: str) -> Optional[Dict[str, Any]]:
     # wine, a port's pearls, the stones of a worked deposit).
     specialties = [item for item in market.get("specialties") or [] if isinstance(item, Mapping)]
     own = next((item for item in specialties if item.get("settlement") == fid), None)
-    known = ([_fact("Known for", specialty_line(own), DERIVED,
-                    "what its ground makes best; strike the good from its market to set it aside")]
+    known = ([_fact("Suggested specialty", specialty_line(own), SUGGESTION,
+                    "a proposed specialty based on local goods potential; remove its good from the market to set it aside")]
              if own else [])
     if market.get("settlement") != fid:
         return _section("market", "Market", [
-            _fact("Trades at", f"{market.get('name')}, its nearest market", DERIVED)] + known)
-    status = AUTHORED if market.get("authored") else DERIVED
+            _fact("Local collection market", str(market.get('name')), MODELLED,
+                  "nearest market in its realm when assigned; local collection is assumed, not proven by a route")] + known)
+    status = AUTHORED if (market.get("field_status") or {}).get("famous_for") == "author" else SUGGESTION
     others = [str(item.get("name")) for item in specialties if item is not own and item.get("name")]
-    facts = [_fact("Market", f"a {market.get('tier')} for {len(market.get('towns') or [])} towns", DERIVED),
+    facts = [_fact("Market", f"a {market.get('tier')} collecting from {len(market.get('towns') or [])} towns", MODELLED),
              *known,
              _fact("Famous for", str(market.get("famous_for") or ""), status, str(market.get("notes") or "")),
              _fact("Its towns' specialties", ", ".join(others[:6]) + (f", and {len(others) - 6} more" if len(others) > 6 else ""),
-                   DERIVED, "each town's best drink or luxury, brought to this market"),
-             _fact("Sells", ", ".join(item["label"] for item in market.get("sells") or []), status),
-             _fact("Buys", "; ".join(f"{item['label']} ({item['word']}, from {item['from_name']})"
-                                    for item in market.get("buys") or []), DERIVED,
-                   "the dearest goods it can reach; price follows distance from where a good is made")]
+                   SUGGESTION, "proposed drinks or luxuries, not established production"),
+             _fact("Potential goods", ", ".join(item["label"] for item in market.get("sells") or []), MODELLED,
+                   "relative availability only; output, labour, demand and actual shipments are not measured"),
+             _fact("Possible outside suppliers", "; ".join(f"{item['label']} ({item['word']}, from {item['from_name']})"
+                                    for item in market.get("buys") or []), MODELLED,
+                   "relative cost estimates along recorded routes" if market.get("market_connections") is not None else
+                   "legacy straight-line access estimates; mapped connectivity is unverified")]
+    from .markets import label
+    if market.get("added"):
+        facts.append(_fact("Author-added goods", ", ".join(label(good) for good in market["added"]), AUTHORED))
+    if market.get("removed"):
+        facts.append(_fact("Author-excluded goods", ", ".join(label(good) for good in market["removed"]), AUTHORED))
+    basis = market.get("provenance") or {}
+    if basis:
+        facts.append(_fact("Evidence and limits", str(basis.get("method", "unknown")).replace("_", " "), MODELLED,
+                           str(basis.get("limits") or "")))
     return _section("market", "Market", facts)
 
 
@@ -2359,8 +2400,10 @@ def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
         values = [str(v) for v in (geo.get(key) or [])]
         if values:
             facts.append(_fact(label, ", ".join(values)))
-    if _num(geo.get("lakes")):
-        facts.append(_fact("Lakes", f"{_fmt(geo.get('lakes'))} cells of standing water"))
+    if geo.get("lake_area_km2") is not None:
+        facts.append(_fact("Lakes", f"{_km2(geo.get('lake_area_km2'))} of standing water"))
+    elif _num(geo.get("lakes")):
+        facts.append(_fact("Lakes", f"{_fmt(geo.get('lakes'))} mapped cells of standing water (area not recorded)"))
     regions = [row for row in (geo.get("natural_regions") or []) if isinstance(row, Mapping)]
     if regions:
         facts.append(_fact("Natural regions", ", ".join(f"{row.get('name')} ({row.get('label')}, {_fmt(row.get('share_of_realm_pct'))}% of the realm)" for row in regions[:6])))
@@ -2815,16 +2858,28 @@ def _lake_dossier(world: _World, fid: str) -> Dict[str, Any]:
     dossier = _base("lakes", fid, name, f"lake of {_km2(site.get('area_km2'))}", lat, lon)
     facts = [_fact("Area", _km2(site.get("area_km2")))]
     area = _num(site.get("area_km2")) or 0.0
+    cell = _landmark_common(world, dossier, lat, lon, name=name,
+                            radius_km=max(150.0, math.sqrt(area / math.pi) * 2.0),
+                            bucket="lakes", fid=fid)
+    lake_id = ((cell or {}).get("hydrology") or {}).get("lake_id")
     nodes = [n for n in ((world.summary.get("standing_water") or {}).get("nodes") or []) if isinstance(n, Mapping)]
-    node = min(nodes, key=lambda n: abs((_num(n.get("area_km2")) or 0.0) - area), default=None)
-    if node and area and abs((_num(node.get("area_km2")) or 0.0) - area) <= area * 0.05:
-        regime = str(node.get("regime") or "").replace("_", " ")
-        facts.append(_fact("Kind", f"{regime}; {'drains to the sea' if node.get('hydrologically_open') else 'a closed basin — salt gathers, and the shoreline moves with the years'}", DERIVED))
-        facts.append(_fact("Depth", f"{_m(node.get('maximum_depth_m'))} at most; {_fmt(node.get('volume_km3'))} km³ of water"))
+    # Area is not identity: neighbouring or unrelated lakes can be equally large.
+    matches = [n for n in nodes if lake_id is not None and n.get("id") == lake_id]
+    node = matches[0] if len(matches) == 1 else None
+    if node:
+        regime = str(node.get("regime") or "unknown")
+        if regime == "seasonal_lake":
+            regime = "small_freshwater_lake"
+        connection = ("has a recorded outlet" if node.get("hydrologically_open")
+                      else "closed in the saved water-balance scenario")
+        facts.append(_fact("Kind", f"{regime.replace('_', ' ')}; {connection}", DERIVED))
+        facts.append(_fact("Depth", f"{_m(node.get('maximum_depth_m'))} at most; {_fmt(node.get('volume_km3'))} km³ of water", DERIVED))
         if _num(node.get("residence_time_years")):
-            facts.append(_fact("Water turns over", f"every {_fmt(node.get('residence_time_years'), 1)} years", DERIVED))
-    dossier["sections"].append(_section("lake", "The lake", facts))
-    _landmark_common(world, dossier, lat, lon, name=name, radius_km=max(150.0, math.sqrt(area / math.pi) * 2.0), bucket="lakes", fid=fid)
+            facts.append(_fact("Scenario residence estimate", f"{_fmt(node.get('residence_time_years'), 1)} years", DERIVED))
+        dossier["caveats"].append("Lake level and residence time are water-balance scenario estimates; an outlet alone does not establish a route to the sea.")
+    else:
+        dossier["caveats"].append("The name anchor has no unique saved lake identity; depth and drainage details are unavailable.")
+    dossier["sections"].insert(0, _section("lake", "The lake", facts))
     return _finish(world, dossier)
 
 

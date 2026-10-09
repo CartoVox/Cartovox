@@ -99,6 +99,18 @@ def _handbook_pages(root: Path) -> set[str]:
             if path.stem not in {"README", "Other_Polities"}}
 
 
+def test_handbook_lake_area_never_uses_equatorial_pixel_area(tmp_path):
+    stats = _stats()
+    stats["realm_geography"]["C1"].update(lakes=12, lake_area_km2=1234.0)
+    stats["realm_geography"]["C2"]["lakes"] = 12
+    build_handbooks(str(tmp_path), _lore(), stats)
+    current = (tmp_path / "handbooks" / "Realm 1.md").read_text()
+    legacy = (tmp_path / "handbooks" / "Realm 2.md").read_text()
+    assert "1,234 km² of standing water" in current
+    assert "12 mapped cells of standing water (area not recorded)" in legacy
+    assert "4,800 km²" not in current + legacy
+
+
 def test_fresh_world_keeps_all_realms_but_only_expands_promoted_realms(
         tmp_path: Path):
     lore = _lore()
@@ -253,7 +265,7 @@ def test_government_alternatives_cite_all_five_measured_dimensions():
                  "1 recorded route touches Fordhaven",
                  "ore and highland wool"):
         assert fact in rendered
-    assert "account for movement through the limited passes toward Gate Range" \
+    assert "account for the mapped proximity of Gate Range; usable passes are not recorded" \
         in rendered
 
 

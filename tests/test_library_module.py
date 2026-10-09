@@ -189,6 +189,45 @@ def _run_library_async(script):
     return json.loads(result.stdout)
 
 
+@pytest.mark.parametrize("outcome", ["completed", "cancelled", "failed"])
+def test_library_rebuild_tracks_recovery_without_promising_a_previous_copy(outcome):
+    result = _run_library_async("""
+        const requests = [], confirmations = [], announcements = [];
+        let progressCard = '';
+        const strip = {innerHTML:'', hidden:true};
+        const grid = {innerHTML:'', querySelectorAll:()=>[]};
+        const world = {id:'world_recover',name:'Recover Me',project_status:'incomplete',
+          stats:{},rebuild_recovery:{available:true,configuration_note:'Saved settings are current.'}};
+        const controller = library.create({
+          document:{getElementById:id => id === 'library-version-updates' ? strip : null},
+          state:{savedWorlds:[world]},elements:{archiveGrid:grid},value:String,displayUnit:()=>'',
+          requestConfirmation:async value=>{confirmations.push(value);return true;},
+          announce:(...args)=>announcements.push(args),
+          fetch:async (url, options={})=>{
+            requests.push({url,body:options.body});
+            if (url.includes('/generate/status')) progressCard = grid.innerHTML;
+            return {ok:true,json:async()=> url.includes('/generate/status')
+              ? {status:OUTCOME,progress:100,error:OUTCOME==='failed'?'bad archive':null}
+              : url === '/api/worlds' ? {worlds:[world]} : {running:[],entries:[]}};
+          },
+        });
+        controller.render([world]);
+        const card = grid.innerHTML;
+        await controller.rebuildWorld(world.id);
+        return {requests,confirmations,announcements,card,progressCard,strip:strip.innerHTML};
+    """.replace("OUTCOME", json.dumps(outcome)))
+    assert 'data-ui-action="rebuild-world"' in result["card"]
+    assert "could not be verified" in result["card"]
+    assert "Rebuilding saved world" in result["progressCard"]
+    assert "Updating to" not in result["progressCard"]
+    assert "Your writing and notes are kept" in result["confirmations"][0]["description"]
+    mutations = [row for row in result["requests"] if row.get("body")]
+    assert len(mutations) == 1 and mutations[0]["url"].endswith("/resimulate")
+    assert json.loads(mutations[0]["body"]) == {"recovery": True, "overrides": {}, "override_strategy": "append"}
+    assert "previous version" not in result["strip"]
+    assert {"completed": "Rebuilt Recover Me", "cancelled": "still needs rebuilding", "failed": "did not rebuild"}[outcome] in result["strip"]
+
+
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_shelf_is_busy_while_listing_and_says_when_listing_failed():
     result = _run_library_async("""

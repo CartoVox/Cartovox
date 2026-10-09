@@ -461,6 +461,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
         plate_id = int(_cell(data, "plate_id", row, col, shape, -1))
         wind_u = _cell(data, "wind_u", row, col, shape)
         wind_v = _cell(data, "wind_v", row, col, shape)
+        from .field_schema import CURRENT_UNITS, CURRENT_BASIS
         current_u = _cell(data, "current_u", row, col, shape)
         current_v = _cell(data, "current_v", row, col, shape)
 
@@ -890,10 +891,13 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "wind_north": _round(wind_v, 2),
                 "wind_speed": _round(math.hypot(wind_u, wind_v), 2)
                     if wind_u is not None and wind_v is not None else None,
-                "current_east": _round(current_u, 2),
-                "current_north": _round(current_v, 2),
+                "current_units": CURRENT_UNITS if current_u is not None and current_v is not None else None,
+                "current_basis": CURRENT_BASIS if current_u is not None and current_v is not None else None,
+                # Historical response key: magnitude in current_units, not m/s.
                 "current_speed": _round(math.hypot(current_u, current_v), 2)
                     if current_u is not None and current_v is not None else None,
+                "current_east": _round(current_u, 2),
+                "current_north": _round(current_v, 2),
                 "sst_anomaly_c": _round(_cell(
                     data, "sst_anomaly", row, col, shape), 2),
                 "ground": _ground_heat(
@@ -901,6 +905,12 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     biome_id, land, water_body),
             },
             "hydrology": {
+                "terrain_repair_model": (int(np.asarray(data.saved["drainage_terrain_schema"]).item())
+                                         if "drainage_terrain_schema" in data.files else None),
+                "terrain_repair_m": _round(_cell(
+                    data, "drainage_terrain_delta_m", row, col, shape), 3),
+                "terrain_repair_protected": _cell(
+                    data, "drainage_terrain_protected", row, col, shape),
                 "aquifer": aquifer,
                 "aquifer_id": aquifer_id if aquifer_id >= 0 else None,
                 "depth_to_water_m": _round(_cell(
@@ -945,6 +955,8 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "lake": lake,
                 "salt_pan": bool(_cell(data, "salt_pan", row, col, shape, False)),
                 "lake_id": lake_id if lake_id >= 0 else None,
+                "lake_flow_model": (int(np.asarray(data.saved["lake_routing_schema"]).item())
+                                    if "lake_routing_schema" in data.files else None),
                 "lake_regime_id": (
                     lake_regime_id if lake_regime_id > 0 else None),
                 "lake_regime": LAKE_REGIME_NAMES.get(lake_regime_id, "none"),
@@ -1083,7 +1095,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 result["surface_geology"][field] = None
         if land:
             for field in ("sea_ice", "marine_zone", "current_east",
-                          "current_north", "current_speed", "sst_anomaly_c"):
+                          "current_north", "current_speed", "current_units", "current_basis", "sst_anomaly_c"):
                 result["climate"][field] = None
         if tidal_scope not in ("ocean", "coastal"):
             for field in ("tidal_range_m", "coastal_tidal_range_m",

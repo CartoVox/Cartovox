@@ -41,7 +41,7 @@ LAKE_REGIME_NAMES = {
     1: "open",
     2: "closed_fresh",
     3: "closed_saline",
-    4: "seasonal_lake",
+    4: "small_or_shallow_freshwater_lake",
     5: "seasonal_salt_pan",
 }
 
@@ -451,7 +451,7 @@ class Hydrology:
             if a >= 0 and wa > 0.0:
                 acc_a[a] += acc_a[idx] * wa
                 acc_v[:, a] += acc_v[:, idx] * wa
-            if b >= 0 and b != a and wb > 0.0:
+            if b >= 0 and wb > 0.0:
                 acc_a[b] += acc_a[idx] * wb
                 acc_v[:, b] += acc_v[:, idx] * wb
 
@@ -690,7 +690,25 @@ class Hydrology:
         return self._solve_lake_nodes()
 
     def _solve_lake_nodes(self):
-        """Solve equilibrium levels and outlets for preserved depressions."""
+        """Solve with all basin bypasses cut before any lake budget is read.
+
+        Interleaved basins can have early raw-flow exits into a basin whose
+        final cell precedes their own. Cutting that exit later would invalidate
+        an already solved budget. Author-vetoed basins are removed and the
+        network replayed from its original volumes until no new veto occurs.
+        """
+        seasonal = getattr(self, "discharge_seasonal_m3yr", self.discharge_m3yr[None, ...])
+        original = seasonal.copy()
+        excluded = set()
+        while True:
+            seasonal[...] = original
+            result = self._solve_lake_nodes_pass(excluded)
+            if result is not None:
+                self.lake_routing["excluded_basins"] = sorted(excluded)
+                return result
+
+    def _solve_lake_nodes_pass(self, excluded):
+        """One acyclic budget pass over the current candidate basin set."""
 
         g, cfg = self.g, self.cfg
         shape = self.land.shape
@@ -705,32 +723,29 @@ class Hydrology:
 
         preserved_basins = [
             basin for basin in getattr(self, "depression_basins", [])
-            if basin.conditioning == "preserve"]
-        by_id = {int(basin.id): basin for basin in preserved_basins}
-
-        def upstream_depth(basin):
-            depth = 0
-            parent_id = int(basin.parent_id)
-            seen = {int(basin.id)}
-            while parent_id in by_id and parent_id not in seen:
-                seen.add(parent_id)
-                depth += 1
-                parent_id = int(by_id[parent_id].parent_id)
-            return depth
-
-        # A child's parent is the next depression downstream. Solving deepest
-        # children first lets each lake's corrected outflow feed the next lake
-        # in a chain instead of double-counting the raw filled-surface route.
-        preserved_basins.sort(key=upstream_depth, reverse=True)
+            if basin.conditioning == "preserve" and basin.id not in excluded]
+        from .lake_routing import LakeRouting, MODEL_VERSION
+        order = np.lexsort((self.flat_distance.reshape(-1), self.filled.reshape(-1)))[::-1]
+        seasonal_grid = getattr(self, "discharge_seasonal_m3yr", self.discharge_m3yr[None, ...])
+        router = LakeRouting(
+            np.stack((self.flow_receiver_a, self.flow_receiver_b)),
+            np.stack((self.flow_fraction_a, self.flow_fraction_b)),
+            seasonal_grid, self.land, order)
+        # Every outlet is strictly later than all its basin's cells. Ordering
+        # basins by their last cell therefore also orders their water budgets.
+        preserved_basins.sort(key=lambda basin: int(router.rank[
+            basin.cells[:, 0] * g.w + basin.cells[:, 1]].max()))
+        tokens = {}
+        rejected = set()
+        for basin in preserved_basins:
+            flat_cells = basin.cells[:, 0] * g.w + basin.cells[:, 1]
+            _, tokens[basin.id] = router.intercept(flat_cells)
         for basin in preserved_basins:
             cells = np.asarray(basin.cells, dtype=np.int64)
             ys, xs = cells[:, 0], cells[:, 1]
             if cells.size == 0:
+                rejected.add(basin.id)
                 continue
-            basin_area = float(area[ys, xs].sum())
-            if basin_area < min(float(cfg.lake_min_area_km2) * 0.35, 2000.0):
-                continue
-
             precipitation_mm = float(np.average(
                 self.precip[ys, xs], weights=area[ys, xs]))
             temperature_c = float(np.average(
@@ -744,18 +759,7 @@ class Hydrology:
             seepage_mm = float(cfg.lake_seepage_mm_yr) * (
                 0.55 + 0.90 * np.clip(aridity, 0.0, 1.0))
 
-            basin_discharge = np.asarray(self.discharge_m3yr[ys, xs], dtype=float)
-            inlet_index = int(np.argmax(basin_discharge))
-            inlet_y, inlet_x = int(ys[inlet_index]), int(xs[inlet_index])
-            if hasattr(self, "discharge_seasonal_m3yr"):
-                routed_seasonal_inflow = np.asarray(
-                    self.discharge_seasonal_m3yr[:, inlet_y, inlet_x], dtype=float)
-                season_weights = np.asarray(
-                    self.discharge_season_weights, dtype=float)
-            else:
-                routed_seasonal_inflow = np.array(
-                    [float(basin_discharge[inlet_index])], dtype=float)
-                season_weights = np.array([1.0], dtype=float)
+            season_weights = np.asarray(getattr(self, "discharge_season_weights", [1.]), dtype=float)
             ground = z[ys, xs]
             order = np.argsort(ground)
             cumulative_area = np.cumsum(area[ys[order], xs[order]])
@@ -763,7 +767,14 @@ class Hydrology:
             spill_wet = ground < spill_level + 1e-6
             spill_area = float(area[ys[spill_wet], xs[spill_wet]].sum())
             if spill_area <= 0.0:
+                rejected.add(basin.id)
                 continue
+
+            flat_cells = ys * g.w + xs
+            if router.rank[int(basin.outlet_cell)] <= router.rank[flat_cells].max():
+                raise ValueError("Lake outlet must be downstream of every basin cell")
+            intercepted_edges = tokens[basin.id]
+            routed_seasonal_inflow = router.boundary_flux(intercepted_edges)
 
             # m3/yr: one millimetre over one square kilometre is 1,000 m3.
             if self.climate is not None and getattr(self.climate, "seasons", None):
@@ -795,6 +806,9 @@ class Hydrology:
                 this subtraction a lake receives its own rain twice: once as
                 routed terrestrial runoff and again as direct precipitation.
                 """
+                wet_mask = np.asarray(wet_mask, dtype=bool).copy()
+                if self.sealed is not None:
+                    wet_mask &= ~self.sealed[ys, xs]
                 if hasattr(self, "runoff_seasonal_mm"):
                     local = np.sum(
                         self.runoff_seasonal_mm[:, ys[wet_mask], xs[wet_mask]]
@@ -836,12 +850,14 @@ class Hydrology:
 
             wet = ground < level
             if not wet.any():
+                rejected.add(basin.id)
                 continue
             wy, wx = ys[wet], xs[wet]
             authored_land = getattr(self, "authored_land_mask", None)
             if authored_land is not None and np.any(authored_land[wy, wx]):
                 # Decide before routing lake flux. Clipping the painted water
                 # after solving would leave phantom lakes in the river graph.
+                rejected.add(basin.id)
                 continue
             lake_exclusions = np.asarray(getattr(
                 self, "lake_exclusion_mask", np.zeros(shape, dtype=bool)),
@@ -853,6 +869,7 @@ class Hydrology:
                         wy[excluded_anchors], wx[excluded_anchors]):
                     counts[(int(anchor_y), int(anchor_x))] = int(wet.sum())
                 self.lake_exclusion_counts = counts
+                rejected.add(basin.id)
                 continue
             seasonal_inflow = external_inflow(wet)
             inflow = float(seasonal_inflow.sum())
@@ -867,17 +884,17 @@ class Hydrology:
                 regime = "open" if open_lake else (
                     "closed_saline" if saline else "closed_fresh")
             else:
-                regime = "seasonal_salt_pan" if saline else "seasonal_lake"
+                regime = "seasonal_salt_pan" if saline else "small_freshwater_lake"
 
             node_id = len(nodes)
-            if permanent:
+            if permanent or not saline:
                 lake[wy, wx] = True
                 regime_id[wy, wx] = {
-                    "open": 1, "closed_fresh": 2, "closed_saline": 3}[regime]
+                    "open": 1, "closed_fresh": 2, "closed_saline": 3,
+                    "small_freshwater_lake": 4}[regime]
             else:
                 pan[wy, wx] = True
-                regime_id[wy, wx] = (
-                    5 if regime == "seasonal_salt_pan" else 4)
+                regime_id[wy, wx] = 5
             lake_id[wy, wx] = node_id
             water_depth[wy, wx] = np.maximum(level - z[wy, wx], 0.0)
 
@@ -929,10 +946,34 @@ class Hydrology:
                     float(value) for value in seasonal_outflow),
                 storage_change_m3yr=storage_change,
                 residence_time_years=residence,
+                routing={"model_version": MODEL_VERSION,
+                    "regime_basis": "Size/depth and annual water-balance class; size alone does not establish seasonal drying.",
+                    "boundary_edge_count": len(intercepted_edges[1]),
+                    "intercepted_seasonal_m3": routed_seasonal_inflow.tolist(),
+                    "displaced_runoff_seasonal_m3": (routed_seasonal_inflow - seasonal_inflow).tolist()},
             ))
-            self._route_lake_flux(
-                int(basin.outlet_cell), outflow, seasonal_outflow)
+            router.release(int(basin.outlet_cell), seasonal_outflow)
 
+        if rejected:
+            excluded.update(rejected)
+            return None
+
+        self.discharge_seasonal_m3yr = router.volumes.reshape(seasonal_grid.shape)
+        self.discharge_m3yr = self.discharge_seasonal_m3yr.sum(axis=0)
+        seconds_year = float(cfg.year_length_days) * float(cfg.day_length_hours) * 3600.
+        weights = np.asarray(getattr(self, "discharge_season_weights", [1.]), dtype=float)
+        rates = self.discharge_seasonal_m3yr / (seconds_year * weights[:, None, None])
+        self.discharge_mean_m3s = self.discharge_m3yr / seconds_year
+        self.discharge_min_m3s = rates.min(axis=0)
+        self.discharge_peak_m3s = rates.max(axis=0)
+        self.permanence_index = self.discharge_min_m3s / np.maximum(self.discharge_mean_m3s, 1e-9)
+        self.lake_routing = {"model_version": MODEL_VERSION,
+            "method": "All candidate basin exits cut before solving; releases propagated on both distributed branches",
+            "season_weights": weights.tolist(), "seconds_per_year": seconds_year,
+            "solved_basins": len(nodes), "roundoff_clipped_m3": router.roundoff_clipped_m3,
+            "limits": "Equilibrium-area lake proxy with reported storage residual; not a time-resolved lake forecast. "
+                      "Small preserved basins participate even when below permanent-lake display thresholds. "
+                      "Authored dry ground and lake exclusions retain their explicit exceptions."}
         self.lake = lake
         self.salt_pan = pan
         self.water = lake | pan
@@ -947,52 +988,6 @@ class Hydrology:
                 if self.land[oy, ox] and not self.water[oy, ox]:
                     self.lake_outlet[oy, ox] = True
         return self.lake
-
-    def _route_lake_flux(self, outlet_cell, annual_outflow, seasonal_outflow):
-        """Replace raw through-basin flux along the downstream channel path."""
-
-        if outlet_cell < 0:
-            return
-        downstream = self._downstream_index().reshape(-1)
-        land = self.land.reshape(-1)
-        annual = self.discharge_m3yr.reshape(-1)
-        seasonal_grid = getattr(self, "discharge_seasonal_m3yr", None)
-        seasonal_flat = (seasonal_grid.reshape(seasonal_grid.shape[0], -1)
-                         if seasonal_grid is not None else None)
-        seasonal_target = np.asarray(seasonal_outflow, dtype=float)
-        annual_delta = float(annual_outflow) - float(annual[outlet_cell])
-        seasonal_delta = None
-        if seasonal_flat is not None and seasonal_target.size == seasonal_flat.shape[0]:
-            seasonal_delta = seasonal_target - seasonal_flat[:, outlet_cell]
-
-        cursor = int(outlet_cell)
-        seen = set()
-        for _ in range(self.g.h * self.g.w):
-            if cursor < 0 or cursor in seen or not land[cursor]:
-                break
-            seen.add(cursor)
-            annual[cursor] = max(0.0, annual[cursor] + annual_delta)
-            if seasonal_delta is not None:
-                seasonal_flat[:, cursor] = np.maximum(
-                    seasonal_flat[:, cursor] + seasonal_delta, 0.0)
-                annual[cursor] = float(seasonal_flat[:, cursor].sum())
-            cursor = int(downstream[cursor])
-
-        if seasonal_flat is not None:
-            seconds_year = (
-                float(self.cfg.year_length_days)
-                * float(self.cfg.day_length_hours) * 3600.0)
-            weights = np.maximum(
-                np.asarray(self.discharge_season_weights, dtype=float), 1e-6)
-            for cell in seen:
-                rates = seasonal_flat[:, cell] / (weights * seconds_year)
-                y, x = divmod(cell, self.g.w)
-                self.discharge_mean_m3s[y, x] = annual[cell] / seconds_year
-                self.discharge_min_m3s[y, x] = float(rates.min())
-                self.discharge_peak_m3s[y, x] = float(rates.max())
-                self.permanence_index[y, x] = (
-                    self.discharge_min_m3s[y, x]
-                    / max(self.discharge_mean_m3s[y, x], 1e-9))
 
     def _has_interior(mask, ys, xs, h, w):
         """True if any cell of the basin has all four neighbours inside it."""
@@ -1917,6 +1912,8 @@ class Hydrology:
         """Return stable, lossless cell fields for the saved world archive."""
 
         fields = {
+            "lake_routing_schema": np.asarray(self.lake_routing["model_version"], dtype=np.int16),
+            "hydrology_runoff_source": (self.land.copy() if self.sealed is None else self.land & ~self.sealed),
             "drainage_km2": self.drainage_km2.astype(np.float32),
             "is_river": self.is_river,
             "lake": self.lake,
@@ -1956,6 +1953,13 @@ class Hydrology:
             "channel_depth_m": self.channel_depth_m.astype(np.float32),
             "floodplain_width_km": self.floodplain_width_km.astype(np.float32),
         })
+        if hasattr(self, "terrain_repair_delta_m"):
+            fields.update({
+                "drainage_terrain_schema": np.asarray(1, dtype=np.int16),
+                "drainage_terrain_delta_m": np.asarray(self.terrain_repair_delta_m, dtype=np.float64),
+                "drainage_terrain_before_m": np.asarray(self.terrain_repair_before_m, dtype=np.float32),
+                "drainage_terrain_protected": np.asarray(self.terrain_repair_protected, dtype=bool),
+            })
         season_keys = ("midwinter", "spring", "midsummer", "autumn")
         for index, key in enumerate(season_keys):
             if index < self.runoff_seasonal_mm.shape[0]:

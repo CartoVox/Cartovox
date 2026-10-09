@@ -18,7 +18,7 @@ REGIME_NAMES = {
     1: "open",
     2: "closed_fresh",
     3: "closed_saline",
-    4: "seasonal_lake",
+    4: "small_freshwater_lake",
     5: "seasonal_salt_pan",
 }
 
@@ -123,7 +123,7 @@ def _regime_for(identity: int, cells: np.ndarray,
                 regime_id: np.ndarray | None, node: Any) -> str:
     named = str(_value(node, "regime", "") or "")
     if named:
-        return named
+        return "small_freshwater_lake" if named == "seasonal_lake" else named
     if regime_id is None:
         return "unknown"
     values, counts = np.unique(regime_id[cells], return_counts=True)

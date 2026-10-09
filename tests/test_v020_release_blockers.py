@@ -108,7 +108,7 @@ class V020ReleaseBlockerTests(unittest.TestCase):
                 studio.JOBS.pop("world_live", None)
 
             self.assertEqual(changed, [
-                {"world_id": "world_committed", "status": "completed"},
+                {"world_id": "world_committed", "status": "interrupted"},
                 {"world_id": "world_interrupted", "status": "interrupted"},
             ])
             self.assertEqual(
@@ -116,7 +116,7 @@ class V020ReleaseBlockerTests(unittest.TestCase):
                 "interrupted")
             self.assertEqual(
                 json.load(open(os.path.join(committed_dir, "world.json")))["project_status"],
-                "completed")
+                "interrupted")
             self.assertEqual(
                 json.load(open(os.path.join(live_dir, "world.json")))["project_status"],
                 "generating")
@@ -132,7 +132,7 @@ class V020ReleaseBlockerTests(unittest.TestCase):
         script = open("web/library.js", encoding="utf-8").read()
         self.assertIn("'interrupted'", script)
         self.assertIn("Generation interrupted", script)
-        self.assertIn("Closed before its first save", script)
+        self.assertIn("saved outputs could not be verified", script)
 
     def test_chronicle_strips_obsidian_markup(self):
         with tempfile.TemporaryDirectory() as world_dir:

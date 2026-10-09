@@ -39,6 +39,8 @@ world's markets can be traced back to.
 from __future__ import annotations
 
 from functools import lru_cache
+import json
+import math
 import os
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
@@ -46,7 +48,23 @@ import numpy as np
 
 #: Bumped when the catalogue or the picker's output changes shape (2: the
 #: sea, bees and silkworms, uses, needs and the key; river reach in km).
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
+HABITAT_VERSION = 2  # configured sphere, periodic slope, exact water distance
+DEFAULT_RADIUS_KM = 6100.0
+
+
+def saved_radius_km(world_dir):
+    """Use recorded radius; absent legacy settings use the generator default."""
+    if not world_dir:
+        return DEFAULT_RADIUS_KM
+    try:
+        with open(os.path.join(world_dir, "world_config.json"), encoding="utf-8") as handle:
+            radius = float(json.load(handle).get("radius_km", DEFAULT_RADIUS_KM))
+    except FileNotFoundError:
+        return DEFAULT_RADIUS_KM
+    if not math.isfinite(radius) or radius <= 0:
+        raise ValueError("Habitat planet radius must be finite and positive")
+    return radius
 
 GROUPS = (
     ("crops", "Crops"),
@@ -520,7 +538,10 @@ def _dilate(mask: np.ndarray, steps: int) -> np.ndarray:
 class Habitat:
     """The saved fields every envelope reads, derived once per world."""
 
-    def __init__(self, fields: Mapping[str, Any]):
+    def __init__(self, fields: Mapping[str, Any], *, radius_km: float = DEFAULT_RADIUS_KM):
+        if not math.isfinite(radius_km) or radius_km <= 0:
+            raise ValueError("Habitat planet radius must be finite and positive")
+        self.radius_km = float(radius_km)
         f = {name: np.asarray(fields[name]) for name in fields}
         self._fields = f
         self.shape = f["elevation"].shape
@@ -536,15 +557,18 @@ class Habitat:
         self.drainage_quality = np.clip(np.asarray(
             f.get("soil_drainage", np.full(self.shape, 0.5)), dtype=np.float32), 0.0, 1.0)
         rows, cols = self.shape
-        # Slope as metres per metre on the saved grid (a sphere of Earth's
-        # size is close enough for a habitat threshold).
-        cell_m = 40_030_000.0 / cols
+        # Physical gradient on the configured sphere. East-west is periodic;
+        # latitude edges use one-sided derivatives, never polar wrapping.
+        dy = math.pi * self.radius_km * 1000 / rows
+        cell_m = 2 * math.pi * self.radius_km * 1000 / cols
         lat = np.deg2rad(90.0 - (np.arange(rows) + 0.5) * 180.0 / rows)
-        dx = cell_m * np.maximum(np.cos(lat), 0.05)[:, None]
-        gy, gx = np.gradient(self.elevation)
-        self.slope = np.hypot(gx / dx, gy / cell_m).astype(np.float32)
+        dx = cell_m * np.cos(lat)[:, None]
+        gx = (np.roll(self.elevation, -1, axis=1) - np.roll(self.elevation, 1, axis=1)) / 2
+        gy = np.gradient(self.elevation, axis=0) if rows > 1 else np.zeros_like(self.elevation)
+        self.slope = np.hypot(gx / dx, gy / dy).astype(np.float32)
         river = np.asarray(f.get("is_river", np.zeros(self.shape)), dtype=bool)
         lake = np.asarray(f.get("lake", np.zeros(self.shape)), dtype=bool)
+        self.ocean = ~self.land & ~lake
         drainage = np.asarray(f.get("drainage_km2", np.zeros(self.shape)), dtype=np.float32)
         # Real rivers, not every channel: the saved river mask marks about an
         # eighth of the land, and reach to all of it made a paddy crop or a
@@ -552,11 +576,11 @@ class Habitat:
         # people would farm along; lakes count whole. The river's own cell
         # always counts; its neighbours only when they lie within reach.
         wet = lake | (river & (drainage > RIVER_CATCHMENT_KM2))
-        cell_km = cell_m / 1000.0
-        full, part = (int(reach // cell_km) for reach in WATER_REACH_KM)
-        self.water = np.where(_dilate(wet, full), 1.0,
-                              np.where(_dilate(wet, part), 0.4, 0.0)).astype(np.float32)
-        self.coast = (self.land & _dilate(~self.land, 1)).astype(np.float32)
+        from .measurements import nearest_mask_distance_km
+        distance = nearest_mask_distance_km(wet, self.radius_km, max_distance_km=WATER_REACH_KM[1])
+        self.water = np.where(distance <= WATER_REACH_KM[0], 1.0,
+                              np.where(distance <= WATER_REACH_KM[1], 0.4, 0.0)).astype(np.float32)
+        self.coast = (self.land & _dilate(self.ocean, 1)).astype(np.float32)
         # Slope over a saved cell tens of kilometres wide is small whatever the
         # ground, and smaller on a coarser grid; so steepness is judged against
         # this world's own rugged ground (its 95th percentile of land slope).
@@ -664,12 +688,12 @@ class Habitat:
         if "ice_max" in s:
             limit = float(s["ice_max"])
             value *= np.clip(1.0 - (sea["ice"] - limit) / 0.25, 0.0, 1.0)
-        value = np.where(self.land, 0.0, value)
+        value = np.where(self.ocean, value, 0.0)
         return np.clip(value, 0.0, 1.0).astype(np.float32)
 
     def shares(self, suitability: np.ndarray, *, sea: bool = False) -> Dict[str, float]:
         """Shares of the world's land (or, for a sea species, its sea)."""
-        home = ~self.land if sea else self.land
+        home = self.ocean if sea else self.land
         total = float(self.area[home].sum()) or 1.0
         return {
             "thrives": float(self.area[home & (suitability >= THRIVES)].sum()) / total,
@@ -701,9 +725,9 @@ def species(species_id: Optional[str]) -> Mapping[str, Any]:
     return SPECIES_BY_ID[key]
 
 
-def suitability_fields(fields: Mapping[str, Any], species_id: Optional[str]) -> Dict[str, np.ndarray]:
+def suitability_fields(fields: Mapping[str, Any], species_id: Optional[str], *, radius_km=DEFAULT_RADIUS_KM) -> Dict[str, np.ndarray]:
     """The derived field the map draws, for one species."""
-    return {"species_suitability": Habitat(fields).suitability(species(species_id))}
+    return {"species_suitability": Habitat(fields, radius_km=radius_km).suitability(species(species_id))}
 
 
 # ------------------------------------------------------------ plain words
@@ -824,18 +848,19 @@ def key_rows() -> Dict[str, Any]:
 # ----------------------------------------------------------- the picker
 
 @lru_cache(maxsize=8)
-def _world_summary(data_path: str, mtime_ns: int, schema: int) -> tuple:
+def _world_summary(data_path: str, mtime_ns: tuple, schema: int, radius_km: float) -> tuple:
     del mtime_ns, schema  # cache keys only
     with np.load(data_path, allow_pickle=False) as data:
         missing = [name for name in REQUIRED_FIELDS if name not in data.files]
         if missing:
             return ()
-        habitat = Habitat(saved_fields(data))
+        habitat = Habitat(saved_fields(data), radius_km=radius_km)
     rows = []
     for row in SPECIES:
         sea = is_sea_species(row)
         shares = habitat.shares(habitat.suitability(row), sea=sea)
         rows.append((row["id"], round(shares["thrives"], 4), round(shares["lives"], 4)))
+        habitat._memo.clear()  # stream species instead of holding the whole catalogue
     return tuple(rows)
 
 
@@ -845,11 +870,14 @@ def world_summary(world_dir: str) -> Dict[str, Dict[str, float]]:
     to read."""
     path = os.path.join(world_dir, "world_data.npz")
     try:
-        stamp = os.stat(path).st_mtime_ns
+        from .freshness import stat_stamp
+        stamp = stat_stamp(path)
+        if len(stamp) == 1:
+            return {}
     except OSError:
         return {}
     return {key: {"thrives": thrives, "lives": lives}
-            for key, thrives, lives in _world_summary(path, stamp, SCHEMA_VERSION)}
+            for key, thrives, lives in _world_summary(path, stamp, SCHEMA_VERSION, saved_radius_km(world_dir))}
 
 
 def species_parameter(world_dir: str) -> Optional[Dict[str, Any]]:

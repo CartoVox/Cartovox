@@ -202,7 +202,7 @@ def test_author_lake_exclusion_participates_in_the_flux_solve():
     assert rebuilt.lake_id[row, col] == -1
 
 
-def test_seasonal_open_lake_keeps_its_solved_outlet():
+def test_small_open_lake_keeps_its_solved_outlet():
     grid, elevation, land = _island_grid(96, 48)
     cy, cx = grid.h // 2, grid.w // 2
     elevation[cy - 4:cy + 5, cx - 7:cx + 8] -= 1500.0
@@ -214,14 +214,14 @@ def test_seasonal_open_lake_keeps_its_solved_outlet():
     hydro = Hydrology(
         grid, cfg, elevation, land,
         np.full(elevation.shape, 2200.0), np.full(elevation.shape, 12.0)).run()
-    seasonal_open = [
+    small_open = [
         node for node in hydro.lake_nodes
-        if node.regime == "seasonal_lake" and node.hydrologically_open
+        if node.regime == "small_freshwater_lake" and node.hydrologically_open
     ]
-    assert seasonal_open
-    assert all(node.outlet_cell >= 0 for node in seasonal_open)
-    assert all(node.outflow_m3yr > 0.0 for node in seasonal_open)
-    assert hydro.river_diagnostics["open_lakes"] >= len(seasonal_open)
+    assert small_open
+    assert all(node.outlet_cell >= 0 for node in small_open)
+    assert all(node.outflow_m3yr > 0.0 for node in small_open)
+    assert hydro.river_diagnostics["open_lakes"] >= len(small_open)
 
 
 def test_invalid_lake_topology_health_error_has_a_view_location():

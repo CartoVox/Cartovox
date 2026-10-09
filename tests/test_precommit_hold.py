@@ -95,3 +95,22 @@ def test_a_failed_commit_callback_still_restores_the_prewrite_inputs(tmp_path, m
     assert json.loads((world / "world_names.generated.json").read_text()) == {"world": "Old"}
     assert not (world / "atlas_source.json").exists()
     assert (world / "world_data.npz").read_bytes() == b"archive"
+
+
+@pytest.mark.parametrize("before", ["completed", "incomplete"])
+@pytest.mark.parametrize("commit_first", [False, True])
+def test_direct_rebuild_owns_and_restores_readiness(tmp_path, monkeypatch, before, commit_first):
+    from world.manifest import ensure_manifest, load_manifest
+    world = _world(tmp_path)
+    ensure_manifest(str(world), world_id="w", seed=1, project_status=before)
+
+    def fake(*_args, commit_callback, **_kwargs):
+        assert load_manifest(str(world))["project_status"] == "editing"
+        if commit_first:
+            commit_callback()
+        raise RuntimeError("stopped")
+
+    monkeypatch.setattr(override, "_resimulate_with_overrides", fake)
+    with pytest.raises(RuntimeError, match="stopped"):
+        override.resimulate_with_overrides("w", 1, None, {}, output_dir=str(world))
+    assert load_manifest(str(world))["project_status"] == ("incomplete" if commit_first else before)

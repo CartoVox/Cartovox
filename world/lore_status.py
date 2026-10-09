@@ -84,6 +84,20 @@ def mark_author_fields(record: Dict[str, Any], fields: Iterable[str]) -> None:
         set_field_status(record, str(field), AUTHOR_STATUS)
 
 
+def trade_section(trade: Mapping[str, Any], field: str) -> tuple[str, str]:
+    """Consistent headings and evidence limits for written trade views."""
+    if field_status(trade, field) == AUTHOR_STATUS:
+        return ("Authored resources" if field == "resources" else "Authored trade routes",
+                "Recorded by the author; these choices may extend beyond the mapped evidence.")
+    if field == "resources":
+        if trade.get("resource_evidence_version") == 1:
+            return ("Local goods potential", "These goods share the market model's local evidence and author choices. Quantities, demand and actual shipments are not measured.")
+        return ("Suggested produce", "Settlement types suggest these goods; they are not measured production. Markets use a separate local production model.")
+    if trade.get("transport_evidence_version") == 1:
+        return ("Transport connections", "Mapped paths establish connections. Cargo, traffic and hazards need separate evidence or author decisions.")
+    return ("Saved route descriptions", "Mapped connection evidence was not recorded with these descriptions; treat them as unverified until checked or authored.")
+
+
 _CULTURE_FIELDS = {
     "name": "generated",
     "demonym": "generated",
@@ -108,9 +122,11 @@ _REALM_FIELDS = {
     "territory_share_pct": "measured",
     "strategic_strength": "generated_suggestion",
     "strategic_vulnerability": "generated_suggestion",
-    "allies": "measured",
-    "rivals": "measured",
-    "disputes": "measured",
+    "neighbours": "measured",
+    "border_evidence": "measured",
+    "allies": "generated_suggestion",
+    "rivals": "generated_suggestion",
+    "disputes": "generated_suggestion",
     "presentation_tier": "generated",
     "promotion_sources": "generated",
     "government_alternatives": "generated_suggestion",

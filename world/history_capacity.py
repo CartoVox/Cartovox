@@ -1,0 +1,61 @@
+"""Agrarian scenario supply, distinct from where people want to settle.
+
+This is a declared generic-crop reference, not observed yields or population.
+Map and history use identical saved seasonal/soil/water evidence. Town appeal,
+ports and ore can attract residents; they cannot create local crop production.
+"""
+from __future__ import annotations
+import numpy as np
+from .decision_maps import SEASONS, GROWING_WINDOW_THRESHOLD, growing_conditions
+
+VERSION = 1
+PEAK_FOOD_DENSITY = 30.0  # person-years of food / km2 / reference year
+FOOD_FIELDS = (
+    'land', 'lake', 'elevation', 'is_river', 'precip_annual',
+    'groundwater_storage_mm', 'soil_fertility', 'soil_depth_m',
+    'soil_drainage', 'soil_rockiness',
+) + tuple(f'season_{season}_{kind}' for season in SEASONS
+          for kind in ('temperature', 'precip_raw'))
+
+BASIS = (
+    "Local agrarian food ceiling is cell area in km² × 30 × best seasonal growing score^1.6, "
+    "only where a saved seasonal sample reaches the Agricultural calendar's 0.55 threshold. "
+    "It uses the same temperature, soil and water evidence as that map. Settlement appeal, "
+    "harbours and mineral prospects do not increase crop supply. This generic annual-crop "
+    "scenario does not model crop adoption, foraging, fisheries, livestock, technology, "
+    "multiple harvests or actual yields. Residents may still use reachable imported food."
+)
+
+
+def food_density(arrays, radius_km, *, season_weights=None):
+    """Return density and evidence; None explicitly requests the legacy fallback."""
+    shape = np.asarray(arrays['land']).shape
+    missing = [name for name in FOOD_FIELDS if name not in arrays]
+    seasonal_shapes = set()
+    for name in FOOD_FIELDS:
+        if name not in arrays:
+            continue
+        values = np.asarray(arrays[name])
+        if values.ndim != 2 or not values.size or not np.isfinite(values).all():
+            raise ValueError(f'History food input {name} must be a finite two-dimensional grid.')
+        if name.startswith('season_'):
+            seasonal_shapes.add(values.shape)
+        elif values.shape != shape:
+            raise ValueError(f'History food input {name} must share the native ground grid.')
+    if len(seasonal_shapes) > 1:
+        raise ValueError('History food seasonal samples must have matching grids.')
+    evidence = {'version': VERSION, 'units': 'person-years of food per reference year',
+                'basis': BASIS, 'missing_fields': missing}
+    if missing:
+        evidence.update(method='legacy_suitability_fallback',
+            basis='Insufficient saved growing evidence: local food ceiling falls back to the legacy settlement-suitability capacity. Crop support is unverified.')
+        return None, evidence
+    best = growing_conditions(arrays, radius_km=radius_km,
+        season_weights=season_weights, best_only=True)['best']
+    land = np.asarray(arrays['land'], bool) & ~np.asarray(arrays['lake'], bool)
+    viable = land & (best >= GROWING_WINDOW_THRESHOLD)
+    density = np.where(viable, PEAK_FOOD_DENSITY * best**1.6, 0.)
+    evidence.update(method='shared_growing_window_ceiling', threshold=GROWING_WINDOW_THRESHOLD,
+                    viable_cells=int(viable.sum()), ground_cells=int(land.sum()),
+                    season_weights=list(season_weights) if season_weights is not None else [.25]*4)
+    return density, evidence

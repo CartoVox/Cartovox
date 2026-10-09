@@ -8,12 +8,12 @@ which named river or range sits on the border.
 """
 
 from typing import Dict, List, Any
-import math
 import re
 
 import numpy as np
 
 from .biomes import BIOME_NAMES
+from .measurements import label_adjacency, label_border_samples, spherical_distance_km, spherical_midpoint
 
 
 KIND_LABEL = {
@@ -168,6 +168,17 @@ class LoreForge:
         self.settle = settle_data
         self.stats = stats or {}
 
+    @property
+    def radius_km(self) -> float:
+        """Use the same planet for every fact embedded in generated prose."""
+        radius = (self.stats.get("planet") or {}).get("radius_km")
+        if radius is None:
+            radius = getattr(getattr(self.settle, "g", None), "radius_km", None)
+        if radius is None:
+            radius = getattr(getattr(self.civ, "g", None), "radius_km", None)
+        # Legacy standalone lore fixtures have neither config nor a grid.
+        return float(radius if radius is not None else 6371.0)
+
     def generate_all_lore(self) -> Dict[str, Any]:
         world_name = self.names.get("world", f"World {self.seed}")
         cultures = self._generate_cultures()
@@ -186,6 +197,7 @@ class LoreForge:
         from .lore_status import ensure_lore_field_status
         lore = {
             "schema_version": 3,
+            "geographic_evidence_version": 1,
             "status": "generated_suggestions",
             "canon_policy": (
                 "Measurements are generated facts. Social interpretations and "
@@ -241,10 +253,7 @@ class LoreForge:
             point = coord(rec)
             if not name or point is None:
                 continue
-            la1, la2 = math.radians(lat), math.radians(point[0])
-            dlon = math.radians(point[1] - lon)
-            dot = math.sin(la1) * math.sin(la2) + math.cos(la1) * math.cos(la2) * math.cos(dlon)
-            distance = math.acos(max(-1.0, min(1.0, dot))) * 6371.0
+            distance = spherical_distance_km((lat, lon), point, self.radius_km)
             if best is None or distance < best[0]:
                 best = (distance, name, f"{prefix}{index}", rec)
         if best:
@@ -256,21 +265,7 @@ class LoreForge:
         """Pairs of realm ids that share a land border, from the travel-cost map."""
         if self.settle is None or getattr(self.settle, "realm", None) is None:
             return {}
-        realm = self.settle.realm
-        step = max(1, min(realm.shape) // 180)
-        r = realm[::step, ::step]
-        adj = {}
-        for dy, dx in ((1, 0), (0, 1)):
-            b = np.roll(np.roll(r, dy, 0), dx, 1)
-            m = (r >= 0) & (b >= 0) & (r != b)
-            if not m.any():
-                continue
-            pairs = np.unique(np.stack([r[m], b[m]], axis=1), axis=0)
-            for a, c in pairs:
-                a, c = int(a), int(c)
-                adj.setdefault(a, set()).add(c)
-                adj.setdefault(c, set()).add(a)
-        return adj
+        return label_adjacency(self.settle.realm)
 
     # ------------------------------------------------------------------
     def _generate_cultures(self) -> List[Dict[str, Any]]:
@@ -473,10 +468,10 @@ class LoreForge:
                     "realm_owner_id": i,
                     "seat": {"lat": round(float(cradle.get("lat", 0)), 3),
                              "lon": round(float(cradle.get("lon", 0)), 3)},
-                    "derived_fields": ["territory_share_pct", "pressures",
-                                       "strategic_strength", "strategic_vulnerability"],
-                    "interpretive_fields": ["government_type", "government_desc",
-                                            "ruler"],
+                    "derived_fields": ["territory_share_pct", "pressures", "neighbours", "border_evidence"],
+                    "interpretive_fields": ["government_type", "government_desc", "ruler",
+                                            "strategic_strength", "strategic_vulnerability",
+                                            "allies", "rivals", "disputes"],
                 },
                 "ruler": {
                     "name": f"{title} {ruler_word}",
@@ -488,40 +483,47 @@ class LoreForge:
                 "territory_share_pct": share,
                 "strategic_strength": strength,
                 "strategic_vulnerability": vuln,
+                "neighbours": [],
+                "border_evidence": [],
                 "allies": [],
                 "rivals": [],
                 "disputes": [],
             })
 
-        # Relations from actual borders, not a random complete graph.
+        # Map topology establishes neighbours. Rivalry is only a story option;
+        # capital midpoints and nearby feature labels do not establish a border.
+        labels = getattr(self.settle, "realm", None)
+        samples = label_border_samples(labels) if labels is not None else {}
         for i, neighbours in adj.items():
             if i < 0 or i >= len(realms):
                 continue
             for j in sorted(neighbours):
                 if j <= i or j >= len(realms):
                     continue
-                # Adjacent realms are rivals or uneasy neighbours, not random allies
-                # on the far side of the ocean.
-                realms[i]["rivals"].append(realms[j]["name"])
-                realms[j]["rivals"].append(realms[i]["name"])
-                a = seats[i]
-                b = seats[j]
-                mid_lat = (float(a.get("lat", 0)) + float(b.get("lat", 0))) / 2
-                # Circular longitude midpoint is unnecessary for close land
-                # neighbours except at the seam, which is centered in ocean.
-                mid_lon = (float(a.get("lon", 0)) + float(b.get("lon", 0))) / 2
-                border_river = self._nearest_named(mid_lat, mid_lon, "rivers")
-                border_range = self._nearest_named(mid_lat, mid_lon, "mountain_ranges")
-                if border_river and border_river["distance_km"] <= 900:
-                    reason = f"the course of [[{border_river['name']}]]"
-                elif border_range and border_range["distance_km"] <= 900:
-                    reason = f"the passes of [[{border_range['name']}]]"
-                else:
-                    reason = "the border neither will yield"
-                realms[i]["disputes"].append(f"{realms[j]['name']}: contest over {reason}")
-                realms[j]["disputes"].append(f"{realms[i]['name']}: contest over {reason}")
+                cells = samples.get((i, j))
+                point = None
+                if cells is not None:
+                    height, width = np.shape(labels)
+                    positions = [(90 - (row + .5) * 180 / height,
+                                  -180 + (col + .5) * 360 / width) for row, col in cells]
+                    try:
+                        lat, lon = spherical_midpoint(*positions)
+                        point = {"lat": round(lat, 4), "lon": round(lon, 4)}
+                    except ValueError:
+                        pass  # A degenerate grid does not define a unique focus.
+                for own, other in ((i, j), (j, i)):
+                    realms[own]["neighbours"].append(realms[other]["name"])
+                    realms[own]["border_evidence"].append({
+                        "realm_id": realms[other]["id"], "name": realms[other]["name"],
+                        "source": "world_data.npz:realm", "method": "edge_sharing_cells",
+                        "cells": [list(cell) for cell in cells] if cells else [],
+                        "sample": point,
+                    })
+                    realms[own]["rivals"].append(realms[other]["name"])
+                    realms[own]["disputes"].append(
+                        f"{realms[other]['name']}: possible disagreement over border access; not established")
 
-        # One alliance: two non-adjacent cradles that share a language family.
+        # One suggested alliance: shared language is a prompt, not treaty evidence.
         langs = self.names.get("languages") or {}
         by_fam = {}
         for i in range(len(realms)):
@@ -607,13 +609,12 @@ class LoreForge:
                 anchor_source = "places_of_power.system.physical_consequence"
             else:
                 anchor_name = str(realm.get("name") or "this realm")
-                hazard = str((route or {}).get("major_hazard") or
-                             realm.get("strategic_vulnerability") or
-                             "a measured local hazard")
+                hazard = (f"the mapped connection {route['name']}" if route else
+                          str(realm.get("strategic_vulnerability") or "an unauthored local concern"))
                 site = None
                 first_symbol = f"A map-sign for {hazard}"
                 anchor_source = (
-                    "trade.routes.major_hazard" if route else
+                    "trade.routes" if route else
                     "realm.strategic_vulnerability")
 
             basis = [
@@ -626,9 +627,9 @@ class LoreForge:
             ]
             if route:
                 basis.append({
-                    "label": "Route hazard",
-                    "value": str(route.get("major_hazard") or ""),
-                    "source": "trade.routes.major_hazard",
+                    "label": "Mapped connection",
+                    "value": str(route.get("name") or ""),
+                    "source": "trade.routes",
                 })
             religions.append({
                 "id": f"religion_{len(religions) + 1}",
@@ -692,47 +693,27 @@ class LoreForge:
                 "category": category,
                 "location": realm["capital"],
                 "realm_id": realm["id"],
-                "use": "A measured production pressure, not exclusive canon.",
+                "use": "Suggested by the settlement type; verify actual local goods in its market.",
+                "field_status": {"name": "generated_suggestion", "category": "generated_suggestion",
+                                 "location": "measured", "use": "generated_suggestion"},
             })
 
-        routes = []
-        # Roads and lanes are solved by the settlement layer. Pairing capitals
-        # remains a summary, but goods and hazards come from their endpoints and
-        # midpoint rather than generic filler text.
-        n = min(len(realms), len(seats))
-        for i in range(min(4, n - 1)):
-            a, b = seats[i], seats[i + 1]
-            mid_lat = (float(a.get("lat", 0)) + float(b.get("lat", 0))) / 2
-            mid_lon = (float(a.get("lon", 0)) + float(b.get("lon", 0))) / 2
-            mountain = self._nearest_named(mid_lat, mid_lon, "mountain_ranges")
-            desert = self._nearest_named(mid_lat, mid_lon, "deserts")
-            if mountain and mountain["distance_km"] <= 750:
-                hazard = f"the passes of {mountain['name']}"
-            elif desert and desert["distance_km"] <= 750:
-                hazard = f"the dry stages beside {desert['name']}"
-            else:
-                hazard = "seasonal supply and the unfortified frontier"
-            routes.append({
-                "id": f"trade_route_{i + 1}",
-                "name": f"The {realms[i]['capital']} Road",
-                "origin": realms[i]["capital"],
-                "destination": realms[i + 1]["capital"],
-                "goods_traded": f"{resources[i]['name']} for {resources[i + 1]['name']}",
-                "major_hazard": hazard,
-            })
+        from .transport_facts import VERSION, lore_routes
+        routes, coverage = lore_routes(self.settle, self.names)
         return {
             "resources": resources,
             "routes": routes,
             "currency_system": None,
+            "transport_evidence_version": VERSION,
+            "transport_coverage": coverage,
+            "field_status": {"routes": "measured", "resources": "generated_suggestion"},
         }
 
+    @staticmethod
     def _enrich_government_alternatives(
-            self, realms: List[Dict[str, Any]], trade: Dict[str, Any]) -> None:
+            realms: List[Dict[str, Any]], trade: Dict[str, Any]) -> None:
         """Build political options from several saved pressures, not one biome."""
-        resources = {
-            row.get("realm_id"): row for row in trade.get("resources", [])
-            if isinstance(row, dict)
-        }
+        from .lore_status import field_status
         routes = [row for row in trade.get("routes", []) if isinstance(row, dict)]
 
         for realm in realms:
@@ -751,7 +732,8 @@ class LoreForge:
             touching = [route for route in routes
                         if realm.get("capital") in (
                             route.get("origin"), route.get("destination"))]
-            resource = resources.get(realm.get("id")) or {}
+            from .economic_facts import _at_capital
+            resource = _at_capital(trade, realm) or {}
             resource_name = str(resource.get("name") or "local provisions")
             resource_category = str(resource.get("category") or "Mixed")
             route_count = len(touching)
@@ -768,9 +750,14 @@ class LoreForge:
                 f"the coast is about {coast_km:,} km from the capital"
                 if coast_km is not None else
                 "the capital's coast distance is not recorded")
-            frontier_fact = str(realm.get("strategic_vulnerability") or
-                                "the frontier has no single natural barrier")
-            resource_fact = f"the local production bundle is {resource_name}"
+            frontier_fact = (f"{len(realm.get('neighbours') or [])} mapped neighbouring realms; "
+                             "border access and defensibility are not measured")
+            resource_status = ("author" if field_status(trade, "resources") == "author" else
+                               "modelled" if trade.get("resource_evidence_version") else "generated_suggestion")
+            resource_fact = (f"the author records {resource_name}" if resource_status == "author" else
+                             f"the local market model indicates potential for {resource_name}; quantities are not measured"
+                             if trade.get("resource_evidence_version") else
+                             f"the settlement type suggests {resource_name}; consult the market's local goods")
 
             if coast_km is not None and coast_km <= 220:
                 water_type, water_title = "Harbour Compact", "First Harbourer"
@@ -794,22 +781,22 @@ class LoreForge:
                 frontier_type, frontier_title = "Pass Wardenship", "Pass Warden"
                 frontier_opening = f"The approaches toward {mountain['name']}"
                 frontier_constraint = (
-                    f"movement through the limited passes toward {mountain['name']}")
+                    f"the mapped proximity of {mountain['name']}; usable passes are not recorded")
             elif desert:
                 frontier_type, frontier_title = "Dry March Compact", "March Speaker"
                 frontier_opening = f"The stages beside {desert['name']}"
                 frontier_constraint = (
-                    f"the strategic wells and caravan stages beside {desert['name']}")
+                    f"the mapped proximity of {desert['name']}; wells and caravan stages are not recorded")
             else:
                 frontier_type, frontier_title = "Frontier Estates", "First Warden"
                 frontier_opening = "The realm's open approaches"
                 frontier_constraint = (
-                    "an open frontier without a single natural defensive line")
+                    "border access that has not yet been assessed")
             frontier_evidence = [
                 {"dimension": "frontier_geometry", "fact": frontier_fact,
-                 "source": "realm.strategic_vulnerability"},
+                 "source": "realm.neighbours", "status": "measured"},
                 {"dimension": "resource_dependence", "fact": resource_fact,
-                 "source": "trade.resources"},
+                 "source": "trade.resources", "status": resource_status},
             ]
 
             if len(touching) >= 2:
@@ -820,24 +807,24 @@ class LoreForge:
                 exchange_opening = "The capital's recorded route gives its keepers"
             elif resource_category == "Materials":
                 exchange_type, exchange_title = "Resource Consortium", "First Factor"
-                exchange_opening = "Dependence on worked materials gives producers"
+                exchange_opening = "If local worked materials prove important, producers could gain"
             else:
                 exchange_type, exchange_title = "Provisioning Assembly", "First Provider"
-                exchange_opening = "A locally concentrated production bundle gives suppliers"
+                exchange_opening = "If these potential goods are produced here, suppliers could gain"
             exchange_evidence = [
                 {"dimension": "trade_connectivity", "fact": route_fact,
                  "source": "trade.routes"},
                 {"dimension": "resource_dependence", "fact": resource_fact,
-                 "source": "trade.resources"},
+                 "source": "trade.resources", "status": resource_status},
                 {"dimension": "frontier_geometry", "fact": frontier_fact,
-                 "source": "realm.strategic_vulnerability"},
+                 "source": "realm.neighbours", "status": "measured"},
             ]
 
             candidates = [
                 {
                     "type": water_type,
                     "description": (
-                        f"{water_opening} in negotiation with route users; "
+                        f"One possibility: {water_opening.lower()} in negotiation with route users; "
                         f"{coast_fact}, and {route_fact}."),
                     "ruler_title": water_title,
                     "evidence": water_evidence,
@@ -845,15 +832,15 @@ class LoreForge:
                 {
                     "type": frontier_type,
                     "description": (
-                        f"{frontier_opening} make defense and access a shared office, "
-                        f"while dependence on {resource_name} limits that office's freedom."),
+                        f"Could {frontier_opening.lower()} justify a shared office for access? "
+                        f"The listed goods ({resource_name}) do not establish actual output or access."),
                     "ruler_title": frontier_title,
                     "evidence": frontier_evidence,
                 },
                 {
                     "type": exchange_type,
                     "description": (
-                        f"{exchange_opening} a durable claim to representation; "
+                        f"One possibility: {exchange_opening.lower()} a claim to representation; "
                         "the bargain must also account for "
                         f"{frontier_constraint}."),
                     "ruler_title": exchange_title,
@@ -874,36 +861,30 @@ class LoreForge:
             self, world_name: str, realms: List[Dict[str, Any]],
             trade: Dict[str, Any], places: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         first_place = places[0] if places else None
-        if len(realms) >= 2:
-            r1, r2 = realms[0]["name"], realms[1]["name"]
-            events_now = [
-                {"year": "Present",
-                 "id": "event_present_frontier",
-                 "event": f"[[{r1}]] and [[{r2}]] hold the best-watered ground; "
-                          f"most of {world_name} is still nobody's.",
-                 "participants": [r1, r2],
-                 "location": "their shared settled frontier",
-                 "cause": "The climate concentrates reliable water and arable land.",
-                 "result": "The two realms meet where settlement is easiest.",
-                 "persistent_consequence": "Border pressure and competing water claims remain active.",
-                 "canon_status": "generated_suggestion"},
-            ]
-        elif realms:
-            # One realm has no neighbour to meet: "[[X]] and [[X]]" was the
-            # sentence a lone realm used to get.
-            r1 = realms[0]["name"]
-            events_now = [
-                {"year": "Present",
-                 "id": "event_present_frontier",
-                 "event": f"[[{r1}]] holds the best-watered ground; "
-                          f"most of {world_name} is still nobody's.",
-                 "participants": [r1],
-                 "location": "its settled heartland",
-                 "cause": "The climate concentrates reliable water and arable land.",
-                 "result": "The realm grows where settlement is easiest.",
-                 "persistent_consequence": "Its frontier meets only open country.",
-                 "canon_status": "generated_suggestion"},
-            ]
+        if realms:
+            by_id = {realm["id"]: realm for realm in realms}
+            border = next(((realm, by_id[row["realm_id"]])
+                           for realm in realms for row in realm.get("border_evidence") or []
+                           if row.get("realm_id") in by_id), None)
+            if border:
+                left, right = border
+                event = f"[[{left['name']}]] and [[{right['name']}]] share a mapped land border."
+                participants = [left["name"], right["name"]]
+                location = f"{left['name']}–{right['name']} border"
+                evidence = "Edge-sharing realm territories are recorded in realm.border_evidence."
+            else:
+                first = realms[0]
+                event = f"[[{first['capital']}]] is the recorded seat of [[{first['name']}]]."
+                participants = [first["name"], first["capital"]]
+                location = first["capital"]
+                evidence = "The realm record identifies its political seat."
+            events_now = [{
+                "year": "Present", "id": "event_present_frontier", "event": event,
+                "participants": participants, "location": location, "cause": evidence,
+                "result": "The mapped arrangement is recorded; its political history remains open.",
+                "persistent_consequence": "Contact, disputes and treaties require separate evidence or an author decision.",
+                "canon_status": "measured_foundation",
+            }]
         else:
             # A world whose realms are left to the author ("Only the realms I
             # draw", feature_edits.apply_realm_source) has towns and roads but
@@ -994,9 +975,9 @@ class LoreForge:
                     f"{route.get('name', 'the recorded route')} an early corridor."),
                 "participants": [route.get("origin"), route.get("destination")],
                 "location": route.get("origin"),
-                "cause": (
-                    f"The saved route carries {route.get('goods_traded', 'recorded goods')} "
-                    f"and meets {route.get('major_hazard', 'a recorded hazard')}."),
+                "cause": (f"The map records a connection between {route.get('origin')} "
+                          f"and {route.get('destination')}. Its age, traffic, cargo and "
+                          "historical significance remain author decisions."),
                 "result": (
                     "If accepted, exchange becomes an early connective event rather "
                     "than an assumed institution."),
@@ -1009,12 +990,6 @@ class LoreForge:
                     {"label": "Recorded endpoints", "value": (
                         f"{route.get('origin')} to {route.get('destination')}"),
                      "source": "trade.routes"},
-                    {"label": "Goods pressure",
-                     "value": str(route.get("goods_traded") or ""),
-                     "source": "trade.routes.goods_traded"},
-                    {"label": "Route hazard",
-                     "value": str(route.get("major_hazard") or ""),
-                     "source": "trade.routes.major_hazard"},
                 ],
                 "canon_status": "generated_proposal",
             })
@@ -1075,23 +1050,16 @@ class LoreForge:
     @staticmethod
     def _question_midpoint(left: tuple[float, float],
                            right: tuple[float, float]) -> tuple[float, float]:
-        """A seam-safe display midpoint for a mapped frontier."""
-        lat = (left[0] + right[0]) / 2.0
-        lon_a, lon_b = map(math.radians, (left[1], right[1]))
-        lon = math.degrees(math.atan2(
-            math.sin(lon_a) + math.sin(lon_b),
-            math.cos(lon_a) + math.cos(lon_b)))
-        return lat, lon
+        """A spherical display focus; use an endpoint if no midpoint exists."""
+        try:
+            return spherical_midpoint(left, right)
+        except ValueError:
+            # This is a navigation focus, never evidence for a nearby feature.
+            return left
 
     def _question_distance_km(self, left: tuple[float, float],
                               right: tuple[float, float]) -> int:
-        radius = float((self.stats.get("planet") or {}).get("radius_km") or 6371.0)
-        lat1, lat2 = map(math.radians, (left[0], right[0]))
-        dlat = lat2 - lat1
-        dlon = math.radians(right[1] - left[1])
-        chord = (math.sin(dlat / 2) ** 2
-                 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon / 2) ** 2)
-        return round(2 * radius * math.asin(min(1.0, math.sqrt(chord))))
+        return round(spherical_distance_km(left, right, self.radius_km))
 
     def _generate_author_questions(
             self, realms: List[Dict[str, Any]], trade: Dict[str, Any],
@@ -1161,6 +1129,8 @@ class LoreForge:
                     "why_now": why_now,
                     "dimensions": dimensions,
                     "measured_evidence": evidence,
+                    "field_status": {"measured_evidence": "mixed" if any(
+                        item.get("status") == "generated_suggestion" for item in evidence) else "measured"},
                     "map_focus": map_focus,
                     "override_target": {
                         **override_target, "note_slug": question_id},
@@ -1229,44 +1199,29 @@ class LoreForge:
                 ["climate", "water"], water_evidence, capital_focus,
                 [str((water_feature or {}).get("id") or "")])
 
-            disputes = list(realm.get("disputes") or [])
-            rivals = list(realm.get("rivals") or [])
-            if disputes:
-                dispute = clean(disputes[0])
-                rival_name = dispute.split(":", 1)[0].strip() or (
-                    str(rivals[0]) if rivals else "its neighbour")
-                reason = dispute.split(":", 1)[-1].strip()
-                reason = re.sub(r"^contest over\s+", "", reason,
-                                flags=re.I)
-                rival = realm_by_name.get(rival_name)
-                rival_seat = ((rival or {}).get("provenance") or {}).get("seat") or {}
-                try:
-                    rival_point = (float(rival_seat["lat"]), float(rival_seat["lon"]))
-                except (KeyError, TypeError, ValueError):
-                    rival_point = seat_point
-                frontier = self._question_midpoint(seat_point, rival_point)
-                border_focus = {
-                    "name": f"{realm_name}–{rival_name} frontier",
-                    "lat": round(frontier[0], 4), "lon": round(frontier[1], 4),
-                    "kind": "frontier",
-                }
+            border_record = next(iter(realm.get("border_evidence") or []), None)
+            if border_record:
+                neighbour_name = border_record["name"]
+                sample = border_record.get("sample")
+                border_focus = ({"name": f"{realm_name}–{neighbour_name} border sample",
+                                 "lat": sample["lat"], "lon": sample["lon"], "kind": "frontier"}
+                                if sample else capital_focus)
                 border_question = (
-                    f"What agreement, if any, do {realm_name} and {rival_name} choose for their contested frontier?")
-                border_why = (
-                    f"The saved frontier record identifies {reason} as contested; no political outcome has been authored.")
-                border_related = [str((rival or {}).get("id") or rival_name)]
-                border_evidence = [{"label": "Mapped dispute", "value": dispute,
-                                    "source": "realm.disputes"}]
+                    f"What agreement, if any, do {realm_name} and {neighbour_name} "
+                    "choose for passage across their shared border?")
+                border_why = ("Their territories share a mapped land border. "
+                              "Contact, rivalry and passage rights are not established by that alone.")
+                border_related = [border_record["realm_id"]]
+                border_evidence = [{"label": "Mapped neighbour", "value": neighbour_name,
+                                    "source": "realm.border_evidence", "status": "measured"}]
             else:
                 border_focus = capital_focus
                 border_question = (
                     f"What rules, if any, does {realm_name} choose for travel beyond {capital}?")
-                border_why = clean(realm.get("strategic_vulnerability")) or (
-                    "The mapped approaches are open; no frontier policy has been authored.")
+                border_why = "No shared land border is recorded here; travel policy is an author decision."
                 border_related = []
-                border_evidence = [{
-                    "label": "Mapped approach", "value": border_why,
-                    "source": "realm.strategic_vulnerability"}]
+                border_evidence = [{"label": "Recorded capital", "value": capital,
+                                    "source": "realm.capital", "status": "measured"}]
             add("frontier", border_question, border_why,
                 ["borders", "travel"], border_evidence, border_focus,
                 border_related)
@@ -1276,19 +1231,18 @@ class LoreForge:
             resource_name = str(resource.get("name") or "local food and worked materials")
             route_clause = ""
             trade_evidence = [{
-                "label": "Production pressure", "value": resource_name,
+                "label": "Suggested produce", "value": resource_name,
                 "source": "trade.resources",
+                "status": "generated_suggestion",
             }]
             related_trade = [str(resource.get("id") or "")]
             if route:
                 route_clause = (f" {route.get('name')} connects "
-                                f"{route.get('origin')} to {route.get('destination')}"
-                                f" and meets {route.get('major_hazard')}.")
+                                f"{route.get('origin')} to {route.get('destination')}."
+                                " Cargo and traffic are not measured.")
                 trade_evidence.extend([
                     {"label": "Mapped route", "value": str(route.get("name") or "route"),
                      "source": "trade.routes"},
-                    {"label": "Route pressure", "value": str(route.get("major_hazard") or ""),
-                     "source": "trade.routes.major_hazard"},
                 ])
                 related_trade.append(str(route.get("id") or ""))
             else:
@@ -1297,7 +1251,7 @@ class LoreForge:
             add(
                 "exchange",
                 f"What rules does {realm_name} choose for moving {resource_name} through {capital}?",
-                (f"The atlas records {resource_name} as a local production pressure."
+                (f"The settlement type suggests {resource_name}; this is not a measured cargo."
                  f"{route_clause}"),
                 ["resources", "travel"], trade_evidence, capital_focus,
                 related_trade)
@@ -1351,15 +1305,10 @@ class LoreForge:
             })
         return alternatives
 
-    @staticmethod
-    def _story_distance_km(left: tuple[float, float],
+    def _story_distance_km(self, left: tuple[float, float],
                            right: tuple[float, float]) -> int:
         """Great-circle distance for a hook's named, inspectable relationship."""
-        la1, la2 = math.radians(left[0]), math.radians(right[0])
-        dlon = math.radians(right[1] - left[1])
-        dot = (math.sin(la1) * math.sin(la2)
-               + math.cos(la1) * math.cos(la2) * math.cos(dlon))
-        return round(math.acos(max(-1.0, min(1.0, dot))) * 6371.0)
+        return round(spherical_distance_km(left, right, self.radius_km))
 
     def _nearest_story_realm(self, realms: List[Dict[str, Any]],
                              lat: float, lon: float) -> Dict[str, Any] | None:
@@ -1505,61 +1454,27 @@ class LoreForge:
                     question=question,
                 )
 
-        # Border disputes already identify an adjacent pair and the named
-        # feature at issue. Do not turn mere proximity into a territorial claim.
-        border = None
-        realms_by_name = {str(realm.get("name")): realm for realm in realms}
-        for left in realms:
-            for dispute in left.get("disputes") or []:
-                match = re.match(
-                    r"([^:]+):\s*contest over the (course|passes) of \[\[([^]]+)\]\]",
-                                 str(dispute), flags=re.I)
-                if not match or match.group(1) not in realms_by_name:
-                    continue
-                right = realms_by_name[match.group(1)]
-                if realms.index(left) < realms.index(right):
-                    border = (left, right, match.group(2).lower(), match.group(3))
-                    break
-            if border:
-                break
+        # A real shared border can prompt a story; its political meaning and
+        # any named terrain along it still require evidence or an author choice.
+        realms_by_id = {str(realm.get("id")): realm for realm in realms}
+        border = next(((left, realms_by_id[row["realm_id"]])
+                       for left in realms for row in left.get("border_evidence") or []
+                       if row.get("realm_id") in realms_by_id), None)
         if border:
-            left, right, boundary_kind, feature_name = border
-            feature_title = (feature_name if feature_name.lower().startswith("the ")
-                             else f"The {feature_name}")
-            if boundary_kind == "course":
-                title = f"{feature_title} settlement"
-                descriptor = "named river along a shared frontier"
-                synopsis_subject = f"The course of [[{feature_name}]]"
-                rights = "cross, draw water, or collect tolls"
-                source = "realm.disputes + rivers"
-                claim_detail = "adjacent claims contest the river's course"
-            else:
-                title = f"{feature_title} passes"
-                descriptor = "named range whose passes cross a shared frontier"
-                synopsis_subject = f"The passes of [[{feature_name}]]"
-                rights = "cross, fortify a pass, or collect tolls"
-                source = "realm.disputes + mountain_ranges"
-                claim_detail = "adjacent claims contest the range's passes"
-            question = (
-                f"What right to {rights} could {left['name']} and "
-                f"{right['name']} recognize without yielding their wider claims?")
+            left, right = border
+            question = (f"Do {left['name']} and {right['name']} keep their shared "
+                        "border open, negotiate passage, or dispute it?")
             add_hook(
-                title=title,
+                title=f"The crossing between {left['capital']} and {right['capital']}",
                 category="Border",
-                synopsis=(
-                    f"{synopsis_subject} is contested by "
-                    f"[[{left['name']}]] and [[{right['name']}]]. The geographic "
-                    "boundary is fixed; authority along it remains open."),
+                synopsis=(f"[[{left['name']}]] and [[{right['name']}]] share a mapped "
+                          "land border. Imagine a traveller seeking passage: who, "
+                          "if anyone, can grant or refuse it?"),
                 factions=f"[[{left['name']}]], [[{right['name']}]]",
-                location=feature_name,
-                chain=[
-                    self._story_chain(
-                        feature_name, descriptor, source),
-                    self._story_chain(
-                        f"{left['name']} and {right['name']}",
-                        claim_detail,
-                        "realm.rivals + realm.disputes"),
-                ],
+                location=left["name"],
+                chain=[self._story_chain(
+                    f"{left['name']} and {right['name']}", "edge-sharing realm territories",
+                    "realm.border_evidence")],
                 question=question,
             )
 
@@ -1667,7 +1582,8 @@ class LoreForge:
 SUGGESTION_LISTS = ("religions", "timeline", "story_hooks", "author_questions",
                     "interpretation_alternatives")
 #: Realm fields that are suggestions without a status of their own.
-_REALM_SUGGESTIONS = ("government_alternatives", "government_alternative_dimensions")
+_REALM_SUGGESTIONS = ("government_alternatives", "government_alternative_dimensions",
+                      "allies", "rivals", "disputes")
 
 
 def _clear_suggested_fields(record: Any) -> None:
@@ -1712,6 +1628,11 @@ def without_suggestions(lore: Dict[str, Any]) -> Dict[str, Any]:
                 ruler[field] = None
                 if isinstance(statuses, dict):
                     statuses[field] = UNSET_STATUS
+    trade = lore.get("trade") or {}
+    _clear_suggested_fields(trade)
+    for field in ("routes", "resources"):
+        if trade.get(field) is None:
+            trade[field] = []
     for place in lore.get("places_of_power") or []:
         _clear_suggested_fields(place)
         _clear_suggested_fields(place.get("system") if isinstance(place, dict) else None)

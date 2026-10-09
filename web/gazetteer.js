@@ -32,6 +32,7 @@
      line says so. A prompt is not a provenance; it keeps its own word. */
   const PROVENANCE = Helpers.PROVENANCE;
   const STATUS_BADGES = Object.freeze({
+    modelled: PROVENANCE.modelled,
     suggestion: PROVENANCE.suggested, authored: PROVENANCE.canon, prompt: 'prompt',
   });
   const FIGURE_RE = /^(?:[0-9]{2}_[a-z0-9_]+|plates\/[A-Za-z0-9_.-]+|city_plans\/[A-Za-z0-9_.-]+|arms\/[A-Za-z0-9_-]+)\.png$/;
@@ -271,7 +272,7 @@
       const sections = dossier.sections || [];
       const openIds = openAll ? new Set(sections.map(row => row.id)) : new Set(['name', 'climate', sections[0]?.id]);
       /* The key to the marks, in the words every other surface uses. */
-      const parts = [`<p class="ms-provenance-key">${esc(PROVENANCE.measured)} unless marked${badgeHtml('suggestion', statuses)} or${badgeHtml('authored', statuses)}</p>`];
+      const parts = [`<p class="ms-provenance-key">${esc(PROVENANCE.measured)} unless marked${badgeHtml('modelled', statuses)}, ${badgeHtml('suggestion', statuses)} or${badgeHtml('authored', statuses)}</p>`];
       let placed = false;
       const place = () => {
         if (placed) return;

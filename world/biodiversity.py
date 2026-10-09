@@ -27,6 +27,7 @@ import os
 import numpy as np
 
 from .manifest import saved_world_stamp
+from .species_ranges import DEFAULT_RADIUS_KM
 
 WILD_GROUPS = ("wild_animals", "wild_plants")
 #: A landmass this share of the largest or smaller is an island, not a
@@ -46,14 +47,15 @@ def wild_species():
     return [row for row in SPECIES if row["group"] in WILD_GROUPS]
 
 
-def richness_arrays(fields, wild_crop_count=None) -> np.ndarray:
+def richness_arrays(fields, wild_crop_count=None, *, radius_km=DEFAULT_RADIUS_KM) -> np.ndarray:
     """Wild species at home in each cell (sum of suitabilities), plus wild
     crop ancestors; NaN at sea."""
     from .species_ranges import Habitat
-    habitat = Habitat(fields)
+    habitat = Habitat(fields, radius_km=radius_km)
     total = np.zeros(habitat.shape, dtype=np.float64)
     for row in wild_species():
         total += habitat.suitability(row)
+        habitat._memo.clear()
     if wild_crop_count is not None:
         total += np.clip(np.asarray(wild_crop_count, dtype=float), 0.0, None)
     return np.where(habitat.land, total, np.nan).astype(np.float32)
@@ -81,7 +83,7 @@ def _landmasses(land: np.ndarray):
     return roots[labels], count
 
 
-def endemism_arrays(land, richness, *, radius_km: float = 6371.0) -> np.ndarray:
+def endemism_arrays(land, richness, *, radius_km: float = DEFAULT_RADIUS_KM) -> np.ndarray:
     """0..1 island endemism on land, 0 on continents; NaN at sea."""
     from .deposits import distance_km
     land = np.asarray(land, dtype=bool)
@@ -115,11 +117,12 @@ def endemism_arrays(land, richness, *, radius_km: float = 6371.0) -> np.ndarray:
     return np.where(land, out, np.nan).astype(np.float32)
 
 
-def biodiversity_from_data(data, *, radius_km: float = 6371.0) -> dict:
+def biodiversity_from_data(data, *, radius_km: float = DEFAULT_RADIUS_KM) -> dict:
     from .species_ranges import saved_fields
     richness = richness_arrays(
         saved_fields(data),
-        np.asarray(data["wild_crop_count"]) if "wild_crop_count" in data.files else None)
+        np.asarray(data["wild_crop_count"]) if "wild_crop_count" in data.files else None,
+        radius_km=radius_km)
     endemism = endemism_arrays(np.asarray(data["land"], dtype=bool), richness,
                                radius_km=radius_km)
     return {"habitat_richness": richness, "island_endemism": endemism}
@@ -128,13 +131,8 @@ def biodiversity_from_data(data, *, radius_km: float = 6371.0) -> dict:
 @lru_cache(maxsize=4)
 def _cached(world_dir: str, stamp: tuple) -> dict:
     del stamp
-    import json
-    radius_km = 6371.0
-    try:
-        with open(os.path.join(world_dir, "world_config.json"), encoding="utf-8") as handle:
-            radius_km = float((json.load(handle) or {}).get("radius_km") or radius_km)
-    except (OSError, TypeError, ValueError):
-        pass
+    from .species_ranges import saved_radius_km
+    radius_km = saved_radius_km(world_dir)
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         return biodiversity_from_data(data, radius_km=radius_km)
 

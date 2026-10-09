@@ -5,14 +5,15 @@ from pathlib import Path
 import threading
 
 from .freshness import digest, input_stamp, stat_stamp
+from .history_ground import HISTORY_INPUT_FILES
 from .read_cache import ReadCache
 
 STATES = ReadCache(64 * 1024 * 1024, max_entries=8)
 VERIFIED = OrderedDict()
 LOCK = threading.RLock()
 INPUTS = (
-    'world_data.npz', 'world_config.json', 'world_summary.json', 'world_lore.json',
-    'world_features.geojson', 'historical_map.json', 'history_run.json',
+    *HISTORY_INPUT_FILES,
+    'historical_map.json', 'history_run.json',
     'history_eras.json', 'history_parcels.npz',
 )
 

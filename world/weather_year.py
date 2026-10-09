@@ -665,8 +665,9 @@ def vectors(world_dir: str, kind: str = "wind", step: Any = 0,
             raise LookupError("This world has no saved ocean currents")
         u, v = year.current_u, year.current_v
         sea_only = True
+    from .field_schema import CURRENT_UNITS, CURRENT_BASIS
     rows = width // 2
-    # Winds run to tens of metres a second; currents to tenths.
+    # Winds are in m/s; currents are normalized relative vectors.
     decimals = 1 if kind == "wind" else 2
     u_thin = _thin_to(u, rows, width)
     v_thin = _thin_to(v, rows, width)
@@ -678,6 +679,8 @@ def vectors(world_dir: str, kind: str = "wind", step: Any = 0,
         "rows": int(u_thin.shape[0]),
         "cols": int(u_thin.shape[1]),
         "speed_reference": round(float(year.speed_reference.get(kind, 1.0)), 3),
+        "units": "m/s" if kind == "wind" else CURRENT_UNITS,
+        "basis": "Saved seasonal near-surface wind" if kind == "wind" else CURRENT_BASIS,
         "u": np.round(u_thin, decimals).tolist(),
         "v": np.round(v_thin, decimals).tolist(),
     }

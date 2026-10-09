@@ -2,10 +2,67 @@
 import json
 import shutil
 
+import numpy as np
 import pytest
 from playwright.sync_api import expect
 
 pytestmark = pytest.mark.e2e
+
+
+def test_native_routes_without_optional_vectors_reach_historical_travel(atlas_page, tmp_path):
+    from types import SimpleNamespace
+    from world.transport_facts import write_transport_source
+    from world.living_history import run_history
+    from world.historical_maps import update_historical_map
+
+    world = atlas_page.server.world_dir
+    summary = json.loads((world / 'world_summary.json').read_text())
+    with np.load(world / 'world_data.npz') as data:
+        height, width = data['land'].shape
+    places = [summary['cradles'][0], summary['secondary_centres'][0]]
+    cells = [[row['row'], row['col']] for row in places]
+    config = json.loads((world / 'world_config.json').read_text())
+    radius = float(config.get('radius_km') or 6371.)
+    summary.setdefault('planet', {})['radius_km'] = radius
+    (world / 'world_summary.json').write_text(json.dumps(summary))
+    grid = SimpleNamespace(w=width, h=height, radius_km=radius)
+    write_transport_source(world, SimpleNamespace(railways=[cells], railway_ends=[['C1', 's1']],
+        railway_class=['branch'], railway_drawn=['test-native-rail'], railway_names=['The Branch Railway']),
+        grid, summary['names'])
+    (world / 'world_features.geojson').unlink(missing_ok=True)
+    run_history(str(world), {'span': 100})
+    # Start on the physical sheet used under dated borders. This route journey
+    # does not exercise cancellation of the present-day realms image when the
+    # asynchronously loaded history changes the Chronicle's initial base map.
+    update_historical_map(str(world), {'action': 'set_base_map', 'base_map_view': 'relief'})
+
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('world', 'travel')
+    page.wait_for_function("!document.querySelector('#travel-start').disabled")
+    expect(page.locator('#travel-mode option[value="rail"]')).to_have_count(1)
+    page.locator('#travel-assumptions').evaluate('(node) => { node.open = true; }')
+    year = page.locator('#travel-year')
+    year.fill('0')
+    with page.expect_response(lambda response: '/travel/places' in response.url):
+        year.dispatch_event('change')
+    expect(page.locator('#travel-mode option[value="rail"]')).to_have_count(1)
+    page.locator('#travel-start').select_option('C1')
+    page.locator('#travel-end').select_option('s1')
+    page.locator('#travel-mode').select_option('rail')
+    with page.expect_response(lambda response: '/travel/route' in response.url) as response:
+        page.locator('#travel-solve').click()
+    solved = response.value.json()
+    assert response.value.ok and solved['year'] == 0 and solved['history']['transport'] == 'known'
+    assert solved['rail_share'] > .5
+    expect(page.locator('[data-travel-history]')).to_contain_text('Year 0')
+    page.wait_for_function("""() => {
+      const image = document.getElementById('active-map-img');
+      return image?.complete && image.naturalWidth && !state.mapDetailPending;
+    }""")
+    page.locator('#travel-report').scroll_into_view_if_needed()
+    page.screenshot(path=str(tmp_path / 'native-historical-transport.png'))
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
 
 
 def test_chronicle_map_change_dates_travel_handoff_reload_and_show_route(atlas_page):

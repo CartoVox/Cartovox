@@ -24,9 +24,10 @@ def test_naming_is_weighted_like_the_long_phase_it_is():
 def test_plates_remain_the_dominant_phase_of_a_full_atlas_run():
     full = _weights(FULL_PIPELINE)
     total = sum(full.values())
-    assert 0.6 <= full["plates"] / total <= 0.72
+    # The bounded second climate/routing pass adds computation before plates.
+    assert 0.55 <= full["plates"] / total <= 0.72
     resim = _weights(RESIM_PIPELINE)
-    assert 0.6 <= resim["plates"] / sum(resim.values()) <= 0.72
+    assert 0.55 <= resim["plates"] / sum(resim.values()) <= 0.72
 
 
 def test_the_simulation_phases_keep_their_measured_order():

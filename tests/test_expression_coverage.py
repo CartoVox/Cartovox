@@ -319,6 +319,18 @@ PRODUCT_SURFACES = {
 COMMON_FIELD_TOKENS = frozenset({"orbital", "annual", "geologic", "field"})
 
 INTERNAL = {
+    "lake_routing_schema": (
+        "Scalar lake routing model marker, not a cell raster; identifies the "
+        "lake water budgets and downstream flux proof in hydrology_graph.json."),
+    "drainage_terrain_schema": (
+        "Scalar drainage terrain repair model marker, not a cell raster; identifies "
+        "the saved repair bounds and before/after proof in climate_coupling.json."),
+    "archive_schema_version": (
+        "Scalar archive schema version, not a cell raster; identifies the complete "
+        "required field set and validation contract used before publication."),
+    "climate_coupling_schema": (
+        "Scalar climate coupling schema marker, not a cell raster; identifies "
+        "the final terrain and climate fingerprints in climate_coupling.json."),
     "lithology_model_version": (
         "One-value lithology model version, not a cell raster; identifies how "
         "the saved named-rock, rock-family, cover and present-ice fields are "
@@ -354,8 +366,8 @@ INTERNAL = {
 GIS_PROMOTIONS = {
     "wind_u": "metres per second",
     "wind_v": "metres per second",
-    "current_u": "metres per second",
-    "current_v": "metres per second",
+    "current_u": "relative vector",
+    "current_v": "relative vector",
     "sst_anomaly": "degrees Celsius",
     "aquifer_id": "category, negative is none",
     "depth_to_water_m": "metres",
@@ -470,7 +482,7 @@ def test_internal_reasons_are_field_specific():
 
 
 def test_gis_suitable_findings_are_documented_numeric_rasters():
-    assert SCHEMA_VERSION == 8
+    assert SCHEMA_VERSION == 10
     for field, units in GIS_PROMOTIONS.items():
         assert FIELD_METADATA[field]["units"] == units
         assert FIELD_METADATA[field]["title"], field
@@ -525,6 +537,8 @@ def test_orbital_scalars_resolve_to_exported_non_raster_provenance(tmp_path):
     assert "orbital_forcing.json" in _METADATA_FILES
     assert set(ORBITAL_SCALAR_PROVENANCE) == (
         set(INTERNAL) - {
+            "archive_schema_version",
+            "climate_coupling_schema", "lake_routing_schema", "drainage_terrain_schema",
             "geologic_foundation_age_myr", "moisture_provenance_schema",
             "ridge_skeleton_schema", "lithology_model_version"})
     for field, path in ORBITAL_SCALAR_PROVENANCE.items():

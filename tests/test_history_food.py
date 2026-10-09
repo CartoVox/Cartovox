@@ -1,0 +1,276 @@
+"""Food budgets, physical access and migration must agree with each other."""
+import copy
+import json
+
+import numpy as np
+import pytest
+
+from tests.test_history_transport import islands, parcel_of
+from world.history_food import balance, regions
+from world.history_ground import build_ground
+from world.history_engine import Engine, RunParams, LABOUR_YIELD
+
+
+def assert_budget(ledger):
+    # Independently check each parcel, then every region and the complete world.
+    np.testing.assert_allclose(ledger['opening'] + ledger['production'] + ledger['net_transfer'],
+                               ledger['consumed'] + ledger['closing'] + ledger['discarded'], atol=1e-7)
+    np.testing.assert_allclose(ledger['need'], ledger['consumed'] + ledger['unmet'], atol=1e-7)
+    for group in np.unique(ledger['groups']):
+        mask = ledger['groups'] == group
+        assert abs(ledger['net_transfer'][mask].sum()) < 1e-6
+    for key in ('opening', 'production', 'need', 'consumed', 'closing', 'discarded', 'unmet'):
+        assert np.isfinite(ledger[key]).all() and (ledger[key] >= 0).all()
+
+
+@pytest.mark.parametrize('connected', [False, True])
+def test_disconnected_surplus_cannot_cancel_a_food_shortfall(connected):
+    groups = regions([0, 0], [(0, 1)] if connected else [])
+    ledger = balance([100, 100], [0, 200], [0, 0], groups, [60, 60])
+    assert_budget(ledger)
+    np.testing.assert_allclose(ledger['consumed'], [100, 100] if connected else [0, 100])
+    np.testing.assert_allclose(ledger['closing'], [0, 0] if connected else [0, 60])
+    np.testing.assert_allclose(ledger['discarded'], [0, 0] if connected else [0, 40])
+
+
+def test_foreign_corridors_and_unclaimed_ground_are_not_one_pool():
+    groups = regions([0, 1, 0, -1, -1], [(0, 1), (1, 2), (3, 4)])
+    assert len(set(groups)) == 5
+    np.testing.assert_array_equal(regions([0, 0, 0], [(2, 0), (1, 2)]), [0, 0, 0])
+
+
+def test_empty_populations_do_not_destroy_or_create_food_without_an_accounted_loss():
+    ledger = balance([0, 10, 0], [0, 0, 0], [40, 0, 17], [0, 0, 1], [0, 6, 0])
+    assert_budget(ledger)
+    assert ledger['consumed'].sum() == 10
+    assert ledger['closing'].sum() == 6
+    assert ledger['discarded'].sum() == 41
+
+
+def test_conservation_over_changing_ownership_population_weather_and_routes():
+    rng = np.random.default_rng(73157)
+    count = 63
+    stock = rng.uniform(0, 10000, count)
+    edges = [(p, (p+1) % count) for p in range(count)] + [(0, 30), (7, 60)]
+    for _ in range(80):
+        pop = rng.uniform(0, 10000, count)
+        production = rng.uniform(0, 20000, count)
+        owner = rng.integers(-1, 6, count)
+        groups = regions(owner, edges)
+        ledger = balance(pop, production, stock, groups, np.where(owner >= 0, .6*pop, 0))
+        assert_budget(ledger)
+        stock = ledger['closing'].copy()
+
+
+@pytest.mark.parametrize('bad', ['nan', 'negative', 'shape', 'groups'])
+def test_invalid_food_cannot_be_published_as_a_conserved_budget(bad):
+    production, groups = [100., 100.], [0, 0]
+    if bad == 'nan': production[0] = np.nan
+    if bad == 'negative': production[0] = -1
+    if bad == 'shape': production = [100.]
+    if bad == 'groups': groups = [0., .5]
+    with pytest.raises(ValueError):
+        balance([100., 100.], production, [0, 0], groups, [60, 60])
+
+
+def engine(*, crossing=None):
+    state = islands((50, 100), category=crossing)
+    state['arrays']['realm'][state['arrays']['land']] = 0
+    state['lore']['realms'] = state['lore']['realms'][:1]
+    ground = build_ground(state, state['seed'])
+    out = Engine(ground, state['seed'], RunParams(span=100))
+    ground.capacity[:] = 1000
+    out.pop[:] = 100
+    out.peak[:] = 100
+    out.food_store[:] = 25
+    out.rain = np.ones(out.P)
+    return out
+
+
+@pytest.mark.parametrize('multiplier', [.1, .5, 2, 3])
+def test_population_changes_never_rescale_absolute_stocks(multiplier):
+    model = engine()
+    before = model.food_store.sum()
+    model.pop *= multiplier
+    model._food(0, np.full(model.P, 1/LABOUR_YIELD))
+    assert model.food_store.sum() == pytest.approx(before)
+    assert_budget(model.last_food)
+    assert model.stats['food_budget'][-1]['opening'] == before
+
+
+@pytest.mark.parametrize('crossing', [None, 'sea_lanes', 'roads', 'railways'])
+def test_only_a_recorded_crossing_can_feed_the_other_island(crossing):
+    model = engine(crossing=crossing)
+    model.food_store[:] = 0
+    failed = model.g.lon < 0
+    model._food(0, np.where(failed, 0., 2/LABOUR_YIELD))
+    assert_budget(model.last_food)
+    assert model.last_food['unmet'].sum() == pytest.approx(100*failed.sum() if crossing is None else 0)
+    assert bool([e for e in model.events if e['kind'] == 'famine']) == (crossing is None)
+    if crossing is None:
+        event = next(e for e in model.events if e['kind'] == 'famine')
+        assert set(event['affected_parcels']) == set(np.flatnonzero(failed))
+        assert event['food_balance']['closing'] > 0
+        assert 'Other regions retain' in event['causes'][1]['value']
+
+
+def test_founding_conquest_and_collapse_leave_food_on_its_original_parcel():
+    model = engine()
+    stock = model.food_store.copy()
+    parcels = np.flatnonzero(model.g.lon < 0)
+    new = model._new_realm(0, parcels, int(parcels[0]), parent=0, origin='test', name='New crown')
+    assert new == 1
+    np.testing.assert_array_equal(model.food_store, stock)
+    model.transfer(parcels, -1, 1)
+    np.testing.assert_array_equal(model.food_store, stock)
+    model._food(1, np.full(model.P, 1/LABOUR_YIELD))
+    np.testing.assert_allclose(model.food_store, stock)
+    model.transfer(parcels, 0, 2)
+    np.testing.assert_array_equal(model.food_store, stock)
+
+
+def migration_engine(ends):
+    state = islands((30, 60, 90, 120))
+    # Two disconnected regions of each realm; owner-level totals hide local hunger.
+    owner = state['arrays']['realm']
+    owner[owner == 3] = 0
+    owner[owner == 2] = 1
+    state['lore']['realms'] = state['lore']['realms'][:2]
+    places = state['summary']['cradles']
+    state['routes'] = [{'id':'crossing', 'name':'Recorded crossing', 'category':'sea_lanes',
+                       'endpoints':[f'C{i+1}' for i in ends],
+                       'segments':[[[places[i]['lon'], places[i]['lat']] for i in ends]]}]
+    ground = build_ground(state, state['seed'])
+    model = Engine(ground, state['seed'], RunParams(span=100))
+    ground.capacity[:] = 1_000_000
+    model.pop[:] = 100_000
+    model.peak[:] = model.pop
+    model.food_store[:] = 0
+    model.rain = np.ones(model.P)
+    # Left two islands starve, right two have ample harvest.
+    harvest = np.where(ground.lon < -30, 0., 2.)
+    return model, harvest, parcel_of(ground)
+
+
+@pytest.mark.parametrize('ends', [(0, 1), (3, 2)])
+def test_migration_rejects_a_hungry_receiver_or_an_unreachable_source(ends):
+    model, harvest, _ = migration_engine(ends)
+    model._food(0, harvest)
+    assert model.realms[1]['food'][-1][1] > 0  # It still has a realm-wide surplus.
+    assert not [e for e in model.events if e['kind'] == 'migration']
+
+
+def test_migration_moves_only_affected_people_to_the_linked_fed_region():
+    model, harvest, places = migration_engine((0, 2))
+    # Compare to the identical food/growth step with movement suppressed.
+    baseline = copy.deepcopy(model)
+    baseline._migration = lambda *args: None
+    baseline._food(0, harvest)
+    model._food(0, harvest)
+    event = next(e for e in model.events if e['kind'] == 'migration')
+    sources, destination = event['source_parcels'], event['destination_parcel']
+    assert all(model.g.lon[p] < -80 for p in sources)
+    assert destination == places['C3']
+    assert model.pop.sum() == pytest.approx(baseline.pop.sum())
+    assert (baseline.pop[sources]-model.pop[sources]).sum() == pytest.approx(event['moved_people'])
+    assert model.pop[destination]-baseline.pop[destination] == pytest.approx(event['moved_people'])
+    np.testing.assert_array_equal(model.food_store, baseline.food_store)
+    unchanged = np.ones(model.P, bool)
+    unchanged[sources+[destination]] = False
+    np.testing.assert_array_equal(model.pop[unchanged], baseline.pop[unchanged])
+
+
+def test_food_stocks_and_ledgers_survive_resume_including_a_finished_checkpoint():
+    model = engine(crossing='sea_lanes')
+    checkpoints = []
+    model.run(checkpoint=lambda state: checkpoints.append(json.loads(json.dumps(state))))
+    assert checkpoints
+    resumed = engine(crossing='sea_lanes')
+    resumed.restore(checkpoints[len(checkpoints)//2])
+    resumed.run()
+    np.testing.assert_array_equal(resumed.food_store, model.food_store)
+    assert resumed.stats == model.stats and resumed.events == model.events
+    finished = engine(crossing='sea_lanes')
+    finished.restore(json.loads(json.dumps(model.snapshot())))
+    finished.run()
+    for key in ('need', 'opening', 'production', 'consumed', 'closing', 'discarded', 'groups'):
+        np.testing.assert_array_equal(finished.last_food[key], model.last_food[key])
+
+
+def test_continuing_famine_does_not_add_incompatible_annual_population_percentages():
+    model = engine()
+    model.food_store[:] = 0
+    for year in range(3):
+        model._food(year, np.where(model.g.lon < 0, 0., 2.))
+    famine = next(e for e in model.events if e['kind'] == 'famine')
+    assert famine['end_year'] == 3
+    assert famine['deaths_share_basis'] == 'peak annual share'
+    assert famine['deaths_share'] <= .5
+    assert 'Peak annual mortality' in famine['causes'][1]['value']
+
+
+def test_unrelated_island_shortfalls_do_not_become_one_continuing_famine():
+    model = engine()
+    model.food_store[:] = 0
+    model._food(0, np.where(model.g.lon < 0, 0., 1.))
+    model._food(1, np.where(model.g.lon < 0, 2., 0.))
+    events = [event for event in model.events if event['kind'] == 'famine']
+    assert len(events) == 2
+    assert not set(events[0]['affected_parcels']) & set(events[1]['affected_parcels'])
+
+
+@pytest.mark.parametrize('damage', ['stock', 'balance', 'groups', 'missing'])
+def test_damaged_checkpoint_food_is_rejected(damage):
+    model = engine()
+    model.run()
+    saved = json.loads(json.dumps(model.snapshot()))
+    if damage == 'stock':
+        saved['food_store'][0] *= 2
+    elif damage == 'balance':
+        saved['last_food']['production'][0] += 100
+    elif damage == 'groups':
+        saved['last_food']['groups'][0] = .5
+    else:
+        del saved['last_food']
+    with pytest.raises((ValueError, KeyError)):
+        engine().restore(saved)
+
+
+@pytest.mark.parametrize('damage', ['none', 'stock', 'harvest', 'need', 'nan', 'missing_year'])
+def test_health_recomputes_food_identity_instead_of_trusting_a_saved_zero_error(damage):
+    from world.history_health import history_health
+    model = engine()
+    model.run()
+    stats = copy.deepcopy(model.stats)
+    rows = stats['food_budget']
+    if damage == 'stock':
+        rows[2]['opening'] += 1000
+        rows[2]['discarded'] += 1000  # Balanced within year, invented between years.
+    elif damage == 'harvest': rows[2]['production'] += 1000
+    elif damage == 'need': rows[2]['unmet'] += 1000
+    elif damage == 'nan': rows[2]['consumed'] = float('nan')
+    elif damage == 'missing_year': rows.pop()
+    report = history_health(stats, model.events, model.realms, [], span=100, initial_realms=1)
+    check = next(row for row in report['checks'] if row['id'] == 'history.food_conservation')
+    assert check['status'] == ('pass' if damage == 'none' else 'error')
+
+
+def test_accepting_history_preserves_food_evidence_when_the_next_preview_replaces_the_run(tmp_path):
+    from tests import living_history_world
+    from world import living_history as lh
+    from world.historical_state import STATE_DIR
+    root = living_history_world.build(tmp_path/'world')
+    lh.run_history(str(root), {'span':100}, write_chronicle=False)
+    run = json.loads((root/lh.RUN_FILE).read_text())
+    accepted = lh.apply_to_chronicle(str(root))
+    saved = root/STATE_DIR/(accepted['state_key']+'.json')
+    original = saved.read_bytes()
+    snapshot = json.loads(original)
+    from world.history_food import MODEL
+    assert snapshot['model']['food'] == MODEL
+    assert snapshot['food_evidence']['annual_ledgers'] == run['stats']['food_budget']
+    famine = next(event for event in run['events'] if event['kind'] == 'famine')
+    proof = next(event for event in snapshot['food_evidence']['events'] if event['id'] == famine['id'])
+    assert proof['food_balance'] == famine['food_balance']
+    lh.run_history(str(root), {'span':100, 'variant':1}, write_chronicle=False)
+    assert saved.read_bytes() == original

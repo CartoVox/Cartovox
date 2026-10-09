@@ -63,19 +63,33 @@ TRENCH_DEPTH_M = 6500.0
 
 
 def _coast_distance_cells(land: np.ndarray, limit: int) -> np.ndarray:
-    """Cells to the nearest land, up to `limit` (longitude wraps)."""
+    """Cells to the nearest land, up to `limit`, on the world sphere."""
     distance = np.full(land.shape, limit + 1, dtype=np.int32)
     frontier = land.copy()
     distance[frontier] = 0
     for step in range(1, limit + 1):
-        grown = frontier.copy()
-        grown[1:] |= frontier[:-1]
-        grown[:-1] |= frontier[1:]
-        grown |= np.roll(frontier, 1, axis=1) | np.roll(frontier, -1, axis=1)
+        grown = _cross_sum(frontier.astype(np.uint8)) > 0
         new = grown & ~frontier
         distance[new] = step
         frontier = grown
     return distance
+
+
+def _cross_sum(values):
+    """Self and four scalar neighbours on the same sphere as Grid.roll_y.
+
+    Longitude wraps. Crossing a pole meets the same polar row half a world
+    around, never the opposite pole. This is local heuristic mixing, not an
+    area-conserving physical diffusion solve.
+    """
+    north = np.empty_like(values)
+    south = np.empty_like(values)
+    north[1:] = values[:-1]
+    south[:-1] = values[1:]
+    half = values.shape[1] // 2
+    north[0] = np.roll(values[0], half)
+    south[-1] = np.roll(values[-1], half)
+    return values + north + south + np.roll(values, 1, 1) + np.roll(values, -1, 1)
 
 
 def effective_sst(temp_annual, land, *, sst_anomaly=None, current_v=None):
@@ -86,7 +100,8 @@ def effective_sst(temp_annual, land, *, sst_anomaly=None, current_v=None):
     planet. The sea is not like that: a current running poleward carries
     warm water far from the tropics and one running back cools the coast it
     passes. The solver's surface anomaly and the poleward part of the
-    current put that bend back, a few degrees at most, then a light
+    relative current vector put that bend back as a habitat heuristic,
+    a few degrees at most, then a light
     smoothing keeps it a water mass rather than a speckle.
     """
     land = np.asarray(land, dtype=bool)
@@ -102,10 +117,8 @@ def effective_sst(temp_annual, land, *, sst_anomaly=None, current_v=None):
     for _ in range(max(2, width // 240)):
         total = np.where(ocean, sst, 0.0)
         count = ocean.astype(float)
-        summed = (total + np.roll(total, 1, 0) + np.roll(total, -1, 0)
-                  + np.roll(total, 1, 1) + np.roll(total, -1, 1))
-        counted = (count + np.roll(count, 1, 0) + np.roll(count, -1, 0)
-                   + np.roll(count, 1, 1) + np.roll(count, -1, 1))
+        summed = _cross_sum(total)
+        counted = _cross_sum(count)
         sst = np.where(ocean & (counted > 0), summed / np.maximum(counted, 1.0), sst)
     return sst
 
@@ -179,9 +192,10 @@ def productivity_arrays(*, elevation, land, temp_annual, temp_coldest,
             mouths &= np.asarray(is_river, dtype=bool)
         source = np.where(mouths, np.log10(np.maximum(discharge, 1.0)) / 5.0, 0.0)
         for _ in range(max(2, width // 120)):
-            spread = (source + np.roll(source, 1, 0) + np.roll(source, -1, 0)
-                      + np.roll(source, 1, 1) + np.roll(source, -1, 1)) / 5.0
-            source = np.maximum(source, spread * 0.92)
+            spread = _cross_sum(source) / 5.0
+            # Only river mouths seed land cells. Reapply the barrier on every
+            # pass so a plume cannot tunnel through another strip of land.
+            source = np.where(~land | mouths, np.maximum(source, spread * 0.92), 0.0)
         plume = np.clip(source, 0.0, 1.0)
     # Cold water holds more oxygen and more life than a warm gyre; the ice
     # shuts the light off half the year.

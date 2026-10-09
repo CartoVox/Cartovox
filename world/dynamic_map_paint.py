@@ -107,9 +107,10 @@ def _paint_resources(rgb: np.ndarray, shade: np.ndarray,
         np.asarray(data[f"resource_{row['key']}"], dtype=np.float32)
         for row in chosen
     ])
-    winner = np.argmax(potentials, axis=0)
-    strength = np.max(potentials, axis=0)
-    visible = land & (strength >= 0.22)
+    known_potentials = np.where(np.isfinite(potentials), potentials, -np.inf)
+    winner = np.argmax(known_potentials, axis=0)
+    strength = np.max(known_potentials, axis=0)
+    visible = land & np.isfinite(strength) & (strength >= 0.22)
     color_stack = np.asarray([
         ImageColor_getrgb(row["color"]) for row in chosen
     ], dtype=float)
@@ -129,7 +130,7 @@ def _paint_precipitation(rgb: np.ndarray, data: np.lib.npyio.NpzFile,
     for row in categories:
         if row["key"] not in selected:
             continue
-        mask = land & (band == int(row["value"]))
+        mask = land & np.isfinite(rainfall) & (band == int(row["value"]))
         rgb[mask] = np.asarray(ImageColor_getrgb(row["color"]), dtype=float)
     rgb[~land] = np.asarray(ImageColor_getrgb(PRECIPITATION_OCEAN_COLOR),
                             dtype=float)
@@ -159,7 +160,7 @@ def _paint_domestication(rgb: np.ndarray, shade: np.ndarray,
     for row in categories:
         if row["key"] not in selected:
             continue
-        mask = land & (band == int(row["value"]))
+        mask = land & np.isfinite(potential) & (band == int(row["value"]))
         color = np.asarray(ImageColor_getrgb(row["color"]), dtype=float)
         lit = color * (0.75 + 0.33 * shade[..., None])
         rgb = np.where(mask[..., None], lit, rgb)
@@ -209,7 +210,8 @@ def _paint_groundwater(rgb: np.ndarray, shade: np.ndarray,
         color = colors.get(status)
         if color is None:
             continue
-        mask = land & (aquifer_ids == index)
+        mask = (land & (aquifer_ids == index)
+                & np.isfinite(depth) & np.isfinite(thickness))
         if not mask.any():
             continue
 
@@ -541,7 +543,7 @@ def _draw_maritime_ports(image: Image.Image, world_dir: str,
 
 def _paint_scalar(rgb: np.ndarray, data: _FieldBundle, view_id: str,
                   land: np.ndarray,
-                  variant_key: str | None = None, map_style="natural") -> np.ndarray:
+                  variant_key: str | None = None, map_style="natural", value_scale=None) -> np.ndarray:
     """Paint a clean field plate, rerendered rather than resizing a sheet."""
     from matplotlib import colormaps
     from matplotlib.colors import ListedColormap
@@ -560,6 +562,12 @@ def _paint_scalar(rgb: np.ndarray, data: _FieldBundle, view_id: str,
         return rgb
     vmin = scalar.get("vmin")
     vmax = scalar.get("vmax")
+    if value_scale:
+        # Auto bounds come from native data, exactly as the legend does.
+        # Recomputing percentiles after interpolation changes the colour key.
+        vmin, vmax = value_scale["minimum"], value_scale["maximum"]
+        if scalar.get("log"):
+            vmin, vmax = np.log10(max(vmin, 1e-3)), np.log10(max(vmax, 1e-3))
     if vmin is None:
         vmin = float(np.percentile(finite, 1.0))
     if vmax is None:

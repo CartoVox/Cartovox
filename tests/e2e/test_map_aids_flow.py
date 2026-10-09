@@ -24,7 +24,9 @@ def _overlap(a, b):
 def test_the_time_strip_is_not_covered_by_the_dock_or_the_readings(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    page.evaluate("document.getElementById('btn-map-timeline').click()")
+    page.locator('#map-view-menu > summary').click()
+    page.locator('#btn-map-timeline').click()
+    page.locator('#map-view-menu > summary').click()
     page.locator("#map-viewport .map-timeline").wait_for(state="visible")
     page.wait_for_timeout(400)
     boxes = _boxes(page, [".map-timeline", ".map-dock", ".map-dock-readout",
@@ -36,7 +38,7 @@ def test_the_time_strip_is_not_covered_by_the_dock_or_the_readings(atlas_page):
         if box is None:
             continue
         assert not _overlap(strip, box), f"{selector} covers the Time strip: {box} over {strip}"
-    page.evaluate("document.getElementById('btn-map-timeline').click()")
+    page.get_by_role('button', name='Close time strip', exact=True).click()
     page.locator("#map-viewport .map-timeline").wait_for(state="hidden")
 
 

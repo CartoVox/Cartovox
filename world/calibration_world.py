@@ -33,10 +33,11 @@ from .calibration import (
     render_contact_sheet, summarize_records,
 )
 from .manifest import read_json
+from .measurements import area_mean
 from .process_memory import peak_rss_mb as _peak_rss_mb
 
 
-WORLD_CALIBRATION_SCHEMA_VERSION = 1
+WORLD_CALIBRATION_SCHEMA_VERSION = 2  # spherical area means and metric gradients
 
 #: Every metric the full-world collector records, with a reader-facing label.
 WORLD_METRICS: dict[str, str] = {
@@ -265,10 +266,11 @@ def collect_world_metrics(world_dir: str | Path) -> dict[str, Any]:
                 metrics["land_elevation_p90_m"] = float(np.percentile(land_elev, 90))
                 metrics["land_relief_p90_p10_m"] = float(
                     np.percentile(land_elev, 90) - np.percentile(land_elev, 10))
-                grad_y, grad_x = np.gradient(elevation.astype(float), cell_km)
-                slope = np.hypot(grad_x, grad_y)
-                metrics["mean_land_slope_m_per_km"] = _mean(slope[land])
                 from .sphere import Grid
+                grid = Grid(width, height, radius_km)
+                grad_x, grad_y = grid.gradient(elevation.astype(float))
+                slope = np.hypot(grad_x, grad_y)
+                metrics["mean_land_slope_m_per_km"] = area_mean(slope, weights, land)
                 mountain = land & (elevation >= 1500) & np.isfinite(elevation)
                 metrics["mountain_cell_share"] = float(mountain.sum()) / max(1, int(land.sum()))
                 if mountain.any():
@@ -302,14 +304,15 @@ def collect_world_metrics(world_dir: str | Path) -> dict[str, Any]:
                 if elevation is not None and land_elev.size:
                     convergent_land = land & np.isin(boundary, (2, 3))
                     if convergent_land.any():
-                        metrics["convergent_elevation_response_m"] = float(
-                            np.mean(elevation[convergent_land]) - np.mean(land_elev))
+                        metrics["convergent_elevation_response_m"] = (
+                            area_mean(elevation, weights, convergent_land)
+                            - area_mean(elevation, weights, land))
         if "plate_velocity_east" in fields and "plate_velocity_north" in fields:
             speed = np.hypot(fields["plate_velocity_east"],
                              fields["plate_velocity_north"])
-            metrics["mean_plate_speed"] = _mean(speed)
+            metrics["mean_plate_speed"] = area_mean(speed, weights)
         if "surface_crust_age_myr" in fields:
-            metrics["mean_crust_age_myr"] = _mean(fields["surface_crust_age_myr"])
+            metrics["mean_crust_age_myr"] = area_mean(fields["surface_crust_age_myr"], weights)
 
         for key, name in (("land_temperature_mean_c", "temp_annual"),
                           ("land_precipitation_mean_mm", "precip_annual"),
@@ -320,15 +323,14 @@ def collect_world_metrics(world_dir: str | Path) -> dict[str, Any]:
                            "resource_prospectivity"),
                           ("wild_crop_mean", "wild_crop_count")):
             if name in fields:
-                metrics[key] = _mean(fields[name][land].astype(float))
+                metrics[key] = area_mean(fields[name], weights, land)
         if "temp_warmest" in fields and "temp_coldest" in fields:
-            metrics["land_seasonality_mean_c"] = _mean(
-                (fields["temp_warmest"] - fields["temp_coldest"])[land].astype(float))
+            metrics["land_seasonality_mean_c"] = area_mean(
+                fields["temp_warmest"] - fields["temp_coldest"], weights, land)
         ocean = ~land
         if ocean.any():
             if "temp_annual" in fields:
-                metrics["ocean_temperature_mean_c"] = float(np.average(
-                    fields["temp_annual"][ocean], weights=weights[ocean]))
+                metrics["ocean_temperature_mean_c"] = area_mean(fields["temp_annual"], weights, ocean)
             if "current_u" in fields and "current_v" in fields:
                 u, v = fields["current_u"], fields["current_v"]
                 speed = np.hypot(u, v)
@@ -351,8 +353,8 @@ def collect_world_metrics(world_dir: str | Path) -> dict[str, Any]:
                     ocean.sum(axis=1), 1)
                 metrics["sst_anomaly_zonal_mean_max_c"] = float(np.max(np.abs(row_mean)))
         if "glacial_intensity" in fields:
-            metrics["glacial_land_share"] = float(
-                np.mean(fields["glacial_intensity"][land] > 0.5))
+            metrics["glacial_land_share"] = area_mean(
+                fields["glacial_intensity"] > 0.5, weights, land)
         if "is_river" in fields:
             river = fields["is_river"].astype(bool) & land
             metrics["river_cell_share"] = float(river.sum()) / max(1.0, float(land.sum()))

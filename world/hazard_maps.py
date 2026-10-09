@@ -827,11 +827,15 @@ def _storms_cached(world_dir: str, stamp: tuple) -> Dict[str, np.ndarray]:
     dry = np.clip((0.7 - aridity) / 0.6, 0.0, 1.0)
     bare = 1.0 - canopy
     windy = np.clip((windiest - 2.5) / 7.0, 0.0, 1.0)
-    pans = np.asarray(fields.get("salt_pan", np.zeros(shape)), dtype=bool)
+    pans = np.array(fields.get("salt_pan", np.zeros(shape)), dtype=bool, copy=True)
     if "lake_regime_id" in fields:
-        pans |= np.isin(np.asarray(fields["lake_regime_id"]), (4, 5))
+        pans |= np.asarray(fields["lake_regime_id"]) == 5
+    standing_lake = np.asarray(fields.get("lake", np.zeros(shape)), dtype=bool)
+    if "lake_regime_id" in fields:
+        standing_lake = standing_lake | np.isin(fields["lake_regime_id"], (1, 2, 3, 4))
+    pans &= ~standing_lake
     source = _box(pans.astype(float), 150.0, geo, 1)
-    dust = np.where(land, dry * bare * (0.25 + 0.75 * windy)
+    dust = np.where(land & ~standing_lake, dry * bare * (0.25 + 0.75 * windy)
                     * (1.0 + 1.5 * np.clip(source * 4.0, 0.0, 1.0)), 0.0)
     dust = np.clip(dust, 0.0, 1.0)
 

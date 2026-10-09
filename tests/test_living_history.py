@@ -200,14 +200,26 @@ def test_a_realm_pinned_into_being_is_founded_at_its_settlement(world):
 
 
 def test_a_settlement_pinned_to_endure_is_never_ended(world):
-    variant, run, gone = _first(world, {"town_abandoned", "conquest"}, variants=range(12))
-    ended = [row for row in run["events"] if row.get("ends")]
-    if not ended:
-        pytest.skip("no settlement ended in the fixture's runs")
-    town_name = ended[0]["ends"][0]
-    town_id = next(row["id"] for row in _eras(world)["towns"] if row["name"] == town_name)
+    from types import SimpleNamespace
+    from world.history_engine import Engine
+    ground = build_ground(read_world(world), fixture.SEED)
+    baseline = Engine(ground, fixture.SEED, RunParams(span=100))
+    target = next(t for t in baseline.towns if t['tier'] == 2 and t['parcel'] >= 0
+                  and baseline.owner[t['parcel']] >= 0
+                  and t['parcel'] != baseline.realms[baseline.owner[t['parcel']]]['capital'])
+    town_id, parcel = target['id'], target['parcel']
+    baseline.pop[parcel] = .1 * baseline.peak[parcel]
+    baseline._towns(0, SimpleNamespace(random=lambda: 0.))
+    assert not target['alive'] and any(town_id in row.get('settlements', []) for row in baseline.events)
     save_pins(world, [{"kind": "settlement_endures", "settlement": town_id}])
-    lh.run_history(world, {"span": 300, "tempo": "turbulent", "variant": variant}, write_chronicle=False)
+    pinned = Engine(ground, fixture.SEED, RunParams(span=100), pins=load_pins(world)['pins'])
+    pinned.pop[parcel] = .1 * pinned.peak[parcel]
+    stock = pinned.food_store.copy()
+    pinned._towns(0, SimpleNamespace(random=lambda: 0.))
+    assert next(t for t in pinned.towns if t['id'] == town_id)['alive']
+    assert pinned.finish_pins()[0]['status'] == 'held_by_pin'
+    np.testing.assert_array_equal(pinned.food_store, stock)
+    lh.run_history(world, {"span": 100, "tempo": "turbulent"}, write_chronicle=False)
     town = next((row for row in _eras(world)["towns"] if row["id"] == town_id), None)
     assert town is None or town["ended"] is None
 

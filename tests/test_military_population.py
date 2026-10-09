@@ -1,0 +1,151 @@
+"""Shared resident budgets, exact personnel and honest legacy/author handling."""
+import copy
+import json
+import math
+
+import numpy as np
+import pytest
+
+from tests.test_history_capacity import agrarian_world
+from tests.test_regiments import divided
+from world import population, regiments
+from world.history_ground import build_ground
+from world.history_engine import Engine, RunParams
+from world.lore_override import apply_lore_overrides
+
+
+@pytest.mark.parametrize('crossing', [None, 'sea_lanes'])
+def test_realm_references_are_exactly_the_history_start(crossing):
+    state = agrarian_world(crossing=crossing)
+    reference = population.world_reference(state)
+    engine = Engine(build_ground(state, state['seed']), state['seed'], RunParams(span=100))
+    assert reference['reference_residents'] == float(engine.pop.sum())
+    for realm in engine.realms:
+        assert reference['realms'][realm['id']] == float(engine.pop[engine.owner == realm['index']].sum())
+    assert reference['source_fingerprint'] == population.source_fingerprint(state)
+    assert reference['model'] == engine.population_evidence
+
+
+@pytest.mark.parametrize('residents', [0., 50., 19999., 266600., 266700., 999999., 1000000000.])
+def test_suggested_personnel_never_exceed_population_budget(residents):
+    summary, lore, geometry = divided(ports=[('towns', 2)])
+    reference = {'method': 'shared_history_reference', 'realms': {'realm_a': residents, 'realm_b': residents}}
+    evidence = {}
+    rows = regiments.generated(lore, summary, geometry['realms'], population=reference, evidence=evidence)
+    for realm_id, proof in evidence.items():
+        held = [row for row in rows if row['realm_id'] == realm_id]
+        assert sum(row['total'] for row in held) == proof['personnel_budget'] == math.floor(residents*.01)
+        for row in held:
+            assert row['total'] > 0
+            assert all(type(count) is int and count >= 0 for count in row['units'].values())
+            if row['kind'] == 'fleet':
+                assert row['units']['crew'] == 100*row['units']['warships'] + 30*row['units']['transports']
+                assert row['total'] == row['units']['crew'] + row['units']['marines']
+                assert row['total'] <= math.floor(proof['personnel_budget']*.15)
+            else:
+                assert row['total'] == sum(row['units'].values())
+
+
+def test_exact_apportionment_at_small_numbers_and_ties():
+    for budget in range(251):
+        parts = regiments._split(budget, {'a': 1., 'b': 1., 'c': 1.})
+        assert sum(parts.values()) == budget
+        assert max(parts.values())-min(parts.values()) <= 1
+    assert regiments._split(1, {'a': 1., 'b': 1.}) == {'a': 1, 'b': 0}
+
+
+def test_government_and_culture_edits_precede_suggestions_and_army_overrides():
+    summary, lore, geometry = divided(ports=[('towns', 2)])
+    lore['realms'][0]['culture_id'] = 'c1'
+    lore['cultures'] = [{'id': 'c1', 'name': 'People', 'military': ''}]
+    reference = {'method': 'shared_history_reference', 'realms': {'realm_a': 100000., 'realm_b': 100000.}}
+    context = {'summary': summary, 'realms': geometry['realms'], 'population': reference}
+    overrides = {'realms': {'realm_a': {'government_type': 'Warlord Horde'}},
+        'cultures': {'c1': {'military': 'horse archers'}},
+        'regiments': {'edits': {'regiment_realm_a_C1': {'units': {'infantry': 800000}, 'notes': 'My canon'}}}}
+    applied = apply_lore_overrides(lore, overrides, names=summary['names'], regiment_context=context)
+    evidence = applied['military_reference']['realms']['realm_a']
+    assert evidence['personnel_budget'] == 1600
+    assert evidence['allocated_personnel'] == 1600
+    guard = next(r for r in applied['regiments'] if r['id'] == 'regiment_realm_a_C1')
+    assert guard['units']['infantry'] == 800000 and guard['notes'] == 'My canon'
+    assert guard['total'] > evidence['personnel_budget'] and guard['authored']
+    # An author-edited formation survives when the reference later supports nobody.
+    context['previous'] = copy.deepcopy(applied['regiments'])
+    reference['realms']['realm_a'] = 0.
+    zero = apply_lore_overrides(lore, overrides, names=summary['names'], regiment_context=context)
+    retained = next(r for r in zero['regiments'] if r['id'] == guard['id'])
+    assert retained['units'] == guard['units'] and retained['retained_author_formation']
+    reset = apply_lore_overrides(lore, {}, names=summary['names'], regiment_context=context)
+    assert not any(r['realm_id'] == 'realm_a' for r in reset['regiments'])
+
+
+def test_missing_crew_is_not_fabricated_for_an_authors_old_fleet():
+    lore = {'realms': [{'id': 'r'}]}
+    rows = regiments.apply(lore, {'added': [{'id': 'regiment_author_a', 'realm_id': 'r',
+        'kind': 'fleet', 'name': 'Own ships', 'units': {'warships': 3, 'marines': 30}}]})
+    assert 'crew' not in rows[0]['units'] and rows[0]['total'] == 30
+    assert not regiments.personnel_complete(rows)
+    assert 'no saved population budget' in regiments.evidence_text(lore, 'r')
+
+
+def test_saved_reference_handles_missing_archive_but_rejects_corruption(tmp_path):
+    reference = {'realms': {'r': 20}, 'method': 'shared_history_reference'}
+    summary = {'population_reference': reference}
+    saved = population.saved_reference(str(tmp_path), summary, {})
+    assert 'archive not retained' in saved['verification']
+    assert 'verification' not in reference
+    (tmp_path/'world_data.npz').write_bytes(b'not an archive')
+    with pytest.raises(ValueError):
+        population.saved_reference(str(tmp_path), summary, {})
+
+
+def test_empty_world_has_zero_residents_not_a_town_proxy():
+    state = agrarian_world()
+    state['arrays']['land'][:] = False
+    result = population.world_reference(state)
+    assert result['reference_residents'] == 0 and result['method'] == 'no_inhabitable_ground'
+
+
+def test_saved_audit_recomputes_population_and_preserves_authored_exceptions(tmp_path):
+    from tests.professionalization_world import build_professionalization_world
+    from world.lore_override import reapply_to_world, save_lore_overrides
+    from world.military_validation import check_saved_military
+    root = build_professionalization_world(tmp_path)
+    reapply_to_world(str(root))
+    result = check_saved_military(root)
+    assert result.status == 'pass', result
+    save_lore_overrides(str(root), {'regiments': {'edits': {
+        'regiment_realm_0_C1': {'units': {'infantry': 999999}, 'notes': 'Deliberate exception'}}}})
+    reapply_to_world(str(root))
+    assert check_saved_military(root).status == 'pass'
+    path = root/'world_lore.json'
+    original = path.read_text()
+    lore = json.loads(original)
+    lore['regiments'][0]['total'] += 1
+    path.write_text(json.dumps(lore))
+    assert check_saved_military(root).status == 'error'
+    path.write_text(original)
+    # Changing source suitability without recomputing lore must be caught even
+    # when every declared troop total and copied budget still agrees internally.
+    with np.load(root/'world_data.npz') as data:
+        arrays = {key: data[key] for key in data.files}
+    arrays['suitability'] *= .5
+    np.savez_compressed(root/'world_data.npz', **arrays)
+    result = check_saved_military(root)
+    assert result.status == 'error' and 'saved ground' in str(result)
+
+
+def test_population_fingerprint_follows_numeric_inputs_not_names_or_armies():
+    state = agrarian_world()
+    before = population.source_fingerprint(state)
+    state['lore']['realms'][0]['name'] = 'My new realm'
+    state['lore']['regiments'] = [{'units': {'infantry': 999999}}]
+    assert population.source_fingerprint(state) == before
+    state['arrays']['suitability'] *= .9
+    assert population.source_fingerprint(state) != before
+
+
+def test_old_import_without_seed_keeps_explicit_legacy_suggestions(tmp_path):
+    np.savez_compressed(tmp_path/'world_data.npz', land=np.ones((4,8), bool), realm=np.zeros((4,8), np.int16))
+    assert population.saved_reference(str(tmp_path), {}, {}) is None

@@ -87,7 +87,7 @@ def test_the_codex_and_the_dossier_say_the_same(tmp_path):
     assert "- **Vassals**: [[Burgzad]]" in realm_page and "- **At war**: [[Daitanbo]]" in realm_page
     facts = {row["label"]: row for row in _relations_section(lore["realms"][0])["facts"]}
     assert facts["At war"]["value"] == "Daitanbo" and facts["At war"]["status"] == "authored"
-    assert facts["Rivals"]["value"] == "Herewald" and facts["Rivals"]["status"] == "derived"
+    assert facts["Rivals"]["value"] == "Herewald" and facts["Rivals"]["status"] == "suggestion"
 
 
 def test_the_editor_keeps_only_what_it_should():
@@ -102,3 +102,31 @@ process.stdout.write(JSON.stringify([after,cleared]));"""
     after, cleared = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
     assert after == {"pairs": {"realm_2|realm_3": "war", "realm_1|realm_2": "alliance"}, "vassals": {"realm_1": "realm_3"}}
     assert cleared == {"pairs": {"realm_2|realm_3": "war"}, "vassals": {"realm_5": "realm_2"}}
+
+
+def test_authored_stance_never_promotes_other_suggestions_in_the_same_group():
+    from world.gazetteer import _relations_section
+    lore = {"realms": realms()}
+    diplomacy.apply(lore, {"pairs": {"realm_1|realm_3": "rivalry"}})
+    own = lore["realms"][0]
+    facts = {row["label"]: row for row in _relations_section(own)["facts"]}
+    assert facts["Rivals"]["value"] == "Daitanbo"
+    assert facts["Rivals"]["status"] == "authored"
+    assert facts["Rivals (suggested)"]["value"] == "Herewald"
+    assert facts["Rivals (suggested)"]["status"] == "suggestion"
+    assert own["field_status"]["rivals"] == "mixed"
+
+
+def test_authored_legacy_lists_remain_authored_after_pair_normalization():
+    from world.lore_override import apply_lore_overrides
+    out = apply_lore_overrides({"realms": realms()}, {
+        "realms": {"realm_1": {"allies": ["Daitanbo"]}}})
+    relation = next(row for row in out["realms"][0]["relations"] if row["id"] == "realm_3")
+    assert relation["stance"] == "alliance" and relation["authored"]
+
+
+def test_no_lore_mode_does_not_reinvent_cultural_friendships():
+    lore = {"generated_lore": "none", "realms": realms()}
+    diplomacy.apply(lore, {"pairs": {"realm_1|realm_3": "war"}})
+    assert all(row["stance"] == "neutral" for row in lore["diplomacy"]["pairs"] if not row["authored"])
+    assert stance(lore, "realm_1", "realm_3") == "war"

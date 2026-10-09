@@ -93,6 +93,35 @@ function loreFieldValue(record, field) {
   return value;
 }
 
+function tradeSection(trade, field) {
+  if (trade.field_status?.[field] === 'author') return [
+    field === 'resources' ? 'Authored resources' : 'Authored trade routes',
+    'Recorded by the author; these choices may extend beyond the mapped evidence.'];
+  if (field === 'resources' && trade.resource_evidence_version === 1) return ['Local goods potential',
+    "These goods share the market model's local evidence and author choices. Quantities, demand and actual shipments are not measured."];
+  if (field === 'resources') return ['Suggested produce',
+    'Settlement types suggest these goods; they are not measured production. Markets use a separate local production model.'];
+  if (trade.transport_evidence_version === 1) return ['Transport connections',
+    'Mapped paths establish connections. Cargo, traffic and hazards need separate evidence or author decisions.'];
+  return ['Saved route descriptions',
+    'Mapped connection evidence was not recorded with these descriptions; treat them as unverified until checked or authored.'];
+}
+
+function realmRelations(realm) {
+  if (realm.relations?.length) {
+    const grouped = new Map();
+    for (const row of realm.relations) {
+      if (row.stance === 'neutral' && !row.authored) continue;
+      const label = `${row.stance}${row.authored ? ' · your canon' : ' · suggested'}`;
+      grouped.set(label, [...(grouped.get(label) || []), `[[${row.name}]]`]);
+    }
+    return [...grouped].map(([label, names]) => [label, names.join(', ')]);
+  }
+  return ['allies', 'rivals'].filter(field => realm[field]?.length).map(field => [
+    `${field === 'allies' ? 'Allies' : 'Rivals'} · ${realm.field_status?.[field] === 'author' ? 'your canon' : 'suggested'}`,
+    realm[field].map(name => `[[${name}]]`).join(', ')]);
+}
+
 function authorPrompt(question) {
   return `> **Author prompt:** ${question}`;
 }
@@ -220,6 +249,7 @@ function previewQuestions(questions, lore, limit = 3) {
 function authorQuestionCard(question, options = {}) {
   const evidence = (question.measured_evidence || []).filter(item =>
     item && typeof item === 'object' && item.value);
+  const context = (question.modelled_context || []).filter(item => item && item.value);
   const canMap = Number.isFinite(Number(question.map_focus?.lat))
     && Number.isFinite(Number(question.map_focus?.lon));
   const actions = [
@@ -231,6 +261,8 @@ function authorQuestionCard(question, options = {}) {
 ${question.why_now ? `<p>${escapeHtml(question.why_now)}</p>` : ''}
 ${!options.compact && evidence.length ? `<div class="author-question-evidence">${evidence.map(item =>
     `<span><strong>${escapeHtml(item.label || 'Evidence')}</strong>${escapeHtml(item.value)}</span>`).join('')}</div>` : ''}
+${!options.compact && context.length ? `<p>Modelled or authored context · not measured production</p><div class="author-question-evidence">${context.map(item =>
+    `<span><strong>${escapeHtml(item.label || 'Context')}</strong>${escapeHtml(item.value)}</span>`).join('')}</div>` : ''}
 <div class="author-question-actions">${actions}</div>
 </div>`;
 }
@@ -549,15 +581,15 @@ ${kv([
   ['Ambition', motive ? `<em>${motive}</em>` : null],
   ['Strength', r.strategic_strength],
   ['Weakness', r.strategic_vulnerability],
-  ['Allies', (r.allies || []).length ? r.allies.map(a => `[[${a}]]`).join(', ') : 'none — isolated'],
-  ['Rivals', (r.rivals || []).length ? r.rivals.map(rv => `[[${rv}]]`).join(', ') : 'none'],
+  ['Mapped neighbours', (r.neighbours || []).map(a => `[[${a}]]`).join(', ') || null],
+  ...realmRelations(r),
 ])}
 ${cityPlanFigure(world, r.capital, figures)}
 ${rulerPrompt}
 
 ${governmentAlternativesMarkdown(r)}
 
-${r.disputes && r.disputes.length ? '**Border disputes**\n' + r.disputes.map(d => `- ${d}`).join('\n') : ''}
+${r.disputes && r.disputes.length ? (r.field_status?.disputes === 'author' ? '**Authored disputes**\n' : '**Dispute suggestions · not established**\n') + r.disputes.map(d => `- ${d}`).join('\n') : ''}
 `;
   }).join('\n')}
 
@@ -709,19 +741,23 @@ function generateTradeMarkdown(lore) {
 
 ${currency
     ? kv([['Currency', currency]])
-    : authorPrompt('What medium of exchange fits these measured routes and resources?')}
+    : authorPrompt("What medium of exchange fits this world's connections and goods?")}
 
-${resources.length ? `## Strategic resources
+${resources.length ? `## ${tradeSection(t, 'resources')[0]}
+
+${tradeSection(t, 'resources')[1]}
 
 | Resource | Category | Where | What it is for |
 |---|---|---|---|
 ${resources.map(r => `| **${r.name}** | ${r.category} | ${r.location} | ${r.use} |`).join('\n')}` : ''}
 
-${routes.length ? `## Trade routes
+${routes.length ? `## ${tradeSection(t, 'routes')[0]}
+
+${tradeSection(t, 'routes')[1]}
 
 | Route | From | To | Cargo | Hazard |
 |---|---|---|---|---|
-${routes.map(rt => `| **${rt.name}** | [[${rt.origin}]] | [[${rt.destination}]] | ${rt.goods_traded} | ${rt.major_hazard} |`).join('\n')}` : ''}
+${routes.map(rt => `| **${rt.name}** | [[${rt.origin}]] | [[${rt.destination}]] | ${loreFieldValue(rt, 'goods_traded') || 'Not recorded'} | ${loreFieldValue(rt, 'major_hazard') || 'Not assessed'} |`).join('\n')}` : ''}
   `;
 }
 

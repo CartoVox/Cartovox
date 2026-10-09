@@ -148,7 +148,7 @@ SCHEMA_VERSION = 1
 #: 2: oil and gas fields, on land and on the shelf.
 #: 3: phosphate, potash, limestone and mica prospects.
 #: 4: new prospects require saved host evidence; discard older inferred caches.
-RULES_VERSION = 4
+RULES_VERSION = 5  # native road segments, including unassigned/drawn endpoints
 CACHE_DIR = ".deposits-cache"
 CACHE_FILE = "deposits.json"
 
@@ -440,7 +440,7 @@ FIELDS = (
 #: Files whose change can move or rename a deposit.
 FINGERPRINT_FILES = (
     "world_data.npz", "world_config.json", "world_summary.json",
-    "atlas_source.json", "world_features.geojson", "world_brief.json", "lexicon.json",
+    "transport_source.json", "atlas_source.json", "world_features.geojson", "world_brief.json", "lexicon.json",
 )
 
 
@@ -1101,6 +1101,21 @@ def _settlements(world_dir: str) -> List[Dict[str, Any]]:
 
 def _road_mask(world_dir: str, shape: tuple) -> np.ndarray:
     mask = np.zeros(shape, dtype=bool)
+    from .transport_facts import read_transport_source, transport_records
+    from .feature_routes import _line_mask
+    from types import SimpleNamespace
+    source = read_transport_source(world_dir)
+    if source is not None:
+        grid = source["grid"]
+        if tuple(shape) != (grid["height"], grid["width"]):
+            raise ValueError("Saved transport grid differs from deposit ground")
+        # Validate all records; invalid authoritative evidence cannot become
+        # an apparently roadless world or fall back to an older illustrated map.
+        transport_records(SimpleNamespace(**source["settlement"]), source["names"],
+                          grid=SimpleNamespace(h=shape[0], w=shape[1], radius_km=grid["radius_km"]))
+        for path in source["settlement"].get("roads", []):
+            mask |= _line_mask(np.asarray(path), shape)
+        return mask
     try:
         from .feature_routes import saved_routes
         routes = saved_routes(world_dir, shape)
@@ -1109,9 +1124,7 @@ def _road_mask(world_dir: str, shape: tuple) -> np.ndarray:
     for route in routes:
         if route.get("kind") != "road":
             continue
-        path = np.asarray(route.get("path"), dtype=int).reshape(-1, 2)
-        ok = (path[:, 0] >= 0) & (path[:, 0] < shape[0])
-        mask[path[ok, 0], path[ok, 1] % shape[1]] = True
+        mask |= _line_mask(np.asarray(route.get("path")), shape)
     if mask.any():
         return mask
     # Worlds built without an atlas source keep their roads only as vector
@@ -1221,14 +1234,10 @@ def _read_json(path: str) -> Any:
 
 def fingerprint(world_dir: str) -> str:
     """A key that changes whenever a file the deposits read changes."""
+    from .freshness import stat_stamp
     parts: List[str] = [f"schema={SCHEMA_VERSION}", f"rules={RULES_VERSION}"]
     for name in FINGERPRINT_FILES:
-        try:
-            stat = os.stat(os.path.join(world_dir, name))
-        except OSError:
-            parts.append(f"{name}:missing")
-        else:
-            parts.append(f"{name}:{stat.st_size}:{stat.st_mtime_ns}")
+        parts.append(f"{name}:{stat_stamp(os.path.join(world_dir, name))}")
     return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()[:24]
 
 

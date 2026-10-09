@@ -124,6 +124,19 @@
         if (!button) return controller;
         applyPlanetVisibility(planetIsVisible());
         listen(button, 'click', handlePlanetToggle);
+        const close = node('btn-close-planet');
+        listen(close, 'click', () => {
+          try { if (storage) storage.setItem(PLANET_VISIBLE_KEY, 'false'); }
+          catch (_error) { /* Visibility still works without storage. */ }
+          applyPlanetVisibility(false);
+          const target = button.closest?.('details:not([open])')?.querySelector('summary') || button;
+          target.focus?.({ preventScroll: true });
+        });
+        listen(node('world-planet'), 'keydown', event => {
+          if (event.key !== 'Escape' || event.defaultPrevented) return;
+          event.preventDefault();
+          close?.click();
+        });
         return controller;
       }
 
@@ -164,7 +177,8 @@
       }
 
       function handlePlanetToggle() {
-        const next = !planetIsVisible();
+        const planet = node('world-planet');
+        const next = planet ? planet.classList.contains('is-put-away') : !planetIsVisible();
         try { if (storage) storage.setItem(PLANET_VISIBLE_KEY, String(next)); }
         catch (_error) { /* private browsing: it works, it just will not last */ }
         applyPlanetVisibility(next);

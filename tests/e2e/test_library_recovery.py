@@ -67,3 +67,75 @@ def test_trash_restore_and_permanent_delete_are_honest(recovery_page):
     # Empty Trash reflects the whole list, not just this fixture's removal.
     remaining = page.locator("#trash-list .trash-row").count()
     assert page.locator("#btn-trash-empty").is_disabled() == (remaining == 0)
+
+
+def test_interrupted_world_rebuilds_from_library_with_writing_kept(atlas_page):
+    """Real HTTP job, generator, publication gate and Library completion."""
+    import json
+    import shutil
+    from dataclasses import replace
+    from generate import build_world
+    from world.config import CONFIG
+    from world.manifest import ensure_manifest, record_revision, update_manifest, load_manifest
+    from world.publication import begin, writing, verify
+    from world.jobs import REGISTRY
+
+    world_id = "world_publication_recovery_journey"
+    world = atlas_page.server.data_root / "worlds" / world_id
+    try:
+        cfg = replace(CONFIG, seed=24681357, width=180, height=90, out_dir=str(world),
+                      moisture_iterations=20, current_iterations=40, erosion_passes=1,
+                      n_cradles=4, n_secondary=6, n_towns=40, fantasy_enabled=False,
+                      generate_city_maps=False)
+        build_world(cfg, atlas_enabled=False, prepare_deferred_atlas=False)
+        ensure_manifest(str(world), world_id=world_id, seed=cfg.seed,
+                        name="Recovery Trial", project_status="completed")
+        record_revision(str(world), kind="generate", label="Before interruption",
+                        resolved_config=json.loads((world / "world_config.json").read_text()))
+        from world.lore_override import get_lore_overrides, save_lore_overrides
+        edits = get_lore_overrides(str(world))
+        edits["renames"]["world"] = "Recovery Trial"
+        save_lore_overrides(str(world), edits)
+        note = world / "codex/Author_Notes.md"
+        note.write_text("Keep the harbour's founding story exactly as I wrote it.")
+        begin(world)
+        writing(world)
+        (world / "WORLDBOOK.md").write_text("An interrupted output, not a complete world")
+        assert not verify(world)["verified"]
+
+        page = atlas_page.page
+        atlas_page.reload()
+        card = page.locator("article.world-card").filter(has_text="Recovery Trial")
+        card.get_by_role("button", name="Rebuild saved world", exact=True).wait_for(state="visible")
+        assert "could not be verified" in card.inner_text()
+        assert not card.get_by_role("button", name="Open", exact=True).count()
+        if atlas_page.viewport["name"] == "compact":
+            atlas_page.set_theme("light")
+        rebuild = card.get_by_role("button", name="Rebuild saved world", exact=True)
+        rebuild.scroll_into_view_if_needed()
+        bounds = rebuild.bounding_box()
+        assert bounds and bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= atlas_page.viewport["width"]
+        rebuild.click()
+        assert "Your writing and notes are kept" in page.locator("#text-input-modal").inner_text()
+        _confirm(page, "Rebuild")
+        strip = page.locator("#library-version-updates")
+        strip.filter(has_text="Rebuilding Recovery Trial").wait_for(state="visible")
+        strip.filter(has_text="Rebuilt Recovery Trial").wait_for(state="visible", timeout=120_000)
+        assert "previous version" not in strip.inner_text()
+        card.get_by_role("button", name="Open", exact=True).wait_for(state="visible")
+        assert verify(world)["verified"], verify(world)
+        manifest = load_manifest(str(world))
+        assert manifest["project_status"] == "completed"
+        assert manifest["revisions"][-1]["kind"] == "rebuild_recovery"
+        assert note.read_text() == "Keep the harbour's founding story exactly as I wrote it."
+        assert "An interrupted output" not in (world / "WORLDBOOK.md").read_text()
+    finally:
+        # Do not delete a fixture while its worker still owns the folder.
+        import time
+        deadline = time.monotonic() + 120
+        while REGISTRY.jobs.get(world_id, {}).get("status") in {"running", "queued"} and time.monotonic() < deadline:
+            time.sleep(.1)
+        if REGISTRY.jobs.get(world_id, {}).get("status") not in {"running", "queued"}:
+            with REGISTRY.lock:
+                REGISTRY.jobs.pop(world_id, None)
+            shutil.rmtree(world, ignore_errors=True)

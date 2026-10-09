@@ -106,3 +106,62 @@ def test_tools_shown_in_layout_is_the_app_settings_choice(atlas_page):
     assert page.evaluate("atlasAppSettings.get().workspace.surface") == "everything"
     page.keyboard.press("Escape")
     expect(drawer).to_be_hidden()
+
+
+@pytest.mark.parametrize('theme', ['dark', 'light'])
+def test_map_overview_layers_and_planet_have_reachable_close_controls(atlas_page, theme):
+    page = atlas_page.page
+    atlas_page.set_theme(theme)
+    page.evaluate("atlasAppSettings.set({workspace:{surface:'everything'}})")
+    atlas_page.open_fixture_world()
+    for task, panel_id, close_id in (
+        ('world', 'world-context-panel', 'btn-close-world-overview'),
+        ('maps', 'generated-map-library', 'btn-close-map-library'),
+    ):
+        opener = page.locator(f'[data-world-task="{task}"]')
+        panel = page.locator(f'#{panel_id}')
+        if not panel.is_visible():
+            opener.click()
+        close = page.locator(f'#{close_id}')
+        expect(close).to_be_visible()
+        assert close.evaluate('''el => {
+          const r = el.getBoundingClientRect();
+          return r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight
+            && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }''')
+        close.click()
+        expect(panel).to_be_hidden()
+        expect(opener).to_be_focused()
+        opener.click()
+        close.focus()
+        page.keyboard.press('Escape')
+        expect(panel).to_be_hidden()
+        expect(opener).to_be_focused()
+
+    # Search Escape still clears the query before it closes the library.
+    atlas_page.open_map_library()
+    field = page.locator('#map-layer-search')
+    field.fill('river')
+    field.press('Escape')
+    expect(field).to_have_value('')
+    expect(page.locator('#generated-map-library')).to_be_visible()
+    field.press('Escape')
+    expect(page.locator('#generated-map-library')).to_be_hidden()
+
+    planet = page.locator('#world-planet')
+    if not planet.is_visible():
+        page.locator('#map-view-menu > summary').click()
+        page.locator('#btn-toggle-planet').click()
+    # At laptop widths it is folded; the close must still be available.
+    close = page.locator('#btn-close-planet')
+    expect(close).to_be_visible()
+    close.click()
+    expect(planet).to_be_hidden()
+    expect(page.locator('#btn-toggle-planet')).to_have_attribute('aria-pressed', 'false')
+    page.locator('#map-view-menu > summary').click()
+    page.locator('#btn-toggle-planet').click()
+    expect(planet).to_be_visible()
+    page.locator('#map-view-menu > summary').click()
+    close.focus()
+    page.keyboard.press('Escape')
+    expect(planet).to_be_hidden()

@@ -1,14 +1,14 @@
 """What the ground around each settlement offers its market, read from a saved world.
 
-The markets (world/markets.py) reckon what every place makes. Without a saved
+The markets (world/markets.py) estimate local goods potential. Without a saved
 world they read only the words the summary keeps -- a biome, a way of life, a
 rock province -- and that is how every world got its goods before this module.
 With one, three readings go further:
 
 * the species ranges (world/species_ranges.py): how well each crop, herd,
-  hive and tree would do on the ground around the town (the best of its own
-  cell and the eight about it), and for a port the best water for each sea
-  creature within a day or two's sail (``SEA_REACH_KM``);
+  hive and tree would do within ``LAND_REACH_KM``, and for a port the best
+  marine habitat within ``SEA_REACH_KM``. These are spherical distances to
+  sampled cell centres, not navigable travel ranges or production areas;
 * the worked deposits (world/deposits.py) whose nearest settlement it is --
   a tin lode, a sapphire field, a marble quarry, each with its name;
 * the site itself: warmth, rain, height, how rugged the ground is, its
@@ -30,6 +30,7 @@ world, so they are the same on every reading.
 from __future__ import annotations
 
 import json
+import copy
 import math
 import os
 import zlib
@@ -38,10 +39,13 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 
 import numpy as np
 
+SAMPLING_VERSION = 2
+LAND_REACH_KM = 50.0  # explicit local collection assumption, independent of grid size
+
 #: Land species kept at a settlement only from this suitability up (the
 #: markets' rules read 0.5); keeps the reading small.
 KEEP = 0.15
-#: How far out a port's boats work for pearls, coral, murex, cod and whales.
+#: Marine habitat search radius; sailing access and effort are not simulated.
 SEA_REACH_KM = 250.0
 
 _VOLCANIC_ROCK = ("volcanic_arc", "rift_basalt", "flood_basalt")
@@ -68,18 +72,11 @@ def _cell(row: Mapping[str, Any], shape: Tuple[int, int]) -> Optional[Tuple[int,
     return min(max(r, 0), rows - 1), c % cols
 
 
-def _window(r: int, c: int, k: int, shape: Tuple[int, int]):
-    rows, cols = shape
-    rr = np.arange(max(r - k, 0), min(r + k, rows - 1) + 1)
-    cc = np.arange(c - k, c + k + 1) % cols
-    return np.ix_(rr, cc)
-
-
 @lru_cache(maxsize=4)
-def _sample(path: str, stamp: int, cells: tuple, ports: frozenset, radius_km: float) -> Dict[str, Any]:
+def _sample(path: str, stamp: tuple, cells: tuple, ports: frozenset, radius_km: float) -> Dict[str, Any]:
     """Per cell: land species (>= KEEP), sea species near ports, and the site."""
     del stamp  # a cache key only
-    from .species_ranges import (REQUIRED_FIELDS, OPTIONAL_FIELDS, SPECIES, Habitat,
+    from .species_ranges import (REQUIRED_FIELDS, SPECIES, Habitat,
                                  is_sea_species, saved_fields)
     from .surface import BEDROCKS, SOILS
     with np.load(path, allow_pickle=False) as data:
@@ -88,31 +85,36 @@ def _sample(path: str, stamp: int, cells: tuple, ports: frozenset, radius_km: fl
         fields = saved_fields(data)
         extra = {name: np.asarray(data[name]) for name in ("bedrock_id", "soil_id")
                  if name in data.files}
-    habitat = Habitat(fields)
+    habitat = Habitat(fields, radius_km=radius_km)
     shape = habitat.shape
     land = habitat.land
-    cell_km = math.pi * float(radius_km) / shape[0]
-    reach = max(1, int(math.ceil(SEA_REACH_KM / max(cell_km, 1e-6))))
-    windows = {cell: _window(cell[0], cell[1], 1, shape) for cell in cells}
-    seas = {cell: _window(cell[0], cell[1], reach, shape) for cell in cells if cell in ports}
-    out: Dict[Tuple[int, int], Dict[str, Any]] = {cell: {"species": {}, "sea": {}} for cell in cells}
+    from .measurements import cells_within_km
+    windows = {cell: cells_within_km(shape, *cell, radius_km, LAND_REACH_KM) for cell in cells}
+    seas = {cell: cells_within_km(shape, *cell, radius_km, SEA_REACH_KM) for cell in cells if cell in ports}
+    out = {cell: {"species": {}, "sea": {}, "species_evidence": {}, "sea_evidence": {},
+                  "sea_known": "ice_fraction" in fields,
+                  "sampling": {"version": SAMPLING_VERSION, "land_radius_km": LAND_REACH_KM,
+                               "sea_radius_km": SEA_REACH_KM if cell in ports else None,
+                               "land_samples": int(land[windows[cell][:2]].sum()),
+                               "sea_samples": int(habitat.ocean[seas[cell][:2]].sum()) if cell in ports else 0}}
+           for cell in cells}
     for species in SPECIES:
         suit = habitat.suitability(species)
-        if is_sea_species(species):
-            for cell, index in seas.items():
-                value = float(np.max(suit[index])) if suit[index].size else 0.0
-                if value >= KEEP:
-                    out[cell]["sea"][species["id"]] = round(value, 3)
-        else:
-            for cell, index in windows.items():
-                ground = land[index]
-                value = float(np.max(np.where(ground, suit[index], 0.0))) if ground.any() else 0.0
-                if value >= KEEP:
-                    out[cell]["species"][species["id"]] = round(value, 3)
-        if species["id"] != "mulberry":
-            # One species' field at a time: a fine grid would otherwise
-            # hold every range in memory at once.
-            habitat._memo.pop(species["id"], None)
+        marine = is_sea_species(species)
+        key, domain = ("sea", habitat.ocean) if marine else ("species", land)
+        for cell, (rr, cc, distance) in (seas if marine else windows).items():
+            values = np.where(domain[rr, cc], suit[rr, cc], 0.0)
+            if not values.size:
+                continue
+            best = int(np.argmax(values))
+            value = float(values[best])
+            if value >= KEEP:
+                # Keep the true value for thresholds: 0.4996 must not become
+                # "thrives" merely because its displayed value rounds to 0.5.
+                out[cell][key][species["id"]] = value
+                out[cell][key + "_evidence"][species["id"]] = {
+                    "row": int(rr[best]), "col": int(cc[best]), "distance_km": round(float(distance[best]), 3)}
+        habitat._memo.clear()
     bedrock_names = [row[0] for row in BEDROCKS]
     soil_names = [row[0] for row in SOILS]
     for cell in cells:
@@ -123,7 +125,7 @@ def _sample(path: str, stamp: int, cells: tuple, ports: frozenset, radius_km: fl
             "coldest": round(float(habitat.temp_coldest[r, c]), 1),
             "precip": round(float(habitat.precip[r, c])),
             "elevation": round(float(habitat.elevation[r, c])),
-            "rugged": round(float(np.max(habitat.ruggedness[windows[cell]])), 3),
+            "rugged": round(float(np.max(habitat.ruggedness[windows[cell][:2]])), 3),
             "water": bool(habitat.water[r, c] >= 0.4),
         }
         if "bedrock_id" in extra:
@@ -148,15 +150,12 @@ def _deposit_key(world_dir: str) -> str:
     """
     import hashlib
     from .deposits import FINGERPRINT_FILES, RULES_VERSION, SCHEMA_VERSION
+    from .freshness import stat_stamp
     parts = [f"schema={SCHEMA_VERSION}", f"rules={RULES_VERSION}"]
     for name in FINGERPRINT_FILES:
         if name == "world_summary.json":
             continue
-        try:
-            stat = os.stat(os.path.join(world_dir, name))
-            parts.append(f"{name}:{stat.st_size}:{stat.st_mtime_ns}")
-        except OSError:
-            parts.append(f"{name}:missing")
+        parts.append(f"{name}:{stat_stamp(os.path.join(world_dir, name))}")
     summary = _read_json(os.path.join(world_dir, "world_summary.json")) or {}
     names = summary.get("names") or {}
     places = [[row.get("lat"), row.get("lon")] for key in ("cradles", "secondary_centres", "towns",
@@ -167,7 +166,7 @@ def _deposit_key(world_dir: str) -> str:
     return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
 
 
-def _minerals(world_dir: str) -> Optional[Dict[str, list]]:
+def _minerals(world_dir: str, *, strict: bool = False) -> Optional[Dict[str, list]]:
     """Worked deposits by settlement id; None when the world has none to read."""
     try:
         from .deposits import world_deposits
@@ -185,6 +184,8 @@ def _minerals(world_dir: str) -> Optional[Dict[str, list]]:
             if record.get("worked") and nearest.get("id"):
                 result.setdefault(str(nearest["id"]), []).append(record)
     except (OSError, ValueError, KeyError, TypeError, IndexError, ImportError):
+        if strict:
+            raise
         return None
     _MINERALS[where] = (key, result)
     if len(_MINERALS) > 8:
@@ -192,7 +193,7 @@ def _minerals(world_dir: str) -> Optional[Dict[str, list]]:
     return result
 
 
-def read(world_dir: str, places: Mapping[str, Mapping[str, Any]]) -> Dict[str, Any]:
+def read(world_dir: str, places: Mapping[str, Mapping[str, Any]], *, strict: bool = False) -> Dict[str, Any]:
     """What the ground offers each settlement (by id: C1, s3, t12 ...).
 
     Returns ``{"species_known", "deposits_known", "places": {id: {"species",
@@ -201,19 +202,24 @@ def read(world_dir: str, places: Mapping[str, Mapping[str, Any]]) -> Dict[str, A
     of its summary.
     """
     config = _read_json(os.path.join(world_dir, "world_config.json")) or {}
+    missing = []
+    from .species_ranges import saved_radius_km
+    radius_km = saved_radius_km(world_dir)
     try:
-        radius_km = float(config.get("radius_km") or 6100.0)
         seed = int(config.get("seed") or 0)
     except (TypeError, ValueError):
-        radius_km, seed = 6100.0, 0
+        seed = 0
     path = os.path.join(world_dir, "world_data.npz")
     sampled: Dict[Any, Any] = {}
     cell_of: Dict[str, Tuple[int, int]] = {}
     try:
-        stamp = os.stat(path).st_mtime_ns
+        from .freshness import stat_stamp
+        stamp = stat_stamp(path)
         with np.load(path, allow_pickle=False) as data:
             shape = tuple(int(n) for n in data["elevation"].shape) if "elevation" in data.files else None
     except (OSError, ValueError, KeyError):
+        if strict:
+            raise
         stamp, shape = None, None
     if shape is not None:
         for key, row in places.items():
@@ -226,17 +232,43 @@ def read(world_dir: str, places: Mapping[str, Mapping[str, Any]]) -> Dict[str, A
         try:
             sampled = _sample(path, stamp, cells, ports, radius_km)
         except (OSError, ValueError, KeyError, IndexError) as exc:
-            print(f"Warning: the species ranges were not read for the markets: {exc}")
+            if strict:
+                raise ValueError("Market species evidence could not be read") from exc
             sampled = {}
-    minerals = _minerals(world_dir)
+    if not sampled and places:
+        missing.append("species habitat fields or settlement locations")
+        if strict:
+            raise ValueError("Market species evidence is missing")
+    minerals = _minerals(world_dir, strict=strict)
+    if minerals is None:
+        missing.append("worked deposit evidence")
+    sea_known = bool(sampled) and all(value["sea_known"] for value in sampled.values())
+    if not sea_known and any(place.get("port") for place in places.values()):
+        missing.append("marine habitat evidence (saved sea ice)")
     out: Dict[str, Dict[str, Any]] = {}
     for key in places:
         reading = sampled.get(cell_of.get(key)) or {}
         out[key] = {"species": dict(reading.get("species") or {}),
                     "sea": dict(reading.get("sea") or {}),
+                    "species_evidence": copy.deepcopy(reading.get("species_evidence") or {}),
+                    "sea_evidence": copy.deepcopy(reading.get("sea_evidence") or {}),
+                    "sampling": dict(reading.get("sampling") or {}),
                     "site": dict(reading.get("site") or {}),
-                    "minerals": [dict(record) for record in (minerals or {}).get(key) or []]}
+                    "minerals": copy.deepcopy((minerals or {}).get(key) or [])}
+    from .freshness import file_hash
+    from .species_ranges import SCHEMA_VERSION as species_version, HABITAT_VERSION
+    from .deposits import RULES_VERSION as deposit_version
+    evidence = {"method": "saved_ground", "species_version": species_version, "habitat_version": HABITAT_VERSION,
+                "sampling_version": SAMPLING_VERSION, "land_radius_km": LAND_REACH_KM, "sea_radius_km": SEA_REACH_KM,
+                "deposit_rules_version": deposit_version, "missing": missing,
+                "source_files": {name: file_hash(os.path.join(world_dir, name))
+                                 for name in ("world_data.npz", "world_config.json")},
+                "land_scope": "maximum land suitability among cell centres within 50 km of the settlement cell centre",
+                "sea_scope": "maximum marine suitability among cell centres within 250 km of a port cell centre",
+                "limits": "Cell-centre samples do not resolve sub-cell habitat; radii do not prove travel access. Habitat suitability and worked deposit placement do not establish yields, labour, technology or consumption."}
     return {"species_known": bool(sampled), "deposits_known": minerals is not None,
+            "sea_known": sea_known,
+            "evidence": evidence,
             "places": out, "namer": Namer(world_dir, seed)}
 
 

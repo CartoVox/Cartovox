@@ -1,28 +1,10 @@
-"""Render saved worlds at higher pixel density without inventing terrain.
+"""Render saved worlds at higher pixel density with explicit drawing contracts.
 
-The data maps were written at exactly one pixel per simulation cell, so
-`01_relief.png` is 1440x720 for a 1440x720 grid. There was no headroom at all,
-and the Regional Lens made that visible by cropping the grid-resolution raster
-and then LANCZOS-enlarging the crop — a literal upscale of 26 km pixels.
-
-This module resamples the *saved fields* instead, then hands them to the
-existing renderers at a larger grid. Nothing is invented:
-
-* Continuous fields — elevation, drainage, canopy — are genuinely smooth
-  between cell centres, so bicubic interpolation is a statement about the
-  field the simulation already solved.
-* Categorical fields — biome, realm, bedrock, soil — are resampled
-  nearest-neighbour. Interpolating a class index would blend "taiga" (9) and
-  "cold steppe" (10) into a biome that does not exist.
-* Land is *recomputed* as ``elevation > 0`` rather than resampled, because
-  that is precisely how the simulation defines it (`Tectonics.run`). The
-  coastline therefore gains real sub-cell shape that is exactly consistent
-  with the interpolated elevation, rather than a smoothed mask that disagrees
-  with the terrain under it.
-
-What this does not do is give the simulation more to say inside one cell. A
-26 km cell is still a 26 km cell; this makes the *drawing* honest at the size
-it is displayed.
+Scientific scalars use convex interpolation normalized through known samples;
+categories and native domain masks keep their saved footprint. Classifiers run
+on native evidence before enlargement. Relief artwork may use bicubic heights
+and smoothed mask boundaries for appearance, without redefining scientific land,
+water or class membership. Neither path adds simulation resolution or evidence.
 """
 
 from __future__ import annotations
@@ -54,7 +36,7 @@ SUPPORTED_SCALES = (1, 2, 3, 4)
 MAX_SCALE = SUPPORTED_SCALES[-1]
 RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
 SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
-SCALED_RENDER_VERSION = 23
+SCALED_RENDER_VERSION = 25
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -72,7 +54,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
     },
     "relief": {
         "output": "01_relief.png", "renderer": "relief",
-        "required_fields": ("elevation",),
+        "required_fields": ("elevation", "land"),
         "cache_dependencies": ("hydrology_graph.json",),
     },
     "sea_level_scenario": {
@@ -259,7 +241,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "season_midsummer_precip_raw", "season_autumn_precip_raw"),
         "primary_field": "water_security_index", "dynamic_filter": True,
         "dynamic_mode": "variants", "computed": "water_security",
-        "recipe_version": 1,
+        "recipe_version": 2,
         "variants": (
             {
                 "key": "security", "label": "Comparative water security",
@@ -335,7 +317,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "dynamic_mode": "variants", "computed": "agricultural_calendar",
         # 2: the rainfall samples are rescaled to mm/year by the annual
         # precipitation before they are scored (they are relative units).
-        "recipe_version": 2,
+        # 3: bounded input/drawing interpolation preserves native missing cells.
+        "recipe_version": 3,
         "variants": (
             {
                 "key": "windows", "label": "Viable growing windows",
@@ -423,9 +406,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "is_river", "lake", "drainage_km2", "biome_id"),
         "primary_field": "species_suitability", "dynamic_filter": True,
         "dynamic_mode": "variants", "computed": "species_ranges",
-        # 2: sea species paint the sea (no ocean mask: the species branch of
-        # the resampler zeroes the other side), river reach in km.
-        "recipe_version": 2,
+        # 3: configured planet radius and spherical water proximity.
+        "recipe_version": 3,
         "variants": (
             {
                 "key": "suitability", "label": "Habitat suitability",
@@ -446,7 +428,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "elevation", "land", "ridge_evidence", "ridge_skeleton_id"),
         "primary_field": "ridge_evidence", "dynamic_filter": True,
         "dynamic_mode": "variants", "computed": "ridge_systems",
-        "recipe_version": 1,
+        "recipe_version": 2,
         "variants": (
             {
                 "key": "evidence", "label": "Ridge evidence",
@@ -471,7 +453,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "precip_recycled_source_mm", "precip_unresolved_source_mm"),
         "primary_field": "moisture_ocean_share", "dynamic_filter": True,
         "dynamic_mode": "variants", "computed": "moisture_provenance",
-        "recipe_version": 1,
+        "recipe_version": 2,
         "variants": (
             {
                 "key": "ocean", "label": "Ocean-sourced share",
@@ -507,9 +489,9 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "runoff_midsummer_mm", "runoff_autumn_mm"),
         "primary_field": "floodplain_exposure_index", "dynamic_filter": True,
         "dynamic_mode": "variants", "computed": "floodplain_exposure",
-        "recipe_version": 1,
+        "recipe_version": 2,
         "cache_dependencies": (
-            "world_summary.json", "world_features.geojson", "overrides.json"),
+            "world_summary.json", "world_features.geojson", "transport_source.json", "overrides.json"),
         "variants": (
             {
                 "key": "exposure", "label": "Floodplain & story-asset exposure",
@@ -585,9 +567,10 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "season_autumn_wind_u", "season_autumn_wind_v"),
         "primary_field": "maritime_catchment_index",
         "dynamic_filter": True, "dynamic_mode": "variants",
-        "computed": "maritime_accessibility", "recipe_version": 1,
+        "computed": "maritime_accessibility", "recipe_version": 2,
+        "optional_fields": ("lake",),
         "required_files": ("world_summary.json",),
-        "cache_dependencies": ("world_summary.json", "world_features.geojson"),
+        "cache_dependencies": ("world_summary.json", "world_features.geojson", "transport_source.json"),
         "variants": (
             {
                 "key": "catchment", "label": "Directional port catchment",
@@ -597,8 +580,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
                 "gradient": ("#440154", "#21918c", "#fde725"),
             },
             {
-                "key": "travel_days", "label": "Sailing travel time",
-                "field": "sailing_travel_days", "unit": "days",
+                "key": "travel_days", "label": "Sailing access cost",
+                "field": "sailing_travel_days", "unit": "equivalent sailing days",
                 "scalar": {"cmap": "cividis", "vmin": 0.0, "vmax": 45.0,
                            "mask_land": True},
                 "gradient": ("#00224e", "#7d7c78", "#fee838"),
@@ -657,10 +640,11 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "resource_prospectivity"),
         "primary_field": "border_friction_index", "dynamic_filter": True,
         "dynamic_mode": "variants", "computed": "border_trade",
-        "recipe_version": 1,
-        "required_files": ("world_summary.json", "world_features.geojson"),
+        "recipe_version": 2,
+        "optional_fields": ("lake",),
+        "required_files": ("world_summary.json",),
         "cache_dependencies": (
-            "world_summary.json", "world_features.geojson", "overrides.json"),
+            "world_summary.json", "world_features.geojson", "transport_source.json", "overrides.json"),
         "variants": (
             {
                 "key": "border_friction", "label": "Border friction",
@@ -684,8 +668,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
                 "gradient": ("#ffffd9", "#41b6c4", "#081d58"),
             },
             {
-                "key": "travel_days", "label": "Caravan days to road/port network",
-                "field": "trade_network_access_days", "unit": "days",
+                "key": "travel_days", "label": "Caravan access cost to road/port network",
+                "field": "trade_network_access_days", "unit": "equivalent caravan days",
                 "scalar": {"cmap": "cividis", "vmin": 0.0, "vmax": 30.0,
                            "mask_ocean": True},
                 "gradient": ("#00224e", "#7d7c78", "#fee838"),
@@ -698,8 +682,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
                 "gradient": ("#000004", "#b63679", "#fcfdbf"),
             },
             {
-                "key": "connectivity", "label": "Road & port connectivity",
-                "field": "road_port_connectivity", "unit": "connectivity index",
+                "key": "connectivity", "label": "Reachable road & port proximity",
+                "field": "road_port_connectivity", "unit": "proximity index",
                 "scalar": {"cmap": "Greens", "vmin": 0.0, "vmax": 1.0,
                            "mask_ocean": True},
                 "gradient": ("#f7fcf5", "#74c476", "#00441b"),
@@ -1011,7 +995,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "is_river", "lake", "drainage_km2", "biome_id"),
         "primary_field": "habitat_richness", "dynamic_filter": True,
         "dynamic_mode": "variants", "computed": "biodiversity",
-        "recipe_version": 1,
+        "recipe_version": 2,
         "variants": (
             {
                 "key": "richness", "label": "Habitat richness",
@@ -1229,13 +1213,13 @@ FIELD_RESAMPLING = MappingProxyType({
     "salt_pan": "binary_boundary",
     "is_river": "binary_boundary",
     "lake_outlet": "binary_boundary",
-    "land": "derived",
+    "land": "categorical",
 })
 RESAMPLING_METHODS = MappingProxyType({
-    "continuous": "bicubic",
+    "continuous": "normalized_bilinear_known_samples",
     "categorical": "nearest_neighbor",
-    "binary_boundary": "bicubic_then_threshold",
-    "derived": "recompute_from_elevation",
+    "binary_boundary": "nearest_neighbor",
+    "derived": "compute_on_native_grid",
 })
 
 # Compatibility aliases for code that reasons about one class of fields. They
@@ -1278,6 +1262,16 @@ def dashboard_resolution_contract() -> dict:
             "settlements, or other features below one saved simulation cell."
         ),
         "field_rules": field_rules,
+        "field_rules_scope": "scientific drawings",
+        "scientific_missingness": "Exact native footprint; unknown is never zero",
+        "artwork_overrides": {
+            "elevation": "bicubic",
+            **{name: "bicubic_then_threshold" for name in
+               ("land", "lake", "is_river", "salt_pan", "lake_outlet")}},
+        "threshold_classes": "Classify native inputs before enlargement",
+        "native_decision_overrides": {
+            view: "nearest_neighbor_inputs_before_classification"
+            for view in ("precipitation", "resources", "domestication")},
         "dynamic_field_pattern_rules": [{
             "pattern": "resource_*",
             "kind": "continuous",
@@ -1287,7 +1281,7 @@ def dashboard_resolution_contract() -> dict:
 
 
 def field_resampling_kind(field_name: str) -> str | None:
-    """Return the sole declared resampling rule for one saved field."""
+    """Return the semantic kind; drawing contracts distinguish science from art."""
     name = str(field_name or "")
     if name in FIELD_RESAMPLING:
         return FIELD_RESAMPLING[name]
@@ -1417,6 +1411,7 @@ def scaled_source_cache_key(world_dir: str, source_key: str,
         "cache_schema_version": SCALED_RENDER_CACHE_SCHEMA_VERSION,
         "renderer_version": SCALED_RENDER_VERSION,
         "view": source_key,
+        "recipe_version": SCALED_VIEW_REGISTRY[source_key].get("recipe_version", 0),
         "variant": variant,
         "scale": scale,
         "dependencies": _scaled_dependency_records(world_dir, source_key),
@@ -1747,15 +1742,19 @@ def _scaled_render_lock(output_path: str) -> threading.Lock:
 
 def _wrap_pad(field: np.ndarray, pad: int) -> np.ndarray:
     """Pad longitudinally by wrapping and latitudinally by edge replication."""
-    wrapped = np.concatenate(
-        [field[:, -pad:], field, field[:, :pad]], axis=1)
+    wrapped = np.take(field, np.arange(-pad, field.shape[1] + pad), axis=1, mode="wrap")
     return np.concatenate(
         [wrapped[:1].repeat(pad, axis=0), wrapped,
          wrapped[-1:].repeat(pad, axis=0)], axis=0)
 
 
-def upsample_continuous(field: np.ndarray, scale: int) -> np.ndarray:
-    """Bicubic resample, wrapping in longitude so the seam stays invisible."""
+def upsample_continuous(field: np.ndarray, scale: int, *, bounded: bool = False) -> np.ndarray:
+    """Resample with a wrapped longitude seam and replicated latitude ends.
+
+    Bounded fields use convex bilinear weights: interpolation cannot invent
+    negative costs or indices outside their input range. Other artwork retains
+    the existing bicubic smoothing.
+    """
     scale = validate_scale(scale)
     if scale == 1:
         return np.asarray(field, dtype=np.float64)
@@ -1764,10 +1763,49 @@ def upsample_continuous(field: np.ndarray, scale: int) -> np.ndarray:
     padded = _wrap_pad(source, pad)
     height, width = padded.shape
     image = Image.fromarray(padded, mode="F").resize(
-        (width * scale, height * scale), Image.Resampling.BICUBIC)
+        (width * scale, height * scale),
+        Image.Resampling.BILINEAR if bounded else Image.Resampling.BICUBIC)
     grown = np.asarray(image, dtype=np.float64)
     edge = pad * scale
     return grown[edge:-edge, edge:-edge]
+
+
+def upsample_scientific(field: np.ndarray, scale: int, *, valid=None) -> np.ndarray:
+    """Convex scalar drawing through known samples, retaining their footprint.
+
+    `valid` restricts a field's scientific domain (for example ocean only).
+    Values from outside that domain never dilute coastal readings. Unknown
+    native cells remain unknown at every density; this is not gap filling or
+    an area-conserving redistribution of quantities.
+    """
+    scale = validate_scale(scale)
+    source = np.asarray(field, dtype=float)
+    if source.ndim != 2 or not source.size:
+        raise ValueError("Scientific resampling needs a nonempty two-dimensional field")
+    known = np.isfinite(source)
+    if valid is not None:
+        domain = np.asarray(valid, dtype=bool)
+        if domain.shape != source.shape:
+            raise ValueError("Scientific domain must match the field shape")
+        known &= domain
+    if scale == 1:
+        return np.where(known, source, np.nan)
+    footprint = upsample_categorical(known, scale)
+    if not known.any():
+        return np.full(footprint.shape, np.nan)
+    # PIL's linear weights are nonnegative. Normalize the values and weights
+    # with the same operator to avoid zero-fill attenuation at a missing edge.
+    weights = upsample_continuous(known.astype(float), scale, bounded=True)
+    magnitude = max(float(np.max(np.abs(source[known]))), np.finfo(float).tiny)
+    # Normalize before entering the float32 drawing backend so finite very
+    # large or small scientific values do not overflow or vanish there.
+    total = upsample_continuous(np.where(known, source / magnitude, 0.), scale, bounded=True)
+    result = np.divide(total, weights, out=np.full(total.shape, np.nan), where=weights > 0)
+    # Remove backend rounding excursions, not invalid native input values.
+    np.clip(result, source[known].min() / magnitude, source[known].max() / magnitude, out=result)
+    result *= magnitude
+    result[~footprint] = np.nan
+    return result
 
 
 def upsample_categorical(field: np.ndarray, scale: int) -> np.ndarray:
@@ -1784,17 +1822,11 @@ def upsample_categorical(field: np.ndarray, scale: int) -> np.ndarray:
 
 
 def upsample_mask(field: np.ndarray, scale: int, threshold: float = 0.5) -> np.ndarray:
-    """Refine a *binary* mask's boundary by interpolating, then thresholding.
+    """Smooth an artwork mask's outline by interpolating, then thresholding.
 
-    This is allowed where `upsample_categorical` is not, and the difference is
-    the number of classes. Interpolating a multi-class index invents classes
-    that never existed. Interpolating a two-class mask cannot: every output
-    value is still one of the two, and all that moves is where the boundary
-    between adjacent cells is drawn — from a staircase along cell edges to a
-    curve through them, which is a better guess about the same data.
-
-    Without this, a nearest-neighbour lake beside a bicubic-smooth hillshade
-    reads as a bug: the terrain flows and the water is built from 4x4 blocks.
+    This changes the displayed boundary, so use it only for graphical relief.
+    Scientific domain masks and class maps must use nearest-neighbour repeat;
+    a smoother-looking edge is not evidence of subcell geography.
     """
     scale = validate_scale(scale)
     source = np.asarray(field, dtype=bool)
@@ -1844,14 +1876,14 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
         blank_f = np.zeros((height, width), dtype=float)
         blank_b = np.zeros((height, width), dtype=bool)
 
-        # Land is defined by the simulation as elevation above the datum, so
-        # recomputing it keeps the coastline exactly consistent with the
-        # terrain that was just interpolated.
-        land = elevation > 0.0
+        # This path draws relief artwork. Smooth the recorded coastline for
+        # appearance, not a new classification of interpolated height. This
+        # preserves imported/nonzero-datum land at native resolution too.
+        land = upsample_mask(np.asarray(data["land"], dtype=bool), scale)
 
         drainage = field("drainage_km2")
         hydro = SimpleNamespace(
-            drainage_km2=(upsample_continuous(drainage.astype(float), scale)
+            drainage_km2=(upsample_scientific(drainage.astype(float), scale)
                           if drainage is not None else blank_f),
             is_river=(upsample_mask(field("is_river").astype(bool), scale)
                       if field("is_river") is not None else blank_b),
@@ -1865,7 +1897,7 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
             lake_regime_id=(upsample_categorical(
                 field("lake_regime_id").astype(np.int8), scale)
                 if field("lake_regime_id") is not None else None),
-            lake_depth_m=(upsample_continuous(
+            lake_depth_m=(upsample_scientific(
                 field("lake_depth_m").astype(float), scale)
                 if field("lake_depth_m") is not None else None),
             lake_outlet=(upsample_mask(
@@ -1887,7 +1919,7 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
             biome_id = upsample_categorical(
                 raw_biome.astype(np.int64), scale)
             raw_canopy = field("canopy")
-            canopy = (upsample_continuous(raw_canopy.astype(float), scale)
+            canopy = (upsample_scientific(raw_canopy.astype(float), scale)
                       if raw_canopy is not None else blank_f)
 
     grid = Grid(width, height, float(saved.get("radius_km", cfg.radius_km)))

@@ -299,7 +299,7 @@ MAP_SPECIFIC_LIMITATIONS = {
     "ridge_systems": "Centerlines describe solved relief and boundary evidence; provenance classes are heuristics, not a unique tectonic history.",
     "moisture_provenance": "Source shares follow the climatological moisture-proxy solver; the unresolved share is a numerical-transport signal, not a claim of impossible geography.",
     "floodplain_exposure": "No return period, flood depth, defenses, damage, or casualty model is implied.",
-    "currents": "Prevailing model currents are not an operational ocean forecast.",
+    "currents": "Direction and relative strength, normalized within this world; not calibrated speed in m/s or an operational ocean forecast.",
     "tides": "Comparative tidal range is not a harbor prediction or navigation table.",
     "maritime_accessibility": "Sailing catchments are not nautical charts, vessel forecasts, cargo, or port throughput.",
     "realms": "Territory growth does not imply hostility, legitimacy, governance quality, or fixed borders.",
@@ -575,7 +575,7 @@ STATIC_MAP_VIEWS = (
         "id": "lake_regimes", "group": "water_air",
         "title": "Lake regimes", "filename": "__dynamic_lake_regimes.png",
         "inspectable": True,
-        "description": "Open, closed fresh, saline, and seasonal water bodies from solved lake water balances.",
+        "description": "Open, closed fresh, saline, small freshwater lakes and evaporative pans from scenario water balances; not a measured drying schedule.",
     },
     {
         "id": "currents", "group": "water_air", "title": "Ocean currents",

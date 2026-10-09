@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from world.reference_worlds import BUILDERS, catalog
 from world.scientific_validation import (
@@ -8,6 +9,189 @@ from world.scientific_validation import (
     route_connectivity, seasonal_temperature_order, simulation_state_digest,
     validate_saved_archive,
 )
+
+
+def _valid_legacy_fields(shape=(4, 8)):
+    return dict(elevation=np.zeros(shape), land=np.ones(shape, dtype=bool),
+                temp_annual=np.full(shape, 12.0), temp_warmest=np.full(shape, 20.0),
+                temp_coldest=np.full(shape, 4.0), precip_annual=np.full(shape, 800.0),
+                biome_id=np.full(shape, 12, dtype=np.int16))
+
+
+@pytest.mark.parametrize(("name", "value"), [
+    ("biome_id", np.array([np.nan])),
+    ("biome_id", np.full((4, 8), 999, dtype=np.int16)),
+    ("biome_id", np.full((4, 8), 12.0)),
+    ("land", np.full((4, 8), 2.5)),
+    ("land", np.ones((4, 8), dtype=np.uint8)),
+    ("elevation", np.array(100.0)),
+    ("elevation", np.zeros((4, 8), dtype=complex)),
+    ("elevation", np.empty((0, 8))),
+    ("resource_copper", np.full((4, 8), np.inf)),
+    ("resource_copper", np.full((4, 8), 1.5)),
+    ("flow_receiver_a", np.full((4, 8), 1.5)),
+    ("season_spring_temperature", np.ones((4, 8))),
+])
+def test_corrupt_saved_fields_are_rejected_without_crashing_world_checks(tmp_path, name, value):
+    from world.scientific_validation import validate_saved_world
+    fields = _valid_legacy_fields()
+    fields[name] = value
+    np.savez(tmp_path / "world_data.npz", **fields)
+    for report in (validate_saved_archive(tmp_path / "world_data.npz"),
+                   validate_saved_world(tmp_path)):
+        assert not report["passed"], report
+        assert report["counts"]["error"] >= 1
+
+
+@pytest.mark.parametrize("shape", [(4, 8), (5, 9), (3, 7)])
+def test_seasonal_frames_use_their_actual_compressed_storage_contract(tmp_path, shape):
+    from types import SimpleNamespace
+    from world.climate import seasonal_frames
+    fields = _valid_legacy_fields(shape)
+    fields.update(seasonal_frames(SimpleNamespace(seasons={
+        "spring": {"temperature": fields["temp_annual"]}})))
+    np.savez(tmp_path / "world_data.npz", **fields)
+    assert validate_saved_archive(tmp_path / "world_data.npz")["passed"]
+
+
+def test_versioned_archive_cannot_masquerade_as_a_minimal_legacy_save(tmp_path):
+    fields = _valid_legacy_fields()
+    fields["archive_schema_version"] = np.array(1, dtype=np.int16)
+    path = tmp_path / "world_data.npz"
+    np.savez(path, **fields)
+    report = validate_saved_archive(path)
+    missing = next(row for row in report["checks"] if row["id"] == "archive.required_fields")
+    assert not report["passed"]
+    assert "flow_receiver_a" in missing["evidence"]["missing"]
+    assert "precip_ocean_source_mm" in missing["evidence"]["missing"]
+    assert "season_autumn_temperature" in missing["evidence"]["missing"]
+
+
+@pytest.mark.parametrize("version", [np.array([1]), np.array(1.0), np.array(999)])
+def test_archive_version_itself_is_typed_and_supported(tmp_path, version):
+    fields = _valid_legacy_fields()
+    fields["archive_schema_version"] = version
+    np.savez(tmp_path / "world_data.npz", **fields)
+    assert not validate_saved_archive(tmp_path / "world_data.npz")["passed"]
+
+
+def test_a_legacy_group_marker_requires_the_evidence_it_claims(tmp_path):
+    fields = _valid_legacy_fields()
+    fields["moisture_provenance_schema"] = np.array([2], dtype=np.int16)
+    np.savez(tmp_path / "world_data.npz", **fields)
+    report = validate_saved_archive(tmp_path / "world_data.npz")
+    assert not report["passed"]
+    assert report["checks"][0]["evidence"]["missing"]
+
+
+def test_rejected_generation_preserves_the_exact_previous_archive(tmp_path):
+    from world.manifest import atomic_savez_compressed
+    target = tmp_path / "world_data.npz"
+    atomic_savez_compressed(str(target), **_valid_legacy_fields())
+    before = target.read_bytes()
+    candidate = _valid_legacy_fields()
+    candidate["archive_schema_version"] = np.array(1, dtype=np.int16)
+    with pytest.raises(ValueError, match="World archive validation failed"):
+        atomic_savez_compressed(str(target), **candidate)
+    assert target.read_bytes() == before
+    assert not list(tmp_path.glob(".tmp-*.npz"))
+
+
+def test_unreadable_archive_and_object_payload_are_failures(tmp_path):
+    path = tmp_path / "world_data.npz"
+    path.write_bytes(b"not an archive")
+    assert not validate_saved_archive(path)["passed"]
+    fields = _valid_legacy_fields()
+    fields["unexpected_object"] = np.array({"payload": "never unpickle"}, dtype=object)
+    np.savez(path, **fields)
+    assert not validate_saved_archive(path)["passed"]
+
+
+def test_invalid_sidecar_is_an_actionable_error(tmp_path):
+    from world.scientific_validation import validate_saved_world
+    np.savez(tmp_path / "world_data.npz", **_valid_legacy_fields())
+    (tmp_path / "moisture_provenance.json").write_text("{broken")
+    report = validate_saved_world(tmp_path)
+    assert not report["passed"]
+    assert any(row["id"] == "companion.moisture_provenance" and row["status"] == "error"
+               for row in report["checks"])
+
+
+def test_saved_world_connectivity_uses_compact_routes_without_optional_atlas(tmp_path):
+    from types import SimpleNamespace
+    from world.scientific_validation import validate_saved_world
+    from world.transport_facts import write_transport_source
+    from world.sphere import Grid
+    np.savez(tmp_path / "world_data.npz", **_valid_legacy_fields())
+    write_transport_source(tmp_path, SimpleNamespace(
+        railways=[[[1, 1], [1, 6]]], railway_ends=[['C1', 't1']]), Grid(8, 4, 3200),
+        {'cities': {'C1': 'Ash', 't1': 'Cedar'}})
+    result = next(row for row in validate_saved_world(tmp_path)['checks']
+                  if row['id'] == 'routes.connectivity')
+    assert result['status'] == 'pass'
+    assert result['evidence']['node_count'] == 2
+    import json
+    path = tmp_path / 'transport_source.json'
+    mismatched = json.loads(path.read_text())
+    mismatched['grid']['height'] = 8
+    path.write_text(json.dumps(mismatched))
+    assert not validate_saved_world(tmp_path)['passed']
+    # A corrupt authoritative source must not silently fall back to an old atlas.
+    (tmp_path / 'transport_source.json').write_text('{broken')
+    (tmp_path / 'atlas_source.json').write_text('{}')
+    report = validate_saved_world(tmp_path)
+    assert not report['passed']
+    assert any(row['id'] == 'companion.transport_source' and row['status'] == 'error'
+               for row in report['checks'])
+
+
+def test_ratio_and_intensity_units_match_the_saved_equations(tmp_path):
+    from world.scientific_export import build_data_dictionary
+    fields = _valid_legacy_fields()
+    # These exceed one by design: a percentile-normalised intensity and melt
+    # input compared with runoff after losses. Neither is a fractional share.
+    fields.update(boundary_intensity=np.full((4, 8), 1.3),
+                  snowmelt_fraction=np.full((4, 8), 1.2))
+    np.savez(tmp_path / "world_data.npz", **fields)
+    assert validate_saved_archive(tmp_path / "world_data.npz")["passed"]
+    dictionary = build_data_dictionary(fields, radius_km=3200)
+    assert dictionary["schema_version"] == 10
+    assert "1.4" in dictionary["fields"]["boundary_intensity"]["units"]
+    assert "may exceed 1" in dictionary["fields"]["snowmelt_fraction"]["units"]
+    assert "not a fraction of runoff" in dictionary["fields"]["snowmelt_fraction"]["note"]
+
+
+def test_unusual_fantasy_values_are_reviewed_without_being_called_corrupt(tmp_path):
+    fields = _valid_legacy_fields()
+    fields.update(elevation=np.full((4, 8), 50000.0),
+                  temp_annual=np.full((4, 8), 130.0),
+                  temp_warmest=np.full((4, 8), 150.0),
+                  temp_coldest=np.full((4, 8), 110.0),
+                  precip_annual=np.full((4, 8), 50000.0))
+    np.savez(tmp_path / "world_data.npz", **fields)
+    report = validate_saved_archive(tmp_path / "world_data.npz")
+    assert report["passed"]
+    assert report["counts"]["warning"] == 5
+    assert not report["counts"]["error"]
+
+
+def test_invalid_scalar_metadata_reports_its_location_and_angle_rounding_is_allowed(tmp_path):
+    fields = _valid_legacy_fields()
+    fields["lithology_model_version"] = np.array(0, dtype=np.int16)
+    np.savez(tmp_path / "world_data.npz", **fields)
+    report = validate_saved_archive(tmp_path / "world_data.npz")
+    failed = next(row for row in report["checks"] if row["id"] == "array.lithology_model_version")
+    assert failed["status"] == "error"
+    assert failed["location"] == {"index": 0}
+    del fields["lithology_model_version"]
+    fields["flow_angle_rad"] = np.full((4, 8), 2 * np.pi, dtype=np.float32)
+    np.savez(tmp_path / "world_data.npz", **fields)
+    assert validate_saved_archive(tmp_path / "world_data.npz")["passed"]
+
+
+def test_temperature_order_does_not_treat_nan_as_a_success():
+    assert seasonal_temperature_order(np.array([20.0]), np.array([np.nan]),
+                                      np.array([5.0])).status == "error"
 from world.tectonics import COLLIDE, RIDGE
 
 

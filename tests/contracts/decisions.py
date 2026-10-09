@@ -167,6 +167,10 @@ WORLD = {
         "#export-dropdown-menu": "MODE:export",
         "#map-hud-tools": "MODE:tools",
         "#generated-map-library": "MODE:library",
+        # World overview opens from the task rail; located-point cleanup is
+        # offered beside the map readout only while a highlight is present.
+        "#world-context-panel": "NESTED:world-task-rail",
+        "#map-focus-status": "NESTED:map-viewport",
         # --- the two workbenches -----------------------------------------------
         "#editor-toolbar": "MODE:sculpt",
         "#render-studio": "MODE:render",
@@ -238,7 +242,8 @@ WORLD = {
         "MODE:export": "btn-export-dropdown",
     },
     #: What NESTED may hang from besides another classified control.
-    "nested_roots": ("map-viewport", "globe-panel"),
+    # world-workspace.js builds the always-visible overview/layers rail.
+    "nested_roots": ("map-viewport", "globe-panel", "world-task-rail"),
 }
 
 

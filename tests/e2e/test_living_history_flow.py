@@ -54,21 +54,22 @@ def history_page(atlas_page, tmp_path):
         remove()
 
 
-def _open_chronicle(history_page):
+def _open_chronicle(history_page, *, has_run=False):
     page = history_page.page
     page.get_by_role("button", name="Open Living History World", exact=True).click()
     page.wait_for_function("""() => document.getElementById('active-world-title')?.textContent
       ?.includes('Living History World')""")
     page.locator("#active-world-badge").wait_for(state="hidden")
     # The world has finished opening (it lands on its map) before the Chronicle is asked for.
-    page.locator("#world-dashboard .eyebrow").filter(has_text="Active r0001").wait_for(state="attached")
+    page.locator("#world-dashboard .eyebrow").filter(has_text="Active r").wait_for(state="attached")
     history_page.open_workspace("write", "dossier")
     history_page.open_tab("chronicle")
     # The Chronicle opens on Read; the run is reached from its own entry.
     expect(page.locator("#chronicle-context-read")).to_have_attribute("aria-selected", "true")
     expect(page.locator("#chronicle-history-run")).to_be_hidden()
     history_page.open_chronicle_context("run")
-    expect(page.locator("#chronicle-history-summary")).to_contain_text("Nothing has been run")
+    expect(page.locator("#chronicle-history-summary")).to_contain_text(
+        "standing at the end" if has_run else "Nothing has been run")
     expect(page.locator("#chronicle-history-consequences")).to_contain_text(
         "Your own edits stay")
     return page
@@ -78,6 +79,65 @@ def _wait_for_the_run(page):
     progress = page.locator("#chronicle-history-progress")
     expect(progress).not_to_have_class("chronicle-history-progress is-running", timeout=60_000)
     expect(page.locator("#chronicle-history-summary")).to_contain_text("standing at the end", timeout=60_000)
+
+
+def test_saved_growing_evidence_is_visible_in_history_conditions(history_page, tmp_path):
+    from world.decision_maps import SEASONS
+    world = history_page.server.data_root / 'worlds' / WORLD_ID
+    path = world / 'world_data.npz'
+    with np.load(path) as data:
+        fields = dict(data)
+    shape = fields['land'].shape
+    for key, value in {'soil_fertility': .8, 'soil_depth_m': 1.5, 'soil_drainage': .65,
+                       'soil_rockiness': .1, 'groundwater_storage_mm': 1500.}.items():
+        fields[key] = np.full(shape, value, np.float32)
+    fields['is_river'] = fields['drainage_km2'] > 80000.
+    for season in SEASONS:
+        fields[f'season_{season}_temperature'] = np.full(shape, 20., np.float32)
+        fields[f'season_{season}_precip_raw'] = np.ones(shape, np.float32)
+    np.savez_compressed(path, **fields)
+    page = _open_chronicle(history_page)
+    page.locator('#chronicle-history-span').fill('100')
+    page.locator('#chronicle-history-run').click()
+    _wait_for_the_run(page)
+    conditions = page.locator('.history-starting-conditions')
+    conditions.locator(':scope > summary').click()
+    conditions.get_by_text('Ground and capacity', exact=True).click()
+    expect(conditions).to_contain_text('Local agrarian food ceiling')
+    expect(conditions).to_contain_text('Residents may still use reachable imported food')
+    expect(conditions).to_contain_text('foraging, fisheries, livestock, technology')
+    paragraph = conditions.get_by_text('Local agrarian food ceiling is cell area', exact=False)
+    paragraph.scroll_into_view_if_needed()
+    expect(paragraph).to_be_visible()
+    assert conditions.evaluate('el => el.scrollWidth <= el.clientWidth + 2')
+    page.screenshot(path=str(tmp_path/'history-growing-evidence.png'))
+    conditions.get_by_text('Ground and capacity', exact=True).click()
+    conditions.get_by_text('Starting population', exact=True).click()
+    expect(conditions).to_contain_text('Desired residents use 80%')
+    expect(conditions).to_contain_text('reference residents, including')
+    expect(conditions).to_contain_text('not a maximum population or a forecast')
+    population_note = conditions.get_by_text('Desired residents use 80%', exact=False)
+    population_note.scroll_into_view_if_needed()
+    expect(population_note).to_be_visible()
+    assert conditions.evaluate('el => el.scrollWidth <= el.clientWidth + 2')
+    page.screenshot(path=str(tmp_path/'history-population-evidence.png'))
+    conditions.get_by_text('Starting population', exact=True).click()
+    conditions.get_by_text('Political reach', exact=True).click()
+    reach_note = conditions.get_by_text('Shortest paths through', exact=False)
+    reach_note.scroll_into_view_if_needed()
+    expect(reach_note).to_be_visible()
+    expect(conditions).to_contain_text('foreign or unclaimed corridors do not')
+    expect(conditions).to_contain_text('residents can still defend locally')
+    assert conditions.evaluate('el => el.scrollWidth <= el.clientWidth + 2')
+    page.screenshot(path=str(tmp_path/'history-reach-evidence.png'))
+    conditions.get_by_text('Political reach', exact=True).click()
+    conditions.get_by_text('Food and granaries', exact=True).click()
+    expect(conditions).to_contain_text('local agrarian food ceiling')
+    run = json.loads((world/'history_run.json').read_text())
+    assert run['model']['ground']['food_capacity']['method'] == 'shared_growing_window_ceiling'
+    assert run['model']['food']['version'] == 2
+    assert run['model']['population']['version'] == 1
+    assert run['model']['reach']['version'] == 1
 
 
 def test_a_century_is_run_scrubbed_traced_and_pinned(history_page, tmp_path):
@@ -95,6 +155,30 @@ def test_a_century_is_run_scrubbed_traced_and_pinned(history_page, tmp_path):
     expect(overlay.locator(".history-political")).to_have_count(1)
     expect(page.locator(".chronicle-growth-controls")).to_be_hidden()
     expect(page.locator("#chronicle-history-health")).to_contain_text("checks pass")
+    conditions = page.locator(".history-starting-conditions")
+    conditions.locator(":scope > summary").click()
+    expect(conditions).to_contain_text("scenario estimates")
+    conditions.get_by_text("Ground and capacity", exact=True).click()
+    expect(conditions).to_contain_text("A scenario capacity proxy")
+    expect(conditions).to_contain_text("Insufficient saved growing evidence")
+    expect(conditions).to_contain_text("seasonal rainfall")
+    assert 'resource_development_potential' not in conditions.inner_text()
+    conditions.get_by_text("Ground and capacity", exact=True).click()
+    conditions.get_by_text("Food and granaries", exact=True).click()
+    expect(conditions).to_contain_text("annual food balance")
+    expect(conditions).to_contain_text("person-years of food")
+    expect(conditions).to_contain_text("Unmet need:")
+    ledger = conditions.locator('.history-food-ledger')
+    ledger.scroll_into_view_if_needed()
+    expect(ledger).to_be_visible()
+    assert ledger.evaluate('el => el.scrollWidth <= el.clientWidth + 2')
+    page.screenshot(path=str(tmp_path / 'living-history-food-ledger.png'))
+    conditions.get_by_text("Food and granaries", exact=True).click()
+    conditions.get_by_text("Political starting assumptions", exact=True).click()
+    expect(conditions).to_contain_text("Unverified legacy rivals")
+    assert conditions.evaluate("el => el.scrollWidth <= el.clientWidth + 2")
+    conditions.screenshot(path=str(tmp_path / "living-history-starting-conditions.png"))
+    conditions.locator(":scope > summary").click()
     world = history_page.server.data_root / "worlds" / WORLD_ID
     run = json.loads((world / "history_run.json").read_text())
     told = next(row for row in run["events"] if row["prominence"] >= 2)
@@ -158,8 +242,13 @@ def test_a_century_is_run_scrubbed_traced_and_pinned(history_page, tmp_path):
     why = page.locator("#chronicle-why")
     expect(why).to_be_visible()
     expect(why).to_contain_text("The line itself")
+    expect(why).to_contain_text("terrain alone does not establish why the border formed")
     expect(overlay.locator(".history-why-edge")).to_have_count(1)
     why.screenshot(path=str(tmp_path / "living-history-why.png"))
+    why.locator('.history-why-ground').scroll_into_view_if_needed()
+    expect(why.locator('.history-why-ground')).to_be_visible()
+    assert why.evaluate('el => el.scrollWidth <= el.clientWidth + 2')
+    page.screenshot(path=str(tmp_path / "history-border-evidence.png"))
     page.locator("#chronicle-why-close").click()
     expect(why).to_be_hidden()
 
@@ -180,3 +269,16 @@ def test_a_century_is_run_scrubbed_traced_and_pinned(history_page, tmp_path):
     assert rerun["pins"][0]["status"] in {"held", "held_by_pin"}
     assert next(row for row in rerun["realms"] if row["id"] == "realm_2")["ended"] is None
     page.locator(".chronicle-controls").screenshot(path=str(tmp_path / "living-history-panel.png"))
+
+    # Rainfall affects harvest risk without changing realms or suitability.
+    # Reopening must expose the outdated history, while preserving its log.
+    before = (world / "history_run.json").read_bytes()
+    with np.load(world / "world_data.npz") as data:
+        fields = dict(data)
+    fields["precip_annual"] *= .5
+    np.savez_compressed(world / "world_data.npz", **fields)
+    history_page.reload()
+    _open_chronicle(history_page, has_run=True)
+    expect(page.locator("#chronicle-history-summary")).to_contain_text(
+        "Out of date: the world changed since this run")
+    assert (world / "history_run.json").read_bytes() == before

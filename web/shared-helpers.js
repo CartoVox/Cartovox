@@ -94,6 +94,7 @@
      canon", for the same three things. */
   const PROVENANCE = Object.freeze({
     measured: 'Measured',
+    modelled: 'Modelled',
     suggested: 'Suggested',
     canon: 'Your canon',
   });

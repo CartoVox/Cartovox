@@ -296,6 +296,7 @@ VIEWS += (
 BY_ID = {row["id"]: row for row in VIEWS}
 SCALED_VIEWS = {key: row["spec"] for key, row in BY_ID.items()}
 SCALED_VIEWS["annual_insolation"]["optional_fields"] = tuple(ORBIT_FIELDS)
+SCALED_VIEWS["ocean_biodiversity"]["recipe_version"] = 3
 SCALED_VIEWS["ocean_biodiversity"]["optional_fields"] = ("sst_anomaly", "current_v", "discharge_mean_m3s")
 from .deposits import FIELDS as DEPOSIT_FIELDS, FINGERPRINT_FILES as DEPOSIT_FILES
 for metallurgy_view in ("bronze_age", "iron_age"):
@@ -384,13 +385,13 @@ def calculate(view_id, fields, world_dir=None, radius_km=6371., *, origin=None, 
         return {"tropical_calms": np.where(land, np.nan, calm)}
     if view_id == "ocean_biodiversity":
         from .species_ranges import Habitat, SPECIES, is_sea_species
-        habitat = Habitat(fields)
+        habitat = Habitat(fields, radius_km=radius_km)
         overlap = np.zeros(land.shape, dtype=np.float32)
         for row in SPECIES:
             if is_sea_species(row) and row["id"] not in {"mollusk", "cephalopod"}:
                 overlap += habitat.suitability(row) >= .5
                 habitat._memo.clear()  # one full-grid species raster at a time
-        return {"ocean_habitat_overlap": np.where(land, np.nan, overlap)}
+        return {"ocean_habitat_overlap": np.where(habitat.ocean, overlap, np.nan)}
     if view_id == "mantle_activity":
         from .tectonics import RIDGE, RIFT, SUBDUCT, ARC
         btype = np.asarray(fields["boundary_type"])

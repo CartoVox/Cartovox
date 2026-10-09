@@ -2620,8 +2620,13 @@
             </div>
           </aside>
 
-          <aside id="world-context-panel" class="globe-panel" data-collapsible
+          <aside id="world-context-panel" class="globe-panel" data-panel="ambient" data-collapsible
                  data-collapse-label="World details">
+            <div class="world-overview-head">
+              <strong>World overview</strong>
+              <button id="btn-close-world-overview" type="button" class="icon-btn"
+                      data-panel-close aria-label="Close world overview"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+            </div>
             <div id="world-dashboard" class="world-dashboard">
               <span class="eyebrow">Active world</span>
               <h2>No world committed</h2>
@@ -2736,7 +2741,7 @@
                  asks for it, it covers the map while they browse 45 views,
                  and it leaves. Its handle is the Map library button in the
                  toolbar, which is always on screen. -->
-            <section id="generated-map-library" class="map-browser"
+            <section id="generated-map-library" class="map-browser" data-panel="ambient"
                      aria-label="Generated map library"
                      data-collapsible data-collapse-label="Map library"
                      data-collapse-default="true">
@@ -2744,12 +2749,14 @@
                 <div class="map-view-copy">
                   <span class="eyebrow">Generated views</span>
                   <strong id="active-map-view-title">Physical relief</strong>
-                  <button id="btn-favourite-map" type="button" class="btn btn-ghost btn-sm"
-                          aria-pressed="false" disabled>☆ Favourite</button>
                   <p id="active-map-view-description">Open a generated world to browse every rendered map.</p>
+                  <button id="btn-close-map-library" type="button" class="icon-btn"
+                          data-panel-close aria-label="Close map layers"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
                 </div>
                 <div class="map-browser-actions">
                   <span id="map-view-count" class="badge">No world open</span>
+                  <button id="btn-favourite-map" type="button" class="icon-btn"
+                          aria-label="Favourite this map layer" aria-pressed="false" disabled>☆</button>
                   <a id="btn-open-current-map" class="btn btn-ghost btn-sm disabled"
                      href="#" target="_blank" rel="noopener" aria-disabled="true">
                     <svg class="icon"><use href="#i-open"/></svg> <span data-i18n="Original">Original</span>
@@ -4245,7 +4252,7 @@
                  scrolling sidebar. It is the one part of the world panel
                  that wants looking at instead of reading, and at the foot
                  of a 550px column it was the part nobody reached. -->
-            <div id="world-planet" class="world-planet">
+            <div id="world-planet" class="world-planet" data-panel="ambient">
               <div class="panel-head">
                 <h2>Planet</h2>
                 <div class="btn-row">
@@ -4277,6 +4284,8 @@
                           title="Fold the planet card">
                     <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
                   </button>
+                  <button id="btn-close-planet" class="icon-btn" type="button"
+                          data-panel-close aria-label="Close planet"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
                 </div>
               </div>
               <div id="globe-container" class="globe-viewport">
@@ -4688,6 +4697,11 @@
                         aria-label="Close this message">×</button>
               </div>
               <div class="map-hud">
+                <div id="map-focus-status" class="map-focus-status" hidden>
+                  <span id="map-focus-label" role="status"></span>
+                  <button id="btn-clear-map-focus" class="icon-btn" type="button"
+                          aria-label="Clear place highlight" title="Clear place highlight"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+                </div>
                 <span id="map-mouse-coords" class="hud-chip">Hover for coordinates</span>
                 <!-- Which drawing, and how densely it is drawn. Both are
                      map-viewing controls, so they sit with the map's own
@@ -8332,7 +8346,7 @@
   <dialog id="oblique-dialog" aria-labelledby="oblique-title">
     <header class="oblique-head">
       <div><h2 id="oblique-title">Oblique terrain</h2><p id="oblique-name"></p></div>
-      <button type="button" id="oblique-close" class="icon-btn" aria-label="Close oblique terrain"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      <button type="button" id="oblique-close" class="icon-btn" data-panel-close aria-label="Close oblique terrain"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
     </header>
     <div class="oblique-body">
       <div id="oblique-stage" aria-label="Oblique artwork preview">

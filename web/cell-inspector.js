@@ -633,7 +633,8 @@
             ['Biome', cellValue(e.biome)],
             ...(!isWater ? [['Köppen climate', cellValue(c.koppen?.code ? `${c.koppen.code} · ${c.koppen.name}` : null)]] : []),
             ...(s.water_body === 'ocean' ? [['Sea ice', cellValue(c.sea_ice?.name)],
-              ['Marine zone', cellValue(c.marine_zone?.name)]] : []),
+              ['Marine zone', cellValue(c.marine_zone?.name)],
+              ['Current strength', cellValue(c.current_speed, ' relative', 2)]] : []),
             ['Annual temperature', cellMeasurement('temperature-c', c.temperature_annual_c, 1)],
             ['Warmest / coldest', cellMeasurementRange('temperature-c', [c.temperature_warmest_c, c.temperature_coldest_c], 1)],
             ['Annual rain', cellMeasurement('precipitation-mm', c.precipitation_annual_mm, currentUnits() === 'imperial' ? 1 : 0)],
@@ -681,11 +682,15 @@
             ['Mean / low / peak flow', cellMeasurementRange('flow-m3s', [h.mean_discharge_m3s, h.minimum_discharge_m3s, h.peak_discharge_m3s], 2)],
             ['Bankfull width / depth', !h.river ? cellValue(null) : cellMeasurementRange('length-m', [h.bankfull_width_m, h.bankfull_depth_m], 1)],
             ['Floodplain width', h.river ? cellMeasurement('distance-km', h.floodplain_width_km, 2) : cellValue(null)],
-            ['Lake regime', (h.lake || h.salt_pan) ? cellValue(h.lake_regime) : cellValue(null)],
+            ['Lake regime', (h.lake || h.salt_pan) ? cellValue(h.lake_regime?.replaceAll('_', ' ')) : cellValue(null)],
             ['Lake depth', (h.lake || h.salt_pan) ? cellMeasurement('length-m', h.lake_depth_m, 1) : cellValue(null)],
             ['Solved outlet', (h.lake || h.salt_pan) ? (h.lake_outlet ? 'This cell' : 'Elsewhere or closed') : cellValue(null)],
+            ...(h.terrain_repair_model === 1 ? [
+              ['Drainage terrain change', h.terrain_repair_m == null ? cellValue(null) : h.terrain_repair_m === 0 ? 'Unchanged' : `${h.terrain_repair_m > 0 ? 'Raised' : 'Lowered'} ${cellMeasurement('length-m', Math.abs(h.terrain_repair_m), 2)}`],
+              ['Drainage protection', h.terrain_repair_protected == null ? cellValue(null) : h.terrain_repair_protected ? 'Protected ground' : 'Not protected'],
+            ] : []),
             [tidalLabel, tidalValue],
-          ])}${h.delta?.text ? `<p class="cell-grid-note" data-cell-delta="${escapeHtml(h.delta.river_id || '')}">${escapeHtml(h.delta.text)}</p>` : ''}${hasTidalEstimate ? '<p class="cell-grid-note">Tides are a regional estimate from orbital forcing and coastal amplification, not a local tide table.</p>' : ''}</section>
+          ])}${(h.lake || h.salt_pan) ? `<p class="cell-grid-note" data-cell-lake-model>${h.lake_flow_model === 1 ? 'Lake inflow and releases use both downstream flow branches. Level and residence time are scenario estimates, not a seasonal drying forecast.' : 'This saved lake predates distributed-flow accounting evidence. Its level and regime are scenario estimates.'}</p>` : ''}${h.delta?.text ? `<p class="cell-grid-note" data-cell-delta="${escapeHtml(h.delta.river_id || '')}">${escapeHtml(h.delta.text)}</p>` : ''}${hasTidalEstimate ? '<p class="cell-grid-note">Tides are a regional estimate from orbital forcing and coastal amplification, not a local tide table.</p>' : ''}</section>
           <section id="cell-section-runoff" tabindex="-1"><h4>Runoff &amp; storage</h4>${cellRows([
             ['Aquifer', cellValue(h.aquifer?.id ? h.aquifer.id.toUpperCase().replace('_', '-') : null)],
             ['Recharge status', cellValue(h.aquifer ? (h.aquifer.renewable === true ? 'Renewable' : h.aquifer.renewable === false ? 'Fossil' : 'Unknown') : null)],
@@ -698,7 +703,7 @@
             ['Seasonal runoff', cellMeasurementRange('precipitation-mm', [h.seasonal_runoff_mm?.midwinter, h.seasonal_runoff_mm?.spring, h.seasonal_runoff_mm?.midsummer, h.seasonal_runoff_mm?.autumn], currentUnits() === 'imperial' ? 1 : 0)],
             ['Seasonal discharge', cellMeasurementRange('flow-m3s', [h.seasonal_discharge_m3s?.midwinter, h.seasonal_discharge_m3s?.spring, h.seasonal_discharge_m3s?.midsummer, h.seasonal_discharge_m3s?.autumn], 2)],
             ['Snowpack', cellMeasurement('precipitation-mm', h.snowpack_mm, currentUnits() === 'imperial' ? 1 : 0)],
-            ['Snowmelt share', cellValue(h.snowmelt_fraction == null ? null : h.snowmelt_fraction * 100, '%', 0)],
+            ['Melt input / runoff', cellValue(h.snowmelt_fraction, '×', 2)],
             ['Groundwater storage', cellMeasurement('precipitation-mm', h.groundwater_storage_mm, currentUnits() === 'imperial' ? 1 : 0)],
             ['Substrate permeability', cellValue(h.substrate_permeability == null ? null : h.substrate_permeability * 100, '%', 0)],
             ['Permafrost', cellValue(h.permafrost_fraction == null ? null : h.permafrost_fraction * 100, '%', 0)],

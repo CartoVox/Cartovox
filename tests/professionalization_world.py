@@ -58,6 +58,9 @@ def _map_image(path: Path, *, accent: tuple[int, int, int]) -> None:
 def _saved_fields() -> dict[str, np.ndarray]:
     yy, xx = np.mgrid[:HEIGHT, :WIDTH]
     land = ((yy >= 5) & (yy < 19) & (xx >= 4) & (xx < 34))
+    # The two named ports actually reach the sea. Previously their metadata
+    # called them coastal while the physical raster put them several cells inland.
+    land &= ~(((xx == 7) | (xx == 29)) & (yy <= 12))
     elevation = np.where(land, 260.0, -2800.0)
     ridge = land & (xx >= 18) & (xx <= 20)
     elevation = np.where(ridge, 1750.0 - 180.0 * np.abs(xx - 19), elevation)

@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
+import pytest
 
 import studio
 from world import world_update_job_runners
@@ -399,6 +400,47 @@ def test_a_rebuild_that_fails_after_its_commit_is_reported_incomplete(tmp_path):
     assert handle.failed is not None
 
 
+@pytest.mark.parametrize("before", ["incomplete", "interrupted", "failed"])
+@pytest.mark.parametrize("error_type", [RuntimeError, GenerationCancelled])
+@pytest.mark.parametrize("runner", ["resimulate", "erosion"])
+def test_cancelling_or_failing_recovery_does_not_certify_an_unfinished_world(
+        tmp_path, before, error_type, runner):
+    _root, world = _resimulate_world(tmp_path)
+    update_manifest(str(world), {"project_status": before})
+    (world / "world_config.json").write_text('{"seed":5,"erosion_passes":2}')
+    previous = (world / "world_config.json").read_bytes()
+    handle = _StubHandle()
+    with patch("world.override.resimulate_with_overrides", side_effect=error_type("stopped")):
+        if runner == "resimulate":
+            world_update_job_runners.run_resimulate(handle, _resimulate_spec(world.name, world))
+        else:
+            world_update_job_runners.run_erosion_accept(handle, _erosion_spec(world))
+    assert load_manifest(str(world))["project_status"] == before
+    assert (world / "world_config.json").read_bytes() == previous
+    assert not handle.completed
+
+
+@pytest.mark.parametrize("error_type", [RuntimeError, GenerationCancelled])
+def test_a_revision_restore_is_unready_before_its_first_file_changes(tmp_path, error_type):
+    _root, world = _resimulate_world(tmp_path)
+    handle = _StubHandle()
+    seen = []
+
+    def restore(*_args):
+        seen.append(load_manifest(str(world))["project_status"])
+        (world / "world_config.json").write_text('{"seed":5,"erosion_passes":7}')
+        return {"files": ["world_config.json"]}
+
+    with patch("world.world_update_job_runners.record_revision"), \
+            patch("world.world_update_job_runners.restore_revision_files", restore), \
+            patch("world.override.resimulate_with_overrides", side_effect=error_type("stopped")):
+        world_update_job_runners.run_restore(handle, world_update_job_runners.RestoreSpec(
+            world.name, str(world), 5, "balanced", "rev-1"))
+    assert seen == ["editing"]
+    assert load_manifest(str(world))["project_status"] == "incomplete"
+    assert not handle.completed
+
+
 def test_a_rebuild_abandoned_by_a_force_quit_is_reconciled_on_next_start(
         tmp_path):
     root, world = _resimulate_world(tmp_path, "world_killed")
@@ -407,9 +449,9 @@ def test_a_rebuild_abandoned_by_a_force_quit_is_reconciled_on_next_start(
     with patch("world.paths.worlds_root", lambda: root):
         changed = studio._reconcile_interrupted_generations()
 
-    # It kept a committed revision, so the previous world is still usable.
-    assert changed == [{"world_id": "world_killed", "status": "completed"}]
-    assert load_manifest(str(world))["project_status"] == "completed"
+    # A revision ID does not prove that the archive and reports still agree.
+    assert changed == [{"world_id": "world_killed", "status": "incomplete"}]
+    assert load_manifest(str(world))["project_status"] == "incomplete"
 
 
 def test_a_rebuild_abandoned_without_any_revision_is_reconciled_incomplete(

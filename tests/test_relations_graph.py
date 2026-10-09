@@ -32,7 +32,7 @@ def test_every_kind_of_relation_meets_in_one_graph(tmp_path):
     web = graph(str(world))
     names = {row["id"]: row["name"] for row in web["nodes"]}
     ties = {(row["from"], row["to"], row["kind"], row["label"]) for row in web["edges"]}
-    assert ("realms:C1", "realms:C2", "stance", "At war") in ties or ("realms:C2", "realms:C1", "stance", "At war") in ties
+    assert ("realms:C1", "realms:C2", "stance", "At war (your canon)") in ties or ("realms:C2", "realms:C1", "stance", "At war (your canon)") in ties
     assert ("realms:C2", "realms:C1", "vassal", "vassal of") in ties
     assert ("characters:Alda", "characters:Mara", "family", "parent of") in ties
     assert ("named:Brun", "characters:Mara", "family", "parent of") in ties          # no page yet, still kin

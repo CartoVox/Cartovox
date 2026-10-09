@@ -19,7 +19,8 @@ from typing import Any, Dict, List
 import numpy as np
 
 from .biomes import BIOME_NAMES, BIOME_INDEX
-from .lore_status import lore_value
+from .lore_status import lore_value, trade_section, field_status
+from .measurements import MEASUREMENT_VERSION
 from .political_presentation import NO_REALMS_YET, resolve_political_presentation
 
 
@@ -115,37 +116,45 @@ def measure_realm_geography(grid, land, elev, hydro, civ, settle, fant,
 
     out: Dict[str, Any] = {}
     realm = getattr(settle, "realm", None)
+    if realm is None:
+        return out
     claimed = realm[realm >= 0]
     owner_count = int(claimed.max()) + 1 if claimed.size else 0
     n = max(len(getattr(civ, "cradles", []) or []),
             len(getattr(settle, "realm_seats", []) or []), owner_count)
-    if realm is None or n == 0:
+    if n == 0:
         return out
 
     for i in range(n):
         out[f"C{i + 1}"] = {"rivers": [], "ranges": [], "deserts": [],
-                            "lakes": 0, "powers": [], "biomes": [],
+                            "lakes": 0, "lake_area_km2": 0.0,
+                            "measurement_version": MEASUREMENT_VERSION,
+                            "powers": [], "biomes": [],
                             "natural_regions": []}
 
     # --- biome mix ----------------------------------------------------
     for i in range(n):
-        mask = realm == i
+        mask = (realm == i) & land
         if not mask.any():
             continue
-        ids, counts = np.unique(biome_id[mask], return_counts=True)
-        order = np.argsort(-counts)
+        ids, inverse, counts = np.unique(biome_id[mask], return_inverse=True,
+                                        return_counts=True)
+        areas = np.bincount(inverse, weights=grid.cell_area_km2[mask])
+        order = np.argsort(-areas, kind="stable")
         top = []
         for idx in order[:6]:
             bid = int(ids[idx])
             if 0 <= bid < len(BIOME_NAMES) and counts[idx] >= 3:
                 top.append({"biome": BIOME_NAMES[bid],
-                            "share_pct": round(float(counts[idx]) / float(mask.sum()) * 100.0, 1)})
+                            "share_pct": round(float(areas[idx]) / float(areas.sum()) * 100.0, 1)})
         out[f"C{i + 1}"]["biomes"] = top
 
     # --- lakes ----------------------------------------------------------
     for i in range(n):
         mask = realm == i
-        out[f"C{i + 1}"]["lakes"] = int(getattr(hydro, "lake", np.zeros_like(land))[mask].sum())
+        lake_cells = mask & np.asarray(getattr(hydro, "lake", np.zeros_like(land)), dtype=bool)
+        out[f"C{i + 1}"]["lakes"] = int(lake_cells.sum())
+        out[f"C{i + 1}"]["lake_area_km2"] = float(grid.cell_area_km2[lake_cells].sum())
 
     # --- rivers: the named ones, by majority of their channel cells ----
     rivers = sorted(getattr(hydro, "rivers", []), key=lambda r: -r["drainage_km2"])
@@ -333,7 +342,6 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
     os.makedirs(hb_dir, exist_ok=True)
 
     world_name = lore.get("world_name", "The Realm")
-    cell_km2 = (stats.get("planet") or {}).get("map_scale_km_per_px_equator", 26.6) ** 2
     all_realms = list(lore.get("realms") or [])
     realms = presentation["detailed_realms"]
     compact_realms = presentation["compact_realms"]
@@ -444,21 +452,44 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
             if values:
                 lines.append(f"- **{label}**: {', '.join(values)}")
         lakes = g.get("lakes", 0)
-        lines.append(f"- **Lakes**: {lakes} cells of standing water "
-                     f"(~{lakes * cell_km2:,.0f} km²)")
+        lake_area = g.get("lake_area_km2")
+        if lake_area is not None:
+            lines.append(f"- **Lakes**: {lake_area:,.0f} km² of standing water")
+        else:
+            # Legacy cell counts cannot establish area without their locations.
+            lines.append(f"- **Lakes**: {lakes} mapped cells of standing water "
+                         "(area not recorded)")
         realm_powers = g.get("powers", [])
         if realm_powers:
             lines.append(f"- **Places of power**: {', '.join(realm_powers)}")
         lines.append("")
 
         lines.append("## Foreign relations")
-        lines.append(f"- **Allies**: {', '.join(f'[[{a}]]' for a in r.get('allies', [])) or '*none*'}")
-        lines.append(f"- **Rivals**: {', '.join(f'[[{a}]]' for a in r.get('rivals', [])) or '*none*'}")
-        for d in r.get("disputes", []):
-            lines.append(f"  - {d}")
+        if r.get("neighbours"):
+            lines.append(f"- **Mapped neighbours**: {', '.join(f'[[{name}]]' for name in r['neighbours'])}")
+        if r.get("relations"):
+            from .diplomacy import notable
+            for label, names in notable(r):
+                lines.append(f"- **{label}**: {', '.join(f'[[{name}]]' for name in names)}")
+        else:
+            for field in ("allies", "rivals"):
+                if r.get(field):
+                    label = field.title() + ("" if field_status(r, field) == "author" else " (suggested)")
+                    lines.append(f"- **{label}**: {', '.join(f'[[{name}]]' for name in r[field])}")
+        if r.get("disputes"):
+            lines.append("Authored disputes:" if field_status(r, "disputes") == "author"
+                         else "Dispute suggestions · not established:")
+            lines.extend(f"- {dispute}" for dispute in r["disputes"])
         lines.append("")
 
         lines.append("## Trade")
+        resources = [row for row in trade.get("resources") or [] if row.get("realm_id") == r.get("id")]
+        if resources:
+            heading, explanation = trade_section(trade, "resources")
+            lines.extend([f"### {heading}", explanation])
+            lines.extend(f"- **{row.get('location')}**: {row.get('name')}" for row in resources)
+            lines.append("")
+        lines.append(trade_section(trade, "routes")[1])
         routes = [rt for rt in trade.get("routes", [])
                   if rt.get("origin") == capital or rt.get("destination") == capital]
         if routes:
@@ -467,7 +498,7 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
                 hazard_text = f" (hazard: {hazard})" if hazard is not None else ""
                 lines.append(f"- **{rt.get('name', 'route')}**: "
                              f"[[{rt.get('origin')}]] ⇄ [[{rt.get('destination')}]] — "
-                             f"{rt.get('goods_traded', '')}{hazard_text}")
+                             f"{lore_value(rt, 'goods_traded') or 'cargo not recorded'}{hazard_text}")
         else:
             lines.append("- *No recorded routes touch the capital.*")
         lines.append("")

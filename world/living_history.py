@@ -35,7 +35,7 @@ import numpy as np
 from . import history_events as ev
 from .history_engine import (ENGINE_VERSION, SPAN_MAX, SPAN_MIN, TEMPO_LABELS, TEMPOS, Engine, RunParams)
 from .history_eras import build_timeline, owners_at, realm_colour, realms_at, towns_at, trace_border
-from .history_ground import build_ground, fingerprint, geometry, read_world
+from .history_ground import FINGERPRINT_VERSION, build_ground, geometry, read_world, saved_fingerprint
 from .history_health import history_health
 from .history_pins import KINDS as PIN_KINDS, load_pins, pins_digest, save_pins
 from .manifest import atomic_write_json, read_json
@@ -53,52 +53,13 @@ LIVING_STATUS = "living_history"
 CHRONICLE_MIN_PROMINENCE = 2
 
 
-def _seed(world_dir: str, world: Mapping[str, Any]) -> int:
-    from .manager import saved_world_seed
-    seed = saved_world_seed(world_dir)
-    if seed is None:
-        seed = (world["summary"].get("planet") or {}).get("seed")
-    if seed is None:
-        raise ValueError("This world does not record its seed, so its history cannot be made reproducible.")
-    return int(seed)
-
-
-def _roads(world_dir: str, ground) -> List[Dict[str, Any]]:
-    """The world's roads and sea lanes as chains of parcels."""
-    from .history_ground import parcel_at
-    try:
-        from .lore_map import build_lore_overlay
-        routes = build_lore_overlay(world_dir).get("routes") or []
-    except Exception:  # noqa: BLE001 - a world without routes runs without them
-        return []
-    out = []
-    for route in routes:
-        if route.get("category") not in {"roads", "sea_lanes"}:
-            continue
-        chain: List[int] = []
-        line = []
-        for segment in route.get("segments") or []:
-            for point in segment:
-                if not isinstance(point, (list, tuple)) or len(point) < 2:
-                    continue
-                parcel = parcel_at(ground, float(point[0]), float(point[1]))
-                line.append([float(point[0]), float(point[1])])
-                if parcel >= 0 and (not chain or chain[-1] != parcel):
-                    chain.append(parcel)
-        sea = route.get("category") == "sea_lanes"
-        # Split the chain wherever two steps neither touch nor are harbours a
-        # lane joins, so a road never claims to cross ground it does not.
-        pieces: List[List[int]] = [[chain[0]]] if chain else []
-        for p in chain[1:]:
-            q = pieces[-1][-1]
-            if p in ground.neighbours[q] or (sea and ground.port[p] and ground.port[q]):
-                pieces[-1].append(p)
-            else:
-                pieces.append([p])
-        for k, piece in enumerate(piece for piece in pieces if len(piece) >= 2):
-            out.append({"id": f"{route.get('id')}#{k}", "name": route.get("name") or "an old road",
-                        "parcels": piece, "line": line[:200], "kind": "sea_lane" if sea else "road"})
-    return out
+def _roads(world_dir: str, ground, routes=None) -> List[Dict[str, Any]]:
+    """The same recorded routes that establish the ground's contact graph."""
+    from .history_transport import project_routes
+    if routes is None:
+        from .history_ground import history_routes
+        routes = history_routes(world_dir)
+    return project_routes(ground, routes)[0]
 
 
 def _checkpoint_path(world_dir: str) -> str:
@@ -125,19 +86,18 @@ def run_history(world_dir: str, body: Mapping[str, Any], *,
     tell = progress or (lambda _fraction, _label: None)
     tell(0.01, "Reading the saved world…")
     world = read_world(world_dir)
-    seed = _seed(world_dir, world)
+    seed = world["seed"]
+    if seed is None:
+        raise ValueError("This world does not record its seed, so its history cannot be made reproducible.")
+    seed = int(seed)
     tell(0.03, "Dividing the land into provinces…")
     ground = build_ground(world, seed)
     say(f"{ground.count} provinces on a {ground.shape[1]}×{ground.shape[0]} history grid")
     pins = load_pins(world_dir)["pins"]
     key = run_key(ground.fingerprint, pins_digest(pins), params)
-    roads = _roads(world_dir, ground)
+    roads = ground.recorded_routes
     from .names import installed_tongues
-    from .tongues import specs_from_world_dir
-    try:
-        specs = specs_from_world_dir(world_dir)
-    except Exception:  # noqa: BLE001 - no tongues: the catalogue's families name things
-        specs = {}
+    specs = world["tongue_specs"]
     checkpoint_path = _checkpoint_path(world_dir)
     with installed_tongues(specs):
         engine = Engine(ground, seed, params, pins, roads)
@@ -188,6 +148,7 @@ def _parcel_table(ground) -> List[Dict[str, Any]]:
     for p in range(ground.count):
         out.append({"lon": round(float(ground.lon[p]), 3), "lat": round(float(ground.lat[p]), 3),
                     "area_km2": round(float(ground.area[p])), "capacity": round(float(ground.capacity[p])),
+                    "food_capacity": round(float(ground.food_capacity[p])),
                     "precip_mm": round(float(ground.precip[p])), "rain_cv": round(float(ground.rain_cv[p]), 3),
                     "elevation": round(float(ground.elevation[p])), "rough": round(float(ground.rough[p]), 3),
                     "river": bool(ground.river[p]), "port": bool(ground.port[p]),
@@ -197,6 +158,8 @@ def _parcel_table(ground) -> List[Dict[str, Any]]:
 
 def _write_outputs(world_dir: str, engine: Engine, ground, params: RunParams, key: str,
                    pins_out: List[Dict[str, Any]], seed: int, resumed_from: Optional[int]) -> Dict[str, Any]:
+    from .history_food import MODEL as FOOD_MODEL
+    from .history_reach import MODEL as REACH_MODEL
     start, end = params.start_year, params.start_year + params.span - 1
     initial_owner = [int(v) for v in engine_initial_owner(engine, ground)]
     timeline = build_timeline(initial_owner, engine.changes, start, end)
@@ -229,16 +192,34 @@ def _write_outputs(world_dir: str, engine: Engine, ground, params: RunParams, ke
              for r in engine.roads if r["year"] is not None]
     run = {
         "schema_version": SCHEMA_VERSION, "engine_version": ENGINE_VERSION, "key": key,
+        "fingerprint_version": FINGERPRINT_VERSION,
         "fingerprint": ground.fingerprint, "pins_digest": key.split(":")[2], "seed": seed,
         "params": params.as_dict(), "ran_at": int(time.time()), "resumed_from": resumed_from,
         "radius_km": ground.radius_km, "step": ground.step, "shape": list(ground.shape),
         "land_km2": round(float(ground.area.sum())),
+        "model": {"version": ENGINE_VERSION,
+                  "scope": "A speculative history from the saved world's starting conditions. Population, harvests, revenue and military strength are scenario estimates, not measured quantities or regiment counts.",
+                  "transport": ground.transport_evidence,
+                  "ground": ground.evidence,
+                  "food": FOOD_MODEL,
+                  "population": engine.population_evidence,
+                  "reach": REACH_MODEL,
+                  "politics": [{key: row.get(key) for key in
+                      ("id", "name", "allies", "rivals", "disputes", "political_sources")}
+                      for row in ground.realms]},
         "realms": realms, "events": engine.events, "pins": pins_out, "health": health, "stats": stats,
         "parcels": parcels,
+        "food": {"units": "person_year", "stage": "annual food step, before growth, migration and conflict",
+                 "last_year": {key: value.tolist() for key, value in engine.last_food.items()
+                               if isinstance(value, np.ndarray)},
+                 "last_realm_balances": [{"realm_id": realm['id'], **realm['food_balance']}
+                                         for realm in engine.realms if realm.get('food_balance')]},
     }
     atomic_write_json(os.path.join(world_dir, RUN_FILE), run, compact=True)
     eras = {
-        "schema_version": SCHEMA_VERSION, "key": key, "fingerprint": ground.fingerprint,
+        "schema_version": SCHEMA_VERSION, "engine_version": ENGINE_VERSION,
+        "key": key, "fingerprint": ground.fingerprint,
+        "fingerprint_version": FINGERPRINT_VERSION,
         "start_year": start, "end_year": end, "geometry": geometry(ground),
         "centres": [[row["lon"], row["lat"], row["area_km2"]] for row in parcels],
         "realms": realms, "owners": timeline,
@@ -246,7 +227,7 @@ def _write_outputs(world_dir: str, engine: Engine, ground, params: RunParams, ke
         "towns": towns, "roads": roads,
     }
     atomic_write_json(os.path.join(world_dir, ERAS_FILE), eras, compact=True)
-    np.savez_compressed(os.path.join(world_dir, PARCELS_FILE), labels=ground.labels.astype(np.int16))
+    np.savez_compressed(os.path.join(world_dir, PARCELS_FILE), labels=ground.labels.astype(np.int32))
     counts = {}
     for row in engine.events:
         counts[row["kind"]] = counts.get(row["kind"], 0) + 1
@@ -261,10 +242,7 @@ def engine_initial_owner(engine: Engine, ground) -> List[int]:
 
 
 def world_suitability(ground) -> np.ndarray:
-    # Capacity per km² back to a suitability-like 0..1 reading.
-    from .history_ground import PEAK_DENSITY, SUITABILITY_FLOOR
-    density = ground.capacity / np.maximum(ground.area, 1e-9)
-    return np.clip((density / PEAK_DENSITY) ** (1 / 1.6) + SUITABILITY_FLOOR, 0.0, 1.0)
+    return np.asarray(ground.suitability, float)
 
 
 # ---------------------------------------------------------------------------
@@ -433,8 +411,10 @@ def history_status(world_dir: str) -> Dict[str, Any]:
     if not isinstance(run, Mapping):
         return out
     stale = []
+    if run.get("engine_version") != ENGINE_VERSION:
+        stale.append("model")
     try:
-        current = fingerprint(read_world(world_dir))
+        current = saved_fingerprint(world_dir)
         if current != run.get("fingerprint"):
             stale.append("world")
     except (OSError, ValueError, KeyError):
@@ -446,7 +426,8 @@ def history_status(world_dir: str) -> Dict[str, Any]:
         kinds[row["kind"]] = kinds.get(row["kind"], 0) + 1
     out.update({
         "has_run": True, "params": run.get("params"), "ran_at": run.get("ran_at"),
-        "stale": stale, "health": run.get("health"), "pin_outcomes": run.get("pins") or [],
+        "stale": stale, "health": run.get("health"), "model": run.get("model"), "pin_outcomes": run.get("pins") or [],
+        "food_balance": ((run.get("stats") or {}).get("food_budget") or [None])[-1],
         "event_count": len(run.get("events") or []), "kinds": kinds, "timings": run.get("timings"),
         "realms_total": len(run.get("realms") or []),
         "realms_alive": sum(1 for row in run.get("realms") or [] if row.get("ended") is None
@@ -481,7 +462,12 @@ def why_border(world_dir: str, lon: float, lat: float, year: int) -> Dict[str, A
         raise FileNotFoundError("Run history first")
     with np.load(os.path.join(world_dir, PARCELS_FILE), allow_pickle=False) as data:
         labels = np.asarray(data["labels"], np.int32)
-    return trace_border(world_dir, run, eras, labels, float(lon), float(lat), int(year))
+    try:
+        current = (run.get("fingerprint_version") == FINGERPRINT_VERSION
+                   and run.get("fingerprint") == saved_fingerprint(world_dir))
+    except (OSError, ValueError, KeyError):
+        current = False
+    return trace_border(world_dir, run, eras, labels, float(lon), float(lat), int(year), geography_current=current)
 
 
 def save_pins_request(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:

@@ -13,10 +13,14 @@ pytestmark = pytest.mark.e2e
 def test_a_market_is_made_famous(province_page, tmp_path):
     page = province_page.page
     open_and_divide(province_page)
+    page.get_by_label("Jump to a Lore editor section", exact=True).select_option("le-markets")
     group = page.locator("#le-markets")
     expect(group).to_be_visible()
     market = group.locator('[data-market="market_C1"]')
     expect(market).to_be_visible()
+    expect(market.locator("legend")).to_have_text("Potential goods")
+    market.get_by_text("Evidence and assumptions", exact=True).click()
+    expect(market.locator("details")).to_contain_text("shipments are not measured")
     first = market.locator("[data-good]").first
     struck = first.get_attribute("data-good")
     first.locator("[data-good-remove]").click()
@@ -34,7 +38,10 @@ def test_a_market_is_made_famous(province_page, tmp_path):
     assert "spices" in row["supply"] and struck not in row["supply"] and row["famous_for"] == "The pepper fair"
     dossier = page.evaluate("fetch('/api/worlds/" + WORLD_ID + "/gazetteer/entry?id=cities:C1').then(r => r.json())")
     facts = {item["label"]: item for item in next(part for part in dossier["sections"] if part["id"] == "market")["facts"]}
-    assert facts["Famous for"]["value"] == "The pepper fair" and "spices" in facts["Sells"]["value"]
+    assert facts["Famous for"]["value"] == "The pepper fair" and "spices" in facts["Potential goods"]["value"]
+    assert facts["Potential goods"]["status"] == "modelled"
+    assert facts["Famous for"]["status"] == "authored"
+    assert facts["Author-added goods"]["status"] == "authored"
 
     province_page.open_workspace("world", "studio")
     province_page.open_world_tool("#btn-lore-overlay")
@@ -46,7 +53,9 @@ def test_a_market_is_made_famous(province_page, tmp_path):
 
     province_page.open_workspace("write", "dossier")
     _open_lore_editor(page)
+    page.get_by_label("Jump to a Lore editor section", exact=True).select_option("lore-section-le-realm-select")
     page.locator("#le-realm-select").select_option("realm_0")
+    page.get_by_label("Jump to a Lore editor section", exact=True).select_option("le-markets")
     page.locator("#le-markets-world").click()
     page.locator("#le-markets-status").filter(has_text="has the world's markets again").wait_for()
     lore = json.loads((world / "world_lore.json").read_text())

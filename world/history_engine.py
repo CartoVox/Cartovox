@@ -6,23 +6,24 @@ river is re-simulated -- but the people on it do. A tick:
 1. **Weather of the year.** Every climate zone (a tile about 1,500 km on a
    side) draws a rainfall anomaly that carries a little into the next year,
    so droughts run in spells; each parcel adds its own. The swing is scaled
-   by the parcel's measured rain variability (``history_ground``: drier and
+   by the parcel's inferred rain variability (``history_ground``: drier and
    more seasonal ground swings harder), and the harvest follows it.
 2. **Food.** A parcel feeds its people from what its ground grows that year.
-   A realm pools its parcels' surplus in its granaries; when a bad year
-   empties them, people die (famine) and the realm loses its footing.
+   Connected regions of one realm pool harvest and absolute parcel stocks;
+   unmet need causes scenario famine deaths. Food never crosses an unrecorded
+   sea gap or a foreign-controlled corridor just because two parcels share a flag.
 3. **Treasury.** Revenue is people times trade (harbours, rivers, markets,
    the resources the ground holds, roads); upkeep takes most of it, war takes
    more. The treasury is counted in years of revenue.
 4. **Strength.** Fighting strength grows with people (a little less than in
-   proportion), treasury and stability, and fades with distance from the
-   capital -- by half every ~1,000 km, less along roads -- so no realm can
-   hold a continent from one city in a generation.
+   proportion), treasury and stability. Capital support fades with controlled
+   parcel-network cost, with discounts only on recorded route edges. Local
+   frontier residents provide a defence floor even without a capital path.
 5. **Stability** drifts toward what the realm can bear: lower when it is
    large and far-flung, after famine, plague, a lost war or a succession
    crisis; higher in peace and plenty.
-6. **Pressures trip events**, each with a hazard calibrated against
-   Earth-like rates (see ``history_health``): plague emerging where people
+6. **Pressures trip events**, using scenario rates rather than empirically
+   calibrated hazards (see ``history_health``): plague emerging where people
    and trade are densest and spreading along roads and sea lanes; secession
    of a far, unhappy province; collapse of a realm that cannot hold; war
    between neighbours where one is strong and the other weak, hungry or
@@ -50,21 +51,19 @@ import numpy as np
 
 from . import history_events as ev
 from .history_ground import Ground, gc_km
+from .population import LABOUR_YIELD, reference_population
+from .history_reach import ROAD_DISCOUNT, graph as reach_graph, shortest_paths, distance_text as reach_text
 
-ENGINE_VERSION = 1
+ENGINE_VERSION = 7
 TEMPOS = {"calm": 0.6, "steady": 1.0, "turbulent": 1.6}
 TEMPO_LABELS = {"calm": "Calm", "steady": "Steady", "turbulent": "Turbulent"}
 SPAN_MIN, SPAN_MAX = 100, 600
 
 #: Strength fades by e every REACH_KM from the capital (about half per 1,000 km).
 REACH_KM = 1400.0
-#: A road carries power and grain this much further.
-ROAD_DISCOUNT = 0.6
 #: Pre-modern intrinsic growth, per year, when food is plentiful.
 GROWTH_RATE = 0.010
-#: A worker grows this many people's food when the land allows.
-LABOUR_YIELD = 1.15
-#: A granary holds at most this many years of the realm's need.
+#: Fixed parcel storage ceiling, as years of its scenario population capacity.
 GRANARY_YEARS = 0.6
 #: How much a zone's rainfall anomaly carries into the next year.
 DROUGHT_PERSISTENCE = 0.45
@@ -125,7 +124,7 @@ class Stopped(RuntimeError):
 
 class Engine:
     def __init__(self, ground: Ground, seed: int, params: RunParams,
-                 pins: Sequence[Mapping[str, Any]] = (), roads: Sequence[Mapping[str, Any]] = (),
+                 pins: Sequence[Mapping[str, Any]] = (), roads: Optional[Sequence[Mapping[str, Any]]] = None,
                  namer: Optional[ev.HistoryNamer] = None) -> None:
         self.g = ground
         self.seed = int(seed)
@@ -134,7 +133,7 @@ class Engine:
         P = ground.count
         self.P = P
         # Static pair arrays for vectorised frontier work.
-        pairs = sorted(ground.edge_cells)
+        pairs = sorted(set(ground.edge_cells) | set(getattr(ground, "land_route_links", ())))
         self.adj_a = np.asarray([a for a, _ in pairs], np.int64)
         self.adj_b = np.asarray([b for _, b in pairs], np.int64)
         sea = sorted({(min(a, b), max(a, b)) for a in range(P) for b in ground.sea_links[a]})
@@ -144,7 +143,7 @@ class Engine:
         self.zone_index = np.searchsorted(self.zones, ground.zone)
         self.namer = namer or ev.HistoryNamer(seed, self._world_names())
         self.pins = [dict(pin) for pin in pins]
-        self._setup_state(roads)
+        self._setup_state(ground.recorded_routes if roads is None else roads)
         # The world's own political scale. The simulation grew its realms as
         # far as its settings let a realm reach, so the distance at which the
         # realms it drew already govern comfortably, and how many provinces a
@@ -169,8 +168,11 @@ class Engine:
         value_to_index = {row["value"]: i for i, row in enumerate(g.realms)}
         self.owner = np.asarray([value_to_index.get(int(v), -1) for v in g.initial_owner], np.int32)
         rng = year_rng(self.seed, self.params.variant, self.params.start_year - 1)
-        fill = np.where(self.owner >= 0, rng.uniform(0.72, 0.86, P), rng.uniform(0.25, 0.45, P))
-        self.pop = g.capacity * fill
+        # Keep the political random stream independent of this population rule.
+        rng.uniform(0.72, 0.86, P)
+        rng.uniform(0.25, 0.45, P)
+        self.pop, self.population_evidence = reference_population(g, roads=roads)
+        self.food_store = np.where(self.owner >= 0, 0.25 * self.pop, 0.0)
         self.peak = self.pop.copy()
         self.initial_pop = self.pop.copy()
         self.heritage = self.owner.copy()
@@ -187,11 +189,12 @@ class Engine:
                 "culture_id": row.get("culture_id"), "capital": capital,
                 "founded": None, "ended": None if parcels.size else self.params.start_year,
                 "origin": "world", "parent": None,
-                "treasury": 1.5, "reserve": 0.25, "stability": float(rng.uniform(0.55, 0.75)),
+                "treasury": 1.5, "stability": float(rng.uniform(0.55, 0.75)),
                 "weariness": 0.0, "last_war": -10_000, "busy": -1,
                 "rivals": sorted(r for r in row.get("rivals") or [] if isinstance(r, str)),
                 "disputes": [str(d) for d in row.get("disputes") or [] if isinstance(d, str)],
                 "allies": sorted(r for r in row.get("allies") or [] if isinstance(r, str)),
+                "political_sources": dict(row.get("political_sources") or {}),
                 "food": [], "notes": [], "famine_year": None, "plague_year": None,
                 "lost_war_year": None, "crisis_year": None,
                 "too_small": not parcels.size,
@@ -224,18 +227,22 @@ class Engine:
         self.road_edges: Dict[Tuple[int, int], int] = {}
         for row in roads:
             self._add_road(row.get("name") or "an old road", row.get("parcels") or [], None,
-                           row.get("line") or [], kind=row.get("kind") or "road", source=row.get("id"))
+                           row.get("line") or [], kind=row.get("kind") or "road", source=row.get("id"),
+                           edge_km=row.get('edge_km'))
         self.changes: List[List[int]] = []
         self.events: List[Dict[str, Any]] = []
         self.plagues: List[Dict[str, Any]] = []
         self.pin_state = {pin["id"]: {"forced": 0, "events": [], "status": "held", "reason": ""}
                           for pin in self.pins}
-        self.stats: Dict[str, List[Any]] = {"year": [], "realms": [], "max_share": [], "population": [],
-                                            "transfers": []}
+        self.stats: Dict[str, Any] = {"year": [], "realms": [], "max_share": [], "population": [],
+                                            "transfers": [], "food_budget": []}
+        self.stats['initial_population'] = float(self.initial_pop.sum())
         self.transfers_this_year = 0
         self.dcap = np.full(P, np.inf)
         self._dirty: Set[int] = set(range(len(self.realms)))
         self._road_comp = None
+        self._road_owner = None
+        self._reach_graph = None
         self.land_km2 = float(g.area.sum())
 
     def _capital_for(self, row: Mapping[str, Any], parcels: np.ndarray) -> int:
@@ -352,7 +359,7 @@ class Engine:
     # -- distances -----------------------------------------------------
 
     def _road_components(self) -> np.ndarray:
-        if self._road_comp is None:
+        if self._road_comp is None or not np.array_equal(self._road_owner, self.owner):
             parent = list(range(self.P))
 
             def find(x):
@@ -361,6 +368,8 @@ class Engine:
                     x = parent[x]
                 return x
             for a, b in sorted(self.road_edges):
+                if self.owner[a] < 0 or self.owner[a] != self.owner[b]:
+                    continue
                 ra, rb = find(a), find(b)
                 if ra != rb:
                     parent[max(ra, rb)] = min(ra, rb)
@@ -369,12 +378,17 @@ class Engine:
                 on_road[a] = on_road[b] = True
             comp = np.asarray([find(x) for x in range(self.P)], np.int64)
             self._road_comp = np.where(on_road, comp, -1 - np.arange(self.P))
+            self._road_owner = self.owner.copy()
         return self._road_comp
+
+    def _network(self):
+        if self._reach_graph is None:
+            self._reach_graph = reach_graph(self.g, self.roads)
+        return self._reach_graph
 
     def _refresh(self) -> None:
         if not self._dirty:
             return
-        comp = self._road_components()
         for r in sorted(self._dirty):
             realm = self.realms[r]
             parcels = self.parcels_of(r)
@@ -385,9 +399,8 @@ class Engine:
                 cap = int(parcels[np.argmax(self.pop[parcels])])
                 realm["capital"] = cap
                 self.capitals.append([max(self.year, self.params.start_year), r, cap])
-            d = gc_km(self.g.lat[cap], self.g.lon[cap], self.g.lat[parcels], self.g.lon[parcels], self.g.radius_km)
-            linked = comp[parcels] == comp[cap]
-            self.dcap[parcels] = np.where(linked, d * ROAD_DISCOUNT, d)
+            distance, _ = shortest_paths(self._network(), self.owner == r, [cap])
+            self.dcap[parcels] = distance[parcels]
         self._dirty.clear()
 
     def dirty(self, *realms: int) -> None:
@@ -398,15 +411,18 @@ class Engine:
     # -- roads ---------------------------------------------------------
 
     def _add_road(self, name: str, parcels: Sequence[int], year: Optional[int],
-                  line: Sequence[Sequence[float]], *, kind: str = "road", source: Any = None) -> int:
+                  line: Sequence[Sequence[float]], *, kind: str = "road", source: Any = None,
+                  edge_km=None) -> int:
         index = len(self.roads)
         chain = [int(p) for p in parcels if 0 <= int(p) < self.P]
         self.roads.append({"index": index, "name": name, "year": year, "parcels": chain,
-                           "line": [list(map(float, pt)) for pt in line], "kind": kind, "source": source})
+                           "line": [list(map(float, pt)) for pt in line], "kind": kind, "source": source,
+                           **({'edge_km': list(edge_km)} if edge_km is not None else {})})
         for a, b in zip(chain, chain[1:]):
             if a != b:
                 self.road_edges.setdefault((min(a, b), max(a, b)), index)
         self._road_comp = None
+        self._reach_graph = None
         return index
 
     def road_between(self, parcels_a: Iterable[int], parcels_b: Iterable[int]) -> Optional[Dict[str, Any]]:
@@ -437,9 +453,9 @@ class Engine:
             road[a] = road[b] = 1.0
         return self.g.trade + 0.3 * road
 
-    def strength(self, r: int, sums: Mapping[str, np.ndarray]) -> float:
+    def strength(self, r: int, sums: Mapping[str, np.ndarray], *, population=None) -> float:
         realm = self.realms[r]
-        pop = float(sums["pop"][r])
+        pop = float(sums["pop"][r] if population is None else population)
         if pop <= 0:
             return 0.0
         treasury = min(max(realm["treasury"], 0.0), 3.0) / 3.0
@@ -503,16 +519,17 @@ class Engine:
         # coefficient of variation: it can halve in a bad year, never go below nothing.
         sigma = np.sqrt(np.log1p(self.g.rain_cv ** 2))
         self.rain = np.exp(sigma * z - 0.5 * sigma ** 2)
-        # Rain-fed harvests answer rain more than in proportion (yield
-        # elasticities of 1-2 are measured in dry farming); 1.3 is the middle.
+        # Deliberate scenario response, not a fitted crop-yield elasticity.
         return np.clip(self.rain ** 1.3, 0.15, 1.35)
 
     # 2. Food ------------------------------------------------------------
 
     def _food(self, year: int, harvest: np.ndarray) -> None:
+        from .history_food import balance, regions, summary
         cap = self.g.capacity
-        production = np.minimum(self.pop * LABOUR_YIELD, cap) * harvest
-        normal = np.minimum(self.pop * LABOUR_YIELD, cap)
+        food_cap = self.g.food_capacity
+        production = np.minimum(self.pop * LABOUR_YIELD, food_cap) * harvest
+        normal = np.minimum(self.pop * LABOUR_YIELD, food_cap)
         need = self.pop
         surplus = production - need
         R = len(self.realms)
@@ -525,14 +542,27 @@ class Engine:
         farmed = np.maximum(normal, 1e-9)
         realm_rain = np.bincount(o, weights=(self.rain * farmed)[owned], minlength=R) / np.maximum(
             np.bincount(o, weights=farmed[owned], minlength=R), 1e-9)
-        deaths = np.zeros(self.P)
+        edges = sorted(set(self.g.edge_cells) | set(self.road_edges))
+        groups = regions(self.owner, edges)
+        ledger = balance(need, production, self.food_store, groups, GRANARY_YEARS * cap)
+        self.food_store = ledger['closing'].copy()
+        self.last_food = ledger
+        self.stats['food_budget'].append(summary(ledger, year=year))
+        self.food_links = [set() for _ in range(self.P)]
+        for a, b in edges:
+            self.food_links[a].add(b)
+            self.food_links[b].add(a)
+        # A receiver cannot promise the same spare harvest to multiple migrations.
+        self.migration_room = np.maximum(np.bincount(groups, weights=surplus), 0.0)
+        group_unmet = np.bincount(groups, weights=ledger['unmet'])
+        self.migration_room[group_unmet > 1e-8] = 0.0
+        deaths = 0.5 * ledger['unmet']
         flights: List[Tuple[int, float]] = []
         for r in range(R):
             realm = self.realms[r]
             if not self.alive(r) or realm_need[r] <= 0:
                 continue
             need_r = realm_need[r]
-            reserve = realm["reserve"] * need_r + realm_surplus[r]
             ratio = realm_surplus[r] / need_r
             mine = np.flatnonzero(self.owner == r)
             worst = int(mine[np.argmin(self.rain[mine])])
@@ -542,26 +572,17 @@ class Engine:
                                   round(float(realm_prod[r] / max(realm_normal[r], 1e-9)), 4),
                                   round(float(realm_rain[r]), 3), round(float(self.rain[worst]), 3), worst])
             del realm["food"][:-15]
-            if reserve < 0:
-                shortfall = -reserve
-                share = np.maximum(-surplus[mine], 0.0)
-                if share.sum() <= 0:
-                    share = self.pop[mine].copy()
-                died = 0.5 * shortfall * share / share.sum()
-                deaths[mine] += died
-                realm["reserve"] = 0.0
-                total = float(died.sum())
+            realm['food_balance'] = summary(ledger, year=year, mask=self.owner == r)
+            affected = mine[ledger['unmet'][mine] > 1e-8]
+            if affected.size:
+                total = float(deaths[mine].sum())
                 fraction = total / need_r
                 realm["stability"] -= min(0.25, 1.6 * fraction)
-                if fraction >= 0.015:
-                    self._famine_event(year, r, fraction, total)
-                if fraction >= 0.05:
+                local_fraction = float(np.max(deaths[affected] / np.maximum(need[affected], 1e-9)))
+                if local_fraction >= 0.015:
+                    self._famine_event(year, r, fraction, total, affected)
+                if local_fraction >= 0.05:
                     flights.append((r, fraction))
-            else:
-                realm["reserve"] = min(GRANARY_YEARS, reserve / need_r)
-        # Unowned ground has no granary: a bad year kills directly.
-        free = ~owned
-        deaths[free] += 0.5 * np.maximum(-surplus[free], 0.0)
         growth = GROWTH_RATE * self.pop * (1.0 - self.pop / np.maximum(cap, 1e-9))
         self.pop = np.maximum(self.pop + growth - deaths, 0.0)
         self.peak = np.maximum(self.peak, self.pop)
@@ -569,58 +590,63 @@ class Engine:
             self._migration(year, r, fraction)
 
     def _migration(self, year: int, r: int, fraction: float) -> None:
-        """A famine bad enough sends people over the border, to fed neighbours or empty land."""
+        """Move people out of one hungry region to a linked, fed receiving region."""
         realm = self.realms[r]
         mine = self.parcels_of(r)
         if not mine.size or year - (realm.get("flight_year") if realm.get("flight_year") is not None else -99) < 8:
             return
-        mine_set = set(mine.tolist())
-        options: Dict[int, List[int]] = {}
-        for p in mine.tolist():
-            for q in self.g.neighbours[p]:
-                if q not in mine_set:
-                    options.setdefault(int(self.owner[q]), []).append(q)
-
-        def fed(owner: int) -> float:
-            if owner < 0:
-                return 0.1
-            food = self.realms[owner]["food"]
-            return food[-1][1] if food and food[-1][0] == year else -1.0
-        choices = [(fed(o), -len(qs), o) for o, qs in options.items()
-                   if (o < 0 and any(self.g.capacity[q] > self.pop[q] * 1.2 for q in qs)) or (o >= 0 and fed(o) > 0.03)]
+        ledger = self.last_food
+        groups = ledger['groups']
+        hungry = mine[ledger['unmet'][mine] > 1e-8]
+        choices = []
+        for group in np.unique(groups[hungry]):
+            source = hungry[groups[hungry] == group]
+            local_fraction = float(0.5 * ledger['unmet'][source].sum()
+                                   / max(ledger['need'][source].sum(), 1e-9))
+            if local_fraction < 0.05:
+                continue
+            # Transit inside the source region follows the very same ownership
+            # and route graph as its food pool. No other island supplies movers.
+            members = np.flatnonzero(groups == group)
+            exits = sorted({q for p in members for q in self.food_links[p] if self.owner[q] != r})
+            for q in exits:
+                spare = min(float(self.migration_room[groups[q]]),
+                            max(float(0.9 * self.g.capacity[q] - self.pop[q]), 0.0))
+                movers = min(min(0.03, 0.4 * local_fraction) * float(self.pop[source].sum()), spare)
+                if movers >= 1000:
+                    choices.append((movers, -int(q), -int(group)))
         if not choices:
             return
-        _fed, _n, target = max(choices)
-        landing = sorted(set(options[target]), key=lambda q: (-(self.g.capacity[q] - self.pop[q]), q))[:3]
-        # Only as many as the land they go to can feed: refugees who would
-        # starve where they arrive do not make the journey in the telling.
-        room = np.maximum(0.9 * self.g.capacity[landing] - self.pop[landing], 0.0)
-        movers = min(min(0.03, 0.4 * fraction) * float(self.pop[mine].sum()), float(room.sum()))
-        if movers < 1000.0:
-            return
-        source = mine[np.argsort(-self.pop[mine], kind="stable")[:max(1, mine.size // 3)]]
+        movers, negative_end, negative_group = max(choices)
+        end, group = -negative_end, -negative_group
+        target = int(self.owner[end])
+        source = hungry[groups[hungry] == group]
+        start = int(source[np.argmax(self.pop[source])])
+        spare_before = float(self.migration_room[groups[end]])
         taken = np.minimum(self.pop[source], movers * self.pop[source] / max(self.pop[source].sum(), 1e-9))
         self.pop[source] -= taken
-        self.pop[landing] += taken.sum() * room / max(room.sum(), 1e-9)
+        moved = float(taken.sum())
+        self.pop[end] += moved
+        self.peak[end] = max(self.peak[end], self.pop[end])
+        self.migration_room[groups[end]] = max(0.0, spare_before - moved)
         realm["flight_year"] = year
-        where = self.realms[target]["name"] if target >= 0 else f"the empty country {self._bearing(landing[0])}"
-        cap = realm["capital"]
-        end = landing[0]
+        where = self.realms[target]["name"] if target >= 0 else f"unclaimed country {self._bearing(end)}"
         causes = [ev.cause("Famine", f"The famine of {year} killed {ev.pct(fraction)} of {realm['name']}'s people.",
                            "food balance")]
-        if target >= 0:
-            causes.append(ev.cause("Bread", f"{where} still had grain to spare that year "
-                                            f"({ev.pct(max(fed(target), 0.0))} above its need).", "neighbour's harvest"))
-        else:
-            causes.append(ev.cause("Land", f"{where} could feed {ev.people(self.g.capacity[landing].sum() - self.pop[landing].sum())} "
-                                           "more people than lived there.", "capacity of unclaimed ground"))
-        causes.append(self._ground_cause(np.asarray(landing), "ground they went to"))
+        causes.append(ev.cause("Bread", f"The connected receiving region had covered its annual food need, "
+                               f"with {spare_before:,.0f} person-years of simulated harvest surplus still available "
+                               "to support new settlers. Future harvests remain uncertain.", "receiving region's food ledger"))
+        causes.append(ev.cause("Access", "A land edge or recorded route connects the affected region to this receiving province. "
+                               "No migration is inferred from a surplus on an unconnected island.", "history food network"))
+        causes.append(self._ground_cause(np.asarray([end]), "ground they went to"))
         self.events.append(ev.make_event(
             year=year, kind="migration", title=f"Hunger drives {ev.people(taken.sum())} from {realm['name']} into {where}",
             subject=realm["id"], participants=[realm["name"]] + ([where] if target >= 0 else []),
             realms=[realm["id"]] + ([self.realms[target]["id"]] if target >= 0 else []), causes=causes,
             consequence=f"{ev.people(taken.sum())} people left {realm['name']}'s hungriest provinces.",
-            geometry=ev.line_geometry([(self.g.lon[cap], self.g.lat[cap]), (self.g.lon[end], self.g.lat[end])])))
+            geometry=ev.line_geometry([(self.g.lon[start], self.g.lat[start]), (self.g.lon[end], self.g.lat[end])]),
+            extra={"moved_people": moved, "source_parcels": source.tolist(), "destination_parcel": end,
+                   "receiving_surplus_before": spare_before, "food_unit": "person_year"}))
         self.note(r, year, "migration", f"the flight of {year}")
 
     def _drought_cause(self, r: int, within: int = 6) -> Optional[Dict[str, Any]]:
@@ -656,40 +682,53 @@ class Engine:
             return f"{name}'s grain surplus fell {ev.pct((normal - now) / normal)}"
         return None
 
-    def _famine_event(self, year: int, r: int, fraction: float, total: float) -> None:
+    def _famine_event(self, year: int, r: int, fraction: float, total: float, affected: np.ndarray) -> None:
         realm = self.realms[r]
+        ledger = realm['food_balance']
+        region = np.isin(self.last_food['groups'], self.last_food['groups'][affected])
+        affected_supply = float((self.last_food['opening'][region] + self.last_food['production'][region]).sum())
+        affected_need = float(self.last_food['need'][region].sum())
+        causes = [ev.cause("Food access", f"In {year}, the affected provinces had {affected_supply:,.0f} person-years "
+                           f"of stored food and harvest for {affected_need:,.0f} person-years of need. "
+                           "Pooling follows connected regions controlled by this realm.", "regional food ledger"),
+                  ev.cause("Granaries", f"Reachable food was insufficient: the scenario assigns {ev.people(total)} deaths "
+                           f"this year ({ev.pct(fraction)} of the realm's pre-harvest population). "
+                           f"Other regions retain {ledger['closing']:,.0f} person-years of food; those stores cannot "
+                           "feed provinces without a usable connection.", "conserved food balance; scenario mortality rule"),
+                  self._ground_cause(affected, "affected farmland")]
         last = realm.get("famine_event")
         if last is not None and realm["famine_year"] == year - 1:
             # The same hunger running on: one famine, longer and deadlier.
             event = next((row for row in reversed(self.events) if row["id"] == last), None)
-            if event is not None:
+            if event is not None and set(event['last_affected_parcels']) & set(affected.tolist()):
                 event["end_year"] = year + 1
                 event["deaths"] = event.get("deaths", 0.0) + total
-                event["deaths_share"] = event.get("deaths_share", 0.0) + fraction
+                event["deaths_share"] = max(event.get("deaths_share", 0.0), fraction)
+                event['causes'] = causes
                 event["causes"][1] = ev.cause(
-                    "Granaries", f"{realm['name']}'s granaries ran out: over {year - event['year'] + 1} years "
-                                 f"{ev.people(event['deaths'])} died, {ev.pct(event['deaths_share'])} of its people.",
-                    "food balance")
+                    "Granaries", f"Over {year - event['year'] + 1} years, insufficient reachable food caused "
+                                 f"{ev.people(event['deaths'])} scenario deaths. Peak annual mortality was "
+                                 f"{ev.pct(event['deaths_share'])} of the realm's population that year. "
+                                 f"Other regions retain {ledger['closing']:,.0f} person-years of food in {year}.",
+                    "conserved food balance; scenario mortality rule")
+                event['food_balance'] = dict(ledger)
+                event['affected_parcels'] = sorted(set(event['affected_parcels']) | set(affected.tolist()))
+                event['last_affected_parcels'] = affected.tolist()
                 event["consequence"] = f"Stability fell to {realm['stability']:.2f}."
                 if event["deaths_share"] >= 0.04:
                     event["prominence"] = max(event["prominence"], 2)
                 realm["famine_year"] = year
                 return
         realm["famine_year"] = year
-        drought = self._drought_cause(r, within=2)
-        causes = [ev.cause("Drought", self._drought_text(r, drought) if drought else
-                           f"Harvests in {realm['name']} fell short of a people that had outgrown its fields.",
-                           "climate zone anomaly × the ground's rain variability")]
-        causes.append(ev.cause("Granaries", f"{realm['name']}'s granaries ran out: {ev.people(total)} died, "
-                                            f"{ev.pct(fraction)} of its people.", "food balance"))
-        causes.append(self._ground_cause(self.parcels_of(r), "farmland"))
-        cap = realm["capital"]
+        point = int(affected[np.argmax(self.last_food['unmet'][affected])])
         event = ev.make_event(year=year, kind="famine", title=f"Famine in {realm['name']}", subject=realm["id"],
                               prominence=2 if fraction >= 0.04 else 1,
                               participants=[realm["name"]], realms=[realm["id"]], causes=causes,
                               consequence=f"Stability fell to {realm['stability']:.2f}.",
-                              geometry=ev.point_geometry(self.g.lon[cap], self.g.lat[cap]),
-                              extra={"deaths": total, "deaths_share": fraction})
+                              geometry=ev.point_geometry(self.g.lon[point], self.g.lat[point]),
+                              extra={"deaths": total, "deaths_share": fraction, "deaths_share_basis": "peak annual share",
+                                     "affected_parcels": affected.tolist(), "last_affected_parcels": affected.tolist(),
+                                     "food_balance": dict(ledger)})
         self.events.append(event)
         realm["famine_event"] = event["id"]
         self.note(r, year, "famine", f"the famine of {year}")
@@ -703,10 +742,10 @@ class Engine:
         cv = float(np.average(self.g.rain_cv[parcels], weights=area))
         season = float(np.average(self.g.seasonality[parcels], weights=area))
         rough = float(np.average(self.g.rough[parcels], weights=area))
-        bits = [f"{ev.km2(area.sum())} of {what} with about {precip:,.0f} mm of rain a year that swings "
-                f"{ev.pct(cv)} from one year to the next"]
-        if season > 0.35:
-            bits.append("most of it falling in one season")
+        bits = [f"{ev.km2(area.sum())} of {what} with about {precip:,.0f} mm of saved annual rainfall "
+                f"and inferred scenario variability of {ev.pct(cv)}"]
+        if season > 0.5:
+            bits.append("local wettest seasons holding a majority of annual rain on average")
         if rough > 0.35:
             bits.append("in high, broken country")
         if self.g.river[parcels].any():
@@ -741,7 +780,9 @@ class Engine:
             if not parcels.size:
                 continue
             pop = self.pop[parcels]
-            far = np.maximum(self.dcap[parcels] / self.comfort_km - 1.0, 0.0)
+            # Bound each province before averaging: a tiny disconnected
+            # island cannot turn an entire realm's stretch into infinity.
+            far = np.clip(self.dcap[parcels] / self.comfort_km - 1.0, 0.0, 0.35 / 0.45)
             stretch = float(np.average(far, weights=np.maximum(pop, 1e-9)))
             size = 0.07 * math.log2(1.0 + parcels.size / self.typical_parcels)
             foreign = float(np.average(self.heritage[parcels] != r, weights=np.maximum(pop, 1e-9)))
@@ -788,7 +829,7 @@ class Engine:
                 for other, link in self._realm_links(r):
                     if other in plague["hit"] or not self.alive(other):
                         continue
-                    chance = {"road": 0.55, "sea": 0.35, "land": 0.3}[link]
+                    chance = {"road": 0.55, "railway": 0.55, "sea": 0.35, "land": 0.3}[link]
                     if rng.random() < chance:
                         new.append((other, r, link))
             plague["front"] = []
@@ -815,7 +856,7 @@ class Engine:
                 harbours = int(self.g.port[self.parcels_of(origin)].sum())
                 causes = [
                     ev.cause("Trade", f"{self.realms[origin]['name']} was among the world's busiest realms: "
-                                      f"{roads} road links and {harbours} harbours, {density:.1f} people per km².",
+                                      f"{roads} mapped transport links and {harbours} harbours, {density:.1f} people per km².",
                              "realm revenue and density"),
                 ]
                 event = ev.make_event(year=year, kind="plague", title=f"{plague['name'][0].upper()}{plague['name'][1:]}",
@@ -839,7 +880,7 @@ class Engine:
             spread = [row for row in plague["spread"]]
             causes = event["causes"][:1]
             if spread:
-                parts = [f"{self.realms[t]['name']} in {y} ({'by road' if link == 'road' else 'by sea' if link == 'sea' else 'over the border'} from {self.realms[s]['name']})"
+                parts = [f"{self.realms[t]['name']} in {y} ({'by road' if link == 'road' else 'by railway' if link == 'railway' else 'by sea' if link == 'sea' else 'over the border'} from {self.realms[s]['name']})"
                          for t, s, link, y in spread[:8]]
                 causes.append(ev.cause("Spread", "It spread to " + ", ".join(parts) + ".", "realm links"))
             event["causes"] = causes
@@ -858,9 +899,12 @@ class Engine:
             for x, y, pa, pb in ((oa, ob, a_arr, b_arr), (ob, oa, b_arr, a_arr)):
                 hit = (x == r) & (y >= 0) & (y != r)
                 for other, p, q in zip(y[hit].tolist(), pa[hit].tolist(), pb[hit].tolist()):
-                    link = "road" if (min(p, q), max(p, q)) in self.road_edges else kind
-                    if links.get(other) != "road":
-                        links[other] = link if links.get(other) is None or link == "road" else links[other]
+                    route = self.road_edges.get((min(p, q), max(p, q)))
+                    mode = self.roads[route]["kind"] if route is not None else kind
+                    link = "sea" if mode == "sea_lane" else mode
+                    priority = {"land": 0, "sea": 1, "railway": 2, "road": 2}
+                    if priority.get(link, 0) > priority.get(links.get(other), -1):
+                        links[other] = link
         return sorted(links.items())
 
     def _strike(self, plague: Dict[str, Any], r: int, year: int, rng: np.random.Generator,
@@ -906,13 +950,11 @@ class Engine:
             assignment = self._nearest_seat(parcels, seats)
             causes = self._unrest_causes(r, sums)
             successors = []
-            capital_group = None
             for k, seat in enumerate(seats):
                 group = parcels[assignment == k]
                 if not group.size:
                     continue
                 if realm["capital"] in group.tolist():
-                    capital_group = group
                     continue
                 new = self._new_realm(year, group, seat, parent=r, origin="collapse")
                 successors.append(new)
@@ -927,9 +969,8 @@ class Engine:
                 year=year, kind="collapse", title=title, subject=realm["id"],
                 participants=[realm["name"]] + names, realms=[realm["id"]] + [self.realms[s]["id"] for s in successors],
                 causes=causes,
-                consequence=(f"{', '.join(names)} rose from its provinces; {realm['name']} kept "
-                             f"{ev.frontier_text(int(capital_group.size if capital_group is not None else 0))} "
-                             f"around its capital."),
+                consequence=(f"{', '.join(names)} rose from its provinces; {realm['name']} retained "
+                             f"{ev.frontier_text(int(self.parcels_of(r).size))}."),
                 geometry=ev.area_geometry(self.g.labels, [p for s in successors for p in self.parcels_of(s)]),
                 parcels=changed)
             self.events.append(event)
@@ -942,48 +983,25 @@ class Engine:
         capital = self.realms[r]["capital"]
         order = sorted(parcels.tolist(), key=lambda p: (-(self.pop[p] * (1.5 if self.seat_town(p) else 1.0)), p))
         seats = [capital]
+        distance, _ = shortest_paths(self._network(), self.owner == r, seats)
         for p in order:
             if len(seats) >= count:
                 break
             if p in seats:
                 continue
-            d = gc_km(self.g.lat[p], self.g.lon[p], self.g.lat[seats], self.g.lon[seats], self.g.radius_km)
-            if float(np.min(d)) >= 500.0:
+            if distance[p] >= 500.0:
                 seats.append(int(p))
+                distance, _ = shortest_paths(self._network(), self.owner == r, seats)
         return seats
 
     def _nearest_seat(self, parcels: np.ndarray, seats: Sequence[int]) -> np.ndarray:
         """Which seat each parcel is nearest to over the realm's own ground (graph distance)."""
-        import heapq
-        allowed = set(parcels.tolist())
-        best: Dict[int, Tuple[float, int]] = {}
-        heap: List[Tuple[float, int, int]] = []
-        for k, s in enumerate(seats):
-            best[s] = (0.0, k)
-            heap.append((0.0, s, k))
-        heapq.heapify(heap)
-        while heap:
-            d, p, k = heapq.heappop(heap)
-            if best.get(p, (math.inf, -1))[0] < d:
-                continue
-            for q in sorted(self.g.neighbours[p]):
-                if q not in allowed:
-                    continue
-                step = float(gc_km(self.g.lat[p], self.g.lon[p], self.g.lat[q], self.g.lon[q], self.g.radius_km))
-                if (min(p, q), max(p, q)) in self.road_edges:
-                    step *= ROAD_DISCOUNT
-                nd = d + step
-                if nd < best.get(q, (math.inf, -1))[0]:
-                    best[q] = (nd, k)
-                    heapq.heappush(heap, (nd, q, k))
-        out = np.zeros(parcels.size, np.int64)
-        for i, p in enumerate(parcels.tolist()):
-            if p in best:
-                out[i] = best[p][1]
-            else:  # an island of the realm: the nearest seat as the crow flies
-                d = gc_km(self.g.lat[p], self.g.lon[p], self.g.lat[list(seats)], self.g.lon[list(seats)], self.g.radius_km)
-                out[i] = int(np.argmin(d))
-        return out
+        allowed = np.zeros(self.P, bool)
+        allowed[parcels] = True
+        _, assignment = shortest_paths(self._network(), allowed, seats)
+        # No seat in a component means it remains with the existing owner.
+        # A nearby island never supplies an imaginary connecting path.
+        return assignment[parcels]
 
     def _unrest_causes(self, r: int, sums: Mapping[str, np.ndarray]) -> List[Dict[str, str]]:
         realm = self.realms[r]
@@ -996,11 +1014,14 @@ class Engine:
                                             f"(0 = ungovernable, 1 = settled).", "stability"))
         parcels = self.parcels_of(r)
         if parcels.size:
-            far = float(np.max(self.dcap[parcels]))
+            reachable = np.isfinite(self.dcap[parcels])
+            far = float(np.max(self.dcap[parcels][reachable])) if reachable.any() else 0.
+            disconnected = int((~reachable).sum())
             causes.append(ev.cause("Reach", f"It held {ev.km2(sums['area'][r])} across "
-                                            f"{ev.frontier_text(int(parcels.size))}; its farthest was "
-                                            f"{ev.distance_text(far)} from the capital by the ways it had.",
-                                   "realm extent"))
+                                            f"{ev.frontier_text(int(parcels.size))}; its farthest connected province cost "
+                                            f"{reach_text(far)} from the capital. "
+                                            f"{disconnected} provinces had no controlled path to it.",
+                                   "controlled parcel graph and recorded route geometry"))
         return causes
 
     def _new_realm(self, year: int, parcels: np.ndarray, seat: int, *, parent: int, origin: str,
@@ -1024,8 +1045,9 @@ class Engine:
             "culture_id": self.realms[heritage]["culture_id"] if heritage >= 0 else None,
             "capital": int(seat), "founded": year, "ended": None, "origin": origin,
             "parent": self.realms[parent]["id"] if parent >= 0 else None, "revived": revived,
-            "treasury": 0.8, "reserve": 0.15, "stability": 0.6, "weariness": 0.0, "last_war": year,
+            "treasury": 0.8, "stability": 0.6, "weariness": 0.0, "last_war": year,
             "busy": year, "rivals": [self.realms[parent]["id"]] if parent >= 0 else [], "allies": [],
+            "political_sources": {key: "scenario" for key in ("rivals", "allies", "disputes")},
             "food": [], "notes": [], "famine_year": None, "plague_year": None, "lost_war_year": None,
             "crisis_year": None, "too_small": False,
         })
@@ -1077,14 +1099,17 @@ class Engine:
             # The unhappiest far province: far, foreign-born, populous.
             def score(p):
                 foreign = 1.6 if self.heritage[p] != r else 1.0
-                return -(self.dcap[p] * foreign * (1.0 + (self.seat_town(p) is not None)) *
-                         math.sqrt(max(self.pop[p], 1.0))), p
+                distance = self.dcap[p] if np.isfinite(self.dcap[p]) else self.comfort_km
+                return (np.isfinite(self.dcap[p]), -(distance * foreign * (1.0 + (self.seat_town(p) is not None)) *
+                         math.sqrt(max(self.pop[p], 1.0))), p)
             seat = sorted(far, key=score)[0]
             assignment = self._nearest_seat(parcels, [capital, seat])
             group = parcels[assignment == 1]
             if group.size < 1 or group.size > 0.5 * parcels.size:
                 group = np.asarray([seat])
             rebels = float(self.pop[group].sum()) ** 0.85 * 0.9
+            if rebels <= 0:
+                continue
             crown = self.strength(r, sums) * math.exp(-float(self.dcap[seat]) / self.reach_km)
             p_success = rebels ** 2 / (rebels ** 2 + crown ** 2)
             causes = self._unrest_causes(r, sums)
@@ -1093,10 +1118,9 @@ class Engine:
                 causes.append(ev.cause("People", f"{self.place_name(seat)} had been "
                                                   f"{self.realms[heritage]['name']}'s before "
                                                   f"{realm['name']} took it.", "parcel heritage"))
-            causes.append(ev.cause("Distance", f"{self.place_name(seat)} lay {ev.distance_text(self.dcap[seat])} "
-                                               f"from {realm['name']}'s capital; the crown could bring "
+            causes.append(ev.cause("Distance", f"Capital access for {self.place_name(seat)}: {reach_text(self.dcap[seat])}; the crown could bring "
                                                f"{ev.pct(crown / max(crown + rebels, 1e-9))} of the force there.",
-                                   "strength fading with distance"))
+                                   "scenario strength fading with controlled path cost"))
             causes.append(self._ground_cause(group))
             realm["busy"] = year
             if rng.random() < p_success:
@@ -1170,11 +1194,13 @@ class Engine:
                 relation = 1.0
             front_a = float(np.mean(self.dcap[sorted(set(contact["mine"]))]))
             front_b = float(np.mean(self.dcap[theirs]))
-            attack = strength.get(a, 0.0) * math.exp(-front_a / self.reach_km)
+            attack = strength.get(a, 0.0) * float(np.mean(np.exp(-self.dcap[sorted(set(contact['mine']))] / self.reach_km)))
             rough = float(np.mean(self.g.rough[theirs]))
             # A small realm defends a compact, walled heartland.
             small = 1.4 if self.parcels_of(b).size <= 3 else 1.0
-            defence = strength.get(b, 0.0) * math.exp(-front_b / self.reach_km) * (1.0 + 0.6 * rough) * small
+            central_defence = strength.get(b, 0.0) * float(np.mean(np.exp(-self.dcap[theirs] / self.reach_km)))
+            local_defence = self.strength(b, sums, population=float(self.pop[theirs].sum()))
+            defence = max(central_defence, local_defence) * (1.0 + 0.6 * rough) * small
             if defence <= 0 or attack <= 0:
                 continue
             ratio = attack / defence
@@ -1197,8 +1223,11 @@ class Engine:
                     continue
                 if strength.get(c, 0.0) >= strength.get(a, 0.0) or self.realms[c]["busy"] == year:
                     continue
-                front_c = float(np.mean(self.dcap[sorted(set(contacts[(c, b)]["mine"]))])) if (c, b) in contacts else 0.0
-                helpers.append((c, 0.35 * strength.get(c, 0.0) * math.exp(-front_c / self.reach_km)))
+                frontier = sorted(set(contacts[(c, b)]["mine"])) if (c, b) in contacts else []
+                attenuation = float(np.mean(np.exp(-self.dcap[frontier] / self.reach_km))) if frontier else 0.
+                force = 0.35 * strength.get(c, 0.0) * attenuation
+                if force > 0:
+                    helpers.append((c, force))
             if helpers:
                 defence += sum(value for _c, value in helpers)
             self._fight(year, rng, a, b, attack, defence, theirs, sorted(set(contact["mine"])), sums, by_sea,
@@ -1232,15 +1261,26 @@ class Engine:
                                "treasury in years of revenue"))
         causes.append(ev.cause("Strength", f"At the frontier {A['name']} could bring "
                                            f"{attack / max(defence, 1e-9):.1f}× the force {B['name']} could: "
-                                           f"{ev.distance_text(front_a)} from its capital, against "
-                                           f"{ev.distance_text(front_b)} from {B['name']}'s.",
-                               "strength fading with distance"))
+                                           f"capital access for {A['name']}: {reach_text(front_a)}; "
+                                           f"for {B['name']}: {reach_text(front_b)}. "
+                                           "Defence is at least the scenario force of local frontier residents.",
+                               "controlled path attenuation and local defence floor"))
         if B["id"] in A["rivals"]:
             dispute = next((text.split(":", 1)[1].strip() for text in A.get("disputes") or []
                             if text.split(":", 1)[0].strip().casefold() == B["name"].casefold() and ":" in text), "")
             dispute = dispute.replace("[[", "").replace("]]", "")
-            causes.append(ev.cause("Rivalry", f"{A['name']} and {B['name']} were old rivals"
-                                              + (f" ({dispute})." if dispute else "."), "lore rivals and disputes"))
+            status = A.get("political_sources", {}).get("rivals", "legacy")
+            basis = ("the author's starting rivalry" if status == "author" else
+                     "a rivalry created during this scenario" if status == "scenario" else
+                     "a suggested starting rivalry" if status == "generated_suggestion" else
+                     "an unverified saved rivalry used as a starting assumption")
+            text = f"This run uses {basis} between {A['name']} and {B['name']}."
+            if dispute:
+                dispute_status = A.get("political_sources", {}).get("disputes", "legacy")
+                text += f" The saved dispute ({dispute_status.replace('_', ' ')}) is: {dispute}."
+            source = ("history engine: scenario rivalry" if status == "scenario" else
+                      f"world_lore.json rivals: {status}; scenario initial condition")
+            causes.append(ev.cause("Rivalry", text, source))
         return causes
 
     def _fight(self, year: int, rng: np.random.Generator, a: int, b: int, attack: float, defence: float,
@@ -1424,6 +1464,39 @@ class Engine:
 
     # 6e. Expansion into unclaimed ground -------------------------------
 
+    def _expansion_plan(self, realm: int, target: int):
+        """Move only reachable residents, with room and a normal-year food budget."""
+        from .history_food import regions
+        prospective = self.owner.copy()
+        prospective[target] = realm
+        groups = regions(prospective, sorted(set(self.g.edge_cells) | set(self.road_edges)))
+        members = np.flatnonzero(groups == groups[target])
+        source = members[self.owner[members] == realm]
+        total = float(self.pop[source].sum())
+        room = max(0., .9 * float(self.g.capacity[target]) - float(self.pop[target]))
+        requested = min(.03 * total, room)
+        if requested <= 1e-8 or not total:
+            return source, 0.
+        need = float(self.pop[members].sum())
+
+        def harvest(moved):
+            left = self.pop[source] * (1. - moved/total)
+            return float(np.minimum(LABOUR_YIELD * left, self.g.food_capacity[source]).sum()
+                         + min(LABOUR_YIELD * (self.pop[target]+moved), self.g.food_capacity[target]))
+
+        if harvest(requested) >= need:
+            return source, requested
+        if harvest(0.) < need:
+            return source, 0.
+        low, high = 0., requested
+        for _ in range(40):
+            middle = (low+high)/2.
+            if harvest(middle) >= need:
+                low = middle
+            else:
+                high = middle
+        return source, low
+
     def _expansion(self, year: int, rng: np.random.Generator, sums: Mapping[str, np.ndarray]) -> None:
         free = self.owner < 0
         if not free.any():
@@ -1450,15 +1523,22 @@ class Engine:
             options = [p for p in options if self.owner[p] < 0 and self.g.capacity[p] > 0]
             if not options:
                 continue
-            p = options[0]
+            plan = next(((p, source, movers) for p in options
+                         for source, movers in [self._expansion_plan(r, p)] if movers > 1e-8), None)
+            if plan is None:
+                continue
+            p, source, movers = plan
             realm["busy"] = year
             self.transfer([p], r, year)
             self.heritage[p] = r if self.heritage[p] < 0 else self.heritage[p]
-            settlers = 0.03 * float(self.pop[parcels].sum())
-            self.pop[parcels] *= 0.97
+            leaving = self.pop[source] * (movers / float(self.pop[source].sum()))
+            settlers = float(leaving.sum())
+            self.pop[source] -= leaving
             self.pop[p] += settlers
-            causes = [ev.cause("Pressure", f"{realm['name']}'s farmland was {ev.pct(min(fullness, 1.0))} full; "
-                                           f"{ev.people(settlers)} settlers went out.", "population against capacity"),
+            self.peak[p] = max(self.peak[p], self.pop[p])
+            causes = [ev.cause("Pressure", f"{realm['name']}'s settlement capacity was {ev.pct(min(fullness, 1.0))} full; "
+                                           f"{ev.people(settlers)} settlers moved from connected territory.", "population against residence capacity"),
+                      ev.cause("Food and room", "The receiving province has spare residence capacity, and the connected region can cover its combined food need in a reference year after this move. Future weather and political access remain uncertain.", "reference harvest and recorded access"),
                       self._ground_cause(np.asarray([p]), "new ground")]
             town = self.seat_town(p)
             founded = None
@@ -1513,7 +1593,7 @@ class Engine:
             line = [(self.g.lon[p], self.g.lat[p]) for p in path]
             index = self._add_road(name, path, year, [list(pt) for pt in line])
             comp = self._road_components()
-            self.dirty(*range(len(self.realms)))  # a road can shorten anyone's ways
+            self.dirty(r)
             realm["treasury"] -= 1.0
             length = sum(float(gc_km(self.g.lat[p], self.g.lon[p], self.g.lat[q], self.g.lon[q], self.g.radius_km))
                          for p, q in zip(path, path[1:]))
@@ -1524,8 +1604,9 @@ class Engine:
                                              f"in hand and was settled (stability {realm['stability']:.2f}).",
                                  "treasury and stability"),
                         ev.cause("Purpose", f"{self.place_name(target)}, its most populous town off the roads, "
-                                            f"lay {ev.distance_text(length)} from the capital.", "realm towns")],
-                consequence="Grain, taxes and armies now move along it at little more than half the cost.",
+                                            f"was joined to the capital by a {ev.distance_text(length)} schematic parcel path.", "realm towns and history parcel centres")],
+                consequence="The route joins the history network: connected regions may share food, "
+                            "with scenario bonuses to trade and political reach.",
                 geometry=ev.line_geometry(line), extra={"road": index},
                 prominence=2 if length >= 700.0 else 1))
 
@@ -1567,7 +1648,7 @@ class Engine:
             if owner < 0:
                 continue
             realm = self.realms[owner]
-            if (town["tier"] == 2 and self.pop[p] >= 1.35 * self.initial_pop[p]
+            if (town["tier"] == 2 and self.pop[p] > 0 and self.pop[p] >= 1.35 * self.initial_pop[p]
                     and self.pop[p] >= 0.8 * self.g.capacity[p] and self.seat_town(p) is town
                     and rng.random() < TOWN_GROWTH_BASE * self.tempo):
                 town["tier"] = 1
@@ -1580,7 +1661,7 @@ class Engine:
                                      "parcel population"), self._ground_cause(np.asarray([p]))],
                     geometry=ev.point_geometry(town["lon"], town["lat"]), settlements=[town["id"]]))
                 continue
-            if town["tier"] < 2 or p == realm["capital"]:
+            if town["tier"] < 2 or p == realm["capital"] or self.peak[p] <= 0:
                 continue
             emptied = self.pop[p] / max(self.peak[p], 1e-9)
             if emptied < 0.55 and rng.random() < ABANDON_BASE * self.tempo * (0.55 - emptied) / 0.55:
@@ -1754,6 +1835,9 @@ class Engine:
         return {
             "engine_version": ENGINE_VERSION, "year": self.year,
             "owner": self.owner.tolist(), "pop": self.pop.tolist(), "peak": self.peak.tolist(),
+            "food_store": self.food_store.tolist(),
+            "last_food": {key: value.tolist() if isinstance(value, np.ndarray) else value
+                          for key, value in getattr(self, 'last_food', {}).items()},
             "heritage": self.heritage.tolist(), "held_since": self.held_since.tolist(),
             "anom": self.anom.tolist(),
             "realms": self.realms, "towns": self.towns, "roads": self.roads,
@@ -1770,6 +1854,13 @@ class Engine:
         self.year = int(state["year"])
         self.owner = np.asarray(state["owner"], np.int32)
         self.pop = np.asarray(state["pop"], np.float64)
+        self.food_store = np.asarray(state["food_store"], np.float64)
+        if (self.food_store.shape != (self.P,) or not np.isfinite(self.food_store).all()
+                or (self.food_store < 0).any()):
+            raise ValueError("The checkpoint's food stocks are invalid")
+        if self.year >= self.params.start_year:
+            from .history_food import restored_ledger
+            self.last_food = restored_ledger(state['last_food'], self.food_store)
         self.peak = np.asarray(state["peak"], np.float64)
         self.heritage = np.asarray(state["heritage"], np.int32)
         self.held_since = np.asarray(state["held_since"], np.int32)
@@ -1786,5 +1877,7 @@ class Engine:
         self.stats = state["stats"]
         self.namer.taken = set(state["taken"])
         self._road_comp = None
+        self._road_owner = None
+        self._reach_graph = None
         self._dirty = set(range(len(self.realms)))
         self.dcap = np.full(self.P, np.inf)

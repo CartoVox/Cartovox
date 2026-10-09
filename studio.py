@@ -122,9 +122,9 @@ def _reconcile_interrupted_generations(world_id=None):
 
     A live worker always owns a JOBS entry before it creates its manifest.  A
     generating manifest without such an entry is therefore an interrupted
-    run.  The one exception is the tiny commit window where the first revision
-    was already written but the final status was not; preserve that completed
-    work instead of demoting it.
+    run. A durable publication record verifies completed output fingerprints
+    in the small window before final status is written. A revision ID alone
+    cannot prove that a multi-file publication finished.
 
     When the interrupted worker left a checkpoint, the manifest also records
     which stage it reached, what outputs exist, and whether a saved-world
@@ -161,35 +161,59 @@ def _reconcile_interrupted_generations(world_id=None):
                 or not os.path.isdir(candidate_dir)
                 or candidate_id in live_world_ids):
             continue
-        manifest = load_manifest(candidate_dir) or {}
-        status = manifest.get("project_status")
-        if status not in ("generating", "editing"):
-            continue
-        if status == "editing":
-            # A rebuild of an already-finished world.  The archive is written
-            # atomically, so the folder holds either the old fields or the new
-            # ones -- but only a recorded revision proves the new ones were
-            # accepted.  Without one the world is back to its previous state.
-            next_status = ("completed" if manifest.get("active_revision")
-                           else "incomplete")
-        else:
-            next_status = ("completed" if manifest.get("active_revision")
-                           else "interrupted")
-        updates = {"project_status": next_status}
-        explanation = explain_interrupted_job(candidate_dir)
-        previous = previous_versions.get(candidate_id)
-        if previous is not None:
-            explanation = explanation or {"kind": "version_update"}
-            explanation["previous_version"] = {
-                "world_id": previous["kept_world_id"], "name": previous["name"]}
-            explanation["explanation"] = (
-                str(explanation.get("explanation") or "The version update was interrupted.")
-                + f" The previous version is in the Library as {previous['name']}. "
-                "Open it to compare or use that version to put it back.")
-        if explanation is not None:
-            updates["interrupted_job"] = explanation
-        update_manifest(candidate_dir, updates)
-        reconciled.append({"world_id": candidate_id, "status": next_status})
+        # A job can be launched after the initial directory scan. Reserve the
+        # registry through verification and the status write so it cannot begin
+        # replacing files between our evidence check and promotion.
+        with JOBS_LOCK:
+            if JOBS.get(candidate_id, {}).get("status") in {"running", "queued"}:
+                continue
+            manifest = load_manifest(candidate_dir) or {}
+            status = manifest.get("project_status")
+            if status not in ("generating", "editing"):
+                continue
+            from world.publication import recover as recover_publication
+            publication = recover_publication(candidate_dir)
+            if publication["verified"]:
+                # A build may finish before its normal job records a revision.
+                # Preserve that completed work as a real recovery point, so the
+                # Library and revision history agree about the world being ready.
+                active = next((row for row in manifest.get("revisions", [])
+                               if row.get("id") == manifest.get("active_revision")), {})
+                if (active.get("metadata") or {}).get("publication_build_id") != publication["build_id"]:
+                    from world.manifest import record_revision, read_json
+                    try:
+                        record_revision(
+                            candidate_dir, kind="recovered_generation", label="Recovered completed build",
+                            resolved_config=read_json(os.path.join(candidate_dir, "world_config.json"), {}),
+                            brief=manifest.get("brief"))
+                    except (OSError, ValueError, TypeError) as error:
+                        publication = {**publication, "verified": False,
+                                       "reason": f"Completed files were found but their recovery revision could not be saved: {error}"}
+            next_status = ("completed" if publication["verified"] else
+                           "incomplete" if status == "editing" else "interrupted")
+            updates = {"project_status": next_status}
+            explanation = explain_interrupted_job(candidate_dir)
+            if not publication["verified"]:
+                explanation = explanation or {"kind": "publication"}
+                explanation["publication"] = publication
+                explanation["explanation"] = (
+                    str(explanation.get("explanation") or "The world build was interrupted.")
+                    + " Its saved outputs could not be verified as one completed build. "
+                    "The current files and author edits have been kept; finish rebuilding "
+                    "or use a saved recovery copy before treating this world as ready.")
+            previous = previous_versions.get(candidate_id)
+            if previous is not None:
+                explanation = explanation or {"kind": "version_update"}
+                explanation["previous_version"] = {
+                    "world_id": previous["kept_world_id"], "name": previous["name"]}
+                explanation["explanation"] = (
+                    str(explanation.get("explanation") or "The version update was interrupted.")
+                    + f" The previous version is in the Library as {previous['name']}. "
+                    "Open it to compare or use that version to put it back.")
+            if explanation is not None:
+                updates["interrupted_job"] = explanation
+            update_manifest(candidate_dir, updates)
+            reconciled.append({"world_id": candidate_id, "status": next_status})
     return reconciled
 
 

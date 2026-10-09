@@ -1,0 +1,260 @@
+"""Final climate, rainfall routing and authored choices share one terrain."""
+from dataclasses import replace
+import json
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from world.climate import Climate
+from world.climate_coupling import field_fingerprint, report, saved_check, terrain_change
+from world.config import CONFIG
+from world.hydrology import Hydrology
+from world.override import _simulate_terrain
+from world.progress import FULL_PIPELINE, Progress
+from world.sphere import Grid
+
+
+def context(tmp_path, **settings):
+    from world.generation_policy import story_config
+    cfg = replace(CONFIG, **(dict(seed=60613, width=96, height=48, out_dir=str(tmp_path),
+                  moisture_iterations=20, current_iterations=40) | settings))
+    tmp_path.mkdir(exist_ok=True)
+    ctx = SimpleNamespace(cfg=cfg, grid=Grid(cfg.width, cfg.height, cfg.radius_km),
+        seed=cfg.seed, out_dir=str(tmp_path), overrides_data={}, terrain_protection=None,
+        previous_summary={}, names_before=None, name_continuity=False,
+        step=lambda *_a, **_k: None, prog=Progress(FULL_PIPELINE, None),
+        local_paths={}, emit_preview=None, generation=False)
+    ctx.story_cfg = story_config(cfg)
+    ctx.story_seed = ctx.story_cfg.seed
+    return ctx
+
+
+@pytest.mark.parametrize("changed", [True, False])
+def test_final_climate_and_water_use_finished_ground_without_a_second_erosion(tmp_path, monkeypatch, changed):
+    # The unchanged case disables all three terrain-changing stages. Drainage
+    # repair can change ground independently of erosion or glaciation.
+    settings = {} if changed else dict(hydro_micro_depression_depth_m=0., hydro_breach_max_depth_m=0.)
+    ctx = context(tmp_path, erosion_passes=2 if changed else 0, glaciation_enabled=changed, **settings)
+    climates, routing = [], []
+    climate_run, hydro_run = Climate.run, Hydrology.run
+
+    def capture_climate(self, *args, **kwargs):
+        result = climate_run(self, *args, **kwargs)
+        climates.append(self)
+        return result
+
+    def capture_hydrology(self, *args, **kwargs):
+        result = hydro_run(self, *args, **kwargs)
+        routing.append((self, kwargs.get("erosion_passes", ctx.cfg.erosion_passes)))
+        return result
+
+    monkeypatch.setattr(Climate, "run", capture_climate)
+    monkeypatch.setattr(Hydrology, "run", capture_hydrology)
+    terrain = _simulate_terrain(ctx)
+    assert len(climates) == (2 if changed else 1)
+    assert [passes for _water, passes in routing] == ([2, 0] if changed else [0])
+    np.testing.assert_array_equal(terrain.elev, routing[0][0].elev)
+    np.testing.assert_array_equal(terrain.elev, terrain.clim.elev)
+    np.testing.assert_array_equal(terrain.hyd.precip, terrain.clim.precip_annual)
+    np.testing.assert_array_equal(terrain.hyd.temp, terrain.clim.temp_annual)
+    assert terrain.hyd.climate is terrain.clim
+    # An independent solve on the actual final terrain gives the published
+    # temperature and rainfall, without any lapse-only shortcut.
+    reference = climate_run(Climate(ctx.grid, ctx.cfg, terrain.elev, terrain.land,
+                                   orbital_state=terrain.clim.orbital_state))
+    np.testing.assert_array_equal(reference.temp_annual, terrain.clim.temp_annual)
+    np.testing.assert_array_equal(reference.precip_annual, terrain.clim.precip_annual)
+    evidence = json.loads((tmp_path / "climate_coupling.json").read_text())
+    assert evidence == terrain.published["climate_coupling"]
+    assert evidence["climate_passes"] == len(climates)
+    assert evidence["final_fields"]["elevation"] == field_fingerprint(terrain.elev)
+
+
+def test_drainage_repair_alone_reconciles_climate_without_erosion(tmp_path, monkeypatch):
+    ctx = context(tmp_path, erosion_passes=0, glaciation_enabled=False)
+    passes = []
+    run = Hydrology.run
+
+    def capture(self, *args, **kwargs):
+        passes.append(kwargs.get('erosion_passes', ctx.cfg.erosion_passes))
+        return run(self, *args, **kwargs)
+
+    monkeypatch.setattr(Hydrology, 'run', capture)
+    terrain = _simulate_terrain(ctx)
+    evidence = terrain.published['climate_coupling']
+    assert evidence['terrain_repair']['changed_cells'] > 0
+    assert evidence['climate_passes'] == 2
+    assert passes == [0, 0]
+    reference = Climate(ctx.grid, ctx.cfg, terrain.elev, terrain.land,
+                        orbital_state=terrain.clim.orbital_state).run()
+    np.testing.assert_array_equal(reference.precip_annual, terrain.hyd.precip)
+    np.testing.assert_array_equal(reference.temp_annual, terrain.hyd.temp)
+    np.testing.assert_array_equal(terrain.elev, terrain.clim.elev)
+
+
+def test_author_desert_zone_is_reapplied_once_to_the_final_solve(tmp_path):
+    from world.climate_zones import apply_zones
+    zones = [{"climate": "desert", "where": "centre", "size": "large"}]
+    (tmp_path / "world_brief.json").write_text(json.dumps({"climate_zones": zones}))
+    ctx = context(tmp_path)
+    terrain = _simulate_terrain(ctx)
+    reference = Climate(ctx.grid, ctx.cfg, terrain.elev, terrain.land,
+                        orbital_state=terrain.clim.orbital_state).run()
+    unsteered = reference.precip_annual.copy()
+    apply_zones(reference, ctx.grid, terrain.land, zones, seed=ctx.cfg.seed)
+    assert np.max(np.abs(unsteered - reference.precip_annual)) > 100
+    np.testing.assert_array_equal(reference.precip_annual, terrain.clim.precip_annual)
+    np.testing.assert_array_equal(reference.temp_annual, terrain.clim.temp_annual)
+    np.testing.assert_array_equal(reference.precip_annual, terrain.hyd.precip)
+
+
+def test_imported_ground_kept_as_supplied_is_not_reshaped_by_reconciliation(tmp_path, monkeypatch):
+    from PIL import Image
+    from world import terrain_import
+    r, c = np.indices((48, 96))
+    land = ((r-24)/16)**2 + ((c-48)/30)**2 < 1
+    tones = np.where(land, 190 + 50*np.sin(c/6)**2, 35).astype(np.uint8)
+    path = tmp_path / "supplied.png"
+    Image.fromarray(tones).save(path)
+    original_import = terrain_import.import_heightfield
+    imported = []
+
+    def capture(*args, **kwargs):
+        value = original_import(*args, **kwargs)
+        imported.append((value.elevation.copy(), value.land.copy()))
+        return value
+
+    monkeypatch.setattr(terrain_import, "import_heightfield", capture)
+    ctx = context(tmp_path, terrain_heightmap_path=str(path), terrain_image_mode="heightfield",
+                  terrain_sea_level_fraction=.5, terrain_sea_level_auto=False,
+                  terrain_ground="as_supplied", erosion_passes=3)
+    terrain = _simulate_terrain(ctx)
+    np.testing.assert_array_equal(terrain.elev, imported[0][0])
+    np.testing.assert_array_equal(terrain.land, imported[0][1])
+    np.testing.assert_array_equal(terrain.elev, terrain.clim.elev)
+
+
+def test_painted_climate_intent_is_applied_to_the_final_imported_terrain(tmp_path):
+    from tests.map_fixtures import _png, biome_map
+    from world import import_workshop, map_intent
+    prepared = import_workshop.prepare_generation(_png(biome_map()), "biomes.png", kind="colour-map")
+    path = tmp_path / "source_heightfield.png"
+    path.write_bytes(prepared["data"])
+    map_intent.write_sidecar(map_intent.sidecar_path(str(path)), prepared["class_index"])
+    ctx = context(tmp_path, terrain_heightmap_path=str(path),
+                  terrain_image_mode=prepared["terrain_image_mode"],
+                  terrain_sea_level_fraction=prepared["terrain_sea_level_fraction"])
+    terrain = _simulate_terrain(ctx)
+    reference = Climate(ctx.grid, ctx.cfg, terrain.elev, terrain.land,
+                        orbital_state=terrain.clim.orbital_state).run()
+    response = map_intent.apply_configured_climate_intent(reference, terrain.tec, terrain.land, ctx.cfg)
+    assert response["applied"]
+    np.testing.assert_array_equal(reference.precip_annual, terrain.clim.precip_annual)
+    np.testing.assert_array_equal(reference.temp_annual, terrain.clim.temp_annual)
+    np.testing.assert_array_equal(reference.precip_annual, terrain.hyd.precip)
+
+
+def test_described_sand_temperature_is_reapplied_without_accumulating_twice(tmp_path):
+    from world import region_briefs, climate_zones, desert_ground
+    ctx = context(tmp_path)
+    # Cover the globe so this exercises an authored material on actual land,
+    # independently of where the seeded continents stand.
+    regions = [{"shape": "circle", "lat": 0., "lon": 0., "radius_km": 22000.,
+                "text": "a desert of white gypsum sand"}]
+    ctx.overrides_data["region_briefs"] = regions
+    terrain = _simulate_terrain(ctx)
+    reference = Climate(ctx.grid, ctx.cfg, terrain.elev, terrain.land,
+                        orbital_state=terrain.clim.orbital_state).run()
+    masks, climates = region_briefs.climate_masks(ctx.grid, regions)
+    climate_zones.apply_zones(reference, ctx.grid, terrain.land, [], masks=masks,
+                              mask_climates=climates, seed=ctx.seed)
+    response = desert_ground.apply_air_temperature(reference, ctx.grid, ctx.cfg, terrain.land, regions)
+    assert response["applied"]
+    np.testing.assert_array_equal(reference.temp_annual, terrain.clim.temp_annual)
+    np.testing.assert_array_equal(reference.temp_annual, terrain.hyd.temp)
+
+
+@pytest.mark.parametrize("settings", [
+    {"radius_km": 3200., "axial_tilt_deg": 50., "glacial_history_strength": 2.},
+    {"atmospheric_greenhouse_c": 20., "erosion_strength": 2., "day_length_hours": 36.},
+])
+def test_extreme_worlds_have_bounded_reconciliation_and_consistent_water(tmp_path, settings):
+    terrain = _simulate_terrain(context(tmp_path, **settings))
+    assert terrain.published["climate_coupling"]["climate_passes"] <= 2
+    np.testing.assert_array_equal(terrain.elev, terrain.clim.elev)
+    np.testing.assert_array_equal(terrain.clim.precip_annual, terrain.hyd.precip)
+    assert np.isfinite(terrain.hyd.discharge_mean_m3s).all()
+    assert (terrain.hyd.discharge_mean_m3s >= 0).all()
+
+
+@pytest.fixture
+def saved_fields(tmp_path):
+    grid = Grid(8, 4, 3200)
+    elevation = np.full((4, 8), 200.)
+    land = np.ones((4, 8), bool)
+    climate = SimpleNamespace(temp_annual=elevation/10, precip_annual=elevation*2)
+    change = terrain_change(grid, elevation+100, elevation, land, 6.)
+    assert change["land_mean_absolute_m"] == pytest.approx(100)
+    assert change["land_mean_absolute_lapse_estimate_c"] == pytest.approx(.6)
+    evidence = report(grid, change, elevation, land, climate, recomputed=True)
+    (tmp_path / "climate_coupling.json").write_text(json.dumps(evidence))
+    fields = {"elevation": elevation, "land": land, "temp_annual": climate.temp_annual,
+              "precip_annual": climate.precip_annual, "climate_coupling_schema": np.array(1)}
+    assert saved_check(tmp_path, fields).status == "pass"
+    return fields
+
+
+@pytest.mark.parametrize("field", ["elevation", "land", "temp_annual", "precip_annual"])
+def test_climate_terrain_evidence_refuses_changed_fields(tmp_path, saved_fields, field):
+    saved_fields[field][1, 2] = 0
+    result = saved_check(tmp_path, saved_fields)
+    assert result.status == "error" and field in result.message
+
+
+def test_missing_declared_evidence_fails_but_legacy_is_unverified(tmp_path, saved_fields):
+    (tmp_path / "climate_coupling.json").unlink()
+    assert saved_check(tmp_path, saved_fields).status == "error"
+    saved_fields.pop("climate_coupling_schema")
+    assert saved_check(tmp_path, saved_fields).status == "warning"
+
+
+def test_climate_evidence_rejects_a_different_planet_radius(tmp_path, saved_fields):
+    path = tmp_path / "world_config.json"
+    path.write_text(json.dumps({"radius_km": 3200.}))
+    assert saved_check(tmp_path, saved_fields).status == "pass"
+    path.write_text(json.dumps({"radius_km": 6371.}))
+    result = saved_check(tmp_path, saved_fields)
+    assert result.status == "error" and "radius" in result.message
+
+
+def test_summary_and_companion_must_describe_the_same_climate_solve(tmp_path, saved_fields):
+    (tmp_path / "world_config.json").write_text(json.dumps({"radius_km": 3200.}))
+    evidence = json.loads((tmp_path / "climate_coupling.json").read_text())
+    path = tmp_path / "world_summary.json"
+    path.write_text(json.dumps({"climate_coupling": evidence}))
+    assert saved_check(tmp_path, saved_fields).status == "pass"
+    evidence["climate_passes"] = 1
+    path.write_text(json.dumps({"climate_coupling": evidence}))
+    result = saved_check(tmp_path, saved_fields)
+    assert result.status == "error" and "summary" in result.message
+    # An intentionally omitted optional summary is not evidence for this run.
+    (tmp_path / "world_config.json").write_text(json.dumps({"radius_km": 3200., "save_json": False}))
+    assert saved_check(tmp_path, saved_fields).status == "pass"
+
+
+@pytest.mark.parametrize("change", [
+    {"schema_version": 99}, {"climate_passes": 3},
+    {"final_routing_erosion_passes": 1}, {"shape": [8, 4]},
+])
+def test_incompatible_coupling_report_cannot_certify_fields(tmp_path, saved_fields, change):
+    path = tmp_path / "climate_coupling.json"
+    evidence = json.loads(path.read_text())
+    path.write_text(json.dumps(evidence | change))
+    assert saved_check(tmp_path, saved_fields).status == "error"
+
+
+def test_fingerprint_uses_saved_precision_and_not_array_memory_order():
+    array = np.arange(32).reshape(4, 8)/3
+    assert field_fingerprint(array) == field_fingerprint(array.astype('>f4'))
+    assert field_fingerprint(array) == field_fingerprint(np.asfortranarray(array))

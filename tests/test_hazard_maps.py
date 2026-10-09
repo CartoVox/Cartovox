@@ -245,3 +245,27 @@ class HazardMapTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_storm_dust_does_not_turn_cached_freshwater_into_a_salt_pan(tmp_path, monkeypatch):
+    fields = _world(tmp_path)
+    fields['lake_regime_id'] = np.zeros((H, W), dtype=np.int8)
+    monkeypatch.setattr(hm, '_fields', lambda _root: fields)
+    baseline = hm._storms_cached.__wrapped__(str(tmp_path), ())['dust']
+    # A dry, windy part of the fixture isolates the lake regime from climate.
+    cells = np.s_[170:180, 590:600]
+    fields['lake_regime_id'][cells] = 4
+    fields['lake'][cells] = True
+    before = {key: value.copy() for key, value in fields.items()}
+    freshwater = hm._storms_cached.__wrapped__(str(tmp_path), ())['dust']
+    assert np.all(freshwater[cells] == 0)
+    outside = np.ones((H, W), bool); outside[cells] = False
+    np.testing.assert_array_equal(freshwater[outside], baseline[outside])
+    for key, value in fields.items():
+        np.testing.assert_array_equal(value, before[key], err_msg=key)
+    # Regime 5 can supply dust without mutating the source salt-pan mask.
+    fields['lake_regime_id'][cells] = 5
+    fields['lake'][cells] = False
+    pan = hm._storms_cached.__wrapped__(str(tmp_path), ())['dust']
+    assert np.max(pan - baseline) > 0
+    assert not fields['salt_pan'].any()

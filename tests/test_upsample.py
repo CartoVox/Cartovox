@@ -243,7 +243,7 @@ class ResolutionContractTests(unittest.TestCase):
             "salt_pan": "binary_boundary",
             "is_river": "binary_boundary",
             "lake_outlet": "binary_boundary",
-            "land": "derived",
+            "land": "categorical",
             "geologic_crust_age_myr": "continuous",
             "continental_crust": "categorical",
             "ocean_evaporation_mm": "continuous",
@@ -252,10 +252,10 @@ class ResolutionContractTests(unittest.TestCase):
         }
         self.assertEqual(dict(FIELD_RESAMPLING), expected)
         self.assertEqual(dict(RESAMPLING_METHODS), {
-            "continuous": "bicubic",
+            "continuous": "normalized_bilinear_known_samples",
             "categorical": "nearest_neighbor",
-            "binary_boundary": "bicubic_then_threshold",
-            "derived": "recompute_from_elevation",
+            "binary_boundary": "nearest_neighbor",
+            "derived": "compute_on_native_grid",
         })
 
         advertised = {}
@@ -271,7 +271,7 @@ class ResolutionContractTests(unittest.TestCase):
             dashboard_resolution_contract()["dynamic_field_pattern_rules"],
             [{
                 "pattern": "resource_*", "kind": "continuous",
-                "method": "bicubic",
+                "method": "normalized_bilinear_known_samples",
             }],
         )
 
@@ -380,14 +380,20 @@ class SavedWorldRenderTests(unittest.TestCase):
     def tearDown(self):
         self._temporary.cleanup()
 
-    def test_land_is_recomputed_from_elevation_not_resampled(self):
+    def test_artwork_uses_saved_coastline_even_when_height_and_land_disagree(self):
         from world.upsample import load_scaled_world
-
-        _grid, _cfg, elevation, land, _hydro, _b, _c = load_scaled_world(
-            self.world, 4)
-        # This is the simulation's own definition, so the coastline and the
-        # terrain under it can never disagree.
-        self.assertTrue(np.array_equal(land, elevation > 0.0))
+        path = Path(self.world, "world_data.npz")
+        with np.load(path) as data:
+            fields = {key: data[key] for key in data.files}
+        # An imported/kept patch need not match a fresh zero-datum threshold.
+        fields["land"][10:14, 10:14] = True
+        assert (fields["elevation"][10:14, 10:14] < 0).all()
+        np.savez_compressed(path, **fields)
+        _, _, _, native_land, _, _, _ = load_scaled_world(self.world, 1)
+        np.testing.assert_array_equal(native_land, fields["land"])
+        _, _, _, drawn_land, _, _, _ = load_scaled_world(self.world, 4)
+        assert drawn_land[11*4:13*4, 11*4:13*4].all()
+        assert dashboard_resolution_contract()["artwork_overrides"]["land"] == "bicubic_then_threshold"
 
     def test_scaled_world_restores_and_scales_saved_river_reaches(self):
         from world.upsample import load_scaled_world

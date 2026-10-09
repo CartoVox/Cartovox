@@ -707,3 +707,25 @@ def test_generated_hearths_that_step_down_still_speak_for_their_towns():
     assert two.hearth_ids == ["s1", "s2"]
     assert two.lang_at(12, 29).key == one.lang_at(12, 29).key
     assert two.lang_at(12, 29) is not two.ancient
+
+
+def test_late_checkpoint_miss_reuses_the_active_publication(library, monkeypatch):
+    from world.hydrology import Hydrology
+    from world import publication
+    original = Hydrology.export_fields
+    misses = []
+
+    def late_miss(self):
+        if not misses and getattr(type(self), '_checkpoint_missing', ()):
+            misses.append(True)
+            raise checkpoint.CheckpointMiss('injected late archive read')
+        return original(self)
+
+    monkeypatch.setattr(Hydrology, 'export_fields', late_miss)
+    output, log = library.rebuild(library.first, 'late-miss', settings={'build_roads': False})
+    assert misses == [True]
+    assert 'starts at the peoples' in log and 'injected late archive read' in log
+    journal = json.loads((output / publication.FILENAME).read_text())
+    assert journal['phase'] == 'complete'
+    with np.load(output / 'world_data.npz') as fields:
+        assert int(fields['lake_routing_schema']) == 1

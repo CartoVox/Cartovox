@@ -7,9 +7,7 @@ normalizations, assumptions, limitations, provenance, and component layers.
 
 from __future__ import annotations
 
-import heapq
 import json
-import math
 import os
 from types import MappingProxyType
 from typing import Mapping
@@ -18,6 +16,8 @@ import numpy as np
 from PIL import Image
 
 from .sphere import Grid, jump_flood_distance
+from .decision_routing import (land_access_days as _multi_source_land_days,
+    sailing_cost_surface as _sailing_cost_surface, marine_access, spread_proxy)
 
 
 DERIVED_MAP_SCHEMA_VERSION = 1
@@ -55,7 +55,7 @@ WATER_SECURITY_RECIPE = MappingProxyType({
     "provenance": {
         "source": "saved world_data.npz fields",
         "calculation": "deterministic and revision-local",
-        "cache": "dynamic-map cache keyed by archive timestamp and recipe version",
+        "cache": "dynamic-map cache keyed by saved-input identity and recipe version",
         "invalidation_stages": ["climate", "hydrology", "civilization", "render"],
     },
     "uncertainty": {
@@ -98,7 +98,7 @@ MOISTURE_PROVENANCE_RECIPE = MappingProxyType({
     "provenance": {
         "source": "saved world_data.npz moisture provenance fields (schema 1)",
         "calculation": "deterministic and revision-local",
-        "cache": "dynamic-map cache keyed by archive timestamp and recipe version",
+        "cache": "dynamic-map cache keyed by saved-input identity and recipe version",
         "invalidation_stages": ["climate", "render"],
     },
     "uncertainty": {
@@ -134,7 +134,7 @@ RIDGE_SYSTEMS_RECIPE = MappingProxyType({
     "provenance": {
         "source": "saved world_data.npz ridge fields plus ridge_skeleton.json",
         "calculation": "deterministic and revision-local",
-        "cache": "dynamic-map cache keyed by archive timestamp and recipe version",
+        "cache": "dynamic-map cache keyed by saved-input identity and recipe version",
         "invalidation_stages": ["tectonics", "render"],
     },
     "uncertainty": {
@@ -178,7 +178,7 @@ AGRICULTURAL_CALENDAR_RECIPE = MappingProxyType({
         "source": "saved world_data.npz fields",
         "calculation": "deterministic and revision-local",
         "temporal_resolution": "four named seasonal samples per local year",
-        "cache": "dynamic-map cache keyed by archive timestamp and recipe version",
+        "cache": "dynamic-map cache keyed by saved-input identity and recipe version",
         "invalidation_stages": ["climate", "hydrology", "surface", "domestication", "render"],
     },
     "uncertainty": {
@@ -196,6 +196,7 @@ AGRICULTURAL_CALENDAR_RECIPE = MappingProxyType({
 
 FLOODPLAIN_EXPOSURE_RECIPE = MappingProxyType({
     "schema_version": DERIVED_MAP_SCHEMA_VERSION,
+    "model_version": 2,
     "id": "floodplain_exposure",
     "title": "Floodplain & settlement exposure",
     "classification": "deterministic exposure authoring proxy",
@@ -224,9 +225,9 @@ FLOODPLAIN_EXPOSURE_RECIPE = MappingProxyType({
         "range": [0.0, 1.0],
     },
     "provenance": {
-        "source": "saved world fields plus world summary, GeoJSON roads, and author overrides",
+        "source": "saved world fields plus world summary, canonical transport (legacy GeoJSON fallback), and author overrides",
         "calculation": "deterministic and revision-local",
-        "cache": "dynamic-map cache keyed by archive and feature-file timestamps plus recipe version",
+        "cache": "dynamic-map cache keyed by saved-field, canonical transport, summary and override identities plus recipe version",
         "invalidation_stages": ["hydrology", "civilization", "settlement", "lore", "render"],
     },
     "uncertainty": {
@@ -244,6 +245,7 @@ FLOODPLAIN_EXPOSURE_RECIPE = MappingProxyType({
 
 MARITIME_ACCESSIBILITY_RECIPE = MappingProxyType({
     "schema_version": DERIVED_MAP_SCHEMA_VERSION,
+    "model_version": 2,
     "id": "maritime_accessibility",
     "title": "Maritime accessibility & port catchments",
     "classification": "directional travel authoring proxy",
@@ -263,17 +265,19 @@ MARITIME_ACCESSIBILITY_RECIPE = MappingProxyType({
          "role": "reachable settlement/resource opportunity", "normalization": "coastal opportunity multiplied by directional sailing accessibility"},
     ],
     "composite": {
-        "travel_model": "single-source eight-neighbour least-cost sailing grid at no coarser than 480 x 240 cells",
+        "travel_model": "native spherical marine grid excluding lakes; edge-connected shores and no blocked diagonal corners; nearest reachable origin quay per basin",
         "direction": "outbound solves origin to destination; inbound solves the reversed edge graph from destination to origin",
         "speed": "175 km/day baseline, matching Travel's sailing-ship mode",
-        "catchment": "exp(-sailing days / 18) x (0.35 + 0.65 x destination opportunity)",
+        "cost": "mean endpoint friction times arc km times clip(1 - 0.28 wind assistance - 0.22 current assistance, 0.55, 1.75); friction = 1 + 2.4 ice constraint + 1.15 shallow-water penalty",
+        "local_opportunity": "maximum source strength x exp(-passable path km / 350), values below 0.01 omitted",
+        "catchment": "exp(-min(sailing days, 180) / 18) x (0.35 + 0.65 x destination opportunity)",
         "range": [0.0, 1.0],
     },
     "provenance": {
         "source": "saved world fields and named settlements from world_summary.json",
         "calculation": "deterministic, directional, seasonal, and revision-local",
         "temporal_resolution": "annual conditions or one of four named seasonal samples",
-        "cache": "dynamic-map cache keyed by archive/report timestamps, recipe version, origin, season, direction, property, and drawing scale",
+        "cache": "dynamic-map cache keyed by saved-input identities, recipe version, origin, season, direction, property, and drawing scale",
         "invalidation_stages": ["climate", "hydrology", "resources", "civilization", "settlement", "render"],
     },
     "uncertainty": {
@@ -287,22 +291,25 @@ MARITIME_ACCESSIBILITY_RECIPE = MappingProxyType({
         "Settlement suitability and tier are opportunity proxies, not population, demand, or port throughput.",
         "Resource prospectivity describes geological opportunity, not developed production or cargo volume.",
         "Shelf morphology comes from solver-scale elevation and cannot resolve harbours, reefs, shoals, or channels.",
+        "Sailing days are this wind/ice/depth accessibility model's equivalent cost, not Travel's itinerary time; both use the same native ground barriers.",
+        "Ground approaches to the nearest reachable quay are excluded; unreachable marine cells and lakes have no sailing estimate.",
     ],
 })
 
 BORDER_TRADE_RECIPE = MappingProxyType({
     "schema_version": DERIVED_MAP_SCHEMA_VERSION,
+    "model_version": 2,
     "id": "border_trade",
     "title": "Border friction & trade dependence",
     "classification": "deterministic political-economy authoring proxy",
     "question": "Where do borders impede movement, and where do connected neighboring resources create dependence or opportunity?",
     "inputs": [
         {"field": "realm", "units": "realm ID",
-         "role": "saved political boundaries", "normalization": "eight-neighbour realm changes and distance to border"},
-        {"field": "caravan traversal cost", "units": "days to network",
-         "role": "Travel-time/passability context", "normalization": "24 km/day caravan baseline over slope, rockiness, and climate going"},
+         "role": "saved political boundaries", "normalization": "shared ground edges between realms and distance to border"},
+        {"field": "caravan traversal cost", "units": "equivalent caravan days to network",
+         "role": "native-ground access proxy", "normalization": "24 km/day baseline with barrier friction 1 + 3.5 x physical barrier, multiplied by 0.55 on roads"},
         {"field": "saved roads and port settlements", "units": "km from network",
-         "role": "cross-border connectivity", "normalization": "distance decay over 180 km roads and 250 km ports"},
+         "role": "network proximity on reachable ground", "normalization": "distance decay over 180 km roads and 250 km physically accessible ports; zero on disconnected ground"},
         {"field": "resource_primary_id and resource_prospectivity", "units": "resource class and relative prospectivity",
          "role": "cross-border complementarity/dependency", "normalization": "contrasting neighboring classes and prospectivity imbalance"},
         {"field": "elevation, soil rockiness, annual/extreme temperature, and aridity", "units": "m, index, deg C, and moisture ratio",
@@ -313,13 +320,14 @@ BORDER_TRADE_RECIPE = MappingProxyType({
     "composite": {
         "border_friction": "border proximity x (0.45 + 0.55 x physical barrier) x (1 - 0.55 x road/port connectivity)",
         "trade_dependence": "cross-border resource imbalance x (0.35 + 0.65 x connectivity)",
-        "trade_opportunity": "resource complementarity x connectivity x (1 - border friction)",
+        "trade_opportunity": "resource complementarity x connectivity x exp(-min(access days, 180)/12) x (1 - 0.55 x border friction)",
+        "resource_spread": "maximum shared-border contrast x exp(-passable path km / 400), values below 0.01 omitted",
         "range": [0.0, 1.0],
     },
     "provenance": {
-        "source": "saved world fields, world_summary ports, GeoJSON roads, and durable realm-edit records",
+        "source": "saved world fields, reachable world_summary ports, canonical transport (legacy GeoJSON fallback), and durable realm-edit records",
         "calculation": "deterministic and revision-local",
-        "cache": "dynamic-map cache keyed by archive/feature/edit timestamps and recipe version",
+        "cache": "dynamic-map cache keyed by saved-field, transport, summary and edit identities plus recipe version",
         "invalidation_stages": ["climate", "surface", "resources", "civilization", "settlement", "render"],
     },
     "uncertainty": {
@@ -329,6 +337,7 @@ BORDER_TRADE_RECIPE = MappingProxyType({
     "limitations": [
         "This is an authoring aid, not a prediction of conflict, trade volume, prosperity, or state behavior.",
         "Days measure access to the nearest saved road/port network, not a complete origin-to-destination itinerary.",
+        "Access days are a barrier-based caravan cost proxy, not Travel's itinerary time; lakes and unreachable ground have no estimate.",
         "Resource complementarity uses geological prospectivity, not developed production, demand, prices, or cargo.",
         "A saved realm boundary is political state, not evidence of hostility, customs delay, or border closure.",
         "Authored frontier edits are shown as deliberate state but do not receive an invented friction multiplier.",
@@ -374,10 +383,10 @@ def _resize(field: np.ndarray, shape: tuple[int, int]) -> np.ndarray:
             and shape[1] % source.shape[1] == 0
             and shape[0] // source.shape[0] == shape[1] // source.shape[1]):
         from .upsample import upsample_continuous
-        return upsample_continuous(source, shape[0] // source.shape[0])
+        return upsample_continuous(source, shape[0] // source.shape[0], bounded=True)
     image = Image.fromarray(source.astype(np.float32), mode="F")
     return np.asarray(image.resize(
-        (shape[1], shape[0]), Image.Resampling.BICUBIC), dtype=float)
+        (shape[1], shape[0]), Image.Resampling.BILINEAR), dtype=float)
 
 
 def drought_components(fields: Mapping[str, np.ndarray],
@@ -609,11 +618,16 @@ def growing_season_scores(
     }
 
 
-def agricultural_calendar_fields(
+def growing_conditions(
         fields: Mapping[str, np.ndarray], *,
         radius_km: float = 6371.0,
-        season_weights: np.ndarray | None = None) -> dict[str, np.ndarray]:
-    """Return four growing-condition samples and best-window constraints."""
+        season_weights: np.ndarray | None = None,
+        best_only: bool = False) -> dict[str, np.ndarray]:
+    """Shared seasonal growing evidence for map readings and scenario harvests.
+
+    History needs only the best score. Evaluate its seasons separately to avoid
+    retaining four complete constraint maps that will never be displayed.
+    """
     land = np.asarray(fields["land"], dtype=bool)
     if land.ndim != 2 or min(land.shape) < 1:
         raise ValueError("agricultural-calendar land field must be two-dimensional")
@@ -626,18 +640,41 @@ def agricultural_calendar_fields(
     slope = growing_slope(field("elevation"), grid)
     distance_km = _surface_water_distance(fields, shape, grid)
     surface_access = np.exp(-distance_km / 250.0)
-    temperatures = np.stack([
-        field(f"season_{season}_temperature") for season in SEASONS
-    ])
     precipitation = seasonal_precip_rates(
         np.stack([field(f"season_{season}_precip_raw") for season in SEASONS]),
         field("precip_annual"), season_weights)
-    growing = growing_season_scores(
-        temperatures=temperatures, precipitation=precipitation,
+    common = dict(
         fertility=field("soil_fertility"), depth_m=field("soil_depth_m"),
         drainage=field("soil_drainage"), rockiness=field("soil_rockiness"),
         slope=slope, groundwater_mm=field("groundwater_storage_mm"),
         surface_access=surface_access)
+    if best_only:
+        best = np.zeros(shape)
+        for index, season in enumerate(SEASONS):
+            scores = growing_season_scores(
+                temperatures=field(f"season_{season}_temperature")[None, ...],
+                precipitation=precipitation[index:index+1], **common)
+            np.maximum(best, scores['scores'][0], out=best)
+            del scores
+        return {'best': best}
+    temperatures = np.stack([
+        field(f"season_{season}_temperature") for season in SEASONS
+    ])
+    return growing_season_scores(temperatures=temperatures, precipitation=precipitation, **common)
+
+
+def agricultural_calendar_fields(
+        fields: Mapping[str, np.ndarray], *,
+        radius_km: float = 6371.0,
+        season_weights: np.ndarray | None = None) -> dict[str, np.ndarray]:
+    """Return four growing-condition samples and best-window constraints."""
+    growing = growing_conditions(fields, radius_km=radius_km, season_weights=season_weights)
+    land = np.asarray(fields["land"], dtype=bool)
+    shape = land.shape
+
+    def field(name: str) -> np.ndarray:
+        return _resize(np.asarray(fields[name]), shape)
+
     scores = growing["scores"]
     cold_support = growing["cold_support"]
     heat_support = growing["heat_support"]
@@ -714,9 +751,8 @@ def _asset_mask(world_dir: str | None, shape: tuple[int, int]) -> np.ndarray:
         if isinstance(place, Mapping) and place.get("enabled", True):
             mark_lat_lon(place.get("lat"), place.get("lon"))
 
-    features = _read_json(
-        os.path.join(world_dir, "world_features.geojson"), {})
-    for feature in features.get("features") or []:
+    from .transport_facts import saved_transport_features
+    for feature in saved_transport_features(world_dir):
         geometry = feature.get("geometry") or {}
         properties = feature.get("properties") or {}
         feature_type = str(properties.get("type") or "").lower()
@@ -832,24 +868,6 @@ def maritime_ports(world_dir: str | None) -> list[dict]:
             if "ship" in (place.get("modes") or [])]
 
 
-def _block_mean(values: np.ndarray, factor: int) -> np.ndarray:
-    values = np.asarray(values, dtype=float)
-    if factor <= 1:
-        return values.copy()
-    height, width = values.shape
-    padded_height = int(math.ceil(height / factor) * factor)
-    padded_width = int(math.ceil(width / factor) * factor)
-    padded = np.pad(
-        values,
-        ((0, padded_height - height), (0, padded_width - width)),
-        mode="edge",
-    )
-    return padded.reshape(
-        padded_height // factor, factor,
-        padded_width // factor, factor,
-    ).mean(axis=(1, 3))
-
-
 def _shift_neighbour(values: np.ndarray, dy: int, dx: int,
                      fill: float = 0.0) -> np.ndarray:
     """At each cell, read a neighbour while wrapping longitude, not latitude."""
@@ -861,137 +879,11 @@ def _shift_neighbour(values: np.ndarray, dy: int, dx: int,
     return shifted
 
 
-def _neighbour_max(values: np.ndarray, fill: float = 0.0) -> np.ndarray:
+def _shore_neighbour_max(values: np.ndarray, fill: float = 0.0) -> np.ndarray:
     return np.maximum.reduce([
         _shift_neighbour(values, dy, dx, fill)
-        for dy, dx in ((-1, -1), (-1, 0), (-1, 1), (0, -1),
-                       (0, 1), (1, -1), (1, 0), (1, 1))
+        for dy, dx in ((-1,0),(1,0),(0,-1),(0,1))
     ])
-
-
-def _nearest_water(passable: np.ndarray, row: int, col: int,
-                   radius: int = 14) -> tuple[int, int]:
-    height, width = passable.shape
-    row = int(np.clip(row, 0, height - 1))
-    col = int(col) % width
-    if passable[row, col]:
-        return row, col
-    best = None
-    for reach in range(1, max(1, int(radius)) + 1):
-        for dy in range(-reach, reach + 1):
-            for dx in range(-reach, reach + 1):
-                if max(abs(dy), abs(dx)) != reach:
-                    continue
-                rr, cc = row + dy, (col + dx) % width
-                if 0 <= rr < height and passable[rr, cc]:
-                    candidate = (dy * dy + dx * dx, rr, cc)
-                    best = min(best, candidate) if best else candidate
-        if best:
-            return best[1], best[2]
-    raise ValueError("No navigable ocean cell lies near that port")
-
-
-def _sailing_cost_surface(
-        passable: np.ndarray, cell_cost: np.ndarray,
-        wind_u: np.ndarray, wind_v: np.ndarray,
-        current_u: np.ndarray, current_v: np.ndarray,
-        start: tuple[int, int], direction: str,
-        radius_km: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Solve a directional least-cost tree and its mean route assistance."""
-    height, width = passable.shape
-    size = height * width
-    distance = np.full(size, np.inf, dtype=float)
-    physical = np.full(size, np.inf, dtype=float)
-    wind_total = np.zeros(size, dtype=float)
-    current_total = np.zeros(size, dtype=float)
-    start_index = start[0] * width + start[1]
-    distance[start_index] = 0.0
-    physical[start_index] = 0.0
-    queue = [(0.0, start_index)]
-    offsets = ((-1, -1), (-1, 0), (-1, 1), (0, -1),
-               (0, 1), (1, -1), (1, 0), (1, 1))
-    north_step_km = math.pi * float(radius_km) / height
-    latitudes = np.pi / 2.0 - (np.arange(height) + 0.5) * np.pi / height
-    east_step_km = np.maximum(
-        2.0 * np.pi * float(radius_km) * np.cos(latitudes) / width,
-        north_step_km * 0.03,
-    )
-    current_speed = np.hypot(current_u, current_v)
-    ocean_current = current_speed[passable & np.isfinite(current_speed)]
-    current_scale = max(
-        float(np.percentile(ocean_current, 90.0)) if ocean_current.size else 0.0,
-        0.05,
-    )
-
-    def edge(start_cell: tuple[int, int], end_cell: tuple[int, int]):
-        row, col = start_cell
-        rr, cc = end_cell
-        delta_col = ((cc - col + width // 2) % width) - width // 2
-        delta_row = rr - row
-        east_km = delta_col * 0.5 * (
-            east_step_km[row] + east_step_km[rr])
-        north_km = -delta_row * north_step_km
-        edge_km = max(math.hypot(east_km, north_km), 1e-6)
-        east = east_km / edge_km
-        north = north_km / edge_km
-        wind_east = 0.5 * (float(wind_u[row, col]) + float(wind_u[rr, cc]))
-        wind_north = 0.5 * (float(wind_v[row, col]) + float(wind_v[rr, cc]))
-        current_east = 0.5 * (
-            float(current_u[row, col]) + float(current_u[rr, cc]))
-        current_north = 0.5 * (
-            float(current_v[row, col]) + float(current_v[rr, cc]))
-        wind_assist = float(np.clip(
-            (wind_east * east + wind_north * north) / 12.0, -1.0, 1.0))
-        current_assist = float(np.clip(
-            (current_east * east + current_north * north) / current_scale,
-            -1.0, 1.0))
-        directional = float(np.clip(
-            1.0 - 0.28 * wind_assist - 0.22 * current_assist,
-            0.55, 1.75))
-        going = 0.5 * (
-            float(cell_cost[row, col]) + float(cell_cost[rr, cc]))
-        return edge_km, edge_km * going * directional, wind_assist, current_assist
-
-    while queue:
-        score, node = heapq.heappop(queue)
-        if score != distance[node]:
-            continue
-        row, col = divmod(node, width)
-        for dy, dx in offsets:
-            rr, cc = row + dy, (col + dx) % width
-            if rr < 0 or rr >= height or not passable[rr, cc]:
-                continue
-            neighbour = rr * width + cc
-            actual_start, actual_end = (
-                ((row, col), (rr, cc)) if direction == "outbound"
-                else ((rr, cc), (row, col))
-            )
-            edge_km, cost, wind_assist, current_assist = edge(
-                actual_start, actual_end)
-            candidate = score + cost
-            if candidate >= distance[neighbour]:
-                continue
-            previous_km = physical[node]
-            route_km = previous_km + edge_km
-            distance[neighbour] = candidate
-            physical[neighbour] = route_km
-            wind_total[neighbour] = wind_total[node] + wind_assist * edge_km
-            current_total[neighbour] = (
-                current_total[node] + current_assist * edge_km)
-            heapq.heappush(queue, (candidate, neighbour))
-
-    physical_grid = physical.reshape(height, width)
-    wind_mean = np.divide(
-        wind_total.reshape(height, width), physical_grid,
-        out=np.zeros((height, width), dtype=float),
-        where=np.isfinite(physical_grid) & (physical_grid > 0.0),
-    )
-    current_mean = np.divide(
-        current_total.reshape(height, width), physical_grid,
-        out=np.zeros((height, width), dtype=float),
-        where=np.isfinite(physical_grid) & (physical_grid > 0.0),
-    )
-    return distance.reshape(height, width), wind_mean, current_mean
 
 
 def maritime_accessibility_fields(
@@ -1016,24 +908,23 @@ def maritime_accessibility_fields(
     def field(name: str) -> np.ndarray:
         return _resize(np.asarray(fields[name]), shape)
 
-    factor = max(1, int(math.ceil(max(shape[0] / 240.0,
-                                     shape[1] / 480.0))))
-    land_share = _block_mean(land, factor)
-    planning_land = land_share >= 0.28
-    passable = ~planning_land
-    elevation = _block_mean(field("elevation"), factor)
-    current_u = _block_mean(field("current_u"), factor)
-    current_v = _block_mean(field("current_v"), factor)
+    lake = np.asarray(fields.get("lake",np.zeros(shape,bool)),dtype=bool)
+    if lake.shape != shape:
+        raise ValueError("Lake and land masks must share their native grid")
+    planning_land = land & ~lake
+    passable = ~land & ~lake
+    elevation = field("elevation")
+    current_u = field("current_u")
+    current_v = field("current_v")
     if season == "annual":
-        wind_u = _block_mean(field("wind_u"), factor)
-        wind_v = _block_mean(field("wind_v"), factor)
-        temperature = _block_mean(field("temp_annual"), factor)
+        wind_u = field("wind_u")
+        wind_v = field("wind_v")
+        temperature = field("temp_annual")
     else:
-        wind_u = _block_mean(field(f"season_{season}_wind_u"), factor)
-        wind_v = _block_mean(field(f"season_{season}_wind_v"), factor)
-        temperature = _block_mean(
-            field(f"season_{season}_temperature"), factor)
-    annual_ice = np.clip(_block_mean(field("ice_fraction"), factor), 0.0, 1.0)
+        wind_u = field(f"season_{season}_wind_u")
+        wind_v = field(f"season_{season}_wind_v")
+        temperature = field(f"season_{season}_temperature")
+    annual_ice = np.clip(field("ice_fraction"), 0.0, 1.0)
     thermal_ice = np.clip((-temperature - 2.0) / 18.0, 0.0, 1.0)
     ice_constraint = np.maximum(
         annual_ice, thermal_ice if season != "annual" else 0.35 * thermal_ice)
@@ -1046,23 +937,21 @@ def maritime_accessibility_fields(
 
     planning_shape = passable.shape
     tier_weight = {"Capital": 1.0, "Regional centre": 0.70, "Town": 0.40}
-    resource = np.clip(
-        _block_mean(field("resource_prospectivity"), factor), 0.0, 1.0)
-    suitability = np.clip(
-        _block_mean(field("suitability"), factor), 0.0, 1.0)
+    resource = np.clip(field("resource_prospectivity"), 0.0, 1.0)
+    suitability = np.clip(field("suitability"), 0.0, 1.0)
     land_opportunity = np.where(
         planning_land, 0.65 * resource + 0.35 * suitability, 0.0)
-    coast = passable & (_neighbour_max(planning_land.astype(float)) > 0.5)
+    coast = passable & (_shore_neighbour_max(planning_land.astype(float)) > 0.5)
     coast_opportunity = np.where(
-        passable, _neighbour_max(land_opportunity), 0.0)
+        passable, _shore_neighbour_max(land_opportunity), 0.0)
     port_seeds = np.zeros(planning_shape, dtype=float)
-    port_cells: dict[str, tuple[int, int]] = {}
+    config = _read_json(os.path.join(world_dir,"world_config.json"),{}) if world_dir else {}
+    accesses = marine_access(land,lake,ports,float(radius_km),float(config.get("port_max_coast_km",160.)))
+    origin_access = accesses[str(origin_id)]
+    if not origin_access:
+        raise ValueError("No marine shore is reachable from the selected port")
     for port in ports:
-        row = int(np.clip(int(port.get("row") or 0) // factor,
-                          0, planning_shape[0] - 1))
-        col = int(int(port.get("col") or 0) // factor) % planning_shape[1]
-        cell = _nearest_water(passable, row, col)
-        port_cells[str(port["id"])] = cell
+        row,col = int(port["row"]),int(port["col"])
         local = max(
             float(resource[min(row, resource.shape[0] - 1),
                            min(col, resource.shape[1] - 1)]),
@@ -1070,30 +959,22 @@ def maritime_accessibility_fields(
                               min(col, suitability.shape[1] - 1)]),
         )
         score = 0.65 * tier_weight.get(str(port.get("tier")), 0.35) + 0.35 * local
-        port_seeds[cell] = max(port_seeds[cell], score)
+        for _distance,path in accesses[str(port["id"])].values():
+            cell = path[-1]
+            port_seeds[cell] = max(port_seeds[cell], score)
 
-    port_connection = port_seeds.copy()
-    for _step in range(7):
-        port_connection = np.maximum(
-            port_connection, _neighbour_max(port_connection) * 0.78)
-        port_connection = np.where(passable, port_connection, 0.0)
+    port_connection = spread_proxy(port_seeds,passable,radius_km,decay_km=350.)
     coastal_connection = np.maximum(
         port_connection,
         np.where(coast, 0.35 + 0.65 * shelf_access, 0.0),
     )
     destination_opportunity = np.maximum(
         port_seeds, 0.55 * coast_opportunity)
-    for _step in range(5):
-        destination_opportunity = np.maximum(
-            destination_opportunity,
-            _neighbour_max(destination_opportunity) * 0.80,
-        )
-        destination_opportunity = np.where(
-            passable, destination_opportunity, 0.0)
+    destination_opportunity = spread_proxy(destination_opportunity,passable,radius_km,decay_km=350.)
 
     route_cost_km, wind_assistance, current_assistance = _sailing_cost_surface(
         passable, cell_cost, wind_u, wind_v, current_u, current_v,
-        port_cells[str(origin_id)], direction, float(radius_km))
+        [path[-1] for _distance,path in origin_access.values()], direction, float(radius_km))
     sailing_days = route_cost_km / 175.0
     reachable = np.isfinite(sailing_days)
     accessibility = np.where(
@@ -1103,19 +984,12 @@ def maritime_accessibility_fields(
     catchment = np.clip(
         accessibility * (0.35 + 0.65 * destination_opportunity), 0.0, 1.0)
 
-    reachable_native = _resize(reachable.astype(float), shape) >= 0.5
-
     def ocean_only(values: np.ndarray, *, unreachable_nan: bool = True):
         source = np.asarray(values, dtype=float)
-        if np.isinf(source).any():
-            finite = source[np.isfinite(source)]
-            fill = max(float(finite.max()) if finite.size else 0.0, 180.0)
-            source = np.where(np.isfinite(source), source, fill)
-        expanded = _resize(source, shape)
-        mask = ~land
+        mask = passable.copy()
         if unreachable_nan:
-            mask &= reachable_native
-        return np.where(mask, expanded.astype(np.float32), np.nan)
+            mask &= reachable
+        return np.where(mask, source.astype(np.float32), np.nan)
 
     return {
         "maritime_catchment_index": ocean_only(catchment),
@@ -1141,9 +1015,8 @@ def _route_and_political_masks(
     if not world_dir:
         return roads, ports, authored
 
-    features = _read_json(
-        os.path.join(world_dir, "world_features.geojson"), {})
-    for feature in features.get("features") or []:
+    from .transport_facts import saved_transport_features
+    for feature in saved_transport_features(world_dir):
         geometry = feature.get("geometry") or {}
         properties = feature.get("properties") or {}
         feature_type = str(properties.get("type") or "").lower()
@@ -1193,47 +1066,6 @@ def _route_and_political_masks(
         col = int(((lon + 180.0) / 360.0 * width) % width)
         authored[row, col] = True
     return roads, ports, authored
-
-
-def _multi_source_land_days(passable: np.ndarray, cell_cost: np.ndarray,
-                            seeds: np.ndarray,
-                            radius_km: float) -> np.ndarray:
-    """Caravan days from every land cell to its nearest road/port network."""
-    height, width = passable.shape
-    distance = np.full(height * width, np.inf, dtype=float)
-    queue: list[tuple[float, int]] = []
-    for row, col in zip(*np.nonzero(seeds & passable)):
-        node = int(row) * width + int(col)
-        distance[node] = 0.0
-        heapq.heappush(queue, (0.0, node))
-    if not queue:
-        return distance.reshape(height, width)
-    north_step_km = math.pi * float(radius_km) / height
-    latitudes = np.pi / 2.0 - (np.arange(height) + 0.5) * np.pi / height
-    east_step_km = np.maximum(
-        2.0 * np.pi * float(radius_km) * np.cos(latitudes) / width,
-        north_step_km * 0.03)
-    offsets = ((-1, -1), (-1, 0), (-1, 1), (0, -1),
-               (0, 1), (1, -1), (1, 0), (1, 1))
-    while queue:
-        score, node = heapq.heappop(queue)
-        if score != distance[node]:
-            continue
-        row, col = divmod(node, width)
-        for dy, dx in offsets:
-            rr, cc = row + dy, (col + dx) % width
-            if rr < 0 or rr >= height or not passable[rr, cc]:
-                continue
-            neighbour = rr * width + cc
-            edge_km = math.hypot(
-                dy * north_step_km,
-                dx * 0.5 * (east_step_km[row] + east_step_km[rr]))
-            candidate = score + edge_km * 0.5 * (
-                float(cell_cost[row, col]) + float(cell_cost[rr, cc]))
-            if candidate < distance[neighbour]:
-                distance[neighbour] = candidate
-                heapq.heappush(queue, (candidate, neighbour))
-    return distance.reshape(height, width) / 24.0
 
 
 def physical_barrier_fields(fields: Mapping[str, np.ndarray],
@@ -1288,6 +1120,10 @@ def border_trade_fields(
     if land.ndim != 2 or min(land.shape) < 1:
         raise ValueError("border-trade land field must be two-dimensional")
     shape = land.shape
+    lake = np.asarray(fields.get("lake",np.zeros(shape,bool)),dtype=bool)
+    if lake.shape != shape:
+        raise ValueError("Lake and land masks must share their native grid")
+    ground = land & ~lake
 
     def field(name: str) -> np.ndarray:
         return _resize(np.asarray(fields[name]), shape)
@@ -1311,10 +1147,9 @@ def border_trade_fields(
     border = np.zeros(shape, dtype=bool)
     complementarity = np.zeros(shape, dtype=float)
     dependency = np.zeros(shape, dtype=float)
-    for dy, dx in ((-1, -1), (-1, 0), (-1, 1), (0, -1),
-                   (0, 1), (1, -1), (1, 0), (1, 1)):
+    for dy, dx in ((-1,0),(1,0),(0,-1),(0,1)):
         other_realm = _shift_neighbour(realm, dy, dx, -999)
-        crossing = (land & (realm >= 0) & (other_realm >= 0)
+        crossing = (ground & _shift_neighbour(ground,dy,dx,False) & (realm >= 0) & (other_realm >= 0)
                     & (realm != other_realm))
         border |= crossing
         other_id = _shift_neighbour(resource_id, dy, dx, 0)
@@ -1332,13 +1167,21 @@ def border_trade_fields(
                      0.0))
 
     roads, ports, authored = _route_and_political_masks(world_dir, shape)
-    network = (roads | ports) & land
+    if ports.any():
+        config = _read_json(os.path.join(world_dir,"world_config.json"),{})
+        ports[:] = False
+        places = maritime_ports(world_dir)
+        access = marine_access(land,lake,places,float(radius_km),float(config.get("port_max_coast_km",160.)))
+        for place in places:
+            if access[str(place['id'])]:
+                ports[int(place['row']),int(place['col'])] = True
+    network = (roads | ports) & ground
     if network.any():
         road_distance, _road_seed = jump_flood_distance(
-            grid, roads & land) if (roads & land).any() else (
+            grid, roads & ground) if (roads & ground).any() else (
                 np.full(shape, np.pi * float(radius_km)), None)
         port_distance, _port_seed = jump_flood_distance(
-            grid, ports & land) if (ports & land).any() else (
+            grid, ports & ground) if (ports & ground).any() else (
                 np.full(shape, np.pi * float(radius_km)), None)
         connectivity = np.maximum(
             np.exp(-road_distance / 180.0), np.exp(-port_distance / 250.0))
@@ -1351,28 +1194,18 @@ def border_trade_fields(
     else:
         border_proximity = np.zeros(shape, dtype=float)
 
-    for _step in range(5):
-        complementarity = np.maximum(
-            complementarity, _neighbour_max(complementarity) * 0.82)
-        dependency = np.maximum(
-            dependency, _neighbour_max(dependency) * 0.82)
-        complementarity = np.where(land, complementarity, 0.0)
-        dependency = np.where(land, dependency, 0.0)
+    complementarity = spread_proxy(complementarity,ground,radius_km,decay_km=400.)
+    dependency = spread_proxy(dependency,ground,radius_km,decay_km=400.)
 
-    factor = max(1, int(math.ceil(max(shape[0] / 240.0,
-                                     shape[1] / 480.0))))
-    planning_land = _block_mean(land, factor) >= 0.28
-    planning_network = _block_mean(network, factor) > 0.04
-    planning_cost = 1.0 + 3.5 * _block_mean(physical_barrier, factor)
-    planning_roads = _block_mean(roads & land, factor) > 0.04
-    planning_cost = np.where(planning_roads, planning_cost * 0.55,
+    planning_cost = 1.0 + 3.5 * physical_barrier
+    planning_cost = np.where(roads & ground, planning_cost * 0.55,
                              planning_cost)
     days = _multi_source_land_days(
-        planning_land, planning_cost, planning_network, float(radius_km))
-    finite_days = days[np.isfinite(days)]
-    fill_days = max(float(finite_days.max()) if finite_days.size else 0.0, 90.0)
-    access_days = _resize(np.where(np.isfinite(days), days, fill_days), shape)
-    access_index = np.exp(-np.minimum(access_days, 180.0) / 12.0)
+        ground, planning_cost, network, float(radius_km))
+    reachable = np.isfinite(days)
+    access_days = np.where(reachable,days,np.nan)
+    access_index = np.where(reachable,np.exp(-np.minimum(days,180.)/12.),0.)
+    connectivity = np.where(reachable,connectivity,0.)
 
     authored_proximity = np.zeros(shape, dtype=float)
     if authored.any():
@@ -1388,7 +1221,7 @@ def border_trade_fields(
         * (1.0 - 0.55 * border_friction), 0.0, 1.0)
 
     def land_only(values: np.ndarray):
-        return np.where(land, np.asarray(values, dtype=np.float32), np.nan)
+        return np.where(ground, np.asarray(values, dtype=np.float32), np.nan)
 
     return {
         "border_friction_index": land_only(border_friction),

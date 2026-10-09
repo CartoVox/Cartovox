@@ -1,10 +1,10 @@
 """Armies: each realm's regiments and fleets, where they stand and what they are.
 
-A world does not simulate war, so these are suggestions sized from what it
-does know. A realm keeps about one in a hundred of its people under arms --
-more under a warlord, fewer under merchants -- and its people are reckoned
-from its towns: a capital, a regional centre and a town each stand for a
-measure of townsfolk, and the countryside feeds five times as many.
+These are editable suggestions, not the fighting forces in a Living History
+run. Their population basis is the same agrarian reference that starts history.
+The one-percent mobilisation rate and government modifiers are scenario choices,
+not empirical estimates. Old worlds without numerical evidence use an explicit
+town-count fallback. Crews and troops share one integer personnel budget.
 Regiments stand at the capital and at every provincial seat; a realm with
 ports keeps a fleet at its greatest one (two, with many ports). What an army
 is made of follows its realm's ground: open grassland and desert breed
@@ -19,14 +19,25 @@ realm's and its station's, so an edit holds while the regiment stands there.
 from __future__ import annotations
 
 import re
+import math
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 KINDS = ("army", "fleet")
 ARMS = ("infantry", "archers", "cavalry", "siege")
-NAVAL = ("warships", "transports", "marines")
+NAVAL = ("warships", "transports", "crew", "marines")
 UNITS = {"army": ARMS, "fleet": NAVAL}
 WORDS = {"infantry": "foot", "archers": "archers", "cavalry": "horse", "siege": "siege crews",
-         "warships": "warships", "transports": "transports", "marines": "marines"}
+         "warships": "warships", "transports": "transports", "crew": "crew", "marines": "marines"}
+MODEL_VERSION = 2
+WARSHIP_CREW = 100
+TRANSPORT_CREW = 30
+SQUADRON_PEOPLE = 400  # two warships, one transport, 230 crew and 170 marines
+LIMITS = ("Editable scenario suggestions, not a census or historical forces. "
+          "The reference is agrarian; non-agrarian diets, technology, recruitment, "
+          "equipment, military wages and campaign supply are not simulated. "
+          "Troops remain part of the reference residents; military labour is not removed from harvests. "
+          "Ports suggest fleets, not verified shipbuilding or an ocean route. "
+          "Author choices may exceed the suggestion and are never reduced to fit it.")
 #: How many townsfolk a capital, a regional centre and a town stand for.
 TOWNSFOLK = (60_000, 20_000, 6_000)
 COUNTRYSIDE = 5.0          # country people for every townsman
@@ -89,17 +100,22 @@ def martial_factor(government: Any) -> float:
     return 1.0
 
 
-def _round(value: float, step: int = 10) -> int:
-    return int(round(value / step)) * step
-
-
 def _split(total: int, mix: Mapping[str, float]) -> Dict[str, int]:
-    units = {arm: _round(total * share) for arm, share in mix.items()}
-    return {arm: count for arm, count in units.items()}
+    """Largest remainders: integer allocations sum exactly to the budget."""
+    weights = {key: max(0., float(value)) for key, value in mix.items()}
+    weight = sum(weights.values())
+    if weight <= 0:
+        return {key: 0 for key in weights}
+    shares = {key: max(0, int(total)) * value / weight for key, value in weights.items()}
+    units = {key: math.floor(value) for key, value in shares.items()}
+    order = sorted(shares, key=lambda key: -(shares[key] - units[key]))
+    for key in order[:max(0, int(total)) - sum(units.values())]:
+        units[key] += 1
+    return units
 
 
 def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlements: Mapping[str, List[str]],
-              names: Optional[Mapping[str, Any]] = None) -> List[Dict[str, Any]]:
+              names: Optional[Mapping[str, Any]] = None, *, population=None, evidence=None) -> List[Dict[str, Any]]:
     """Every realm's regiments and fleets, as the world would suggest them.
 
     ``realm_settlements`` maps a lore realm id to the ids of the settlements
@@ -122,11 +138,22 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
             continue
         realm_id = str(realm["id"])
         held = [places[key] for key in realm_settlements.get(realm_id) or [] if key in places]
-        if not held:
+        if population is None:
+            people = COUNTRYSIDE * sum(TOWNSFOLK[min(row["tier"], 2)] * (0.6 + 0.8 * min(1.0, max(0.0, row["score"])))
+                                       for row in held)
+            basis = 'legacy_town_proxy'
+        else:
+            people = float((population.get('realms') or {}).get(realm_id, 0.))
+            basis = population['method']
+        rate = UNDER_ARMS * martial_factor(realm.get("government_type"))
+        under_arms = math.floor(people * rate)
+        realm_evidence = {'reference_residents': people, 'population_basis': basis,
+            'mobilisation_share': rate, 'personnel_budget': under_arms,
+            'allocated_personnel': 0, 'units': 'people, including naval crew'}
+        if evidence is not None:
+            evidence[realm_id] = realm_evidence
+        if under_arms <= 0 or not held:
             continue
-        people = COUNTRYSIDE * sum(TOWNSFOLK[min(row["tier"], 2)] * (0.6 + 0.8 * min(1.0, max(0.0, row["score"])))
-                                   for row in held)
-        under_arms = people * UNDER_ARMS * martial_factor(realm.get("government_type"))
         # The capital is the one the realm's provinces are seated from, where
         # it is divided, so its guard and its capital province agree.
         seat_of_capital = next((row.get("seat_id") for row in provinces_by_realm.get(realm_id) or []
@@ -135,7 +162,10 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
         capital = capital or _capital(held, realm)
         harbours = sorted((row for row in held if row["id"] in ports),
                           key=lambda row: (row is not capital, row["tier"], -row["score"], row["id"]))
-        at_sea = under_arms * FLEET_SHARE if harbours else 0.0
+        # Only complete, crewed squadrons are suggested. Unused allowance
+        # remains with the army rather than inventing minimum-sized fleets.
+        squadrons = math.floor(under_arms * FLEET_SHARE / SQUADRON_PEOPLE) if harbours else 0
+        at_sea = squadrons * SQUADRON_PEOPLE
         owner = (realm.get("provenance") or {}).get("realm_owner_id")
         key = f"C{owner + 1}" if isinstance(owner, int) and not isinstance(owner, bool) else ""
         mix = composition((geography.get(key) or {}).get("biomes") or [],
@@ -145,7 +175,7 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
         seats = provinces_by_realm.get(realm_id) or []
         if seats:
             stations = [(places[row["seat_id"]], float(row.get("share_pct") or 0.0) * (1.5 if row.get("capital") else 1.0))
-                        for row in seats if row.get("seat_id") in places]
+                        for row in seats if row.get("seat_id") in {p['id'] for p in held}]
         else:
             others = sorted((row for row in held if row is not capital), key=lambda row: (row["tier"], -row["score"], row["id"]))
             stations = [(capital, 1.0)] + ([(others[0], 0.5)] if len(held) >= 4 else [])
@@ -154,18 +184,28 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
         stations = [(place, share) for place, share in stations if army * share / weight >= MIN_REGIMENT] \
             or [(capital, 1.0)]
         weight = sum(share for _place, share in stations) or 1.0
-        for place, share in stations:
-            men = max(MIN_REGIMENT, army * share / weight)
-            units = _split(int(men), mix)
+        # A duplicated/zero-share seat cannot duplicate its allotment.
+        station_weights = {place['id']: share for place, share in stations}
+        allocations = _split(army, station_weights)
+        for station, men in allocations.items():
+            if not men:
+                continue
+            place = places[station]
+            units = _split(men, mix)
             dominant = max(ARMS[:3], key=lambda arm: units[arm])
             template = "{} Guard" if place is capital else _TEMPLATES[dominant]
             out.append(_row(f"regiment_{realm_id}_{place['id']}", realm_id, "army", template, place, units))
         fleets = harbours[:2] if len(harbours) >= 4 else harbours[:1]
-        for index, place in enumerate(fleets):
-            men = at_sea * (0.65 if len(fleets) > 1 and index == 0 else 0.35 if len(fleets) > 1 else 1.0)
-            warships = max(2, int(round(men / 250)))
-            units = {"warships": warships, "transports": max(1, warships // 2), "marines": _round(men * 0.4)}
+        fleet_sizes = _split(squadrons, {p['id']: .65 if i == 0 else .35 for i, p in enumerate(fleets)})
+        for place in fleets:
+            size = fleet_sizes[place['id']]
+            if not size:
+                continue
+            crew = size * (2 * WARSHIP_CREW + TRANSPORT_CREW)
+            units = {"warships": 2 * size, "transports": size, "crew": crew,
+                     "marines": size * SQUADRON_PEOPLE - crew}
             out.append(_row(f"fleet_{realm_id}_{place['id']}", realm_id, "fleet", "{} Fleet", place, units))
+        realm_evidence['allocated_personnel'] = sum(row['total'] for row in out if row['realm_id'] == realm_id)
     return out
 
 
@@ -185,9 +225,9 @@ def _row(row_id: str, realm_id: str, kind: str, template: str, place: Mapping[st
 
 
 def total(kind: str, units: Mapping[str, int]) -> int:
-    """Men under arms: a fleet counts its marines, not its hulls."""
+    """Recorded personnel; old/author fleets without crew have incomplete totals."""
     if kind == "fleet":
-        return int(units.get("marines") or 0)
+        return int(units.get("marines") or 0) + int(units.get("crew") or 0)
     return int(sum(int(units.get(arm) or 0) for arm in ARMS))
 
 
@@ -199,6 +239,53 @@ def describe(row: Mapping[str, Any]) -> str:
     if not parts:
         return "no one"
     return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def regenerate(lore, context, names=None, *, overrides=None):
+    """Run after government/culture/province edits, before army overrides."""
+    evidence = {}
+    lore['regiments'] = generated(lore, context['summary'], context['realms'], names,
+        population=context.get('population'), evidence=evidence)
+    lore['military_reference'] = {'version': MODEL_VERSION, 'realms': evidence,
+        'population': context.get('population'), 'limits': LIMITS,
+        'fleet': {'warship_crew': WARSHIP_CREW, 'transport_crew': TRANSPORT_CREW,
+                  'squadron_people': SQUADRON_PEOPLE, 'maximum_personnel_share': FLEET_SHARE}}
+    for realm_id, row in evidence.items():
+        row['explanation'] = evidence_text(lore, realm_id)
+    # A new zero/small budget must not discard a regiment the author edited.
+    # Keep that saved formation as author canon until the author resets it.
+    from copy import deepcopy
+    edited = clean_overrides(overrides)['edits']
+    present = {row['id'] for row in lore['regiments']}
+    realms = {row['id'] for row in lore.get('realms') or []}
+    for previous in context.get('previous') or []:
+        if previous['id'] in edited and previous['id'] not in present and previous.get('realm_id') in realms:
+            row = deepcopy(previous)
+            row['retained_author_formation'] = True
+            lore['regiments'].append(row)
+            present.add(row['id'])
+
+
+def evidence_text(lore, realm_id):
+    """One explanation used in generated pages and dossiers, including no armies."""
+    reference = lore.get('military_reference') or {}
+    row = (reference.get('realms') or {}).get(str(realm_id))
+    if not row:
+        return 'Legacy suggestions: no saved population budget. Fleet crews may be unrecorded.'
+    basis = ('Legacy town-count proxy; crop support unverified'
+             if row['population_basis'] == 'legacy_town_proxy' else 'Shared agrarian reference')
+    population = reference.get('population') or {}
+    if (population.get('food_evidence') or {}).get('method') == 'legacy_suitability_fallback':
+        basis += '; crop support unverified in this legacy save'
+    text = (f"{basis}: {row['reference_residents']:,.0f} residents. "
+            f"Suggested personnel budget: {row['personnel_budget']:,} "
+            f"({100 * row['mobilisation_share']:.2g}%); {row['allocated_personnel']:,} allocated, including crew. "
+            'A suggested squadron uses two warships, one transport, 230 crew and 170 marines. ')
+    return text + LIMITS
+
+
+def personnel_complete(rows):
+    return all(row.get('kind') != 'fleet' or 'crew' in (row.get('units') or {}) for row in rows)
 
 
 # ---------------------------------------------------------------------------

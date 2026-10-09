@@ -90,6 +90,7 @@ def state_changes(value: Any, *, strict: bool = False) -> list[dict]:
 
 def _saved_route(raw):
     from .annotations import vertex
+    from .line_geometry import split_longitude
     if not isinstance(raw, Mapping):
         raise ValueError('A route must be an object')
     geometry = raw.get('geometry') or {}
@@ -109,13 +110,41 @@ def _saved_route(raw):
         points = [vertex(point) for point in line]
         if not all(point is not None for point in points):
             raise ValueError('A route vertex is invalid')
-        cleaned.append(points)
+        cleaned.extend(split_longitude(points))
+    if not cleaned:
+        raise ValueError('A route needs a nonzero line')
     properties = raw.get('properties') or {}
     if not isinstance(properties, Mapping):
         raise ValueError('A route must contain properties')
-    return {'id':str(raw.get('id') or properties.get('id') or '')[:160],
-            'geometry':{'type':kind,'coordinates':cleaned[0] if kind == 'LineString' else cleaned},
-            'properties':{key:str(properties.get(key) or '')[:180] for key in ('type','road_kind','route_class','name')}}
+    saved = {key: str(properties.get(key) or '')[:180] for key in
+             ('type', 'road_kind', 'route_class', 'name', 'source', 'origin', 'edit_id', 'source_fingerprint')
+             if key in properties}
+    if 'endpoints' in properties:
+        ends = properties['endpoints']
+        if (not isinstance(ends, list) or len(ends) > 2
+                or any(not isinstance(value, str) or len(value) > 160 for value in ends)):
+            raise ValueError('Route endpoint identities are invalid')
+        saved['endpoints'] = ends.copy()
+    if 'length_km' in properties:
+        length = properties['length_km']
+        if type(length) not in (float, int) or not np.isfinite(length) or length < 0:
+            raise ValueError('Route length is invalid')
+        saved['length_km'] = length
+    return {'id': str(raw.get('id') or properties.get('id') or '')[:160],
+            'geometry': {'type': 'LineString' if len(cleaned) == 1 else 'MultiLineString',
+                         'coordinates': cleaned[0] if len(cleaned) == 1 else cleaned},
+            'properties': saved}
+
+
+def _dated_route(target, name, kind, coordinates):
+    from .line_geometry import line_geometry
+    from .route_kinds import RAIL_KINDS
+    railway = kind in (*RAIL_KINDS, 'railway', 'steam', 'electric', 'maglev')
+    sea = kind == 'sea_lane'
+    return {'id': target, 'geometry': line_geometry(coordinates),
+            'properties': {'type': 'railway' if railway else 'Sea Lane' if sea else 'road',
+                           'name': name, 'road_kind': '' if railway or sea else kind or 'track',
+                           'route_class': 'mainline' if kind == 'railway' else kind or 'track'}}
 
 
 def freeze_routes(world_dir, event):
@@ -139,10 +168,8 @@ def freeze_routes(world_dir, event):
         original = next((row for i,row in enumerate(features) if feature_id(row,i) == target), None)
         geometry = event.get('geometry') or {}
         if original is None and geometry.get('type') == 'line':
-            railway = change.get('route_kind') in ('railway','steam','electric','maglev')
-            original = {'id':target,'geometry':{'type':'LineString','coordinates':geometry.get('coordinates')},
-                        'properties':{'type':'railway' if railway else 'road','name':change.get('name') or event.get('title'),
-                                      'road_kind':change.get('route_kind') or 'track','route_class':change.get('route_kind')}}
+            original = _dated_route(target, change.get('name') or event.get('title'),
+                                    change.get('route_kind'), geometry.get('coordinates'))
         if original is None:
             raise ValueError('A route opening needs a saved route or a drawn line')
         change['route'] = _saved_route(original)
@@ -166,15 +193,8 @@ def _json(path: Path, *, optional=False) -> dict:
 
 
 def transport_features(world_dir: str) -> list[dict]:
-    data = _json(Path(world_dir) / "world_features.geojson", optional=True)
-    return [copy.deepcopy(row) for row in data.get("features") or []
-            if isinstance(row, dict) and _transport(row)]
-
-
-def _transport(row):
-    kind = str((row.get("properties") or {}).get("type") or "").lower()
-    return ("road" in kind or "highway" in kind or kind == "railway") and (
-        row.get("geometry") or {}).get("type") in ("LineString", "MultiLineString")
+    from .transport_facts import saved_transport_features
+    return saved_transport_features(world_dir)
 
 
 def feature_id(row, index=0):
@@ -188,17 +208,16 @@ def _base_places(world_dir):
 
 
 def _parcel_labels(value):
-    labels = np.asarray(value, np.int32)
-    if labels.ndim != 2 or not labels.size or labels.size > 250_000:
-        raise ValueError('The historical parcel grid is invalid')
-    return labels
+    from .history_parcels import parcel_labels
+    return parcel_labels(value)
 
 
 def _snapshot_owners(snapshot, year):
     from .history_eras import owners_at
+    from .history_parcels import MAX_HISTORY_PARCELS
     labels = _parcel_labels(snapshot['labels'])
     values = owners_at(snapshot['eras']['owners'], year)
-    if (values.ndim != 1 or not values.size or values.size > 250_000
+    if (values.ndim != 1 or not values.size or values.size > MAX_HISTORY_PARCELS
             or labels.min() < -1 or labels.max() >= len(values)
             or values.min() < -1 or values.max() >= len(snapshot['eras']['realms'])):
         raise ValueError('Historical parcel ownership is invalid')
@@ -212,15 +231,31 @@ def capture_run(world_dir: str) -> str:
     eras = _json(root / "history_eras.json")
     if run.get("key") != eras.get("key") or run.get("fingerprint") != eras.get("fingerprint"):
         raise ValueError("The history run and political timeline disagree; rerun history first")
+    from .history_engine import ENGINE_VERSION
+    if run.get("engine_version") != ENGINE_VERSION or eras.get("engine_version") != ENGINE_VERSION:
+        raise ValueError("The history model changed; rerun history before accepting it")
     from .history_ground import saved_fingerprint
     if saved_fingerprint(world_dir) != eras.get("fingerprint"):
         raise ValueError("The history run uses older world data; rerun history before accepting it")
     with np.load(root / "history_parcels.npz", allow_pickle=False) as archive:
         labels = _parcel_labels(archive["labels"])
-    data = {"schema_version": 1, "run_key": run["key"], "fingerprint": eras["fingerprint"],
+    from .history_parcels import encode_labels
+    data = {"schema_version": 2, "run_key": run["key"], "fingerprint": eras["fingerprint"],
             "eras": {key: eras[key] for key in ("start_year", "end_year", "owners", "realms", "towns", "roads")},
-            "labels": labels.tolist(), "places": _base_places(world_dir),
+            "labels": encode_labels(labels), "places": _base_places(world_dir),
             "routes": transport_features(world_dir)}
+    # Accepting a run preserves its assumptions and numerical food proof even
+    # when the next preview replaces history_run.json. Author edits are separate.
+    if run.get('model'):
+        data['model'] = run['model']
+    if (run.get('stats') or {}).get('food_budget'):
+        proof_keys = ('id', 'kind', 'year', 'end_year', 'food_balance', 'affected_parcels',
+                      'deaths', 'deaths_share', 'deaths_share_basis', 'moved_people',
+                      'source_parcels', 'destination_parcel', 'receiving_surplus_before', 'food_unit')
+        data['food_evidence'] = {'units': 'person_year',
+            'annual_ledgers': run['stats']['food_budget'],
+            'events': [{key: event[key] for key in proof_keys if key in event}
+                       for event in run.get('events', []) if event.get('kind') in ('famine', 'migration')]}
     _snapshot_owners(data, eras['start_year'])
     _snapshot_owners(data, eras['end_year'])
     encoded = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
@@ -339,8 +374,12 @@ class HistoricalState:
             run, eras = _json(root / "history_run.json"), _json(root / "history_eras.json")
             if run.get("key") != eras.get("key") or run.get('fingerprint') != eras.get('fingerprint'):
                 raise ValueError("The generated run and timeline disagree")
+            from .history_engine import ENGINE_VERSION
+            if run.get("engine_version") != ENGINE_VERSION or eras.get("engine_version") != ENGINE_VERSION:
+                raise ValueError("The history model changed; rerun history to update this preview")
             with np.load(root / "history_parcels.npz", allow_pickle=False) as data:
-                labels = _parcel_labels(data["labels"]).tolist()
+                from .history_parcels import encode_labels
+                labels = encode_labels(data["labels"])
             self.snapshot = {"fingerprint": eras["fingerprint"], "eras": eras, "labels": labels,
                              "places": list(self.places.values()), "routes": transport_features(self.world_dir)}
             self.metadata.update(basis="generated_preview", branch_title="Generated history preview", state_source='generated_living_history')
@@ -373,8 +412,8 @@ class HistoricalState:
                 self.realm_names = {index: row["name"] for index, row in enumerate(eras["realms"])}
                 for index, road in enumerate(eras["roads"]):
                     if road.get("year") is not None and road["year"] <= self.year:
-                        self.routes.append({"id": f"history-road-{index}", "geometry": {"type": "LineString", "coordinates": road["line"]},
-                                            "properties": {"type": "road", "name": road["name"], "road_kind": road.get("kind")}})
+                        self.routes.append(_dated_route(f"history-road-{index}", road["name"],
+                                                        road.get("kind"), road["line"]))
                 self.metadata.update(status="known", politics="known", settlements="known", transport="known",
                     note="Accepted history state at the end of the selected year; initial world settlements and routes are the run's starting state." if self.branch != PREVIEW else
                     "Generated scenario at the end of the selected year; this preview is not author canon.")
@@ -472,10 +511,8 @@ class HistoricalState:
                 if action == "open":
                     original = change.get('route') or next((row for i, row in enumerate(transport_features(self.world_dir)) if feature_id(row, i) == target), None)
                     if original is None and event["geometry"]["type"] == "line" and len(event["geometry"]["coordinates"]) >= 2:
-                        railway = change.get("route_kind") in ("railway", "steam", "electric", "maglev")
-                        original = {"id": target, "geometry": {"type": "LineString", "coordinates": event["geometry"]["coordinates"]},
-                                    "properties": {"type": "railway" if railway else "road", "road_kind": change.get("route_kind") or "track",
-                                                   "route_class": change.get("route_kind"), "name": change.get("name") or event["title"]}}
+                        original = _dated_route(target, change.get("name") or event["title"],
+                                                change.get("route_kind"), event["geometry"]["coordinates"])
                     if original:
                         self.routes.append(copy.deepcopy(original))
                 self.metadata["transport"] = "partial" if not self.snapshot else "known"
@@ -489,8 +526,8 @@ class HistoricalState:
         known = np.zeros((height, width), bool)
         if self.snapshot:
             labels, values = _snapshot_owners(self.snapshot, self.year)
-            sampled = labels[np.minimum(np.arange(height) * labels.shape[0] // height, labels.shape[0] - 1)[:, None],
-                             np.minimum(np.arange(width) * labels.shape[1] // width, labels.shape[1] - 1)[None, :]]
+            sampled = labels[np.minimum(((np.arange(height) + .5) * labels.shape[0] / height).astype(int), labels.shape[0] - 1)[:, None],
+                             np.minimum(((np.arange(width) + .5) * labels.shape[1] / width).astype(int), labels.shape[1] - 1)[None, :]]
             if sampled.min() < -1 or sampled.max() >= len(values):
                 raise ValueError("Historical parcel ownership is invalid")
             valid = sampled >= 0
@@ -537,8 +574,7 @@ class HistoricalState:
         if not hasattr(self, "_routing_shape"):
             with np.load(Path(self.world_dir) / "world_data.npz", allow_pickle=False) as data:
                 h, w = data["land"].shape
-            factor = max(1, int(np.ceil(max(h / 240, w / 480))))
-            self._routing_shape = int(np.ceil(h / factor)), int(np.ceil(w / factor))
+            self._routing_shape = h, w
         h, w = self._routing_shape
         owners, known = self.realm_grid(h, w)
         r = int(np.clip((90 - row["lat"]) / 180 * h, 0, h - 1))

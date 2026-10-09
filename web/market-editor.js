@@ -17,7 +17,7 @@
   const GOODS = [
     ['grain', 'grain', 'staples'],
     ['rice', 'rice', 'staples'],
-    ['fruit', 'orchard fruit', 'staples'],
+    ['fruit', 'fruit', 'staples'],
     ['dates', 'dates', 'staples'],
     ['dairy', 'cheese and preserved dairy', 'staples'],
     ['livestock', 'livestock', 'staples'],
@@ -164,7 +164,7 @@
       group.id = 'le-markets';
       group.innerHTML = `
         <label>Markets of the chosen realm</label>
-        <p class="side-note">Prices elsewhere follow how far a good must travel.</p>
+        <p class="side-note">Relative price estimates follow available routes. Production and demand are not measured.</p>
         <div id="le-markets-rows" class="le-markets-rows"></div>
         <div class="lore-section-footer">
           <div class="btn-row">
@@ -242,7 +242,7 @@
         return;
       }
       if (!markets.length) {
-        rows.innerHTML = `<p class="side-note le-markets-none">${escapeHtml(realm.name)} has no market town of its own; its towns trade at a neighbour's.</p>`;
+        rows.innerHTML = `<p class="side-note le-markets-none">No local market is recorded for ${escapeHtml(realm.name)}.</p>`;
         return;
       }
       rows.innerHTML = markets.map(row => {
@@ -251,15 +251,21 @@
         return `<div class="le-market" data-market="${escapeHtml(row.id)}" data-world="${escapeHtml(world.join(' '))}"
                      data-generated-famous="${escapeHtml(row.generated_famous_for || '')}">
           <header class="le-market-head"><h4>${escapeHtml(row.name)}</h4>
-            <span class="le-market-meta">${row.authored ? 'Your canon' : 'Suggested'}</span></header>
+            <span class="le-market-meta">${row.authored ? 'Modelled · includes your edits' : 'Modelled potential'}</span></header>
           <p class="le-market-meta">${escapeHtml(row.tier || 'market')} · ${(row.towns || []).length} towns</p>
           <label class="le-market-famous">Famous for <input type="text" maxlength="200" data-market-famous value="${escapeHtml(row.famous_for || '')}"
                  aria-label="What ${escapeHtml(row.name)} is famous for"></label>
-          <fieldset class="lore-card-goods"><legend>Goods traded</legend>
+          <fieldset class="lore-card-goods"><legend>Potential goods</legend>
             <div class="le-market-goods">${goods.map(chip).join('')}</div>
             ${known(row)}
             <label>Add a good<select data-market-add aria-label="Add a good to ${escapeHtml(row.name)}"><option value="">Add a good</option>${picker(goods)}</select></label>
           </fieldset>
+          <details class="le-market-meta"><summary>Evidence and assumptions</summary>
+            <p>Goods come from local habitats, worked deposits and settlement descriptions where available. Local collection and craft knowledge are assumed; output, labour, demand and shipments are not measured.</p>
+            ${row.provenance?.ground_evidence?.sampling_version >= 2 ? `<p>Habitat readings use cell centres within ${escapeHtml(String(row.provenance.ground_evidence.land_radius_km))} km on land, or ${escapeHtml(String(row.provenance.ground_evidence.sea_radius_km))} km at sea for ports. Small habitats between samples and travel access are not resolved.</p>` : ''}
+            <p>${row.market_connections != null ? 'Outside suppliers follow recorded routes. Travel costs assume sea routes cost half as much per kilometre as roads.' : 'This saved market uses straight-line access estimates; mapped connectivity is unverified.'}</p>
+            ${(row.provenance?.ground_evidence?.missing || []).length ? `<p>Missing evidence: ${escapeHtml(row.provenance.ground_evidence.missing.join(', '))}.</p>` : ''}
+          </details>
           <label>Market notes<textarea rows="2" maxlength="2000" data-market-notes aria-label="Notes on ${escapeHtml(row.name)}"
                     placeholder="Its fairs, its guilds, what is smuggled through it">${escapeHtml(row.notes || '')}</textarea></label>
         </div>`;

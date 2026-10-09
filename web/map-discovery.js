@@ -91,9 +91,11 @@
         const on = Boolean(active && current.favourites.includes(active.id));
         favourite.disabled = !active;
         favourite.setAttribute('aria-pressed', String(on));
-        favourite.textContent = on ? '★ Favourite' : '☆ Favourite';
-        favourite.setAttribute('aria-label', active
-          ? `${on ? 'Remove' : 'Add'} ${active.title} ${on ? 'from' : 'to'} favourites` : 'Favourite this map layer');
+        favourite.textContent = on ? '★' : '☆';
+        const label = active
+          ? `${on ? 'Remove' : 'Add'} ${active.title} ${on ? 'from' : 'to'} favourites` : 'Favourite this map layer';
+        favourite.setAttribute('aria-label', label);
+        favourite.title = label;
       }
       const enabled = Boolean(world && state.mapCatalog.length);
       const search = node('map-layer-search');
@@ -108,7 +110,7 @@
       if (status) {
         status.hidden = !filtering() && !temporary;
         const none = list === 'favourites' && !query.trim()
-          ? 'No favourite layers match. Open a layer and use Favourite beside its title.'
+          ? 'No favourite layers match. Open a layer and use the star below its title.'
           : list === 'recent' && !query.trim() ? 'No recently opened layers match.'
             : 'No matching layers. Try another search or reset the filters.';
         status.textContent = `${filtering() ? count ? `${count} matching map${count === 1 ? '' : 's'}.` : none : ''}${temporary

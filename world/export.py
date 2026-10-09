@@ -15,42 +15,13 @@ from .sphere import Grid
 
 
 def _reach_geojson_geometry(grid: Grid, points: np.ndarray) -> dict:
-    """Convert wrapped cell-space geometry into seam-safe lon/lat lines."""
+    """River XY coordinates already include their sub-cell centre offset."""
+    from .line_geometry import line_geometry
     points = np.asarray(points, dtype=float)
-    segments = [[]]
-    previous_x = None
-    for x, y in points:
-        x = float(x) % grid.w
-        if previous_x is not None and abs(x - previous_x) > grid.w / 2.0:
-            segments.append([])
-        lon = -180.0 + (x / grid.w) * 360.0
-        lat = 90.0 - (float(y) / grid.h) * 180.0
-        segments[-1].append([round(lon, 6), round(lat, 6)])
-        previous_x = x
-    segments = [line for line in segments if len(line) >= 2]
-    if len(segments) == 1:
-        return {"type": "LineString", "coordinates": segments[0]}
-    return {"type": "MultiLineString", "coordinates": segments}
-
-
-def _route_origin(edit_id) -> dict:
-    """``{"origin": ...}`` for a road or sea lane a drawing or an imported map
-    brought (blank_canvas, geojson, azgaar); empty for the Road tool's own."""
-    from world.recipe_roads import origin_of_edit
-    origin = origin_of_edit({"id": edit_id})
-    return {"origin": origin} if origin else {}
-
-
-def _route_length_km(grid: Grid, points: np.ndarray) -> float:
-    points = np.asarray(points)
-    if len(points) < 2:
-        return 0.0
-    rows = np.clip(points[:, 0], 0, grid.h - 1).astype(int)
-    columns = np.mod(points[:, 1], grid.w).astype(int)
-    xyz = grid.xyz[rows, columns]
-    return float(np.arccos(np.clip(
-        np.einsum("ij,ij->i", xyz[:-1], xyz[1:]), -1, 1)).sum()
-        * grid.radius_km)
+    if points.size == 0:
+        return {"type": "MultiLineString", "coordinates": []}
+    return line_geometry(np.column_stack((-180 + points[:, 0] * 360 / grid.w,
+                                          90 - points[:, 1] * 180 / grid.h)))
 
 
 def _uncapitalled_centres(civ: Any) -> List[Dict[str, Any]]:
@@ -152,133 +123,10 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                 }
             })
 
-    def route_name(roles, suffix, fallback):
-        if len(roles or []) < 2:
-            return fallback
-        first = named_cities.get(str(roles[0]), str(roles[0]))
-        second = named_cities.get(str(roles[1]), str(roles[1]))
-        return f"{first}–{second} {suffix}"
-
-    # 3. Roads (settle.roads holds (row, col) numpy arrays, not dicts).
-    # Export the same ranks and seam-safe geometry the rendered maps use.
-    if settle and hasattr(settle, "roads"):
-        from world.feature_routes import drawn_road_name
-        from world.route_kinds import ROAD_RANKS, kinds_of
-        classes = list(getattr(settle, "road_class", []) or [])
-        kinds = kinds_of(classes, getattr(settle, "road_kind", None))
-        ends = list(getattr(settle, "road_ends", []) or [])
-        drawn = list(getattr(settle, "road_drawn", []) or [])
-        given = list(getattr(settle, "road_names", []) or [])
-        drawn_number = 0
-        for i, road in enumerate(settle.roads, 1):
-            pts = np.asarray(road)
-            edit_id = drawn[i - 1] if i <= len(drawn) else None
-            if edit_id:
-                drawn_number += 1
-            if len(pts) >= 2:
-                route_class = classes[i - 1] if i <= len(classes) else "spur"
-                roles = ends[i - 1] if i <= len(ends) else []
-                properties = {
-                    "id": f"road_{i}",
-                    "name": (drawn_road_name(given[i - 1] if i <= len(given) else None,
-                                             roles, named_cities, drawn_number)
-                             if edit_id else route_name(
-                                 roles, "road", f"{route_class.title()} road {i}")),
-                    "type": "Road",
-                    "route_class": route_class,
-                    "endpoints": [role for role in roles if role] if edit_id else list(roles),
-                    "length_km": round(_route_length_km(grid, pts), 1),
-                }
-                kind = kinds[i - 1] if i <= len(kinds) else route_class
-                if kind not in ROAD_RANKS:
-                    # What the road is on the ground (world/route_kinds.py);
-                    # route_class stays its rank.
-                    properties["road_kind"] = kind
-                if edit_id:
-                    # The author's own: drawn with the Sculptor's Road tool or
-                    # on the blank canvas, or brought by an imported map
-                    # (origin, world/recipe_roads.py).
-                    properties.update(source="author", edit_id=str(edit_id),
-                                      **_route_origin(edit_id))
-                features.append({
-                    "type": "Feature",
-                    "geometry": _reach_geojson_geometry(
-                        grid, np.column_stack((pts[:, 1], pts[:, 0]))),
-                    "properties": properties,
-                })
-
-    # 4. Sea lanes are authored by exactly the same route solver and belong in
-    # vector exports rather than existing only as dotted pixels on two maps.
-    if settle and hasattr(settle, "sea_lanes"):
-        from world.feature_routes import drawn_road_name
-        roles = list(getattr(settle, "sea_lane_roles", []) or [])
-        drawn = list(getattr(settle, "sea_lane_drawn", []) or [])
-        given = list(getattr(settle, "sea_lane_names", []) or [])
-        drawn_number = 0
-        for i, lane in enumerate(settle.sea_lanes, 1):
-            pts = np.asarray(lane)
-            edit_id = drawn[i - 1] if i <= len(drawn) else None
-            if edit_id:
-                drawn_number += 1
-            if len(pts) < 2:
-                continue
-            endpoints = roles[i - 1] if i <= len(roles) else []
-            properties = {
-                "id": f"sea_lane_{i}",
-                "name": (drawn_road_name(given[i - 1] if i <= len(given) else None,
-                                         endpoints, named_cities, drawn_number, "sea_lane")
-                         if edit_id else route_name(
-                             endpoints, "passage", f"Sea lane {i}")),
-                "type": "Sea Lane",
-                "route_class": "sea_lane",
-                "endpoints": ([role for role in endpoints if role] if edit_id
-                              else list(endpoints)),
-                "length_km": round(_route_length_km(grid, pts), 1),
-            }
-            if edit_id:
-                # The author's own: drawn with the Road tool, or brought by
-                # an imported map (world/recipe_roads.py).
-                properties.update(source="author", edit_id=str(edit_id),
-                                  **_route_origin(edit_id))
-            features.append({
-                "type": "Feature",
-                "geometry": _reach_geojson_geometry(
-                    grid, np.column_stack((pts[:, 1], pts[:, 0]))),
-                "properties": properties,
-            })
-
-    # 4b. Railways: only the author's own, drawn with the Road tool or on
-    # the blank canvas (world/route_kinds.py), laid like a drawn road.
-    if settle and getattr(settle, "railways", None):
-        from world.feature_routes import drawn_road_name
-        lines = list(getattr(settle, "railway_class", []) or [])
-        ends = list(getattr(settle, "railway_ends", []) or [])
-        drawn = list(getattr(settle, "railway_drawn", []) or [])
-        given = list(getattr(settle, "railway_names", []) or [])
-        for i, rail in enumerate(settle.railways, 1):
-            pts = np.asarray(rail)
-            if len(pts) < 2:
-                continue
-            roles = ends[i - 1] if i <= len(ends) else []
-            edit_id = drawn[i - 1] if i <= len(drawn) else None
-            properties = {
-                "id": f"railway_{i}",
-                "name": drawn_road_name(given[i - 1] if i <= len(given) else None,
-                                        roles, named_cities, i, "railway"),
-                "type": "Railway",
-                "route_class": lines[i - 1] if i <= len(lines) else "mainline",
-                "endpoints": [role for role in roles if role],
-                "length_km": round(_route_length_km(grid, pts), 1),
-                "source": "author",
-            }
-            if edit_id:
-                properties.update(edit_id=str(edit_id), **_route_origin(edit_id))
-            features.append({
-                "type": "Feature",
-                "geometry": _reach_geojson_geometry(
-                    grid, np.column_stack((pts[:, 1], pts[:, 0]))),
-                "properties": properties,
-            })
+    # Roads, sea lanes and railways share native cell centres, seam cuts,
+    # names, endpoint roles and kind metadata with dated map state.
+    from .transport_facts import transport_features
+    features.extend(transport_features(settle, named, grid=grid))
 
     # 5. Canonical river reaches. These are the same directed graph and
     # sub-cell geometry used by the dashboard and illustrated atlas.

@@ -147,6 +147,13 @@ def atomic_savez_compressed(path: str, **arrays: Any) -> None:
     """
     import numpy as np
 
+    # New generation archives explicitly declare their complete field contract.
+    # Validate before creating a temporary file or touching the previous save.
+    # Other small NPZ files and unversioned legacy fixtures retain their format.
+    if os.path.basename(path) == "world_data.npz" and "archive_schema_version" in arrays:
+        from .scientific_validation import require_valid_generated_archive
+        require_valid_generated_archive(arrays)
+
     parent = os.path.dirname(os.path.abspath(path))
     os.makedirs(parent, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=".tmp-", suffix=".npz", dir=parent)
@@ -388,6 +395,10 @@ def _record_revision(world_dir: str, *, kind: str, label: str,
             "files": captured,
         }
         metadata = dict(extra or {})
+        from .publication import last_completed_build_id
+        build_id = last_completed_build_id(world_dir)
+        if build_id:
+            metadata["publication_build_id"] = build_id
         health = read_json(os.path.join(world_dir, "simulation_health.json"), {}) or {}
         if isinstance(health, dict) and isinstance(health.get("score"), (int, float)):
             # A health report can remain current while the author edits lore or

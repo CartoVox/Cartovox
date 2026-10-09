@@ -645,6 +645,7 @@ def _rewrite_derived_exports(world_dir: str, subs: Dict[str, str]) -> None:
 def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any]],
                          names: Optional[Dict[str, Any]] = None,
                          rename_source_names: Optional[Dict[str, Any]] = None,
+                         regiment_context: Optional[Dict[str, Any]] = None,
                          ) -> Dict[str, Any]:
     """Return a copy of the lore with the author's overrides applied."""
     out = ensure_lore_field_status(copy.deepcopy(lore or {}))
@@ -911,6 +912,9 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
     from .provinces import apply as apply_provinces
     from .regiments import apply as apply_regiments
     apply_provinces(out, ov.get("provinces"), names)
+    if regiment_context is not None:
+        from .regiments import regenerate
+        regenerate(out, regiment_context, names, overrides=ov.get('regiments'))
     apply_regiments(out, ov.get("regiments"), names)
     # Markets reckon their prices once every market holds the author's goods.
     from .markets import apply as apply_markets
@@ -996,7 +1000,7 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     # again here if the author asked for another size); the armies stand at
     # their seats.
     from .provinces import geometry_for as province_geometry
-    from .regiments import generated as generated_regiments, stations as regiment_stations
+    from .regiments import stations as regiment_stations
     division = province_geometry(world_dir, lore, ov.get("provinces"))
     lore["provinces"] = division.get("provinces") or []
     # Each province divided further, as deep as the author asked (and not
@@ -1004,8 +1008,12 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     # not into its lore: a world four levels deep has thousands of them.
     from .divisions import geometry_for as deeper_geometry
     deeper_geometry(world_dir, ov.get("provinces"), division)
-    lore["regiments"] = generated_regiments(lore, summary, division.get("realms") or {},
-                                            summary.get("names") or {})
+    from .population import saved_reference
+    population = saved_reference(world_dir, summary, lore)
+    if population is not None:
+        summary['population_reference'] = population
+    else:
+        summary.pop('population_reference', None)
     lore["realm_settlements"] = regiment_stations(division.get("realms") or {}, summary,
                                                   summary.get("names") or {})
     from .markets import generated as generated_markets
@@ -1029,7 +1037,10 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     else:
         subs.update(current_subs)
     lore = apply_lore_overrides(
-        lore, ov, names=names, rename_source_names=pristine_names)
+        lore, ov, names=names, rename_source_names=pristine_names,
+        regiment_context={'summary': summary, 'realms': division.get('realms') or {},
+                          'population': population,
+                          'previous': (summary.get('lore') or {}).get('regiments') or []})
     # Natural regions live in the physiography report, which the Compendium
     # Lands pages and the region labels read directly.
     subs.update(apply_region_renames(
@@ -1057,6 +1068,18 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     from . import flags
     summary["flags"] = flags.write(world_dir, lore)
     atomic_write_json(summary_path, summary)
+
+    if names != previous_names:
+        # Ground evidence includes named worked deposits. Read those after
+        # canonical names and their exports have settled, rather than keeping
+        # a fingerprint of the pre-rename inputs beside newly named goods.
+        from .markets import apply as apply_markets
+        lore["markets"] = generated_markets(
+            lore, summary, division.get("realms") or {}, names,
+            _planet_radius_km(world_dir), world_dir=world_dir)
+        apply_markets(lore, ov.get("markets"), names)
+        atomic_write_json(lore_path, lore)
+        atomic_write_json(summary_path, summary)
 
     # A city plan carries its city's, realm's and people's names in ink. When
     # a rename touches any of them the sheets are drawn again from the same

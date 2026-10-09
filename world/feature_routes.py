@@ -17,9 +17,11 @@ def _roles(source: Mapping[str, Any]) -> tuple[list[str], list[dict]]:
     civilization = source.get("civilization") or {}
     cradles = list(civilization.get("cradles") or [])
     secondary = list(civilization.get("secondary") or [])
+    towns = list(civilization.get("towns") or [])
     return ([f"C{i + 1}" for i in range(len(cradles))]
-            + [f"s{i + 1}" for i in range(len(secondary))],
-            cradles + secondary)
+            + [f"s{i + 1}" for i in range(len(secondary))]
+            + [f"t{i + 1}" for i in range(len(towns))],
+            cradles + secondary + towns)
 
 
 def _nearest_role(point: np.ndarray, roles: list[str], places: list[dict],
@@ -38,19 +40,20 @@ def _nearest_role(point: np.ndarray, roles: list[str], places: list[dict],
         distance = (py - row) ** 2 + dx ** 2
         if best is None or distance < best[0]:
             best = (distance, role)
-    return best[1] if best else None
+    # Older pathfinding endpoints can sit a few raster cells from a centre.
+    # A far-away capital cannot turn an open end into a recorded connection.
+    return best[1] if best and best[0] <= 3 ** 2 else None
 
 
-def _endpoint_roles(paths, saved_roles, roles, places, width):
+def _endpoint_roles(paths, saved_roles, roles, places, width, *, infer=True):
     result = []
     for index, raw_path in enumerate(paths):
         path = np.asarray(raw_path)
         explicit = saved_roles[index] if index < len(saved_roles) else None
-        if (isinstance(explicit, (list, tuple)) and len(explicit) == 2
-                and all(str(item) for item in explicit)):
-            result.append((str(explicit[0]), str(explicit[1])))
+        if isinstance(explicit, (list, tuple)) and len(explicit) == 2:
+            result.append(tuple(str(item) if item else None for item in explicit))
             continue
-        if path.ndim != 2 or len(path) < 2:
+        if not infer or path.ndim != 2 or len(path) < 2:
             result.append((None, None))
             continue
         result.append((_nearest_role(path[0], roles, places, width),
@@ -109,7 +112,24 @@ def saved_routes(world_dir: str, shape: tuple[int, int] | None = None
     (:data:`DRAWN_ROAD_PREFIX`), with ``drawn`` (the edit id), its ``name``
     if the author gave one and the places it ends at as ``roles``.
     """
-    source = read_json(os.path.join(world_dir, "atlas_source.json"), {}) or {}
+    from .transport_facts import read_transport_source, transport_records
+    from types import SimpleNamespace
+    compact = read_transport_source(world_dir)
+    source = compact if compact is not None else read_json(os.path.join(world_dir, "atlas_source.json"), {}) or {}
+    fact_names = {}
+    if compact is not None:
+        grid = compact["grid"]
+        recorded_shape = (grid["height"], grid["width"])
+        if shape is not None and tuple(shape) != recorded_shape:
+            raise ValueError("Saved transport grid differs from the selected map")
+        shape = recorded_shape
+        config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+        summary = (read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+                   if config.get("save_json", True) else {})
+        names = summary.get("names") or compact.get("names") or {}
+        facts = transport_records(SimpleNamespace(**compact["settlement"]), names,
+                                  grid=SimpleNamespace(h=shape[0], w=shape[1], radius_km=grid["radius_km"]))
+        fact_names = {(row["kind"], row["index"]): row["name"] for row in facts}
     settlement = source.get("settlement") or {}
     if shape is None:
         with np.load(os.path.join(world_dir, "world_data.npz"),
@@ -124,6 +144,8 @@ def saved_routes(world_dir: str, shape: tuple[int, int] | None = None
         given = list(settlement.get(name_key) or [])
         classes = route_classes(settlement, kind)
         for index, path in enumerate(paths):
+            if compact is not None and (kind, index) not in fact_names:
+                continue  # Empty/one-point records do not establish a line.
             edit_id = drawn[index] if index < len(drawn) else None
             if not edit_id:
                 continue
@@ -137,16 +159,19 @@ def saved_routes(world_dir: str, shape: tuple[int, int] | None = None
                 "drawn": str(edit_id),
                 "name": (given[index] if index < len(given) else None) or None,
                 "number": sum(1 for key in drawn[:index + 1] if key),
+                "endpoint_basis": "recorded",
+                "source_name": fact_names.get((kind, index)),
             })
         keep = [index for index in range(len(paths))
-                if not (index < len(drawn) and drawn[index])]
+                if not (index < len(drawn) and drawn[index])
+                and (compact is None or (kind, index) in fact_names)]
         kept_classes = [classes[index] if index < len(classes) else None for index in keep]
         paths = [paths[index] for index in keep]
-        saved_roles = [saved_roles[index] for index in keep if index < len(saved_roles)]
+        saved_roles = [saved_roles[index] if index < len(saved_roles) else None for index in keep]
         endpoints = _endpoint_roles(
             paths, saved_roles, roles, places,
-            shape[1])
-        for path, pair, cls in zip(paths, endpoints, kept_classes):
+            shape[1], infer=compact is None)
+        for index, path, pair, cls, explicit in zip(keep, paths, endpoints, kept_classes, saved_roles):
             if not pair[0] or not pair[1] or pair[0] == pair[1]:
                 continue
             canonical = tuple(sorted(pair))
@@ -156,6 +181,8 @@ def saved_routes(world_dir: str, shape: tuple[int, int] | None = None
                 "class": cls,
                 "roles": list(canonical),
                 "path": np.asarray(path, dtype=int),
+                "endpoint_basis": "recorded" if isinstance(explicit, (list, tuple)) and len(explicit) == 2 else "legacy_inferred",
+                "source_name": fact_names.get((kind, index)),
             })
     return result
 
@@ -213,6 +240,8 @@ def route_reference(world_dir: str, feature_id: str,
 
 def route_name(world_dir: str, route: Mapping[str, Any], *,
                summary: Mapping[str, Any] | None = None) -> str:
+    if route.get("source_name"):
+        return str(route["source_name"])
     if summary is None:
         summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     names = (summary.get("names") or {}).get("cities") or {}
@@ -221,7 +250,8 @@ def route_name(world_dir: str, route: Mapping[str, Any], *,
                                int(route.get("number") or 1), str(route.get("kind") or "road"))
     first, second = route["roles"]
     joined = f"{names.get(first, first)}–{names.get(second, second)}"
-    return f"{joined} {'road' if route['kind'] == 'road' else 'sea lane'}"
+    noun = {"road": "road", "sea_lane": "passage", "railway": "railway"}[route["kind"]]
+    return f"{joined} {noun}"
 
 
 def routes_at_cell(world_dir: str, row: int, col: int,
@@ -320,6 +350,9 @@ def build_route_feature_operation(
             "statement": (
                 "The coral area becomes expensive for this route only. Apply "
                 "re-solves the same endpoint pair by least travel cost; it does "
-                "not draw an arbitrary replacement line."),
+                "not draw an arbitrary replacement line."
+                + (" Endpoints are inferred from this older map; rebuild to record them explicitly."
+                   if route.get("endpoint_basis") == "legacy_inferred" else "")),
+            "endpoint_basis": route.get("endpoint_basis"),
         },
     }

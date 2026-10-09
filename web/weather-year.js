@@ -861,7 +861,7 @@
           if (!current.sea || current.sea[row][col]) {
             const u = sampleField(current.u, current.rows, current.cols, x, y);
             const v = sampleField(current.v, current.rows, current.cols, x, y);
-            parts.push(`current ${Math.hypot(u, v).toFixed(2)} m/s toward ${compassFrom(u, v)}`);
+            parts.push(`current strength ${Math.hypot(u, v).toFixed(2)} relative toward ${compassFrom(u, v)}`);
           }
         }
         host.textContent = parts.join(' · ');

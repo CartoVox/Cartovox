@@ -1,0 +1,280 @@
+"""Durable evidence that a generation finished writing one coherent snapshot.
+
+Individual output files are replaced atomically, but the whole build is not one
+filesystem transaction. A revision ID alone therefore cannot prove completion.
+This journal is begun before simulation writes, then sealed only after saved
+data validation and fingerprints of the delivered outputs. Recovery never
+rewrites author documents or guesses that an interrupted write was harmless.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import time
+import uuid
+
+from .manifest import atomic_write_json, load_manifest, update_manifest
+
+SCHEMA_VERSION = 1
+FILENAME = "publication_state.json"
+# Public, generated state only. Revisions, manuscripts, author overrides, job
+# logs and caches are intentionally outside this completion record.
+RECORD_FILES = frozenset({
+    "world_data.npz", "world_config.json", "world_summary.json", "world_lore.json",
+    "world_lore.generated.json", "world_names.generated.json", "name_sites.json",
+    "world_naming_baseline.json", "simulation_health.json", "world_features.geojson",
+    "hydrology_graph.json", "tectonic_provenance.json", "moisture_provenance.json",
+    "orbital_forcing.json", "climate_coupling.json", "physiography.json", "aquifers.json", "domestication.json",
+    "ridge_skeleton.json", "ridge_skeleton.geojson", "provinces.json", "provinces.npz",
+    "atlas_source.json", "atlas_fields.npz", "transport_source.json", "WORLDBOOK.md",
+    "terrain_import.json", "nation_brief_report.json", "realm_handbooks.zip", "vectors_bundle.zip",
+})
+GENERATED_FOLDERS = ("projection_sources", "plates", "arms", "handbooks", "codex/_generated",
+                     "city_plans", "vectors")
+_MAP = re.compile(r"\d{2}_.+\.(?:png|svg)\Z", re.IGNORECASE)
+
+
+def _read(root: Path) -> dict | None:
+    path = root / FILENAME
+    if path.is_symlink():
+        return None
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return value if isinstance(value, dict) and value.get("schema_version") == SCHEMA_VERSION else None
+
+
+def _safe_path(root: Path, relative: str) -> Path:
+    path = Path(relative)
+    if path.is_absolute() or not path.parts or ".." in path.parts:
+        raise ValueError("Invalid publication file path")
+    current = root
+    for part in path.parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError(f"Publication output is a symlink: {relative}")
+    return current
+
+
+def _inventory(root: Path) -> list[str]:
+    names = {name for name in RECORD_FILES if os.path.lexists(root / name)}
+    names.update(entry.name for entry in root.iterdir() if _MAP.fullmatch(entry.name))
+    for relative in GENERATED_FOLDERS:
+        folder = _safe_path(root, relative)
+        if not folder.exists():
+            continue
+        for parent, dirs, files in os.walk(folder, followlinks=False):
+            # A symlink must not let a save acquire or inspect outside files.
+            for name in (*dirs, *files):
+                if (Path(parent) / name).is_symlink():
+                    raise ValueError(f"Publication output is a symlink: {name}")
+            # Retired atlas sheets are preserved separately, not delivered as
+            # part of this build. Renderer cache folders are equally independent.
+            dirs[:] = [name for name in dirs if name != "retired" and not name.startswith(".")]
+            names.update((Path(parent) / name).relative_to(root).as_posix()
+                         for name in files if not name.startswith("."))
+    return sorted(names)
+
+
+def _fingerprint(path: Path) -> str:
+    before = path.stat()
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        while chunk := source.read(1024 * 1024):
+            digest.update(chunk)
+    after = path.stat()
+    signature = lambda stat: (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns)
+    if signature(before) != signature(after):
+        raise OSError(f"Publication output changed while being checked: {path.name}")
+    return digest.hexdigest()
+
+
+def verify(world_dir: str | Path, record: dict | None = None) -> dict:
+    """Verify the entire recorded output inventory; no world files are changed."""
+    root = Path(world_dir)
+    record = _read(root) if record is None else record
+    if not isinstance(record, dict) or record.get("phase") != "complete":
+        return {"verified": False, "reason": "No completed build record is available"}
+    files = record.get("files")
+    if (record.get("schema_version") != SCHEMA_VERSION or not isinstance(files, dict)
+            or not files or not isinstance(record.get("outputs"), dict)
+            or not re.fullmatch(r"[a-f0-9]{32}", str(record.get("build_id") or ""))
+            or any(type(record["outputs"].get(name)) is not bool for name in ("numerical", "summary"))):
+        return {"verified": False, "reason": "The completed build record is incomplete"}
+    required = {"world_config.json"}
+    if record["outputs"].get("numerical"):
+        required.add("world_data.npz")
+    if record["outputs"].get("summary"):
+        required.add("world_summary.json")
+    disabled = {name for name, enabled in (("world_data.npz", record["outputs"]["numerical"]),
+                                           ("world_summary.json", record["outputs"]["summary"])) if not enabled}
+    if disabled.intersection(files) or any(os.path.lexists(root / name) for name in disabled):
+        return {"verified": False, "reason": "A disabled output still exposes data from an earlier build"}
+    if not required.issubset(files):
+        return {"verified": False, "reason": "The build record does not cover required outputs"}
+    try:
+        current = set(_inventory(root))
+        changed = [name for name, digest in files.items() if name in current
+                   and _fingerprint(_safe_path(root, name)) != digest]
+        missing = sorted(set(files) - current)
+        added = sorted(current - set(files))
+    except (OSError, ValueError, TypeError) as error:
+        return {"verified": False, "reason": str(error)}
+    verified = not (changed or missing or added)
+    return {"verified": verified, "build_id": record.get("build_id"),
+            "reason": ("Saved outputs match a completed build" if verified
+                       else "Saved outputs differ from the completed build"),
+            "changed": changed, "missing": missing, "added": added}
+
+
+def begin(world_dir: str | Path) -> dict:
+    """Persist the incomplete state before any generated file can change."""
+    root = Path(world_dir)
+    previous = _read(root)
+    # Only one prior completed snapshot is needed, not an ever-growing chain.
+    if previous and previous.get("phase") != "complete":
+        previous = previous.get("previous")
+    if not verify(root, previous)["verified"]:
+        previous = None
+    manifest = load_manifest(str(root))
+    before_status = (manifest or {}).get("project_status")
+    owns_status = bool(manifest) and before_status not in {"generating", "editing"}
+    if owns_status:
+        # Also covers direct rebuild callers, outside the usual job runner.
+        # A quit between this write and the journal is conservatively incomplete.
+        update_manifest(str(root), {"project_status": "editing"})
+    begun = {
+        "schema_version": SCHEMA_VERSION, "phase": "preparing",
+        "build_id": uuid.uuid4().hex, "started_at": time.time(),
+        "previous": previous, "status_before": before_status, "owns_status": owns_status,
+    }
+    atomic_write_json(str(root / FILENAME), begun)
+    return begun
+
+
+def abandon(world_dir: str | Path, begun: dict | None, *, committed: bool) -> None:
+    """Restore only a status this wrapper owned; never overwrite author data."""
+    if begun and begun.get("owns_status"):
+        update_manifest(str(world_dir), {"project_status": "incomplete" if committed
+                                       else begun.get("status_before") or "incomplete"})
+
+
+def writing(world_dir: str | Path) -> None:
+    root = Path(world_dir)
+    record = _read(root)
+    if not record or record.get("phase") != "preparing":
+        raise RuntimeError("The world publication journal was not prepared")
+    record["phase"] = "writing"
+    atomic_write_json(str(root / FILENAME), record)
+
+
+def retire_disabled_outputs(world_dir: str | Path, *, numerical: bool, summary: bool) -> None:
+    """Remove obsolete optional files from the live world after its commit point.
+
+    Keep their exact bytes in a build-specific recovery folder. The two explicit
+    generated outputs are the whole allowlist; author files are never moved.
+    """
+    root = Path(world_dir)
+    record = _read(root)
+    if not record or record.get("phase") != "writing" or not re.fullmatch(
+            r"[a-f0-9]{32}", str(record.get("build_id") or "")):
+        raise RuntimeError("Optional outputs can only be retired after publication begins writing")
+    retired = dict(record.get("retired_outputs") or {})
+    for name, enabled in (("world_data.npz", numerical), ("world_summary.json", summary)):
+        if enabled or not os.path.lexists(root / name):
+            continue
+        source = _safe_path(root, name)
+        if not source.is_file():
+            raise ValueError(f"Optional output is not a file: {name}")
+        relative = f".retired-generated/{record['build_id']}/{name}"
+        destination = _safe_path(root, relative)
+        if destination.exists():
+            raise ValueError(f"A retired output already exists for this build: {name}")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(source, destination)
+        retired[name] = relative
+        # Persist each move. A process exit between move and journal still
+        # leaves recoverable bytes and a writing/incomplete publication.
+        record["retired_outputs"] = retired
+        atomic_write_json(str(root / FILENAME), record)
+
+
+def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = True) -> dict:
+    """Validate and seal final outputs before the job can report completion."""
+    from .folder_access import moving
+    from .scientific_validation import validate_saved_world
+
+    root = Path(world_dir)
+    # HTTP renders can update generated maps. Drain those requests before the
+    # short verification/recording phase so their outputs cannot race the seal.
+    with moving(str(root)):
+        record = _read(root)
+        if not record or record.get("phase") not in {"preparing", "writing"}:
+            raise RuntimeError("The world publication journal was not prepared")
+        required = {"world_config.json"}
+        if numerical:
+            required.add("world_data.npz")
+        if summary:
+            required.add("world_summary.json")
+        disabled = [name for name, enabled in (("world_data.npz", numerical), ("world_summary.json", summary))
+                    if not enabled and os.path.lexists(root / name)]
+        if disabled:
+            raise ValueError(f"World publication still exposes disabled outputs: {', '.join(disabled)}")
+        missing = sorted(name for name in required if not _safe_path(root, name).is_file())
+        if missing:
+            raise ValueError(f"World publication lacks required outputs: {', '.join(missing)}")
+        for name in required:
+            if name.endswith(".json"):
+                value = json.loads((root / name).read_text(encoding="utf-8"))
+                if not isinstance(value, dict) or not value:
+                    raise ValueError(f"World publication has an empty or invalid {name}")
+        validation = validate_saved_world(root) if numerical else None
+        if validation and not validation["passed"]:
+            failed = [row["id"] for row in validation["checks"] if row["status"] == "error"]
+            raise ValueError(f"World publication validation failed: {', '.join(failed)}")
+        files = {name: _fingerprint(_safe_path(root, name)) for name in _inventory(root)}
+        completed = {
+            "schema_version": SCHEMA_VERSION, "phase": "complete",
+            "build_id": record["build_id"], "started_at": record["started_at"],
+            "completed_at": time.time(), "files": files,
+            "outputs": {"numerical": numerical, "summary": summary},
+            "validation": ({"schema_version": validation["schema_version"],
+                            "counts": validation["counts"]} if validation else None),
+        }
+        if record.get("retired_outputs"):
+            completed["retired_outputs"] = dict(record["retired_outputs"])
+        atomic_write_json(str(root / FILENAME), completed)
+        if record.get("owns_status"):
+            update_manifest(str(root), {"project_status": "completed"})
+        return completed
+
+
+def last_completed_build_id(world_dir: str | Path) -> str | None:
+    """Revision provenance only; this cheap lookup is not an integrity check."""
+    record = _read(Path(world_dir))
+    if record and record.get("phase") == "complete":
+        return record.get("build_id")
+    return None
+
+
+def recover(world_dir: str | Path) -> dict:
+    """Only promote matching finished outputs; preserve every current file."""
+    root = Path(world_dir)
+    record = _read(root)
+    result = verify(root, record)
+    if result["verified"]:
+        return result
+    if record and record.get("phase") in {"preparing", "writing"}:
+        previous = record.get("previous")
+        if isinstance(previous, dict):
+            unchanged = verify(root, previous)
+            if unchanged["verified"]:
+                atomic_write_json(str(root / FILENAME), previous)
+                return {**unchanged, "reason": "The interrupted build left the previous completed outputs unchanged"}
+            result = unchanged
+        result["phase"] = record["phase"]
+    return result

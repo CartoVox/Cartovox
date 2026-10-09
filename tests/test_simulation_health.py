@@ -302,6 +302,8 @@ class SimulationHealthTests(unittest.TestCase):
                 json.dump({"aquifers": [{"id": 3}]}, handle)
             with open(os.path.join(root, "domestication.json"), "w") as handle:
                 json.dump({"centres": [], "crops": []}, handle)
+            with open(os.path.join(root, "climate_coupling.json"), "w") as handle:
+                json.dump({"schema_version": 1, "climate_passes": 2}, handle)
             with open(os.path.join(root, "private_notes.md"), "w") as handle:
                 handle.write("never publish this")
 
@@ -318,6 +320,8 @@ class SimulationHealthTests(unittest.TestCase):
                 self.assertIn("metadata/physiography.json", names)
                 self.assertIn("metadata/aquifers.json", names)
                 self.assertIn("metadata/domestication.json", names)
+                self.assertEqual(json.loads(bundle.read("metadata/climate_coupling.json")),
+                                 {"schema_version": 1, "climate_passes": 2})
                 parameters = bundle.read(
                     "metadata/simulation_parameters.json").decode("utf-8")
                 self.assertNotIn("/private/author", parameters)

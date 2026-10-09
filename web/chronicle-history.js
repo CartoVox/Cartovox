@@ -306,10 +306,36 @@
       if (!target) return;
       const health = data.status?.health;
       if (!health) { target.innerHTML = ''; return; }
-      const label = {pass: 'Plausible', warning: 'Worth a look', error: 'Implausible'}[health.status] || health.status;
+      const label = {pass: 'Within scenario ranges', warning: 'Worth a look', error: 'Outside scenario ranges'}[health.status] || health.status;
       target.innerHTML = `<details><summary><i class="history-health-dot is-${escapeHtml(health.status)}"></i>${escapeHtml(label)} · ${health.summary.pass} of ${health.checks.length} checks pass</summary>`
+        + `<p>${escapeHtml(health.limits || 'These checks describe the saved scenario; they do not establish historical realism.')}</p>`
         + health.checks.map(check => `<p class="history-check is-${escapeHtml(check.status)}"><strong>${escapeHtml(check.title)}</strong> ${escapeHtml(check.message)}<small>${escapeHtml(check.expectation)}</small></p>`).join('')
         + '</details>';
+      const model = data.status?.model;
+      if (model) {
+        const transport = model.transport || {};
+        const provenance = value => ({author: 'Authored', generated_suggestion: 'Suggested', legacy: 'Unverified legacy', scenario: 'Scenario'}[value] || 'Unverified');
+        const groundField = value => ({suitability: 'settlement suitability', elevation: 'elevation', precip_annual: 'annual rainfall', drainage_km2: 'river drainage', resource_development_potential: 'resource potential', seasonal_rain: 'seasonal rainfall', lake: 'lake coverage'}[value] || value);
+        const food = data.status?.food_balance;
+        const foodAmount = value => finite(value) ? value.toLocaleString(undefined, {maximumFractionDigits: 0}) : 'Unknown';
+        target.innerHTML += `<details class="history-starting-conditions"><summary>Starting conditions</summary><p>${escapeHtml(model.scope)}</p>`
+          + (model.population ? `<details><summary>Starting population</summary><p>${escapeHtml(model.population.basis)}</p><p>${foodAmount(model.population.reference_residents)} reference residents, including ${foodAmount(model.population.residents_with_import_support)} supported by the connected region's harvest surplus.</p><p>${escapeHtml(model.population.limits)}</p></details>` : '')
+          + (model.reach ? `<details><summary>Political reach</summary><p>${escapeHtml(model.reach.basis)}</p><p>${escapeHtml(model.reach.isolation)}</p><p>${escapeHtml(model.reach.limits)}</p></details>` : '')
+          + (model.ground ? `<details><summary>Ground and capacity</summary><p>${escapeHtml(model.ground.limits)}</p><p>${escapeHtml(model.ground.capacity_basis)}</p><p>${escapeHtml(model.ground.variability_basis)}</p>`
+            + (model.ground.food_capacity ? `<p>${escapeHtml(model.ground.food_capacity.basis)}</p>` : '')
+            + (model.ground.suitability_basis ? `<p>${escapeHtml(model.ground.suitability_basis)}</p>` : '')
+            + (model.ground.fallback_fields?.length ? `<p>Default assumptions used for missing information: ${escapeHtml(model.ground.fallback_fields.map(groundField).join(', '))}.</p>` : '') + '</details>' : '')
+          + (model.food ? `<details><summary>Food and granaries</summary>${['production', 'storage', 'access', 'mortality', 'migration'].map(key => `<p>${escapeHtml(model.food[key])}</p>`).join('')}`
+            + (food ? `<div class="history-food-ledger"><strong>Latest annual food balance · year ${escapeHtml(food.year)}</strong><p>Amounts in ${escapeHtml(model.food.units)}.</p>`
+              + `<p>Opening stock ${foodAmount(food.opening)} + harvest ${foodAmount(food.production)} = consumed ${foodAmount(food.consumed)} + stored ${foodAmount(food.closing)} + discarded ${foodAmount(food.discarded)}.</p>`
+              + `<p>Unmet need: ${foodAmount(food.unmet)} across ${foodAmount(food.hungry_regions)} of ${foodAmount(food.regions)} connected regions. Displayed totals are rounded.</p></div>` : '') + '</details>' : '')
+          + `<p>${escapeHtml(transport.represented_routes ?? 0)} of ${escapeHtml(transport.source_routes ?? 0)} recorded paths connect history parcels. ${escapeHtml(transport.limits)}</p>`
+          + `<details><summary>Route coverage</summary>${(transport.routes || []).map(row => `<p><strong>${escapeHtml(row.name || row.id)}</strong> · ${escapeHtml(row.kind)} · ${escapeHtml(row.omitted_reason || 'Represented in the history network.')}</p>`).join('')}</details>`
+          + '<details><summary>Political starting assumptions</summary><p>Suggested relationships are optional story ideas used as initial conditions here. Authored choices retain their provenance.</p>'
+          + (model.politics || []).filter(row => ['allies', 'rivals', 'disputes'].some(key => row[key]?.length)).map(row => `<p class="history-check"><strong>${escapeHtml(row.name)}</strong>`
+            + ['allies', 'rivals', 'disputes'].filter(key => row[key]?.length).map(key => `<small>${escapeHtml(provenance(row.political_sources?.[key]))} ${key}: ${escapeHtml(row[key].join(', '))}</small>`).join('') + '</p>').join('')
+          + '</details></details>';
+      }
     }
 
     function renderSummary() {
@@ -322,7 +348,7 @@
       }
       const params = status.params || {};
       const tempo = (status.tempos || []).find(row => row.id === params.tempo)?.label || params.tempo;
-      const stale = (status.stale || []).map(why => why === 'world' ? 'the world was rebuilt since' : 'your pins changed since').join(' and ');
+      const stale = (status.stale || []).map(why => ({world: 'the world changed since this run', model: 'the history model changed since this run', pins: 'your pins changed since this run'}[why] || 'the saved inputs changed')).join(' and ');
       target.textContent = `${params.span} years from year ${params.start_year} · ${tempo} · ${status.event_count} events · `
         + `${status.realms_alive} realms standing at the end.`
         + (stale ? ` Out of date: ${stale}. Run it again to update.` : '');

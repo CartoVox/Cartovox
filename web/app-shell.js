@@ -298,6 +298,9 @@
             case 'put-back-world-version':
               services.worldDashboardDomain.putBackVersion();
               break;
+            case 'rebuild-world':
+              services.libraryDomain.rebuildWorld(control.dataset.worldId);
+              break;
             case 'update-all-worlds':
               services.libraryDomain.updateAllWorlds();
               break;

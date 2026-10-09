@@ -1,7 +1,7 @@
 /* The armies of the realm chosen in the lore editor (world/regiments.py):
    each regiment's and fleet's name, station, strength and notes; raising new
    ones and disbanding old. The world's own are suggestions sized from the
-   realm's towns and ground; every change is a lore edit (regiments.edits,
+   shared reference population; every change is a lore edit (regiments.edits,
    .added, .removed), so it survives rebuilds and undo. */
 (function attachAtlasRegimentEditor(root, factory) {
   'use strict';
@@ -12,7 +12,7 @@
   'use strict';
 
   const UNITS = {army: [['infantry', 'foot'], ['archers', 'archers'], ['cavalry', 'horse'], ['siege', 'siege']],
-    fleet: [['warships', 'warships'], ['transports', 'transports'], ['marines', 'marines']]};
+    fleet: [['warships', 'warships'], ['transports', 'transports'], ['crew', 'crew'], ['marines', 'marines']]};
 
   const blank = current => ({edits: {...(current?.edits || {})}, added: [...(current?.added || [])],
     removed: [...(current?.removed || [])]});
@@ -71,7 +71,9 @@
       group.id = 'le-regiments';
       group.innerHTML = `
         <label>Armies of the chosen realm</label>
-        <p class="side-note">Suggested from the realm's towns: about one in a hundred under arms.</p>
+        <p id="le-regiments-budget" class="side-note" data-no-hints></p>
+        <details data-no-hints><summary>How this suggestion is sized</summary>
+          <p id="le-regiments-evidence" class="side-note"></p></details>
         <div id="le-regiments-rows" class="le-regiments-rows"></div>
         <div class="btn-row">
           <button type="button" id="le-regiments-raise" class="btn btn-ghost btn-sm">Raise a regiment</button>
@@ -130,8 +132,8 @@
           <select data-regiment-station aria-label="Where ${escapeHtml(row.name)} is stationed">${options.map(place =>
             `<option value="${escapeHtml(place.id)}"${place.id === row.station ? ' selected' : ''}>${escapeHtml(place.name)}</option>`).join('')}</select></label>
         <div class="le-regiment-units">${units.map(([arm, word]) =>
-          `<label>${word} <input type="number" min="0" step="10" data-unit="${arm}" data-was="${Number(row.units?.[arm] || 0)}"
-                   value="${Number(row.units?.[arm] || 0)}" aria-label="${word} in ${escapeHtml(row.name)}"></label>`).join('')}</div>
+          `<label>${word} <input type="number" min="0" step="1" data-unit="${arm}" data-was="${arm === 'crew' && row.units?.crew == null ? '' : Number(row.units?.[arm] || 0)}"
+                   value="${arm === 'crew' && row.units?.crew == null ? '' : Number(row.units?.[arm] || 0)}" placeholder="Unrecorded" aria-label="${word} in ${escapeHtml(row.name)}"></label>`).join('')}</div>
         <label>Notes<textarea rows="2" maxlength="2000" data-regiment-notes aria-label="Notes on ${escapeHtml(row.name)}"
                   placeholder="Its colours, its captain, what it is known for">${escapeHtml(row.notes || '')}</textarea></label>
       </div>`;
@@ -142,6 +144,11 @@
       const realm = chosen(), rows = node('le-regiments-rows');
       node('le-regiments-keep').disabled = true;
       const regiments = regimentsOf(realm);
+      const basis = lore()?.military_reference?.realms?.[realm?.id];
+      node('le-regiments-budget').textContent = basis
+        ? `Suggested budget: ${basis.personnel_budget.toLocaleString()} people, including crews. Your changes can exceed this.`
+        : 'Legacy suggestions; population budget and some fleet crews may be unrecorded.';
+      node('le-regiments-evidence').textContent = basis?.explanation || 'No saved population basis. Rebuild the world to create a new reference; your canon is preserved.';
       node('le-regiments-world').disabled = !regiments.some(row => row.authored)
         && !(state.loreOverrides?.regiments?.removed || []).length;
       node('le-regiments-raise').disabled = node('le-regiments-raise-fleet').disabled = !realm || !placesOf(realm).length;
@@ -164,7 +171,7 @@
       node('le-regiments-rows').querySelector('.le-regiments-none')?.remove();
       raised += 1;
       const id = `regiment_author_${Date.now().toString(36)}${raised}`;
-      const units = kind === 'fleet' ? {warships: 4, transports: 2, marines: 400} : {infantry: 600, archers: 200, cavalry: 150, siege: 20};
+      const units = kind === 'fleet' ? {warships: 4, transports: 2, crew: 460, marines: 340} : {infantry: 600, archers: 200, cavalry: 150, siege: 20};
       const station = places.find(place => place.name === realm.capital) || places[0];
       node('le-regiments-rows').insertAdjacentHTML('beforeend', rowMarkup({
         id, kind, name: kind === 'fleet' ? `The ${station.name} Squadron` : `The ${station.name} Company`,
@@ -185,9 +192,9 @@
         name: item.querySelector('[data-regiment-name]').value,
         station: item.querySelector('[data-regiment-station]').value,
         notes: item.querySelector('[data-regiment-notes]').value,
-        units: Object.fromEntries([...item.querySelectorAll('[data-unit]')].map(input =>
+        units: Object.fromEntries([...item.querySelectorAll('[data-unit]')].filter(input => input.value !== '').map(input =>
           [input.dataset.unit, Math.max(0, Math.round(Number(input.value) || 0))])),
-        was: {station: item.dataset.wasStation, units: Object.fromEntries([...item.querySelectorAll('[data-unit]')].map(input =>
+        was: {station: item.dataset.wasStation, units: Object.fromEntries([...item.querySelectorAll('[data-unit]')].filter(input => input.dataset.was !== '').map(input =>
           [input.dataset.unit, Number(input.dataset.was)]))},
       }));
     }

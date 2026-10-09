@@ -30,6 +30,287 @@ recorded here before Delta V7 is released.
   toolbars stay readable in both themes, and compact drawers have named close
   buttons. Setting help also explains resource planning and regional rendering.
 
+## World measurements
+
+- **Scientific maps keep their evidence when enlarged.** Higher drawing density
+  no longer creates negative fertility/productivity or values above native
+  maxima. Missing readings stay missing, and coastal readings do not mix with
+  values outside their land/ocean domain. Scientific coastlines, water masks,
+  resource winners and threshold classes keep their native footprint.
+- **Consistent scenarios and reading keys.** Sea-level scenarios and seasonal
+  temperature ranges use native observations before enlargement. Automatic
+  colour scales use the same native bounds as their legends. Unknown rainfall,
+  resource prospects and aquifer measurements no longer produce misleading
+  colours. Relief artwork retains its separate smoothing rules; higher drawing
+  density does not add simulation detail. Cached drawings refresh automatically.
+
+- **Marine boundaries respect the globe.** Marine temperature mixing, coast
+  proximity and fisheries plumes no longer connect the north edge to the south
+  edge. Nutrient plumes also stop at intervening land. Existing saved numerical
+  worlds can redraw these derived maps; cached drawings refresh automatically.
+- **Honest ocean-current readings.** Climate Lab, place dossiers, cell inspection
+  and scientific exports identify relative current strength rather than claiming
+  a calibrated speed in metres per second. Export and API metadata explain the
+  normalization. Circulation values and wind speed units are unchanged.
+- **Accurate town-access diagnostics.** Connectivity reports now count named
+  towns without recorded links instead of displaying an uncomputed zero. This
+  reports the actual network; it does not create missing roads or imply that
+  cross-country travel is impossible.
+
+- **Climate follows the finished terrain.** After glacial and river erosion,
+  generation recalculates climate on the final heights and routes the resulting
+  water without eroding the land a second time. Biomes, resources and settlements
+  then read that reconciled state. Painted climates and supplied ground remain
+  effective. This adds calculation time, and rebuilding can change generated
+  settlements and borders as they respond to the corrected climate.
+- **Recorded terrain/climate agreement.** New numerical saves include evidence
+  linking final terrain, temperature and rainfall. Publication checks it against
+  the archive and summary; scientific exports include the report. Older saves
+  remain readable without inventing evidence for their earlier calculations.
+- **Lakes conserve their routed water.** Every preserved basin, including small
+  lakes, participates in flow accounting. Inflow counts all tributaries; outflow
+  follows both downstream branches without replacing other water at the outlet.
+  Interleaved basins are intercepted before their budgets are solved. New saves
+  carry independently checked lake budgets and discharge evidence; older saves
+  remain readable and need re-simulation for the corrected results.
+- **Drainage repairs can change the visible ground.** Small eligible hollows
+  are filled and shallow obstructions are cut within declared limits before
+  the final climate and water solve. Supplied, kept and built ground is
+  protected. New saves retain before/after evidence, and the cell inspector
+  shows local changes and protection. Remaining uphill channel segments are
+  reported explicitly; the bounded repair does not resolve every depression.
+- **Terrain evidence survives cached rebuilds.** Exact height differences keep
+  their archive precision through checkpoints. Publication checks their saved
+  surfaces, protection, bounds and volumes, and rejects missing or unsupported
+  repair evidence. Older worlds remain readable without invented proof.
+- **Lake maps and descriptions share the same meaning.** Small freshwater lakes
+  are no longer labelled salt pans or used as dust sources. Size alone no longer
+  implies seasonal drying. Lake dossiers use the saved lake identity instead of
+  borrowing facts from another lake of similar area, and distinguish a recorded
+  outlet from a proven route to the sea. Inspectors label the model's limits.
+- **Safer cached rebuilds.** Saved ground retains the inputs needed by water and
+  population accounting. If a late cache miss requires full generation, the
+  rebuild continues its existing publication rather than failing at a second
+  commit point.
+- **Regional measurements respect the sphere.** Continent temperatures,
+  rainfall and heights, desert measurements, forest canopy and realm biome
+  shares use the ground area each map cell represents. Realm lake areas use
+  their actual locations; older saves without that measurement say the area
+  was not recorded. The Worldbook, realm handbooks and Compendium share these
+  saved measurements.
+- **Lore geography uses the world's size and borders.** Feature distances,
+  story hooks and author questions use the planet's configured radius.
+  Opposite polar realms no longer become neighbours through map wrapping,
+  and narrow territories remain visible when determining shared borders.
+- **Stronger numerical save checks.** New worlds declare a complete archive
+  format. Before replacing a numerical save, generation checks required fields,
+  dimensions, data types, category IDs and finite values, including seasonal
+  frames. The saved-world validator distinguishes missing modern provenance
+  from older formats and reports corrupt data without crashing.
+- **Honest measurement labels.** The cell inspector labels melt input divided
+  by runoff as a ratio, which may exceed one after water losses. Scientific
+  exports explain that ratio, boundary intensity's actual range and the
+  direction of the aridity index.
+- **Interrupted builds cannot pass as finished worlds.** Generation validates
+  the saved world and records fingerprints of its completed maps, data and
+  generated documents. After a force-close, startup verifies that record instead
+  of relying on an older revision. Partly written worlds stay marked incomplete;
+  a completed build that missed its last revision can be recovered safely.
+- **Rebuild unfinished worlds from the Library.** A compact recovery action uses
+  recorded settings and applied edits while preserving writing and notes. Missing
+  source maps or invalid settings are explained before rebuilding. Cancelling an
+  incomplete world's recovery no longer incorrectly marks it ready.
+- **Configuration migrations report rejected values.** Settings loading and its
+  migration report share the same conversion rules, so invalid values cannot
+  silently fall back to defaults while being reported as unchanged.
+- **Disabled exports cannot leave an older world live.** Rebuilding without the
+  optional numerical archive or JSON summary moves an earlier copy into
+  recoverable safety storage. The completed-build check rejects leftover stale
+  files. Author notes remain untouched, and safety copies stay in backups.
+
+## World evidence and lore
+
+- **Scientific downloads explain their measurements.** Global summaries use
+  spherical cell areas and state their scope and missing coverage. Category IDs
+  and circular bearings are no longer averaged. Receiver indices stay exact
+  integers in TIFF exports; the original numerical archive remains unchanged.
+- **Route tools share the saved transport record.** Roads, sea lanes and railways
+  remain available without an illustrated atlas. Names and endpoints agree with
+  lore, GIS and market evidence; open ends stay unassigned. Older inferred
+  endpoints are identified as such. Connectivity checks include towns and rail,
+  explaining disconnected networks without inventing links.
+- **Mineral access follows complete road segments.** Access estimates use native
+  route cells, including drawn roads and seam crossings. Removed roads cannot
+  reappear from an older vector map. Revised rules invalidate dependent caches;
+  older goods evidence remains readable and is marked for recalculation.
+- **History detects changed starting conditions.** Rainfall, resources, seasonal
+  fields, planet size, settlement details, diplomacy, routes and naming choices
+  now participate in the history run's input check. An older run cannot resume
+  or be accepted against changed inputs. Cosmetic notes and atlas redraws do not
+  invalidate it. Earlier logs and author edits remain readable; older incomplete
+  input proofs require a fresh reviewed run for current-state acceptance.
+- **History follows recorded routes.** Complete native roads and railways now
+  participate in the history network. Sea crossings use recorded landings;
+  nearby ports no longer invent a connection, and long mapped crossings are
+  retained. Open or unrepresented ends are explained. Changed route access can
+  change a newly run history; existing saved logs and author writing remain.
+- **Political reach follows controlled paths.** Capital influence uses paths
+  through the realm's own provinces, with the length of recorded routes and
+  their local access. Foreign corridors cannot grant a shortcut, and an isolated
+  province cannot be assigned to a new capital merely because it is nearby.
+  Disconnected residents can still defend locally. Starting conditions and event
+  causes explain the scenario costs and limits; these are not Travel itineraries.
+- **Border explanations separate facts from causes.** The inspector measures
+  distance on the world's sphere, including poles and map-seam crossings.
+  Suitability is measured from saved cells instead of inferred from capacity.
+  A river crossing no longer becomes a claim that the whole border follows a
+  river, and initial ownership does not invent a story of how the border formed.
+  Missing or changed terrain evidence is explained while saved events remain
+  readable. Older coarse histories retain an explicit approximation notice.
+- **Inspectable history assumptions.** Starting conditions expose route coverage
+  and distinguish suggested, authored and unverified political relationships.
+  Event causes retain that provenance. History checks describe scenario ranges
+  rather than claiming calibrated realism, and older model versions require a
+  fresh reviewed run before current-state acceptance.
+- **History keeps the world's actual ground.** Small islands, narrow realms and
+  lake boundaries survive in the history map at the saved world's resolution.
+  Disconnected pieces and corner-only contacts no longer become one province.
+  Area and capacity are summed from original cells, avoiding inflated coastlines
+  and capacity estimates distorted by averaging first. The capacity formula and
+  any missing-data assumptions are available under Starting conditions.
+- **Detailed histories stay portable.** Accepted histories store their parcel
+  grid losslessly in a compact snapshot. Older snapshots remain readable, and
+  a settlement's historical owner is read from its actual saved cell. These
+  corrections can change new histories; previously accepted writing is retained.
+- **Food is conserved through history.** Reserves are actual stored quantities,
+  with fixed provincial storage ceilings. Population loss, growth, a new crown
+  or an author pin cannot silently resize the food stock. Yearly ledgers account
+  for harvest, consumption, remaining stores and discarded surplus.
+- **Crop supply follows growing conditions.** New histories distinguish places
+  people want to live from land that supports the scenario's crops. Food uses
+  the Agricultural calendar's saved temperatures, soils, water and season
+  lengths; harbour appeal and mineral prospects cannot create crop harvests.
+  Residents can still use food carried over a connected realm's recorded routes.
+  The assumptions and older saves' missing-data fallback appear in Starting
+  conditions. This is a generic agrarian scenario; fisheries, foraging, livestock
+  and technology-specific food systems remain outside it. Newly run histories
+  can change substantially; existing accepted histories remain readable.
+- **Famine and migration follow reachable places.** Food pools within connected
+  regions of one realm, using land and recorded crossings. An isolated island
+  can face a shortage even when stores elsewhere are full. Refugees leave the
+  affected region for a connected, fed destination with spare capacity; distant
+  surpluses no longer invent a migration route. Unrelated island famines remain
+  separate, and annual mortality percentages are no longer incorrectly added.
+- **Starting populations use the same food rules as history.** The agrarian
+  reference now begins with residents its connected regions can feed in a
+  normal year. Changing the story date or random variant no longer invents a
+  different starting population. Starting conditions explains the calculation
+  and its limits; saved settlements and author writing remain intact.
+- **Expansion respects people, supply and space.** Colonists come from connected
+  territory and fit the receiving province's residence capacity. A move must
+  leave enough reference-year food, including the labour lost at its source.
+  Population peaks and growth diagnostics now use the correct population.
+- **Army suggestions share history's population reference.** Troops and naval
+  crews now fit one declared personnel budget. Small realms no longer acquire
+  oversized minimum regiments or uncrewed fleets, and rounding cannot create
+  extra soldiers. Government and culture edits feed the next suggestion.
+  Fleet crews are editable; older unrecorded crews stay explicitly unknown.
+  The editor and realm pages explain the assumptions. Author formations can
+  exceed the suggestion and survive when a new reference supports fewer people.
+  These are scenario suggestions; equipment, recruitment, military labour and
+  campaign supply are not simulated. Saved-world checks compare the population,
+  military budgets, unit totals and author choices before declaring agreement.
+- **Food assumptions and evidence stay inspectable.** Starting conditions shows
+  the scenario's food rules and latest balance. Conservation checks run alongside
+  history diagnostics, and accepted snapshots retain their assumptions and food
+  ledgers even after a new preview. These remain fictional scenario estimates,
+  not calibrated yields, shipment quantities or historical mortality rates.
+- **Descriptions follow mapped connections.** Roads, sea lanes and railways in
+  lore share endpoint identities, names and lengths with GIS exports. Open-ended
+  drawings are not silently assigned to nearby capitals. A connection alone
+  does not invent cargo, traffic or hazards.
+- **Route geometry agrees across views.** Vector routes use the same cell
+  centres as their saved paths, and short crossings at the map seam retain both
+  halves. Travel, map overlays, place dossiers and newly accepted history read
+  native road, sea-lane and railway records even without an optional vector
+  export. Dated routes retain their kind, and authored openings preserve their
+  alignment and endpoint evidence through later map edits and closures.
+- **Generated transport respects the ground.** Roads follow the actual terrain
+  cells, reach their named settlements and cannot cross ocean, lakes or blocked
+  corners. Sea lanes stay on marine water with recorded shore approaches to
+  their harbours. Narrow land bridges and map-edge cells survive routing, and
+  drawn routes retain every bend and the author's intentional crossings.
+  New publication checks paths against saved ground; legacy lines stay readable
+  without being certified under the new routing model.
+- **Journeys respect narrow passages.** Travel uses the saved terrain cells,
+  preserving narrow straits, islands and land corridors. Walking endpoints stay
+  at their settlements, blocked corners cannot become shortcuts, and displayed
+  routes retain every bend. Ship journeys record reachable harbour approaches
+  separately and explain that those approaches are outside the sailing time.
+- **Access maps respect the same ground.** Sailing catchments and caravan
+  access preserve narrow channels and land corridors, exclude lakes and blocked
+  corners, and leave unreachable areas without a time estimate. Roads remain
+  available to trade and flood-exposure maps when optional vector exports are
+  absent. Port and resource influence now spreads by distance rather than a
+  fixed number of pixels.
+- **Decision-map values stay meaningful when enlarged.** Drawing no longer
+  invents negative access costs, out-of-range indices or missing coastal strips.
+  Legends explain the maps' comparative cost model, its difference from Travel
+  itineraries, and missing lake information in older saves. Native calculations
+  take longer on large maps; existing cached drawings remain reusable.
+- **Travel estimates use the same journey.** Fastest follows the actual movement
+  costs, including current assistance and fast roads. Road and hazard shares
+  measure distance; dry stretches, sea legs and daily distances use the solved
+  elapsed time. Current percentages describe the actual time effect; wind is
+  clearly shown as direction context rather than an unmodelled speed bonus.
+  These remain story estimates, with vessel and resupply assumptions.
+- **Neighbours are geography; diplomacy is a choice.** Shared borders have
+  recorded map evidence. Rivalries, alliances and disputes are labelled as
+  suggestions unless authored. Border prompts focus an actual border sample
+  and no longer invent contested rivers or mountain passes between capitals.
+- **Clearer provenance across views.** Compendium, handbooks, dossiers and the
+  relations graph distinguish suggested goods and politics from author canon.
+  Turning generated lore off preserves measured connections and neighbours.
+- **Cross-output checks before completion.** New builds retain compact route
+  evidence even without an illustrated atlas. Publication checks descriptions
+  against paths, GIS and territory grids; older descriptions remain readable
+  and report that their evidence has not been verified.
+- **One source for local goods.** Resource descriptions, market goods, author
+  questions and realm handbooks use the same local market outputs. Realms seated
+  in smaller towns receive a local market, keeping their goods within their own
+  collection area. Renaming a settlement refreshes its goods evidence in the
+  same save.
+- **Trade estimates follow recorded routes.** Outside suppliers and imported
+  bronze ingredients require connected roads, sea lanes or railways. Physical
+  travel distance stays separate from assumed transport costs. Nearby ports
+  alone no longer establish a shipping connection or export demand.
+- **Goods edits update dependent crafts.** Removing iron removes the steel it
+  supported; adding ingredients recalculates craft potential. Explicit author
+  choices remain possible, and restoring the world's goods restores the original
+  ingredients and dependent products.
+- **Potential is clearer than certainty.** Markets, Compendium and dossiers
+  distinguish modelled goods, suggested specialties and author choices. Expand
+  a market's evidence section to see assumptions and missing readings. New
+  publication checks compare resources, markets, route costs and saved summaries;
+  failed ground readings stop a fresh build instead of silently keeping older
+  goods. These are availability and cost estimates, not measured production,
+  demand or actual shipments.
+- **Habitat readings use the world's actual size.** Species ranges, biodiversity
+  and local goods now share spherical distances and the recorded planet radius.
+  Nearby habitat across the date line or near a pole is sampled correctly;
+  inland lakes no longer qualify as marine habitat. Land goods use a stated
+  50-km collection radius, with marine habitat sampled within 250 km of ports.
+- **Ground evidence takes priority over labels.** Grain, livestock, fruit and
+  forest goods follow suitable catalogue habitats; iron needs a worked deposit
+  when those readings are available. A port alone no longer guarantees fish.
+  Charcoal follows timber availability. Markets explain their sampling limits;
+  habitat remains potential, not proof of harvests or actual production.
+- **Fresher maps with lower habitat-reading memory.** Changed calculation recipes
+  invalidate scaled drawings, and preserved file timestamps cannot hide replaced
+  habitat or deposit inputs. Catalogue reads stream species one at a time. Older
+  goods rules remain readable and are explicitly marked as needing a refresh
+  before verification against the current model.
+
 ## Make
 
 - **Make is a fifth primary workspace.** It opens its own page alongside Create,
@@ -125,6 +406,15 @@ recorded here before Delta V7 is released.
 
 ## World exploration
 
+- **A quieter favourite control.** Map layers keeps a compact star in the
+  lower action row beside Original and Download, with its action named on hover.
+- **Visible exits for map panels.** World overview, Map layers and the floating
+  Planet card now have their own close buttons. Keyboard users can close them
+  with Escape and return to the launcher; search still clears its query first.
+- **Place highlights are removable.** Show on map adds a small place-name chip
+  with a clear button. Clearing it or closing the cell inspector removes the
+  temporary marker without changing map layers, moving the camera or deleting
+  the saved place. This also covers points located from other world tools.
 - **Map menus stay clear of the workspace rail.** Appearance, Tools and Export
   now use the available height below the rail, including short and narrow
   windows. Escape still closes the menu and returns focus to its launcher.

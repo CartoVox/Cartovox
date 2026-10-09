@@ -30,6 +30,10 @@ def test_search_is_labelled_and_restores_focus(atlas_page):
     assert search.evaluate('el => el === document.activeElement')
     atlas_page.open_map_library()
     field = page.locator('#map-layer-search')
+    star = page.locator('#btn-favourite-map')
+    assert star.inner_text() in ('☆', '★')
+    assert star.bounding_box()['y'] >= page.locator('#active-map-view-title').bounding_box()['y']
+    assert_reachable(star)
     field.fill('biomes')
     field.press('ControlOrMeta+k')
     page.locator('.cmdk-input').press('Escape')

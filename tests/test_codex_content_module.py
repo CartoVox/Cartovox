@@ -364,3 +364,27 @@ def test_review_can_reveal_a_local_name_beyond_the_regular_group_limit():
     assert 'Town 79' in result['selected']
     assert result['target']
     assert 'From Project review' not in result['other']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_trade_distinguishes_mapped_connections_suggested_goods_and_authored_choices():
+    result = _run("""
+      const controller = content.create({document:{}});
+      const trade = {transport_evidence_version:1,
+        resources:[{name:'grain',category:'Staple',location:'Ash',use:'Food'}],
+        routes:[{name:'Ash–Birch road',origin:'Ash',destination:'Birch',goods_traded:null,major_hazard:null}]};
+      const generated=controller.trade({trade});
+      trade.resource_evidence_version=1;
+      const modelled=controller.trade({trade});
+      trade.field_status={routes:'author',resources:'author'};
+      trade.routes[0].goods_traded='moon dust';
+      return {generated,modelled,authored:controller.trade({trade})};
+    """)
+    assert "Suggested produce" in result["generated"]
+    assert "Transport connections" in result["generated"]
+    assert "Not recorded" in result["generated"] and "Not assessed" in result["generated"]
+    assert "null" not in result["generated"]
+    assert "Local goods potential" in result["modelled"]
+    assert "actual shipments are not measured" in result["modelled"]
+    assert "Authored resources" in result["authored"] and "Authored trade routes" in result["authored"]
+    assert "moon dust" in result["authored"]

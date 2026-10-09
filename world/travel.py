@@ -12,7 +12,6 @@ separate owners; this module coordinates one saved or dated journey.
 
 from __future__ import annotations
 
-import math
 import os
 from typing import Any, Dict
 
@@ -22,12 +21,11 @@ from .biomes import BIOME_INDEX, BIOME_NAMES
 from .manifest import read_json
 from .resources import RESOURCE_NAMES
 from .route_kinds import RAIL_KINDS, RAIL_SPEED_KM_DAY
-from .sphere import Grid
+from .travel_geometry import TravelGrid
 from world.travel_ground import (
     _astar,
-    _block_mean,
-    _block_mode,
-    _nearest,
+    _physical_edge_costs,
+    _cell_distance_weights,
     _path_effective_distance,
     _profile_cost,
     _realm_boundary_mask,
@@ -56,6 +54,7 @@ from world.travel_settings import (
     _land,
 )
 
+ROUTING_MODEL = 2
 
 def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                        mode: str = "foot", season: str = "annual",
@@ -96,47 +95,32 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     radius = float(config.get("radius_km") or 6371.0)
     with np.load(data_path, allow_pickle=False) as data:
-        land_full = np.asarray(data["land"], dtype=bool)
-        elevation_full = np.asarray(data["elevation"], dtype=float)
-        h0, w0 = land_full.shape
-        factor = max(1, int(math.ceil(max(h0 / 240.0, w0 / 480.0))))
-        land_share = _block_mean(land_full, factor)
-        land = land_share >= 0.28
-        lakes = (_block_mean(np.asarray(data["lake"], dtype=bool), factor) >= 0.24
-                 if "lake" in data else np.zeros(land.shape, dtype=bool))
-        elevation = _block_mean(elevation_full, factor)
-        biome = _block_mode(np.asarray(data["biome_id"]), factor)
-        realm = _block_mode(np.asarray(data["realm"]), factor) \
-            if "realm" in data else np.full(land.shape, -1, dtype=np.int16)
-        rivers = _block_mean(np.asarray(data["is_river"], dtype=bool), factor) > 0.08 \
-            if "is_river" in data else np.zeros(land.shape, dtype=bool)
-        resources = _block_mode(np.asarray(data["resource_primary_id"]), factor) \
-            if "resource_primary_id" in data else np.zeros(land.shape, dtype=np.int16)
-        fantasy = _block_mean(np.asarray(data["fantasy_intensity"]), factor) \
-            if "fantasy_intensity" in data else np.zeros(land.shape, dtype=float)
-        suitability = _block_mean(np.asarray(data["suitability"]), factor) \
-            if "suitability" in data else np.zeros(land.shape, dtype=float)
-        rockiness = _block_mean(np.asarray(data["soil_rockiness"]), factor) \
-            if "soil_rockiness" in data else np.zeros(land.shape, dtype=float)
-        current_u = _block_mean(np.asarray(data["current_u"]), factor) \
-            if "current_u" in data else np.zeros(land.shape, dtype=float)
-        current_v = _block_mean(np.asarray(data["current_v"]), factor) \
-            if "current_v" in data else np.zeros(land.shape, dtype=float)
-        wind_u = _block_mean(np.asarray(data["wind_u"]), factor) \
-            if "wind_u" in data else np.zeros(land.shape, dtype=float)
-        wind_v = _block_mean(np.asarray(data["wind_v"]), factor) \
-            if "wind_v" in data else np.zeros(land.shape, dtype=float)
+        land = np.asarray(data["land"], dtype=bool)
+        h0, w0 = land.shape
+        factor = 1
+        land_share = land
+        lakes = np.asarray(data["lake"], dtype=bool) if "lake" in data else np.zeros_like(land)
+        elevation = np.asarray(data["elevation"], dtype=float)
+        biome = np.asarray(data["biome_id"])
+        def field(key, default=0, dtype=None):
+            return np.asarray(data[key], dtype=dtype) if key in data else np.full(land.shape, default, dtype=dtype)
+        realm = field("realm", -1, np.int16)
+        rivers = field("is_river", False, bool)
+        resources = field("resource_primary_id", 0, np.int16)
+        fantasy = field("fantasy_intensity", 0., np.float32)
+        suitability = field("suitability", 0., np.float32)
+        rockiness = field("soil_rockiness", 0., np.float32)
+        current_u, current_v = field("current_u", 0., np.float32), field("current_v", 0., np.float32)
+        wind_u, wind_v = field("wind_u", 0., np.float32), field("wind_v", 0., np.float32)
         temp_key = ("temp_coldest" if season == "midwinter" else
                     "temp_warmest" if season == "midsummer" else "temp_annual")
-        temperature = _block_mean(np.asarray(data[temp_key]), factor)
+        temperature = np.asarray(data[temp_key])
         runoff_key = f"runoff_{season}_mm"
-        runoff = (_block_mean(np.asarray(data[runoff_key]), factor)
-                  if runoff_key in data else
-                  _block_mean(np.asarray(data.get("runoff_annual_mm",
-                                                   data["precip_annual"])), factor))
+        runoff = np.asarray(data[runoff_key] if runoff_key in data else
+            data["runoff_annual_mm"] if "runoff_annual_mm" in data else data["precip_annual"])
 
     h, w = land.shape
-    grid = Grid(w, h, radius)
+    grid = TravelGrid(w, h, radius)
     if temporal:
         realm, _known_realms = temporal.realm_grid(h, w)
         # Historical-only towns use the saved grid's geometry too.
@@ -149,13 +133,14 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     if mode == "rail" and not rails.any():
         raise ValueError("No railway is established in this historical year" if temporal else
                          "This world has no railway; draw one with the Road tool")
-    gy, gx = np.gradient(elevation)
+    gy = np.gradient(elevation, axis=0)
+    gx = (np.roll(elevation, -1, axis=1) - np.roll(elevation, 1, axis=1)) / 2
     dy_m = max(np.pi * radius / h * 1000.0, 1.0)
     dx_m = np.maximum(2.0 * np.pi * radius * np.cos(grid.lat2d) / w * 1000.0, 1.0)
     slope = np.hypot(gy / dy_m, gx / dx_m)
 
     if mode == "ship":
-        passable = ~land
+        passable = ~land & ~lakes
         cell_cost = np.ones_like(elevation, dtype=float)
         # Sea ice and violent magical waters are navigable but costly.
         cell_cost += np.clip((-temperature - 2.0) / 25.0, 0.0, 1.5)
@@ -198,9 +183,36 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     def endpoint(place):
         row = int(np.clip(int(place["row"]) // factor, 0, h - 1))
         col = int(int(place["col"]) // factor) % w
-        return _nearest(passable, row, col, radius=14 if mode == "ship" else 5)
+        if mode != "ship" and not passable[row, col]:
+            raise ValueError("The selected settlement endpoint has no passable ground in this travel mode")
+        return row, col
 
     start, goal = endpoint(start_place), endpoint(end_place)
+    from .transport_routing import NativeRouter
+    router = NativeRouter(passable, radius, diagonal_links=rails if mode == "rail" else None)
+    endpoint_access = []
+    if mode == "ship":
+        ground_router = NativeRouter(land & ~lakes, radius)
+        reach = max(float(config.get("port_max_coast_km", 160.)), grid.dlat_km)
+        def quays(cell):
+            if passable[cell]:
+                return {int(router.labels[cell]): (0., [cell])}
+            return ground_router.shore_access(cell, router.labels, reach)
+        first, last = quays(start), quays(goal)
+        shared = first.keys() & last.keys()
+        if not shared:
+            raise ValueError("No route connects these ports through reachable marine shore access")
+        basin = min(shared, key=lambda key: (first[key][0] + last[key][0], key))
+        for place, access in ((start_place, first[basin]), (end_place, last[basin])):
+            endpoint_access.append({"id": place["id"], "name": place["name"],
+                "distance_km": round(access[0], 1), "included_in_travel_days": False,
+                "route": {"type": "LineString", "coordinates": _display_coordinates(grid, access[1])}})
+        start, goal = first[basin][1][-1], last[basin][1][-1]
+        from .measurements import nearest_mask_distance_km
+        coastal_reach = max(50., grid.dlat_km)
+        coast_distance = nearest_mask_distance_km(land, radius, max_distance_km=coastal_reach)
+        # This is a geographic coastal zone, not a visibility/shelter claim.
+        land_share = np.isfinite(coast_distance)
     boundary = _realm_boundary_mask(realm, land)
     selected_cost = _profile_cost(
         cell_cost, profile, mode=mode, roads=roads, fantasy=fantasy,
@@ -209,14 +221,20 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     path, routing_score = _astar(
         passable, selected_cost, grid, start, goal,
         current_u=current_u if mode == "ship" else None,
-        current_v=current_v if mode == "ship" else None)
+        current_v=current_v if mode == "ship" else None, router=router)
     distance_km = _route_distance(grid, path)
     effective_distance_km = _path_effective_distance(
         grid, path, cell_cost,
         current_u=current_u if mode == "ship" else None,
         current_v=current_v if mode == "ship" else None)
     speed = float(MODES[mode]["speed_km_day"])
-    days = effective_distance_km / speed
+    edge_days = _physical_edge_costs(grid, path, cell_cost,
+        current_u if mode == "ship" else None, current_v if mode == "ship" else None) / speed
+    days = float(edge_days.sum())
+    weights = _cell_distance_weights(grid, path)
+    total_weight = float(weights.sum()) or 1.
+    def weighted_share(values, cell_weights=weights):
+        return float(np.dot(np.asarray(values, dtype=float), cell_weights) / (float(cell_weights.sum()) or 1.))
 
     path_realms = [int(realm[cell]) for cell in path if int(realm[cell]) >= 0]
     realm_sequence = []
@@ -247,10 +265,10 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                        ("mangrove", "tidal mangrove")):
         if key not in BIOME_INDEX:
             continue
-        share = float(np.mean(path_biomes == BIOME_INDEX[key])) if len(path) else 0.0
+        share = weighted_share(path_biomes == BIOME_INDEX[key]) if len(path) else 0.0
         if share >= 0.025:
             hazards.append({"label": label, "share": round(share, 3)})
-    fantasy_share = float(np.mean([fantasy[cell] > 0.28 for cell in path]))
+    fantasy_share = weighted_share([fantasy[cell] > 0.28 for cell in path])
     if fantasy_share >= 0.02:
         hazards.append({"label": "supernatural exposure", "share": round(fantasy_share, 3)})
     river_crossings = sum(bool(rivers[b]) and not bool(rivers[a])
@@ -258,25 +276,26 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
 
     elevation_profile = (_elevation_profile(grid, path, elevation)
                          if mode != "ship" else None)
-    current_effect = _current_advantage(path, current_u, current_v, mode, w)
-    wind_effect = _wind_advantage(path, wind_u, wind_v, mode, w)
+    current_effect = _current_advantage(path, current_u, current_v, mode, w, grid=grid, cell_cost=cell_cost)
+    wind_effect = _wind_advantage(path, wind_u, wind_v, mode, w, grid=grid)
     supplies = (_supply_plan(path, grid, mode, party_size, days, biome, runoff,
                              config.get("biome_vocabulary") or "terran",
-                             railways=rails if mode == 'rail' else None)
+                             railways=rails if mode == 'rail' else None, edge_days=edge_days)
                 if mode != "ship" else None)
     nautical_catalog = {**catalog, "_start": start_place, "_end": end_place}
     nautical = (_nautical_plan(
         path, grid, land_share, temperature, fantasy, wind_u, wind_v,
-        nautical_catalog, factor, party_size, days, distance_km)
+        nautical_catalog, factor, party_size, days, distance_km, edge_days=edge_days)
         if mode == "ship" else None)
     if nautical:
+        nautical["coastal_buffer_km"] = round(coastal_reach, 1)
         hazards = nautical["hazards"]
 
-    resource_counts: Dict[int, int] = {}
-    for cell in path:
+    resource_counts: Dict[int, float] = {}
+    for cell, weight in zip(path, weights):
         resource_id = int(resources[cell])
         if 0 < resource_id < len(RESOURCE_NAMES):
-            resource_counts[resource_id] = resource_counts.get(resource_id, 0) + 1
+            resource_counts[resource_id] = resource_counts.get(resource_id, 0) + float(weight)
     market_opportunities = []
     for resource_id, count in sorted(resource_counts.items(),
                                      key=lambda item: item[1], reverse=True):
@@ -284,10 +303,10 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         market_opportunities.append({
             "source": resource_name,
             "goods": RESOURCE_TRADE_GOODS.get(resource_name, resource_name.lower()),
-            "route_share": round(count / max(1, len(path)), 3),
+            "route_share": round(count / total_weight, 3),
         })
     if not market_opportunities:
-        path_biome_counts = np.bincount(path_biomes, minlength=len(BIOME_NAMES))
+        path_biome_counts = np.bincount(path_biomes, weights=weights, minlength=len(BIOME_NAMES))
         dominant = int(np.argmax(path_biome_counts)) if path_biome_counts.size else 0
         from .biome_traits import get_vocabulary
         _goods = get_vocabulary(config.get("biome_vocabulary") or "terran")
@@ -297,7 +316,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         if dominant in biome_goods:
             market_opportunities.append({
                 "source": BIOME_NAMES[dominant], "goods": biome_goods[dominant],
-                "route_share": round(float(path_biome_counts[dominant] / max(1, len(path))), 3),
+                "route_share": round(float(path_biome_counts[dominant] / total_weight), 3),
             })
 
     route_sample = path[::max(1, len(path) // 120)]
@@ -337,7 +356,8 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         places=[p for p in catalog["places"] if p["id"] not in {start_id, end_id}],
         factor=factor, realm_name=realm_name,
         vocabulary=config.get("biome_vocabulary") or "terran",
-        road_code=road_code, rail_code=rail_code)
+        road_code=road_code, rail_code=rail_code, edge_days=edge_days,
+        coastal_zone=land_share if mode == "ship" else None)
     primary_cells = set(path)
     alternatives = []
     for alternate_profile in PROFILES:
@@ -350,7 +370,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         alternate_path, alternate_routing_score = _astar(
             passable, alternate_cost, grid, start, goal,
             current_u=current_u if mode == "ship" else None,
-            current_v=current_v if mode == "ship" else None)
+            current_v=current_v if mode == "ship" else None, router=router)
         alternate_effective_distance_km = _path_effective_distance(
             grid, alternate_path, cell_cost,
             current_u=current_u if mode == "ship" else None,
@@ -374,7 +394,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
             "routing_score": round(alternate_routing_score, 1),
             "travel_days": round(alternate_effective_distance_km / speed, 1),
             "border_crossings": max(0, len(compressed) - 1),
-            "road_share": (round(float(np.mean([roads[cell] for cell in alternate_path])), 3)
+            "road_share": (round(weighted_share([roads[cell] for cell in alternate_path], _cell_distance_weights(grid, alternate_path)), 3)
                            if mode != "ship" else None),
             "ascent_m": (alternate_profile_elevation["ascent_m"]
                          if alternate_profile_elevation else None),
@@ -403,12 +423,12 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         "travel_days": round(days, 1),
         "border_crossings": int(border_crossings),
         "river_crossings": int(river_crossings),
-        "road_share": (round(float(np.mean([roads[cell] for cell in path])), 3)
+        "road_share": (round(weighted_share([roads[cell] for cell in path]), 3)
                        if mode != "ship" else None),
         # Which roads and railways the route runs on, by share of its length.
-        "route_kinds": (_route_kinds_along(path, road_code, rail_code)
+        "route_kinds": (_route_kinds_along(path, road_code, rail_code, weights=weights)
                         if mode != "ship" else []),
-        "rail_share": (round(float(np.mean([rails[cell] for cell in path])), 3)
+        "rail_share": (round(weighted_share([rails[cell] for cell in path]), 3)
                        if mode == "rail" else None),
         "hazards": hazards,
         "resources_encountered": [RESOURCE_NAMES[index] for index in path_resources],
@@ -424,8 +444,9 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         "journal": journal,
         "alternatives": alternatives,
         "route": {"type": "LineString", "coordinates": coordinates},
+        "routing_model": ROUTING_MODEL,
+        "endpoint_access": endpoint_access,
         "grid_note": (
-            f"Solved on a {w}×{h} story-scale routing grid derived from the "
-            f"saved {w0}×{h0} simulation; estimates preserve major terrain, "
-            "water, roads, seasons, realms and currents."),
+            f"Solved on the saved {w}×{h} terrain cells, preserving narrow land and water passages. "
+            "Journey times remain estimates based on the selected travel assumptions."),
     }

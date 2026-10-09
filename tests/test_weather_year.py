@@ -299,10 +299,13 @@ class Vectors(Fixture):
         self.assertEqual(len(data["u"][0]), data["cols"])
         self.assertAlmostEqual(data["u"][0][0], 4.0, places=1)
         self.assertNotIn("sea", data)
+        self.assertEqual(data["units"], "m/s")
 
     def test_current_vectors_carry_a_sea_mask(self):
         data = wy.vectors(self.world, "current", 0, 12, columns=60)
         self.assertIn("sea", data)
+        self.assertEqual(data["units"], "relative vector")
+        self.assertIn("not calibrated", data["basis"])
         self.assertEqual(len(data["sea"]), data["rows"])
         self.assertGreater(data["speed_reference"], 0.0)
         flat = [cell for row in data["sea"] for cell in row]

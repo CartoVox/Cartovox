@@ -32,7 +32,7 @@ def _lore():
                     "government_alternatives": [{"type": "Harbour Compact"}],
                     "territory_share_pct": 3.5, "strategic_strength": "Holds the delta.",
                     "strategic_vulnerability": "Open frontier.", "allies": [],
-                    "rivals": ["Skirathing"], "disputes": [],
+                    "neighbours": ["Skirathing"], "rivals": ["Skirathing"], "disputes": [],
                     "presentation_tier": "promoted", "promotion_sources": ["primary_cradle"],
                     "ruler": {"name": "Kawadera", "title": "Tide Sovereign"}}],
         "religions": [{"id": "religion_1", "name": "The Tide"}],
@@ -66,7 +66,8 @@ def test_suggestions_go_and_what_the_maps_need_stays():
     # The maps, labels, gazetteer and city plans read these.
     assert (realm["name"], realm["capital"], realm["culture_name"]) == (
         "Miyakoku", "Morimiya", "The Morimi")
-    assert realm["territory_share_pct"] == 3.5 and realm["rivals"] == ["Skirathing"]
+    assert realm["territory_share_pct"] == 3.5 and realm["neighbours"] == ["Skirathing"]
+    assert realm["rivals"] == []
     assert realm["presentation_tier"] == "promoted"
     # The invented parts are empty, and say so.
     for field in ("government_type", "government_desc", "strategic_strength",
@@ -82,7 +83,7 @@ def test_suggestions_go_and_what_the_maps_need_stays():
     place = lore["places_of_power"][0]
     assert place["name"] == "Parthelas' Chase" and place["lat"] == 23.9
     assert place["origin_legend"] is None and place["supernatural_phenomenon"] is None
-    assert lore["trade"]["resources"] == [{"id": "r1", "name": "rice"}]
+    assert lore["trade"]["resources"] == []
     assert lore["generated_lore"] == "none"
 
 

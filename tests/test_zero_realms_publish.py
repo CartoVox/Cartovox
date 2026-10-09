@@ -44,6 +44,8 @@ def zero(tmp_path_factory):
             current_iterations=40, erosion_passes=1, n_cradles=4, n_secondary=6, n_towns=40,
             realm_source="authored", atlas_supersample=1),
             atlas_enabled=True)
+        from world.publication import verify
+        assert verify(built)["verified"], verify(built)
         audits = {path: dict(audit) for path, audit in atlas.PLATE_AUDITS.items()
                   if path.startswith(str(built))}
         yield {"root": root, "world": built, "audits": audits}
@@ -91,6 +93,50 @@ def test_the_world_has_towns_roads_and_tongues_but_no_realm(zero):
     assert lore["realms"] == [] and lore["cultures"] == []
 
 
+def test_published_measurements_and_dossiers_match_the_saved_spherical_fields(zero):
+    from world.analysis import label_components
+    from world.calibration_world import collect_world_metrics
+    from world.gazetteer import build_gazetteer_entry
+    from world.sphere import Grid
+
+    world = zero["world"]
+    summary = _json(world / "world_summary.json")
+    config = _json(world / "world_config.json")
+    grid = Grid(config["width"], config["height"], config["radius_km"])
+    book = (world / "WORLDBOOK.md").read_text()
+    with np.load(world / "world_data.npz") as fields:
+        land = fields["land"]
+        _, components = label_components(grid, land, min_area_km2=8000)
+        for saved, component in zip(summary["landmasses"], components, strict=True):
+            ys, xs = component["cells"].T
+            # Independently derive the area weights from latitude, not the
+            # helper used by the publisher. Float32 archive rounding is allowed.
+            weights = np.cos(np.radians(grid.lat2d_deg[ys, xs]))
+            for name, field in (("mean_temp_c", "temp_annual"),
+                                ("mean_precip_mm", "precip_annual"),
+                                ("mean_elev_m", "elevation")):
+                expected = np.average(fields[field][ys, xs].astype(float), weights=weights)
+                assert saved[name] == pytest.approx(expected, abs=0.001)
+            fid = f"L{saved['rank']}"
+            # The numerical island inventory also includes unnamed islands;
+            # the Compendium deliberately exposes named features only.
+            if fid in summary["names"].get("continents", {}):
+                entry = build_gazetteer_entry(str(world), f"continents:{fid}")
+                climate = next(f["value"] for s in entry["sections"] for f in s["facts"]
+                               if f["label"] == "Mean climate")
+                assert f"{saved['mean_temp_c']:.1f} °C" in climate
+                assert f"{saved['mean_precip_mm']:,.0f} mm" in climate
+            row = next(line for line in book.splitlines() if line.startswith(f"| L{saved['rank']} "))
+            assert f"{saved['mean_temp_c']:.1f} °C" in row
+            assert f"{saved['mean_precip_mm']:,.0f} mm" in row
+        metrics = collect_world_metrics(world)["metrics"]
+        weights = np.cos(np.radians(grid.lat2d_deg[land]))
+        for key, field in (("land_temperature_mean_c", "temp_annual"),
+                           ("land_precipitation_mean_mm", "precip_annual")):
+            assert metrics[key] == pytest.approx(np.average(fields[field][land], weights=weights))
+    assert summary["measurements"]["regional_weighting"] == "spherical cell area"
+
+
 def test_no_generated_text_says_none_or_names_a_placeholder_realm(zero):
     offenders = []
     for path in zero["world"].rglob("*"):
@@ -118,7 +164,11 @@ def test_codex_pages_say_the_world_has_no_realms(zero):
 
     timeline = (pages / "Timeline.md").read_text(encoding="utf-8")
     assert "No realm holds any of" in timeline
-    assert "No realm has a hearth yet" in timeline
+    assert "Proposal · early settlement" not in timeline
+    # Real transport between independent towns can still inspire a proposal.
+    lore = _json(zero["world"] / "world_lore.json")
+    assert lore["trade"]["routes"]
+    assert "Proposal · early exchange" in timeline
 
     diplomacy = (pages / "Diplomacy.md").read_text(encoding="utf-8")
     assert NO_REALMS_YET in diplomacy

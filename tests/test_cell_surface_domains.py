@@ -54,6 +54,28 @@ def _inspect(root, col):
     return inspect_world_cell(str(root), -11.25, -180 + (col + 0.5) * 22.5)
 
 
+def test_drainage_terrain_inspection_preserves_missing_zero_and_signed_changes(saved_surface_world):
+    root, fields = saved_surface_world
+    legacy = _inspect(root, 6)['hydrology']
+    assert legacy['terrain_repair_model'] is None
+    assert legacy['terrain_repair_m'] is None
+    assert legacy['terrain_repair_protected'] is None
+    shape = fields['land'].shape
+    fields['drainage_terrain_schema'] = np.asarray(1, dtype=np.int16)
+    fields['drainage_terrain_delta_m'] = np.zeros(shape)
+    fields['drainage_terrain_delta_m'][4, 6] = -12.345
+    fields['drainage_terrain_protected'] = np.zeros(shape, dtype=bool)
+    fields['drainage_terrain_protected'][4, 8] = True
+    np.savez_compressed(root/'world_data.npz', **fields)
+    lowered = _inspect(root, 6)['hydrology']
+    assert lowered['terrain_repair_model'] == 1
+    assert lowered['terrain_repair_m'] == -12.345
+    assert lowered['terrain_repair_protected'] is False
+    kept = _inspect(root, 8)['hydrology']
+    assert kept['terrain_repair_m'] == 0
+    assert kept['terrain_repair_protected'] is True
+
+
 @pytest.mark.parametrize("col,water_body", [(0, "ocean"), (1, "lake"), (7, "lake")])
 def test_open_water_keeps_geology_but_not_terrestrial_surface_readings(
         saved_surface_world, col, water_body):
@@ -84,10 +106,13 @@ def test_open_water_keeps_geology_but_not_terrestrial_surface_readings(
         assert "Lake-bed elevation" in evidence
         assert "not its water-surface level" in evidence["Lake-bed elevation"]["note"]
         assert cell["climate"]["current_speed"] is None
+        assert cell["climate"]["current_units"] is None
         assert cell["climate"]["sst_anomaly_c"] is None
     else:
         assert "Seafloor elevation" in evidence
         assert cell["climate"]["current_speed"] == 0.5
+        assert cell["climate"]["current_units"] == "relative vector"
+        assert "not calibrated" in cell["climate"]["current_basis"]
     assert hashlib.sha256(archive.read_bytes()).hexdigest() == before
 
 
@@ -149,3 +174,17 @@ def test_point_shoreline_matches_tides_grid_including_seam_and_poles():
         coast = land & ~grid.neighbors8(land).all(axis=0)
         for row, col in np.argwhere(land):
             assert _coastal_land(land, row, col) == bool(coast[row, col])
+
+
+def test_missing_currents_are_unknown_while_zero_is_a_calm_relative_vector(saved_surface_world):
+    root, fields = saved_surface_world
+    for key in ('current_u', 'current_v'):
+        fields[key][:] = 0.
+    np.savez_compressed(root / 'world_data.npz', **fields)
+    calm = _inspect(root, 0)['climate']
+    assert calm['current_speed'] == 0.
+    assert calm['current_units'] == 'relative vector'
+    fields.pop('current_v')
+    np.savez_compressed(root / 'world_data.npz', **fields)
+    missing = _inspect(root, 0)['climate']
+    assert missing['current_speed'] is None and missing['current_units'] is None

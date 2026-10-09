@@ -128,6 +128,21 @@ class LoadSavedConfigTests(unittest.TestCase):
             self.assertIn(name, report["rejected"])
             self.assertEqual(getattr(cfg, name), getattr(CONFIG, name))
 
+    def test_conversion_failures_and_text_clamps_are_in_the_migration_report(self):
+        for name, value in (("radius_km", "unknown"), ("seed", float("inf")),
+                            ("width", 500.5), ("save_json", "perhaps"),
+                            ("terrain_heightmap_path", None)):
+            saved = full_config()
+            saved[name] = value
+            cfg, report = load_saved_config(saved)
+            self.assertIn(name, report["rejected"])
+            self.assertFalse(report["is_current"])
+            self.assertEqual(getattr(cfg, name), getattr(CONFIG, name))
+        saved = full_config()
+        saved["axial_tilt_deg"] = "400"
+        cfg, report = load_saved_config(saved)
+        self.assertEqual(report["clamped"]["axial_tilt_deg"]["to"], cfg.axial_tilt_deg)
+
     def test_a_config_written_before_versions_existed_is_recognised(self):
         saved = full_config()
         saved.pop(SCHEMA_VERSION_FIELD)

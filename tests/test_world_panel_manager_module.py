@@ -319,3 +319,19 @@ def test_the_planet_starts_folded_at_laptop_widths_and_remembers_the_author():
     assert result["remembered"] is False
     assert result["wide"] is False
     assert result["query"] == "(max-width: 1280px)"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_planet_can_be_closed_and_reopened_when_storage_is_unavailable():
+    result = _run("""
+      nodes.set('btn-close-planet',control('btn-close-planet'));
+      context.storage={getItem(){throw new Error('blocked');},setItem(){throw new Error('blocked');}};
+      const controller=panels.create(context);controller.setupPlanetToggle();
+      nodes.get('btn-close-planet').click();
+      const closed=nodes.get('world-planet').classes.has('is-put-away');
+      nodes.get('btn-toggle-planet').click();
+      process.stdout.write(JSON.stringify({closed,
+        reopened:!nodes.get('world-planet').classes.has('is-put-away'),
+        pressed:nodes.get('btn-toggle-planet')['aria-pressed']}));
+    """)
+    assert result == {"closed": True, "reopened": True, "pressed": "true"}

@@ -41,10 +41,11 @@ def event(world, action, year, *, target='', name='', realm='', until=None, geom
 
 
 def saved_run(world, *, variant=0):
+    from world.history_engine import ENGINE_VERSION
     fp = fingerprint(read_world(str(world)))
     key = f'{fp}:fixture:{variant}'
-    run = {'key':key,'fingerprint':fp,'params':{'start_year':0,'span':100,'tempo':'steady'},'events':[]}
-    eras = {'key':key,'fingerprint':fp,'start_year':0,'end_year':99,
+    run = {'key':key,'engine_version':ENGINE_VERSION,'fingerprint':fp,'params':{'start_year':0,'span':100,'tempo':'steady'},'events':[]}
+    eras = {'key':key,'engine_version':ENGINE_VERSION,'fingerprint':fp,'start_year':0,'end_year':99,
         'owners':{'initial':[0,1],'keyframes':[],'changes':[[50,0,1]] if variant == 0 else [[50,1,0]]},
         'realms':[{'id':'C1','name':'Kingdom of the Vale'},{'id':'C2','name':'Saltmere League'}],
         'towns':[{'id':'t1','name':'Old Town','names':[[0,'Old Town'],[40,'New Town']], 'lon':-67.5,'lat':-12.5,
@@ -383,6 +384,59 @@ def test_malformed_preview_parcels_are_unavailable_without_zero_day_fallback(wor
     assert HistoricalState(str(world),60,PREVIEW).metadata['status'] == 'unavailable'
     with pytest.raises(ValueError,match='ownership'):
         solve_travel_route(str(world),'C1','s1',year=60,history_branch=PREVIEW)
+
+
+def test_native_snapshot_keeps_a_one_cell_owner_at_a_settlement(world):
+    from world.history_parcels import parcel_labels
+    # Enlarge the fixture's saved source, then put one historical owner at C1.
+    # Sampling at the old 480-cell width would miss this cell altogether.
+    with np.load(world / 'world_data.npz') as data:
+        arrays = {key: np.repeat(np.repeat(data[key], 20, axis=0), 20, axis=1) for key in data.files}
+    np.savez_compressed(world / 'world_data.npz', **arrays)
+    eras = saved_run(world, variant=1)
+    eras['owners']['changes'] = []
+    save(world / 'history_eras.json', eras)
+    labels = np.where(arrays['land'], 0, -1).astype(np.int32)
+    city = next(row for row in travel_places(str(world))['places'] if row['id'] == 'C1')
+    h, w = labels.shape
+    r, c = int((90-city['lat']) / 180*h), int((city['lon']+180) / 360*w) % w
+    labels[r, c] = 1
+    np.savez_compressed(world / 'history_parcels.npz', labels=labels)
+    assert HistoricalState(str(world), 60, PREVIEW).place_facts('C1')['realm'] == 'Saltmere League'
+    result = apply_to_chronicle(str(world))
+    path = world / STATE_DIR / (result['state_key'] + '.json')
+    snapshot = json.loads(path.read_text())
+    assert snapshot['schema_version'] == 2 and isinstance(snapshot['labels'], dict)
+    np.testing.assert_array_equal(parcel_labels(snapshot['labels']), labels)
+    state = HistoricalState(str(world), 60)
+    assert state.place_facts('C1')['realm'] == 'Saltmere League'
+    owners, known = state.realm_grid(h, w)
+    np.testing.assert_array_equal(owners, labels)
+    np.testing.assert_array_equal(known, labels >= 0)
+    assert path.stat().st_size < 100_000
+    # The immutable-state digest must cover the compressed labels too.
+    snapshot['labels']['data'] = snapshot['labels']['data'][:-4] + 'AAAA'
+    save(path, snapshot)
+    assert HistoricalState(str(world), 60).metadata['status'] == 'unavailable'
+
+
+def test_legacy_nested_list_snapshot_is_still_readable(world):
+    import hashlib
+    from world.historical_state import _snapshot_owners
+    saved_run(world)
+    result = apply_to_chronicle(str(world))
+    path = world / STATE_DIR / (result['state_key'] + '.json')
+    data = json.loads(path.read_text())
+    labels, owners = _snapshot_owners(data, 60)
+    data.update(schema_version=1, labels=labels.tolist())
+    np.testing.assert_array_equal(_snapshot_owners(data, 60)[1], owners)
+    raw = json.dumps(data, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()
+    old_key = hashlib.sha256(raw).hexdigest()
+    (world / STATE_DIR / (old_key + '.json')).write_bytes(raw)
+    # Replace only the reference to model an accepted pre-upgrade state.
+    map_path = world / 'historical_map.json'
+    map_path.write_text(map_path.read_text().replace(result['state_key'], old_key))
+    assert HistoricalState(str(world), 60).place_facts('C1')['realm'] == 'Saltmere League'
 
 
 def test_saved_route_alignment_and_historical_target_choices_survive_current_edits(world):

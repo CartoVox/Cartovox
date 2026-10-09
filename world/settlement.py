@@ -306,7 +306,7 @@ class Settlements:
                 result[row, col] = self.KEPT_ROUTE_COST
         return result
 
-    def _place_route_changes(self, kind, roles, pts, shape):
+    def _place_route_changes(self, kind, roles, pts, shape, *, tolerance=1):
         """Re-key each route edit of one kind by the places at its line's ends.
 
         A route edit names its two places by role, but a rebuild can renumber
@@ -334,7 +334,7 @@ class Settlements:
                 near = [(max(abs(r - row), min(abs(c - col), width - abs(c - col))), i)
                         for i, (r, c) in enumerate(pts)]
                 reach, index = min(near) if near else (2, None)
-                ends.append(roles[index] if reach <= 1 else None)
+                ends.append(roles[index] if reach <= tolerance else None)
             if None in ends or ends[0] == ends[1]:
                 continue
             new_key = self._route_key(kind, *ends)
@@ -355,7 +355,7 @@ class Settlements:
     # ------------------------------------------------------------------
 
     def _cost_field(self):
-        """Cost per cell of moving through it. High is impassable-ish."""
+        """Dimensionless terrain friction; route passability is a separate mask."""
         cfg = self.cfg
         slope = self.hyd.max_slope
         elev = self.elev
@@ -364,9 +364,8 @@ class Settlements:
         cost = np.ones(elev.shape, np.float64)
         cost += 22.0 * np.clip(slope, 0, 0.25) / 0.25          # climbing hurts
         cost += 6.0 * smoothstep(700.0, 3200.0, elev)          # altitude hurts
-        # And above the wall height a road simply does not go: it detours to a
-        # pass, however far round, which is what real routes do and what makes
-        # the pass worth fortifying.
+        # High ground strongly discourages roads. This is a preference, not
+        # proof that every generated summit is a strategically necessary pass.
         cost += 90.0 * smoothstep(cfg.road_wall_elev_m - 700.0,
                                   cfg.road_wall_elev_m, elev)
         # Soft ground and permanent ice, by trait: a road is slowed by what
@@ -408,6 +407,8 @@ class Settlements:
         drew are built either way ("Only the roads I draw"), unless
         ``drawn_roads`` is off too ("No roads").
         """
+        from .transport_routing import MODEL_VERSION
+        self.routing_model = MODEL_VERSION
         self.roads = []
         self.road_class = []
         self.road_ends = []
@@ -454,7 +455,6 @@ class Settlements:
         """
         from .drawn_rivers import river_cells
         height, width = self.land.shape
-        k = max(1, int(getattr(self.cfg, "road_coarsen", 4)))
         radius_km = float(getattr(self.g, "radius_km", 6371.0))
         cell_km = np.pi * radius_km / height
         places = self._author_road_places()
@@ -490,11 +490,9 @@ class Settlements:
             if len(cells) < 2:
                 self.author_road_results[key] = {"status": "invalid"}
                 continue
-            # Saved a coarse step apart, as a generated route is, so the two
-            # are drawn and measured alike.
-            kept = cells[::k]
-            if kept[-1] != cells[-1]:
-                kept.append(cells[-1])
+            # Retain every bend in the authored line; decimation can shortcut
+            # an isthmus or a deliberate shore-following route.
+            kept = cells
             rows, cols = np.asarray(cells).T
             on_land = float(np.mean(self.land[rows, cols]))
             self.author_road_results[key] = {
@@ -565,6 +563,9 @@ class Settlements:
         built = []
         for key, path, ends, records, span, lane in self._lay_author_routes(lanes, "sea_lane"):
             self.sea_lanes.append(path)
+            if not hasattr(self, "sea_lane_access"):
+                self.sea_lane_access = [None] * (len(self.sea_lanes) - 1)
+            self.sea_lane_access.append(None)
             self.sea_lane_roles.append(ends)
             # The harbours it joins, as a generated lane records them, so the
             # plates can name it and travel can take it; a town or open water
@@ -576,33 +577,23 @@ class Settlements:
         return built
 
     def _build_generated_routes(self):
-        """
-        Least-cost paths between nearby settlements, solved on a coarsened grid.
-
-        Dijkstra over a million cells for every pair of towns is needlessly
-        expensive; the route only has to be right at the scale a road is drawn,
-        and coarsening by 4 cuts the search space by 16 with no visible loss.
-        """
+        """Nearby settlements joined by valid paths on the native ground."""
+        from .transport_routing import NativeRouter
         cfg, g = self.cfg, self.g
-        k = max(1, int(cfg.road_coarsen))
         cost = self._cost_field()
-        cc = self._coarse(cost, k)
-        ch, cw = cc.shape
-        land_c = self._coarse(self.land.astype(float), k) > 0.4
-
+        ground = self.land & ~np.asarray(getattr(self.hyd, "lake", False), dtype=bool)
+        router = NativeRouter(ground, g.radius_km)
         nodes = self.civ.cradles + self.civ.secondary
         roles = self._place_roles(self.civ)
-        pts = []
-        for n in nodes:
-            r, c = n["row"] // k, n["col"] // k
-            pts.append((min(r, ch - 1), min(c, cw - 1)))
+        pts = [(int(n["row"]), int(n["col"])) for n in nodes]
 
         xyz = g.xyz
         self.roads = []
         self.road_class = []
         self.road_ends = []
         seen_pairs = set()
-        self._place_route_changes("road", roles, pts, cc.shape)
+        self._place_route_changes("road", roles, pts, cost.shape,
+                                  tolerance=max(1, int(cfg.road_coarsen)))
 
         for a in range(len(pts)):
             # Connect each settlement to its few nearest neighbours only, or the
@@ -628,10 +619,10 @@ class Settlements:
                     self._record_route_edit(change)
                     continue
                 edited_cost = self._edited_route_cost(
-                    cc, change, k, pts[a], pts[b], land_c)
-                path = self._dijkstra(edited_cost, land_c, pts[a], pts[b])
-                if path:
-                    self.roads.append(np.array(path) * k + k // 2)
+                    cost, change, 1, pts[a], pts[b], ground)
+                path = router.solve(edited_cost, pts[a], pts[b])
+                if path and len(path) > 1:
+                    self.roads.append(np.asarray(path, dtype=int))
                     self.road_ends.append([roles[a], roles[b]])
                     self._record_route_edit(change)
                     # A road's rank is the rank of what it joins. Drawing every
@@ -657,10 +648,9 @@ class Settlements:
             if (a, b) in seen_pairs:
                 continue
             seen_pairs.add((a, b))
-            path = self._dijkstra(self._kept_route_cost(cc, change, land_c),
-                                  land_c, pts[a], pts[b])
-            if path:
-                self.roads.append(np.array(path) * k + k // 2)
+            path = router.solve(self._kept_route_cost(cost, change, ground), pts[a], pts[b])
+            if path and len(path) > 1:
+                self.roads.append(np.asarray(path, dtype=int))
                 self.road_ends.append([roles[a], roles[b]])
                 self._record_route_edit(change)
                 n_cradles = len(self.civ.cradles)
@@ -668,55 +658,6 @@ class Settlements:
                 self.road_class.append("trunk" if prime == 2
                                        else "spur" if prime == 1 else "track")
         return self.roads
-
-    def _dijkstra(self, cost, land_c, start, goal, max_expand=900000):
-        h, w = cost.shape
-        sy, sx = start
-        gy, gx = goal
-        if not land_c[sy, sx] or not land_c[gy, gx]:
-            return None
-
-        INF = np.inf
-        dist = np.full((h, w), INF)
-        prev = np.full((h, w, 2), -1, np.int32)
-        dist[sy, sx] = 0.0
-        pq = [(0.0, sy, sx)]
-        steps = ((-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0),
-                 (-1, -1, 1.414), (-1, 1, 1.414), (1, -1, 1.414), (1, 1, 1.414))
-        expanded = 0
-
-        while pq:
-            dcur, y, x = heapq.heappop(pq)
-            if dcur > dist[y, x]:
-                continue
-            if (y, x) == (gy, gx):
-                break
-            expanded += 1
-            if expanded > max_expand:
-                return None
-            if not expanded & 2047:
-                checkpoint()
-            for dy, dx, mul in steps:
-                ny = y + dy
-                nx = (x + dx) % w                     # longitude wraps
-                if ny < 0 or ny >= h:
-                    continue
-                nd = dcur + cost[ny, nx] * mul
-                if nd < dist[ny, nx]:
-                    dist[ny, nx] = nd
-                    prev[ny, nx] = (y, x)
-                    heapq.heappush(pq, (nd, ny, nx))
-
-        if not np.isfinite(dist[gy, gx]):
-            return None
-        path = [(gy, gx)]
-        while path[-1] != (sy, sx):
-            py, px = prev[path[-1][0], path[-1][1]]
-            if py < 0:
-                return None
-            path.append((int(py), int(px)))
-        path.reverse()
-        return path
 
     # ------------------------------------------------------------------
 
@@ -1232,6 +1173,9 @@ class Settlements:
         cheap, the open ocean slightly less cheap than the coast, and land is a
         wall -- the mirror of the road problem.
         """
+        from .transport_routing import MODEL_VERSION
+        self.routing_model = MODEL_VERSION
+        self.sea_lane_access = []
         self.sea_lanes = []
         self.sea_lane_ends = []
         self.sea_lane_roles = []
@@ -1248,34 +1192,28 @@ class Settlements:
     def _build_generated_sea_lanes(self):
         """The least-cost lanes between the world's harbours."""
         cfg, g = self.cfg, self.g
-        k = max(1, int(cfg.road_coarsen))
-        elev_c = self._coarse(self.elev, k)
-        land_c = self._coarse(self.land.astype(float), k) > 0.4
-        # Hug the coast: shallow water is cheaper than the deep ocean.
-        cost = np.where(land_c, 400.0, 1.0 + 2.2 * np.clip(-elev_c / 4000.0, 0, 1))
-        h, w = cost.shape
-
+        from .transport_routing import NativeRouter, path_cost
+        lake = np.asarray(getattr(self.hyd, "lake", False), dtype=bool)
+        ground = self.land & ~lake
+        water = ~self.land & ~lake
+        marine = NativeRouter(water, g.radius_km)
+        shore = NativeRouter(ground, g.radius_km)
+        # Shallow water is preferred, but land and lakes are hard barriers.
+        cost = 1.0 + 2.2 * np.clip(-self.elev / 4000.0, 0, 1)
         ports = []
         nodes = self.civ.cradles + self.civ.secondary
         roles = self._place_roles(self.civ)
         for role, c in zip(roles, nodes):
             if c["coast_distance_km"] > cfg.port_max_coast_km:
                 continue
-            y, x = min(c["row"] // k, h - 1), min(c["col"] // k, w - 1)
-            # step the node onto water so the search can leave the quay
-            best = None
-            for dy in range(-3, 4):
-                for dx in range(-3, 4):
-                    ny, nx = y + dy, (x + dx) % w
-                    if 0 <= ny < h and not land_c[ny, nx]:
-                        dd = dy * dy + dx * dx
-                        if best is None or dd < best[0]:
-                            best = (dd, ny, nx)
-            if best:
-                ports.append((best[1], best[2], c, role))
-        self.ports = [p[2] for p in ports]
-        self._place_route_changes("sea_lane", [p[3] for p in ports],
-                                  [(p[0], p[1]) for p in ports], cost.shape)
+            quays = shore.shore_access((int(c["row"]), int(c["col"])), marine.labels,
+                                       max(float(cfg.port_max_coast_km), shore.vertical))
+            if quays:
+                ports.append((quays, c, role))
+        self.ports = [p[1] for p in ports]
+        self._place_route_changes("sea_lane", [p[2] for p in ports],
+                                  [(p[1]["row"], p[1]["col"]) for p in ports], cost.shape,
+                                  tolerance=max(1, int(cfg.road_coarsen)))
 
         xyz = g.xyz
         # A zone the author set beyond reach has no lane into or out of it.
@@ -1287,7 +1225,7 @@ class Settlements:
         if self.zones is not None:
             centres, cut_off = self.zones
             zone_of = [int(np.argmax(np.asarray(centres) @ xyz[
-                p[2]["row"], p[2]["col"]])) for p in ports]
+                p[1]["row"], p[1]["col"]])) for p in ports]
         seen = set()
         for a in range(len(ports)):
             d = []
@@ -1297,8 +1235,8 @@ class Settlements:
                 if cut_off is not None and zone_of[a] != zone_of[b] and (
                         cut_off[zone_of[a]] or cut_off[zone_of[b]]):
                     continue
-                pa = xyz[ports[a][2]["row"], ports[a][2]["col"]]
-                pb = xyz[ports[b][2]["row"], ports[b][2]["col"]]
+                pa = xyz[ports[a][1]["row"], ports[a][1]["col"]]
+                pb = xyz[ports[b][1]["row"], ports[b][1]["col"]]
                 d.append((float(np.arccos(np.clip(np.dot(pa, pb), -1, 1)) * g.radius_km), b))
             d.sort()
             for dist, b in d[:2]:
@@ -1309,23 +1247,29 @@ class Settlements:
                     continue
                 seen.add(key)
                 change = self._route_change(
-                    "sea_lane", ports[a][3], ports[b][3])
+                    "sea_lane", ports[a][2], ports[b][2])
                 if change and change.get("action") == "remove":
                     self._record_route_edit(change)
                     continue
-                start = (ports[a][0], ports[a][1])
-                goal = (ports[b][0], ports[b][1])
-                edited_cost = self._edited_route_cost(
-                    cost, change, k, start, goal)
-                path = self._dijkstra(edited_cost, ~land_c, start, goal)
-                if path:
-                    self.sea_lanes.append(np.array(path) * k + k // 2)
-                    self.sea_lane_roles.append([ports[a][3], ports[b][3]])
+                best = None
+                for basin in sorted(ports[a][0].keys() & ports[b][0].keys()):
+                    access_a, first = ports[a][0][basin]
+                    access_b, last = ports[b][0][basin]
+                    start, goal = first[-1], last[-1]
+                    edited_cost = self._edited_route_cost(cost, change, 1, start, goal, water)
+                    path = marine.solve(edited_cost, start, goal)
+                    if path is None:
+                        continue
+                    score = access_a + path_cost(path, edited_cost, marine) + access_b
+                    if best is None or score < best[0]:
+                        best = (score, first[:-1] + path + last[-2::-1],
+                                [len(first) - 1, len(last) - 1])
+                if best is not None:
+                    self.sea_lanes.append(np.asarray(best[1], dtype=int))
+                    self.sea_lane_access.append(best[2])
+                    self.sea_lane_roles.append([ports[a][2], ports[b][2]])
                     self._record_route_edit(change)
-                    # Remember which two harbours a lane joins, so the plate can
-                    # name it. A trade route with no name is a dotted line; with
-                    # one it is a thing a character can be sailing on.
-                    self.sea_lane_ends.append((ports[a][2], ports[b][2], dist))
+                    self.sea_lane_ends.append((ports[a][1], ports[b][1], dist))
         return self.sea_lanes
 
     def find_passes(self):

@@ -84,6 +84,7 @@ def build_hydrology_graph(hydrology: Any) -> dict:
                                   link.get("inlet_branch_ids", [])],
             "outlet_branch_ids": [int(value) for value in
                                    link.get("outlet_branch_ids", [])],
+            **({"routing": dict(lake.routing)} if getattr(lake, "routing", None) else {}),
         })
 
     reaches = []
@@ -153,6 +154,8 @@ def build_hydrology_graph(hydrology: Any) -> dict:
         "schema_version": HYDROLOGY_GRAPH_SCHEMA_VERSION,
         "model": "Hydrology V2",
         "routing": "D-infinity distributed hillslopes and canonical channel DAG",
+        **({"lake_routing": dict(hydrology.lake_routing)}
+           if getattr(hydrology, "lake_routing", None) else {}),
         "season_names": [str(value) for value in
                          getattr(hydrology, "discharge_season_names", ())],
         "conditioning": dict(getattr(

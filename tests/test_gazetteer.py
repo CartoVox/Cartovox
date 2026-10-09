@@ -91,6 +91,9 @@ def build_world(root: Path) -> Path:
         fields[f"season_{season}_precip_raw"] = np.full(half, rain, np.float32)
         fields[f"season_{season}_wind_u"] = np.full(half, -4.0, np.float32)
         fields[f"season_{season}_wind_v"] = np.full(half, 1.0, np.float32)
+    fields["lake_id"] = np.full((H, W), -1, dtype=np.int32)
+    fields["lake_id"][18, 40] = 0
+    fields["lake"][18, 40] = True
     np.savez_compressed(world / "world_data.npz", **fields)
     _write(world / "world_config.json", {
         "config_schema_version": 12, "seed": 7, "width": W, "height": H,
@@ -395,7 +398,7 @@ def test_settlement_dossier_gathers_place_name_people_roads_and_story(world: Pat
     assert by_kind["question"][0]["evidence"] == "Rain: 800 mm"
     assert by_kind["event"][0]["status"] == "authored" and "Highport is founded." in by_kind["event"][0]["title"]
     assert by_kind["trade"][0]["text"] == "grain for timber; hazard: spring floods"
-    assert by_kind["produce"][0]["title"] == "Produces grain and wool"
+    assert by_kind["produce"][0]["title"] == "Suggested produce: grain and wool"
     assert {row["form"] for row in dossier["lexicon"]} == {"High", "Port", "Teeth", "Vale"}
     assert [row["path"] for row in dossier["pages"]] == [
         "codex/_generated/cities/Highport.md", "handbooks/Kingdom of the Vale.md"]
@@ -440,6 +443,17 @@ def test_realm_dossier_lists_its_settlements_geography_and_alternatives(world: P
     assert any(row["id"] == "story-capital" for row in dossier["sections"])
 
 
+def test_realm_lake_area_is_saved_area_and_legacy_counts_are_not_guessed(world: Path):
+    legacy = _facts(build_gazetteer_entry(str(world), "realms:C1"), "geography")
+    assert legacy["Lakes"]["value"] == "12 mapped cells of standing water (area not recorded)"
+    path = world / "world_summary.json"
+    summary = json.loads(path.read_text())
+    summary["realm_geography"]["C1"]["lake_area_km2"] = 1234.0
+    path.write_text(json.dumps(summary))
+    current = _facts(build_gazetteer_entry(str(world), "realms:C1"), "geography")
+    assert current["Lakes"]["value"] == "1,234 km² of standing water"
+
+
 def test_every_other_kind_answers_with_its_own_first_section(world: Path):
     expected = {
         "cultures:culture_1": ("culture", "The Valers"),
@@ -482,8 +496,8 @@ def test_every_other_kind_answers_with_its_own_first_section(world: Path):
     assert desert["Oases"]["value"] == "groundwater here can carry a town"
 
     lake = _facts(build_gazetteer_entry(str(world), "lakes:K1"), "lake")
-    assert lake["Kind"]["value"] == "open freshwater; drains to the sea"
-    assert lake["Water turns over"]["value"] == "every 3.5 years"
+    assert lake["Kind"]["value"] == "open freshwater; has a recorded outlet"
+    assert lake["Scenario residence estimate"]["value"] == "3.5 years"
 
     sea = build_gazetteer_entry(str(world), "waters:W1")
     assert _facts(sea, "sea")["Harbours on it"]["value"] == "Highport"
@@ -626,3 +640,47 @@ def test_atlas_summary_bookkeeping_reuses_the_canonical_gazetteer_index(world):
     summary['names']['world'] = 'Changed name'
     path.write_text(json.dumps(summary))
     assert build_gazetteer_index(str(world)) is not before
+
+
+@pytest.mark.parametrize('identity', [7, None])
+def test_lake_dossier_uses_identity_not_matching_area(world, identity):
+    # Two equally large lakes: only the raster identity identifies this anchor.
+    with np.load(world / 'world_data.npz') as archive:
+        fields = {key: archive[key] for key in archive.files}
+    fields['lake_id'] = np.full((H, W), -1, dtype=np.int32)
+    if identity is not None:
+        fields['lake_id'][18, 40] = identity
+        fields['lake'][18, 40] = True
+    np.savez_compressed(world / 'world_data.npz', **fields)
+    summary = json.loads((world / 'world_summary.json').read_text())
+    wrong = summary['standing_water']['nodes'][0]
+    wrong.update(regime='closed_saline', maximum_depth_m=9999.)
+    summary['standing_water']['nodes'].append(dict(
+        wrong, id=7, regime='closed_fresh', maximum_depth_m=42.,
+        hydrologically_open=False))
+    _write(world / 'world_summary.json', summary)
+    dossier = build_gazetteer_entry(str(world), 'lakes:K1')
+    facts = _facts(dossier, 'lake')
+    if identity is not None:
+        assert '42' in facts['Depth']['value']
+        assert 'closed fresh' in facts['Kind']['value']
+        assert 'salt gathers' not in facts['Kind']['value']
+        assert 'drains to the sea' not in facts['Kind']['value']
+    else:
+        assert 'Depth' not in facts and 'Kind' not in facts
+        assert any('no unique saved lake identity' in text for text in dossier['caveats'])
+    assert '9,999' not in json.dumps(dossier)
+
+
+def test_current_description_uses_relative_strength_and_omits_missing_current():
+    from types import SimpleNamespace
+    from world.gazetteer import _climate_sections
+    world = SimpleNamespace()
+    cell = {'climate': {'current_east': .3, 'current_north': .4, 'current_speed': .5}}
+    sections = _climate_sections(world, cell, None, None)
+    text = json.dumps(sections)
+    assert 'relative strength 0.50' in text
+    assert 'not a measured speed' in text
+    assert 'm/s' not in text
+    empty = json.dumps(_climate_sections(world, {'climate': {}}, None, None))
+    assert 'relative strength' not in empty

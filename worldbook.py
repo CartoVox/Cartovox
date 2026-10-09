@@ -9,6 +9,7 @@ import numpy as np
 from world.analysis import (label_components, numbered, span_km, latitude_band_summary,
                             biome_areas)
 from world.biomes import BIOME_NAMES, BIOME_INDEX
+from world.measurements import MEASUREMENT_VERSION, area_mean
 from world.labels import component_interior_points
 from world.names import resolve_hearth_display_names
 from world.political_presentation import NO_REALMS_YET
@@ -232,7 +233,8 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
     area = grid.cell_area_km2
     total = grid.total_area_km2
     L = land
-    stats = {}
+    stats = {"measurements": {"version": MEASUREMENT_VERSION,
+                              "regional_weighting": "spherical cell area"}}
     s = []
     # Which measured rank each feature number names, when a rebuild kept the
     # numbers of features that moved down the ranking (world/analysis.numbered).
@@ -425,6 +427,7 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
         e = elev[cells[:, 0], cells[:, 1]]
         t = clim.temp_annual[cells[:, 0], cells[:, 1]]
         p = clim.precip_annual[cells[:, 0], cells[:, 1]]
+        weights = area[cells[:, 0], cells[:, 1]]
         rec = {
             "rank": i,
             "area_km2": c["area_km2"],
@@ -432,9 +435,9 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
             "lat_range": [c["lat_min"], c["lat_max"]],
             "extent_km": c["extent_km"],
             "max_elev_m": float(e.max()),
-            "mean_elev_m": float(e.mean()),
-            "mean_temp_c": float(t.mean()),
-            "mean_precip_mm": float(p.mean()),
+            "mean_elev_m": area_mean(e, weights),
+            "mean_temp_c": area_mean(t, weights),
+            "mean_precip_mm": area_mean(p, weights),
         }
         stats["landmasses"].append(rec)
         nm = (names or {}).get("continents", {}).get(f"L{i}")
@@ -442,7 +445,7 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
                f"{c['area_km2']/1e6:,.2f} M km²",
                f"{c['extent_km']:,.0f} km", fmt_coord(c["centroid_lat"], c["centroid_lon"]),
                f"{c['lat_min']:+.0f}° to {c['lat_max']:+.0f}°",
-               f"{e.max():,.0f} m", f"{t.mean():.1f} °C", f"{p.mean():,.0f} mm"]
+               f"{e.max():,.0f} m", f"{rec['mean_temp_c']:.1f} °C", f"{rec['mean_precip_mm']:,.0f} mm"]
         (cont_rows if c["area_km2"] >= 2.0e6 else island_rows).append(row)
 
     hdr = ["#", "area", "greatest extent", "centroid", "latitude span",
@@ -496,7 +499,8 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
         elif d_sub < 700:
             origin = "subduction cordillera"
         rec = {"rank": i, "length_km": c["extent_km"], "area_km2": c["area_km2"],
-               "max_elev_m": float(e.max()), "mean_elev_m": float(e.mean()),
+               "max_elev_m": float(e.max()),
+               "mean_elev_m": area_mean(e, area[cells[:, 0], cells[:, 1]]),
                "centroid": fmt_coord(c["centroid_lat"], c["centroid_lon"]),
                "origin": origin}
         stats["mountain_ranges"].append(rec)
@@ -504,7 +508,7 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
         rrows.append([f"M{i}" + (f" — **{nm}**" if nm else ""),
                       f"{c['extent_km']:,.0f} km",
                       f"{c['area_km2']/1e3:,.0f} k km²", f"{e.max():,.0f} m",
-                      f"{e.mean():,.0f} m",
+                      f"{rec['mean_elev_m']:,.0f} m",
                       fmt_coord(c["centroid_lat"], c["centroid_lon"]), origin])
     s.append("Contiguous land above 1,800 m, longest first. 'Length' is the greatest "
              "great-circle distance across the system.\n")
@@ -565,8 +569,8 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
     lake_area = float(area[hyd.lake].sum())
     pan_area = float(area[hyd.salt_pan].sum())
     _, lcomps = label_components(grid, hyd.lake, min_area_km2=4000.0)
-    s.append(f"\n**Standing water.** {lake_area/1e3:,.0f} k km² of freshwater lake "
-             f"and {pan_area/1e3:,.0f} k km² of endorheic salt pan. "
+    s.append(f"\n**Standing water.** {lake_area/1e3:,.0f} k km² of lake water "
+             f"and {pan_area/1e3:,.0f} k km² of evaporative pan. "
              f"{len(lcomps)} lakes exceed 4,000 km².\n")
     if lcomps:
         s.append(_table(
@@ -607,6 +611,7 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
         "drainage_basin_count": len(getattr(hyd, "drainage_basins", [])),
         "depression_count": len(getattr(hyd, "depression_basins", [])),
         "lake_node_count": len(lake_nodes),
+        "lake_routing": dict(getattr(hyd, "lake_routing", {})),
         "river_reach_count": len(getattr(hyd, "river_reaches", [])),
         "maximum_strahler_order": maximum_order,
         "channel_morphologies": morphology_counts,
@@ -672,9 +677,11 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
     stats["deserts"] = []
     for i, c in numbered(dcomps, order.get("deserts"), 12):
         cells = c["cells"]
-        latm = np.abs(grid.lat2d_deg[cells[:, 0], cells[:, 1]]).mean()
-        p = clim.precip_annual[cells[:, 0], cells[:, 1]].mean()
-        t = clim.temp_annual[cells[:, 0], cells[:, 1]].mean()
+        ys, xs = cells.T
+        weights = area[ys, xs]
+        latm = area_mean(np.abs(grid.lat2d_deg[ys, xs]), weights)
+        p = area_mean(clim.precip_annual[ys, xs], weights)
+        t = area_mean(clim.temp_annual[ys, xs], weights)
         sst = clim.sst_anomaly
         cause = _desert_cause(grid, cfg, clim, hyd, elev, cells, latm)
         stats["deserts"].append({"rank": i, "area_km2": c["area_km2"],
@@ -702,7 +709,7 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
     fmask = np.isin(biome_id, forest_ids) & L
     # A world can have no forest at all (open country, or a planet with no
     # ocean to rain on it); say so rather than print a mean of nothing.
-    closure = (f"Mean canopy closure in forested cells is {canopy[fmask].mean():.0%}."
+    closure = (f"Mean canopy closure over forested land is {area_mean(canopy, area, fmask):.0%}."
                if fmask.any() else "No ground on this world carries forest.")
     s.append(
         f"\n**Forest cover:** {area[fmask].sum()/1e6:,.1f} M km², "
@@ -1053,21 +1060,23 @@ def _near(tec, grid, cells, bt):
     sample = cells[np.linspace(0, len(cells) - 1, min(len(cells), 150)).astype(int)]
     cxyz = grid.xyz[sample[:, 0], sample[:, 1]]
     dots = np.clip(cxyz @ bxyz.T, -1, 1)
-    return float((np.arccos(dots).min(axis=1) * grid.radius_km).mean())
+    return area_mean(np.arccos(dots).min(axis=1) * grid.radius_km,
+                     grid.cell_area_km2[sample[:, 0], sample[:, 1]])
 
 
 def _desert_cause(grid, cfg, clim, hyd, elev, cells, latm):
     """Attribute a desert to the mechanism that actually dried it out."""
     ys, xs = cells[:, 0], cells[:, 1]
-    t = clim.temp_annual[ys, xs].mean()
+    weights = grid.cell_area_km2[ys, xs]
+    t = area_mean(clim.temp_annual[ys, xs], weights)
     if t < -5.0 or latm > 66:
         return "polar — air too cold to hold moisture"
 
-    dsea = clim.dist_to_sea[ys, xs].mean()
+    dsea = area_mean(clim.dist_to_sea[ys, xs], weights)
     subtropical = abs(latm - cfg.hadley_edge_deg) < 13.0
 
-    u = clim.wind_u_annual[ys, xs].mean()
-    v = clim.wind_v_annual[ys, xs].mean()
+    u = area_mean(clim.wind_u_annual[ys, xs], weights)
+    v = area_mean(clim.wind_v_annual[ys, xs], weights)
     shadowed, upwind_high = _upwind_relief(grid, elev, cells, u, v)
 
     # Order matters. Subtropical subsidence is the single largest desert-making
@@ -1106,6 +1115,7 @@ def _upwind_relief(grid, elev, cells, u, v, reach_cells=30):
         ys = np.clip(sample[:, 0] + int(round(dv * step)), 0, h - 1)
         xs = (sample[:, 1] - int(round(du * step))) % w
         per_cell = np.maximum(per_cell, elev[ys, xs])
-    shadowed = float((per_cell > 1200.0).mean())
+    shadowed = area_mean(per_cell > 1200.0,
+                         grid.cell_area_km2[sample[:, 0], sample[:, 1]])
     typical = float(np.median(per_cell[per_cell > 1200.0])) if shadowed > 0 else 0.0
     return shadowed, typical

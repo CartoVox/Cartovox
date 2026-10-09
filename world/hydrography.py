@@ -12,7 +12,7 @@ own neighbour implementation.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 import heapq
 
 import numpy as np
@@ -62,6 +62,7 @@ class LakeNode:
     seasonal_outflow_m3yr: tuple[float, ...]
     storage_change_m3yr: float
     residence_time_years: float
+    routing: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -152,7 +153,8 @@ def priority_flood(grid, elevation: np.ndarray,
 
 
 def _spill_edge(grid, cells: np.ndarray, mask: np.ndarray,
-                elevation: np.ndarray, filled: np.ndarray, *, neighbours=None
+                elevation: np.ndarray, filled: np.ndarray, *, neighbours=None,
+                parent=None, flat_distance=None,
                 ) -> tuple[int, int, float]:
     """Return the lowest inside/outside edge connecting a depression onward."""
 
@@ -161,24 +163,30 @@ def _spill_edge(grid, cells: np.ndarray, mask: np.ndarray,
     flat_mask = mask.reshape(-1)
     z = elevation.reshape(-1)
     f = filled.reshape(-1)
-    best: tuple[float, float, int, int] | None = None
+    best = None
     for cell in cells:
         inside = int(cell[0]) * grid.w + int(cell[1])
-        for outside in neighbours[:, inside]:
+        # A lake releases after every cell in its basin in the flow order.
+        # The lowest Priority-Flood key's parent is outside the depression;
+        # choosing a merely equal-height rim neighbour can route back into it.
+        candidates = ([np.asarray(parent).reshape(-1)[inside]] if parent is not None
+                      else neighbours[:, inside])
+        for outside in candidates:
             outside = int(outside)
-            if flat_mask[outside]:
+            if outside < 0 or flat_mask[outside]:
                 continue
             # Filled level is the hydraulic saddle; original relief breaks ties
             # in favour of the least terrain alteration.
             saddle = max(float(f[inside]), float(f[outside]))
             alteration = max(0.0, saddle - min(float(z[inside]), float(z[outside])))
-            candidate = (saddle, alteration, inside, outside)
+            distance = int(np.asarray(flat_distance).reshape(-1)[inside]) if flat_distance is not None else 0
+            candidate = (saddle, distance, alteration, inside, outside)
             if best is None or candidate < best:
                 best = candidate
     if best is None:
         inside = int(cells[0, 0]) * grid.w + int(cells[0, 1])
         return inside, inside, float(f.reshape(-1)[inside])
-    return best[2], best[3], best[0]
+    return best[3], best[4], best[0]
 
 
 def _conditioning_kind(cfg, area_km2: float, depth_m: float,
@@ -220,7 +228,7 @@ def condition_terrain(grid, cfg, elevation: np.ndarray,
         pit = int(flat[pit_local])
         spill_cell, outlet_cell, spill_elevation = _spill_edge(
             grid, cells, depression_id == int(component["id"]), z, filled,
-            neighbours=neighbours)
+            neighbours=neighbours, parent=parent, flat_distance=flat_distance)
 
         # The Priority-Flood parent chain is also the least-fill escape path.
         # Its length determines whether a shallow obstruction is best treated as

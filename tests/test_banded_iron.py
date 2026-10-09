@@ -121,10 +121,13 @@ class BandedIronTests(unittest.TestCase):
         for path, needle in (
             ("world/override.py", "resource_banded_iron="),
             ("world/cell_inspector.py", '"resource_banded_iron"'),
-            ("world/scientific_export.py", '"resource_banded_iron"'),
         ):
             text = (REPO / path).read_text(encoding="utf-8")
             self.assertIn(needle, text, f"{path} does not carry banded iron")
+        from world.scientific_export import build_data_dictionary
+        exported = build_data_dictionary(
+            {"resource_banded_iron": np.ones((2, 4), dtype=np.float32)}, radius_km=6371)
+        self.assertIn("resource_banded_iron", exported["fields"])
 
 
 class ReefLimestoneTests(unittest.TestCase):

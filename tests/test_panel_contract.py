@@ -46,6 +46,9 @@ VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link",
 
 #: Panels whose Escape is their own module's, and why.
 OWN_ESCAPE = {
+    "world-context-panel": "world-workspace.js closes and refocuses its rail button",
+    "generated-map-library": "world-workspace.js lets search clear first, then closes",
+    "world-planet": "world-panel-manager.js closes and refocuses Appearance",
     "app-settings": "app-settings.js closes and refocuses its launcher",
     "layout-drawer": "dashboard-shell.js closes and refocuses its launcher",
     "tour-modal": "first-run-tour.js: the arrow keys and Escape are the tour's",
@@ -154,7 +157,7 @@ def _panels():
         if not identifier:
             continue
         if node.attrs.get("role") == "dialog" or node.tag == "dialog" \
-                or node.attrs.get("data-panel") == "floating":
+                or node.attrs.get("data-panel") in {"floating", "ambient"}:
             found[identifier] = node
     drawer = Tree(_layout_drawer_markup()).root.children[0]
     found["layout-drawer"] = drawer
@@ -196,7 +199,8 @@ def _first_element(panel):
 def test_the_inventory_found_every_kind_of_panel():
     for expected in ("app-settings", "layout-drawer", "tour-modal",
                      "manual-modal", "atlas-pdf-modal", "climate-lab-panel",
-                     "erosion-lab-panel", "gallery-lightbox"):
+                     "erosion-lab-panel", "gallery-lightbox", "world-context-panel",
+                     "generated-map-library", "world-planet"):
         assert expected in PANELS, expected
     assert FLOATING <= set(PANELS)
     assert len(PANELS) >= 30

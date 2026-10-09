@@ -101,7 +101,15 @@ def test_early_chronicle_is_a_small_measured_proposal_set():
                for event in proposals)
     assert all(event["event"].startswith("Proposal:") for event in proposals)
     assert all(event["author_question"].endswith("?") for event in proposals)
-    assert all(len(event["measured_evidence"]) >= 2 for event in proposals)
+    hearth = next(event for event in proposals if event['id'] == 'proposal_first_hearth')
+    exchange = next(event for event in proposals if event['id'] == 'proposal_first_exchange')
+    assert {row['label'] for row in hearth['measured_evidence']} == {
+        'Settlement pattern', 'Annual rainfall', 'Coast distance'}
+    # A route proves its endpoints, not the cargo/hazard prose of older saves.
+    assert exchange['measured_evidence'] == [{'label': 'Recorded endpoints',
+        'value': 'Capital 1 to Capital 2', 'source': 'trade.routes'}]
+    assert 'grain for copper' not in json.dumps(exchange)
+    assert 'flooded stages' not in json.dumps(exchange)
     assert all("If accepted" in event["result"] for event in proposals)
 
 

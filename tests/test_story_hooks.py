@@ -34,6 +34,7 @@ def _realm(index: int, *, lat: float, lon: float) -> dict:
 def _hooks() -> list[dict]:
     left = _realm(1, lat=10.0, lon=20.0)
     right = _realm(2, lat=12.0, lon=28.0)
+    left["border_evidence"] = [{"realm_id": right["id"], "name": right["name"]}]
     left["rivals"] = [right["name"]]
     right["rivals"] = [left["name"]]
     left["disputes"] = [
@@ -83,11 +84,11 @@ def test_generated_hooks_name_causes_consequences_and_open_decisions():
     assert "nearest promoted capital" in chain_text
 
     border = next(hook for hook in hooks
-                  if hook["key_location"] == "River Sable")
+                  if hook["category"] == "Border")
     border_text = json.dumps(border)
-    assert all(name in border_text
-               for name in ("River Sable", "Realm 1", "Realm 2"))
-    assert "crossing" not in border["synopsis"].lower()
+    assert all(name in border_text for name in ("Realm 1", "Realm 2"))
+    assert "River Sable" not in border_text
+    assert "share a mapped land border" in border["synopsis"]
 
 
 def test_generated_hook_copy_contains_no_implementation_vocabulary():
@@ -96,7 +97,7 @@ def test_generated_hook_copy_contains_no_implementation_vocabulary():
         assert not FORBIDDEN_IMPLEMENTATION_WORDS.search(visible), visible
 
 
-def test_named_range_passes_can_anchor_a_frontier_hook_without_invented_weather():
+def test_a_dispute_description_does_not_establish_mapped_passes_or_a_border():
     left = _realm(1, lat=10.0, lon=20.0)
     right = _realm(2, lat=12.0, lon=28.0)
     left["disputes"] = [
@@ -106,14 +107,9 @@ def test_named_range_passes_can_anchor_a_frontier_hook_without_invented_weather(
     forge = LoreForge(
         8, {}, SimpleNamespace(cradles=[]), None, None, None, {})
 
-    hook = next(row for row in forge._generate_story_hooks(
-        "Testworld", [left, right]) if row["key_location"] == "The Iron Spine")
-
-    assert hook["title"] == "The Iron Spine passes"
-    assert "fortify a pass" in hook["author_question"]
-    assert "mountain_ranges" in json.dumps(hook["causal_chain"])
-    assert "range's passes" in json.dumps(hook["causal_chain"])
-    assert "rain shadow" not in json.dumps(hook).lower()
+    hooks = forge._generate_story_hooks("Testworld", [left, right])
+    assert all(row["category"] != "Border" for row in hooks)
+    assert "The Iron Spine" not in json.dumps(hooks)
 
 
 def test_codex_and_dashboard_expose_chain_and_author_question(tmp_path: Path):

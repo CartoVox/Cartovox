@@ -39,6 +39,7 @@ def run_restore(handle: JobHandle, spec: RestoreSpec) -> None:
 
     world_dir = spec.world_dir
     revision_id = spec.revision_id
+    _set_project_status(world_dir, "editing")
     try:
         current = load_manifest(world_dir) or {}
         record_revision(
@@ -62,13 +63,18 @@ def run_restore(handle: JobHandle, spec: RestoreSpec) -> None:
             brief=restored_brief,
             extra={"restored_from": revision_id},
         )
+        _set_project_status(world_dir, "completed")
         handle.complete(f"Restored {revision_id}", eta=None,
                         clear_atlas_phase=False)
     except GenerationCancelled as exc:
+        # Revision files already changed; the archive may still describe the
+        # pre-restore world. Cancelling cannot certify those as one snapshot.
+        _set_project_status(world_dir, "incomplete")
         handle.cancelled(
             exc, "Restore cancelled",
-            "[cancelled] Restore stopped at a safe pipeline boundary.")
+            "[cancelled] Restore stopped; rebuild the restored settings before opening this world.")
     except Exception as exc:
+        _set_project_status(world_dir, "incomplete")
         handle.fail(exc)
 
 
@@ -123,6 +129,7 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
     world_dir = spec.world_dir
     config_path = os.path.join(world_dir, "world_config.json")
     started = time.time()
+    before_status = (load_manifest(world_dir) or {}).get("project_status") or "incomplete"
     try:
         with open(config_path, "rb") as handle_in:
             previous_config = handle_in.read()
@@ -167,7 +174,7 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
                         eta=None, clear_atlas_phase=False)
     except GenerationCancelled as exc:
         _put_back_previous_settings()
-        _set_project_status(world_dir, "completed")
+        _set_project_status(world_dir, "incomplete" if committed else before_status)
         subject = spec.subject.replace("_", " ")
         handle.cancelled(exc, f"{subject.capitalize()} run cancelled",
                          f"[cancelled] {subject.capitalize()} run stopped at a "
@@ -176,7 +183,7 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
     except Exception as exc:
         _put_back_previous_settings()
         _set_project_status(
-            world_dir, "incomplete" if committed else "completed")
+            world_dir, "incomplete" if committed else before_status)
         handle.fail(exc)
 
 
@@ -291,6 +298,7 @@ class ResimulateSpec:
     preset: str
     overrides: Mapping[str, Any]
     override_strategy: str
+    recovery: bool = False
 
 
 def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
@@ -299,6 +307,7 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
     world_dir = spec.world_dir
     overrides = dict(spec.overrides)
     t0 = time.time()
+    before_status = (load_manifest(world_dir) or {}).get("project_status") or "incomplete"
     # A rebuild replaces the saved archive and every derived map.  Until it
     # finishes, the folder is neither the old world nor the new one, so the
     # Library must not advertise it as ready.  Reconciliation turns an
@@ -314,6 +323,13 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
             "offered so the maps and the archive cannot disagree.")
 
     try:
+        if spec.recovery:
+            from .rebuild_recovery import offer
+            # Queued jobs can start long after their initial preflight.
+            plan = offer(world_dir, manifest={**(load_manifest(world_dir) or {}),
+                                              "project_status": before_status})
+            if not plan or not plan["available"]:
+                raise ValueError((plan or {}).get("reason") or "This world no longer needs recovery.")
         resimulate_with_overrides(
             spec.world_id, spec.seed, spec.preset, overrides,
             log_callback=handle.log, progress_callback=handle.progress,
@@ -323,7 +339,8 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
             name_continuity=True)
         manifest = load_manifest(world_dir) or {}
         record_revision(
-            world_dir, kind="sculpt", label="Terrain sculpt",
+            world_dir, kind="rebuild_recovery" if spec.recovery else "sculpt",
+            label="Rebuilt interrupted world" if spec.recovery else "Terrain sculpt",
             resolved_config=_saved_config(world_dir),
             brief=manifest.get("brief"),
             extra={
@@ -346,8 +363,9 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
                         clear_atlas_phase=False)
     except GenerationCancelled as exc:
         # Cancellation is refused once the commit begins, so a cancelled
-        # rebuild always leaves the previous world exactly as it was.
-        _set_project_status(world_dir, "completed")
+        # rebuild leaves the previous world as it was, including an incomplete
+        # world whose recovery was cancelled before it could finish.
+        _set_project_status(world_dir, "incomplete" if committed else before_status)
         handle.cancelled(
             exc, "Re-simulation cancelled",
             "[cancelled] Re-simulation stopped at a safe pipeline boundary.")
@@ -356,7 +374,7 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
         # archive holds the rebuilt fields while the active revision still
         # describes the previous ones, and no revision records the new state.
         _set_project_status(
-            world_dir, "incomplete" if committed else "completed")
+            world_dir, "incomplete" if committed else before_status)
         handle.fail(exc)
 
 

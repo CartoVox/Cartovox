@@ -140,6 +140,13 @@ def _differences(a: Path, b: Path):
     left, right = _files(a), _files(b)
     out = sorted(left ^ right)
     for name in sorted(left & right):
+        if name == "publication_state.json":
+            # Each rebuild has its own timestamp/identity and byte hashes
+            # (including volatile timings). Verify its recorded files instead
+            # of demanding equal transaction identities across two builds.
+            from world.publication import verify
+            assert verify(a)["verified"] and verify(b)["verified"]
+            continue
         first, second = (a / name).read_bytes(), (b / name).read_bytes()
         if first == second:
             continue
@@ -195,6 +202,8 @@ def library(tmp_path_factory):
             resimulate_with_overrides("probe", int(seed), "balanced", edits,
                                       output_dir=str(library.live), register=False,
                                       name_continuity=True, log_callback=log.append)
+            from world.publication import verify
+            assert verify(library.live)["verified"], verify(library.live)
             target = root / name
             shutil.rmtree(target, ignore_errors=True)
             os.rename(library.live, target)

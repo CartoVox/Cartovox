@@ -91,14 +91,17 @@ def test_the_codex_the_dossiers_and_the_map_carry_the_markets(tmp_path):
     lore = json.loads((world_dir / "world_lore.json").read_text())
     assert [row["id"] for row in lore["markets"]] == ["market_C1", "market_s1"]
     page = (world_dir / "codex" / "_generated" / "Trade_and_Economy.md").read_text()
-    assert "## Markets" in page and "- **[[Westhaven]]** (great market) — sells " in page and "Harbour wine" in page
+    assert "## Markets" in page and "- **[[Westhaven]]** (great market) — potential goods: " in page and "Harbour wine" in page
     city = build_gazetteer_entry(str(world_dir), "cities:C1")
     market = {row["label"]: row for row in next(part for part in city["sections"] if part["id"] == "market")["facts"]}
     assert market["Famous for"]["value"] == "Harbour wine" and market["Famous for"]["note"] == "Tariffs at the quay."
-    assert "wine" in market["Sells"]["value"]
+    assert "wine" in market["Potential goods"]["value"]
+    assert market["Potential goods"]["status"] == "modelled"
+    assert market["Famous for"]["status"] == "authored"
+    assert "Legacy access estimate" in page
     town = build_gazetteer_entry(str(world_dir), "cities:t1")
     trades = next(part for part in town["sections"] if part["id"] == "market")["facts"][0]
-    assert trades["value"] == "Westhaven, its nearest market"
+    assert trades["value"] == "Westhaven" and trades["status"] == "modelled"
     realm = build_gazetteer_entry(str(world_dir), "realms:C1")
     assert any(part["id"] == "trade" for part in realm["sections"])
     overlay = build_lore_overlay(str(world_dir))

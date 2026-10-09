@@ -61,6 +61,31 @@ def test_find_keep_reload_update_and_delete_places(atlas_page, theme):
     page.locator(f'[data-place-id="{identifier}"] [data-place-action="map"]').click()
     expect(page.locator('#place-finder')).not_to_be_visible()
     expect(page.locator('#tab-studio')).to_have_class('tab-view active')
+    expect(page.locator('.map-focus-marker')).to_have_count(1)
+    expect(page.locator('#map-focus-status')).to_be_visible()
+    source = page.locator('#active-map-img').get_attribute('src')
+    camera = page.locator('#map-container').get_attribute('style')
+    clear = page.locator('#btn-clear-map-focus')
+    assert clear.evaluate('''el => {
+      const r = el.getBoundingClientRect();
+      return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight
+        && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }'''), 'Place highlight clear button must remain reachable beside the inspector'
+    clear.click()
+    expect(page.locator('.map-focus-marker')).to_have_count(0)
+    expect(page.locator('#map-focus-status')).not_to_be_visible()
+    expect(page.locator('#cell-inspector')).not_to_be_visible()
+    assert page.locator('#active-map-img').get_attribute('src') == source
+    assert page.locator('#map-container').get_attribute('style') == camera
+    assert len(json.loads(path.read_text())['shortlists'][0]['places']) == 1
+    # The inspector's own close also removes its located-point marker.
+    page.locator('#btn-place-finder').click()
+    page.locator('#finder-shortlist-tab').click()
+    page.locator('[data-place-action="map"]').click()
+    expect(page.locator('.map-focus-marker')).to_have_count(1)
+    page.locator('#btn-close-cell-inspector').click()
+    expect(page.locator('.map-focus-marker')).to_have_count(0)
+    expect(page.locator('#map-focus-status')).not_to_be_visible()
     page.locator('#btn-place-finder').click()
     expect(page.locator('#finder-status')).to_contain_text('named places with map pins')
     page.locator('#finder-shortlist-tab').click()

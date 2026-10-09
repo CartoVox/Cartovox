@@ -241,6 +241,8 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
     entry["version_update"] = (version_offer(world_dir, manifest=manifest)
                                if manifest else None)
     entry["kept_version"] = kept_from(manifest)
+    from .rebuild_recovery import offer as recovery_offer
+    entry["rebuild_recovery"] = recovery_offer(world_dir, manifest=manifest) if manifest else None
     if project_status == "failed":
         from .jobs import explain_failed_job
         entry["last_failure"] = explain_failed_job(world_dir)

@@ -133,16 +133,23 @@ def test_visible_save_action_persists_the_solved_campaign_route(atlas_page):
         assert saved_point == pytest.approx(solved_point, abs=1e-6)
 
 
-def test_sea_journey_keeps_nautical_estimates_and_weather_direct(atlas_page):
+def test_sea_journey_keeps_nautical_estimates_and_weather_direct(atlas_page, tmp_path):
     page = atlas_page.page
     solved = _solve(atlas_page, mode='ship')
     assert solved['mode'] == 'ship'
+    assert solved['routing_model'] == 2
+    assert solved['wind_advantage']['applied_to_time'] is False
+    assert all(not row['included_in_travel_days'] for row in solved['endpoint_access'])
     expect(page.locator('#travel-summary')).to_contain_text('longest open-water leg')
+    expect(page.locator('#travel-summary')).to_contain_text('Harbour approaches, excluded from sailing time')
+    page.screenshot(path=str(tmp_path / 'native-sea-travel.png'), full_page=True)
     page.locator('#travel-open-route').click()
     details = page.locator('#travel-route-details')
     expect(details).to_be_focused()
-    for label in ('Open water', 'Longest sea leg', 'Port interval', 'Current effect', 'Wind effect'):
+    for label in ('Open water', 'Longest sea leg', 'Port interval', 'Current effect', 'Wind direction'):
         expect(details.get_by_text(label, exact=True)).to_be_visible()
+    expect(details).to_contain_text('not included in sailing time')
+    page.screenshot(path=str(tmp_path / 'native-sea-details.png'), full_page=True)
     page.locator('#travel-open-logistics').click()
     expect(page.locator('#travel-logistics-details')).to_contain_text('Vessel capacity')
     expect(page.locator('#travel-logistics-details')).to_contain_text('Potable-water capacity')

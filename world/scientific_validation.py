@@ -6,34 +6,55 @@ from dataclasses import asdict, dataclass
 import hashlib
 from pathlib import Path
 from typing import Any, Mapping, Sequence
+from zipfile import BadZipFile
 
 import numpy as np
 
 
-VALIDATION_SCHEMA_VERSION = 1
+from .field_schema import (
+    ARCHIVE_SCHEMA_VERSION, GEOLOGIC_FIELDS, REQUIRED_V1_COMPANIONS,
+    REQUIRED_V1_FIELDS, REQUIRED_V2_FIELDS, REQUIRED_V2_COMPANIONS,
+    category_bounds, storage_contract,
+)
+
+
+VALIDATION_SCHEMA_VERSION = 2
 SIMULATION_STATE_FILES = (
     "world_data.npz", "world_config.json", "hydrology_graph.json",
     "tectonic_provenance.json", "orbital_provenance.json",
 )
 FIELD_CONTRACTS = {
-    "elevation": {"units": "m", "minimum": -30000.0, "maximum": 30000.0},
+    "boundary_intensity": {"units": "relative index", "minimum": 0.0, "maximum": 1.4},
+    "snowmelt_fraction": {"units": "melt input / runoff ratio", "minimum": 0.0},
+    "elevation": {"units": "m"},
     "land": {"units": "boolean"},
-    "temp_annual": {"units": "degC", "minimum": -150.0, "maximum": 100.0},
-    "temp_warmest": {"units": "degC", "minimum": -150.0, "maximum": 110.0},
-    "temp_coldest": {"units": "degC", "minimum": -170.0, "maximum": 100.0},
-    "precip_annual": {"units": "mm/year", "minimum": 0.0, "maximum": 40000.0},
-    # Hyper-arid basins legitimately reach PET/P ratios near 100; the bound
-    # rejects non-finite or corrupt values, not deserts.
-    "aridity": {"units": "index", "minimum": 0.0, "maximum": 1000.0},
-    "runoff_annual_mm": {"units": "mm/year", "minimum": 0.0,
-                         "maximum": 100000.0},
+    "temp_annual": {"units": "degC"},
+    "temp_warmest": {"units": "degC"},
+    "temp_coldest": {"units": "degC"},
+    "precip_annual": {"units": "mm/year", "minimum": 0.0},
+    # This is precipitation / the Koppen dry-climate threshold (not PET/P).
+    # A larger value is wetter. The denominator has a 60 mm/year floor.
+    "aridity": {"units": "index", "minimum": 0.0},
+    "runoff_annual_mm": {"units": "mm/year", "minimum": 0.0},
     "flow_angle_rad": {"units": "radian", "minimum": 0.0,
-                       "maximum": float(2.0 * np.pi)},
+                       "maximum": float(np.float32(2.0 * np.pi))},
     "soil_fertility": {"units": "fraction", "minimum": 0.0, "maximum": 1.0},
     "resource_prospectivity": {"units": "fraction", "minimum": 0.0,
                                "maximum": 1.0},
     "glacial_intensity": {"units": "fraction", "minimum": 0.0,
                           "maximum": 1.0},
+}
+# These historical broad review bands are not mathematical invariants. An
+# unusual authored planet may exceed them without corrupting its saved data.
+# Keep them visible as warnings, separate from the generation write guard.
+PLAUSIBILITY_BOUNDS = {
+    "elevation": {"minimum": -30000.0, "maximum": 30000.0},
+    "temp_annual": {"minimum": -150.0, "maximum": 100.0},
+    "temp_warmest": {"minimum": -150.0, "maximum": 110.0},
+    "temp_coldest": {"minimum": -170.0, "maximum": 100.0},
+    "precip_annual": {"maximum": 40000.0},
+    "aridity": {"maximum": 1000.0},
+    "runoff_annual_mm": {"maximum": 100000.0},
 }
 REQUIRED_SAVED_FIELDS = (
     "elevation", "land", "temp_annual", "temp_warmest", "temp_coldest",
@@ -58,6 +79,8 @@ def _first_location(mask: np.ndarray) -> dict[str, int] | None:
     if not len(indices):
         return None
     point = indices[0]
+    if len(point) == 0:
+        return {"index": 0}
     if len(point) == 1:
         return {"index": int(point[0])}
     return {"row": int(point[-2]), "column": int(point[-1])}
@@ -65,7 +88,8 @@ def _first_location(mask: np.ndarray) -> dict[str, int] | None:
 
 def array_contract(name: str, values: np.ndarray, *, shape: tuple[int, ...],
                    units: str, minimum: float | None = None,
-                   maximum: float | None = None) -> InvariantResult:
+                   maximum: float | None = None,
+                   kind: str | None = None) -> InvariantResult:
     """Check declared shape, units, finiteness, and inclusive bounds."""
 
     array = np.asarray(values)
@@ -75,11 +99,19 @@ def array_contract(name: str, values: np.ndarray, *, shape: tuple[int, ...],
             f"{name} has shape {array.shape}, expected {shape}",
             {"units": units, "shape": list(array.shape),
              "expected_shape": list(shape)})
-    if not (np.issubdtype(array.dtype, np.number)
-            or np.issubdtype(array.dtype, np.bool_)):
+    valid_type = {
+        "boolean": np.issubdtype(array.dtype, np.bool_),
+        "integer": np.issubdtype(array.dtype, np.integer),
+        "real": (np.issubdtype(array.dtype, np.floating)
+                 or np.issubdtype(array.dtype, np.integer)),
+        None: (np.issubdtype(array.dtype, np.floating)
+               or np.issubdtype(array.dtype, np.integer)
+               or np.issubdtype(array.dtype, np.bool_)),
+    }[kind]
+    if not valid_type:
         return InvariantResult(
-            f"array.{name}", "error", f"{name} is not numeric or boolean",
-            {"units": units, "dtype": str(array.dtype)})
+            f"array.{name}", "error", f"{name} has the wrong data type",
+            {"units": units, "dtype": str(array.dtype), "expected_kind": kind or "real or boolean"})
     if array.size == 0:
         return InvariantResult(
             f"array.{name}", "error", f"{name} is empty",
@@ -124,6 +156,12 @@ def seasonal_temperature_order(
             "Seasonal temperature fields do not share one shape",
             {"warmest": list(warmest.shape), "annual": list(annual.shape),
              "coldest": list(coldest.shape)})
+    nonfinite = ~np.isfinite(warmest) | ~np.isfinite(annual) | ~np.isfinite(coldest)
+    if nonfinite.any():
+        return InvariantResult(
+            "climate.seasonal_order", "error",
+            "Seasonal temperature ordering cannot be verified with non-finite values",
+            {"non_finite_count": int(nonfinite.sum())}, _first_location(nonfinite))
     invalid = ((warmest + tolerance_c < annual)
                | (annual + tolerance_c < coldest))
     return InvariantResult(
@@ -277,44 +315,133 @@ def simulation_state_digest(world_dir: Path | str) -> str:
     return digest.hexdigest()
 
 
-def validate_saved_archive(path: Path | str) -> dict[str, Any]:
-    """Validate required saved fields and core climate ordering."""
-
-    results = []
-    with np.load(path, allow_pickle=False) as archive:
-        missing = [name for name in REQUIRED_SAVED_FIELDS if name not in archive]
-        if missing:
-            results.append(InvariantResult(
-                "archive.required_fields", "error",
-                "The saved field archive is incomplete", {"missing": missing}))
-        else:
-            results.append(InvariantResult(
-                "archive.required_fields", "pass",
-                "All required saved fields are present", {"missing": []}))
-        shape = tuple(np.asarray(archive["elevation"]).shape) \
-            if "elevation" in archive else ()
-        for name, contract in FIELD_CONTRACTS.items():
-            if name not in archive or not shape:
-                continue
-            results.append(array_contract(
-                name, archive[name], shape=shape, **contract))
-        seasonal = {name: archive[name] for name in (
-            "temp_warmest", "temp_annual", "temp_coldest") if name in archive}
-        if len(seasonal) == 3:
-            results.append(seasonal_temperature_order(
-                seasonal["temp_warmest"], seasonal["temp_annual"],
-                seasonal["temp_coldest"]))
+def _archive_report(results: Sequence[InvariantResult], version: int | None = None) -> dict[str, Any]:
     payload = [result.to_dict() for result in results]
     return {
         "schema_version": VALIDATION_SCHEMA_VERSION,
+        "archive_schema_version": version,
         "kind": "atlas-saved-scientific-invariants",
         "checks": payload,
-        "counts": {
-            status: sum(row["status"] == status for row in payload)
-            for status in ("pass", "warning", "error")
-        },
+        "counts": {status: sum(row["status"] == status for row in payload)
+                   for status in ("pass", "warning", "error")},
         "passed": all(row["status"] != "error" for row in payload),
     }
+
+
+def validate_archive_fields(archive: Mapping[str, Any]) -> dict[str, Any]:
+    """Validate one mapping/NPZ without coercing invalid values into valid data.
+
+    Dependent checks only run after their arrays pass. Complete generated saves
+    declare v2; v1 retains its original requirements. Unversioned saves get the historical contract and
+    all known fields present are still checked. Unknown extension fields are
+    checked for real/boolean finite data, with their semantics explicitly unknown.
+    """
+    results: list[InvariantResult] = []
+    names = set(archive)
+    version = None
+    if "archive_schema_version" in names:
+        raw = np.asarray(archive["archive_schema_version"])
+        result = array_contract("archive_schema_version", raw, shape=(),
+                                units="version", kind="integer")
+        if result.status == "error":
+            return _archive_report([result])
+        version = int(raw)
+        if version not in (1, ARCHIVE_SCHEMA_VERSION):
+            return _archive_report([InvariantResult(
+                "archive.schema", "error", "The archive schema is not supported",
+                {"version": version, "supported": [1, ARCHIVE_SCHEMA_VERSION]})], version)
+    required = set(REQUIRED_SAVED_FIELDS if version is None else
+                   REQUIRED_V1_FIELDS if version == 1 else REQUIRED_V2_FIELDS)
+    # A marker is evidence that a group was saved, even in an otherwise legacy
+    # world. Missing part of that group is corruption, not an older format.
+    if "moisture_provenance_schema" in names:
+        from .moisture import SOURCE_FIELD_NAMES
+        required.update(SOURCE_FIELD_NAMES)
+    if "ridge_skeleton_schema" in names:
+        required.update(("ridge_evidence", "ridge_skeleton_id"))
+    if names & GEOLOGIC_FIELDS:
+        required.update(GEOLOGIC_FIELDS)
+    from .drainage_validation import FIELDS as drainage_fields
+    if names & drainage_fields:
+        required.update(drainage_fields)
+    missing = sorted(required - names)
+    results.append(InvariantResult(
+        "archive.required_fields", "error" if missing else "pass",
+        "The saved field archive is incomplete" if missing else "All required saved fields are present",
+        {"missing": missing, "archive_schema_version": version}))
+    if "elevation" not in names:
+        return _archive_report(results, version)
+    elevation = np.asarray(archive["elevation"])
+    shape = elevation.shape
+    if len(shape) != 2 or any(size == 0 for size in shape):
+        results.append(InvariantResult(
+            "archive.grid_shape", "error", "Elevation must be a nonempty two-dimensional grid",
+            {"shape": list(shape)}))
+        return _archive_report(results, version)
+    bounds = category_bounds()
+    valid = set()
+    unknown = []
+    for name in sorted(names):
+        values = np.asarray(archive[name])
+        contract = storage_contract(name, shape)
+        if contract is None:
+            unknown.append(name)
+            contract = {"shape": values.shape, "units": "unknown"}
+        if name in FIELD_CONTRACTS:
+            contract.update(FIELD_CONTRACTS[name])
+        elif name in ("moisture_provenance_schema", "ridge_skeleton_schema", "lithology_model_version", "climate_coupling_schema", "drainage_terrain_schema"):
+            contract.update(minimum=1, maximum=2 if name == "moisture_provenance_schema" else 1)
+        elif name in bounds:
+            contract["minimum"], contract["maximum"] = bounds[name]
+        elif contract["units"] in ("fraction", "0 to 1"):
+            contract.update(minimum=0.0, maximum=1.0)
+        elif contract["units"] in ("mm/year", "millimetres per year", "count"):
+            contract.update(minimum=0.0)
+        result = array_contract(name, values, **contract)
+        results.append(result)
+        if result.status == "pass":
+            valid.add(name)
+            if name in PLAUSIBILITY_BOUNDS:
+                review = array_contract(name, values, shape=values.shape,
+                                        units=contract["units"], **PLAUSIBILITY_BOUNDS[name])
+                if review.status == "error":
+                    results.append(InvariantResult(
+                        f"plausibility.{name}", "warning",
+                        f"{name} lies outside the broad model review band; inspect the world's settings",
+                        {**review.evidence, "scope": "plausibility, not archive integrity"},
+                        review.location))
+    if unknown:
+        results.append(InvariantResult(
+            "archive.unknown_fields", "warning",
+            "Extension fields are finite but have no known semantic contract",
+            {"fields": unknown}))
+    seasonal = ("temp_warmest", "temp_annual", "temp_coldest")
+    if set(seasonal) <= valid:
+        results.append(seasonal_temperature_order(*(archive[name] for name in seasonal)))
+    return _archive_report(results, version)
+
+
+def require_valid_generated_archive(archive: Mapping[str, Any]) -> None:
+    """Publication guard: never replace an existing archive with invalid data."""
+    report = validate_archive_fields(archive)
+    if not report["passed"]:
+        failures = "; ".join(f"{row['id']}: {row['message']}"
+                             for row in report["checks"] if row["status"] == "error")
+        raise ValueError(f"World archive validation failed: {failures}")
+
+
+def validate_saved_archive(path: Path | str) -> dict[str, Any]:
+    """Report corrupt/unreadable archives as failures, without loading pickle."""
+    try:
+        archive = np.load(path, allow_pickle=False)
+        if not isinstance(archive, np.lib.npyio.NpzFile):
+            raise ValueError("expected an NPZ field archive")
+        with archive:
+            return validate_archive_fields(archive)
+    except (OSError, ValueError, EOFError, BadZipFile) as error:
+        return _archive_report([InvariantResult(
+            "archive.readable", "error", "The saved field archive cannot be read safely",
+            {"reason": str(error)})])
 
 
 # ---------------------------------------------------------------------------
@@ -707,11 +834,50 @@ def settlement_reachability(atlas_source: Mapping[str, Any], *,
 
     nodes, edges = settlement_route_graph(atlas_source, width=width)
     town_count = len((atlas_source.get("civilization") or {}).get("towns") or [])
+    result = _network_reachability(nodes, edges, town_count=town_count)
+    from dataclasses import replace
+    return replace(result, evidence={**result.evidence, "source": "atlas_source.json",
+        "endpoint_basis": "legacy_inferred",
+        "scope": "Major settlements only; older road endpoints are inferred within three raster cells. Towns and railways are not assessed."})
+
+
+def recorded_settlement_reachability(source: Mapping[str, Any], *, shape=None) -> InvariantResult:
+    """All named settlements, with only recorded endpoint identities as edges."""
+    from dataclasses import replace
+    from types import SimpleNamespace
+    from .transport_facts import transport_records, validate_transport_source
+    validate_transport_source(source)
+    grid = source["grid"]
+    if shape is not None and tuple(shape) != (grid["height"], grid["width"]):
+        raise ValueError("Saved transport grid differs from the numerical archive")
+    names = source["names"]
+    nodes = sorted((names.get("cities") or {}).keys())
+    records = transport_records(SimpleNamespace(**source["settlement"]), names,
+                                grid=SimpleNamespace(w=grid["width"], h=grid["height"],
+                                                     radius_km=grid["radius_km"]))
+    edges = [tuple(row["endpoints"]) for row in records
+             if len(row["endpoints"]) == 2 and all(row["endpoints"])
+             and row["endpoints"][0] != row["endpoints"][1]]
+    result = _network_reachability(nodes, edges, recorded=True)
+    linked = {endpoint for edge in edges for endpoint in edge}
+    towns = {node for node in nodes if node.startswith("t")}
+    return replace(result, evidence={**result.evidence,
+        "towns_off_network": len(towns - linked),
+        "town_count_basis": "Named town identities with no recorded inter-settlement link",
+        "unassigned_paths": sum(not row["connection_known"] for row in records),
+        "source": "transport_source.json", "endpoint_basis": "recorded",
+        "scope": "All named settlements and recorded roads, sea lanes and railways; off-road movement is not assessed."})
+
+
+def _network_reachability(nodes, edges, *, town_count=0, recorded=False):
+    subject = "Named settlements" if recorded else "Major settlements"
+    modes = "road/sea-lane/rail" if recorded else "road/sea-lane"
     if not nodes:
         return InvariantResult(
-            "routes.connectivity", "warning",
-            "No settlements were saved in the atlas source",
-            {"node_count": 0, "edge_count": 0, "towns_off_network": town_count})
+            "routes.connectivity", "error" if edges else "warning",
+            "No settlements were saved in the transport source" if recorded else "No settlements were saved in the atlas source",
+            {"node_count": 0, "edge_count": len(edges), "invalid_edges": edges[:20],
+             "towns_off_network": town_count})
     parent = {node: node for node in nodes}
 
     def find(node: str) -> str:
@@ -746,18 +912,34 @@ def settlement_reachability(atlas_source: Mapping[str, Any], *,
     if invalid_edges:
         return InvariantResult(
             "routes.connectivity", "error",
-            "A saved road or sea lane names a settlement that was not saved",
+            "A recorded route names a settlement that was not saved" if recorded else "A saved road or sea lane names a settlement that was not saved",
             evidence)
     if len(components) > 1:
         return InvariantResult(
             "routes.connectivity", "warning",
-            f"Major settlements form {len(components)} separate road/sea-lane "
+            f"{subject} form {len(components)} separate {modes} "
             f"networks ({isolated} with no link); Travel still solves "
             "cross-country routes",
             evidence)
     return InvariantResult(
         "routes.connectivity", "pass",
+        "One settlement is saved; no inter-settlement connection is needed" if len(nodes) == 1 else
+        "Every named settlement is linked by a recorded route" if recorded else
         "Every major settlement is linked by road or sea lane", evidence)
+
+
+def _json_check(path: Path, checker) -> InvariantResult:
+    """A malformed sidecar is a failed check, not a crashed validation command."""
+    import json
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(value, dict):
+            raise ValueError("expected an object")
+        return checker(value)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as error:
+        return InvariantResult(
+            f"companion.{path.stem}", "error", f"Invalid saved evidence: {path.name}",
+            {"file": path.name, "reason": str(error)})
 
 
 def validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
@@ -770,9 +952,35 @@ def validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
     if not archive_path.is_file():
         raise FileNotFoundError(f"{archive_path} is missing")
     report = validate_saved_archive(archive_path)
+    report.update(kind="atlas-saved-world-invariants", world_dir=str(root))
+    # Do not feed rejected shapes, dtypes, or unreadable members into dependent
+    # diagnostics. Their failures would obscure the actionable archive error.
+    if not report["passed"]:
+        return report
     checks: list[InvariantResult] = []
+    invalid_companions = set()
+    if report["archive_schema_version"] is not None:
+        companions = REQUIRED_V2_COMPANIONS if report["archive_schema_version"] == 2 else REQUIRED_V1_COMPANIONS
+        for filename in companions:
+            path = root / filename
+            try:
+                contents = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(contents, dict) or not contents:
+                    raise ValueError("expected a nonempty object")
+            except (OSError, ValueError) as error:
+                invalid_companions.add(filename)
+                checks.append(InvariantResult(
+                    f"companion.{path.stem}", "error",
+                    f"Required simulation evidence is missing or unreadable: {filename}",
+                    {"file": filename, "reason": str(error)}))
     with np.load(archive_path, allow_pickle=False) as archive:
         names = set(archive.files)
+        if report["archive_schema_version"] is None and "moisture_provenance_schema" in names:
+            if not (root / "moisture_provenance.json").is_file():
+                checks.append(InvariantResult(
+                    "companion.moisture_provenance", "error",
+                    "The archive declares moisture provenance but its report is missing",
+                    {"file": "moisture_provenance.json"}))
         if all(name in names for name in MOISTURE_SOURCE_FIELDS) and (
                 "precip_annual" in names):
             checks.append(moisture_source_closure(
@@ -785,24 +993,30 @@ def validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
                 "ocean-fetch diagnostic applies (legacy_ocean_fetch)",
                 {"method": "legacy_ocean_fetch"}))
         checks.extend(saved_hydrology_checks(archive))
-        width = int(np.asarray(archive["elevation"]).shape[1]) \
-            if "elevation" in names else None
+        from .lake_validation import saved_check as saved_lake_flux_check
+        checks.append(saved_lake_flux_check(root, archive))
+        from .climate_coupling import saved_check as saved_climate_coupling_check
+        checks.append(saved_climate_coupling_check(root, archive))
+        from .drainage_validation import saved_checks as saved_drainage_checks
+        checks.extend(saved_drainage_checks(root, archive))
+        from .transport_integrity import saved_route_ground_check
+        checks.append(saved_route_ground_check(root, archive))
+        shape = tuple(archive["elevation"].shape) if "elevation" in names else None
+        width = shape[1] if shape else None
     provenance_path = root / "moisture_provenance.json"
-    if provenance_path.is_file():
-        checks.append(moisture_budget_from_provenance(
-            json.loads(provenance_path.read_text(encoding="utf-8"))))
+    if provenance_path.is_file() and provenance_path.name not in invalid_companions:
+        checks.append(_json_check(provenance_path, moisture_budget_from_provenance))
     graph_path = root / "hydrology_graph.json"
-    if graph_path.is_file():
-        checks.append(basin_outlet_consistency(
-            json.loads(graph_path.read_text(encoding="utf-8"))))
-    else:
+    if graph_path.is_file() and graph_path.name not in invalid_companions:
+        checks.append(_json_check(graph_path, basin_outlet_consistency))
+    elif not graph_path.is_file():
         checks.append(InvariantResult(
             "hydrology.basin_outlets", "warning",
             "No hydrology graph was saved", {"basin_count": 0}))
     from .hydrology_metrics import hydrology_metrics
     try:
         measured = hydrology_metrics(root)
-    except (OSError, ValueError, KeyError) as error:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as error:
         checks.append(InvariantResult(
             "hydrology.metrics", "warning",
             f"Hydrology metrics could not be measured: {error}", {}))
@@ -818,17 +1032,27 @@ def validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
              "reference_ranges": measured["reference_ranges"],
              "diagnosis": diagnosis, "scope": measured["scope"]}))
     source_path = root / "atlas_source.json"
-    if source_path.is_file():
-        checks.append(settlement_reachability(
-            json.loads(source_path.read_text(encoding="utf-8")), width=width))
+    transport_path = root / "transport_source.json"
+    if transport_path.is_file():
+        checks.append(_json_check(transport_path, lambda source: recorded_settlement_reachability(source, shape=shape)))
+    elif source_path.is_file():
+        checks.append(_json_check(source_path, lambda source: settlement_reachability(source, width=width)))
     else:
         checks.append(InvariantResult(
             "routes.connectivity", "warning",
             "No atlas source was saved, so the settlement graph is unknown",
             {"node_count": 0, "edge_count": 0}))
+    if (root / "world_lore.json").is_file():
+        from .lore_evidence import check_saved_lore
+        checks.append(check_saved_lore(root))
+        from .economic_validation import check_saved_economy
+        checks.append(check_saved_economy(root))
+        from .military_validation import check_saved_military
+        checks.append(check_saved_military(root))
     payload = report["checks"] + [result.to_dict() for result in checks]
     return {
         "schema_version": VALIDATION_SCHEMA_VERSION,
+        "archive_schema_version": report["archive_schema_version"],
         "kind": "atlas-saved-world-invariants",
         "world_dir": str(root),
         "checks": payload,

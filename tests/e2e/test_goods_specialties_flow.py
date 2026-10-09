@@ -58,6 +58,7 @@ def test_a_vineyard_capital_is_known_for_its_named_wine(vineyard_page, tmp_path)
 
     # The market editor lists what its towns are known for, and its picker
     # offers the goods under their groups.
+    page.get_by_label("Jump to a Lore editor section", exact=True).select_option("le-markets")
     editor = page.locator('#le-markets [data-market="market_C1"]')
     expect(editor).to_be_visible()
     known = editor.locator(".le-market-known")
@@ -75,6 +76,6 @@ def test_a_vineyard_capital_is_known_for_its_named_wine(vineyard_page, tmp_path)
     page.locator("#gazetteer-results [data-gazetteer-id='cities:C1']").click()
     article = page.locator(".gazetteer-article")
     expect(article.locator("header h3")).to_have_text("Westhaven")
-    expect(article).to_contain_text("Known for")
+    expect(article).to_contain_text("Suggested specialty")
     expect(article).to_contain_text("Westhaven red — a heavy, sun-sweet red from hot, dry hillsides")
     article.screenshot(path=str(tmp_path / "dossier-known-for.png"))

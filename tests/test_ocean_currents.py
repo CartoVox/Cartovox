@@ -188,3 +188,19 @@ def test_the_solve_reports_how_far_from_solved_it_stopped_and_more_sweeps_lower_
     assert "after 900 sweeps" in check["message"]
     _current_solver_check(report, None)
     assert len(report.checks) == 1
+
+
+def test_current_amplitude_is_relative_and_exported_with_its_normalization_basis():
+    from world.scientific_export import build_data_dictionary
+    c = make_climate(64, 32, current_iterations=40)
+    u = 8 * np.sin(c.g.lat2d)
+    cu, cv = c.ocean_currents(u, np.zeros_like(u))
+    doubled_u, doubled_v = c.ocean_currents(2*u, np.zeros_like(u))
+    np.testing.assert_allclose(doubled_u, cu, atol=1e-12)
+    np.testing.assert_allclose(doubled_v, cv, atol=1e-12)
+    dictionary = build_data_dictionary({'current_u': cu, 'current_v': cv}, radius_km=6100)
+    for name in ('current_u', 'current_v'):
+        assert dictionary['fields'][name]['units'] == 'relative vector'
+        assert '98th-percentile' in dictionary['fields'][name]['basis']
+        assert 'not calibrated' in dictionary['fields'][name]['basis']
+    assert c.current_solver['vector_units'] == 'relative vector'

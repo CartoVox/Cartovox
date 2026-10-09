@@ -7,6 +7,7 @@ lengths, desert extents, island inventories and climate-zone budgets.
 """
 
 import numpy as np
+from .measurements import area_mean
 
 
 def label_components(grid, mask, min_area_km2=0.0):
@@ -66,7 +67,8 @@ def label_components(grid, mask, min_area_km2=0.0):
     for c in comps:
         cells = c["cells"]
         xyz = grid.xyz[cells[:, 0], cells[:, 1]]
-        centroid = xyz.mean(axis=0)
+        centroid = np.average(xyz, axis=0,
+                              weights=area[cells[:, 0], cells[:, 1]])
         centroid /= max(np.linalg.norm(centroid), 1e-12)
         c["centroid_lat"] = float(np.rad2deg(np.arcsin(np.clip(centroid[2], -1, 1))))
         c["centroid_lon"] = float(np.rad2deg(np.arctan2(centroid[1], centroid[0])))
@@ -144,12 +146,10 @@ def latitude_band_summary(grid, land, climate, biome_id, bands=None):
         if ml.any():
             row.update({
                 "land_share": float(area[ml].sum() / max(area[m].sum(), 1e-9)),
-                "temp_c": float(np.average(climate.temp_annual[ml], weights=area[ml])),
-                "temp_range_c": float(
-                    np.average((climate.temp_warmest - climate.temp_coldest)[ml],
-                               weights=area[ml])
-                ),
-                "precip_mm": float(np.average(climate.precip_annual[ml], weights=area[ml])),
+                "temp_c": area_mean(climate.temp_annual, area, ml),
+                "temp_range_c": area_mean(
+                    climate.temp_warmest - climate.temp_coldest, area, ml),
+                "precip_mm": area_mean(climate.precip_annual, area, ml),
             })
         rows.append(row)
     return rows

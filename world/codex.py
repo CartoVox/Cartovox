@@ -16,7 +16,7 @@ import zipfile
 from typing import Dict, Any
 from urllib.parse import quote
 
-from .lore_status import ensure_lore_field_status, lore_value
+from .lore_status import ensure_lore_field_status, lore_value, field_status, trade_section
 from .names import resolve_hearth_display_names
 from .physiography import region_detail
 from .political_presentation import NO_REALMS_YET, resolve_political_presentation
@@ -616,14 +616,21 @@ def _write_author_questions(codex_dir: str, world_name: str,
                 lines.append(why_now)
                 lines.append("")
             evidence = question.get("measured_evidence") or []
-            if evidence:
-                lines.append("**Measured evidence**")
-                for item in evidence:
-                    if not isinstance(item, dict):
-                        continue
+            for suggested in (False, True):
+                rows = [item for item in evidence if isinstance(item, dict)
+                        and (item.get("status") == "generated_suggestion") == suggested]
+                if not rows:
+                    continue
+                lines.append("**Suggested context**" if suggested else "**Measured evidence**")
+                for item in rows:
                     label = item.get("label") or "Evidence"
                     value = item.get("value") or ""
                     lines.append(f"- **{label}:** {value}")
+                lines.append("")
+            context = question.get("modelled_context") or []
+            if context:
+                lines.append("**Modelled or authored context · not measured production**")
+                lines.extend(f"- **{item.get('label') or 'Context'}:** {item.get('value') or ''}" for item in context)
                 lines.append("")
             focus = question.get("map_focus") or {}
             if focus.get("name"):
@@ -770,15 +777,16 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | N
         lines.extend([f"**Currency**: {currency}", ""])
     else:
         lines.extend([
-            "> **Author prompt:** What medium of exchange fits these measured "
-            "routes and resources?",
+            "> **Author prompt:** What medium of exchange fits this world's "
+            "connections and goods?",
             "",
         ])
 
     resources = trade.get("resources", [])
     if resources:
+        title, explanation = trade_section(trade, "resources")
         lines.extend([
-            "## Strategic & Luxury Resources",
+            f"## {title}", explanation, "",
             "| Resource | Category | Location | Primary Use |",
             "|---|---|---|---|",
         ])
@@ -789,30 +797,37 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | N
 
     routes = trade.get("routes", [])
     if routes:
+        title, explanation = trade_section(trade, "routes")
         lines.extend([
             "",
-            "## Major Continental Trade Routes",
-            "| Trade Route | Origin | Destination | Cargo Traded | Perils & Hazards |",
+            f"## {title}", explanation, "",
+            "| Route | Origin | Destination | Cargo | Hazards |",
             "|---|---|---|---|---|",
         ])
         for route in routes:
             lines.append(
                 f"| **{route['name']}** | [[{route['origin']}]] | "
-                f"[[{route['destination']}]] | {route['goods_traded']} | "
-                f"{route['major_hazard']} |")
+                f"[[{route['destination']}]] | {lore_value(route, 'goods_traded') or 'Not recorded'} | "
+                f"{lore_value(route, 'major_hazard') or 'Not assessed'} |")
 
     # Every market's goods (world/markets.py): reckoned from what the land
     # around it makes and how far the rest must come.
     if markets:
         lines.extend(["", "## Markets", "",
-                      "> What each market's towns make, what they are known for by name, and the "
-                      "dearest goods it brings in. Prices follow distance from where a good is made.", ""])
+                      "> Potential goods, suggested specialties and possible outside suppliers. "
+                      "This model assumes local collection and craft knowledge; it does not measure output, demand or shipments. "
+                      "Prices are relative cost indices along recorded routes; legacy worlds may use a straight-line proxy.", ""])
         for market in markets:
             sells = ", ".join(item["label"] for item in market.get("sells") or []) or "little of its own"
             buys = ", ".join(f"{item['label']} (from [[{item['from_name']}]])" for item in (market.get("buys") or [])[:4])
-            lines.append(f"- **[[{market.get('name')}]]** ({market.get('tier')}) — sells {sells}"
-                         + (f"; buys {buys}" if buys else "")
-                         + (f". Famous for {market['famous_for']}." if market.get("famous_for") else "."))
+            lines.append(f"- **[[{market.get('name')}]]** ({market.get('tier')}) — potential goods: {sells}"
+                         + (f"; possible outside suppliers: {buys}" if buys else "")
+                         + (f". {'Author specialty' if (market.get('field_status') or {}).get('famous_for') == 'author' else 'Suggested specialty'}: {market['famous_for']}." if market.get("famous_for") else "."))
+            basis = market.get("provenance") or {}
+            if basis:
+                lines.append(f"  - Basis: {basis.get('method', 'not recorded').replace('_', ' ')}; {basis.get('limits', '')}")
+            if market.get("market_connections") is None:
+                lines.append("  - Legacy access estimate: straight-line distances; mapped connectivity is unverified.")
             if market.get("notes"):
                 lines.append(f"  - {market['notes']}")
             # What its towns are known for, by name. Only markets have pages
@@ -820,7 +835,7 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | N
             for item in market.get("specialties") or []:
                 town = str(item.get("settlement_name") or "")
                 where = f"[[{town}]]" if item.get("settlement") == market.get("settlement") else town
-                lines.append(f"  - **{item.get('name')}** ({where}) — {item.get('description') or ''}".rstrip(" —"))
+                lines.append(f"  - Suggested: **{item.get('name')}** ({where}) — {item.get('description') or ''}".rstrip(" —"))
 
     with open(os.path.join(codex_dir, "Trade_and_Economy.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
@@ -859,7 +874,7 @@ def _write_diplomacy(codex_dir: str, world_name: str, lore: dict,
             continue
         lines.extend([f"## {LABELS[stance]}", ""])
         for row in rows:
-            mark = " *(author)*" if row.get("authored") else ""
+            mark = " *(author)*" if row.get("authored") else " *(suggested)*"
             lines.append(f"- [[{names[row['a']]}]] and [[{names[row['b']]}]]{mark}")
         lines.append("")
     neutral = sum(1 for row in pairs if row.get("stance") == "neutral")
@@ -1019,6 +1034,8 @@ def _write_realm_file(realms_dir: str, realm: dict, lore: dict,
     ])
     if realm.get("overlord"):
         lines.append(f"- **Overlord**: [[{realm['overlord']}]]")
+    if realm.get("neighbours"):
+        lines.append(f"- **Mapped neighbours**: {', '.join('[[' + name + ']]' for name in realm['neighbours'])}")
     if realm.get("vassals"):
         lines.append(f"- **Vassals**: {', '.join('[[' + v + ']]' for v in realm['vassals'])}")
     if realm.get("relations"):
@@ -1032,7 +1049,8 @@ def _write_realm_file(realms_dir: str, realm: dict, lore: dict,
         if realm.get("rivals"):
             lines.append(f"- **Rival States**: {', '.join('[[' + r + ']]' for r in realm['rivals'])}")
     if realm.get("disputes"):
-        lines.append("- **Active Disputes**:")
+        lines.append("- **Authored disputes**:" if field_status(realm, "disputes") == "author"
+                     else "- **Dispute suggestions · not established**:")
         for d in realm["disputes"]:
             lines.append(f"  - {d}")
 
@@ -1068,14 +1086,14 @@ def _province_lines(lore: dict, realm: dict) -> list[str]:
 
 def _army_lines(lore: dict, realm: dict) -> list[str]:
     """A realm's regiments and fleets (world/regiments.py), armies first."""
-    from .regiments import describe, of_realm
+    from .regiments import describe, of_realm, evidence_text, personnel_complete
     rows = sorted(of_realm(lore, realm.get("id")), key=lambda row: (row.get("kind") != "army", -int(row.get("total") or 0)))
-    if not rows:
+    if not rows and not (lore.get('military_reference') or {}).get('realms', {}).get(str(realm.get('id'))):
         return []
     lines = ["", "## Armies & Fleets", ""]
-    if not any(row.get("authored") for row in rows):
-        lines.append("> Suggested from the realm's towns and ground; change them in the lore editor.")
-        lines.append("")
+    lines.extend(['> ' + evidence_text(lore, realm.get('id')), ''])
+    if not personnel_complete(rows):
+        lines.extend(['> Some fleet crews are unrecorded; their personnel totals are incomplete.', ''])
     for row in rows:
         lines.append(f"- **{row.get('name')}** — {describe(row)}, at {row.get('station_name')}")
         if row.get("notes"):
