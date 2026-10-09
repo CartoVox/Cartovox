@@ -800,6 +800,11 @@ recorded here before Delta V7 is released.
   This corrects an artificial wet equilibrium caused by capping losses in each
   cell before redistributing water. Analytical and native-world checks are
   recorded; production integration and seasonal qualification remain unfinished.
+- A separate reservoir exchange calculation now follows shoreline changes within
+  an interval and spills only net incoming water. It removes the observed
+  two-year numerical cycle in a verified isolated test basin and agrees under
+  time subdivision. Coupled lake networks and production routing still need
+  integration; this is not a replacement for the application's lake model yet.
 - The Render Studio/Oblique tester follow-up passed 110 focused source and
   module checks, 85 shared layout/stylesheet/theme checks, and 15 browser
   journeys with six intentional viewport skips. Coverage includes actual PNG
