@@ -210,6 +210,7 @@ def test_reference_catalog_contains_all_documented_analytical_worlds():
         'freshwater-surface-columns',
         'freshwater-flow-columns',
         'freshwater-vapor-inflow-columns',
+        'freshwater-sublimation-columns',
         'surface-energy-columns',
         'moist-air-columns', 'water-saturation-columns',
     }

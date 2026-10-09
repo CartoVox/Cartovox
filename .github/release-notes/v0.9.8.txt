@@ -899,13 +899,24 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- The freshwater flow reference now handles direct ice sublimation, alongside
+  liquid evaporation and received vapor. Both outgoing pathways use the same
+  explicit vapor enthalpy convention, with separate mass and heat accounting.
+  Ice can lose mass while cooling without first melting; liquid cannot satisfy
+  an ice-loss request until freezing forms ice. The previous mode remains exact.
+  Validation includes 91 focused cases, a broader 1,785-test run, and 56 retained
+  short intervals at three subdivisions. The new annual reference completes
+  18 of 28 scenarios; ten exceed its supported thermal domain, with every failure
+  retained. This is reference groundwork: modeled weather/material inputs,
+  atmospheric availability, surface/phase/area feedback and production lake/river
+  integration remain open.
 - The freshwater flow reference now accepts received vapor with explicit mass
   and full enthalpy. Condensation heat is counted once, incoming water can warm
   or melt ice, and dry condensation requires an explicit heat sink. Analytical
   checks, 48 focused vapor cases and 56 retained short intervals at three time
   subdivisions verify the accounting. All previous no-vapor results and rejected
   boiling cases remain exact. This is reference groundwork; atmospheric water
-  availability, actual heat forcing, direct sublimation, surface feedback and
+  availability, actual heat forcing, surface feedback and
   annual production lake integration remain open.
 - The surface-heat reference now has explicit ideal-mixture humidity and air
   density conversions, plus separate liquid-water and ice saturation fits.

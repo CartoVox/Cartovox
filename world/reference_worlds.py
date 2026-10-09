@@ -357,6 +357,31 @@ def freshwater_vapor_inflow_columns(width: int = 65, height: int = 33) -> Refere
         tolerances={'mass_relative': 1e-12, 'energy_relative': 1e-12})
 
 
+def freshwater_sublimation_columns(width: int = 65, height: int = 33) -> ReferenceWorld:
+    """Explicit constant-cp vapor, maintained cold/mixed/warm water stores."""
+    c = np.broadcast_to(np.arange(width)[None, :] % 3, (height, width))
+    l = 333500.; lv = 2500000.; cl = 4180.; cs = 2100.; cv = 1860.; hv = l + lv
+    fields = {
+        'mass_kg_m2': np.choose(c, [10., 1., 10.]),
+        'initial_enthalpy_j_m2': np.choose(c, [-10. * cs * 20., .4 * l, 10. * (l + cl * 10.)]),
+        'non_evaporative_heat_j_m2': np.choose(c, [.1 * (hv + (cv - cs) * -20.),
+            .006 * l + .01 * lv + .03 * hv, .1 * (lv + (cv - cl) * 10.)]),
+        'evaporation_demand_kg_m2': np.choose(c, [0., .01, .1]),
+        'liquid_withdrawal_demand_kg_m2': np.choose(c, [0., .02, 0.]),
+        'sublimation_demand_kg_m2': np.choose(c, [.1, .03, .1]),
+        'expected_mass_kg_m2': np.choose(c, [9.9, .94, 9.9]),
+        'expected_temperature_c': np.choose(c, [-20., 0., 10.]),
+        'expected_sublimated_kg_m2': np.choose(c, [.1, .03, 0.]),
+        'expected_evaporated_kg_m2': np.choose(c, [0., .01, .1]),
+        'vapor_heat_capacity_j_kg_k': np.full((height, width), cv),
+    }
+    return _world('freshwater-sublimation-columns', 'Direct ice and liquid vapor losses with explicit shared vapor enthalpy.',
+        fields, exact=('heat-balanced ice loses vapor without melting',
+                       'mixed stores supply separately counted solid/liquid sinks',
+                       'warm water pays temperature-dependent vaporization but cannot sublime'),
+        tolerances={'mass_relative': 1e-12, 'energy_relative': 1e-12})
+
+
 def surface_energy_columns(width: int = 65, height: int = 33) -> ReferenceWorld:
     """Radiative balance and independently signed bulk interface transfer."""
     column=np.broadcast_to(np.arange(width)[None,:]%3,(height,width))
@@ -443,6 +468,7 @@ BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
     'freshwater-surface-columns': freshwater_surface_columns,
     'freshwater-flow-columns': freshwater_flow_columns,
     'freshwater-vapor-inflow-columns': freshwater_vapor_inflow_columns,
+    'freshwater-sublimation-columns': freshwater_sublimation_columns,
     'surface-energy-columns': surface_energy_columns,
     'moist-air-columns': moist_air_columns,
     'water-saturation-columns': water_saturation_columns,
