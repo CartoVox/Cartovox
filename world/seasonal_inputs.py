@@ -14,6 +14,8 @@ import numpy as np
 from .field_schema import SEASONAL_FIELDS
 from .freshness import stat_stamp
 
+_RAIN_FIELDS = frozenset(name for name in SEASONAL_FIELDS if name.endswith("_precip_raw"))
+
 
 def _metadata(fields, name):
     try:
@@ -70,11 +72,24 @@ def validate_seasonal_fields(fields, names, *, require_integer_scale=False):
 def _saved_metadata(path, stamp):
     del stamp
     with np.load(path, allow_pickle=False) as data:
-        # Keep only small immutable records. The catalog consults many views;
-        # decompress each seasonal member at most once per archive identity.
+        # Keep only small immutable records; do not retain the climate arrays.
         native = np.asarray(data["elevation"]).shape if "elevation" in data.files else ()
-        return native, tuple((name, _metadata(data, name)) for name in SEASONAL_FIELDS
-                             if name in data.files)
+        records = tuple((name, _metadata(data, name)) for name in SEASONAL_FIELDS
+                        if name in data.files)
+        rain_issue = None
+        if _issue(dict(records), _RAIN_FIELDS) is None:
+            try:
+                from .grid_sampling import linear_grid
+                raw = np.stack([np.asarray(data[name], dtype=float) for name in sorted(_RAIN_FIELDS)])
+                annual = linear_grid(data["precip_annual"], raw.shape[1:])
+                unsupported = (annual > 0) & ~(raw > 0).any(axis=0)
+                if unsupported.any():
+                    rain_issue = (
+                        "Annual rainfall is positive but seasonal samples supply no rainfall "
+                        f"pattern at {int(unsupported.sum())} cell(s)")
+            except (KeyError, ValueError, TypeError, OSError, EOFError, zipfile.BadZipFile):
+                rain_issue = "Annual rainfall cannot support the saved seasonal rainfall interpretation."
+        return native, records, rain_issue
 
 
 def saved_seasonal_issue(world_dir, names, *, optional_group=(),
@@ -84,13 +99,15 @@ def saved_seasonal_issue(world_dir, names, *, optional_group=(),
         return None
     path = os.path.realpath(os.path.join(world_dir, "world_data.npz"))
     try:
-        native, records = _saved_metadata(path, stat_stamp(path))
+        native, records, rain_issue = _saved_metadata(path, stat_stamp(path))
         metadata = dict(records)
     except (OSError, EOFError, ValueError, TypeError, zipfile.BadZipFile):
         return "The saved seasonal archive cannot be read."
     if optional_group and set(optional_group).issubset(metadata):
         names.update(optional_group)
     issue = _issue(metadata, names)
+    if not issue and _RAIN_FIELDS.issubset(names):
+        issue = rain_issue
     if not issue and names and require_integer_scale:
         issue = _integer_scale_issue(metadata[sorted(names)[0]][0], native)
     return issue

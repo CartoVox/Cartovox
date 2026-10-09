@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 from .decision_maps import SEASONS, GROWING_WINDOW_THRESHOLD, growing_conditions
 
-VERSION = 1
+VERSION = 2
 PEAK_FOOD_DENSITY = 30.0  # person-years of food / km2 / reference year
 FOOD_FIELDS = (
     'land', 'lake', 'elevation', 'is_river', 'precip_annual',

@@ -163,3 +163,36 @@ def test_http_catalog_survives_and_bad_draws_return_actionable_errors(tmp_path, 
         assert actual == status
         assert "season_midwinter_temperature" in str(body)
         assert not request.byte_responses and not request.file_responses
+
+
+def test_wet_annual_without_seasonal_pattern_is_unavailable_and_repairable(tmp_path):
+    _saved_world(str(tmp_path))
+    for season in koppen.SEASONS:
+        rewrite(tmp_path, f"season_{season}_precip_raw", np.zeros((6, 12)))
+    Image.new("RGB", (24, 12), "blue").save(tmp_path / "__dynamic_koppen.png")
+    rows = {row["id"]: row for row in build_map_catalog("legacy", str(tmp_path))["views"]}
+    assert rows["temperature"]["available"]
+    assert rows["koppen"]["available"]  # its durable picture survives
+    for view in ("koppen", "snow_depth", "snow_season", "monsoon",
+                 "storm_climate", "agricultural_calendar"):
+        assert "no rainfall pattern" in rows[view]["source_issue"]
+        assert not rows[view]["resolution"]["selector"]
+        assert "dynamic" not in rows[view]
+        with pytest.raises(ValueError, match="no rainfall pattern"):
+            render_dynamic_map(str(tmp_path), view)
+    for reader in (koppen.classify_saved_world, hazard_maps.snow, hazard_maps.monsoon):
+        with pytest.raises(ValueError, match="no rainfall pattern"):
+            reader(str(tmp_path))
+    # Repair is noticed without restarting the process or editing the annual total.
+    rewrite(tmp_path, "season_spring_precip_raw", np.ones((6, 12)))
+    assert dynamic_map_spec(str(tmp_path), "koppen")
+    assert dynamic_map_spec(str(tmp_path), "monsoon")
+
+
+def test_dry_annual_with_zero_seasons_stays_available(tmp_path):
+    _saved_world(str(tmp_path))
+    for season in koppen.SEASONS:
+        rewrite(tmp_path, f"season_{season}_precip_raw", np.zeros((6, 12)))
+    rewrite(tmp_path, "precip_annual", np.zeros((12, 24)))
+    assert seasonal_source_issue(str(tmp_path), "koppen") is None
+    assert dynamic_map_spec(str(tmp_path), "koppen")

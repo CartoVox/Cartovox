@@ -122,13 +122,8 @@ def classify_arrays(*, land: np.ndarray, temp_annual: np.ndarray,
     if seasonal_t.shape != (4,) + shape or seasonal_raw.shape != (4,) + shape:
         raise ValueError("saved Köppen season fields do not share a grid")
 
-    weights = np.asarray(season_weights, dtype=float)
-    if weights.shape != (4,) or not np.isfinite(weights).all() or weights.sum() <= 0:
-        weights = np.full(4, 0.25)
-    weights = weights / weights.sum()
-    raw_annual = np.tensordot(weights, seasonal_raw, axes=(0, 0))
-    local_scale = p_ann / np.maximum(raw_annual, 1e-9)
-    seasonal_p = seasonal_raw * local_scale[None, ...]
+    from .seasonal_rainfall import precip_rates
+    seasonal_p = precip_rates(seasonal_raw, p_ann, season_weights)
 
     # The two locally warmest seasons define summer, so opposite hemispheres
     # and high-obliquity worlds do not need calendar assumptions.
@@ -226,8 +221,9 @@ def _classify_saved_cached(world_dir: str, stamp: tuple) -> np.ndarray:
             _resize_continuous(np.asarray(data[name], dtype=float), shape)
             for name in SEASONAL_TEMPERATURE_FIELDS
         ])
+        from .grid_sampling import linear_grid
         seasonal_p = np.stack([
-            _resize_continuous(np.asarray(data[name], dtype=float), shape)
+            linear_grid(data[name], shape)
             for name in SEASONAL_PRECIPITATION_FIELDS
         ])
         return classify_arrays(

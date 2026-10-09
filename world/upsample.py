@@ -318,7 +318,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         # 2: the rainfall samples are rescaled to mm/year by the annual
         # precipitation before they are scored (they are relative units).
         # 3: bounded input/drawing interpolation preserves native missing cells.
-        "recipe_version": 3,
+        # 4: shared scale-invariant rainfall and periodic sampling at every grid ratio.
+        "recipe_version": 4,
         "variants": (
             {
                 "key": "windows", "label": "Viable growing windows",
@@ -734,7 +735,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "season_midwinter_precip_raw", "season_spring_precip_raw",
             "season_midsummer_precip_raw", "season_autumn_precip_raw"),
         "primary_field": "koppen_class", "dynamic_filter": True,
-        "computed": "koppen",
+        "computed": "koppen", "recipe_version": 1,
     },
     "sea_ice": {
         "output": "__scaled_sea_ice.png", "renderer": "dynamic",
@@ -894,13 +895,13 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "output": "__scaled_snow_depth.png", "renderer": "dynamic",
         "required_fields": _HAZARD_FIELDS["snow_depth"],
         "primary_field": "snow_depth_class", "dynamic_filter": True,
-        "computed": "hazard", "recipe_version": 1,
+        "computed": "hazard", "recipe_version": 2,
     },
     "snow_season": {
         "output": "__scaled_snow_season.png", "renderer": "dynamic",
         "required_fields": _HAZARD_FIELDS["snow_season"],
         "primary_field": "snow_season_class", "dynamic_filter": True,
-        "computed": "hazard", "recipe_version": 1,
+        "computed": "hazard", "recipe_version": 2,
     },
     "monsoon": {
         "output": "__scaled_monsoon.png", "renderer": "dynamic",
@@ -946,7 +947,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": _HAZARD_FIELDS["storm_climate"],
         "primary_field": "storm_thunderstorms", "dynamic_filter": True,
         "dynamic_mode": "variants", "computed": "hazard",
-        "recipe_version": 1,
+        "recipe_version": 2,
         "variants": tuple(
             {
                 "key": key, "label": label, "field": f"storm_{key}",

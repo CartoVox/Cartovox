@@ -232,6 +232,19 @@ def test_growing_window_at_a_place_is_the_count_the_map_draws():
     assert place["name"] in {"Dulgund", "Kernholt", "Ashur"}
 
 
+def test_growing_finding_matches_map_on_irregular_tiny_rain_samples():
+    fields, summary, regions = _world(dry_west=True, cold=True)
+    rng = np.random.default_rng(9021)
+    for season in SEASONS:
+        fields[f"season_{season}_precip_raw"] = rng.uniform(.1, 4., (7, 13)) * 1e-12
+    finding = _by_id(wm.measure_world(fields, summary, regions))["growing_window"]
+    windows = agricultural_calendar_fields(fields)["growing_window_count"]
+    towns = wm._settlements(summary, SHAPE)
+    counts = np.array([windows[p["row"], p["col"]] for p in towns])
+    assert finding["evidence"]["shortest_window"] == counts.min()
+    assert finding["evidence"]["year_round_settlements"] == np.sum(counts == 4)
+
+
 def test_border_finding_names_the_pair_and_what_makes_it_hard():
     fields, summary, regions = _world(mountain_border=True)
     finding = _by_id(wm.measure_world(fields, summary, regions))["border_friction"]

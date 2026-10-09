@@ -383,13 +383,18 @@ def _growing_window(ctx: "_Reading") -> dict[str, Any]:
     def at(name: str) -> np.ndarray:
         return fields[name][rows, cols]
 
+    from .grid_sampling import linear_grid
+    def rain_at(season: str) -> np.ndarray:
+        # Match growing_conditions without changing other findings' recipes.
+        return linear_grid(ctx.saved_fields[f"season_{season}_precip_raw"], shape)[rows, cols]
+
     water = (np.asarray(fields["is_river"], dtype=bool)
              | np.asarray(fields["lake"], dtype=bool))
     distance_km = distance_to_mask_km(water, rows, cols, ctx.radius_km)
     scores = growing_season_scores(
         temperatures=np.stack([at(f"season_{s}_temperature") for s in SEASONS]),
         precipitation=seasonal_precip_rates(
-            np.stack([at(f"season_{s}_precip_raw") for s in SEASONS]),
+            np.stack([rain_at(s) for s in SEASONS]),
             at("precip_annual"), ctx.season_weights),
         fertility=at("soil_fertility"), depth_m=at("soil_depth_m"),
         drainage=at("soil_drainage"), rockiness=at("soil_rockiness"),
@@ -726,6 +731,7 @@ class _Reading:
             raise ValueError("the land field must be two-dimensional")
         self.land = land
         self.shape = land.shape
+        self.saved_fields = fields
         self.fields = _Fields(fields, self.shape)
         self.summary = summary
         self.weights = _area_weights(self.shape)

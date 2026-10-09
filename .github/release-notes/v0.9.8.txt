@@ -508,6 +508,14 @@ recorded here before Delta V7 is released.
 
 ## Maps
 
+- **Seasonal rain keeps its annual total.** Climate classification, snow, storm
+  interpretation, crop suitability, growing-season findings and history food
+  capacity now share one rainfall normalization. Tiny valid samples no longer
+  lose rainfall to a denominator floor. Bounded rainfall interpolation prevents
+  false dry cells between positive samples. A wet annual field with no supporting
+  seasonal pattern receives an explicit error; existing pictures remain readable.
+  Affected map caches refresh, and previous history runs are marked stale against
+  the revised food calculation. Saved simulation data does not need rewriting.
 - **Damaged seasons no longer break the map library.** Seasonal redraws reject
   malformed, non-finite or mismatched saved grids instead of crashing the whole
   catalog or interpreting bad values as climate. Existing pictures stay available;

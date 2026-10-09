@@ -52,7 +52,7 @@ CATEGORY_VIEWS = frozenset({
     "monsoon",
 })
 SCALAR_VIEWS = frozenset({"tropical_cyclones", "storm_climate"})
-MONSOON_RECIPE_VERSION = 2
+MONSOON_RECIPE_VERSION = 3
 
 ENSO_NOTE = (
     "The saved sea-surface anomaly comes from horizontal advection of the "
@@ -302,21 +302,20 @@ def _season_rates(fields: Dict[str, np.ndarray], world_dir: str,
     """Seasonal temperature and rainfall (mm/year rate) on `shape`.
 
     The saved seasonal rainfall is the solver's relative sample; scaled so the
-    season-weighted mean is the cell's annual rainfall, exactly as Köppen and
-    the hydrology read it.
+    season-weighted mean is the cell's annual rainfall, as Köppen and the
+    Agricultural calendar read it. Bounded sampling cannot invent negative rain.
     """
     from .koppen import _season_weights
-    weights = np.asarray(_season_weights(world_dir), dtype=float)
-    weights = weights / max(float(weights.sum()), 1e-9)
+    from .seasonal_rainfall import precip_rates, season_weights
+    from .grid_sampling import linear_grid
+    weights = season_weights(_season_weights(world_dir))
     temperature = np.stack([
         resize(fields[f"season_{s}_temperature"], shape) for s in SEASONS])
     raw = np.stack([
-        np.maximum(resize(fields[f"season_{s}_precip_raw"], shape), 0.0)
+        linear_grid(fields[f"season_{s}_precip_raw"], shape)
         for s in SEASONS])
-    annual = resize(fields["precip_annual"], shape)
-    scale = np.maximum(annual, 0.0) / np.maximum(
-        np.tensordot(weights, raw, axes=(0, 0)), 1e-9)
-    return temperature, raw * scale[None], weights
+    annual = linear_grid(fields["precip_annual"], shape)
+    return temperature, precip_rates(raw, annual, weights), weights
 
 
 # ---------------------------------------------------------------------------

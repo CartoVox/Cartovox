@@ -319,6 +319,8 @@ def fingerprint(world: Mapping[str, Any]) -> str:
     arrays = world["arrays"]
     digest = hashlib.sha256()
     digest.update(f"history-inputs-v{FINGERPRINT_VERSION}".encode())
+    from .history_capacity import VERSION as food_version
+    digest.update(f"food-capacity-v{food_version}".encode())
     for key in GROUND_FIELDS:
         digest.update(key.encode())
         if key in arrays:

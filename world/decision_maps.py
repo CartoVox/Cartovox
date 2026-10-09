@@ -513,18 +513,8 @@ def seasonal_precip_rates(seasonal_raw: np.ndarray, precip_annual: np.ndarray,
     that cell's saved annual precipitation -- the reading Koppen
     classification makes of the same fields (``koppen.classify_arrays``).
     """
-    seasonal_raw = np.maximum(np.asarray(seasonal_raw, dtype=float), 0.0)
-    weights = (np.full(len(SEASONS), 1.0 / len(SEASONS))
-               if season_weights is None else
-               np.asarray(season_weights, dtype=float))
-    if (weights.shape != (len(SEASONS),) or not np.isfinite(weights).all()
-            or weights.sum() <= 0):
-        weights = np.full(len(SEASONS), 1.0 / len(SEASONS))
-    weights = weights / weights.sum()
-    raw_annual = np.tensordot(weights, seasonal_raw, axes=(0, 0))
-    local_scale = (np.maximum(np.asarray(precip_annual, dtype=float), 0.0)
-                   / np.maximum(raw_annual, 1e-9))
-    return seasonal_raw * local_scale[None, ...]
+    from .seasonal_rainfall import precip_rates
+    return precip_rates(seasonal_raw, precip_annual, season_weights)
 
 
 def season_weights_for(world_dir: str | None) -> np.ndarray | None:
@@ -640,8 +630,10 @@ def growing_conditions(
     slope = growing_slope(field("elevation"), grid)
     distance_km = _surface_water_distance(fields, shape, grid)
     surface_access = np.exp(-distance_km / 250.0)
+    from .grid_sampling import linear_grid
     precipitation = seasonal_precip_rates(
-        np.stack([field(f"season_{season}_precip_raw") for season in SEASONS]),
+        np.stack([linear_grid(fields[f"season_{season}_precip_raw"], shape)
+                  for season in SEASONS]),
         field("precip_annual"), season_weights)
     common = dict(
         fertility=field("soil_fertility"), depth_m=field("soil_depth_m"),
