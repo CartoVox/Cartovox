@@ -520,6 +520,12 @@ recorded here before Delta V7 is released.
   their storm settings and climate reading context, and their expanded timelines
   and Markdown downloads identify the weather as a recorded plan. Older journeys
   remain readable without invented source information.
+- **Saved journeys retain their original readings.** Campaign timelines and
+  Markdown downloads keep Travel's midday/predawn ground temperatures, materials
+  and sunlight inputs. The original planned route stays with the weather record;
+  editing its map path shows a visible mismatch notice. Older records identify
+  their missing route context. Complete 600-point planner paths are preserved,
+  and city pins no longer block dragging journey endpoints.
 - **Weather Year refreshes saved climate reliably.** Reopening the player reads
   current data even when replacement files keep their timestamps. Map frames,
   wind/current vectors and seeded storms use the climate revision supplied by

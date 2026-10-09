@@ -10,6 +10,40 @@
   /* --- a journey's weather, as the campaign keeps it -----------------------
      The Travel tab reads the weather day by day; the campaign keeps a
      compact copy so the table can see what the party sailed into. */
+  const groundRowKeys = ['ground_midday_c', 'ground_predawn_c', 'ground',
+    'ground_stellar_flux_wm2', 'ground_declination_deg', 'lat', 'lon', 'day_of_year'];
+  const groundSummaryKeys = ['ground_reading_version', 'ground_days',
+    'scorching_ground_days', 'hottest_ground_c', 'hottest_ground', 'underfoot'];
+  const supplied = (value, keys) => Object.fromEntries(keys.filter(key =>
+    Object.prototype.hasOwnProperty.call(value, key)).map(key => [key, value[key]]));
+
+  function weatherRouteStatus(track) {
+    const original = track?.weather?.original_route;
+    if (!Array.isArray(original) || original.length < 2) return 'unknown';
+    const current = track.coordinates;
+    const matches = Array.isArray(current) && current.length === original.length
+      && original.every((point, index) => Array.isArray(current[index])
+        && Math.abs(current[index][1] - point[1]) <= 0.0000011
+        && Math.abs(((current[index][0] - point[0] + 540) % 360) - 180) <= 0.0000011);
+    return matches ? 'same' : 'changed';
+  }
+
+  function weatherRouteNote(track) {
+    const status = weatherRouteStatus(track);
+    return status === 'changed'
+      ? 'Journey path changed. This weather belongs to the original planned route.'
+      : status === 'same' ? 'This weather belongs to the displayed journey path.'
+        : 'Original planned route was not recorded; its match to this path is unknown.';
+  }
+
+  function groundRowNote(row) {
+    const parts = [];
+    if (Number.isFinite(row.ground_midday_c)) parts.push(`midday ground ${row.ground_midday_c} °C`);
+    if (Number.isFinite(row.ground_predawn_c)) parts.push(`predawn ground ${row.ground_predawn_c} °C`);
+    if (row.ground) parts.push(row.ground);
+    return parts.join(' · ');
+  }
+
   function trackWeatherFromRoute(data) {
     if (!data?.available || !data.chosen?.summary) return null;
     const summary = data.chosen.summary;
@@ -25,6 +59,7 @@
         day: row.day, date: row.date, at_sea: Boolean(row.at_sea),
         wind_ms: row.wind_ms, wind_toward: row.wind_toward,
         temperature_c: row.temperature_c, flags,
+        ...supplied(row, groundRowKeys),
       };
     });
     return {
@@ -37,6 +72,10 @@
       wind_effect_pct: summary.wind_effect_pct, risk: summary.risk, verdict: summary.verdict,
       cyclones: summary.cyclones, fronts: summary.fronts, ice_days: summary.ice_days,
       sheet_saved: Boolean(data.sheet_saved),
+      ...supplied(summary, groundSummaryKeys),
+      ...(summary.ground_forcing ? { ground_forcing: {
+        ...summary.ground_forcing, sources: { ...summary.ground_forcing.sources } } } : {}),
+      ...(data.original_route ? { original_route: data.original_route.map(point => [...point]) } : {}),
       timeline,
       encounters: (data.chosen.encounters || []).map(row => ({
         name: row.name, kind: row.kind, category: row.category, day: row.day,
@@ -63,6 +102,17 @@
     if (weather.options) lines.push(`Storm settings: frequency ${weather.options.frequency}, `
       + `intensity ${weather.options.intensity}, variability ${weather.options.variability}.`, '');
     lines.push('Recorded plan: these saved conditions are not recalculated when the world changes.', '');
+    lines.push(weatherRouteNote(track), '');
+    if (weather.original_route) {
+      lines.push('## Original planned route', '', 'Coordinates are longitude, latitude in degrees.', '',
+        '```json', JSON.stringify(weather.original_route), '```', '');
+    }
+    if (Number.isFinite(weather.hottest_ground_c)) lines.push(
+      `Hottest ground: ${weather.hottest_ground_c} °C${weather.hottest_ground ? ` (${weather.hottest_ground})` : ''}. `
+      + `${weather.scorching_ground_days ?? 'Unknown'} scorching days of ${weather.ground_days ?? 'unknown'} ground readings.`, '');
+    if (weather.ground_forcing) lines.push('## Saved ground forcing', '',
+      'Applied sunlight is in W/m2; declination is in degrees. These inputs accompany the saved ground readings.', '',
+      '```json', JSON.stringify(weather.ground_forcing, null, 2), '```', '');
     if (weather.tides?.length) {
       lines.push('## Tides at the ports', '');
       weather.tides.forEach(row => lines.push(
@@ -80,7 +130,10 @@
     lines.push('## Day by day', '', '| Day | Date | Where | Wind | Temperature | Notes |', '| --- | --- | --- | --- | --- | --- |');
     (weather.timeline || []).forEach(row => lines.push(
       `| ${row.day} | ${row.date} | ${row.at_sea ? 'at sea' : 'ashore'} | ${row.wind_ms} m/s toward ${row.wind_toward} `
-      + `| ${row.temperature_c} °C | ${(row.flags || []).join('; ')} |`));
+      + `| ${row.temperature_c} °C | ${[...(row.flags || []), groundRowNote(row),
+        Number.isFinite(row.ground_stellar_flux_wm2) ? `sunlight ${row.ground_stellar_flux_wm2} W/m2` : '',
+        Number.isFinite(row.ground_declination_deg) ? `declination ${row.ground_declination_deg}°` : '']
+        .filter(Boolean).join('; ').replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ')} |`));
     lines.push('');
     if (weather.note) lines.push(`_${weather.note}_`, '');
     return lines.join('\n');
@@ -638,7 +691,9 @@ function renderCampaignMap(campaign = activeCampaign()) {
     });
     return `<g><title>${escapeHtml(track.title)}</title>${paths}${handles}</g>`;
   }).join('');
-  el.overlay.innerHTML = trackMarkup + featureMarkup;
+  // Endpoints commonly coincide with city pins. Keep author drag handles on
+  // top so the pin cannot swallow pointerdown; route lines ignore pointers.
+  el.overlay.innerHTML = featureMarkup + trackMarkup;
 }
 
 function renderCampaignLinks(campaign) {
@@ -666,12 +721,12 @@ function trackWeatherMarkup(track) {
   const storms = weather.cyclones || weather.fronts
     ? `${weather.cyclones} cyclone${weather.cyclones === 1 ? '' : 's'}, ${weather.fronts} front${weather.fronts === 1 ? '' : 's'} within reach`
     : 'no storm within reach';
-  const rows = (weather.timeline || []).map(row => `<li><strong>${escapeHtml(row.day)}</strong><span>${escapeHtml(row.date)} · ${row.at_sea ? 'at sea' : 'ashore'} · wind ${escapeHtml(row.wind_ms)} m/s toward ${escapeHtml(row.wind_toward)} · ${escapeHtml(row.temperature_c)} °C${(row.flags || []).length ? ` · ${escapeHtml(row.flags.join(' · '))}` : ''}</span></li>`).join('');
+  const rows = (weather.timeline || []).map(row => `<li><strong>${escapeHtml(row.day)}</strong><span>${escapeHtml(row.date)} · ${row.at_sea ? 'at sea' : 'ashore'} · wind ${escapeHtml(row.wind_ms)} m/s toward ${escapeHtml(row.wind_toward)} · ${escapeHtml(row.temperature_c)} °C${groundRowNote(row) ? ` · ${escapeHtml(groundRowNote(row))}` : ''}${(row.flags || []).length ? ` · ${escapeHtml(row.flags.join(' · '))}` : ''}</span></li>`).join('');
   const tides = (weather.tides || []).map(row => `<li><strong>${escapeHtml(row.name)}</strong><span>${escapeHtml(row.state)} · ${escapeHtml(row.expected_range_m)} m range</span></li>`).join('');
   return `<details class="campaign-track-weather">
     <summary><span class="campaign-track-verdict is-${escapeHtml(weather.verdict)}">${escapeHtml(weather.verdict)}</span> leaves ${escapeHtml(weather.departure_date)} · ${escapeHtml(weather.adjusted_days)} days · ${escapeHtml(storms)}</summary>
-    <p class="side-note">Recorded plan. Changes to the world or journey path do not recalculate this timeline.</p>
-    ${weather.options ? `<p class="side-note">Storm settings: frequency ${escapeHtml(weather.options.frequency)}, intensity ${escapeHtml(weather.options.intensity)}, variability ${escapeHtml(weather.options.variability)}.</p>` : ''}
+    <p class="side-note" data-keep-note data-campaign-weather-route="${weatherRouteStatus(track)}">Recorded plan. ${escapeHtml(weatherRouteNote(track))} Changes to the world do not recalculate this timeline.</p>
+    ${weather.options ? `<p class="side-note" data-keep-note>Storm settings: frequency ${escapeHtml(weather.options.frequency)}, intensity ${escapeHtml(weather.options.intensity)}, variability ${escapeHtml(weather.options.variability)}.</p>` : ''}
     ${tides ? `<ul class="campaign-track-tides">${tides}</ul>` : ''}
     <ol class="campaign-track-timeline">${rows}</ol>
     <button type="button" class="btn btn-ghost btn-sm" data-campaign-download-weather="${escapeHtml(track.id)}">Download timeline (Markdown)</button>
@@ -1445,5 +1500,5 @@ function setupCampaignStudio() {
     return controller;
   }
 
-  return { create, trackWeatherFromRoute, weatherTimelineMarkdown };
+  return { create, trackWeatherFromRoute, weatherTimelineMarkdown, weatherRouteStatus };
 }));

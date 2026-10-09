@@ -504,6 +504,7 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
         "steps": count,
         "year_days": year_days,
         "route_km": round(walk.total_km),
+        "original_route": [list(point) for point in route],
         "storm_year": {
             "cyclones": storms_year["summary"]["cyclones"],
             "frontal": storms_year["summary"]["frontal"],

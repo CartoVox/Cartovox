@@ -8,6 +8,7 @@ does not erase what a table has discovered.
 from __future__ import annotations
 
 import copy
+import math
 import os
 import time
 from typing import Any, Dict, Mapping
@@ -30,6 +31,8 @@ REGION_KIND = anno.CIRCLE
 #: the one place a client loop could grow campaigns.json without limit. The
 #: ceilings sit far above any hand-authored campaign.
 MAX_TRACKS = 400
+# Travel/Weather Route can return 600 points. Keep the full solved path.
+MAX_TRACK_POINTS = 600
 MAX_REGIONS = 400
 #: The table (F-1): what a game master tracks between and during sessions.
 MAX_SESSIONS = 300
@@ -176,6 +179,55 @@ def _weather_evidence(value: Mapping[str, Any]) -> Dict[str, Any]:
     return result
 
 
+def _finite_readings(value, bounds):
+    """Keep supplied measurements exactly; absent or invalid is not zero."""
+    return {key: value[key] for key, (low, high) in bounds.items()
+            if type(value.get(key)) in (int, float)
+            and low <= value[key] <= high and math.isfinite(value[key])}
+
+
+def _ground_evidence(value):
+    result = _finite_readings(value, {
+        'ground_reading_version': (1, 1000), 'ground_days': (0, WEATHER_TIMELINE_LIMIT),
+        'scorching_ground_days': (0, WEATHER_TIMELINE_LIMIT),
+        'hottest_ground_c': (-273.15, 10000)})
+    for key in ('ground_reading_version', 'ground_days', 'scorching_ground_days'):
+        if key in result and type(result[key]) is not int:
+            del result[key]
+    for key in ('hottest_ground', 'underfoot'):
+        if isinstance(value.get(key), str):
+            result[key] = _text(value[key], 120)
+    forcing = value.get('ground_forcing')
+    if isinstance(forcing, Mapping):
+        bounds = {'reading_version': (1, 1000), 'obliquity_deg': (0, 90),
+                  'eccentricity': (0, .92), 'precession_deg': (-1e9, 1e9),
+                  'semi_major_axis_au': (.01, 1e9)}
+        kept = _finite_readings(forcing, bounds)
+        annual = _finite_readings(forcing, {'annual_flux_wm2': (0, 1e12)})
+        if (type(kept.get('reading_version')) is int and len(kept) == len(bounds)
+                and (annual.get('annual_flux_wm2', 0) > 0
+                     or forcing.get('annual_flux_wm2', 'missing') is None)):
+            kept['annual_flux_wm2'] = annual.get('annual_flux_wm2')
+            kept.update(flux_unit='W/m2', declination_unit='degrees')
+            sources = forcing.get('sources')
+            if isinstance(sources, Mapping):
+                kept['sources'] = {key: _text(sources[key], 120) for key in
+                    ('obliquity_deg', 'eccentricity', 'precession_deg',
+                     'semi_major_axis_au', 'stellar_flux') if isinstance(sources.get(key), str)}
+            result['ground_forcing'] = kept
+    return result
+
+
+def _original_weather_route(value):
+    # Unlike authored geometry, evidence cannot skip or truncate bad vertices:
+    # that would claim the weather was read on a different route.
+    from .weather_route import _clean_route
+    try:
+        return {'original_route': [list(point) for point in _clean_route(value)]}
+    except (ValueError, TypeError, KeyError, OverflowError):
+        return {}
+
+
 def _normalise_weather(value: Any) -> Dict[str, Any] | None:
     """The weather a journey was planned by, kept compact enough to store.
 
@@ -197,6 +249,11 @@ def _normalise_weather(value: Any) -> Dict[str, Any] | None:
             "wind_toward": _text(row.get("wind_toward"), 3),
             "temperature_c": _number(row.get("temperature_c"), -150, 150),
             "flags": _texts(row.get("flags"), WEATHER_FLAG_LIMIT, 60),
+            **_finite_readings(row, {'ground_midday_c': (-273.15, 10000),
+                'ground_predawn_c': (-273.15, 10000),
+                'ground_stellar_flux_wm2': (0, 1e12), 'ground_declination_deg': (-90, 90),
+                'lat': (-90, 90), 'lon': (-180, 180), 'day_of_year': (0, 100000)}),
+            **({'ground': _text(row['ground'], 120)} if isinstance(row.get('ground'), str) else {}),
         })
     encounters = []
     for row in (value.get("encounters") or [])[:WEATHER_ENCOUNTER_LIMIT]:
@@ -224,6 +281,8 @@ def _normalise_weather(value: Any) -> Dict[str, Any] | None:
     verdict = _text(value.get("verdict"), 20).lower()
     return {
         **_weather_evidence(value),
+        **_ground_evidence(value),
+        **_original_weather_route(value.get('original_route')),
         "seed": int(_number(value.get("seed"), 0, 2**31 - 1)),
         "mode": _text(value.get("mode"), 20) or "ship",
         "departure_day": _number(value.get("departure_day"), 0, 100000),
@@ -250,7 +309,7 @@ def _normalise_track(value: Mapping[str, Any]) -> Dict[str, Any]:
         "title": _text(value.get("title"), 120) or "Untitled journey",
         "notes": _text(value.get("notes"), 1200),
         "coordinates": anno.vertices(value.get("coordinates"),
-                                     label="campaign track"),
+                                     limit=MAX_TRACK_POINTS, label="campaign track"),
         "colour": anno.colour(value.get("colour")),
         "player_visible": bool(value.get("player_visible", True)),
         "source": _text(value.get("source"), 40) or "authored",

@@ -105,3 +105,72 @@ def test_saved_journey_keeps_weather_evidence_and_options_after_reload(tmp_path)
     campaign = next(row for row in saved['campaigns'] if row['id'] == campaign_id)
     record = next(row['weather'] for row in campaign['tracks'] if row['id'] == 'evidence')
     assert all(record[key] == value for key, value in context.items())
+
+
+def test_ground_readings_and_original_route_survive_path_edits_and_reload(tmp_path):
+    from world.ground_forcing import saved_ground_forcing
+    from world.config import PlanetConfig
+    world = build_professionalization_world(tmp_path)
+    campaigns = update_campaigns(str(world), {'action': 'create', 'name': 'Ground'})
+    campaign_id = campaigns['active_id']
+    weather = _weather()
+    weather.update(original_route=[[180, -20], [181.123456789, -21]],
+        ground_reading_version=2, ground_days=1, scorching_ground_days=0,
+        hottest_ground_c=0, hottest_ground='Basalt', underfoot='cool',
+        ground_forcing=saved_ground_forcing(PlanetConfig(), {}).evidence())
+    weather['timeline'][0].update(ground_midday_c=0, ground_predawn_c=-12,
+        ground='Basalt', ground_stellar_flux_wm2=612.372435695,
+        ground_declination_deg=-23.123456789, lat=-20, lon=-180)
+    track = {'id': 'ground', 'coordinates': [[180, -20], [181.123456789, -21]], 'weather': weather}
+    update_campaigns(str(world), {'action': 'save_track', 'campaign_id': campaign_id, 'track': track})
+    saved = load_campaigns(str(world))
+    campaign = next(row for row in saved['campaigns'] if row['id'] == campaign_id)
+    record = next(row for row in campaign['tracks'] if row['id'] == 'ground')
+    expected = {**weather, 'original_route': [[-180, -20], [-178.876543211, -21]]}
+    for key in ('original_route', 'ground_forcing', 'ground_reading_version', 'hottest_ground_c'):
+        if key == 'original_route':
+            import numpy as np
+            np.testing.assert_allclose(record['weather'][key], expected[key], atol=1e-12)
+        else:
+            assert record['weather'][key] == expected[key]
+    assert record['weather']['timeline'][0]['ground_predawn_c'] == -12
+    assert record['weather']['timeline'][0]['ground_midday_c'] == 0
+    assert record['weather']['timeline'][0]['ground_stellar_flux_wm2'] == 612.372435695
+    assert 'ground_midday_c' not in record['weather']['timeline'][1]
+    before = record['weather']
+    record['coordinates'][1] = [-170, -22]
+    update_campaigns(str(world), {'action': 'save_track', 'campaign_id': campaign_id, 'track': record})
+    again = load_campaigns(str(world))
+    campaign = next(row for row in again['campaigns'] if row['id'] == campaign_id)
+    assert next(row for row in campaign['tracks'] if row['id'] == 'ground')['weather'] == before
+
+
+def test_invalid_optional_readings_are_omitted_without_inventing_ground_or_route():
+    weather = _weather()
+    weather['original_route'] = [[0, 0], [1, float('nan')], [2, 0]]
+    weather['ground_forcing'] = {'reading_version': 2, 'obliquity_deg': float('inf')}
+    weather['timeline'][0].update(ground_midday_c=True, ground_predawn_c=float('nan'),
+        ground_stellar_flux_wm2=-1, ground_declination_deg=91)
+    result = _normalise_weather(weather)
+    assert 'original_route' not in result and 'ground_forcing' not in result
+    assert not any(key.startswith('ground_') for key in result['timeline'][0])
+    weather['timeline'][0]['ground_stellar_flux_wm2'] = 10**1000
+    assert 'ground_stellar_flux_wm2' not in _normalise_weather(weather)['timeline'][0]
+    assert 'original_route' not in _normalise_weather(_weather())
+    weather['original_route'] = [[0, 0]] * 601
+    assert 'original_route' not in _normalise_weather(weather), 'Evidence must not be truncated'
+
+
+def test_campaign_does_not_drop_the_last_hundred_planner_points(tmp_path):
+    from world.campaign import MAX_TRACK_POINTS
+    from world.weather_route import MAX_ROUTE_POINTS
+    assert MAX_TRACK_POINTS == MAX_ROUTE_POINTS
+    world = build_professionalization_world(tmp_path)
+    data = update_campaigns(str(world), {'action': 'create', 'name': 'Long route'})
+    points = [[index * .1, 20] for index in range(MAX_ROUTE_POINTS)]
+    data = update_campaigns(str(world), {'action': 'save_track', 'campaign_id': data['active_id'],
+        'track': {'id': 'full', 'coordinates': points, 'weather': {**_weather(), 'original_route': points}}})
+    loaded = load_campaigns(str(world))
+    track = next(row for row in loaded['campaigns'] if row['id'] == data['active_id'])['tracks'][-1]
+    assert len(track['coordinates']) == len(track['weather']['original_route']) == MAX_ROUTE_POINTS
+    assert track['coordinates'][-1] == [59.9, 20]

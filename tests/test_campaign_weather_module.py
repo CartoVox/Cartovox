@@ -149,3 +149,47 @@ def test_campaign_preserves_scenario_context_and_exports_actual_storm_settings()
     assert record['options'] == {'frequency': 1.5, 'intensity': 0.5, 'variability': 0.75}
     assert 'frequency 1.5, intensity 0.5, variability 0.75' in result['text']
     assert 'not recalculated when the world changes' in result['text']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_recorded_ground_and_route_are_independent_of_later_map_edits():
+    result = _run(ROUTE_WEATHER + """
+      routeWeather.original_route = [[180, -20], [181.123456789, -21]];
+      Object.assign(routeWeather.chosen.summary, { ground_reading_version: 2, ground_days: 1,
+        scorching_ground_days: 0, hottest_ground_c: 0, hottest_ground: 'Basalt',
+        ground_forcing: { reading_version: 2, sources: { stellar_flux: 'saved climate archive' },
+          annual_flux_wm2: 900, obliquity_deg: 60 } });
+      Object.assign(routeWeather.chosen.timeline[2], { ground_midday_c: 0, ground_predawn_c: -12,
+        ground: 'Basalt', ground_stellar_flux_wm2: 612.372435695, ground_declination_deg: -23.123456789,
+        lat: -20, lon: -180 });
+      const record = campaign.trackWeatherFromRoute(routeWeather);
+      const track = { title: 'Ashore', coordinates: [[-180, -20], [-178.876543, -21]], weather: record };
+      const same = campaign.weatherRouteStatus(track);
+      const original = JSON.stringify(record);
+      track.coordinates[1][1] = -22;
+      const changed = campaign.weatherRouteStatus(track);
+      const domain = campaign.create();
+      const markup = domain.trackWeatherMarkup(track);
+      const text = campaign.weatherTimelineMarkdown(track);
+      track.coordinates[1][1] = -21;
+      const restored = campaign.weatherRouteStatus(track);
+      routeWeather.original_route[0][0] = 30;
+      routeWeather.chosen.summary.ground_forcing.sources.stellar_flux = 'changed';
+      return { record, same, changed, restored, text, markup, detached: original === JSON.stringify(record),
+        unknown: campaign.weatherRouteStatus({coordinates: [[0,0],[1,0]], weather:{}}) };
+    """)
+    assert result['same'] == result['restored'] == 'same'
+    assert result['changed'] == 'changed' and result['unknown'] == 'unknown'
+    assert result['detached']
+    assert result['record']['timeline'][2]['ground_midday_c'] == 0
+    assert result['record']['timeline'][2]['ground_predawn_c'] == -12
+    assert 'ground_midday_c' not in result['record']['timeline'][0]
+    for output in ('text', 'markup'):
+        assert 'Journey path changed' in result[output]
+        assert 'midday ground 0 °C' in result[output]
+        assert 'predawn ground -12 °C' in result[output]
+    assert 'Original planned route' in result['text']
+    assert 'sunlight 612.372435695 W/m2' in result['text']
+    assert 'declination -23.123456789°' in result['text']
+    assert 'saved climate archive' in result['text']
+    assert 'Hottest ground: 0 °C' in result['text']
