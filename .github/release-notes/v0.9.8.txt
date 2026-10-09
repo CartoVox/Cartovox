@@ -894,6 +894,13 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- The freshwater surface reference now advances prescribed heat and evaporation
+  together. Vaporization pays its heat cost, warm water can cool and freeze,
+  and cold ice warms before melt-mediated vapor loss. Dry columns report heat
+  they cannot absorb. The original forcing clock survives subdivisions and
+  drying boundaries. Analytical checks and 28 retained native surface scenarios
+  verify water/energy accounting; atmospheric forcing, moving lake geometry and
+  production integration still require qualification. Existing worlds are unchanged.
 - The replacement lake model now has an explicit freshwater phase and energy
   reference. Frozen water remains in storage, warming and melting require
   sensible and latent heat, and liquid withdrawal carries its heat without

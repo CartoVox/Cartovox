@@ -294,6 +294,23 @@ def freshwater_phase_columns(width: int = 65, height: int = 33) -> ReferenceWorl
         tolerances={'mass_relative': 1e-12, 'energy_relative': 1e-12})
 
 
+def freshwater_surface_columns(width: int = 65, height: int = 33) -> ReferenceWorld:
+    """Evaporative freezing, cold-content warming, and a sustained warm surface."""
+    column = np.broadcast_to(np.arange(width)[None, :] % 3, (height, width))
+    latent = 333500.; vapor = 2500000.
+    return _world('freshwater-surface-columns', 'Concurrent heat and vapor loss at exact freshwater phase boundaries.',
+        {'mass_kg_m2': np.ones((height, width)),
+         'initial_enthalpy_j_m2': np.choose(column, [latent, -21000., latent+41800.]),
+         'non_evaporative_heat_j_m2': np.choose(column, [0., 21000.+.5*(latent+vapor), .25*vapor]),
+         'evaporation_demand_kg_m2': np.choose(column, [1., 1., .25]),
+         'expected_evaporated_kg_m2': np.choose(column, [latent/(latent+vapor), .5, .25]),
+         'expected_temperature_c': np.choose(column, [0., 0., 10.])},
+        exact=('unheated liquid partly evaporates and leaves frozen water',
+               'cold ice warms before melt-mediated vapor loss',
+               'supplied vapor heat sustains a warm evaporating column'),
+        tolerances={'mass_relative': 1e-12, 'energy_relative': 1e-11})
+
+
 def seasonal_groundwater(width: int = 65, height: int = 33) -> ReferenceWorld:
     """Identical recharge with slow-to-fast recession, isolating initialization."""
     k = np.broadcast_to(np.geomspace(.01, 20., width)[None, :], (height, width)).copy()
@@ -328,6 +345,7 @@ BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
     "seasonal-snow": seasonal_snow,
     'seasonal-snow-reflection': seasonal_snow_reflection,
     'freshwater-phase-columns': freshwater_phase_columns,
+    'freshwater-surface-columns': freshwater_surface_columns,
 }
 
 
