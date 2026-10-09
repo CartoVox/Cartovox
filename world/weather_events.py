@@ -456,13 +456,15 @@ def _expected_counts(windows: List[Dict[str, Any]], year_days: float,
 
 def weather_events(world_dir: str, seed: Any = None, steps: Any = DEFAULT_STEPS,
                    frequency: Any = None, intensity: Any = None,
-                   variability: Any = None) -> Dict[str, Any]:
+                   variability: Any = None, *, revision: str | None = None) -> Dict[str, Any]:
     """One seeded year of storms for a saved world.
 
     Anything left blank is taken from the world's saved weather sheet, when
     one exists; anything stated wins.
     """
     count = normalise_steps(steps)
+    from .weather_year import _source_stamp, assert_year_current
+    initial_stamp = _source_stamp(world_dir)
     from .weather_sheet import resolve_weather_options
     resolved = resolve_weather_options(
         world_dir, seed=seed, frequency=frequency, intensity=intensity,
@@ -474,18 +476,15 @@ def weather_events(world_dir: str, seed: Any = None, steps: Any = DEFAULT_STEPS,
     intensity_value = normalise_option("intensity", intensity)
     variability_value = normalise_option("variability", variability)
     try:
-        year = load_year(world_dir)
+        year = load_year(world_dir, revision=revision)
     except LookupError as exc:
         return {"schema_version": WEATHER_EVENTS_SCHEMA_VERSION,
                 "available": False, "note": str(exc)}
 
-    from .config import load_saved_config, rotation_sign
-    from .manifest import read_json
-    import os
-    cfg, _report = load_saved_config(
-        read_json(os.path.join(world_dir, "world_config.json"), {}))
-    world_seed = int(getattr(cfg, "seed", 0) or 0)
-    spin = rotation_sign(cfg.rotation_direction)
+    if initial_stamp != year.source_stamp:
+        raise ValueError("Saved weather inputs changed while reading; reopen Weather Year to refresh")
+    world_seed = year.world_seed
+    spin = year.rotation_sign
     seed_value = normalise_seed(seed, world_seed)
 
     rng = np.random.default_rng(seed_value)
@@ -558,9 +557,11 @@ def weather_events(world_dir: str, seed: Any = None, steps: Any = DEFAULT_STEPS,
     landfalls = [lf for e in events for lf in e["landfalls"]]
     strongest = max(cyclones, key=lambda e: e["peak_wind"], default=None)
 
+    assert_year_current(year)
     return {
         "schema_version": WEATHER_EVENTS_SCHEMA_VERSION,
         "available": True,
+        "climate_revision": year.source_revision,
         "seed": seed_value,
         "world_seed": world_seed,
         "sheet_saved": resolved["sheet_saved"],

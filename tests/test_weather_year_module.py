@@ -494,3 +494,102 @@ def test_hover_keeps_wind_velocity_distinct_from_relative_current_strength():
     assert 'wind 1.0 m/s toward E' in result['text']
     assert 'current strength 1.00 relative toward E' in result['text']
     assert 'current 1.00 m/s' not in result['text']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_reopening_refreshes_revision_and_ignores_old_images():
+    result = _run(FAKE_DOM + """
+      return (async () => {
+        index.source_revision = 'epoch-one';
+        const painted = [];
+        nodes.get('weather-year-canvas').getContext = () => ({
+          clearRect() {}, drawImage(image) { painted.push(image.url); }
+        });
+        const domain = weatherYear.create({ document: doc, state, fetch: fetchImpl,
+          createImage, escapeHtml: String, window: {} });
+        domain.init(); domain.open();
+        const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+        await settle();
+        const oldImage = images[0];
+        domain.close();
+        index.source_revision = 'epoch-two';
+        domain.open(); await settle();
+        oldImage.onload();
+        const stalePaints = painted.length;
+        images.find(image => image.url.includes('revision=epoch-two')).onload();
+        return { requests, imageUrls: images.map(image => image.url), stalePaints,
+          painted, enabled: !nodes.get('btn-weather-year-play').disabled };
+      })();
+    """)
+    assert result['stalePaints'] == 0
+    assert result['enabled']
+    assert len(result['painted']) == 1
+    for revision in ('epoch-one', 'epoch-two'):
+        assert any('revision=' + revision in url for url in result['imageUrls'])
+        for suffix in ('vectors?', 'events?'):
+            assert any(suffix in url and 'revision=' + revision in url for url in result['requests'])
+    assert sum('/weather-year?steps=' in url for url in result['requests']) == 2
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_failed_frame_clears_overlays_and_blocks_late_callbacks_until_reopen():
+    result = _run(FAKE_DOM + """
+      return (async () => {
+        const painted = [];
+        const cleared = [];
+        ['weather-year-canvas', 'weather-year-particles', 'weather-year-storms'].forEach(id => {
+          const context = nodes.get(id).getContext();
+          context.clearRect = () => cleared.push(id);
+          context.drawImage = image => painted.push(image.url);
+          nodes.get(id).getContext = () => context;
+        });
+        const domain = weatherYear.create({ document: doc, state, fetch: fetchImpl,
+          createImage, escapeHtml: String, window: {} });
+        domain.init(); domain.open();
+        const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+        await settle(); images[0].onload();
+        painted.length = 0; cleared.length = 0;
+        images[1].onerror();
+        images[0].onload();
+        const failed = { painted: painted.length, cleared: [...cleared],
+          disabled: nodes.get('btn-weather-year-play').disabled,
+          log: nodes.get('weather-year-log').innerHTML,
+          note: nodes.get('weather-year-note').textContent };
+        domain.close(); domain.open(); await settle();
+        return { failed, recovered: !nodes.get('btn-weather-year-play').disabled };
+      })();
+    """)
+    assert result['failed']['painted'] == 0
+    assert set(result['failed']['cleared']) == {
+        'weather-year-canvas', 'weather-year-particles', 'weather-year-storms'}
+    assert result['failed']['disabled']
+    assert not result['failed']['log']
+    assert 'Reopen Weather Year' in result['failed']['note']
+    assert result['recovered']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_refresh_cannot_accept_old_storm_response_while_new_index_is_pending():
+    result = _run(FAKE_DOM + """
+      return (async () => {
+        let releaseEvents, releaseIndex, refreshing = false;
+        const fetchDelayed = url => {
+          if (url.includes('/events?')) return new Promise(resolve => { releaseEvents = resolve; });
+          if (refreshing && url.includes('/weather-year?')) return new Promise(resolve => { releaseIndex = resolve; });
+          return fetchImpl(url);
+        };
+        const domain = weatherYear.create({ document: doc, state, fetch: fetchDelayed,
+          createImage, escapeHtml: String, window: {} });
+        domain.init(); await domain.load();
+        refreshing = true;
+        const refresh = domain.load();
+        releaseEvents({ ok: true, json: async () => events });
+        await new Promise(resolve => setTimeout(resolve, 0));
+        const during = { events: domain.events(), hasYear: domain.hasYear() };
+        releaseIndex({ ok: true, json: async () => index });
+        await refresh;
+        domain.dispose();
+        return during;
+      })();
+    """)
+    assert result == {'events': None, 'hasYear': False}

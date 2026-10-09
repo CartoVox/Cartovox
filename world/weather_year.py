@@ -37,6 +37,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
 WEATHER_YEAR_SCHEMA_VERSION = 1
+WEATHER_READING_VERSION = 2
 
 DEFAULT_STEPS = 12
 MAX_STEPS = 48
@@ -196,6 +197,11 @@ class YearData:
     seasonal_frame_version: int = 1
     legacy_cropped_extent: bool = False
     native_shape: Optional[Tuple[int, int]] = None
+    source_world: str = ""
+    source_stamp: tuple = ()
+    source_revision: str = ""
+    world_seed: int = 0
+    rotation_sign: float = 1.
 
     @property
     def shape(self) -> Tuple[int, int]:
@@ -262,9 +268,9 @@ def _layer_bounds(frames: Dict[str, Dict[str, np.ndarray]],
 
 
 @functools.lru_cache(maxsize=4)
-def _year_data(path: str, mtime_ns: int, config_mtime_ns: int = 0) -> YearData:
-    del mtime_ns, config_mtime_ns  # cache-busting inputs
+def _year_data(path: str, source_stamp: tuple) -> YearData:
     world_dir = os.path.dirname(path)
+    _assert_stamp(world_dir, source_stamp)
     cfg = _load_config(world_dir)
     season_names = list(getattr(cfg, "seasons", ()) or
                         ("midwinter", "spring", "midsummer", "autumn"))
@@ -343,6 +349,8 @@ def _year_data(path: str, mtime_ns: int, config_mtime_ns: int = 0) -> YearData:
         p99 = float(np.percentile(sea_speed, 99.0)) if sea_speed.size else 1.0
         reference["current"] = max(0.05, p99)
 
+    _assert_stamp(world_dir, source_stamp)
+    from .config import rotation_sign
     return YearData(
         seasons=seasons_in_order,
         frames=frames,
@@ -366,6 +374,9 @@ def _year_data(path: str, mtime_ns: int, config_mtime_ns: int = 0) -> YearData:
         seasonal_frame_version=storage_version,
         legacy_cropped_extent=legacy_extent,
         native_shape=land_full.shape,
+        source_world=world_dir, source_stamp=source_stamp,
+        source_revision=_revision(source_stamp),
+        world_seed=int(cfg.seed or 0), rotation_sign=rotation_sign(cfg.rotation_direction),
     )
 
 
@@ -379,13 +390,36 @@ def _coast_mask(land: np.ndarray) -> np.ndarray:
     return (~land) & touches
 
 
-def load_year(world_dir: str) -> YearData:
-    path = os.path.join(world_dir, "world_data.npz")
+def _source_stamp(world_dir):
+    from .freshness import input_stamp
+    return input_stamp(world_dir, ("world_data.npz", "world_config.json"))
+
+
+def _revision(stamp):
+    from .freshness import digest
+    return digest({"weather_reading": WEATHER_READING_VERSION, "inputs": stamp})
+
+
+def _assert_stamp(world_dir, stamp):
+    if _source_stamp(world_dir) != stamp:
+        raise ValueError("Saved weather inputs changed while reading; reopen Weather Year to refresh")
+
+
+def assert_year_current(year):
+    if year.source_world:
+        _assert_stamp(year.source_world, year.source_stamp)
+
+
+def load_year(world_dir: str, *, revision: str | None = None) -> YearData:
+    path = os.path.realpath(os.path.join(world_dir, "world_data.npz"))
     if not os.path.isfile(path):
         raise FileNotFoundError("This world has no saved cell data")
-    config_path = os.path.join(world_dir, "world_config.json")
-    config_mtime = os.stat(config_path).st_mtime_ns if os.path.isfile(config_path) else 0
-    return _year_data(path, os.stat(path).st_mtime_ns, config_mtime)
+    stamp = _source_stamp(os.path.dirname(path))
+    if revision and revision != _revision(stamp):
+        raise ValueError("Saved weather inputs changed; reopen Weather Year to refresh")
+    year = _year_data(path, stamp)
+    assert_year_current(year)
+    return year
 
 
 # ---------------------------------------------------------------------------
@@ -626,31 +660,30 @@ def paint_frame(year: YearData, layer: str, step: int, steps: int,
 
 
 @functools.lru_cache(maxsize=192)
-def _frame_png_cached(path: str, mtime_ns: int, layer: str, step: int,
-                      steps: int, ice: bool, config_mtime_ns: int = 0) -> bytes:
-    year = _year_data(path, mtime_ns, config_mtime_ns)
+def _frame_png_cached(path: str, source_stamp: tuple, layer: str, step: int,
+                      steps: int, ice: bool) -> bytes:
+    year = _year_data(path, source_stamp)
     from PIL import Image
     rgb = paint_frame(year, layer, step, steps, ice=ice)
     buffer = io.BytesIO()
     Image.fromarray(rgb, mode="RGB").save(buffer, format="PNG",
                                           optimize=False, compress_level=6)
+    assert_year_current(year)
     return buffer.getvalue()
 
 
 def frame_png(world_dir: str, layer: str, step: Any = 0,
-              steps: Any = DEFAULT_STEPS, ice: bool = True) -> bytes:
-    """One frame of the year as PNG bytes at half resolution."""
+              steps: Any = DEFAULT_STEPS, ice: bool = True, *, revision: str | None = None) -> bytes:
+    """One frame of the year as PNG bytes at the saved seasonal resolution."""
     if layer not in LAYERS:
         raise ValueError(f"Unknown weather layer {layer!r}")
     count = normalise_steps(steps)
     index = normalise_step(step, count)
-    path = os.path.join(world_dir, "world_data.npz")
-    if not os.path.isfile(path):
-        raise FileNotFoundError("This world has no saved cell data")
-    config_path = os.path.join(world_dir, "world_config.json")
-    config_mtime = os.stat(config_path).st_mtime_ns if os.path.isfile(config_path) else 0
-    return _frame_png_cached(path, os.stat(path).st_mtime_ns, layer, index,
-                             count, bool(ice), config_mtime)
+    year = load_year(world_dir, revision=revision)
+    result = _frame_png_cached(os.path.join(year.source_world, "world_data.npz"),
+                              year.source_stamp, layer, index, count, bool(ice))
+    assert_year_current(year)
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -659,7 +692,7 @@ def frame_png(world_dir: str, layer: str, step: Any = 0,
 
 def vectors(world_dir: str, kind: str = "wind", step: Any = 0,
             steps: Any = DEFAULT_STEPS,
-            columns: Any = DEFAULT_VECTOR_COLUMNS) -> Dict[str, Any]:
+            columns: Any = DEFAULT_VECTOR_COLUMNS, *, revision: str | None = None) -> Dict[str, Any]:
     """A thinned vector field for drawing particles."""
     if kind not in ("wind", "current"):
         raise ValueError("kind must be wind or current")
@@ -671,7 +704,7 @@ def vectors(world_dir: str, kind: str = "wind", step: Any = 0,
         raise ValueError("columns must be a whole number") from exc
     if width < 36 or width > MAX_VECTOR_COLUMNS:
         raise ValueError(f"columns must be between 36 and {MAX_VECTOR_COLUMNS}")
-    year = load_year(world_dir)
+    year = load_year(world_dir, revision=revision)
     phase = step_phase(index, count)
     if kind == "wind":
         u = blended_field(year, "wind_u", phase)
@@ -691,6 +724,7 @@ def vectors(world_dir: str, kind: str = "wind", step: Any = 0,
     payload = {
         "schema_version": WEATHER_YEAR_SCHEMA_VERSION,
         "kind": kind,
+        "source_revision": year.source_revision,
         "step": index,
         "steps": count,
         "rows": int(u_thin.shape[0]),
@@ -704,6 +738,7 @@ def vectors(world_dir: str, kind: str = "wind", step: Any = 0,
     if sea_only:
         sea = _thin_to((~year.land).astype(np.float32), rows, width) > 0.5
         payload["sea"] = sea.astype(int).tolist()
+    assert_year_current(year)
     return payload
 
 
@@ -751,9 +786,11 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
             "available": key != "current" or year.current_u is not None,
         })
     height, width = year.shape
-    return {
+    payload = {
         "schema_version": WEATHER_YEAR_SCHEMA_VERSION,
         "available": True,
+        "source_revision": year.source_revision,
+        "reading_version": WEATHER_READING_VERSION,
         "steps": count,
         "shape": [int(height), int(width)],
         "solved_seasons": list(year.seasons),
@@ -780,3 +817,5 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
                  + ("These legacy frames use a cropped extent. Re-simulate for full coverage."
                     if year.legacy_cropped_extent else "The cell inspector reads the full grid.")),
     }
+    assert_year_current(year)
+    return payload

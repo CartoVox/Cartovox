@@ -508,6 +508,12 @@ recorded here before Delta V7 is released.
 
 ## Maps
 
+- **Weather Year refreshes saved climate reliably.** Reopening the player reads
+  current data even when replacement files keep their timestamps. Map frames,
+  wind/current vectors and seeded storms use the climate revision supplied by
+  the player's calendar. A changed source requests a refresh instead of mixing
+  revisions; a failed frame clears playback and overlays. Climate equations,
+  map colours and seeded storm behaviour are unchanged.
 - **Seasonal saves keep the whole world.** New odd-sized worlds no longer lose
   their last row or column when climate frames are compressed. Weather Year
   follows the saved grid method for land, currents and tides, and particle-grid

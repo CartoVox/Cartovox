@@ -184,11 +184,31 @@
 
       // ---- loading -------------------------------------------------------
 
+      function clearYear() {
+        pause();
+        stopAnimation();
+        year.frames.clear();
+        year.vectors.clear();
+        year.particles = { wind: [], current: [] };
+        year.index = null;
+        year.events = null;
+        clearFrame();
+        drawStorms();
+        renderSummary();
+        renderLog();
+        node('weather-year-reading')?.classList.add('hidden');
+        const legend = node('weather-year-legend');
+        if (legend) legend.innerHTML = '';
+        setControlsEnabled(false);
+      }
+
       async function load() {
         const worldId = state.activeWorldId;
         const dateHost = node('weather-year-date');
         if (!worldId || !dateHost) return;
         const version = ++loadVersion;
+        eventsVersion += 1;
+        clearYear();
         const enteringWorld = year.worldId !== worldId;
         if (enteringWorld) {
           // A fresh world must not inherit the last world's weather seed.
@@ -198,10 +218,6 @@
         }
         year.worldId = worldId;
         year.steps = Number(node('weather-year-steps')?.value || 12) || 12;
-        year.frames.clear();
-        year.vectors.clear();
-        year.index = null;
-        year.events = null;
         dateHost.textContent = 'Reading the year…';
         try {
           if (enteringWorld) await loadSheet(version, worldId);
@@ -367,6 +383,7 @@
         summary.textContent = 'Drawing this year\u2019s storms\u2026';
         try {
           const query = new URLSearchParams({ steps: String(year.steps), ...options });
+          if (year.index.source_revision) query.set('revision', year.index.source_revision);
           const response = await request(worldPath(`/events?${query.toString()}`));
           const data = await response.json();
           if (!response.ok) throw new Error(data.error || 'could not draw the storms');
@@ -586,7 +603,11 @@
 
       function frameUrl(layer, step) {
         return worldPath(`/frame?layer=${encodeURIComponent(layer)}`
-          + `&step=${step}&steps=${year.steps}&ice=${iceEnabled() ? 1 : 0}`);
+          + `&step=${step}&steps=${year.steps}&ice=${iceEnabled() ? 1 : 0}` + revisionQuery());
+      }
+
+      function revisionQuery() {
+        return year.index?.source_revision ? `&revision=${encodeURIComponent(year.index.source_revision)}` : '';
       }
 
       function frameImage(layer, step) {
@@ -596,10 +617,22 @@
         const image = createImage();
         if (!image) return null;
         entry = { image, ready: false, layer, step };
+        const version = loadVersion, worldId = year.worldId;
         year.frames.set(key, entry);
         image.onload = () => {
+          if (!currentWorld(version, worldId) || year.frames.get(key) !== entry) return;
           entry.ready = true;
           if (entry.layer === year.layer && entry.step === displayStep()) drawFrame(entry);
+        };
+        image.onerror = () => {
+          if (!currentWorld(version, worldId) || year.frames.get(key) !== entry) return;
+          loadVersion += 1;
+          eventsVersion += 1;
+          clearYear();
+          const date = node('weather-year-date');
+          if (date) date.textContent = 'Weather playback unavailable.';
+          const note = node('weather-year-note');
+          if (note) note.textContent = 'Weather frame unavailable. Reopen Weather Year to refresh its saved inputs.';
         };
         image.src = frameUrl(layer, step);
         return entry;
@@ -655,7 +688,7 @@
         const version = loadVersion;
         const pending = (async () => {
           const response = await request(worldPath(
-            `/vectors?kind=${kind}&step=${step}&steps=${year.steps}`));
+            `/vectors?kind=${kind}&step=${step}&steps=${year.steps}` + revisionQuery()));
           const data = await response.json();
           if (!response.ok) throw new Error(data.error || `could not read ${kind}`);
           return data;
@@ -666,7 +699,7 @@
           if (currentWorld(version, worldId)) year.vectors.set(key, data);
           return data;
         } catch (error) {
-          year.vectors.delete(key);
+          if (currentWorld(version, worldId) && year.vectors.get(key) === pending) year.vectors.delete(key);
           throw error;
         }
       }
@@ -945,8 +978,7 @@
         const toggle = node('btn-weather-year');
         panel?.classList.remove('hidden');
         toggle?.setAttribute('aria-pressed', 'true');
-        if (!year.index || year.worldId !== state.activeWorldId) load();
-        else { showFrame(); startAnimation(); }
+        load();
       }
 
       /* The radar was a strip a third of a drawer wide; a tester asked to

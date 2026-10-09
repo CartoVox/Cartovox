@@ -117,16 +117,22 @@ def get_weather_year(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def _weather_revision(query):
+    revision = query_value(query, "revision", "")
+    return {"revision": revision} if revision else {}
+
+
 def get_weather_year_frame(_world_id: str, world_dir: str, query: Query,
                            _params: Mapping[str, str]) -> RouteResponse:
-    """One painted frame of the year, at half resolution."""
+    """One painted frame of the year at the saved seasonal resolution."""
     try:
         from world.weather_year import DEFAULT_STEPS, frame_png
         ice = (query_value(query, "ice", "1") or "1") not in ("0", "no", "off")
         body = frame_png(
             world_dir, query_value(query, "layer", "rain") or "rain",
             query_value(query, "step", "0"),
-            query_value(query, "steps", str(DEFAULT_STEPS)), ice=ice)
+            query_value(query, "steps", str(DEFAULT_STEPS)), ice=ice,
+            **_weather_revision(query))
         return BinaryResponse(body, "image/png", body_etag=True)
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
@@ -146,7 +152,8 @@ def get_weather_year_vectors(_world_id: str, world_dir: str, query: Query,
             world_dir, query_value(query, "kind", "wind") or "wind",
             query_value(query, "step", "0"),
             query_value(query, "steps", str(DEFAULT_STEPS)),
-            query_value(query, "columns", str(DEFAULT_VECTOR_COLUMNS))))
+            query_value(query, "columns", str(DEFAULT_VECTOR_COLUMNS)),
+            **_weather_revision(query)))
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except LookupError as exc:
@@ -173,7 +180,8 @@ def get_weather_year_events(_world_id: str, world_dir: str, query: Query,
             steps=query_value(query, "steps", str(DEFAULT_STEPS)),
             frequency=query_value(query, "frequency", ""),
             intensity=query_value(query, "intensity", ""),
-            variability=query_value(query, "variability", "")))
+            variability=query_value(query, "variability", ""),
+            **_weather_revision(query)))
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError) as exc:
