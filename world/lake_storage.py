@@ -11,10 +11,14 @@ inferred from closure.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 import numpy as np
 
 from .depression_paths import SpillTransfer
 from .lake_losses import lose_pool_water
+
+if TYPE_CHECKING:
+    from .coupled_lake_storage import CoupledWaterStep
 
 
 @dataclass(frozen=True)
@@ -35,7 +39,7 @@ class WaterStep:
 @dataclass(frozen=True)
 class StorageSpinup:
     depth_m: np.ndarray
-    steps: tuple[WaterStep, ...]
+    steps: tuple[WaterStep | CoupledWaterStep, ...]
     cycles: int
     converged: bool
     maximum_cycle_change_m: float
@@ -84,20 +88,25 @@ def advance_storage(geometry, initial_depth_m, *, runoff_m3, rain_m,
 
 
 def spin_up_storage(geometry, forcings, *, initial_depth_m=0., max_cycles=40,
-                    tolerance_m=.01, record_spills=False) -> StorageSpinup:
+                    tolerance_m=.01, record_spills=False, advance_step=None) -> StorageSpinup:
     """Repeat an explicit forcing cycle, reporting bounded non-convergence.
 
     Convergence means the entire end-of-cycle depth field repeats to numerical
     precision. A small annual change alone can conceal persistent accumulation.
     ``tolerance_m`` caps the float64 roundoff allowance; it cannot loosen it.
     This is repetition of the supplied deterministic forcing, not calibration
-    or a claim that each seasonal lake is permanent.
+    or a claim that each seasonal lake is permanent. ``advance_step`` may supply
+    another qualified finite-step reference integrator with the same forcing
+    and depth contract; the original sequential method remains the default.
     """
     if (not forcings or isinstance(max_cycles, bool)
             or not isinstance(max_cycles, int) or max_cycles <= 0):
         raise ValueError('Storage spin-up needs forcing steps and a positive cycle bound')
     if not np.isfinite(tolerance_m) or tolerance_m < 0:
         raise ValueError('Storage convergence tolerance must be finite and nonnegative')
+    advance = advance_storage if advance_step is None else advance_step
+    if not callable(advance):
+        raise ValueError('Storage step integrator must be callable')
     depth = _field(initial_depth_m, geometry, 'Initial depth').copy()
     # Snapshot forcing before repeated evaluation; input edits cannot change
     # the meaning of a cycle already being solved.
@@ -107,7 +116,7 @@ def spin_up_storage(geometry, forcings, *, initial_depth_m=0., max_cycles=40,
     for number in range(1, max_cycles+1):
         before = depth.copy(); steps = []
         for forcing in cycle:
-            step = advance_storage(geometry, depth, **forcing, record_spills=record_spills)
+            step = advance(geometry, depth, **forcing, record_spills=record_spills)
             steps.append(step); depth = step.depth_m
         difference = float(np.max(np.abs(depth-before)))
         scale = max(terrain_scale, float(np.max(before)), float(np.max(depth)))

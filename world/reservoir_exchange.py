@@ -53,7 +53,7 @@ class ReservoirExchange:
 def exchange_reservoir(ground_m, area_m2, *, initial_storage_m3,
                        external_inflow_m3=0., runoff_m3=0., rain_m=0.,
                        evaporation_m=0., seepage_m=0., spill_level_m=None,
-                       record_segments=False, stop_level_m=None):
+                       record_segments=False, stop_level_m=None, initial_level_m=None):
     """Exchange water on a connected basin's hypsometry under constant rates.
 
     Every dry-cell runoff input must drain into this reservoir. External input
@@ -65,6 +65,9 @@ def exchange_reservoir(ground_m, area_m2, *, initial_storage_m3,
     initial equality. Forcing remains per original unit interval; flux totals
     and wet occupation cover only ``elapsed_fraction``. The caller owns the
     topology change and the remaining time, not an invented equilibrium.
+    ``initial_level_m`` can retain a known exact event level when re-inverting
+    its storage would round across a shoreline. Its hypsometric volume must
+    agree with initial storage to float64 roundoff; it cannot repair a bad state.
     """
     ground = np.asarray(ground_m, dtype=float)
     if ground.ndim != 1 or not ground.size or not np.isfinite(ground).all():
@@ -114,6 +117,22 @@ def exchange_reservoir(ground_m, area_m2, *, initial_storage_m3,
     # Reusing an exactly full state must begin at the outlet, not one ulp
     # below it after inverting the hypsometry in a different summation order.
     level = ceiling if ceiling is not None and initial == capacity else _water_level(z, areas, initial, ceiling)
+    if initial_level_m is not None:
+        supplied_level = np.asarray(initial_level_m)
+        if supplied_level.shape != () or supplied_level.dtype.kind not in 'iuf':
+            raise ValueError('Initial reservoir level must be a finite scalar within its storage range')
+        supplied_level = float(supplied_level)
+        if (not math.isfinite(supplied_level) or supplied_level < float(ground.min())
+                or (ceiling is not None and supplied_level > ceiling)):
+            raise ValueError('Initial reservoir level must be a finite scalar within its storage range')
+        with np.errstate(over='raise', invalid='raise'):
+            try:
+                expected = math.fsum(np.maximum(supplied_level-ground,0.)*area)
+            except (FloatingPointError, OverflowError) as error:
+                raise ValueError('Initial reservoir level exceeds finite storage range') from error
+        if abs(expected-initial) > 32*np.finfo(float).eps*max(expected,initial,np.finfo(float).tiny):
+            raise ValueError('Initial reservoir level disagrees with its storage volume')
+        level = supplied_level
     remaining = 1.; wet_time = np.zeros(z.size); fluxes = []; outflows = []
     events = 0
     segments = [] if record_segments else None

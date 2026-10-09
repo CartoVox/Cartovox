@@ -869,6 +869,14 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- The experimental lake model now integrates actual nested basins on a shared
+  event clock: overflow arrives while losses occur, full basins join at saddles,
+  and receding lakes separate again. Receiving-water contacts follow shoreline
+  changes. An exact-head check also fixes a numerical event stall. Analytical,
+  subdivision and seven retained native-world comparisons pass. All six compact
+  annual experiments still accumulate water after 40 years, and full-size
+  performance remains an open gate. This advances the earlier reference work;
+  production lakes and rivers have not switched to it.
 - The replacement lake model now has a tested drainage core that divides water
   along actual downhill ground into real basins. Focused checks and seven native
   terrain comparisons include a full-size world. Seasonal experiments still fail

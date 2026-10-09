@@ -133,3 +133,29 @@ def test_closed_bowl_reference_reaches_prescribed_saddle_capacity_exactly():
         external_inflow_m3=capacity*4,stop_level_m=saddle)
     assert result.level_m==saddle and result.elapsed_fraction==pytest.approx(.25,abs=1e-15)
     assert result.final_storage_m3==pytest.approx(capacity,abs=1e-10)
+
+
+def test_exact_initial_shoreline_head_survives_storage_reinversion():
+    # Noninteger ground used to return a shelf minus one ulp from its exact
+    # volume, repeatedly scheduling the same tiny event in a shared clock.
+    ground=np.array([.07,.13,.4593130217384449])
+    area=np.array([1.,2.,3.]);level=ground[-1]
+    volume=float(np.sum(np.maximum(level-ground,0)*area))
+    first=exchange_reservoir(ground,area,initial_storage_m3=volume,initial_level_m=level,
+        external_inflow_m3=1.,rain_m=0.,evaporation_m=0.,record_segments=True)
+    assert first.segments[0].start_level_m==level
+    assert first.elapsed_fraction==1.
+    assert first.level_m>level
+    with pytest.raises(ValueError,match='disagrees'):
+        exchange_reservoir(ground,area,initial_storage_m3=volume*2,initial_level_m=level)
+
+
+@pytest.mark.parametrize('bad',[True,'1',[1.],np.nan,np.inf,-1.])
+def test_bad_initial_head_cannot_override_storage_evidence(bad):
+    with pytest.raises(ValueError):
+        exchange_reservoir([0.],[1.],initial_storage_m3=1.,initial_level_m=bad)
+
+
+def test_tiny_initial_storage_cannot_be_erased_by_an_absolute_head_tolerance():
+    with pytest.raises(ValueError,match='disagrees'):
+        exchange_reservoir([0.],[1.],initial_storage_m3=1e-20,initial_level_m=0.)

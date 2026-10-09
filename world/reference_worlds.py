@@ -94,6 +94,32 @@ def saddle_pass(width: int = 65, height: int = 33) -> ReferenceWorld:
         tolerances={"centre_offset_cells": 1.0})
 
 
+def connected_storage_basins(width: int = 16, height: int = 8) -> ReferenceWorld:
+    """Two four-cell basins, a four-cell saddle and an ocean outside the rim.
+
+    Use one square metre per cell for the stated analytical volumes. Padding
+    changes neither the local geometry nor the expected join/split events.
+    """
+    if width < 16 or height < 8:
+        raise ValueError('Connected storage reference needs at least a 16 by 8 grid')
+    x = (width-16)//2; y = (height-8)//2
+    elevation = np.full((height, width), -10.)
+    land = np.zeros(elevation.shape, bool)
+    land[y+1:y+7,x+3:x+13] = True
+    elevation[land] = 9.
+    elevation[y+3:y+5,x+5:x+7] = 1.
+    elevation[y+3:y+5,x+9:x+11] = 2.
+    elevation[y+3:y+5,x+7:x+9] = 5.
+    runoff = np.zeros(elevation.shape); runoff[y+2,x+5] = 40.
+    return _world('connected-storage-basins',
+        'Two asymmetric basins joining at a five metre saddle inside a nine metre rim.',
+        {'elevation': elevation, 'land': land, 'join_runoff_m3': runoff},
+        exact=('left capacity is 16 m3 and right capacity is 12 m3 at unit cell area',
+               '40 m3 supplied uniformly joins at fraction 0.7 and ends at level 6 m',
+               'left-only loss of 6 m per cell splits level 6 water at fraction 0.5'),
+        tolerances={'depth_m': 1e-10, 'volume_m3': 1e-8, 'event_fraction': 1e-12})
+
+
 def island_chain(width: int = 65, height: int = 33) -> ReferenceWorld:
     x, y = _coordinates(width, height)
     elevation = np.full(x.shape, -1000.0)
@@ -220,6 +246,7 @@ BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
     "two-sided-ridge": two_sided_ridge,
     "closed-bowl": closed_bowl,
     "saddle-pass": saddle_pass,
+    "connected-storage-basins": connected_storage_basins,
     "island-chain": island_chain,
     "rain-shadow-transect": rain_shadow_transect,
     "zonal-strips": zonal_ocean_continent_strips,

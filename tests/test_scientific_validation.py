@@ -198,7 +198,7 @@ from world.tectonics import COLLIDE, RIDGE
 def test_reference_catalog_contains_all_documented_analytical_worlds():
     expected = {
         "tilted-plane", "cone", "two-sided-ridge", "closed-bowl",
-        "saddle-pass", "island-chain", "rain-shadow-transect",
+        "saddle-pass", "connected-storage-basins", "island-chain", "rain-shadow-transect",
         "zonal-strips", "signed-plate-boundaries", "wind-driven-basin",
         "polar-lowland",
         "ground-atmosphere-columns",
