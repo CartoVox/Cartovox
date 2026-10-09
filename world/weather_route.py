@@ -29,9 +29,15 @@ from .weather_events import (
     DayClock, category_for, normalise_option, normalise_seed, storm_fuel,
     weather_events,
 )
-from .weather_year import DEFAULT_STEPS, YearData, load_year, normalise_steps
+from .weather_year import DEFAULT_STEPS, YearData, load_year, normalise_steps, assert_year_current
 
 WEATHER_ROUTE_SCHEMA_VERSION = 1
+WEATHER_ROUTE_READING_VERSION = 2
+
+# Ground annotations also read the forcing sidecar; weather options read the
+# saved sheet. These guards cover a single calculation, not portable provenance.
+ROUTE_INPUTS = ('world_data.npz', 'world_config.json', 'orbital_forcing.json',
+                'weather_sheet.json')
 
 #: How close a storm's daily position must pass to count as an encounter.
 CYCLONE_REACH_KM = 450.0
@@ -398,6 +404,8 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
     if sweep_count < 4 or sweep_count > MAX_SWEEP:
         raise ValueError(f"sweep must be between 4 and {MAX_SWEEP}")
     count = normalise_steps(steps)
+    from .freshness import input_stamp
+    source_stamp = input_stamp(world_dir, ROUTE_INPUTS)
     from .weather_sheet import resolve_weather_options
     resolved = resolve_weather_options(
         world_dir, seed=seed, frequency=frequency, intensity=intensity,
@@ -415,11 +423,8 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
         return {"schema_version": WEATHER_ROUTE_SCHEMA_VERSION,
                 "available": False, "note": str(exc)}
 
-    import os
-    from .manifest import read_json
-    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
-    radius_km = float(config.get("radius_km") or 6371.0)
-    seed_value = normalise_seed(seed, int(config.get("seed") or 0))
+    radius_km = year.radius_km
+    seed_value = normalise_seed(seed, year.world_seed)
     clock = DayClock(year)
     year_days = clock.year_days
     if departure_day is None or departure_day == "":
@@ -435,7 +440,7 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
 
     storms_year = weather_events(world_dir, seed=seed_value, steps=count,
                                  frequency=frequency, intensity=intensity,
-                                 variability=variability)
+                                 variability=variability, revision=year.source_revision)
     storms = StormField(storms_year.get("events") or [])
     walk = RouteWalk(route, radius_km)
 
@@ -483,8 +488,15 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
                          departure + chosen["summary"]["adjusted_days"]),
         ]
 
+    assert_year_current(year)
+    if input_stamp(world_dir, ROUTE_INPUTS) != source_stamp:
+        raise ValueError("Saved weather inputs changed while reading; refresh the journey weather")
     return {
         "schema_version": WEATHER_ROUTE_SCHEMA_VERSION,
+        "reading_version": WEATHER_ROUTE_READING_VERSION,
+        "climate_revision": year.source_revision,
+        "radius_km": radius_km,
+        "options": dict(storms_year['options']),
         "available": True,
         "seed": seed_value,
         "sheet_saved": resolved["sheet_saved"],

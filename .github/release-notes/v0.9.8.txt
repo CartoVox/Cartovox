@@ -508,6 +508,12 @@ recorded here before Delta V7 is released.
 
 ## Maps
 
+- **Journey weather agrees with its saved climate.** Route distances, calendars
+  and seeded storms use the same normalized planet settings. A rebuild or weather
+  sheet change during calculation requests a refresh. Campaign journeys preserve
+  their storm settings and climate reading context, and their expanded timelines
+  and Markdown downloads identify the weather as a recorded plan. Older journeys
+  remain readable without invented source information.
 - **Weather Year refreshes saved climate reliably.** Reopening the player reads
   current data even when replacement files keep their timestamps. Map frames,
   wind/current vectors and seeded storms use the climate revision supplied by

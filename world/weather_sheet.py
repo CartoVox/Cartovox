@@ -37,12 +37,13 @@ def default_sheet(world_dir: str) -> Dict[str, Any]:
     """What the world plays by when nothing has been saved."""
     from .weather_events import OPTION_LIMITS
     from .weather_year import DEFAULT_STEPS
-    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    from .config import load_saved_config
+    config, _ = load_saved_config(read_json(os.path.join(world_dir, "world_config.json"), {}) or {})
     return {
         "schema_version": WEATHER_SHEET_SCHEMA_VERSION,
         "saved": False,
-        "seed": int(config.get("seed") or 0),
-        "world_seed": int(config.get("seed") or 0),
+        "seed": int(config.seed),
+        "world_seed": int(config.seed),
         "frequency": OPTION_LIMITS["frequency"][2],
         "intensity": OPTION_LIMITS["intensity"][2],
         "variability": OPTION_LIMITS["variability"][2],

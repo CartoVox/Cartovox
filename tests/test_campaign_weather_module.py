@@ -128,3 +128,24 @@ def test_saving_a_journey_carries_its_weather_and_the_list_offers_the_download()
     assert 'data-campaign-download-weather="' in result["markup"]
     assert result["downloaded"] is True and result["clicks"] == ["the-salt-road-weather.md"]
     assert result["blob"]["type"] == "text/markdown" and "World: Anoren" in result["blob"]["text"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_campaign_preserves_scenario_context_and_exports_actual_storm_settings():
+    result = _run(ROUTE_WEATHER + """
+      routeWeather.climate_revision = 'a'.repeat(64);
+      routeWeather.reading_version = 2;
+      routeWeather.radius_km = 3200;
+      routeWeather.steps = 24;
+      routeWeather.options = { frequency: 1.5, intensity: 0.5, variability: 0.75 };
+      const record = campaign.trackWeatherFromRoute(routeWeather);
+      routeWeather.options.intensity = 3;
+      return { record, text: campaign.weatherTimelineMarkdown({ title: 'Sailing', weather: record }) };
+    """)
+    record = result['record']
+    assert record['climate_revision'] == 'a' * 64
+    assert record['reading_version'] == 2 and record['radius_km'] == 3200
+    assert record['steps'] == 24
+    assert record['options'] == {'frequency': 1.5, 'intensity': 0.5, 'variability': 0.75}
+    assert 'frequency 1.5, intensity 0.5, variability 0.75' in result['text']
+    assert 'not recalculated when the world changes' in result['text']

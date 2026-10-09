@@ -202,6 +202,7 @@ class YearData:
     source_revision: str = ""
     world_seed: int = 0
     rotation_sign: float = 1.
+    radius_km: float = 6100.
 
     @property
     def shape(self) -> Tuple[int, int]:
@@ -377,6 +378,7 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         source_world=world_dir, source_stamp=source_stamp,
         source_revision=_revision(source_stamp),
         world_seed=int(cfg.seed or 0), rotation_sign=rotation_sign(cfg.rotation_direction),
+        radius_km=float(cfg.radius_km),
     )
 
 

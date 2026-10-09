@@ -29,6 +29,9 @@
     });
     return {
       seed: data.seed, mode: data.mode,
+      climate_revision: data.climate_revision, reading_version: data.reading_version,
+      radius_km: data.radius_km, steps: data.steps,
+      options: data.options ? { ...data.options } : undefined,
       departure_day: summary.departure_day, departure_date: summary.departure_date,
       arrival_date: summary.arrival_date, adjusted_days: summary.adjusted_days,
       wind_effect_pct: summary.wind_effect_pct, risk: summary.risk, verdict: summary.verdict,
@@ -57,6 +60,9 @@
       + (weather.mode === 'ship' ? ` · wind ${weather.wind_effect_pct > 0 ? '+' : ''}${weather.wind_effect_pct}% along the course` : '')
       + ` · ${weather.cyclones} cyclones and ${weather.fronts} fronts within reach · ${weather.ice_days} ice days  `);
     lines.push(`Weather seed ${weather.seed}${weather.sheet_saved ? ' (saved sheet)' : ''}`, '');
+    if (weather.options) lines.push(`Storm settings: frequency ${weather.options.frequency}, `
+      + `intensity ${weather.options.intensity}, variability ${weather.options.variability}.`, '');
+    lines.push('Recorded plan: these saved conditions are not recalculated when the world changes.', '');
     if (weather.tides?.length) {
       lines.push('## Tides at the ports', '');
       weather.tides.forEach(row => lines.push(
@@ -664,6 +670,8 @@ function trackWeatherMarkup(track) {
   const tides = (weather.tides || []).map(row => `<li><strong>${escapeHtml(row.name)}</strong><span>${escapeHtml(row.state)} · ${escapeHtml(row.expected_range_m)} m range</span></li>`).join('');
   return `<details class="campaign-track-weather">
     <summary><span class="campaign-track-verdict is-${escapeHtml(weather.verdict)}">${escapeHtml(weather.verdict)}</span> leaves ${escapeHtml(weather.departure_date)} · ${escapeHtml(weather.adjusted_days)} days · ${escapeHtml(storms)}</summary>
+    <p class="side-note">Recorded plan. Changes to the world or journey path do not recalculate this timeline.</p>
+    ${weather.options ? `<p class="side-note">Storm settings: frequency ${escapeHtml(weather.options.frequency)}, intensity ${escapeHtml(weather.options.intensity)}, variability ${escapeHtml(weather.options.variability)}.</p>` : ''}
     ${tides ? `<ul class="campaign-track-tides">${tides}</ul>` : ''}
     <ol class="campaign-track-timeline">${rows}</ol>
     <button type="button" class="btn btn-ghost btn-sm" data-campaign-download-weather="${escapeHtml(track.id)}">Download timeline (Markdown)</button>

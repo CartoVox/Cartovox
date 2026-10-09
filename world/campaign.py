@@ -142,6 +142,40 @@ def _texts(values: Any, limit: int, each: int) -> list[str]:
     return [item for item in out if item]
 
 
+def _weather_evidence(value: Mapping[str, Any]) -> Dict[str, Any]:
+    """Keep optional scenario context without inventing it for older plans.
+
+    A local climate revision records which read produced the plan; it is not a
+    portable content proof or a promise that the world is still unchanged.
+    """
+    from .weather_events import normalise_option
+    from .weather_year import normalise_steps
+    result = {}
+    revision = value.get('climate_revision')
+    if isinstance(revision, str) and len(revision) == 64 and all(c in '0123456789abcdef' for c in revision):
+        result['climate_revision'] = revision
+    version = value.get('reading_version')
+    if type(version) is int and 1 <= version <= 1000:
+        result['reading_version'] = version
+    radius = value.get('radius_km')
+    if type(radius) in (int, float) and 800 <= radius <= 40000:
+        result['radius_km'] = radius
+    if type(value.get('steps')) is int:
+        try:
+            result['steps'] = normalise_steps(value['steps'])
+        except (TypeError, ValueError):
+            pass
+    options = value.get('options')
+    if isinstance(options, Mapping) and all(type(options.get(key)) in (int, float)
+                                           for key in ('frequency', 'intensity', 'variability')):
+        try:
+            result['options'] = {key: normalise_option(key, options[key])
+                                 for key in ('frequency', 'intensity', 'variability')}
+        except (TypeError, ValueError):
+            pass
+    return result
+
+
 def _normalise_weather(value: Any) -> Dict[str, Any] | None:
     """The weather a journey was planned by, kept compact enough to store.
 
@@ -189,6 +223,7 @@ def _normalise_weather(value: Any) -> Dict[str, Any] | None:
         })
     verdict = _text(value.get("verdict"), 20).lower()
     return {
+        **_weather_evidence(value),
         "seed": int(_number(value.get("seed"), 0, 2**31 - 1)),
         "mode": _text(value.get("mode"), 20) or "ship",
         "departure_day": _number(value.get("departure_day"), 0, 100000),

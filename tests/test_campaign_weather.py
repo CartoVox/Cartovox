@@ -89,3 +89,19 @@ def test_the_record_is_capped_so_a_table_is_never_handed_a_runaway_file():
     assert len(long_note["note"]) <= 400
     assert _normalise_weather("weather") is None
     assert _normalise_weather([]) is None
+
+
+def test_saved_journey_keeps_weather_evidence_and_options_after_reload(tmp_path):
+    world = build_professionalization_world(tmp_path)
+    campaigns = update_campaigns(str(world), {'action': 'create', 'name': 'Evidence'})
+    campaign_id = next(row['id'] for row in campaigns['campaigns'] if row['name'] == 'Evidence')
+    context = {'climate_revision': 'a' * 64, 'reading_version': 2,
+               'radius_km': 3200, 'steps': 24,
+               'options': {'frequency': 1.5, 'intensity': 0.5, 'variability': 0.75}}
+    update_campaigns(str(world), {'action': 'save_track', 'campaign_id': campaign_id,
+        'track': {'id': 'evidence', 'coordinates': [[0, 0], [1, 0]],
+                  'weather': {**_weather(), **context}}})
+    saved = load_campaigns(str(world))
+    campaign = next(row for row in saved['campaigns'] if row['id'] == campaign_id)
+    record = next(row['weather'] for row in campaign['tracks'] if row['id'] == 'evidence')
+    assert all(record[key] == value for key, value in context.items())
