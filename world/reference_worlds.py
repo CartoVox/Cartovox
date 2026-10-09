@@ -278,6 +278,22 @@ def seasonal_snow_reflection(width: int = 65, height: int = 33) -> ReferenceWorl
         tolerances={'reflection_absolute': 1e-12})
 
 
+def freshwater_phase_columns(width: int = 65, height: int = 33) -> ReferenceWorld:
+    """Heat ice before melting, cool liquid before freezing, retain mixed mass."""
+    column = np.broadcast_to(np.arange(width)[None, :] % 3, (height, width))
+    latent = 333500.
+    return _world('freshwater-phase-columns', 'Closed freshwater columns with explicit sensible and latent heat.',
+        {'mass_kg_m2': np.choose(column, [1., 1., .3]),
+         'initial_enthalpy_j_m2': np.choose(column, [-21000., latent+41800., .1*latent]),
+         'heat_j_m2': np.choose(column, [21000.+.5*latent, -41800.-.25*latent, 0.]),
+         'expected_liquid_kg_m2': np.choose(column, [.5, .75, .1]),
+         'expected_solid_kg_m2': np.choose(column, [.5, .25, .2])},
+        exact=('ice at -10C warms to melting before half melts',
+               'liquid at 10C cools before one quarter freezes',
+               'zero heat preserves mixed-phase mass at melting'),
+        tolerances={'mass_relative': 1e-12, 'energy_relative': 1e-12})
+
+
 def seasonal_groundwater(width: int = 65, height: int = 33) -> ReferenceWorld:
     """Identical recharge with slow-to-fast recession, isolating initialization."""
     k = np.broadcast_to(np.geomspace(.01, 20., width)[None, :], (height, width)).copy()
@@ -311,6 +327,7 @@ BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
     "fractional-coast": fractional_coast,
     "seasonal-snow": seasonal_snow,
     'seasonal-snow-reflection': seasonal_snow_reflection,
+    'freshwater-phase-columns': freshwater_phase_columns,
 }
 
 

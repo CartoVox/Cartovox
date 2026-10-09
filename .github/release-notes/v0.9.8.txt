@@ -894,6 +894,14 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- The replacement lake model now has an explicit freshwater phase and energy
+  reference. Frozen water remains in storage, warming and melting require
+  sensible and latent heat, and liquid withdrawal carries its heat without
+  spending frozen mass. Analytical checks and fourteen retained native column
+  scenarios, including the full-size world, verify conservation and time
+  subdivision. These scenarios prescribe initial energy and external heat;
+  atmospheric heat, moving shorelines, groundwater return and production lake
+  integration remain open. This does not add predicted lake ice to saved worlds.
 - Seasonal UV reading 2 and optional snow-reflection model 1 pass analytical
   growth/thaw, seasonal sunlight, unequal-orbit rainfall, damaged-save and
   legacy checks. Fourteen native comparisons and fourteen complete compact
@@ -907,9 +915,10 @@ recorded here before Delta V7 is released.
   archive checks for consistent end storage. Analytical extremes, fourteen
   paired native calculations and fourteen complete compact builds verify the
   conservation change. Runoff and the other existing saved fields remain exact
-  across these builds. The existing UV approximation changes locally because
-  it uses end-of-year snow as an annual reflection proxy; seasonal snow cover
-  and lake ice remain further validation work. This is not glacier calibration.
+  across these builds. Seasonal reflection fields now keep new UV readings
+  aligned with this snow cycle; older worlds disclose their end-storage proxy
+  until rebuilt. Physical albedo and lake ice remain further validation work.
+  This is not glacier calibration.
 - Repeated basin preparation in the experimental lake integrator is now reused
   within each calculation. The same full-size recorded interval took about
   105 seconds before and 44 seconds after, preserving depths, water budgets and
