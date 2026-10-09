@@ -209,6 +209,7 @@ def test_reference_catalog_contains_all_documented_analytical_worlds():
         'freshwater-phase-columns',
         'freshwater-surface-columns',
         'freshwater-flow-columns',
+        'surface-energy-columns',
     }
     report = catalog()
     assert set(BUILDERS) == expected

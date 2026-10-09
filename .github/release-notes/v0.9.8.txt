@@ -32,6 +32,11 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **Pressure readings use consistent units.** Weather Year and Climate Lab
+  now call the signed seasonal values "Pressure anomaly" in hPa. Map titles
+  and saved-field descriptions agree; these values are departures, not absolute
+  surface pressure. Existing climate arrays and Weather Year drawings stay
+  unchanged, and old reader revisions refresh when reopened.
 - **UV maps follow seasonal snow and rainfall.** New worlds save a seasonal
   snow-reflection proxy, so snow that melts before year-end still affects the
   relevant seasons, and year-end storage no longer represents every season.
@@ -894,6 +899,14 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- A new explicit surface-energy reference separates absorbed sunlight,
+  incoming/outgoing longwave radiation, sensible heat and signed potential
+  vapor transfer. All atmospheric/material inputs are required; missing
+  humidity or surface radiation is never replaced by normalized climate
+  proxies. Analytical checks and 56 short intervals across the retained
+  native/cold cohort verify components and water/heat budgets, including
+  full resolution. This is fixed-coefficient reference work; physical weather
+  prediction, phase feedback and annual production integration remain open.
 - The freshwater flow reference now mixes incoming liquid/snow, evaporation
   and heat-carrying liquid withdrawal on one clock. Cold stores cannot supply
   liquid prematurely, and outgoing water carries its changing temperature.

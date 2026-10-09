@@ -610,7 +610,7 @@ def review_bundle(world_dir: str,
 #: Fields saved per season by `generate.py`.
 SEASONAL_LAYERS = {
     "temperature": {"label": "Temperature", "unit": "C"},
-    "pressure": {"label": "Surface pressure anomaly", "unit": "rel"},
+    "pressure": {"label": "Pressure anomaly", "unit": "hPa"},
     "wind_u": {"label": "Wind, eastward", "unit": "m/s"},
     "wind_v": {"label": "Wind, northward", "unit": "m/s"},
     # Saved as the solver's relative rainfall; read out as mm a year at
@@ -618,7 +618,7 @@ SEASONAL_LAYERS = {
     "precip_raw": {"label": "Rainfall, yearly rate", "unit": "mm/year"},
 }
 
-SEASONAL_READING_VERSION = 2
+SEASONAL_READING_VERSION = 3
 
 
 

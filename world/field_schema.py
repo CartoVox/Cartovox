@@ -221,7 +221,7 @@ EXTRA_GRID_FIELDS = {
     "wild_crop_count": ("count", "integer"),
 }
 SEASONAL_UNITS = {
-    "temperature": "degC", "pressure": "hPa anomaly relative to 1013 hPa",
+    "temperature": "degC", "pressure": "hPa modeled sea-level pressure anomaly; not absolute pressure",
     "wind_u": "m/s", "wind_v": "m/s", "precip_raw": "raw solver rainfall before annual scaling",
 }
 SEASONAL_FIELDS = {

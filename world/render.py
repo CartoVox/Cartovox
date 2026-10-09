@@ -1104,7 +1104,7 @@ def render_winds(grid, land, season_name, data, out_path):
               color="#111", scale=42, width=0.0016, alpha=0.85)
     _coast(ax, grid, land, color="#111", lw=0.9)
     _finish(fig, ax,
-            f"Surface pressure and prevailing winds — {season_name} "
+            f"Pressure anomaly and prevailing winds — {season_name} "
             f"(solar declination {data['declination_deg']:+.1f}°)",
             out_path, cbar=im, label="sea-level pressure anomaly (hPa)")
 

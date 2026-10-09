@@ -263,6 +263,23 @@ class PlausibilityTests(Fixture):
 
 
 class SeasonalTests(Fixture):
+    def test_pressure_keeps_signed_hpa_values_and_declares_reader_version(self):
+        with tempfile.TemporaryDirectory() as root:
+            build_world(root)
+            path = os.path.join(root, 'world_data.npz')
+            with np.load(path) as archive:
+                fields = dict(archive)
+            seasons = ('midwinter', 'spring', 'midsummer', 'autumn')
+            for index, name in enumerate(seasons):
+                fields[f'season_{name}_pressure'] = np.full((30, 60), index - 1.5)
+            np.savez_compressed(path, **fields)
+            out = lab.seasonal_frames(root, 'pressure', at={'lat': 0., 'lon': 0.})
+        self.assertEqual(out['label'], 'Pressure anomaly')
+        self.assertEqual(out['unit'], 'hPa')
+        self.assertEqual(out['evidence']['version'], 3)
+        self.assertEqual([row['value'] for row in out['at_point']], [-1.5, -.5, .5, 1.5])
+        self.assertEqual([row['mean'] for row in out['frames']], [-1.5, -.5, .5, 1.5])
+
     def test_the_year_can_be_scrubbed(self):
         out = lab.seasonal_frames(self.world, "temperature")
         self.assertTrue(out["available"])

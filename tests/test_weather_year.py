@@ -177,6 +177,20 @@ class Blending(Fixture):
 
 
 class DerivedFields(Fixture):
+    def test_pressure_is_a_signed_hpa_anomaly_and_refreshes_old_reader_epochs(self):
+        from world.freshness import digest
+        index = wy.year_index(self.world)
+        spec = next(row for row in index['layers'] if row['id'] == 'pressure')
+        self.assertEqual(spec['label'], 'Pressure anomaly')
+        self.assertEqual(spec['unit'], 'hPa')
+        self.assertIn('not absolute', spec['note'])
+        year = wy.load_year(self.world)
+        np.testing.assert_array_equal(wy.scalar_field(year, 'pressure', 0, 12), -1.5)
+        old_revision = digest({'weather_reading': 2, 'inputs': wy._source_stamp(self.world)})
+        self.assertNotEqual(old_revision, year.source_revision)
+        with self.assertRaisesRegex(ValueError, 'reopen Weather Year'):
+            wy.load_year(self.world, revision=old_revision)
+
     def test_storm_prone_sea_needs_warmth_and_latitude_and_never_land(self):
         year = wy.load_year(self.world)
         storm = wy.scalar_field(year, "storm", 6, 12)

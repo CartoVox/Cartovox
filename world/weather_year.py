@@ -1,7 +1,7 @@
 """A year of weather, read from the saved climate rather than re-simulated.
 
 The climate solver already keeps the year: four solved seasons of temperature,
-surface pressure, wind and rainfall at half resolution, an annual ocean
+pressure anomaly, wind and rainfall at half resolution, an annual ocean
 circulation, and a typical tidal range for every coast. What an author could
 not do was watch them move. This module turns those saved fields into the
 frames of a world-wide weather map — a radar loop for a planet — without
@@ -37,7 +37,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
 WEATHER_YEAR_SCHEMA_VERSION = 1
-WEATHER_READING_VERSION = 2
+WEATHER_READING_VERSION = 3
 
 DEFAULT_STEPS = 12
 MAX_STEPS = 48
@@ -74,10 +74,11 @@ LAYERS: Dict[str, Dict[str, Any]] = {
                     "moves": True,
                     "note": "Surface air temperature for that step of the "
                             "year."},
-    "pressure": {"label": "Surface pressure", "unit": "hPa", "covers": "all",
+    "pressure": {"label": "Pressure anomaly", "unit": "hPa", "covers": "all",
                  "moves": True,
-                 "note": "Pressure anomaly: lows pull weather in, highs push "
-                         "it out."},
+                 "note": "Modeled sea-level pressure departures in hPa. "
+                         "Negative values indicate lows, positive values highs; "
+                         "these are not absolute surface-pressure readings."},
     "wind": {"label": "Wind speed", "unit": "m/s", "covers": "all",
              "moves": True,
              "note": "Near-surface wind speed. Turn on the wind particles to "

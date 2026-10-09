@@ -307,7 +307,7 @@ class Climate:
 
     def pressure_field(self, temp, decl):
         """
-        Sea-level pressure anomaly, hPa relative to 1013.
+        Modeled sea-level pressure anomaly in hPa, not absolute pressure.
 
         Two ingredients: the fixed zonal cell structure (equatorial trough,
         subtropical ridge, subpolar trough, polar high) and thermal highs/lows

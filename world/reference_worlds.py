@@ -332,6 +332,27 @@ def freshwater_flow_columns(width: int = 65, height: int = 33) -> ReferenceWorld
         tolerances={'mass_relative': 1e-11, 'energy_relative': 1e-11})
 
 
+def surface_energy_columns(width: int = 65, height: int = 33) -> ReferenceWorld:
+    """Radiative balance and independently signed bulk interface transfer."""
+    column=np.broadcast_to(np.arange(width)[None,:]%3,(height,width))
+    shape=(height,width);temperature=np.full(shape,273.15)
+    # Independent SI constants and expected algebra; avoid calling the kernel.
+    sigma=5.670374419e-8
+    fields={'surface_temperature_k':temperature,'air_interface_temperature_k':np.choose(column,[273.15,283.15,263.15]),
+        'down_shortwave_w_m2':np.zeros(shape),'down_longwave_w_m2':sigma*temperature**4,
+        'shortwave_albedo':np.zeros(shape),'longwave_emissivity':np.ones(shape),
+        'air_density_kg_m3':np.ones(shape),'air_heat_capacity_j_kg_k':np.full(shape,1000.),
+        'wind_speed_m_s':np.full(shape,5.),'heat_exchange_coefficient':np.full(shape,.001),
+        'vapor_exchange_coefficient':np.full(shape,.001),'air_specific_humidity_kg_kg':np.full(shape,.01),
+        'surface_specific_humidity_kg_kg':np.choose(column,[.01,.02,0.]),'vapor_phase_change_heat_j_kg':np.full(shape,2500000.),
+        'expected_non_vapor_heat_w_m2':np.choose(column,[0.,50.,-50.]),
+        'expected_potential_vapor_kg_m2_s':np.choose(column,[0.,.00005,-.00005])}
+    return _world('surface-energy-columns','Explicit radiative and bulk heat/vapor interface components.',fields,
+        exact=('Kelvin blackbody radiation balance','warm air warms the surface with outward vapor',
+               'cold air cools the surface while inward vapor releases latent heat'),
+        tolerances={'heat_absolute_w_m2':1e-10,'vapor_absolute_kg_m2_s':1e-15})
+
+
 def seasonal_groundwater(width: int = 65, height: int = 33) -> ReferenceWorld:
     """Identical recharge with slow-to-fast recession, isolating initialization."""
     k = np.broadcast_to(np.geomspace(.01, 20., width)[None, :], (height, width)).copy()
@@ -368,6 +389,7 @@ BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
     'freshwater-phase-columns': freshwater_phase_columns,
     'freshwater-surface-columns': freshwater_surface_columns,
     'freshwater-flow-columns': freshwater_flow_columns,
+    'surface-energy-columns': surface_energy_columns,
 }
 
 
