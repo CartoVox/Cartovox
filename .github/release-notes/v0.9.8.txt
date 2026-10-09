@@ -353,6 +353,16 @@ recorded here before Delta V7 is released.
 
 ## Create
 
+- Numeric heightfields can declare their source waterline with
+  `terrain_source_sea_level_m`. Heights are converted to metres above world
+  sea level before simulation, so a file's vertical offset no longer changes
+  its climate altitude or turns its ocean into land during sculpting. The
+  original file and its offset are retained for consistent rebuilds.
+- Existing saves with a nonzero world datum remain readable. Rebuilding them
+  stops before changing files because their authored height targets and
+  preserved terrain still require a dedicated migration; that migration is
+  not implemented in this change.
+
 - **A shorter route from an idea to candidates.** Describe your world keeps
   Story, Planet and Land together, with Peoples, Tongues, Tectonics, Limits and
   Advanced directly available. Section names are centred; their empty/default/

@@ -456,12 +456,16 @@ def borrowed_tone(cfg, grid, land: np.ndarray, reference_elevation
 
 def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
     """Load, map, archive, and describe an author-supplied heightfield."""
+    from .terrain_datum import numeric_source_level
     source = _resolve_source(cfg)
     as_supplied = ground_as_supplied(cfg)
     extension = os.path.splitext(source)[1].lower()
     source_kind = (
         "elevation-metres" if extension in (".npy", ".npz")
         else "image-luminance")
+    source_level = numeric_source_level(cfg)
+    if source_level and source_kind != "elevation-metres":
+        raise ValueError('A nonzero source sea level applies only to numeric NPY/NPZ imports')
     coverage = None
     authored_land = None
 
@@ -484,22 +488,35 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             loaded.close()
         else:
             raw = loaded
-        if raw.ndim != 2 or not np.isfinite(raw).all():
+        if raw.ndim != 2 or raw.dtype.kind not in 'fiu' or not np.isfinite(raw).all():
             raise ValueError(
                 "A numeric heightfield must be a finite two-dimensional array")
         source_shape = tuple(int(v) for v in raw.shape)
-        elevation = _resize_float(raw, grid.w, grid.h)
-        land = elevation > float(cfg.sea_level_m)
+        # Translate before conversion to float32/resampling. Otherwise a large
+        # source datum can erase small relief before the offset is removed.
+        with np.errstate(over='raise', invalid='raise'):
+            try:
+                elevation = _resize_float(np.asarray(raw, dtype=np.float64)-source_level,
+                                          grid.w, grid.h)
+            except FloatingPointError as error:
+                raise ValueError('Numeric heightfield exceeds the supported finite elevation range') from error
+        if not np.isfinite(elevation).all():
+            raise ValueError('Numeric heightfield exceeds the supported finite elevation range')
+        land = elevation > 0.0
         if authored_land is not None:
             land = authored_land.copy()
-            sea = float(cfg.sea_level_m)
             # Interpolation of metre heights must not spread water/land into
             # neighbouring categorical cells, especially tiny inland lakes.
-            elevation = np.where(land, np.maximum(elevation, sea + 1.0),
-                                 np.minimum(elevation, sea - 1.0))
+            elevation = np.where(land, np.maximum(elevation, 1.0),
+                                 np.minimum(elevation, -1.0))
+        # Every downstream altitude, sculpt target and generated completion
+        # terrain uses metres above world sea level. Keep the source unchanged
+        # on disk and carry its datum in config so rebuilding translates once.
         mapping = {
-            "kind": "metres relative to configured sea level",
-            "sea_level_m": float(cfg.sea_level_m),
+            "kind": "metres above world sea level",
+            "source_sea_level_m": source_level,
+            "sea_level_m": 0.0,
+            "applied_vertical_offset_m": -source_level,
         }
     else:
         try:
@@ -728,10 +745,10 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             depth = np.clip(magnitude / max(float(np.percentile(magnitude, 97)), 1.0), 0, 1)
             reference = -80.0 - depth * (float(cfg.terrain_ocean_depth_m) - 80.0)
         elevation, transition = complete_terrain(
-            elevation, coverage, reference, float(cfg.sea_level_m))
+            elevation, coverage, reference, 0.0)
         if fill == "ocean":
             elevation[~coverage] = np.clip(elevation[~coverage], -float(cfg.terrain_ocean_depth_m), -5.0)
-        land = np.where(coverage, land, elevation > float(cfg.sea_level_m)).astype(bool)
+        land = np.where(coverage, land, elevation > 0.0).astype(bool)
         mapping["world_completion"] = {
             "enabled": True,
             "imported_canvas_share": round(float(coverage.mean()), 6),

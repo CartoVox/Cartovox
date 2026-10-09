@@ -633,8 +633,8 @@ INTERACTIONS: Tuple[Tuple[Tuple[str, ...], str], ...] = (
     (("axial_tilt_deg", "orbital_eccentricity", "year_length_days"),
      "Tilt makes the seasons; eccentricity makes one hemisphere's summers "
      "harsher; the year sets how long each season lasts."),
-    (("target_land_fraction", "continental_crust_fraction", "sea_level_m"),
-     "All three decide how much of the world is dry. Asking for more land "
+    (("target_land_fraction", "continental_crust_fraction"),
+     "Both shape how much of the world is dry. Asking for more land "
      "than the crust can hold raises the crust share, and says so in the log."),
     (("global_mean_precip_mm", "subsidence_suppression", "land_recycle",
       "eddy_mixing", "continentality_gain"),

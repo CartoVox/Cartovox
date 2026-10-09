@@ -461,6 +461,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     from .precommit_hold import PreCommitHold
     from . import publication
     world_dir = output_dir or os.path.join(worlds_dir(), world_id)
+    from .terrain_datum import generation_config
+    generation_config(_resolved_config_for_world(world_dir, seed, preset), saved_world=True)
     os.makedirs(world_dir, exist_ok=True)
     # Stopping before the commit point puts back what the run already wrote.
     hold = PreCommitHold(world_dir)
@@ -521,6 +523,8 @@ def generate_world(cfg: PlanetConfig, atlas_enabled: bool = False,
     The caller installs the author's tongues and the cancel probe
     (``generate.build_world``).
     """
+    from .terrain_datum import generation_config
+    cfg = generation_config(cfg)
     t_start = time.time()
     out_dir = cfg.out_dir
     os.makedirs(out_dir, exist_ok=True)
@@ -665,6 +669,10 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     """
     t_start = time.time()
     out_dir = output_dir or os.path.join(worlds_dir(), world_id)
+    migration: Dict[str, Any] = {}
+    cfg = _resolved_config_for_world(out_dir, seed, preset, migration)
+    from .terrain_datum import generation_config
+    cfg = generation_config(cfg, saved_world=True)
     os.makedirs(out_dir, exist_ok=True)
     # Density drawings are display caches, not revision state. Retire them at
     # the start of a full rebuild so no request can reuse a pre-simulation PNG
@@ -706,8 +714,6 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # roads gets them now, once: they join its edits as the Road tool's records.
     from . import recipe_roads
     overrides_data, adopted_roads = recipe_roads.adopt(out_dir, overrides_data)
-    migration: Dict[str, Any] = {}
-    cfg = _resolved_config_for_world(out_dir, seed, preset, migration)
     # Read before this rebuild restamps the world: which build made the
     # ground the edits were drawn on (world/build_stamp.py).
     from .build_stamp import log_line as _generator_line, world_generator_notice

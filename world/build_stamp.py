@@ -38,7 +38,9 @@ from typing import Any, Dict, Mapping, Optional
 #:      laid out in true ground distances, so a basin near a pole keeps its
 #:      ellipse instead of bending along its parallel; every basin moves a
 #:      little, polar ones a lot.
-GENERATOR_EPOCH = 2
+#: 3 -- Delta V7: finished-terrain climate reconciliation and numeric import
+#:      source-datum normalization change the physical generation contract.
+GENERATOR_EPOCH = 3
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -58,6 +60,9 @@ GENERATOR_CHANGES = (
     (2, "Delta V5",
      "Inland basins keep their true shape, so lowlands near the poles "
      "can change noticeably."),
+    (3, "Delta V7",
+     "Climate uses finished terrain. Numeric imports use their source waterline; "
+     "legacy nonzero-datum saves need authored-terrain migration before rebuilding."),
 )
 
 

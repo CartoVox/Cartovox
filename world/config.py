@@ -74,7 +74,7 @@ class PlanetConfig:
     max_tidal_range_m: float = 18.0
 
     target_land_fraction: float = 0.30  # sea level is solved to hit this
-    sea_level_m: float = 0.0
+    sea_level_m: float = 0.0  # world datum; legacy numeric-import alias on fresh builds
 
     # ================================================================
     # TERRAIN IMPORT
@@ -82,6 +82,7 @@ class PlanetConfig:
     # Empty means generate terrain. With a path, this image or .npy elevation
     # grid becomes the terrain foundation; later systems are still simulated.
     terrain_heightmap_path: str = ""
+    terrain_source_sea_level_m: float = 0.0  # numeric source waterline; translated to world sea level 0
     terrain_image_mode: str = "auto"          # image interpretation vocabulary below
     terrain_sea_level_fraction: float = 0.50  # image luminance below this is water
     terrain_sea_level_auto: bool = True       # read the water line from the sheet itself
@@ -1072,7 +1073,7 @@ _HIDDEN_IN_STUDIO = {
     "use_domestication_hearths", "extensions_enabled", "biome_vocabulary", "generate_city_maps",
     # Provenance, not a knob: it records which classifier produced a world.
     "biome_model_version",
-    "sea_level_m", "rift_reach_km", "subduction_reach_km",
+    "sea_level_m", "terrain_source_sea_level_m", "rift_reach_km", "subduction_reach_km",
     "globe_size", "atlas_crop_to_land",
     "n_blightlands", "blight_radius_km", "n_ashlands", "ash_radius_km",
     "n_firelands", "fire_radius_km", "n_fungal_forests", "fungal_radius_km",
@@ -1310,7 +1311,8 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #: 26 adds drawn_sea_lanes (on lays the sea lanes the author drew or
 #:    imported, with generated lanes or without them).
 #: 27 adds coastal_erosion (0 keeps every world's coasts as they were).
-CONFIG_SCHEMA_VERSION = 27
+#: 28 separates numeric source sea level from the world's zero elevation datum.
+CONFIG_SCHEMA_VERSION = 28
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 
