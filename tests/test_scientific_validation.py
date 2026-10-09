@@ -205,6 +205,7 @@ def test_reference_catalog_contains_all_documented_analytical_worlds():
         "seasonal-groundwater",
         "fractional-coast",
         "seasonal-snow",
+        'seasonal-snow-reflection',
     }
     report = catalog()
     assert set(BUILDERS) == expected

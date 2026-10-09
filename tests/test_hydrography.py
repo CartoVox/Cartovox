@@ -146,6 +146,19 @@ def test_channel_graph_has_one_downstream_reach_and_no_loops():
     assert fields['snow_accumulation_mm_yr'].shape == land.shape
     assert graph['snow']['model_version'] == 2
     assert 'annual surplus retained' in graph['snow']['initialization']
+    assert fields['snow_reflection_model_version'] == 1
+    assert fields['snow_reflection_annual_fraction'].dtype == np.float32
+    assert fields['snow_reflection_annual_fraction'].shape == land.shape
+    assert not fields['snow_reflection_annual_fraction'].any()
+    assert graph['snow']['reflection']['model_version'] == 1
+    assert graph['snow']['reflection']['seasons'] == ['annual']
+    assert graph['snow']['reflection']['season_weights'] == [1.]
+    del hydro.snow_reflection_model_version
+    del hydro.snow_reflection_season_names
+    del hydro.snow_reflection_seasonal_fraction
+    assert 'snow_reflection_model_version' not in hydro.export_fields()
+    assert 'snow_reflection_annual_fraction' not in hydro.export_fields()
+    assert build_hydrology_graph(hydro)['snow']['reflection']['model_version'] is None
     del hydro.snow_model_version
     del hydro.snowpack_initial_mm
     del hydro.snow_accumulation_mm_yr

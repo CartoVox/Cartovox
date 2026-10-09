@@ -32,6 +32,14 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **UV maps follow seasonal snow and rainfall.** New worlds save a seasonal
+  snow-reflection proxy, so snow that melts before year-end still affects the
+  relevant seasons, and year-end storage no longer represents every season.
+  Unequal season lengths now preserve the annual rainfall used for cloud;
+  bounded sampling avoids erasing valid rain patterns when enlarging compressed
+  climate fields. Map notes and export provenance show the reading's actual
+  source fields. Older worlds explicitly retain the end-storage snow proxy
+  until rebuilt; their UV drawings still receive the rainfall-reading fix.
 - **Snow no longer loses water at an arbitrary storage limit.** Seasonal melt
   uses a defined starting snow store instead of ten warm-up years and a
   20,000 mm cap. When snowfall exceeds melting, the surplus remains in storage
@@ -886,6 +894,15 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- Seasonal UV reading 2 and optional snow-reflection model 1 pass analytical
+  growth/thaw, seasonal sunlight, unequal-orbit rainfall, damaged-save and
+  legacy checks. Fourteen native comparisons and fourteen complete compact
+  builds preserve all existing hydrological/simulation fields, while recording
+  local changes in UV. Both variants render from actual saves, and six browser
+  journeys cover both themes and three window sizes. Derived drawing caches
+  refresh for the new reading. UV remains a heuristic with Earth-like ozone,
+  a Sun-like spectrum and a bounded snow-reflection proxy; this does not
+  validate physical albedo, glacier age or lake ice.
 - Snow model 2 records initial storage and retained annual accumulation, with
   archive checks for consistent end storage. Analytical extremes, fourteen
   paired native calculations and fourteen complete compact builds verify the

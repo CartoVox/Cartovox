@@ -317,7 +317,7 @@ MAP_SPECIFIC_LIMITATIONS = {
     "storm_climate": "Relative likelihood from stated rules; no storm is simulated.",
     "vegetation_types": "Biomes split by climate thresholds; not a survey of species or stand ages.",
     "biodiversity": "Counts the app's wild species and crop ancestors; not a census of life.",
-    "uv_exposure": "A rule over sun height and saved climate; assumes Earth-like ozone and a Sun-like spectrum.",
+    "uv_exposure": "A rule over sun height and saved climate; assumes Earth-like ozone and a Sun-like spectrum. New worlds use a reference-year seasonal snow reflection proxy; older worlds use end storage for every season. Neither is measured albedo or glacier age.",
     "languages": "Families follow realm borders; dialects, scripts and minority tongues are the author's.",
     "faiths": "Only faiths the lore records; a generated world asks the question rather than invent one.",
     "volcanoes": "Sites and states are read from plate boundaries, rock and relief; no eruption is simulated and water temperatures are estimates.",
@@ -707,7 +707,7 @@ STATIC_MAP_VIEWS = (
         "id": "uv_exposure", "group": "climate",
         "title": "UV exposure",
         "filename": "__dynamic_uv_exposure.png", "inspectable": True,
-        "description": "Midday UV index through the year, from sun height, star, altitude, cloud and canopy.",
+        "description": "Annual midday UV from sun, altitude, seasonal cloud, snow reflection and canopy.",
     },
 )
 STATIC_MAP_VIEWS += ENVIRONMENT_VIEWS + (
@@ -869,6 +869,11 @@ MAP_FIELD_UNITS = {
     "island_endemism": "endemism index",
     "uv_index_open": "UV index",
     "uv_index_canopy": "UV index",
+    'snowpack_mm': 'millimetres water equivalent',
+    'annual_mean_stellar_flux_wm2': 'W/m²',
+    'snow_reflection_model_version': 'version',
+    **{f'snow_reflection_{season}_fraction': 'fraction'
+       for season in ('midwinter','spring','midsummer','autumn','annual')},
     "language_family": "family class",
     "faith_region": "faith class",
     "growing_midwinter": "condition index",
@@ -982,7 +987,7 @@ VIEW_INVALIDATION_STAGES = {
     "vegetation_types": ("climate", "biomes", "render"),
     "biodiversity": (
         "climate", "hydrology", "biomes", "surface", "domestication", "render"),
-    "uv_exposure": ("climate", "render"),
+    "uv_exposure": ("climate", "hydrology", "glaciation", "surface", "render"),
     "languages": ("settlement", "lore", "render"),
     "faiths": ("settlement", "lore", "render"),
     "volcanoes": ("tectonics", "surface", "resources", "render"),
@@ -2016,6 +2021,10 @@ def _evidence_contract(view: dict, field_names: tuple[str, ...]) -> dict:
                 "saved_numeric_fields" if field_names
                 else "durable_rendered_artifact"),
             "author_state_included": "authored_override" in classes,
+            **({'derivation_version': 2,
+                'snow_reflection_basis': (((view.get('dynamic') or {}).get('recipe') or {}).get(
+                    'snow_reflection', 'saved evidence unavailable'))}
+               if view.get('id') == 'uv_exposure' else {}),
         },
     }
 

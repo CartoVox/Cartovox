@@ -36,7 +36,7 @@ SUPPORTED_SCALES = (1, 2, 3, 4)
 MAX_SCALE = SUPPORTED_SCALES[-1]
 RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
 SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
-SCALED_RENDER_VERSION = 25
+SCALED_RENDER_VERSION = 26
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -1024,7 +1024,15 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": ("elevation", "land", "precip_annual"),
         "primary_field": "uv_index_open", "dynamic_filter": True,
         "dynamic_mode": "variants", "computed": "uv_exposure",
-        "recipe_version": 1,
+        "recipe_version": 2,
+        "optional_fields": ('snow_reflection_model_version', 'snow_reflection_midwinter_fraction',
+                            'snow_reflection_spring_fraction', 'snow_reflection_midsummer_fraction',
+                            'snow_reflection_autumn_fraction', 'snow_reflection_annual_fraction',
+                            'snowpack_mm', 'ice_fraction', 'canopy',
+                            'orbital_obliquity_deg', 'orbital_eccentricity', 'orbital_precession_deg',
+                            'annual_mean_stellar_flux_wm2',
+                            'season_midwinter_precip_raw', 'season_spring_precip_raw',
+                            'season_midsummer_precip_raw', 'season_autumn_precip_raw'),
         "variants": (
             {
                 "key": "open", "label": "Open sky",

@@ -66,6 +66,10 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "snowpack_mm": {"title": "End-of-year snow-water storage", "units": "millimetres water equivalent",
                    "note": "Snow model 2 uses a minimum climatological starting store, retains annual snow surplus, and has no storage cap; positive accumulation is not annual equilibrium. Legacy model 1 used ten warm-up years and a 20000 mm cap."},
     "snowpack_initial_mm": {"title": "Minimum climatological initial snow-water storage", "units": "millimetres water equivalent"},
+    **{f'snow_reflection_{season}_fraction': {
+        'title': f'{season.title()} mean snow reflection proxy', 'units': 'fraction',
+        'note': 'Exact season mean of the 10–200mm snow-water smoothstep under uniform forcing; not measured albedo, snow depth or glacier age.'}
+       for season in ('midwinter', 'spring', 'midsummer', 'autumn', 'annual')},
     "snow_accumulation_mm_yr": {"title": "Annual retained snow-water surplus", "units": "millimetres water equivalent per year",
                                 "note": "Positive surplus remains in snow storage; glacier conversion, ice flow and accumulation age are not modeled by this field."},
     "snowmelt_fraction": {
@@ -186,6 +190,7 @@ BOOLEAN_FIELDS = {
 # be used to downgrade a declared v1 archive to the legacy contract.
 ARCHIVE_SCHEMA_VERSION = 2
 SCALAR_FIELDS = {
+    'snow_reflection_model_version': ((), 'version', 'integer'),
     "archive_schema_version": ((), "version", "integer"),
     "drainage_terrain_schema": ((), "version", "integer"),
     "lake_routing_schema": ((), "version", "integer"),

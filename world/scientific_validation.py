@@ -24,6 +24,7 @@ SIMULATION_STATE_FILES = (
     "tectonic_provenance.json", "orbital_provenance.json",
 )
 FIELD_CONTRACTS = {
+    'snow_reflection_model_version': {'units': 'version', 'minimum': 1, 'maximum': 1},
     "boundary_intensity": {"units": "relative index", "minimum": 0.0, "maximum": 1.4},
     "snowmelt_fraction": {"units": "melt input / runoff ratio", "minimum": 0.0},
     "snowpack_mm": {"units": "mm water equivalent", "minimum": 0.0},
@@ -447,6 +448,15 @@ def validate_archive_fields(archive: Mapping[str, Any]) -> dict[str, Any]:
                 {"units": "mm water equivalent", "violation_count": int(violation.sum()),
                  "maximum_gap_mm": float(gap.max()), "absolute_tolerance_mm": .05,
                  "relative_tolerance": 2e-6}, _first_location(violation)))
+    from .snow_reflection import saved_reflection, VERSION_FIELD, FIELDS, ANNUAL_FIELD
+    if names & {*FIELDS, ANNUAL_FIELD, VERSION_FIELD}:
+        try:
+            saved_reflection(archive, shape, validate_only=True)
+        except ValueError as error:
+            results.append(InvariantResult('snow.reflection_group', 'error', str(error), {}))
+        else:
+            results.append(InvariantResult('snow.reflection_group', 'pass',
+                'Saved snow reflection group is complete, versioned and bounded', {'model_version': 1}))
     return _archive_report(results, version)
 
 

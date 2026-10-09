@@ -159,6 +159,14 @@ def build_hydrology_graph(hydrology: Any) -> dict:
                                if getattr(hydrology, "snow_model_version", 1) == 2
                                else "ten-year empty-store spin-up with 20000 mm cap"),
             "scope": "Snow-water equivalent; not glacier age, ice flow or lake ice",
+            'reflection': ({
+                'model_version': int(hydrology.snow_reflection_model_version),
+                'seasons': list(hydrology.snow_reflection_season_names),
+                'season_weights': list(np.asarray(hydrology.discharge_season_weights, dtype=float)),
+                'recipe': 'Mean 10–200mm water-equivalent smoothstep along uniform seasonal snowfall-minus-melt-capacity storage',
+                'scope': 'Reference-year land snow reflection proxy; not measured albedo or glacier age',
+            } if hasattr(hydrology, 'snow_reflection_seasonal_fraction') else {
+                'model_version': None, 'scope': 'No saved seasonal reflection; UV uses a legacy end-storage proxy'}),
         },
         "groundwater": {
             "model_version": int(getattr(hydrology, "groundwater_model_version", 1)),

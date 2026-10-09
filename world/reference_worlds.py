@@ -267,6 +267,17 @@ def seasonal_snow(width: int = 65, height: int = 33) -> ReferenceWorld:
         tolerances={'water_budget_error_mm': 1e-8, 'water_budget_relative': 1e-12})
 
 
+def seasonal_snow_reflection(width: int = 65, height: int = 33) -> ReferenceWorld:
+    column = np.broadcast_to(np.arange(width)[None, :] % 3, (height, width))
+    return _world('seasonal-snow-reflection', 'Exact seasonal snow reflection integrals with growth, thaw and constant cover.',
+        {'initial_snow_mm': np.choose(column, [0., 200., 105.]),
+         'potential_change_mm': np.choose(column, [380., -380., 0.]),
+         'expected_reflection_fraction': np.choose(column, [275./380., 95./380., .5])},
+        exact=('uniform snow growth integrates to 275/380',
+               'thaw into bare ground integrates to 95/380', 'constant 105mm snow gives half reflection'),
+        tolerances={'reflection_absolute': 1e-12})
+
+
 def seasonal_groundwater(width: int = 65, height: int = 33) -> ReferenceWorld:
     """Identical recharge with slow-to-fast recession, isolating initialization."""
     k = np.broadcast_to(np.geomspace(.01, 20., width)[None, :], (height, width)).copy()
@@ -299,6 +310,7 @@ BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
     "seasonal-groundwater": seasonal_groundwater,
     "fractional-coast": fractional_coast,
     "seasonal-snow": seasonal_snow,
+    'seasonal-snow-reflection': seasonal_snow_reflection,
 }
 
 

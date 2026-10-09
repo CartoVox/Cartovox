@@ -485,6 +485,11 @@ def seasonal_source_issue(world_dir: str, view_id: str) -> str | None:
     """Only reject seasonal inputs actually consumed by this dynamic view."""
     if view_id not in DYNAMIC_VIEW_IDS:
         return None
+    if view_id == 'uv_exposure':
+        from .snow_reflection import saved_reflection_issue
+        issue = saved_reflection_issue(world_dir)
+        if issue:
+            return issue
     from .seasonal_inputs import saved_seasonal_issue
     from .koppen import SEASONAL_PRECIPITATION_FIELDS
     optional = (SEASONAL_PRECIPITATION_FIELDS
@@ -551,6 +556,25 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
             "overlays": [],
             "optional_source_fields": [name for name in SCALED_VIEW_REGISTRY[view_id].get("optional_fields", ()) if name in fields],
         }
+        if view_id == 'uv_exposure':
+            unused = {'snowpack_mm'} if 'snow_reflection_model_version' in fields else set()
+            rain_frames = {f'season_{season}_precip_raw' for season in ('midwinter','spring','midsummer','autumn')}
+            if not rain_frames <= fields:
+                unused.update(rain_frames)
+            result['optional_source_fields'] = [name for name in result['optional_source_fields'] if name not in unused]
+            result['recipe'] = {
+                'reading_version': 2,
+                'snow_reflection': ('season-mean reference-year proxy' if 'snow_reflection_model_version' in fields
+                                    else 'legacy end-of-year storage applied to every season'),
+                'rainfall': 'duration-weighted annual normalization',
+                'scope': 'Earth-like ozone and Sun-like spectrum; not measured albedo or glacier age',
+            }
+            result['reading_note'] = (
+                'Snow reflection follows saved season means in this reference year.'
+                if 'snow_reflection_model_version' in fields else
+                'This older world has no seasonal snow reflection; its end-of-year snow is used for every season.') + (
+                ' Cloud follows duration-weighted rainfall. UV assumes Earth-like ozone and a Sun-like spectrum; '
+                'snow reflection is a proxy, not measured albedo or glacier age.')
         # The overlay list stays empty for both modes: a clean field plate is
         # a deliberate choice here, and the 1x source and the cached density
         # redraw have to agree about it. Only the reading key is added.

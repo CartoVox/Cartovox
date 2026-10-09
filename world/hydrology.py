@@ -597,6 +597,14 @@ class Hydrology:
             p_depth * snow_fraction,
             np.maximum(temperature - float(cfg.snowmelt_base_temperature_c), 0.)
             * float(cfg.snowmelt_factor_mm_c_day) * float(cfg.year_length_days) * durations)
+        from .snow_reflection import seasonal_reflection, MODEL_VERSION as REFLECTION_VERSION
+        self.snow_reflection_model_version = REFLECTION_VERSION
+        self.snow_reflection_season_names = names
+        self.snow_reflection_seasonal_fraction = np.where(self.land[None], seasonal_reflection(
+            p_depth * snow_fraction,
+            np.maximum(temperature - float(cfg.snowmelt_base_temperature_c), 0.)
+            * float(cfg.snowmelt_factor_mm_c_day) * float(cfg.year_length_days) * durations,
+            snow.initial_storage_mm), 0.)
         for index, weight in enumerate(weights):
             t = temperature[index]
             melt = snow.melt_mm[index]
@@ -1957,6 +1965,13 @@ class Hydrology:
         for key in ("snowpack_initial_mm", "snow_accumulation_mm_yr"):
             if hasattr(self, key):
                 fields[key] = np.asarray(getattr(self, key), dtype=np.float32)
+        if hasattr(self, "snow_reflection_seasonal_fraction"):
+            from .snow_reflection import SEASONS, VERSION_FIELD
+            names = tuple(self.snow_reflection_season_names)
+            if names in (SEASONS, ('annual',)):
+                fields[VERSION_FIELD] = np.asarray(self.snow_reflection_model_version, dtype=np.int16)
+                for name, values in zip(names, self.snow_reflection_seasonal_fraction):
+                    fields[f'snow_reflection_{name}_fraction'] = np.asarray(values, dtype=np.float32)
         if hasattr(self, "terrain_repair_delta_m"):
             fields.update({
                 "drainage_terrain_schema": np.asarray(1, dtype=np.int16),

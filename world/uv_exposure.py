@@ -19,7 +19,7 @@ Constants, with the measurements they follow:
   run 6-10% per km);
 * cloud: up to a quarter less UV under the cloud cover a very wet season
   implies (thick overcast cuts more, but no season is overcast throughout);
-* snow and ice: up to 25% more, from light reflected off a white surface;
+* snow and ice: up to 25% more, from a deliberately bounded reflection proxy;
 * canopy: a closed forest lets about 15% of the open-sky UV reach the floor.
 """
 
@@ -43,6 +43,7 @@ SNOW_GAIN = 0.25
 CANOPY_SHADE = 0.85
 #: Samples of the orbit; the four saved rain seasons sit at 0, 1/4, 1/2, 3/4.
 PHASES = 24
+READING_VERSION = 2
 SEASONS = ("midwinter", "spring", "midsummer", "autumn")
 REQUIRED_FIELDS = frozenset({"land", "elevation", "precip_annual"})
 #: WHO UV index bands as a ramp over 0..14: low, moderate, high, very high, extreme.
@@ -71,7 +72,7 @@ def cloud_cover(seasonal_mm: np.ndarray) -> np.ndarray:
 def uv_index_arrays(*, land, elevation, precip_annual, obliquity_deg=23.44, eccentricity=0.0,
                     precession_deg=0.0, mean_flux_wm2=REFERENCE_FLUX_WM2,
                     seasonal_precip=None, ice_fraction=None, snowpack_mm=None,
-                    canopy=None) -> dict:
+                    canopy=None, seasonal_snow_reflection=None) -> dict:
     """``{"uv_index_open", "uv_index_canopy"}``: year-round mean of the noon
     UV index on open ground and under the canopy."""
     land = np.asarray(land, dtype=bool)
@@ -81,12 +82,16 @@ def uv_index_arrays(*, land, elevation, precip_annual, obliquity_deg=23.44, ecce
     ecc = float(np.clip(eccentricity, 0.0, 0.9))
     rain = np.maximum(np.asarray(precip_annual, dtype=float), 0.0)
 
-    # Each season's rain as mm a year (the saved seasons are relative
-    # samples whose mean is the annual rain), then its cloud.
+    # Relative rainfall samples become rates with the same duration-weighted
+    # annual total as hydrology and the other seasonal readers, then cloud.
     if seasonal_precip is not None:
         raw = np.maximum(np.asarray(seasonal_precip, dtype=float), 0.0)
-        scale = rain / np.maximum(raw.mean(axis=0), 1e-9)
-        season_cloud = cloud_cover(raw * scale[None])
+        from .seasonal_rainfall import precip_rates
+        season_anomaly = 2.*np.pi*np.arange(len(SEASONS))/len(SEASONS)-np.deg2rad(float(precession_deg))
+        distances = (1.-ecc*ecc)/np.maximum(1.+ecc*np.cos(season_anomaly), 1e-9)
+        season_weights = distances*distances
+        season_weights /= season_weights.sum()
+        season_cloud = cloud_cover(precip_rates(raw, rain, season_weights))
     else:
         season_cloud = np.repeat(cloud_cover(rain)[None], len(SEASONS), axis=0)
 
@@ -100,7 +105,17 @@ def uv_index_arrays(*, land, elevation, precip_annual, obliquity_deg=23.44, ecce
     weights = weights / weights.sum()
     flux = float(mean_flux_wm2) * np.sqrt(max(1.0 - ecc * ecc, 1e-9)) / (distance * distance)
 
+    white = np.zeros(land.shape)
+    if ice_fraction is not None:
+        white = np.clip(np.asarray(ice_fraction, dtype=float), 0., 1.)
+    if seasonal_snow_reflection is not None:
+        snow_reflection = np.asarray(seasonal_snow_reflection, dtype=float)
+        if (snow_reflection.shape != (len(SEASONS), *land.shape)
+                or not np.isfinite(snow_reflection).all()
+                or (snow_reflection < 0).any() or (snow_reflection > 1).any()):
+            raise ValueError('Seasonal snow reflection must be four finite native-grid fractions from 0 to 1')
     total = np.zeros(land.shape)
+    reflected = np.zeros(land.shape)
     for k, phase in enumerate(phases):
         declination = np.arcsin(np.sin(tilt) * np.sin(2.0 * np.pi * phase - np.pi / 2.0))
         mu = np.clip(np.cos(lat - declination), 0.0, 1.0)
@@ -112,15 +127,22 @@ def uv_index_arrays(*, land, elevation, precip_annual, obliquity_deg=23.44, ecce
         blend = position - np.floor(position)
         cloud = (1.0 - blend) * season_cloud[lower] + blend * season_cloud[upper]
         total = total + weights[k] * clear * (1.0 - CLOUD_LOSS * cloud)
+        if seasonal_snow_reflection is not None:
+            # Each climate sample represents its centered quarter of solar
+            # longitude. Store means belong to those seasons, not year-end.
+            season = int(np.floor(phase*len(SEASONS)+.5)) % len(SEASONS)
+            reflected += weights[k]*clear*(1.-CLOUD_LOSS*cloud)*np.maximum(white, snow_reflection[season])
+
+    if seasonal_snow_reflection is not None:
+        total += SNOW_GAIN*reflected
 
     height = np.maximum(np.asarray(elevation, dtype=float), 0.0) / 1000.0
     total = total * (1.0 + ALTITUDE_GAIN_PER_KM * height * land)
-    white = np.zeros(land.shape)
-    if ice_fraction is not None:
-        white = np.clip(np.asarray(ice_fraction, dtype=float), 0.0, 1.0)
-    if snowpack_mm is not None:
-        white = np.maximum(white, _smoothstep(10.0, 200.0, snowpack_mm))
-    total = total * (1.0 + SNOW_GAIN * white)
+    if seasonal_snow_reflection is None:
+        # Versionless worlds retain an explicitly limited end-storage proxy.
+        if snowpack_mm is not None:
+            white = np.maximum(white, _smoothstep(10.0, 200.0, snowpack_mm))
+        total = total * (1.0 + SNOW_GAIN * white)
     shade = np.zeros(land.shape)
     if canopy is not None:
         shade = np.clip(np.asarray(canopy, dtype=float), 0.0, 1.0)
@@ -129,7 +151,7 @@ def uv_index_arrays(*, land, elevation, precip_annual, obliquity_deg=23.44, ecce
 
 
 def _load(world_dir: str) -> dict:
-    from .koppen import _resize_continuous
+    from .grid_sampling import linear_grid
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         missing = sorted(REQUIRED_FIELDS - set(data.files))
         if missing:
@@ -139,7 +161,7 @@ def _load(world_dir: str) -> dict:
         if set(names).issubset(data.files):
             from .seasonal_inputs import validate_seasonal_fields
             validate_seasonal_fields(data, names)
-        seasonal = (np.stack([_resize_continuous(np.asarray(data[name], dtype=float), shape)
+        seasonal = (np.stack([linear_grid(np.asarray(data[name], dtype=float), shape)
                               for name in names])
                     if set(names).issubset(data.files) else None)
 
@@ -157,6 +179,8 @@ def _load(world_dir: str) -> dict:
             "ice_fraction": optional("ice_fraction"), "snowpack_mm": optional("snowpack_mm"),
             "canopy": optional("canopy"), "seasonal_precip": seasonal,
         }
+        from .snow_reflection import saved_reflection
+        fields['seasonal_snow_reflection'] = saved_reflection(data, shape)
     # Worlds that did not save their orbit read it from their config.
     if not all(np.isfinite(value) for value in orbit.values()):
         from .orbit import annual_mean_stellar_flux, fixed_orbital_state
