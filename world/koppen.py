@@ -70,6 +70,8 @@ KOPPEN_INDEX = {row[0]: index for index, row in enumerate(KOPPEN_CLASSES)}
 def _resize_continuous(field: np.ndarray,
                        shape: tuple[int, int]) -> np.ndarray:
     source = np.asarray(field, dtype=float)
+    if source.ndim != 2 or not source.size or len(shape) != 2 or min(shape) < 1:
+        raise ValueError("Climate resampling requires nonempty two-dimensional grids")
     if source.shape == shape:
         return source
     if (shape[0] % source.shape[0] == 0
@@ -217,6 +219,8 @@ def _classify_saved_cached(world_dir: str, stamp: tuple) -> np.ndarray:
         if not REQUIRED_FIELDS.issubset(data.files):
             missing = sorted(REQUIRED_FIELDS - set(data.files))
             raise ValueError("saved Köppen fields missing: " + ", ".join(missing))
+        from .seasonal_inputs import validate_seasonal_fields
+        validate_seasonal_fields(data, REQUIRED_FIELDS)
         shape = np.asarray(data["elevation"]).shape
         seasonal_t = np.stack([
             _resize_continuous(np.asarray(data[name], dtype=float), shape)

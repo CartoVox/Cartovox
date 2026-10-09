@@ -322,6 +322,18 @@ def test_resolution_refresh_before_catalog_has_no_viewport_drawing(view):
     assert "below the saved simulation grid" in result["explanation"]
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_saved_picture_explains_why_its_seasonal_redraw_is_disabled():
+    result = _run("""
+      const controller=mapDetail.create({document,body:document.body,state:{},elements});
+      process.stdout.write(JSON.stringify(controller.unavailableCopy({
+        source_issue:'Saved seasonal field season_spring_temperature is invalid.',
+        resolution:{reason:'required_saved_fields_invalid'}})));
+    """)
+    assert "season_spring_temperature" in result
+    assert "saved picture remains available; redraw is disabled" in result
+
+
 def test_releasing_previous_world_pause_does_not_request_its_catalogue_on_new_world():
     result = _run("""
       const state={activeWorldId:'old',activeLayer:'relief',mapDetailRequestToken:0};

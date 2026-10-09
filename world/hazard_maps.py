@@ -621,6 +621,8 @@ def snow_cycle(temperature: np.ndarray, precip_rate: np.ndarray,
 def _snow_cached(world_dir: str, stamp: tuple) -> Dict[str, Any]:
     del stamp
     fields = _fields(world_dir)
+    from .seasonal_inputs import validate_seasonal_fields
+    validate_seasonal_fields(fields, REQUIRED_FIELDS["snow_depth"])
     land = np.asarray(fields["land"], dtype=bool)
     shape = land.shape
     temperature, precip, weights = _season_rates(fields, world_dir, shape)
@@ -681,6 +683,8 @@ def snow(world_dir: str) -> Dict[str, Any]:
 def _monsoon_cached(world_dir: str, stamp: tuple) -> Dict[str, Any]:
     del stamp
     fields = _fields(world_dir)
+    from .seasonal_inputs import validate_seasonal_fields
+    validate_seasonal_fields(fields, REQUIRED_FIELDS["monsoon"], require_integer_scale=True)
     seasonal_shape = np.asarray(fields["season_midwinter_temperature"]).shape
     temperature, precip, weights = _season_rates(
         fields, world_dir, seasonal_shape)
@@ -765,6 +769,8 @@ STORM_NAMES = {"thunderstorms": "Thunderstorms", "tornadoes": "Tornadoes",
 def _storms_cached(world_dir: str, stamp: tuple) -> Dict[str, np.ndarray]:
     del stamp
     fields = _fields(world_dir)
+    from .seasonal_inputs import validate_seasonal_fields
+    validate_seasonal_fields(fields, REQUIRED_FIELDS["storm_climate"])
     land = np.asarray(fields["land"], dtype=bool)
     shape = land.shape
     elevation = np.asarray(fields["elevation"], dtype=float)

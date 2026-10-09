@@ -1010,6 +1010,10 @@ VIEW_INVALIDATION_STAGES.update({
 })
 
 UNAVAILABLE_REASON_MESSAGES = {
+    "required_saved_fields_invalid": (
+        "Saved seasonal inputs are invalid. Existing rendered maps remain "
+        "available, but this view cannot be rebuilt from those fields."
+    ),
     "numerical_archive_unreadable": (
         "The saved numerical archive is unreadable; any durable rendered map "
         "remains available, but CartoVox cannot rebuild this view from fields."
@@ -1245,6 +1249,8 @@ def _original_only_reason(view: dict, product_kind: str, context: dict) -> str:
     if (context["archive_valid"] and required_fields
             and not required_fields.issubset(context["fields"])):
         return "required_saved_fields_missing"
+    if view.get("source_issue"):
+        return "required_saved_fields_invalid"
     required_files = scaled_view_required_files(view.get("id"))
     if context["archive_valid"] and required_files and not all(
             os.path.isfile(os.path.join(context["world_dir"], filename))
@@ -1320,6 +1326,7 @@ def _resolution_capability(world_id: str, world_dir: str, view: dict,
         and all(os.path.isfile(os.path.join(world_dir, filename))
                 for filename in required_files)
         and context["simulation_dimensions"]
+        and not view.get("source_issue")
     )
     if can_rerender:
         if source_dimensions is None:
@@ -1350,7 +1357,7 @@ def _resolution_capability(world_id: str, world_dir: str, view: dict,
             world_dir, view_id,
             fields=context["fields"] if context["archive_valid"] else None,
             simulation=context["simulation_dimensions"])
-        if view.get("available") else None)
+        if view.get("available") and not view.get("source_issue") else None)
     if sheet:
         note = sheet.pop("sheet_note", None)
         return {
@@ -1490,6 +1497,10 @@ def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
         if relief_scale:
             row["value_scale"] = relief_scale
 
+    from .dynamic_map_controls import seasonal_source_issue
+    source_issue = seasonal_source_issue(world_dir, definition["id"])
+    if source_issue:
+        row["source_issue"] = source_issue
     dynamic = dynamic_map_spec(world_dir, definition["id"])
     if dynamic:
         endpoint = (
@@ -1790,6 +1801,8 @@ def _availability_contract(view: dict, routes: list[dict]) -> dict:
                   else "not_generated")
         detail = str(view.get("description") or "").strip()
         message = UNAVAILABLE_REASON_MESSAGES[reason]
+        if view.get("source_issue"):
+            message += " " + view["source_issue"]
         if detail:
             message = f"{message} {detail}"
     return {

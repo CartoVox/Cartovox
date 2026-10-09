@@ -237,6 +237,7 @@
       }
 
       function unavailableCopy(view) {
+        if (view?.source_issue) return `${view.source_issue} The saved picture remains available; redraw is disabled.`;
         if (view?.resolution?.note) return view.resolution.note;
         const reasons = {
           dynamic_view_not_yet_supported: 'This filterable view is currently available only at its original drawing density.',

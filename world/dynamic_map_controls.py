@@ -481,12 +481,27 @@ def _scalar_scale(view_id: str, data) -> dict | None:
     }
 
 
+def seasonal_source_issue(world_dir: str, view_id: str) -> str | None:
+    """Only reject seasonal inputs actually consumed by this dynamic view."""
+    if view_id not in DYNAMIC_VIEW_IDS:
+        return None
+    from .seasonal_inputs import saved_seasonal_issue
+    from .koppen import SEASONAL_PRECIPITATION_FIELDS
+    optional = (SEASONAL_PRECIPITATION_FIELDS
+                if view_id in {"vegetation_types", "uv_exposure"} else ())
+    return saved_seasonal_issue(
+        world_dir, _REQUIRED_FIELDS[view_id], optional_group=optional,
+        require_integer_scale=view_id == "monsoon")
+
+
 def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     """Return the dashboard control contract when a view can be rebuilt."""
     if view_id not in DYNAMIC_VIEW_IDS:
         return None
     data_path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(data_path):
+        return None
+    if seasonal_source_issue(world_dir, view_id):
         return None
     if any(not os.path.isfile(os.path.join(world_dir, filename))
            for filename in scaled_view_required_files(view_id)):

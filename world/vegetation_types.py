@@ -204,6 +204,8 @@ def _load(world_dir: str) -> dict:
             fields[name] = np.asarray(data[name]) if name in data.files else None
         shape = fields["land"].shape
         if set(SEASONAL_FIELDS).issubset(data.files):
+            from .seasonal_inputs import validate_seasonal_fields
+            validate_seasonal_fields(data, SEASONAL_FIELDS)
             fields["seasonal_precip"] = np.stack([
                 _resize_continuous(np.asarray(data[name], dtype=float), shape)
                 for name in SEASONAL_FIELDS])

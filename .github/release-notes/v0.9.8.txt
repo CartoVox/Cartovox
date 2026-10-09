@@ -508,6 +508,12 @@ recorded here before Delta V7 is released.
 
 ## Maps
 
+- **Damaged seasons no longer break the map library.** Seasonal redraws reject
+  malformed, non-finite or mismatched saved grids instead of crashing the whole
+  catalog or interpreting bad values as climate. Existing pictures stay available;
+  affected redraws explain the missing or invalid source. Monsoon also explains
+  unsupported seasonal grid sizes. Other maps remain usable, and repairing the
+  saved fields restores the affected controls without restarting.
 - **Choose whether to generate city maps.** Build has a separate Generate city
   maps switch. Turning it off keeps towns, realms and lore while deferring their
   drawn plans, including plans made by child-map refinement. The choice stays

@@ -1960,6 +1960,10 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
     scale = validate_scale(scale)
     variant = validate_view_variant(source_key, variant)
     view_spec = SCALED_VIEW_REGISTRY[source_key]
+    from .dynamic_map_controls import seasonal_source_issue
+    issue = seasonal_source_issue(world_dir, source_key)
+    if issue:
+        raise ValueError(issue)
     output_path = _scaled_output_path(world_dir, source_key, scale, variant)
     source_dir = os.path.dirname(output_path)
     os.makedirs(source_dir, exist_ok=True)

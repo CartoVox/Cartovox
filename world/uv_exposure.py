@@ -136,6 +136,9 @@ def _load(world_dir: str) -> dict:
             raise ValueError("saved UV fields missing: " + ", ".join(missing))
         shape = np.asarray(data["land"]).shape
         names = [f"season_{season}_precip_raw" for season in SEASONS]
+        if set(names).issubset(data.files):
+            from .seasonal_inputs import validate_seasonal_fields
+            validate_seasonal_fields(data, names)
         seasonal = (np.stack([_resize_continuous(np.asarray(data[name], dtype=float), shape)
                               for name in names])
                     if set(names).issubset(data.files) else None)

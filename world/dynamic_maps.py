@@ -11,7 +11,9 @@ import numpy as np
 
 from .sphere import Grid
 from .upsample import validate_scale, validate_view_variant
-from world.dynamic_map_controls import _HAZARD_CATEGORY_VIEWS, dynamic_map_spec
+from world.dynamic_map_controls import (
+    _HAZARD_CATEGORY_VIEWS, dynamic_map_spec, seasonal_source_issue,
+)
 from world.dynamic_map_fields import _resampled_fields
 from world.dynamic_map_paint import (
     _draw_domestication_cradles,
@@ -247,7 +249,8 @@ def render_dynamic_map(world_dir: str, view_id: str,
         raise FileNotFoundError("This world has no saved dynamic map data")
     spec = dynamic_map_spec(world_dir, view_id)
     if not spec:
-        raise ValueError(f"{view_id} is unavailable for this saved world")
+        raise ValueError(seasonal_source_issue(world_dir, view_id)
+                         or f"{view_id} is unavailable for this saved world")
     variant_key = str(validate_view_variant(view_id, variant) or "")
     supplied_parameters = {
         "origin": origin, "season": season, "direction": direction,
