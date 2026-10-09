@@ -52,6 +52,7 @@ CATEGORY_VIEWS = frozenset({
     "monsoon",
 })
 SCALAR_VIEWS = frozenset({"tropical_cyclones", "storm_climate"})
+MONSOON_RECIPE_VERSION = 2
 
 ENSO_NOTE = (
     "The saved sea-surface anomaly comes from horizontal advection of the "
@@ -256,7 +257,7 @@ def _box(field: np.ndarray, radius_km: float, geo: _Geo,
     out = np.asarray(field, dtype=float)
     h, w = out.shape
     ry = max(1, int(round(radius_km / geo.dlat_km)))
-    rx = np.clip(np.rint(radius_km / geo.dlon_km), 1, w // 2 - 1).astype(int)
+    rx = np.clip(np.rint(radius_km / geo.dlon_km), 1, max(1, w // 2 - 1)).astype(int)
     reach = int(rx.max())
     cols = np.arange(w)
     hi = cols[None, :] + reach + rx[:, None] + 1
@@ -296,7 +297,7 @@ def _coast_ring(mask: np.ndarray) -> np.ndarray:
 
 
 def _season_rates(fields: Dict[str, np.ndarray], world_dir: str,
-                  shape: Tuple[int, int]) -> Tuple[np.ndarray, np.ndarray,
+                  shape: Tuple[int, int], *, resize=_resize) -> Tuple[np.ndarray, np.ndarray,
                                                    np.ndarray]:
     """Seasonal temperature and rainfall (mm/year rate) on `shape`.
 
@@ -308,11 +309,11 @@ def _season_rates(fields: Dict[str, np.ndarray], world_dir: str,
     weights = np.asarray(_season_weights(world_dir), dtype=float)
     weights = weights / max(float(weights.sum()), 1e-9)
     temperature = np.stack([
-        _resize(fields[f"season_{s}_temperature"], shape) for s in SEASONS])
+        resize(fields[f"season_{s}_temperature"], shape) for s in SEASONS])
     raw = np.stack([
-        np.maximum(_resize(fields[f"season_{s}_precip_raw"], shape), 0.0)
+        np.maximum(resize(fields[f"season_{s}_precip_raw"], shape), 0.0)
         for s in SEASONS])
-    annual = _resize(fields["precip_annual"], shape)
+    annual = resize(fields["precip_annual"], shape)
     scale = np.maximum(annual, 0.0) / np.maximum(
         np.tensordot(weights, raw, axes=(0, 0)), 1e-9)
     return temperature, raw * scale[None], weights
@@ -684,10 +685,11 @@ def _monsoon_cached(world_dir: str, stamp: tuple) -> Dict[str, Any]:
     del stamp
     fields = _fields(world_dir)
     from .seasonal_inputs import validate_seasonal_fields
-    validate_seasonal_fields(fields, REQUIRED_FIELDS["monsoon"], require_integer_scale=True)
+    validate_seasonal_fields(fields, REQUIRED_FIELDS["monsoon"])
+    from .grid_sampling import linear_grid, overlapping_mask
     seasonal_shape = np.asarray(fields["season_midwinter_temperature"]).shape
     temperature, precip, weights = _season_rates(
-        fields, world_dir, seasonal_shape)
+        fields, world_dir, seasonal_shape, resize=linear_grid)
     u = np.stack([np.asarray(fields[f"season_{s}_wind_u"], dtype=float)
                   for s in SEASONS])
     v = np.stack([np.asarray(fields[f"season_{s}_wind_v"], dtype=float)
@@ -699,7 +701,8 @@ def _monsoon_cached(world_dir: str, stamp: tuple) -> Dict[str, Any]:
     winter = 2 - summer
     take = lambda stack, index: np.take_along_axis(stack, index[None], 0)[0]
     p_summer, p_winter = take(precip, summer), take(precip, winter)
-    swing = (p_summer - p_winter) / 365.25            # mm a day
+    year_days = float(_config(world_dir).year_length_days)
+    swing = (p_summer - p_winter) / year_days        # mm per local day
     annual_mm = np.maximum(np.tensordot(weights, precip, axes=(0, 0)), 1e-9)
     # The summer half: the two warmest of the four seasons.
     order = np.argsort(temperature, axis=0)
@@ -717,11 +720,9 @@ def _monsoon_cached(world_dir: str, stamp: tuple) -> Dict[str, Any]:
     wet = (swing >= 2.0) & (share >= 0.55)
     land_full = np.asarray(fields["land"], dtype=bool)
     shape = land_full.shape
-    factor = shape[0] // seasonal_shape[0]
     # A monsoon is a land climate: over open sea the same swing is only the
     # rain belt's yearly march, which would paint every tropical ocean.
-    land = (_block(land_full.astype(float), factor) > 0.0
-            if factor > 1 else land_full)
+    land = overlapping_mask(land_full, seasonal_shape)
     classes = np.zeros(seasonal_shape, dtype=np.int16)
     classes[wet & ~reversal & land] = 1
     classes[wet & reversal & land] = 2
@@ -732,23 +733,23 @@ def _monsoon_cached(world_dir: str, stamp: tuple) -> Dict[str, Any]:
     arrow_zone = _box((classes >= 2).astype(float), 250.0, geo) > 0.02
     # The painted classes are read from the same measures resampled smoothly
     # to the saved grid, so their edges follow the coast rather than blocks.
-    if factor > 1:
-        swing_f, share_f = _resize(swing, shape), _resize(share, shape)
-        cosine_f = _resize(cosine, shape)
-        speed_f = _resize(np.maximum(speed_s, speed_w), shape)
-        reversal_f = (cosine_f <= math.cos(math.radians(120.0))) & (
-            speed_f >= 3.0)
-        wet_f = (swing_f >= 2.0) & (share_f >= 0.55)
-        full = np.zeros(shape, dtype=np.int16)
-        full[wet_f & ~reversal_f & land_full] = 1
-        full[wet_f & reversal_f & land_full] = 2
-        full[wet_f & reversal_f & land_full & (swing_f >= 5.0)] = 3
-    else:
-        full = classes
+    swing_f, share_f = linear_grid(swing, shape), linear_grid(share, shape)
+    cosine_f = linear_grid(cosine, shape)
+    speed_f = linear_grid(np.maximum(speed_s, speed_w), shape)
+    reversal_f = (cosine_f <= math.cos(math.radians(120.0))) & (speed_f >= 3.0)
+    wet_f = (swing_f >= 2.0) & (share_f >= 0.55)
+    full = np.zeros(shape, dtype=np.int16)
+    full[wet_f & ~reversal_f & land_full] = 1
+    full[wet_f & reversal_f & land_full] = 2
+    full[wet_f & reversal_f & land_full & (swing_f >= 5.0)] = 3
     return {"classes": full, "native": classes, "swing": swing,
             "share": share, "reversal": reversal, "summer_u": us,
             "summer_v": vs, "north_summer": north_summer,
-            "factor": factor, "arrow_zone": arrow_zone}
+            "grid_swing": swing_f, "grid_share": share_f,
+            "grid_cosine": cosine_f, "grid_speed": speed_f,
+            "grid_summer_u": linear_grid(us, shape),
+            "grid_summer_v": linear_grid(vs, shape),
+            "year_length_days": year_days, "arrow_zone": arrow_zone}
 
 
 def monsoon(world_dir: str) -> Dict[str, Any]:
@@ -1180,15 +1181,15 @@ def draw_marks(image, world_dir: str, view_id: str, selected: set,
     if view_id == "monsoon" and "arrows" in selected:
         data = monsoon(world_dir)
         native = data["native"]
-        factor = data["factor"] * scale
         zone = data["arrow_zone"]
         h, w = native.shape
-        # Ten degrees apart, so a continent carries a handful of arrows.
-        step = max(4, int(round(w / 36)))
+        factor_x, factor_y = width / w, height / h
+        # About ten degrees apart when the samples support it. Coarse frames
+        # get fewer arrows, not arrows stretched across whole continents.
+        step_x, step_y = max(1, int(round(w / 36))), max(1, int(round(h / 18)))
         ink, halo = (246, 240, 226), (27, 42, 51)
-        line = max(2, int(round(1.6 * scale)))
-        for row in range(step // 2, h, step):
-            for col in range(step // 2, w, step):
+        for row in range(step_y // 2, h, step_y):
+            for col in range(step_x // 2, w, step_x):
                 if not zone[row, col]:
                     continue
                 u = float(data["summer_u"][row, col])
@@ -1196,22 +1197,24 @@ def draw_marks(image, world_dir: str, view_id: str, selected: set,
                 size = math.hypot(u, v)
                 if size < 1.0:
                     continue
-                length = min(1.0, 0.5 + size / 14.0) * step * factor * 0.7
+                length = min(1.0, 0.5 + size / 14.0) * min(width / 36, height / 18) * 0.7
+                line = min(1.6 * scale, length * 0.16)
                 dx, dy = u / size * length, -v / size * length
-                x0 = (col + 0.5) * factor - dx / 2
-                y0 = (row + 0.5) * factor - dy / 2
+                x0 = (col + 0.5) * factor_x - dx / 2
+                y0 = (row + 0.5) * factor_y - dy / 2
                 x1, y1 = x0 + dx, y0 + dy
                 for shift in (-width, 0, width):
                     if max(x0, x1) + shift < -8 or min(x0, x1) + shift > width + 8:
                         continue
                     outline = _arrow_outline(
                         x0 + shift, y0, x1 + shift, y1, line / 2.0,
-                        max(4.0 * scale, length * 0.3))
+                        length * 0.3)
                     # The halo is the arrow itself nudged a pixel or two in
                     # eight directions, so it is even on every side.
                     for turn in range(8):
-                        ox = 1.2 * scale * math.cos(turn * math.pi / 4)
-                        oy = 1.2 * scale * math.sin(turn * math.pi / 4)
+                        halo_width = min(1.2 * scale, length * 0.12)
+                        ox = halo_width * math.cos(turn * math.pi / 4)
+                        oy = halo_width * math.sin(turn * math.pi / 4)
                         draw.polygon([(px + ox, py + oy) for px, py in outline],
                                      fill=halo)
                     draw.polygon(outline, fill=ink)
@@ -1285,10 +1288,15 @@ def _nearest_seam(world_dir: str, row: int, col: int,
 
 def reading(world_dir: str, view_id: str, row: int, col: int) -> Dict[str, Any]:
     """One line about this cell on this view: the class and its cause."""
+    source_revision = None
+    if view_id == "monsoon":
+        from .render_cache import view_revision
+        source_revision = view_revision(world_dir, view_id)
     land = np.asarray(_fields(world_dir)["land"], dtype=bool)
     shape = land.shape
     on_land = bool(land[row, col])
     line = ""
+    evidence = None
     if view_id == "seismic_hazard":
         value = int(seismic(world_dir)["classes"][row, col])
         label = _label(SEISMIC_CLASSES, value)
@@ -1323,17 +1331,27 @@ def reading(world_dir: str, view_id: str, row: int, col: int) -> Dict[str, Any]:
                         f"{'' if months == 1 else 's'} under snow")
     elif view_id == "monsoon":
         data = monsoon(world_dir)
-        native = data["native"]
-        r = min(native.shape[0] - 1, row * native.shape[0] // shape[0])
-        c = min(native.shape[1] - 1, col * native.shape[1] // shape[1])
         value = int(data["classes"][row, col])
-        swing = float(data["swing"][r, c])
+        swing = float(data["grid_swing"][row, col])
         label = _label(MONSOON_CLASSES, value) or "No monsoon"
         line = f"{label} · summer {swing:+.1f} mm/day"
-        origin = _from_direction(float(data["summer_u"][r, c]),
-                                 float(data["summer_v"][r, c]))
+        origin = _from_direction(float(data["grid_summer_u"][row, col]),
+                                 float(data["grid_summer_v"][row, col]))
         if value >= 2 and origin:
             line += f" · rain wind from {origin}"
+        evidence = {
+            "derivation": "monsoon", "version": MONSOON_RECIPE_VERSION,
+            "source_revision": source_revision,
+            "scope": {"row": row, "col": col, "grid_shape": list(shape)},
+            "seasonal_grid_shape": list(data["native"].shape),
+            "class_id": value, "land": on_land,
+            "rain_swing_mm_per_local_day": swing,
+            "warm_season_rain_fraction": float(data["grid_share"][row, col]),
+            "wind_reversal_cosine": float(data["grid_cosine"][row, col]),
+            "maximum_solstice_wind_m_s": float(data["grid_speed"][row, col]),
+            "local_days_per_year": data["year_length_days"],
+            "provenance": "Derived from four saved seasons with bounded periodic interpolation",
+        }
     elif view_id == "tropical_cyclones":
         data = cyclones(world_dir)
         passages = _cell(data["passages"], row, col, shape)
@@ -1352,7 +1370,9 @@ def reading(world_dir: str, view_id: str, row: int, col: int) -> Dict[str, Any]:
         line = " · ".join(parts) or "No storm hazard stands out"
     else:
         raise ValueError(f"not a hazard view: {view_id}")
-    return {"view": view_id, "line": line}
+    if source_revision is not None and view_revision(world_dir, view_id) != source_revision:
+        raise ValueError("The saved world changed while reading Monsoon evidence; retry the reading")
+    return {"view": view_id, "line": line, **({"evidence": evidence} if evidence else {})}
 
 
 def cell_hazards(world_dir: str, row: int, col: int) -> Dict[str, Any]:

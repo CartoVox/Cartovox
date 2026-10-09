@@ -511,9 +511,14 @@ recorded here before Delta V7 is released.
 - **Damaged seasons no longer break the map library.** Seasonal redraws reject
   malformed, non-finite or mismatched saved grids instead of crashing the whole
   catalog or interpreting bad values as climate. Existing pictures stay available;
-  affected redraws explain the missing or invalid source. Monsoon also explains
-  unsupported seasonal grid sizes. Other maps remain usable, and repairing the
+  affected redraws explain the missing or invalid source. Other maps remain usable, and repairing the
   saved fields restores the affected controls without restarting.
+- **Monsoon maps and readings agree.** Valid irregular seasonal grids now work,
+  including odd dimensions. Bounded interpolation wraps at the date line, narrow
+  islands retain their land support, and wind arrows follow both grid dimensions.
+  Rainfall per day uses the world's year length. Inspection reports the same
+  measures used to classify the map, with source/version evidence; existing
+  Monsoon render caches refresh for the revised interpretation.
 - **Choose whether to generate city maps.** Build has a separate Generate city
   maps switch. Turning it off keeps towns, realms and lore while deferring their
   drawn plans, including plans made by child-map refinement. The choice stays

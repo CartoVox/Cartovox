@@ -22,7 +22,7 @@ from types import MappingProxyType, SimpleNamespace
 import numpy as np
 from PIL import Image
 
-from .hazard_maps import REQUIRED_FIELDS as _HAZARD_FIELDS
+from .hazard_maps import REQUIRED_FIELDS as _HAZARD_FIELDS, MONSOON_RECIPE_VERSION
 from .sphere import Grid
 from .environment_maps import SCALED_VIEWS as ENVIRONMENT_VIEWS
 
@@ -906,7 +906,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "output": "__scaled_monsoon.png", "renderer": "dynamic",
         "required_fields": _HAZARD_FIELDS["monsoon"],
         "primary_field": "monsoon_class", "dynamic_filter": True,
-        "computed": "hazard", "recipe_version": 1,
+        "computed": "hazard", "recipe_version": MONSOON_RECIPE_VERSION,
     },
     "tropical_cyclones": {
         "output": "__scaled_tropical_cyclones.png", "renderer": "dynamic",

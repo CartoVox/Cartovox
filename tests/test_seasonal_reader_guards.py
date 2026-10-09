@@ -105,12 +105,11 @@ def test_consistent_legacy_resolutions_remain_supported(tmp_path, shape):
     assert koppen.classify_saved_world(str(tmp_path)).shape == (12, 24)
     assert render_dynamic_map(str(tmp_path), "koppen")[:8] == b"\x89PNG\r\n\x1a\n"
     if shape == (5, 11):
-        assert "divide the main grid" in seasonal_source_issue(str(tmp_path), "monsoon")
+        assert seasonal_source_issue(str(tmp_path), "monsoon") is None
         row = next(row for row in build_map_catalog("legacy", str(tmp_path))["views"]
                    if row["id"] == "monsoon")
-        assert not row["available"] and not row["resolution"]["selector"]
-        with pytest.raises(ValueError, match="divide the main grid"):
-            hazard_maps.monsoon(str(tmp_path))
+        assert row["available"] and row["resolution"]["selector"]
+        assert hazard_maps.monsoon(str(tmp_path))["classes"].shape == (12, 24)
 
 
 def test_optional_rain_damage_is_not_used_or_confused_with_absence(tmp_path):

@@ -490,8 +490,7 @@ def seasonal_source_issue(world_dir: str, view_id: str) -> str | None:
     optional = (SEASONAL_PRECIPITATION_FIELDS
                 if view_id in {"vegetation_types", "uv_exposure"} else ())
     return saved_seasonal_issue(
-        world_dir, _REQUIRED_FIELDS[view_id], optional_group=optional,
-        require_integer_scale=view_id == "monsoon")
+        world_dir, _REQUIRED_FIELDS[view_id], optional_group=optional)
 
 
 def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
@@ -763,6 +762,10 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     if view_id == "geological_survey":
         from .geological_survey import READING_NOTE
         spec["reading_note"] = READING_NOTE
+    if view_id == "monsoon":
+        spec["reading_note"] = (
+            "Rain swing is per local day, based on four saved seasons. "
+            "A finer drawing adds no climate detail.")
     if view_id in {"rock_types", "rock_families"}:
         from .lithology import READING_NOTE, catalogue
         try:

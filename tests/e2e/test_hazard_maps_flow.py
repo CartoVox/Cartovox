@@ -110,3 +110,44 @@ def test_hazard_maps_open_with_a_key_and_a_hover_line(atlas_page):
 
     # Nothing about reading a hazard map writes to the saved world.
     assert (atlas_page.server.world_dir / "world_data.npz").read_bytes() == before
+
+
+def test_monsoon_irregular_seasons_share_map_and_inspector_evidence(atlas_page, tmp_path):
+    from world.grid_sampling import linear_grid
+    from world.hazard_maps import monsoon
+    _give_the_fixture_its_plates_and_winds(atlas_page.server.world_dir)
+    archive = atlas_page.server.world_dir / "world_data.npz"
+    with np.load(archive) as data:
+        fields = {name: data[name] for name in data.files}
+    for name in fields:
+        if name.startswith("season_"):
+            fields[name] = linear_grid(fields[name], (5, 11)).astype(np.float16)
+    fields["precip_annual"] = np.full(fields["land"].shape, 1000., dtype=np.float32)
+    for season, temperature, rain, wind in zip(
+            SEASONS, (0., 10., 20., 10.), (1., 1., 7., 1.), (-6., 0., 6., 0.)):
+        for kind, value in (("temperature", temperature), ("precip_raw", rain),
+                            ("wind_u", wind), ("wind_v", 0.)):
+            fields[f"season_{season}_{kind}"] = np.full((5, 11), value, np.float16)
+    np.savez_compressed(archive, **fields)
+    before = archive.read_bytes()
+    atlas_page.open_fixture_world()
+    _show(atlas_page, "monsoon", "climate")
+    page = atlas_page.page
+    assert "Rain swing is per local day" in page.locator("#map-layer-legend").inner_text()
+    r, c = [int(v) for v in np.argwhere(fields["land"])[0]]
+    height, width = fields["land"].shape
+    latitude, longitude = 90 - (r + .5) * 180 / height, (c + .5) * 360 / width - 180
+    payload = page.evaluate("""async ({latitude,longitude}) => {
+      const id = window.AtlasHelpers.appState().activeWorldId;
+      const response = await fetch(`/api/worlds/${id}/reading?lat=${latitude}&lon=${longitude}&layer=monsoon`);
+      if (!response.ok) throw new Error(`reading ${response.status}`);
+      return await response.json();
+    }""", {"latitude": latitude, "longitude": longitude})
+    evidence = payload["hazard"]["evidence"]
+    expected = monsoon(str(atlas_page.server.world_dir))
+    assert evidence["class_id"] == int(expected["classes"][r, c])
+    assert evidence["rain_swing_mm_per_local_day"] == float(expected["grid_swing"][r, c])
+    assert evidence["seasonal_grid_shape"] == [5, 11]
+    assert evidence["source_revision"]
+    page.screenshot(path=str(tmp_path / "monsoon.png"))
+    assert archive.read_bytes() == before

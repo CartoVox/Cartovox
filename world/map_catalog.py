@@ -312,7 +312,7 @@ MAP_SPECIFIC_LIMITATIONS = {
     "tsunami_exposure": "Relative exposure; no wave heights, run-up or warning times.",
     "snow_depth": "Read from four solved seasons; a single storm's snowfall is not modelled.",
     "snow_season": "Months are interpolated between four solved seasons.",
-    "monsoon": "Solstice seasons only; onset dates are not modelled.",
+    "monsoon": "Solstice rain swing per local day, with four-season rainfall share; onset dates are not modelled.",
     "tropical_cyclones": "Counts from 32 seeded years of the weather-year storm model; not a forecast.",
     "storm_climate": "Relative likelihood from stated rules; no storm is simulated.",
     "vegetation_types": "Biomes split by climate thresholds; not a survey of species or stand ages.",
