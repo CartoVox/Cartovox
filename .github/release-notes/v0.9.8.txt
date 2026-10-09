@@ -875,6 +875,13 @@ recorded here before Delta V7 is released.
   all spill contacts. Changing inflow, water state and forcing still receive
   validation. Seasonal settling, broader performance and production integration
   remain open; this does not change the application's current lake model.
+- Shallow groundwater now starts from the repeating seasonal recharge state
+  rather than an arbitrary ten-year warm-up. This corrects understated storage
+  and baseflow at slow drainage settings, while keeping the existing snow,
+  infiltration and recession equations. Saved metadata distinguishes the new
+  groundwater model from legacy results. Paired native and complete compact
+  world builds verify water accounting and downstream changes; existing worlds
+  retain their saved values until an explicit rebuild.
 - Longer fixed-forcing checks now establish numerical annual repetition in all
   six retained compact native lake cases, after 246–9,377 modeled years. The
   original shorter-bound failures are preserved. The coupled reference also

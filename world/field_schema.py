@@ -188,6 +188,7 @@ SCALAR_FIELDS = {
     "climate_coupling_schema": ((), "version", "integer"),
     "seasonal_frame_version": ((), "version", "integer"),
     "lithology_model_version": ((), "version", "integer"),
+    "groundwater_model_version": ((), "version", "integer"),
     "moisture_provenance_schema": ((1,), "version", "integer"),
     "ridge_skeleton_schema": ((1,), "version", "integer"),
     "orbital_obliquity_deg": ((1,), "degrees", "real"),

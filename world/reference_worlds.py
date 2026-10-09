@@ -240,6 +240,21 @@ def ground_atmosphere_columns(width: int = 65, height: int = 33) -> ReferenceWor
         tolerances={'fraction_error': 1e-12})
 
 
+def seasonal_groundwater(width: int = 65, height: int = 33) -> ReferenceWorld:
+    """Identical recharge with slow-to-fast recession, isolating initialization."""
+    k = np.broadcast_to(np.geomspace(.01, 20., width)[None, :], (height, width)).copy()
+    return _world(
+        'seasonal-groundwater', 'Annual recharge into repeating shallow linear reservoirs.',
+        {'land': np.ones((height, width), bool),
+         'recharge_mm': np.full((height, width), 100.),
+         'recession_per_year': k},
+        exact=('annual baseflow equals annual recharge',
+               'end-of-year storage is recharge/(exp(recession)-1)',
+               'starting and ending cyclic storage agree'),
+        qualitative=('slow drainage stores more water without losing annual recharge',),
+        tolerances={'budget_relative_error': 2e-13, 'storage_absolute_error_mm': 1e-10})
+
+
 BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
     "tilted-plane": tilted_plane,
     "cone": cone,
@@ -254,6 +269,7 @@ BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
     "wind-driven-basin": wind_driven_basin,
     "polar-lowland": polar_lowland_and_plateau,
     "ground-atmosphere-columns": ground_atmosphere_columns,
+    "seasonal-groundwater": seasonal_groundwater,
 }
 
 

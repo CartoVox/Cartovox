@@ -126,6 +126,9 @@ def test_channel_graph_has_one_downstream_reach_and_no_loops():
     assert hydro.drainage_basin_id.shape == land.shape
     assert (hydro.drainage_basin_id[land] > 0).all()
     fields = hydro.export_fields()
+    assert fields["groundwater_model_version"].shape == ()
+    assert fields["groundwater_model_version"].dtype == np.int16
+    assert fields["groundwater_model_version"] == 2
     assert fields["hydrology_routing_elevation_m"].dtype == np.float64
     np.testing.assert_array_equal(fields["hydrology_routing_elevation_m"], hydro.routing_elevation)
     np.testing.assert_array_equal(fields["hydrology_filled_elevation_m"], hydro.filled)
@@ -136,6 +139,11 @@ def test_channel_graph_has_one_downstream_reach_and_no_loops():
         assert fields[field].shape == land.shape
     graph = build_hydrology_graph(hydro)
     assert graph["model"] == "Hydrology V2"
+    assert graph["groundwater"]["model_version"] == 2
+    assert graph["groundwater"]["initialization"] == "periodic final-year recharge"
+    del hydro.groundwater_model_version
+    assert hydro.export_fields()["groundwater_model_version"] == 1
+    assert build_hydrology_graph(hydro)["groundwater"]["model_version"] == 1
     assert graph["river_reaches"]
     assert graph["drainage_basins"]
 

@@ -586,12 +586,12 @@ class Hydrology:
             getattr(self.glaciation, "intensity", np.zeros(self.land.shape)),
             dtype=float)
         snow = np.zeros(self.land.shape, dtype=float)
-        groundwater = np.zeros(self.land.shape, dtype=float)
         runoff = np.zeros_like(precip, dtype=float)
+        recharge_record = np.zeros_like(precip, dtype=float)
         melt_record = np.zeros_like(precip, dtype=float)
 
-        # Iterate the cyclic stores to a stable climatological year.  Only the
-        # last cycle is reported; previous cycles spin up snow and groundwater.
+        # Retain the existing snow spin-up; groundwater is initialized exactly
+        # for the final year's recharge below, independently of drainage speed.
         for cycle in range(10):
             for index, weight in enumerate(weights):
                 t = temperature[index]
@@ -605,6 +605,8 @@ class Hydrology:
                 melt = np.minimum(snow, melt_capacity)
                 snow -= melt
                 snow = np.minimum(snow, 20000.0)
+                if cycle != 9:
+                    continue
                 glacier_melt = (
                     float(cfg.glacier_melt_mm_yr) * glacial_intensity
                     * np.clip((t + 5.0) / 15.0, 0.0, 1.0) * weight)
@@ -618,11 +620,6 @@ class Hydrology:
                     * (1.0 - 0.86 * frozen))
                 infiltration = available * np.clip(infiltration_fraction, 0.0, 0.92)
                 recharge = infiltration * float(cfg.groundwater_baseflow_fraction)
-                groundwater += recharge
-                release_fraction = 1.0 - np.exp(
-                    -float(cfg.groundwater_recession_per_year) * weight)
-                release = groundwater * release_fraction
-                groundwater -= release
 
                 # Warm vegetation consumes a share of surface water; frozen and
                 # arid ground retains little evapotranspiration capacity.
@@ -630,16 +627,22 @@ class Hydrology:
                     0.08 + 0.50 * np.clip((t + 2.0) / 32.0, 0.0, 1.0)
                     * potential_vegetation, 0.02, 0.62)
                 quickflow = np.maximum(available - infiltration, 0.0)
-                seasonal = quickflow * (1.0 - et_fraction) + release
+                seasonal = quickflow * (1.0 - et_fraction)
                 if cycle == 9:
                     runoff[index] = np.where(self.land, seasonal, 0.0)
+                    recharge_record[index] = np.where(self.land, recharge, 0.0)
                     melt_record[index] = np.where(
                         self.land, melt + glacier_melt, 0.0)
 
+        from .groundwater_cycle import periodic_groundwater, MODEL_VERSION
+        groundwater = periodic_groundwater(
+            recharge_record, weights, cfg.groundwater_recession_per_year)
+        runoff += groundwater.baseflow_mm
+        self.groundwater_model_version = MODEL_VERSION
         self.runoff_seasonal_mm = runoff
         self.runoff_annual_mm = runoff.sum(axis=0)
         self.snowpack_mm = np.where(self.land, snow, 0.0)
-        self.groundwater_storage_mm = np.where(self.land, groundwater, 0.0)
+        self.groundwater_storage_mm = groundwater.final_storage_mm
         self.snowmelt_fraction = np.divide(
             melt_record.sum(axis=0), np.maximum(self.runoff_annual_mm, 1e-9),
             out=np.zeros(self.land.shape, dtype=float),
@@ -1912,6 +1915,8 @@ class Hydrology:
         """Return stable, lossless cell fields for the saved world archive."""
 
         fields = {
+            "groundwater_model_version": np.asarray(
+                getattr(self, "groundwater_model_version", 1), dtype=np.int16),
             "lake_routing_schema": np.asarray(self.lake_routing["model_version"], dtype=np.int16),
             "hydrology_runoff_source": (self.land.copy() if self.sealed is None else self.land & ~self.sealed),
             "drainage_km2": self.drainage_km2.astype(np.float32),

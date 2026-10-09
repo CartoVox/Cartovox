@@ -202,6 +202,7 @@ def test_reference_catalog_contains_all_documented_analytical_worlds():
         "zonal-strips", "signed-plate-boundaries", "wind-driven-basin",
         "polar-lowland",
         "ground-atmosphere-columns",
+        "seasonal-groundwater",
     }
     report = catalog()
     assert set(BUILDERS) == expected

@@ -153,6 +153,11 @@ def build_hydrology_graph(hydrology: Any) -> dict:
     return {
         "schema_version": HYDROLOGY_GRAPH_SCHEMA_VERSION,
         "model": "Hydrology V2",
+        "groundwater": {
+            "model_version": int(getattr(hydrology, "groundwater_model_version", 1)),
+            "initialization": ("periodic final-year recharge" if getattr(
+                hydrology, "groundwater_model_version", 1) == 2 else "ten-year empty-store spin-up"),
+        },
         "routing": "D-infinity distributed hillslopes and canonical channel DAG",
         **({"lake_routing": dict(hydrology.lake_routing)}
            if getattr(hydrology, "lake_routing", None) else {}),
