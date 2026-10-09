@@ -2779,6 +2779,7 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
     ridge_analysis = sim.ridge_analysis
     if cfg.save_npz:
         from .field_schema import ARCHIVE_SCHEMA_VERSION
+        from .climate import SEASONAL_FRAME_VERSION
         from .moisture import moisture_export_fields
         from .ridge_skeleton import ridge_export_fields
         geologic_arrays = {}
@@ -2798,6 +2799,7 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
         atomic_savez_compressed(
             f"{o}/world_data.npz",
             archive_schema_version=np.array(ARCHIVE_SCHEMA_VERSION, dtype=np.int16),
+            seasonal_frame_version=np.array(SEASONAL_FRAME_VERSION, dtype=np.int16),
             climate_coupling_schema=np.array(sim.published["climate_coupling"]["schema_version"], dtype=np.int16),
             elevation=elev.astype(np.float32),
             land=land,

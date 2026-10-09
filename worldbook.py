@@ -651,18 +651,18 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
         "year, bone dry in the other. Look for those on the seasonal precipitation "
         "panel — they are the strongest wet/dry contrasts on the map.\n")
     from world.climate import SEASONAL_FRAME_DIVISOR as divisor
+    from world.grid_sampling import compact_shape
     season_count = len(getattr(clim, "seasons", None) or {})
     if season_count:
-        frame_w, frame_h = grid.w // divisor, grid.h // divisor
+        frame_h, frame_w = compact_shape((grid.h, grid.w), divisor)
         frame_km = 2 * np.pi * cfg.radius_km / max(frame_w, 1)
         s.append(
             f"\nThe year is also kept as {season_count} seasonal frames of temperature, "
             "pressure, wind and rainfall, which the Climate Lab and the weather year "
-            f"play back. They are stored {divisor}× coarser than this world's grid each "
-            f"way — {frame_w} × {frame_h} cells, about {frame_km:,.0f} km a cell at the "
-            f"equator — so they show where weather is. Every figure in this dossier, and "
-            f"every value the cell inspector reads, comes from the full {grid.w} × "
-            f"{grid.h} grid.\n")
+            f"play back. They cover the globe on a {frame_w} × {frame_h} grid, "
+            f"about {frame_km:,.0f} km a cell at the equator. These compact samples "
+            f"summarize seasonal patterns; annual fields retain the {grid.w} × "
+            f"{grid.h} simulation grid. A finer display does not add climate detail.\n")
 
     # ---- deserts ------------------------------------------------------
     desert_ids = [BIOME_INDEX["hot_desert"], BIOME_INDEX["cold_desert"],

@@ -508,6 +508,13 @@ recorded here before Delta V7 is released.
 
 ## Maps
 
+- **Seasonal saves keep the whole world.** New odd-sized worlds no longer lose
+  their last row or column when climate frames are compressed. Weather Year
+  follows the saved grid method for land, currents and tides, and particle-grid
+  reduction also retains edge flow. Even-sized worlds keep their existing frame
+  values. Older cropped frames stay readable and identify their limited coverage;
+  re-simulation creates complete coverage. Incomplete or damaged seasonal years
+  are reported instead of being animated as a complete year.
 - **Climate Lab readings describe their real scope.** Seasonal global means now
   account for cell area. Resolution notes report the actual saved and simulation
   grids, including irregular layouts. Rainfall rates use explicit mm/year or

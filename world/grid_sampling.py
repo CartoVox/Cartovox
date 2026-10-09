@@ -3,6 +3,60 @@
 import numpy as np
 
 
+def compact_shape(shape, divisor=2):
+    """Keep tiny frames native; otherwise retain the established output size."""
+    shape = _shape(shape)
+    if not isinstance(divisor, (int, np.integer)) or divisor < 1:
+        raise ValueError("Frame divisor must be a positive integer")
+    small = tuple(n // divisor for n in shape)
+    return shape if min(small) < 2 else small
+
+
+def box_grid(field, shape, *, maximum=False):
+    """Full-extent pixel-footprint mean or maximum, with no discarded edges.
+
+    Means conserve the equal-angular pixel mean, not spherical area or water
+    volume. Integer reductions use the original float32 block arithmetic.
+    Fractional overlaps are separable and computed with exact integer edges.
+    """
+    shape = _shape(shape)
+    raw = np.asarray(field)
+    if raw.dtype.kind not in "buif":
+        raise ValueError("Frame reduction requires a real numeric grid")
+    source = np.asarray(raw, dtype=np.float32)
+    if source.ndim != 2 or not source.size or not np.isfinite(source).all():
+        raise ValueError("Frame reduction requires a finite nonempty real grid")
+    if source.shape == shape:
+        return source.copy()
+    h, w = source.shape
+    if h % shape[0] == 0 and w % shape[1] == 0:
+        blocks = source.reshape(shape[0], h // shape[0], shape[1], w // shape[1])
+        return blocks.max(axis=(1, 3)) if maximum else blocks.mean(axis=(1, 3))
+    # Scaling bounds intermediate sums without changing the overlap weights.
+    magnitude = max(float(np.abs(source).max()), np.finfo(float).tiny)
+    values = source.astype(float) / magnitude
+    for axis, target in enumerate(shape):
+        values = np.moveaxis(values, axis, 0)
+        count = values.shape[0]
+        lo = np.arange(target, dtype=np.int64) * count
+        hi = lo + count
+        first, stop = lo // target, (hi + target - 1) // target
+        reduced = np.full((target,) + values.shape[1:], -np.inf if maximum else 0.)
+        for offset in range(int((stop - first).max())):
+            indices = first + offset
+            overlap = np.maximum(0, np.minimum(hi, (indices + 1) * target)
+                                 - np.maximum(lo, indices * target))
+            samples = values[np.minimum(indices, count - 1)]
+            weights = (overlap / count).reshape((target,) + (1,) * (values.ndim - 1))
+            if maximum:
+                np.maximum(reduced, np.where(weights > 0, samples, -np.inf), out=reduced)
+            else:
+                reduced += samples * weights
+        values = np.moveaxis(reduced, 0, axis)
+    return (np.clip(values, float(source.min()) / magnitude,
+                    float(source.max()) / magnitude) * magnitude).astype(np.float32)
+
+
 def _shape(shape):
     if (len(shape) != 2 or any(not isinstance(n, (int, np.integer)) or n < 1
                                for n in shape)):

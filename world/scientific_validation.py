@@ -359,6 +359,9 @@ def validate_archive_fields(archive: Mapping[str, Any]) -> dict[str, Any]:
         required.update(SOURCE_FIELD_NAMES)
     if "ridge_skeleton_schema" in names:
         required.update(("ridge_evidence", "ridge_skeleton_id"))
+    if "seasonal_frame_version" in names:
+        from .field_schema import SEASONAL_FIELDS
+        required.update(SEASONAL_FIELDS)
     if names & GEOLOGIC_FIELDS:
         required.update(GEOLOGIC_FIELDS)
     from .drainage_validation import FIELDS as drainage_fields
@@ -391,6 +394,8 @@ def validate_archive_fields(archive: Mapping[str, Any]) -> dict[str, Any]:
             contract.update(FIELD_CONTRACTS[name])
         elif name in ("moisture_provenance_schema", "ridge_skeleton_schema", "lithology_model_version", "climate_coupling_schema", "drainage_terrain_schema"):
             contract.update(minimum=1, maximum=2 if name == "moisture_provenance_schema" else 1)
+        elif name == "seasonal_frame_version":
+            contract.update(minimum=1, maximum=2)
         elif name in bounds:
             contract["minimum"], contract["maximum"] = bounds[name]
         elif contract["units"] in ("fraction", "0 to 1"):

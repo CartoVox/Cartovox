@@ -186,6 +186,7 @@ SCALAR_FIELDS = {
     "drainage_terrain_schema": ((), "version", "integer"),
     "lake_routing_schema": ((), "version", "integer"),
     "climate_coupling_schema": ((), "version", "integer"),
+    "seasonal_frame_version": ((), "version", "integer"),
     "lithology_model_version": ((), "version", "integer"),
     "moisture_provenance_schema": ((1,), "version", "integer"),
     "ridge_skeleton_schema": ((1,), "version", "integer"),
@@ -272,10 +273,8 @@ def storage_contract(name: str, shape: tuple[int, int]) -> dict | None:
         dimensions, units, kind = SCALAR_FIELDS[name]
         return {"shape": dimensions, "units": units, "kind": kind}
     if name in SEASONAL_FIELDS:
-        # Matches Climate.seasonal_frames: trim odd trailing cells, average 2x2;
-        # tiny test worlds retain the full field instead of collapsing a frame.
-        small = tuple(size // 2 for size in shape)
-        dimensions = shape if min(small) < 2 else small
+        from .grid_sampling import compact_shape
+        dimensions = compact_shape(shape)
         return {"shape": dimensions, "units": SEASONAL_FIELDS[name], "kind": "real"}
     if name in EXTRA_GRID_FIELDS:
         units, kind = EXTRA_GRID_FIELDS[name]

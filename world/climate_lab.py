@@ -705,8 +705,9 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
                          "this layer. Re-simulate it to read its full year; other layers "
                          "and annual maps remain available."),
             }
-        from .seasonal_inputs import validate_seasonal_fields
+        from .seasonal_inputs import validate_seasonal_fields, frame_version
         validate_seasonal_fields(data, names)
+        storage_version = frame_version(data)
         if "elevation" not in available:
             raise ValueError("Seasonal readings require a saved simulation grid")
         native_shape = np.asarray(data["elevation"]).shape
@@ -771,6 +772,10 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
         }
     if input_stamp(world_dir, sources) != before:
         raise ValueError("Saved climate inputs changed while reading the seasons; retry the reading")
+    from .grid_sampling import compact_shape
+    legacy_extent = (storage_version == 1 and any(n % 2 for n in native_shape)
+                     and tuple(frames[0]["shape"]) == compact_shape(native_shape)
+                     and tuple(frames[0]["shape"]) != tuple(native_shape))
     return {
         "schema_version": SCHEMA_VERSION,
         "available": True,
@@ -781,9 +786,13 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
                    for key, value in SEASONAL_LAYERS.items()],
         "frames": frames,
         "at_point": point_series or None,
-        "resolution_note": _frame_resolution_note(frames[0]["shape"], native_shape),
+        "resolution_note": (_frame_resolution_note(frames[0]["shape"], native_shape)
+                            + (" These legacy frames use a cropped extent; re-simulate for full coverage."
+                               if legacy_extent else "")),
         "evidence": {
             "version": SEASONAL_READING_VERSION, "source_revision": digest(before),
+            "seasonal_frame_version": storage_version,
+            "legacy_cropped_extent": legacy_extent,
             "provenance": "derived from saved seasonal fields",
             "frame_grid_shape": frames[0]["shape"], "simulation_grid_shape": list(native_shape),
             "mean_scope": "whole globe, weighted by spherical cell area",

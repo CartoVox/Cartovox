@@ -17,6 +17,16 @@ from .freshness import stat_stamp
 _RAIN_FIELDS = frozenset(name for name in SEASONAL_FIELDS if name.endswith("_precip_raw"))
 
 
+def frame_version(fields):
+    """Missing marker identifies the original cropped-block storage method."""
+    if "seasonal_frame_version" not in fields:
+        return 1
+    value = np.asarray(fields["seasonal_frame_version"])
+    if value.shape != () or value.dtype.kind not in "iu" or int(value) not in (1, 2):
+        raise ValueError("Saved seasonal frame version must be 1 or 2")
+    return int(value)
+
+
 def _metadata(fields, name):
     try:
         values = np.asarray(fields[name])

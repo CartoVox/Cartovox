@@ -167,8 +167,8 @@ def _thin_to(values: np.ndarray, rows: int, columns: int) -> np.ndarray:
     if row_step == 1 and column_step == 1:
         return values
     out_rows, out_columns = height // row_step, width // column_step
-    return values[:out_rows * row_step, :out_columns * column_step].reshape(
-        out_rows, row_step, out_columns, column_step).mean(axis=(1, 3))
+    from .grid_sampling import box_grid
+    return box_grid(values, (out_rows, out_columns))
 
 
 @dataclass
@@ -193,6 +193,9 @@ class YearData:
     itcz_shift_deg: float = 10.0
     itcz_land_boost: float = 0.4
     obliquity_deg: float = 23.4
+    seasonal_frame_version: int = 1
+    legacy_cropped_extent: bool = False
+    native_shape: Optional[Tuple[int, int]] = None
 
     @property
     def shape(self) -> Tuple[int, int]:
@@ -282,24 +285,35 @@ def _year_data(path: str, mtime_ns: int, config_mtime_ns: int = 0) -> YearData:
                 field: np.asarray(data[key], dtype=np.float32)
                 for field, key in keys.items()
             }
-        if not frames:
+        if len(frames) != len(season_names):
             raise LookupError(
-                "This world was generated before seasonal frames were kept. "
+                "This world lacks a complete set of saved seasonal frames. "
                 "Re-simulate it to watch its year; the annual maps are "
                 "unaffected.")
+        from .seasonal_inputs import validate_seasonal_fields
+        validate_seasonal_fields(data, [f"season_{name}_{field}" for name in season_names
+                                       for field in SEASON_FIELDS])
         shape = next(iter(frames.values()))["temperature"].shape
+        from .seasonal_inputs import frame_version
+        from .grid_sampling import box_grid, compact_shape
+        storage_version = frame_version(data)
         land_full = np.asarray(data["land"], dtype=bool)
-        land = _block_mean(land_full.astype(np.float32)) > 0.5
-        if land.shape != shape:
-            raise ValueError("Seasonal frames do not match the land mask")
-        elevation = _block_mean(data["elevation"])
+        legacy_extent = (storage_version == 1 and shape != land_full.shape
+                         and shape == compact_shape(land_full.shape)
+                         and any(n % 2 for n in land_full.shape))
+        def context(values, *, maximum=False):
+            if legacy_extent:
+                return (_block_max if maximum else _block_mean)(values)
+            return box_grid(values, shape, maximum=maximum)
+        land = context(land_full.astype(np.float32)) > 0.5
+        elevation = context(data["elevation"])
         current_u = current_v = None
         if "current_u" in available and "current_v" in available:
-            current_u = _block_mean(data["current_u"])
-            current_v = _block_mean(data["current_v"])
+            current_u = context(data["current_u"])
+            current_v = context(data["current_v"])
         coastal_tide = None
         if "coastal_tidal_range_m" in available:
-            coastal_tide = _block_max(data["coastal_tidal_range_m"])
+            coastal_tide = context(data["coastal_tidal_range_m"], maximum=True)
 
     seasons_in_order = [name for name in season_names if name in frames]
 
@@ -322,7 +336,7 @@ def _year_data(path: str, mtime_ns: int, config_mtime_ns: int = 0) -> YearData:
     from .sphere import Grid
     from .orbit import fixed_orbital_state
     native_grid = Grid(land_full.shape[1], land_full.shape[0], cfg.radius_km)
-    land_pull = _block_mean(native_grid.smooth(land_full.astype(float), passes=10, weight=.6))
+    land_pull = context(native_grid.smooth(land_full.astype(float), passes=10, weight=.6))
     if current_u is not None:
         current_speed = np.hypot(current_u, current_v)
         sea_speed = current_speed[~land]
@@ -349,6 +363,9 @@ def _year_data(path: str, mtime_ns: int, config_mtime_ns: int = 0) -> YearData:
         itcz_shift_deg=cfg.itcz_shift_deg,
         itcz_land_boost=cfg.itcz_land_boost,
         obliquity_deg=fixed_orbital_state(cfg, climate_orbit).obliquity_deg,
+        seasonal_frame_version=storage_version,
+        legacy_cropped_extent=legacy_extent,
+        native_shape=land_full.shape,
     )
 
 
@@ -740,6 +757,9 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
         "steps": count,
         "shape": [int(height), int(width)],
         "solved_seasons": list(year.seasons),
+        "seasonal_frame_version": year.seasonal_frame_version,
+        "legacy_cropped_extent": year.legacy_cropped_extent,
+        "simulation_grid_shape": list(year.native_shape) if year.native_shape else None,
         "dates": [step_date(year, step, count) for step in range(count)],
         "layers": layers,
         "overlays": overlays,
@@ -756,6 +776,7 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
                  "between the solved seasons blend two real moments; "
                  "nothing here was simulated anew, and nothing here is "
                  f"a forecast. Frames are {int(width)} × {int(height)} cells, "
-                 f"{_frame_divisor()}× coarser than the saved grid each way; "
-                 "the cell inspector reads the full grid."),
+                 "finer display does not add climate detail. "
+                 + ("These legacy frames use a cropped extent. Re-simulate for full coverage."
+                    if year.legacy_cropped_extent else "The cell inspector reads the full grid.")),
     }
