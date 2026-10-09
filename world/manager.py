@@ -434,10 +434,34 @@ def update_world(world_id: str, updates: Dict[str, Any]) -> Optional[Dict[str, A
         return None
     allowed = {key: value for key, value in updates.items()
                if key in ("name", "is_favorite", "tags", "notes", "brief")}
+    incomplete = []
+    if "name" in allowed:
+        from .project_name import save_name
+        allowed["name"] = save_name(world_dir, allowed["name"])
     update_manifest(world_dir, allowed)
+    if "name" in allowed:
+        # The Library title is the same author's choice used by lore, exports
+        # and subsequent rebuilds. An unfinished world keeps the canon for its
+        # first build instead of manufacturing an empty generated baseline.
+        if os.path.isfile(os.path.join(world_dir, "world_lore.json")):
+            from .lore_override import reapply_to_world
+            try:
+                reapply_to_world(world_dir, incomplete=incomplete)
+            except Exception as exc:
+                incomplete.append(f"The name was saved, but derived world text was not refreshed: {exc}")
+        try:
+            manifest = load_manifest(world_dir) or {}
+            record_revision(world_dir, kind="canon_edit", label="Renamed world",
+                            resolved_config=read_json(os.path.join(world_dir, "world_config.json"), {}),
+                            brief=manifest.get("brief"))
+        except Exception as exc:
+            incomplete.append(f"The name was saved, but its revision was not recorded: {exc}")
     rebuild_index()
     invalidate_search_index()
-    return _entry_from_dir(world_id)
+    result = _entry_from_dir(world_id)
+    if incomplete:
+        result["incomplete"] = incomplete
+    return result
 
 
 def migrate_legacy_world(world_id: str) -> Optional[Dict[str, Any]]:

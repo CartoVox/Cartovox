@@ -386,9 +386,14 @@ def patch_world(world_id: str, _world_dir: str, body: Body,
                 _params: Mapping[str, str]) -> JsonResponse:
     from world.manager import update_world
 
-    result = update_world(world_id, body)
+    try:
+        result = update_world(world_id, body)
+    except UnreadableProjectFile as exc:
+        return unreadable_project_file(exc)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
     if result:
-        return JsonResponse(result)
+        return _saved(result)
     return JsonResponse({"error": "World not found"}, 404)
 
 

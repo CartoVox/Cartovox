@@ -710,6 +710,9 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     invalidate_scaled_cache(out_dir)
     previous_summary = read_json(
         os.path.join(out_dir, "world_summary.json"), {}) or {}
+    if name_continuity:
+        from .project_name import preserve_manifest_name
+        preserve_manifest_name(out_dir, hold=precommit_hold)
     from . import name_continuity as _continuity
     names_before = _continuity.previous(out_dir) if name_continuity else None
     previous_health = read_json(
@@ -1836,9 +1839,14 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
         write_atlas_source(out_dir, hyd, civ, settle, fant)
 
     step("measuring world and writing dossier", phase="dossier")
+    # The dossier precedes LoreForge, whose immutable baseline must keep the
+    # generated name. Its displayed world title still follows the author's
+    # canonical choice, just as the final lore, maps and Library do.
+    author_world_name = get_lore_overrides(out_dir).get("renames", {}).get("world")
+    book_names = dict(named, world=author_world_name) if author_world_name else named
     stats = write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
                             biome_id, canopy, aridity, f"{out_dir}/WORLDBOOK.md",
-                            fantasy=fant, settle=settle, names=named)
+                            fantasy=fant, settle=settle, names=book_names)
     stats["region_briefs"] = region_report
     stats["climate_coupling"] = published["climate_coupling"]
     if published["climate_zones"]:

@@ -334,6 +334,11 @@ recorded here before Delta V7 is released.
 
 ## Library
 
+- **Chosen world names survive rebuilds.** Metadata renames now update the same
+  canonical name used by lore and text exports. Ordinary rebuilds preserve older
+  Library-only names without replacing an existing canonical rename. Worldbook
+  titles also respect the chosen name during generation and rebuilding. Failed
+  derivative refreshes are reported while the saved name remains recoverable.
 - **The world takes centre stage.** Resume pairs a large, full-proportion map
   with the world's story and measured details, always visible below Resume.
   Removed the details toggle, decorative gold background and the map's black
