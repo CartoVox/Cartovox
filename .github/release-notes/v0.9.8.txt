@@ -899,6 +899,14 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- The surface-heat reference now has explicit ideal-mixture humidity and air
+  density conversions, plus separate liquid-water and ice saturation fits.
+  Absolute local pressure, vapor partial pressure and gas properties are
+  required; the climate's normalized moisture proxy is never treated as
+  specific humidity. Published reference values and the retained native/cold
+  scenarios verify units and phase distinctions. Signed inward vapor exposes
+  condensation/deposition work still needed; this remains development reference
+  work, with production weather and lake integration open.
 - A new explicit surface-energy reference separates absorbed sunlight,
   incoming/outgoing longwave radiation, sensible heat and signed potential
   vapor transfer. All atmospheric/material inputs are required; missing

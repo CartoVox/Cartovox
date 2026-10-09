@@ -353,6 +353,34 @@ def surface_energy_columns(width: int = 65, height: int = 33) -> ReferenceWorld:
         tolerances={'heat_absolute_w_m2':1e-10,'vapor_absolute_kg_m2_s':1e-15})
 
 
+def moist_air_columns(width: int = 65, height: int = 33) -> ReferenceWorld:
+    """Dry, dilute, equal mass and pure-vapor ideal mixtures at explicit pressure."""
+    c=np.broadcast_to(np.arange(width)[None,:]%4,(height,width));shape=c.shape
+    # Dry/vapor gas constants are deliberately equal here: density=p/(R*T)
+    # and exact specific humidity=e/p, independent of the implementation.
+    fields={'temperature_k':np.full(shape,300.),'absolute_pressure_pa':np.full(shape,90000.),
+        'vapor_pressure_pa':np.choose(c,[0.,900.,45000.,90000.]),
+        'dry_gas_constant_j_kg_k':np.full(shape,300.),'vapor_gas_constant_j_kg_k':np.full(shape,300.),
+        'expected_density_kg_m3':np.ones(shape),'expected_specific_humidity_kg_kg':np.choose(c,[0.,.01,.5,1.])}
+    return _world('moist-air-columns','Explicit ideal-mixture pressure/mass/humidity accounting.',fields,
+        exact=('dry and pure-vapor limits','partial pressures sum to absolute local pressure',
+               'equal gas constants give density1 and specific humidity=e/p'),tolerances={'relative':1e-12})
+
+
+def water_saturation_columns(width: int = 65, height: int = 33) -> ReferenceWorld:
+    """Murphy–Koop appendixC tableC1, preserving published rounding precision."""
+    c=np.broadcast_to(np.arange(width)[None,:]%13,(height,width))
+    temperatures=[150.,150.,180.,180.,210.,210.,240.,240.,273.15,273.15,273.16,273.16,300.]
+    liquid=[False,True,False,True,False,True,False,True,False,True,False,True,True]
+    pressure=[6.106e-6,1.562e-5,.0053975,.011239,.70202,1.2335,27.272,37.667,611.154,611.213,611.657,611.657,3536.8]
+    rounding=[5e-10,5e-9,5e-8,5e-7,5e-6,5e-5,5e-4,5e-4,5e-4,5e-4,5e-4,5e-4,.05]
+    fields={'temperature_k':np.choose(c,temperatures),'liquid_surface':np.choose(c,liquid),
+        'published_pressure_pa':np.choose(c,pressure),'published_rounding_pa':np.choose(c,rounding)}
+    return _world('water-saturation-columns','Published pure-water/hexagonal-ice saturation fit anchors.',fields,
+        exact=('all13tableC1phase/temperature anchors within printed rounding',),
+        qualitative=('supercooled water saturation exceeds hexagonal ice',),tolerances={'published_rounding':1.})
+
+
 def seasonal_groundwater(width: int = 65, height: int = 33) -> ReferenceWorld:
     """Identical recharge with slow-to-fast recession, isolating initialization."""
     k = np.broadcast_to(np.geomspace(.01, 20., width)[None, :], (height, width)).copy()
@@ -390,6 +418,8 @@ BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
     'freshwater-surface-columns': freshwater_surface_columns,
     'freshwater-flow-columns': freshwater_flow_columns,
     'surface-energy-columns': surface_energy_columns,
+    'moist-air-columns': moist_air_columns,
+    'water-saturation-columns': water_saturation_columns,
 }
 
 
