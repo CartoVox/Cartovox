@@ -76,6 +76,11 @@ recorded here before Delta V7 is released.
   connect within the configured endpoint-distance limit. Ground barriers and
   authored removals are respected. Travel, route exports and history use the
   same saved paths. Existing worlds gain the network when rebuilt.
+- **Sea lanes consider reachable ports first.** Nearby ports on a separate
+  waterway, or connections removed by the author, no longer hide a farther
+  valid destination. Land and lake barriers, isolated zones and the configured
+  distance limit remain effective. Existing worlds gain this correction when
+  rebuilt; it does not imply measured shipping traffic or capacity.
 - **Accurate town-access diagnostics.** Connectivity reports now count named
   towns without recorded links instead of displaying an uncomputed zero. This
   reports the actual network; it does not create missing roads or imply that

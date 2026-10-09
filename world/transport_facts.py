@@ -46,6 +46,11 @@ def validate_transport_source(source):
     settlement = source.get("settlement")
     if not isinstance(settlement, dict):
         raise ValueError("Saved transport paths are missing")
+    if "sea_network_model" in settlement:
+        from .settlement import SEA_NETWORK_MODEL_VERSION
+        model = settlement["sea_network_model"]
+        if type(model) is not int or model != SEA_NETWORK_MODEL_VERSION:
+            raise ValueError("Unsupported sea-lane network model")
     names = source.get("names")
     cities = names.get("cities") if isinstance(names, dict) else None
     if not isinstance(cities, dict) or any(not isinstance(key, str) or not key or
@@ -88,6 +93,8 @@ def write_transport_source(world_dir, settlement, grid, names):
         payload["routing_model"] = settlement.routing_model
         if getattr(settlement, "road_network_model", None) is not None:
             payload["road_network_model"] = settlement.road_network_model
+        if getattr(settlement, "sea_network_model", None) is not None:
+            payload["sea_network_model"] = settlement.sea_network_model
         payload["route_places"] = {
             role: [int(row), int(col)] for role, row, col, _record in settlement._author_road_places()}
         payload["sea_lane_access"] = list(getattr(settlement, "sea_lane_access", []) or [])

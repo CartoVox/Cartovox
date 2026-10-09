@@ -446,6 +446,29 @@ def seasonal_groundwater(width: int = 65, height: int = 33) -> ReferenceWorld:
         tolerances={'budget_relative_error': 2e-13, 'storage_absolute_error_mm': 1e-10})
 
 
+def separated_harbour_basins(width: int = 65, height: int = 33) -> ReferenceWorld:
+    """Two distinct latitude waterways with closer ports on the wrong shore."""
+    if width < 24 or height < 10:
+        raise ValueError('Separated harbour basins require at least 24x10 cells')
+    land = np.ones((height, width), dtype=bool)
+    row = height // 4
+    land[row] = False; land[row + 3] = False
+    roles = np.zeros(land.shape, dtype=np.int16)
+    first, last = width // 8, 3 * width // 8
+    places = [(row+1,first), (row+2,first-1), (row+2,first+1),
+              (row+1,last), (row+2,last-1), (row+2,last+1)]
+    for identity, cell in enumerate(places, 1):
+        roles[cell] = identity
+    return _world('separated-harbour-basins',
+        'Ports 1 and 4 share a waterway; their nearer neighbours use separate water.',
+        {'land': land, 'elevation': np.where(land,100.,-1000.), 'port_role': roles},
+        exact=('two disconnected marine components',
+               'one-cell coast access gives ports 1 and 4 the same marine basin',
+               'nearer ports on the other basin cannot consume sparse lane slots'),
+        qualitative=('land and lakes remain barriers to generated shipping',),
+        tolerances={'cell_adjacency': 0.})
+
+
 BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
     "tilted-plane": tilted_plane,
     "cone": cone,
@@ -454,6 +477,7 @@ BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
     "saddle-pass": saddle_pass,
     "connected-storage-basins": connected_storage_basins,
     "island-chain": island_chain,
+    "separated-harbour-basins": separated_harbour_basins,
     "rain-shadow-transect": rain_shadow_transect,
     "zonal-strips": zonal_ocean_continent_strips,
     "signed-plate-boundaries": signed_plate_boundaries,

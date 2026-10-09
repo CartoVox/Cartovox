@@ -182,6 +182,9 @@ def confine_drawn_realms(grid, realm, claims, land):
     return np.where(authored_land, claims, out).astype(np.int16)
 
 
+SEA_NETWORK_MODEL_VERSION = 1
+
+
 class Settlements:
     def __init__(self, grid, cfg, elev, land, hydro, biome_id, civ,
                  fantasy=None, surface=None, drawn_realms=None,
@@ -1169,6 +1172,7 @@ class Settlements:
         """
         from .transport_routing import MODEL_VERSION
         self.routing_model = MODEL_VERSION
+        self.sea_network_model = SEA_NETWORK_MODEL_VERSION
         self.sea_lane_access = []
         self.sea_lanes = []
         self.sea_lane_ends = []
@@ -1221,6 +1225,7 @@ class Settlements:
             zone_of = [int(np.argmax(np.asarray(centres) @ xyz[
                 p[1]["row"], p[1]["col"]])) for p in ports]
         seen = set()
+        removed_seen = set()
         for a in range(len(ports)):
             d = []
             for b in range(len(ports)):
@@ -1229,22 +1234,32 @@ class Settlements:
                 if cut_off is not None and zone_of[a] != zone_of[b] and (
                         cut_off[zone_of[a]] or cut_off[zone_of[b]]):
                     continue
+                # Sparse slots belong to reachable, permitted destinations.
+                # Nearer ports on another water body must not hide a valid
+                # neighbour, and an authored removal must not consume a slot.
+                if not ports[a][0].keys() & ports[b][0].keys():
+                    continue
                 pa = xyz[ports[a][1]["row"], ports[a][1]["col"]]
                 pb = xyz[ports[b][1]["row"], ports[b][1]["col"]]
-                d.append((float(np.arccos(np.clip(np.dot(pa, pb), -1, 1)) * g.radius_km), b))
+                distance = float(np.arccos(np.clip(np.dot(pa, pb), -1, 1)) * g.radius_km)
+                if distance > cfg.sea_lane_max_km:
+                    continue
+                change = self._route_change("sea_lane", ports[a][2], ports[b][2])
+                if change and change.get("action") == "remove":
+                    pair = (min(a,b), max(a,b))
+                    if pair not in removed_seen:
+                        self._record_route_edit(change)
+                        removed_seen.add(pair)
+                    continue
+                d.append((distance, b))
             d.sort()
             for dist, b in d[:2]:
-                if dist > cfg.sea_lane_max_km:
-                    continue
                 key = (min(a, b), max(a, b))
                 if key in seen:
                     continue
                 seen.add(key)
                 change = self._route_change(
                     "sea_lane", ports[a][2], ports[b][2])
-                if change and change.get("action") == "remove":
-                    self._record_route_edit(change)
-                    continue
                 best = None
                 for basin in sorted(ports[a][0].keys() & ports[b][0].keys()):
                     access_a, first = ports[a][0][basin]

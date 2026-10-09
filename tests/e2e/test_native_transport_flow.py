@@ -64,3 +64,44 @@ def test_generated_native_road_reaches_travel_without_optional_vectors(atlas_pag
     }""")
     page.screenshot(path=str(tmp_path / 'native-generated-travel.png'))
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+
+
+def test_generated_native_sea_lane_stays_readable_in_travel(atlas_page, tmp_path):
+    from world.config import CONFIG
+    from world.settlement import Settlements
+    from world.sphere import Grid
+    from world.transport_facts import read_transport_source, write_transport_source
+    from world.transport_integrity import native_route_issues
+
+    world = atlas_page.server.world_dir
+    summary = json.loads((world / 'world_summary.json').read_text())
+    config = json.loads((world / 'world_config.json').read_text())
+    with np.load(world / 'world_data.npz') as data:
+        land,lake,elev,biome = (data[key] for key in ('land','lake','elevation','biome_id'))
+    grid = Grid(land.shape[1],land.shape[0],float(config.get('radius_km') or 6371.))
+    settle = Settlements(grid,replace(CONFIG,sea_lane_max_km=1e9,port_max_coast_km=900.),
+        elev,land,SimpleNamespace(lake=lake),biome,
+        SimpleNamespace(cradles=summary['cradles'],secondary=summary['secondary_centres'],towns=[]))
+    settle.build_sea_lanes()
+    assert settle.sea_lane_roles == [['C1','s1']]
+    write_transport_source(world,settle,grid,summary['names'])
+    source = read_transport_source(world)
+    assert source['settlement']['sea_network_model'] == 1
+    assert native_route_issues(source,land,lake)[0] == []
+    (world / 'world_features.geojson').unlink()
+
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('world','travel')
+    page = atlas_page.page
+    expect(page.locator('#travel-start')).to_be_enabled()
+    page.locator('#travel-start').select_option('C1')
+    page.locator('#travel-end').select_option('s1')
+    page.locator('#travel-mode').select_option('ship')
+    with page.expect_response(lambda response: '/travel/route' in response.url) as response:
+        page.locator('#travel-solve').click()
+    solved = response.value.json()
+    assert response.value.ok and solved['mode'] == 'ship'
+    expect(page.locator('#travel-summary')).to_contain_text('Harbour approaches, excluded from sailing time')
+    expect(page.locator('#travel-save-campaign')).to_be_enabled()
+    page.screenshot(path=str(tmp_path / 'native-generated-sea-travel.png'))
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
