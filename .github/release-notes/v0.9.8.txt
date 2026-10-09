@@ -508,6 +508,12 @@ recorded here before Delta V7 is released.
 
 ## Maps
 
+- **Ground heat follows the saved orbit.** Cell inspections, dossiers and journey
+  readings now use the climate archive's orbital geometry and stellar flux.
+  Eccentric orbits change sunlight through the year, using the same equations as
+  the climate model. Older saves fall back to their forcing report or normalized
+  planet settings. Readings include their forcing source and clarify that cell
+  summer/winter estimates pair air-temperature extrema with solstice sunlight.
 - **Journey weather agrees with its saved climate.** Route distances, calendars
   and seeded storms use the same normalized planet settings. A rebuild or weather
   sheet change during calculation requests a refresh. Campaign journeys preserve

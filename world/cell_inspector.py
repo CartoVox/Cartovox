@@ -367,11 +367,14 @@ def _ground_heat(data: Any, read: Any, world_dir: str, row: int, col: int,
         return None
     from .biomes import BIOMES
     from .desert_ground import cell_ground
+    from .config import load_saved_config
+    from .ground_forcing import saved_ground_forcing
     biome_key = BIOMES[biome_id][0] if 0 <= biome_id < len(BIOMES) else ""
     orbit = (read(os.path.join(world_dir, "orbital_forcing.json")).get("orbital_state")
              or {})
-    config = read(os.path.join(world_dir, "world_config.json"))
     try:
+        config, _ = load_saved_config(read(os.path.join(world_dir, "world_config.json")))
+        forcing = saved_ground_forcing(config, data, orbit)
         return cell_ground(
             surface_id=int(_cell(data, "ground_surface", row, col, shape, 0) or 0),
             biome_key=biome_key, latitude_deg=latitude,
@@ -379,10 +382,7 @@ def _ground_heat(data: Any, read: Any, world_dir: str, row: int, col: int,
             coldest_c=_cell(data, "temp_coldest", row, col, shape),
             elevation_m=float(_cell(data, "elevation", row, col, shape, 0.0) or 0.0),
             aridity=_cell(data, "aridity", row, col, shape),
-            obliquity_deg=float(orbit.get("obliquity_deg",
-                                          config.get("axial_tilt_deg", 23.44))),
-            stellar_flux_wm2=float(orbit.get("solar_constant_wm2", 1361.0)),
-            day_hours=float(config.get("day_length_hours") or 24.0))
+            day_hours=config.day_length_hours, forcing=forcing)
     except (TypeError, ValueError):
         return None
 

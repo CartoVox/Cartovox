@@ -168,7 +168,7 @@ def dryness_from_aridity(aridity: Any) -> np.ndarray:
 
 def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
                      air_mean_c: Any, *, declination_deg: Any,
-                     stellar_flux_wm2: float = 1361.0, elevation_m: Any = 0.0,
+                     stellar_flux_wm2: Any = 1361.0, elevation_m: Any = 0.0,
                      dryness: Any = 1.0, day_hours: float = 24.0) -> Dict[str, np.ndarray]:
     """Ground (skin) temperature through one repeating day, per point.
 
@@ -176,6 +176,7 @@ def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
     is the season's mean near-surface air temperature, as the climate solved
     it; the air is given the daily swing a dry or humid climate has (about
     18 °C in a true desert, about 9 °C in wet country), peaking mid-afternoon.
+    Stellar flux may be one scalar or one value per point/day.
 
     Returns the day's maximum, minimum and mean ground temperature (°C), the
     air's own maximum and minimum, and the hour of the ground's peak.
@@ -193,6 +194,7 @@ def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
     lat = np.radians(points(latitude_deg))
     decl = np.radians(points(declination_deg))
     air_mean = points(air_mean_c) + 273.15
+    stellar_flux = points(stellar_flux_wm2)
     height = np.maximum(points(elevation_m), 0.0)
     dry = np.clip(points(dryness), 0.0, 1.0)
     day_s = max(1.0, float(day_hours)) * 3600.0
@@ -225,7 +227,7 @@ def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
     # noon sun, and the step is held to STEP_EXCHANGE_LIMIT of its rate; on
     # a day of up to two Earth days that bound never binds.
     noon = np.clip(np.cos(lat - decl), 0.0, None)
-    noon_absorbed = ((1.0 - albedo) * (1.0 - evaporation) * float(stellar_flux_wm2)
+    noon_absorbed = ((1.0 - albedo) * (1.0 - evaporation) * stellar_flux
                      * transmit * noon)
     air_hot = air_mean + air_swing / 2.0
     hottest = np.maximum((noon_absorbed / (emissivity * STEFAN_BOLTZMANN)
@@ -245,7 +247,7 @@ def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
     sun = np.clip(np.sin(lat)[:, None] * np.sin(decl)[:, None]
                   + (np.cos(lat) * np.cos(decl))[:, None] * np.cos(hour_angle)[None, :],
                   0.0, None)
-    absorbed = ((1.0 - albedo) * (1.0 - evaporation) * float(stellar_flux_wm2)
+    absorbed = ((1.0 - albedo) * (1.0 - evaporation) * stellar_flux
                 * transmit)[:, None] * sun
     air = air_mean[:, None] + (air_swing / 2.0)[:, None] * np.cos(
         2.0 * math.pi * (hours - 15.0) / 24.0)[None, :]
@@ -504,7 +506,7 @@ def cell_ground(*, surface_id: int, biome_key: str, latitude_deg: float,
                 warmest_c: Optional[float], coldest_c: Optional[float],
                 elevation_m: float, aridity: Optional[float],
                 obliquity_deg: float = 23.44, stellar_flux_wm2: float = 1361.0,
-                day_hours: float = 24.0) -> Optional[Dict[str, Any]]:
+                day_hours: float = 24.0, forcing=None) -> Optional[Dict[str, Any]]:
     """Midday and pre-dawn ground in summer and winter for one open, dry cell.
 
     None where the ground is not open and dry (a forest floor is shaded and
@@ -520,9 +522,14 @@ def cell_ground(*, surface_id: int, biome_key: str, latitude_deg: float,
     dryness = float(dryness_from_aridity(0.5 if aridity is None else aridity))
     both = [ground, REFERENCE] if found is not None else [ground]
     rows = {}
+    summer_phase = 0.5 if latitude_deg >= 0 else 0.0
     for season, decl, air in (("summer", summer, warmest_c), ("winter", winter, coldest_c)):
+        phase = summer_phase if season == 'summer' else (summer_phase + 0.5) % 1.0
+        flux = stellar_flux_wm2 if forcing is None else float(forcing.flux(phase))
+        if forcing is not None:
+            decl = float(forcing.declination_deg(phase))
         result = ground_day_night(both, latitude_deg, air, declination_deg=decl,
-                                  stellar_flux_wm2=stellar_flux_wm2,
+                                  stellar_flux_wm2=flux,
                                   elevation_m=elevation_m, dryness=dryness,
                                   day_hours=day_hours)
         rows[season] = {
@@ -535,6 +542,8 @@ def cell_ground(*, surface_id: int, biome_key: str, latitude_deg: float,
         if found is not None:
             rows[season]["ordinary_midday_c"] = round(float(result["max_c"][1]), 1)
             rows[season]["ordinary_predawn_c"] = round(float(result["min_c"][1]), 1)
+        if forcing is not None:
+            rows[season].update(stellar_flux_wm2=flux, declination_deg=decl, orbital_phase=phase)
     summer_row = rows["summer"]
     underfoot = underfoot_words(summer_row["midday_c"])
     return {
@@ -545,9 +554,12 @@ def cell_ground(*, surface_id: int, biome_key: str, latitude_deg: float,
         "summer": rows["summer"],
         "winter": rows["winter"],
         "underfoot": underfoot,
+        **({'forcing': forcing.evidence()} if forcing is not None else {}),
         "note": ("Ground (skin) temperature, derived from the season's air, the "
                  "sun and how much light this ground reflects; the climate "
-                 "model itself solves seasons, not days and nights."),
+                 "model itself solves seasons, not days and nights."
+                 + (" This reading pairs saved air-temperature extrema with "
+                    "local summer and winter solstice sunlight." if forcing is not None else "")),
     }
 
 
@@ -595,14 +607,15 @@ def annotate_journey(world_dir: str, timeline: List[Dict[str, Any]],
         height, width = biome.shape
         fields = {name: np.asarray(data[name]) for name in
                   ("aridity", "elevation", "ground_surface") if name in data.files}
-    orbit = (read_json(os.path.join(world_dir, "orbital_forcing.json"), {}) or {}).get(
-        "orbital_state") or {}
-    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
-    tilt = float(orbit.get("obliquity_deg", config.get("axial_tilt_deg", 23.44)))
-    flux = float(orbit.get("solar_constant_wm2", 1361.0))
-    day_hours = float(config.get("day_length_hours") or 24.0)
+        from .config import load_saved_config
+        from .ground_forcing import saved_ground_forcing, GROUND_READING_VERSION
+        config, _ = load_saved_config(read_json(os.path.join(world_dir, "world_config.json"), {}) or {})
+        report = read_json(os.path.join(world_dir, "orbital_forcing.json"), {})
+        legacy = report.get('orbital_state') if isinstance(report, dict) else None
+        forcing = saved_ground_forcing(config, data, legacy)
+    day_hours = config.day_length_hours
 
-    chosen, materials, lats, airs, decls, heights, dryness = [], [], [], [], [], [], []
+    chosen, materials, lats, airs, decls, heights, dryness, fluxes = [], [], [], [], [], [], [], []
     for row in ashore:
         r = min(height - 1, max(0, int((90.0 - float(row["lat"])) / 180.0 * height)))
         c = min(width - 1, max(0, int((float(row["lon"]) + 180.0) / 360.0 * width)))
@@ -615,7 +628,8 @@ def annotate_journey(world_dir: str, timeline: List[Dict[str, Any]],
         materials.append(found or REFERENCE)
         lats.append(float(row["lat"]))
         airs.append(float(row["temperature_c"]))
-        decls.append(-tilt * math.cos(2.0 * math.pi * phase))
+        decls.append(float(forcing.declination_deg(phase)))
+        fluxes.append(float(forcing.flux(phase)))
         heights.append(float(fields["elevation"][r, c]) if "elevation" in fields else 0.0)
         aridity = float(fields["aridity"][r, c]) if "aridity" in fields else 0.5
         dryness.append(float(dryness_from_aridity(aridity)))
@@ -623,7 +637,7 @@ def annotate_journey(world_dir: str, timeline: List[Dict[str, Any]],
         return None
     result = ground_day_night(materials, np.array(lats), np.array(airs),
                               declination_deg=np.array(decls),
-                              stellar_flux_wm2=flux, elevation_m=np.array(heights),
+                              stellar_flux_wm2=np.array(fluxes), elevation_m=np.array(heights),
                               dryness=np.array(dryness), day_hours=day_hours)
     scorching = 0.0
     for index, row in enumerate(chosen):
@@ -631,11 +645,15 @@ def annotate_journey(world_dir: str, timeline: List[Dict[str, Any]],
         row["ground_midday_c"] = round(midday, 0)
         row["ground_predawn_c"] = round(float(result["min_c"][index]), 0)
         row["ground"] = materials[index].label
+        row['ground_stellar_flux_wm2'] = fluxes[index]
+        row['ground_declination_deg'] = decls[index]
         if midday >= SCORCHING_GROUND_C:
             scorching += 1.0
     hottest = float(result["max_c"].max())
     worst = chosen[int(result["max_c"].argmax())]
     return {
+        'ground_reading_version': GROUND_READING_VERSION,
+        'ground_forcing': forcing.evidence(),
         "ground_days": len(chosen),
         "scorching_ground_days": int(scorching),
         "hottest_ground_c": round(hottest, 0),

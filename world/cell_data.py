@@ -151,7 +151,11 @@ class _CellData:
         if name not in self.files:
             raise KeyError(name)
         if name not in self._fields:
-            self._fields[name] = _Field(self, name)
+            field = _Field(self, name)
+            # Archive scalars have no (row, col) tile. Keep their tiny exact
+            # arrays available to readers of the saved orbital snapshot.
+            self._fields[name] = (self.saved[name] if field.ndim < 2
+                                  and np.prod(field.shape) <= 1 else field)
         return self._fields[name]
 
 
