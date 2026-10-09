@@ -875,6 +875,13 @@ recorded here before Delta V7 is released.
   all spill contacts. Changing inflow, water state and forcing still receive
   validation. Seasonal settling, broader performance and production integration
   remain open; this does not change the application's current lake model.
+- Longer fixed-forcing checks now establish numerical annual repetition in all
+  six retained compact native lake cases, after 246–9,377 modeled years. The
+  original shorter-bound failures are preserved. The coupled reference also
+  removes the actual retained two-year shoreline cycle; finer seasonal steps
+  and 100-year continuations remain stable at numerical precision. These checks
+  qualify the experimental calculation, not physical lake equilibrium. Full-size
+  annual validation, physical forcing and production integration remain open.
 - The experimental lake model now integrates actual nested basins on a shared
   event clock: overflow arrives while losses occur, full basins join at saddles,
   and receding lakes separate again. Receiving-water contacts follow shoreline
