@@ -125,7 +125,16 @@ def test_initial_water_plus_new_input_has_geographic_spills_and_closes_budget(wi
     assert result.ocean_m3 == quiet.ocean_m3
     for event in result.spills:
         validate_spill_transfer(geometry, event)
-    direct_ocean = float(source.ravel()[geometry.terminal_node == 0].sum())
+    # Independent sequential replay of both branches. A D8 winner no longer
+    # describes the entire catchment when hillslope water divides.
+    delivered = source.ravel().copy()
+    flow = geometry.split_flow
+    for cell in flow.order:
+        for receivers, fractions in ((flow.receiver_a, flow.fraction_a),
+                                     (flow.receiver_b, flow.fraction_b)):
+            if fractions.ravel()[cell] > 0:
+                delivered[receivers.ravel()[cell]] += delivered[cell]*fractions.ravel()[cell]
+    direct_ocean = float(delivered[~land.ravel()].sum())
     spill_ocean = sum(event.volume_m3 for event in result.spills
                       if not land.ravel()[event.path.terminal])
     assert direct_ocean+spill_ocean == pytest.approx(result.ocean_m3, rel=1e-12)

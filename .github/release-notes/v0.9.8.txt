@@ -790,6 +790,11 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- The replacement lake model now has a tested drainage core that divides water
+  along actual downhill ground into real basins. Focused checks and seven native
+  terrain comparisons include a full-size world. Seasonal experiments still fail
+  to reach a repeating annual state within the tested bound, so this remains
+  internal groundwork; it has not replaced production lakes or river routing.
 - The Render Studio/Oblique tester follow-up passed 110 focused source and
   module checks, 85 shared layout/stylesheet/theme checks, and 15 browser
   journeys with six intentional viewport skips. Coverage includes actual PNG

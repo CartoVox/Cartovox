@@ -3,7 +3,7 @@
 This reference solver accepts empty or validated existing pools. Input is a
 finite volume of new surface water in m3 per cell, not rainfall rate or an
 equilibrium lake level. Existing standing water is not poured from empty again.
-Native downhill flow feeds pits; a full child spills into unfilled siblings
+Native split flow feeds pits; a full child spills into unfilled siblings
 before their parent can rise. Transfers enter through actual saddle contacts;
 equal-distance ties use stable cell indices, not the deepest unrelated bowl.
 It does not yet replace the seasonal Hydrology solver or exported river graph.
@@ -61,6 +61,9 @@ class StorageGeometry:
         self.ocean_level_m = float(ocean_level_m)
         self.hierarchy = build_hierarchy(grid, self.elevation, self.land, ocean_level_m=ocean_level_m)
         self.flow = native_drainage(grid, self.elevation, self.land, ocean_level_m=ocean_level_m)
+        from .surface_flow import split_drainage
+        self.split_flow = split_drainage(grid, self.elevation, self.land,
+                                        ocean_level_m=ocean_level_m, native=self.flow)
         self.areas = np.array(grid.cell_area_km2, dtype=float, copy=True).ravel()*1e6
         self.adjacent = neighbours(grid)
         self.terminal = np.arange(self.elevation.size)
@@ -73,9 +76,12 @@ class StorageGeometry:
             if not node_id or self.hierarchy.nodes[node_id - 1].children:
                 raise ValueError('A native sink must belong to a leaf depression')
         self.terminal_node = self.hierarchy.owner.ravel()[self.terminal]
+        # These are canonical D8 spill destinations, not exclusive hillslope
+        # catchments: split_flow may deliver to more than one terminal.
+        self._sinks = np.flatnonzero(self.flow.receiver.ravel() < 0)
         self._routes = {}
         for array in (self.elevation, self.land, self.areas, self.adjacent,
-                      self.terminal, self.terminal_node):
+                      self.terminal, self.terminal_node, self._sinks):
             array.setflags(write=False)
 
     def spill_routes(self, node_id):
@@ -135,9 +141,13 @@ def _fill(geometry, water_m3, initial_depth_m=None, record_spills=False):
         raise ValueError('Total surface-water input must be finite') from error
     hierarchy = geometry.hierarchy
     count = len(hierarchy.nodes)
-    # Group each source by its actual native terminal once. This is the same
-    # conservative routing sum without a Python walk of every cell per season.
-    direct = np.bincount(geometry.terminal_node, weights=source.ravel(), minlength=count+1)
+    # A hillslope may feed two real receivers. Accumulate both branches before
+    # grouping their terminal volumes; the D8 winner is only a canonical path,
+    # not the catchment of every drop. Existing water still initializes strata
+    # separately below and is not poured through this source graph again.
+    accumulated = geometry.split_flow.accumulate(source).ravel()
+    direct = np.bincount(hierarchy.owner.ravel()[geometry._sinks],
+                        weights=accumulated[geometry._sinks], minlength=count+1)
     ocean = float(direct[0]); direct[0] = 0.
     initial_volume = 0.
     stored = np.zeros(count + 1); extra = np.zeros(count + 1)

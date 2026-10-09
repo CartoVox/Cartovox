@@ -1,0 +1,133 @@
+"""Conservative split flow on actual terrain, with genuine pit terminals.
+
+The gradient/45-degree bracketing follows the production D-infinity-style
+approximation. Only physically descending brackets survive; native D8/flat
+routing supplies the fallback. Ocean head is its water surface, not seabed.
+This adapter feeds the replacement storage reference, not production rivers.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import numpy as np
+
+from .depression_hierarchy import native_drainage
+from .surface_water_boundary import surface_heads
+from .surface_topology import neighbours, step_lengths_m
+from .progress import checkpoint
+
+
+@dataclass(frozen=True)
+class SplitDrainage:
+    receiver_a: np.ndarray
+    receiver_b: np.ndarray
+    fraction_a: np.ndarray
+    fraction_b: np.ndarray
+    order: np.ndarray
+    max_slope_m_m: np.ndarray
+    angle_rad: np.ndarray
+    _layer_cells: np.ndarray = field(repr=False)
+    _layer_offsets: np.ndarray = field(repr=False)
+
+    def accumulate(self, sources):
+        """Accumulate nonnegative extensive quantities; optional leading batches.
+
+        Units are those of the caller (m3, m2, ...); no time/area conversion is
+        implicit. Inputs and cached geometry remain untouched on every call.
+        Ocean sources stay at the absorbing boundary rather than re-enter land.
+        """
+        values = np.asarray(sources, dtype=float)
+        shape = self.receiver_a.shape
+        if (values.ndim < 2 or values.shape[-2:] != shape
+                or not np.isfinite(values).all() or (values < 0).any()):
+            raise ValueError('Flow sources must be finite nonnegative values on the native grid')
+        result = values.reshape(-1, self.receiver_a.size).copy()
+        edges = [(self.receiver_a.ravel(), self.fraction_a.ravel()),
+                 (self.receiver_b.ravel(), self.fraction_b.ravel())]
+        with np.errstate(over='raise', invalid='raise'):
+            try:
+                for index, (start, end) in enumerate(zip(self._layer_offsets[:-1], self._layer_offsets[1:])):
+                    if not index % 128:
+                        checkpoint()
+                    cells = self._layer_cells[start:end]
+                    for receivers, fractions in edges:
+                        active = fractions[cells] > 0
+                        selected = cells[active]
+                        np.add.at(result, (slice(None), receivers[selected]),
+                                  result[:, selected] * fractions[selected])
+            except FloatingPointError as error:
+                raise ValueError('Accumulated surface flow exceeds finite numeric range') from error
+        return result.reshape(values.shape)
+
+
+def split_drainage(grid, elevation, land, *, ocean_level_m=0., native=None):
+    """Build immutable actual-ground routing; native may reuse this grid's forest."""
+    heads = surface_heads(grid, elevation, land, ocean_level_m)
+    native = native if native is not None else native_drainage(
+        grid, elevation, land, ocean_level_m=ocean_level_m)
+    shape = heads.shape; count = heads.size
+    adjacent = neighbours(grid)
+    step = step_lengths_m(grid, adjacent)
+    height = heads.ravel(); land_flat = np.asarray(land).ravel()
+    slopes = (height[None, :] - height[adjacent]) / np.maximum(step, 1e-9)
+    de, dn = grid.gradient(heads)
+    angle = np.mod(np.arctan2(-de, -dn), 2*np.pi)
+    sector = angle.ravel()/(np.pi/4)
+    first = np.floor(sector).astype(int) % 8
+    second = (first+1) % 8
+    cells = np.arange(count)
+    receivers = np.vstack((adjacent[first, cells], adjacent[second, cells]))
+    weights = np.vstack((1-(sector-np.floor(sector)), sector-np.floor(sector)))
+    descending = height[receivers] < height[None, :]
+    weights = np.where(descending & land_flat[None, :], weights, 0.)
+    total = weights.sum(axis=0)
+    weights = np.divide(weights, total[None, :], out=np.zeros_like(weights), where=total[None, :] > 0)
+    fallback = land_flat & (total <= 0)
+    receivers[0, fallback] = native.receiver.ravel()[fallback]
+    weights[0, fallback] = (receivers[0, fallback] >= 0).astype(float)
+    receivers[weights <= 0] = -1
+    # The reported direction follows the retained branches, not an invalid
+    # gradient direction that was discarded at a rim or replaced on a flat.
+    lat = grid.lat2d.ravel(); lon = grid.lon2d.ravel()
+    target = np.maximum(receivers, 0)
+    delta_lon = lon[target]-lon[None, :]
+    east = np.sin(delta_lon)*np.cos(lat[target])
+    north = (np.cos(lat)[None, :]*np.sin(lat[target])
+             - np.sin(lat)[None, :]*np.cos(lat[target])*np.cos(delta_lon))
+    length = np.maximum(np.hypot(east, north), 1e-30)
+    angle = np.mod(np.arctan2(np.sum(weights*east/length, axis=0),
+                              np.sum(weights*north/length, axis=0)), 2*np.pi).reshape(shape)
+
+    # Prove the reused order for every live branch, including native flat
+    # fallback. A wrong external forest cannot silently corrupt accumulation.
+    order = np.asarray(native.order, dtype=np.int64).copy()
+    if order.shape != (count,) or not np.array_equal(np.sort(order), cells):
+        raise ValueError('Native flow order must contain every cell exactly once')
+    rank = np.empty(count, dtype=np.int64); rank[order] = cells
+    for receiver, weight in zip(receivers, weights):
+        active = weight > 0; source = cells[active]; target = receiver[active]
+        if ((target < 0).any() or (target >= count).any()
+                or np.any(height[target] > height[source])
+                or np.any(rank[target] <= rank[source])
+                or not np.all(np.any(adjacent[:, source] == target[None, :], axis=0))):
+            raise ValueError('Every live flow edge must descend actual ground or an ordered native flat')
+
+    # Cells in one layer cannot feed one another. NumPy's indexed scatter
+    # handles their shared downstream destinations without losing contributions.
+    level = np.zeros(count, dtype=np.int64)
+    for index, cell in enumerate(order):
+        if not index % 4096:
+            checkpoint()
+        for receiver, weight in zip(receivers, weights):
+            if weight[cell] > 0:
+                target = receiver[cell]
+                level[target] = max(level[target], level[cell]+1)
+    routed = np.flatnonzero(weights.sum(axis=0) > 0)
+    layer_cells = routed[np.argsort(level[routed], kind='stable')]
+    offsets = np.r_[0, np.flatnonzero(np.diff(level[layer_cells]))+1, len(layer_cells)]
+    max_slope = np.where(land_flat, np.maximum(slopes.max(axis=0), 0.), 0.).reshape(shape)
+    arrays = [receivers[0].reshape(shape), receivers[1].reshape(shape),
+              weights[0].reshape(shape), weights[1].reshape(shape), order,
+              max_slope, angle, layer_cells, offsets]
+    for value in arrays:
+        value.setflags(write=False)
+    return SplitDrainage(*arrays)
