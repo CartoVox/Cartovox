@@ -17,6 +17,20 @@ from .progress import checkpoint
 
 
 @dataclass(frozen=True)
+class ExchangeSegment:
+    start_fraction: float
+    end_fraction: float
+    start_level_m: float
+    end_level_m: float
+    external_inflow_m3: float
+    runoff_m3: float
+    rain_m3: float
+    evaporation_m3: float
+    seepage_m3: float
+    outflow_m3: float
+
+
+@dataclass(frozen=True)
 class ReservoirExchange:
     level_m: float
     depth_m: np.ndarray
@@ -31,11 +45,13 @@ class ReservoirExchange:
     outflow_m3: float
     relative_closure: float
     events: int
+    segments: tuple[ExchangeSegment, ...] | None = None
 
 
 def exchange_reservoir(ground_m, area_m2, *, initial_storage_m3,
                        external_inflow_m3=0., runoff_m3=0., rain_m=0.,
-                       evaporation_m=0., seepage_m=0., spill_level_m=None):
+                       evaporation_m=0., seepage_m=0., spill_level_m=None,
+                       record_segments=False):
     """Exchange water on a connected basin's hypsometry under constant rates.
 
     Every dry-cell runoff input must drain into this reservoir. External input
@@ -79,9 +95,23 @@ def exchange_reservoir(ground_m, area_m2, *, initial_storage_m3,
             raise ValueError('Reservoir exchange exceeds finite numeric range') from error
     if initial > capacity:
         raise ValueError('Initial storage exceeds the reservoir outlet capacity')
-    level = _water_level(z, areas, initial, ceiling)
+    # Reusing an exactly full state must begin at the outlet, not one ulp
+    # below it after inverting the hypsometry in a different summation order.
+    level = ceiling if ceiling is not None and initial == capacity else _water_level(z, areas, initial, ceiling)
     remaining = 1.; wet_time = np.zeros(z.size); fluxes = []; outflows = []
     events = 0
+    segments = [] if record_segments else None
+
+    def record(elapsed, start_level, end_level, values, outflow=0.):
+        if segments is None:
+            return
+        start = segments[-1].end_fraction if segments else 0.
+        end = 1. if elapsed == remaining else start+elapsed
+        if end <= start:
+            raise ValueError('Reservoir event duration is below the clock resolution')
+        segments.append(ExchangeSegment(float(start), float(end), float(start_level),
+            float(end_level), float(external*elapsed),
+            *(float(v*elapsed) for v in values), float(outflow)))
 
     def flux(wet_count):
         values = cumulative[:, wet_count].copy()
@@ -100,6 +130,7 @@ def exchange_reservoir(ground_m, area_m2, *, initial_storage_m3,
         above = int(np.searchsorted(z, level, side='right'))
         values, net = flux(below)
         if ceiling is not None and level >= ceiling and net >= 0:
+            record(remaining, level, level, values, net*remaining)
             wet_time[:below] += remaining
             fluxes.append(values*remaining); outflows.append(net*remaining)
             remaining = 0.; break
@@ -112,10 +143,12 @@ def exchange_reservoir(ground_m, area_m2, *, initial_storage_m3,
                 share = (net/scale)/(net/scale-upper_net/scale)
                 wet_time[:below] += remaining
                 wet_time[below:above] += share*remaining
+                record(remaining, level, level, values*(1.-share)+upper*share)
                 fluxes.append((values*(1.-share)+upper*share)*remaining)
                 remaining = 0.; break
             below = above; values = upper; net = upper_net
         if net == 0:
+            record(remaining, level, level, values)
             wet_time[:below] += remaining
             fluxes.append(values*remaining)
             remaining = 0.; break
@@ -131,7 +164,9 @@ def exchange_reservoir(ground_m, area_m2, *, initial_storage_m3,
         time_to_boundary = (boundary-level)/speed
         elapsed = min(remaining, time_to_boundary)
         wet_time[:below] += elapsed; fluxes.append(values*elapsed)
-        level = boundary if time_to_boundary <= remaining else level+speed*elapsed
+        next_level = boundary if time_to_boundary <= remaining else level+speed*elapsed
+        record(elapsed, level, next_level, values)
+        level = next_level
         if not math.isfinite(level):
             raise ValueError('Reservoir level exceeds finite numeric range')
         remaining = max(0., remaining-elapsed)
@@ -152,4 +187,5 @@ def exchange_reservoir(ground_m, area_m2, *, initial_storage_m3,
         raise ValueError('Reservoir budget exceeds finite numeric range')
     depth.setflags(write=False); occupation.setflags(write=False)
     return ReservoirExchange(level, depth, occupation, initial, final, external,
-                             *totals, outflow, relative, events)
+                             *totals, outflow, relative, events,
+                             tuple(segments) if segments is not None else None)

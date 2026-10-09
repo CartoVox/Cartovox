@@ -805,6 +805,10 @@ recorded here before Delta V7 is released.
   two-year numerical cycle in a verified isolated test basin and agrees under
   time subdivision. Coupled lake networks and production routing still need
   integration; this is not a replacement for the application's lake model yet.
+- Experimental reservoir networks now preserve when upstream overflow reaches
+  downstream lakes. Analytical checks and 856 eligible native basins verify
+  water accounting and time subdivision. Merging lakes, backwater and full
+  production integration remain unfinished; this is internal model groundwork.
 - The Render Studio/Oblique tester follow-up passed 110 focused source and
   module checks, 85 shared layout/stylesheet/theme checks, and 15 browser
   journeys with six intentional viewport skips. Coverage includes actual PNG
