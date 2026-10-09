@@ -9,7 +9,7 @@ import numpy as np
 from professionalization_world import build_professionalization_world
 from world.campaign import load_campaigns
 from world.climate_lab import plausibility
-from world.health import load_or_build_simulation_health
+from world.health import SCHEMA_VERSION, load_or_build_simulation_health
 from world.historical_maps import load_historical_map
 from world.lore_map import build_lore_overlay
 from world.map_catalog import build_map_catalog
@@ -71,7 +71,7 @@ def test_fixture_expresses_maps_health_climate_and_authoring_state(tmp_path):
         assert views[view_id]["available"], view_id
 
     health = load_or_build_simulation_health(str(world))
-    assert health["schema_version"] == 3
+    assert health["schema_version"] == SCHEMA_VERSION
     assert health["checks"]
     climate = plausibility(str(world))
     assert climate["checks"]

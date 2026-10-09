@@ -488,7 +488,15 @@
             elements.cellInspectorBody?.querySelector?.('[data-cell-rock-editor]'),
             {lat: Number(lat), lon: Number(lon)}, data.surface_geology);
           if (options.focusSection) {
-            revealSection(doc.getElementById?.(options.focusSection));
+            const section = doc.getElementById?.(options.focusSection);
+            revealSection(section);
+            // The compact drawer's body becomes scrollable after its first
+            // layout. Reapply this requested landing after that layout, unless
+            // another inspection or keyboard action has taken ownership.
+            doc.defaultView?.requestAnimationFrame?.(() => {
+              if (version === inspectVersion && state.activeWorldId === worldId
+                  && doc.activeElement === section) revealSection(section);
+            });
           }
           if (options.explainClimate) {
             await explainClimate(lat, lon);

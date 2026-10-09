@@ -2,7 +2,7 @@
  * CartoVox — Main Web Workspace Controller
  */
 
-const SIMULATION_HEALTH_SCHEMA_VERSION = 3;
+const SIMULATION_HEALTH_SCHEMA_VERSION = 4;
 // Keep this in lockstep with world.cell_inspector.CELL_RESPONSE_SCHEMA_VERSION.
 // The desktop bundle owns both halves of this contract; a focused regression
 // test fails the build if one changes without the other.

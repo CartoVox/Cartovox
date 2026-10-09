@@ -333,7 +333,7 @@
             case 'health-focus':
               actions.focusHealthFinding(
                 Number(control.dataset.latitude), Number(control.dataset.longitude),
-                control.dataset.layer || 'relief');
+                control.dataset.layer || 'relief', control.dataset.checkId || '');
               break;
             case 'health-repair':
               actions.prepareHealthRepair(encodeURIComponent(control.dataset.checkId || ''));

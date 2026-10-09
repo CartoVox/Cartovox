@@ -32,6 +32,15 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **River contradictions are easier to inspect.** Health and saved-world
+  validation now check every recorded dry river edge, so a local climb cannot
+  hide behind a reach's overall descent or a depression label. Findings show
+  the climb and link to ground measurements at its location. Older health
+  reports gain the check without rewriting their recorded findings. Intact
+  worlds remain saveable with explicit physical errors in their build receipt;
+  scientific validation and release checks still fail those contradictions.
+  This exposes remaining uphill rivers; it does not claim to repair them.
+
 - **Pressure readings use consistent units.** Weather Year and Climate Lab
   now call the signed seasonal values "Pressure anomaly" in hPa. Map titles
   and saved-field descriptions agree; these values are departures, not absolute

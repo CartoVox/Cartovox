@@ -233,7 +233,7 @@ def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = Tru
                 if not isinstance(value, dict) or not value:
                     raise ValueError(f"World publication has an empty or invalid {name}")
         validation = validate_saved_world(root) if numerical else None
-        if validation and not validation["passed"]:
+        if validation and not validation.get("integrity_passed", validation["passed"]):
             failed = [row["id"] for row in validation["checks"] if row["status"] == "error"]
             raise ValueError(f"World publication validation failed: {', '.join(failed)}")
         files = {name: _fingerprint(_safe_path(root, name)) for name in _inventory(root)}
@@ -243,7 +243,14 @@ def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = Tru
             "completed_at": time.time(), "files": files,
             "outputs": {"numerical": numerical, "summary": summary},
             "validation": ({"schema_version": validation["schema_version"],
-                            "counts": validation["counts"]} if validation else None),
+                            "counts": validation["counts"],
+                            "passed": validation["passed"],
+                            "integrity_passed": validation.get("integrity_passed", validation["passed"]),
+                            "dry_channel_consistency_passed": validation.get("dry_channel_consistency_passed"),
+                            "physical_errors": [row for row in validation["checks"]
+                                                if row["status"] == "error"
+                                                and row["evidence"].get("failure_kind") == "physical_contradiction"]}
+                           if validation else None),
         }
         if record.get("retired_outputs"):
             completed["retired_outputs"] = dict(record["retired_outputs"])

@@ -1038,6 +1038,13 @@ def validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
         checks.append(saved_climate_coupling_check(root, archive))
         from .drainage_validation import saved_checks as saved_drainage_checks
         checks.extend(saved_drainage_checks(root, archive))
+        from .channel_validation import channel_height_check
+        graph_path = root / "hydrology_graph.json"
+        if graph_path.is_file() and graph_path.name not in invalid_companions:
+            checks.append(_json_check(graph_path, lambda graph: channel_height_check(
+                archive["elevation"], archive["land"],
+                archive["lake"] if "lake" in names else None,
+                graph.get("river_reaches") or [])))
         from .transport_integrity import saved_route_ground_check
         checks.append(saved_route_ground_check(root, archive))
         shape = tuple(archive["elevation"].shape) if "elevation" in names else None
@@ -1089,6 +1096,10 @@ def validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
         from .military_validation import check_saved_military
         checks.append(check_saved_military(root))
     payload = report["checks"] + [result.to_dict() for result in checks]
+    errors = [row for row in payload if row["status"] == "error"]
+    physical = [row for row in errors
+                if row["id"] == "hydrology.dry_channel_heights"
+                and row["evidence"].get("failure_kind") == "physical_contradiction"]
     return {
         "schema_version": VALIDATION_SCHEMA_VERSION,
         "archive_schema_version": report["archive_schema_version"],
@@ -1100,4 +1111,11 @@ def validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
             for status in ("pass", "warning", "error")
         },
         "passed": all(row["status"] != "error" for row in payload),
+        # Saving inspectable proxy results and qualifying coherent physical
+        # results are separate gates. Malformed channel evidence remains an
+        # integrity error; a measured dry climb remains a scientific failure.
+        "integrity_passed": len(errors) == len(physical),
+        "dry_channel_consistency_passed": next(
+            (True if row["status"] == "pass" else False if row["status"] == "error" else None
+             for row in payload if row["id"] == "hydrology.dry_channel_heights"), None),
     }

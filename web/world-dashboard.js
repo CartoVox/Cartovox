@@ -1148,7 +1148,7 @@
           const location = check.location || null;
           const actions = [];
           if (location) {
-            actions.push(`<button type="button" class="health-action" data-ui-action="health-focus" data-latitude="${Number(location.latitude)}" data-longitude="${Number(location.longitude)}" data-layer="${escapeHtml(location.layer || 'relief')}">View</button>`);
+            actions.push(`<button type="button" class="health-action" data-ui-action="health-focus" data-check-id="${escapeHtml(check.id)}" data-latitude="${Number(location.latitude)}" data-longitude="${Number(location.longitude)}" data-layer="${escapeHtml(location.layer || 'relief')}">View</button>`);
           }
           if (location && check.repair) {
             actions.push(`<button type="button" class="health-action health-action-repair" data-ui-action="health-repair" data-check-id="${escapeHtml(check.id)}">Prepare repair</button>`);

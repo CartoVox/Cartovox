@@ -21,7 +21,7 @@ from .sphere import Grid
 from .tectonics import ARC, COLLIDE, RIDGE, SUBDUCT
 
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 FINDING_SCHEMA_VERSION = 1
 _PENALTIES = {"error": 18, "warning": 5}
 
@@ -54,6 +54,7 @@ _ISSUE_TITLES = {
     "hydrology.lake_outlets": "Lake outlets disagree with solved water regimes",
     "hydrology.lake_water_balance": "Lake water budgets do not conserve mass",
     "hydrology.reach_monotonicity": "Some river reaches flow uphill on the delivered terrain",
+    "hydrology.dry_channel_heights": "Dry river channels climb the delivered terrain or lack valid evidence",
     "hydrology.network_form": "The river network branches outside the dendritic band",
     "civilization.suitability_bounds": "Settlement suitability escaped its normalized range",
     "civilization.hearths_on_land": "Civilization cradles were placed in open water",
@@ -161,6 +162,9 @@ class _Report:
             "information": sum(c["status"] in {"info", "not_applicable"}
                                for c in self.checks),
         }
+        counts["physical_contradictions"] = sum(
+            c["status"] == "error" and c["evidence"].get("failure_kind") == "physical_contradiction"
+            for c in self.checks)
         penalty = sum(_PENALTIES.get(c["status"], 0) for c in self.checks)
         score = max(0, 100 - penalty)
         status = "attention" if counts["errors"] else (
@@ -170,6 +174,13 @@ class _Report:
         elif status == "review":
             summary = (f"{counts['warnings']} unusual pattern"
                        f"{'s deserve' if counts['warnings'] != 1 else ' deserves'} an author review.")
+        elif counts["physical_contradictions"]:
+            physical = counts["physical_contradictions"]
+            other = counts["errors"] - physical
+            summary = (f"{physical} physical contradiction{'s' if physical != 1 else ''} "
+                       "should be resolved before treating this world as coherent."
+                       + (f" {other} additional error{'s' if other != 1 else ''} needs review."
+                          if other else ""))
         else:
             summary = (f"{counts['errors']} integrity issue"
                        f"{'s' if counts['errors'] != 1 else ''} should be resolved before export.")
@@ -1100,6 +1111,20 @@ def _hydrology_network_checks(report: _Report, grid: Grid,
 
     if not reaches:
         return
+    from .channel_validation import channel_height_check
+    channel = channel_height_check(arrays.get("elevation"), arrays.get("land"),
+                                   arrays.get("lake"), reaches)
+    location = (_location(grid, channel.location["row"], channel.location["column"], "relief")
+                if channel.location else None)
+    report.add(
+        channel.id, "Hydrology", channel.status,
+        "Dry river channels agree with the delivered terrain", channel.message,
+        evidence=channel.evidence, location=location, units="m",
+        affected_count=channel.evidence.get("uphill_dry_edges"),
+        expectation="Every dry surface channel edge descends or is level within saved height precision.",
+        suggested_action="Inspect the marked river segment, delivered relief and lake boundary; reconcile terrain, flow and lake budgets together.",
+        caveat="Wet contacts are counted separately. This checks native channel cells, not spline artwork or a solved lake water surface.",
+    )
     form = network_form_metrics(
         reaches, elevation=arrays.get("elevation"),
         drainage_km2=arrays.get("drainage_km2"), radius_km=radius_km)
@@ -1123,9 +1148,9 @@ def _hydrology_network_checks(report: _Report, grid: Grid,
                       "reference_range": [low, high]},
             affected_count=int(monotonic["uphill_count"]),
             affected_share=round(float(share), 6),
-            expectation=(f"At most {high:.0%} of reaches climb on the delivered "
-                         "surface; routing runs on a conditioned surface, so a "
-                         "small share is expected where terrain was filled."),
+            expectation=("This legacy network statistic compares reach endpoints; "
+                         "the separate dry-channel check assesses every native edge. "
+                         "Its broad reference band is not permission for uphill dry rivers."),
             suggested_action=("Compare the filled and routing surfaces before "
                               "attributing this to routing; heavy sculpt edits "
                               "and low-resolution grids raise it."),
@@ -1568,5 +1593,19 @@ def load_or_build_simulation_health(world_dir: str) -> Dict[str, Any]:
     if isinstance(saved, dict):
         normalized = normalize_simulation_health(saved)
         if normalized is not None:
+            # Preserve revision-specific recorded findings, but do not let an
+            # older healthy score conceal the newly checked native channels.
+            from .channel_validation import CHECK_ID
+            if (not any(row.get("id") == CHECK_ID for row in normalized["checks"])
+                    and os.path.isfile(os.path.join(world_dir, "world_data.npz"))):
+                current = build_saved_simulation_health(world_dir)
+                channel = next((row for row in current["checks"] if row["id"] == CHECK_ID), None)
+                if channel is not None:
+                    merged = _Report(str(normalized.get("generated_from", "saved report")))
+                    merged.checks = [*normalized["checks"], channel]
+                    totals = merged.finish(normalized.get("model_scope", []))
+                    normalized.update({key: totals[key] for key in ("checks", "counts", "status", "summary")})
+                    normalized["score"] = max(0, int(normalized.get("score", 100)) + channel["score_effect"])
+                    normalized["supplemental_checks_source"] = "Current saved native channels; original recorded findings retained"
             return normalized
     return build_saved_simulation_health(world_dir)

@@ -787,6 +787,7 @@
 
       function focusCoordinate(
         latitude, longitude, layer = 'relief', inspectCell = true, marker = null,
+        inspectorOptions = undefined,
       ) {
         if (!state.activeWorldId) return;
         showFocusMarker(null);
@@ -825,9 +826,10 @@
           if (inspectCell) {
             context.inspectMapCell?.(
               Number(latitude), Number(longitude), marker ? {
+                ...inspectorOptions,
                 selectionLabel: marker.label || '',
                 selectionDetail: marker.detail || '',
-              } : undefined);
+              } : inspectorOptions);
           }
         };
         const image = elements.activeMapImg;

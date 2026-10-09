@@ -284,7 +284,11 @@
         return true;
       }
 
-      function focusHealthFinding(latitude, longitude, layer = 'relief') {
+      function focusHealthFinding(latitude, longitude, layer = 'relief', checkId = '') {
+        if (checkId === 'hydrology.dry_channel_heights') {
+          return actions.focusWorldMapCoordinate(latitude, longitude, layer, true, null,
+            { focusSection: 'cell-section-ground' });
+        }
         return actions.focusWorldMapCoordinate(latitude, longitude, layer, true);
       }
 

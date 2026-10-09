@@ -327,6 +327,26 @@ def test_new_focus_request_cancels_the_old_image_callback():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_requested_inspector_section_opens_only_after_the_map_focus_is_ready():
+    result = _run("""
+      image.complete=false;image.naturalWidth=0;image.naturalHeight=0;
+      const calls=[];
+      const controller=mapInteractions.create({document,window:windowTarget,state,elements,
+        mapGeometry:{geoRectInLayout:()=>({width:800,height:400}),
+          latLonToPoint:()=>({x:2,y:1})},
+        mapWorkspace:{focusPoint:()=>{calls.push('focused');return {zoom:3,pan:{x:0,y:0}};}},
+        inspectMapCell:(lat,lon,options)=>calls.push(['inspect',state.mapZoom,lat,lon,options])});
+      controller.focusCoordinate(1,2,'relief',true,null,{focusSection:'cell-section-ground'});
+      const before=calls.length;
+      image.naturalWidth=100;image.naturalHeight=50;
+      [...image.listeners.get('load')][0]();
+      process.stdout.write(JSON.stringify({before,calls}));
+    """)
+    assert result == {"before": 0, "calls": ["focused", ["inspect", 3, 1, 2,
+        {"focusSection": "cell-section-ground"}]]}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_dismissing_a_place_cancels_its_pending_focus_without_removing_map_labels():
     result = _run("""
       image.complete=false; image.naturalWidth=0;

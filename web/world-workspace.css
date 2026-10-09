@@ -1,5 +1,27 @@
 @layer reset, tokens, base, components, workspaces, theme, overrides;
 
+@media (max-width: 899px) {
+@layer workspaces {
+  /* Compact inspectors keep the heading above one scrollable reading body.
+     The older document-flow rule left that body unbounded inside a capped
+     drawer, so a requested section could be focused but remain clipped. */
+  #app #map-viewport > #cell-inspector.world-tool-drawer {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #app #map-viewport > #cell-inspector.world-tool-drawer > .cell-inspector-head {
+    flex: 0 0 auto;
+  }
+  #app #map-viewport > #cell-inspector.world-tool-drawer > .cell-inspector-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+  }
+}
+}
+
 @layer workspaces {
 /* Map-first World workspace
    -------------------------
