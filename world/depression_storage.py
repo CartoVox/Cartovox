@@ -10,14 +10,14 @@ It does not yet replace the seasonal Hydrology solver or exported river graph.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 
 import numpy as np
 
 from .depression_hierarchy import build_hierarchy, native_drainage
 from .surface_topology import neighbours
-from .depression_paths import SpillTransfer, spill_paths
+from .depression_paths import SpillTransfer, spill_paths, spill_channel
 from .surface_water_boundary import surface_heads
 
 
@@ -173,6 +173,27 @@ def _fill(geometry, water_m3, initial_depth_m=None, record_spills=False):
             node_id = parent
         return node_id
 
+    def record_transfer(path, volume, source_storage, receiving_pool=None):
+        if transfers is None:
+            return
+        event = SpillTransfer(path, volume, source_storage)
+        args = {}
+        if receiving_pool is not None:
+            node = hierarchy.nodes[receiving_pool-1]
+            cells = hierarchy.cells(receiving_pool)
+            # Use the exact topological state already established by filling.
+            # Inverting a zero-height full join can return birth minus one ulp.
+            if full[receiving_pool] and node.spill_m is not None:
+                head = node.spill_m
+            elif node.children and extra[receiving_pool] <= 0:
+                head = node.birth_m
+            else:
+                head = _water_level(z.ravel()[cells], geometry.areas[cells],
+                                    stored[receiving_pool], node.spill_m)
+            args = dict(receiving_pool=receiving_pool, receiving_head_m=head)
+        channel = spill_channel(geometry, event, **args)
+        transfers.append(replace(event, channel_at_start=channel))
+
     for leaf in np.flatnonzero(direct):
         current = int(leaf); volume = float(direct[leaf]); visited = set()
         while volume > 0:
@@ -201,13 +222,11 @@ def _fill(geometry, water_m3, initial_depth_m=None, record_spills=False):
             for path in geometry.spill_routes(current):
                 target = path.terminal
                 if not mask.ravel()[target]:
-                    if transfers is not None:
-                        transfers.append(SpillTransfer(path, volume, float(stored[current])))
+                    record_transfer(path, volume, float(stored[current]))
                     ocean += volume; volume = 0.; break
                 target_id = active_pool(int(hierarchy.owner.ravel()[target]))
                 if target_id not in visited:
-                    if transfers is not None:
-                        transfers.append(SpillTransfer(path, volume, float(stored[current])))
+                    record_transfer(path, volume, float(stored[current]), target_id)
                     destination = target_id; break
             if volume <= 0:
                 break

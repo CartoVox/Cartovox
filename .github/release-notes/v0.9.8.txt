@@ -809,6 +809,11 @@ recorded here before Delta V7 is released.
   downstream lakes. Analytical checks and 856 eligible native basins verify
   water accounting and time subdivision. Merging lakes, backwater and full
   production integration remain unfinished; this is internal model groundwork.
+- Reference spill traces now distinguish dry channels from submerged paths,
+  marking where they meet a receiving lake or the ocean. All 1,100 checked
+  native transfers preserve their water and original routes. Contacts describe
+  the start of each transfer; moving shorelines and public river integration
+  still require the remaining model work.
 - The Render Studio/Oblique tester follow-up passed 110 focused source and
   module checks, 85 shared layout/stylesheet/theme checks, and 15 browser
   journeys with six intentional viewport skips. Coverage includes actual PNG

@@ -24,10 +24,29 @@ class SpillPath:
 
 
 @dataclass(frozen=True)
+class SpillChannel:
+    """Channel geometry at one receiving-water state, not interval discharge.
+
+    Source cells cross the full source pool and crest. Dry cells begin at the
+    crest and stop before receiving water; inlet_fraction interpolates ground
+    along inlet_edge (0=last dry centre, 1=first wet centre). This is sampled
+    terrain interpolation, not a subgrid shoreline survey.
+    """
+    source_cells: tuple[int, ...]
+    dry_cells: tuple[int, ...]
+    receiver_kind: str
+    receiving_pool: int | None
+    receiving_head_m: float | None
+    inlet_edge: tuple[int, int] | None
+    inlet_fraction: float | None
+
+
+@dataclass(frozen=True)
 class SpillTransfer:
     path: SpillPath
     volume_m3: float
     source_storage_m3: float
+    channel_at_start: SpillChannel | None = None
 
 
 def spill_paths(geometry, node_id):
@@ -69,7 +88,7 @@ def spill_paths(geometry, node_id):
     return tuple(routes)
 
 
-def validate_spill_transfer(geometry, transfer):
+def _validate_spill_path(geometry, transfer):
     """Independently check edge geometry, surface heads and the claimed full pool.
 
     This is a local transfer check, not independent replay of a seasonal world
@@ -109,3 +128,85 @@ def validate_spill_transfer(geometry, transfer):
     if (receiver[path.terminal] >= 0
             or not np.array_equal(receiver[tail[:-1]], tail[1:])):
         raise ValueError('Spill tail must follow native drainage to a real terminal')
+
+
+def spill_channel(geometry, transfer, *, receiving_pool=None, receiving_head_m=None):
+    """Clip a validated spill tail at a prescribed connected receiving pool.
+
+    Callers supply the receiver's actual head at the observation time. This
+    helper does not evolve the pool or assume the head remains fixed through a
+    finite transfer. A land receiver requires its active hierarchy pool/head;
+    an ocean receiver uses the geometry's prescribed ocean surface.
+    """
+    _validate_spill_path(geometry, transfer)
+    path = transfer.path
+    z = geometry.elevation.ravel(); land = geometry.land.ravel()
+    cells = np.asarray(path.cells)
+    if not land[path.terminal]:
+        if receiving_pool is not None or receiving_head_m is not None:
+            raise ValueError('Ocean inlet uses the prescribed ocean surface')
+        head = geometry.ocean_level_m
+        wet = ~land[cells]
+        kind = 'ocean'
+    else:
+        if (isinstance(receiving_pool, (bool, np.bool_))
+                or not isinstance(receiving_pool, (int, np.integer))
+                or not 1 <= receiving_pool <= len(geometry.hierarchy.nodes)):
+            raise ValueError('Land inlet requires an active receiving pool')
+        node = geometry.hierarchy.nodes[receiving_pool-1]
+        members = geometry.hierarchy.cells(receiving_pool)
+        if (receiving_head_m is None or np.ndim(receiving_head_m) != 0
+                or isinstance(receiving_head_m, (bool, np.bool_))):
+            raise ValueError('Receiving head must be a finite pool level')
+        head = float(receiving_head_m)
+        if (not np.isfinite(head) or head < np.min(z[members])
+                or (node.children and head < node.birth_m)
+                or (node.spill_m is not None and head > node.spill_m)):
+            raise ValueError('Receiving head must lie within its active pool')
+        if path.terminal not in members:
+            raise ValueError('Receiving pool must contain the spill terminal')
+        wet = np.isin(cells, members) & (z[cells] < head)
+        kind = 'lake'
+    if head > path.head_m:
+        raise ValueError('Receiving water causes unsupported spill backwater')
+    tail_wet = np.flatnonzero(wet[path.crest_end+1:])
+    source = path.cells[:path.crest_end+1]
+    if not tail_wet.size:
+        return SpillChannel(source, path.cells[path.crest_end:], 'dry_pit',
+                            int(receiving_pool), None, None, None)
+    index = int(tail_wet[0])+path.crest_end+1
+    first, second = path.cells[index-1:index+1]
+    if z[first] < head or z[second] > head:
+        raise ValueError('Inlet edge must bracket the receiving surface')
+    difference = z[first]-z[second]
+    # Coincident ocean/land samples at the prescribed datum meet at the dry
+    # endpoint. Lake samples are strictly submerged, so have nonzero slope.
+    fraction = float((z[first]-head)/difference) if difference > 0 else 0.
+    return SpillChannel(source, path.cells[path.crest_end:index], kind,
+                        int(receiving_pool) if receiving_pool is not None else None,
+                        float(head), (first, second), fraction)
+
+
+def validate_spill_transfer(geometry, transfer):
+    """Check path/budget evidence and any recorded channel snapshot.
+
+    Channel replay verifies the interpretation of its declared receiving head;
+    only the storage integrator can establish that head's time provenance.
+    """
+    _validate_spill_path(geometry, transfer)
+    channel = transfer.channel_at_start
+    if channel is None:
+        return
+    args = {}
+    if channel.receiver_kind != 'ocean':
+        pool = channel.receiving_pool
+        if (isinstance(pool, (bool, np.bool_)) or not isinstance(pool, (int, np.integer))
+                or not 1 <= pool <= len(geometry.hierarchy.nodes)):
+            raise ValueError('Channel snapshot requires a valid receiving pool')
+        head = channel.receiving_head_m
+        if channel.receiver_kind == 'dry_pit':
+            head = float(np.min(geometry.elevation.ravel()[geometry.hierarchy.cells(pool)]))
+        args = dict(receiving_pool=pool, receiving_head_m=head)
+    expected = spill_channel(geometry, transfer, **args)
+    if channel != expected:
+        raise ValueError('Channel snapshot does not match its receiving surface')
