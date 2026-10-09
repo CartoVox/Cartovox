@@ -151,6 +151,12 @@
           ['Ground before dawn in summer', about(summer.predawn_c)],
           ['Ground at midday / before dawn in winter', cellMeasurementRange('temperature-c', [winter.midday_c, winter.predawn_c], 0)],
           ['Underfoot', cellValue(ground.underfoot)],
+          ...(ground.forcing?.atmosphere ? [
+            ['Ground pressure model', cellValue('Dry-air grey column estimate')],
+            ['Reference pressure / gravity', cellValue(`${ground.forcing.atmosphere.surface_pressure_bar} bar / ${ground.forcing.atmosphere.gravity_ms2} m/s²`)],
+            ['Estimated summer pressure here', Number.isFinite(summer.atmosphere?.local_pressure_bar)
+              ? cellValue(`${summer.atmosphere.local_pressure_bar.toFixed(3)} bar`) : cellValue(null)],
+          ] : []),
         ];
       }
 

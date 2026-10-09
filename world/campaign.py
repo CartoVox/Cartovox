@@ -214,6 +214,14 @@ def _ground_evidence(value):
                 kept['sources'] = {key: _text(sources[key], 120) for key in
                     ('obliquity_deg', 'eccentricity', 'precession_deg',
                      'semi_major_axis_au', 'stellar_flux') if isinstance(sources.get(key), str)}
+            atmosphere = forcing.get('atmosphere')
+            if isinstance(atmosphere, Mapping):
+                inputs = _finite_readings(atmosphere, {'surface_pressure_bar': (0, 20),
+                    'gravity_ms2': (.5, 40), 'gas_constant_j_kg_k': (287, 287)})
+                if len(inputs) == 3 and atmosphere.get('model') == 'dry-air grey column':
+                    kept['atmosphere'] = {**inputs, 'model': atmosphere['model'],
+                        'source': _text(atmosphere.get('source'), 120),
+                        'pressure_unit': 'bar', 'gravity_unit': 'm/s2'}
             result['ground_forcing'] = kept
     return result
 
@@ -252,6 +260,9 @@ def _normalise_weather(value: Any) -> Dict[str, Any] | None:
             **_finite_readings(row, {'ground_midday_c': (-273.15, 10000),
                 'ground_predawn_c': (-273.15, 10000),
                 'ground_stellar_flux_wm2': (0, 1e12), 'ground_declination_deg': (-90, 90),
+                'ground_pressure_bar': (0, 20),
+                'ground_energy_residual_wm2': (-.1, .1), 'ground_cycle_change_c': (0, .05),
+                'ground_spinup_days': (3, 60),
                 'lat': (-90, 90), 'lon': (-180, 180), 'day_of_year': (0, 100000)}),
             **({'ground': _text(row['ground'], 120)} if isinstance(row.get('ground'), str) else {}),
         })

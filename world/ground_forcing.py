@@ -10,7 +10,7 @@ import numpy as np
 
 from .orbit import OrbitalState, fixed_orbital_state, orbital_distance_au, stellar_flux_wm2, solar_declination
 
-GROUND_READING_VERSION = 2
+GROUND_READING_VERSION = 3
 GEOMETRY = {
     'orbital_obliquity_deg': 'obliquity_deg',
     'orbital_eccentricity': 'eccentricity',
@@ -31,6 +31,8 @@ class GroundForcing:
     orbit: OrbitalState
     annual_flux_wm2: float | None
     sources: tuple
+    surface_pressure_bar: float = 1.0
+    gravity_ms2: float = 9.80665
 
     def flux(self, phase):
         if self.annual_flux_wm2 is None:
@@ -49,7 +51,13 @@ class GroundForcing:
                 'precession_deg': self.orbit.precession_deg,
                 'semi_major_axis_au': self.orbit.semi_major_axis_au,
                 'annual_flux_wm2': self.annual_flux_wm2,
-                'flux_unit': 'W/m2', 'declination_unit': 'degrees'}
+                'flux_unit': 'W/m2', 'declination_unit': 'degrees',
+                'atmosphere': {'model': 'dry-air grey column',
+                    'source': 'normalized planet config',
+                    'surface_pressure_bar': self.surface_pressure_bar,
+                    'gravity_ms2': self.gravity_ms2,
+                    'pressure_unit': 'bar', 'gravity_unit': 'm/s2',
+                    'gas_constant_j_kg_k': 287.0}}
 
 
 def saved_ground_forcing(cfg, fields, legacy=None):
@@ -89,4 +97,5 @@ def saved_ground_forcing(cfg, fields, legacy=None):
             orbit.precession_deg, orbit.semi_major_axis_au, orbit.star_luminosity_solar,
             orbit.solar_constant_wm2)):
         raise ValueError('Invalid saved ground forcing report')
-    return GroundForcing(orbit, annual, tuple(sources.items()))
+    return GroundForcing(orbit, annual, tuple(sources.items()),
+                         float(cfg.surface_pressure_bar), float(cfg.gravity))

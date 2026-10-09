@@ -107,7 +107,7 @@ def test_inspector_scoped_inspector_and_journey_use_same_snapshot(tmp_path):
     cell = inspect_world_cell(str(tmp_path), 11.25, 11.25)
     ground = cell['climate']['ground']
     assert ground is not None
-    assert ground['forcing']['reading_version'] == 2
+    assert ground['forcing']['reading_version'] == 3
     assert ground['forcing']['obliquity_deg'] == 60
     forcing = saved_ground_forcing(PlanetConfig(), fields)
     assert ground['summer']['stellar_flux_wm2'] == forcing.flux(.5)

@@ -197,6 +197,23 @@ def polar_lowland_and_plateau(width: int = 144,
                     "plateau_ice_minimum": 0.5})
 
 
+def ground_atmosphere_columns(width: int = 65, height: int = 33) -> ReferenceWorld:
+    """Equal dry ground under pressure columns from thin to dense, sea level
+    to high plateau. This isolates the ground atmosphere, not global climate."""
+    pressure = np.broadcast_to(np.geomspace(.05, 20., width)[None, :], (height, width)).copy()
+    elevation = np.broadcast_to(np.linspace(0., 25000., height)[:, None], (height, width)).copy()
+    return _world('ground-atmosphere-columns',
+        'Constant-temperature dry columns varying only pressure and elevation.',
+        {'elevation': elevation, 'land': np.ones((height, width), bool),
+         'surface_pressure_bar': pressure, 'air_mean_c': np.full((height, width), 25.),
+         'dryness': np.ones((height, width))},
+        exact=('local pressure decreases with height at fixed reference pressure',
+               'shortwave transmission and sky emissivity remain in [0,1]',
+               'heat transfer is proportional to local pressure at fixed temperature'),
+        qualitative=('thin columns permit greater ground day/night swings',),
+        tolerances={'fraction_error': 1e-12})
+
+
 BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
     "tilted-plane": tilted_plane,
     "cone": cone,
@@ -209,6 +226,7 @@ BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
     "signed-plate-boundaries": signed_plate_boundaries,
     "wind-driven-basin": wind_driven_basin,
     "polar-lowland": polar_lowland_and_plateau,
+    "ground-atmosphere-columns": ground_atmosphere_columns,
 }
 
 

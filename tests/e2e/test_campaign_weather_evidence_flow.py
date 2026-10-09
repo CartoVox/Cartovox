@@ -98,7 +98,8 @@ def test_campaign_keeps_actual_ground_readings_and_marks_an_edited_path(atlas_pa
         assert weather[key] == result['chosen']['summary'][key]
     for actual, recorded in zip(result['chosen']['timeline'], weather['timeline'], strict=True):
         for key in ('ground_midday_c', 'ground_predawn_c', 'ground',
-                'ground_stellar_flux_wm2', 'ground_declination_deg', 'lat', 'lon', 'day_of_year'):
+                'ground_stellar_flux_wm2', 'ground_declination_deg', 'ground_pressure_bar',
+                'ground_energy_residual_wm2', 'ground_cycle_change_c', 'ground_spinup_days', 'lat', 'lon', 'day_of_year'):
             if key in actual:
                 assert recorded[key] == actual[key]
             else:

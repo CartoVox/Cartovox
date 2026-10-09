@@ -193,3 +193,21 @@ def test_recorded_ground_and_route_are_independent_of_later_map_edits():
     assert 'declination -23.123456789°' in result['text']
     assert 'saved climate archive' in result['text']
     assert 'Hottest ground: 0 °C' in result['text']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_campaign_copies_pressure_context_and_exports_local_pressure():
+    result = _run(ROUTE_WEATHER + """
+      routeWeather.chosen.summary.ground_forcing = {reading_version:3,
+        atmosphere:{model:'dry-air grey column',surface_pressure_bar:.05,gravity_ms2:20}};
+      routeWeather.chosen.timeline[2].ground_pressure_bar = .04;
+      routeWeather.chosen.timeline[2].ground_energy_residual_wm2 = -.07;
+      routeWeather.chosen.timeline[2].ground_spinup_days = 9;
+      const record = campaign.trackWeatherFromRoute(routeWeather);
+      routeWeather.chosen.summary.ground_forcing.atmosphere.surface_pressure_bar = 20;
+      return {record,text:campaign.weatherTimelineMarkdown({weather:record})};
+    """)
+    assert result['record']['ground_forcing']['atmosphere']['surface_pressure_bar'] == .05
+    assert result['record']['timeline'][2]['ground_energy_residual_wm2'] == -.07
+    assert result['record']['timeline'][2]['ground_spinup_days'] == 9
+    assert 'local pressure 0.04 bar' in result['text']

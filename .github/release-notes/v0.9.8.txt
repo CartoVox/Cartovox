@@ -508,6 +508,13 @@ recorded here before Delta V7 is released.
 
 ## Maps
 
+- **Ground estimates respond to pressure and settle before being shown.**
+  Inspector, dossier and journey readings use the planet's pressure and gravity
+  in a compact dry-air atmosphere model. High-altitude sunlight stays bounded.
+  The soil column now checks its repeating temperature cycle and heat budget;
+  the former fixed three-day warm-up could leave a biased reading. Estimates
+  identify their atmosphere inputs. Existing worlds refresh these derived
+  readings on request; saved campaign plans retain their original conditions.
 - **Ground heat follows the saved orbit.** Cell inspections, dossiers and journey
   readings now use the climate archive's orbital geometry and stellar flux.
   Eccentric orbits change sunlight through the year, using the same equations as

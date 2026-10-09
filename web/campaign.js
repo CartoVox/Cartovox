@@ -11,7 +11,8 @@
      The Travel tab reads the weather day by day; the campaign keeps a
      compact copy so the table can see what the party sailed into. */
   const groundRowKeys = ['ground_midday_c', 'ground_predawn_c', 'ground',
-    'ground_stellar_flux_wm2', 'ground_declination_deg', 'lat', 'lon', 'day_of_year'];
+    'ground_stellar_flux_wm2', 'ground_declination_deg', 'ground_pressure_bar',
+    'ground_energy_residual_wm2', 'ground_cycle_change_c', 'ground_spinup_days', 'lat', 'lon', 'day_of_year'];
   const groundSummaryKeys = ['ground_reading_version', 'ground_days',
     'scorching_ground_days', 'hottest_ground_c', 'hottest_ground', 'underfoot'];
   const supplied = (value, keys) => Object.fromEntries(keys.filter(key =>
@@ -74,7 +75,8 @@
       sheet_saved: Boolean(data.sheet_saved),
       ...supplied(summary, groundSummaryKeys),
       ...(summary.ground_forcing ? { ground_forcing: {
-        ...summary.ground_forcing, sources: { ...summary.ground_forcing.sources } } } : {}),
+        ...summary.ground_forcing, sources: { ...summary.ground_forcing.sources },
+        ...(summary.ground_forcing.atmosphere ? { atmosphere: { ...summary.ground_forcing.atmosphere } } : {}) } } : {}),
       ...(data.original_route ? { original_route: data.original_route.map(point => [...point]) } : {}),
       timeline,
       encounters: (data.chosen.encounters || []).map(row => ({
@@ -132,7 +134,8 @@
       `| ${row.day} | ${row.date} | ${row.at_sea ? 'at sea' : 'ashore'} | ${row.wind_ms} m/s toward ${row.wind_toward} `
       + `| ${row.temperature_c} °C | ${[...(row.flags || []), groundRowNote(row),
         Number.isFinite(row.ground_stellar_flux_wm2) ? `sunlight ${row.ground_stellar_flux_wm2} W/m2` : '',
-        Number.isFinite(row.ground_declination_deg) ? `declination ${row.ground_declination_deg}°` : '']
+        Number.isFinite(row.ground_declination_deg) ? `declination ${row.ground_declination_deg}°` : '',
+        Number.isFinite(row.ground_pressure_bar) ? `local pressure ${row.ground_pressure_bar} bar` : '']
         .filter(Boolean).join('; ').replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ')} |`));
     lines.push('');
     if (weather.note) lines.push(`_${weather.note}_`, '');

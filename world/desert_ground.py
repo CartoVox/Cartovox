@@ -20,7 +20,7 @@ about sand. It adds two honest things on top of it:
 
 * **Ground temperature by day and by night** (`ground_day_night`), derived
   from the solved seasonal air temperature, the world's own star and tilt,
-  the latitude, the height of the ground and how dry the country is. It is a
+  the latitude, height, pressure, gravity and how dry the country is. It is a
   one-dimensional surface energy balance over a conducting soil column,
   stepped through a day until it repeats: sunlight absorbed according to the
   ground's albedo, longwave radiation out and back from the sky, heat carried
@@ -59,14 +59,62 @@ HEAT_CAPACITY = 1.3e6
 #: night, when the ground cools by radiation largely on its own.
 TRANSFER_DAY = 15.0
 TRANSFER_NIGHT = 4.0
-#: Days stepped before the answer is read: the ground column starts at the
-#: day's likely mean and repeats to well under a tenth of a degree by then.
-SPIN_UP_DAYS = 3
+#: Minimum warm-up cycles; publication also requires cyclic temperatures and
+#: mean surface heat input to close within the explicit tolerances below.
+SPIN_UP_DAYS = 3  # minimum; output is read only after the repeating cycle closes
+MAX_SPIN_UP_DAYS = 60
+CYCLE_TOLERANCE_C = .05
+ENERGY_TOLERANCE_WM2 = .1
 #: Largest step, as a fraction of the skin layer's own relaxation time
 #: (conduction plus exchange with air and sky), the explicit step may take.
-#: Forward stepping diverges at 2; 1.8 keeps a margin and leaves every day of
-#: up to 48 hours on its conduction-limited step, bit for bit as before.
+#: Forward stepping diverges at 2; 1.8 keeps a margin, including dense air and
+#: slow rotation where surface exchange can set the stricter step.
 STEP_EXCHANGE_LIMIT = 1.8
+REFERENCE_GRAVITY_MS2 = 9.80665
+DRY_AIR_GAS_CONSTANT = 287.0  # J kg-1 K-1; composition is an explicit approximation.
+
+
+def ground_atmosphere(air_mean_c, elevation_m, dryness, surface_pressure_bar=1.0,
+                      gravity_ms2=REFERENCE_GRAVITY_MS2):
+    """Compact dry-air/grey-column response, not a radiative-transfer solver.
+
+    FAO clear-sky transmission is bounded before optical-depth scaling. A
+    hydrostatic isothermal column gives local pressure; bulk heat exchange
+    scales with density relative to one bar at the same air temperature.
+    The dry/cloudy sky's reference emissivity scales with overlying mass.
+    Greenhouse temperature forcing is already in the solved air, not added here.
+    """
+    air, height, dry, pressure, gravity = np.broadcast_arrays(
+        np.asarray(air_mean_c, float) + 273.15, np.asarray(elevation_m, float),
+        np.asarray(dryness, float), np.asarray(surface_pressure_bar, float),
+        np.asarray(gravity_ms2, float))
+    if (not all(np.isfinite(value).all() for value in (air, height, dry, pressure, gravity))
+            or np.any(air <= 0) or np.any(pressure < 0) or np.any(gravity <= 0)):
+        raise ValueError('Ground atmosphere needs finite inputs, positive temperature/gravity and nonnegative pressure')
+    height = np.maximum(height, 0.)
+    dry = np.clip(dry, 0., 1.)
+    cloud = .05 + .45 * (1. - dry)
+    clear = np.clip(.75 + 2e-5 * height, 0., 1.)
+    reference_transmit = clear * (1. - .65 * cloud)
+    # FAO's linear relation is qualified only below 6 km. Continue from that
+    # boundary with diminishing hydrostatic optical depth, approaching one
+    # above the atmosphere instead of extrapolating beyond available sunlight.
+    upper_mass = np.exp(-REFERENCE_GRAVITY_MS2 * np.maximum(height - 6000., 0.)
+                        / (DRY_AIR_GAS_CONSTANT * air))
+    reference_transmit = np.where(height <= 6000., reference_transmit,
+        np.exp(np.log(.87 * (1. - .65 * cloud)) * upper_mass))
+    # The reference transmission already contains the altitude correction;
+    # scale only the sea-level column ratio here to avoid counting height twice.
+    column_ratio = pressure * REFERENCE_GRAVITY_MS2 / gravity
+    transmit = reference_transmit ** column_ratio
+    local_pressure = pressure * np.exp(-gravity * height / (DRY_AIR_GAS_CONSTANT * air))
+    local_column_ratio = local_pressure * REFERENCE_GRAVITY_MS2 / gravity
+    reference_sky = .70 + .12 * (1. - dry) + .2 * cloud
+    sky = -np.expm1(np.log1p(-reference_sky) * local_column_ratio)
+    return {'local_pressure_bar': local_pressure,
+            'shortwave_transmissivity': transmit, 'sky_emissivity': sky,
+            'transfer_day_wm2k': TRANSFER_DAY * local_pressure,
+            'transfer_night_wm2k': TRANSFER_NIGHT * local_pressure}
 
 
 @dataclass(frozen=True)
@@ -169,7 +217,9 @@ def dryness_from_aridity(aridity: Any) -> np.ndarray:
 def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
                      air_mean_c: Any, *, declination_deg: Any,
                      stellar_flux_wm2: Any = 1361.0, elevation_m: Any = 0.0,
-                     dryness: Any = 1.0, day_hours: float = 24.0) -> Dict[str, np.ndarray]:
+                     dryness: Any = 1.0, day_hours: float = 24.0,
+                     surface_pressure_bar: Any = 1.0,
+                     gravity_ms2: Any = REFERENCE_GRAVITY_MS2) -> Dict[str, np.ndarray]:
     """Ground (skin) temperature through one repeating day, per point.
 
     Every argument but the scalars is broadcast over the points. ``air_mean_c``
@@ -179,7 +229,8 @@ def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
     Stellar flux may be one scalar or one value per point/day.
 
     Returns the day's maximum, minimum and mean ground temperature (°C), the
-    air's own maximum and minimum, and the hour of the ground's peak.
+    air's own maximum and minimum, and the ground's peak in elapsed hours of
+    this planet's day (not a normalized 24-hour clock).
     """
     count = len(materials)
     shape = (count,)
@@ -199,13 +250,12 @@ def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
     dry = np.clip(points(dryness), 0.0, 1.0)
     day_s = max(1.0, float(day_hours)) * 3600.0
 
-    # Clouds and water vapour follow dryness. Clear-sky transmissivity rises
-    # with height (FAO-56: 0.75 + 2e-5 z); cloud takes away up to 65% of it.
-    cloud = 0.05 + 0.45 * (1.0 - dry)
-    transmit = (0.75 + 2.0e-5 * height) * (1.0 - 0.65 * cloud)
-    # Clear dry desert air radiates back ~70% of a black body at its own
-    # temperature (Brutsaert); humid, cloudy air far more.
-    sky = 0.70 + 0.12 * (1.0 - dry) + 0.2 * cloud
+    atmosphere = ground_atmosphere(points(air_mean_c), height, dry,
+                                    points(surface_pressure_bar), points(gravity_ms2))
+    transmit = atmosphere['shortwave_transmissivity']
+    sky = atmosphere['sky_emissivity']
+    transfer_day = atmosphere['transfer_day_wm2k']
+    transfer_night = atmosphere['transfer_night_wm2k']
     air_swing = 9.0 + 9.0 * dry
 
     conductivity = inertia ** 2 / HEAT_CAPACITY
@@ -215,7 +265,8 @@ def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
     # Layers in units of each ground's own damping depth, so one time step
     # is stable for all of them; the column reaches five damping depths.
     layers = 24
-    depth = np.concatenate([[0.0], np.cumsum(0.12 * 1.18 ** np.arange(layers - 1))])
+    depth = np.concatenate([[0.0], np.cumsum(0.12 * 1.05 ** np.arange(layers - 1))])
+    depth *= 5.0 / depth[-1]
     z = depth[None, :] * damping[:, None]
     dz = np.diff(z, axis=1)
     limit = float(0.4 * np.min(dz[:, 0] ** 2 / diffusivity))
@@ -224,15 +275,14 @@ def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
     # that exchange, not conduction, sets the stable step (a month-long day
     # otherwise runs away to hundreds of degrees below zero). The exchange is
     # bounded by the hottest the skin can get, radiative balance under the
-    # noon sun, and the step is held to STEP_EXCHANGE_LIMIT of its rate; on
-    # a day of up to two Earth days that bound never binds.
+    # noon sun, and the step is held to STEP_EXCHANGE_LIMIT of its rate.
     noon = np.clip(np.cos(lat - decl), 0.0, None)
     noon_absorbed = ((1.0 - albedo) * (1.0 - evaporation) * stellar_flux
                      * transmit * noon)
     air_hot = air_mean + air_swing / 2.0
     hottest = np.maximum((noon_absorbed / (emissivity * STEFAN_BOLTZMANN)
                           + sky * air_hot ** 4) ** 0.25, air_hot)
-    exchange = TRANSFER_DAY + 4.0 * emissivity * STEFAN_BOLTZMANN * hottest ** 3
+    exchange = np.maximum(transfer_day, transfer_night) + 4.0 * emissivity * STEFAN_BOLTZMANN * hottest ** 3
     skin_rate = (conductivity / dz[:, 0] + exchange) / (HEAT_CAPACITY * dz[:, 0] / 2.0)
     limit = min(limit, float(STEP_EXCHANGE_LIMIT / np.max(skin_rate)))
     steps = int(math.ceil(day_s / limit))
@@ -240,9 +290,9 @@ def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
     capacity = np.empty((count, layers))
     capacity[:, 0] = HEAT_CAPACITY * dz[:, 0] / 2.0
     capacity[:, 1:-1] = HEAT_CAPACITY * (dz[:, :-1] + dz[:, 1:]) / 2.0
-    capacity[:, -1] = np.inf
+    capacity[:, -1] = HEAT_CAPACITY * dz[:, -1] / 2.0
 
-    hours = (np.arange(steps) + 0.5) * dt / day_s * 24.0
+    hours = (np.arange(steps) + 0.5) * dt / day_s * 24.0  # normalized phase clock
     hour_angle = 2.0 * math.pi * (hours / 24.0 - 0.5)
     sun = np.clip(np.sin(lat)[:, None] * np.sin(decl)[:, None]
                   + (np.cos(lat) * np.cos(decl))[:, None] * np.cos(hour_angle)[None, :],
@@ -253,13 +303,25 @@ def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
         2.0 * math.pi * (hours - 15.0) / 24.0)[None, :]
     back = (emissivity * sky)[:, None] * STEFAN_BOLTZMANN * air ** 4
 
-    column = np.repeat((air_mean + 5.0)[:, None], layers, axis=1)
+    # Seed the mean with the mean radiative/bulk balance, rather than air+5 K.
+    # The latter leaves a large arbitrary store of heat in a thin-air column.
+    mean_input = absorbed.mean(axis=1) + back.mean(axis=1)
+    mean_transfer = (transfer_day + transfer_night) / 2.
+    lo, hi = np.zeros(count), hottest.copy()
+    for _ in range(48):
+        mid = (lo + hi) / 2.
+        balance = mean_input - emissivity * STEFAN_BOLTZMANN * mid**4 - mean_transfer * (mid - air_mean)
+        lo = np.where(balance > 0, mid, lo)
+        hi = np.where(balance > 0, hi, mid)
+    column = np.repeat(((lo + hi) / 2.)[:, None], layers, axis=1)
     surface = np.empty((count, steps))
-    for day in range(SPIN_UP_DAYS):
+    for day in range(MAX_SPIN_UP_DAYS):
+        start_column = column.copy()
+        net_sum = np.zeros(count)
         for step in range(steps):
             top = column[:, 0]
             air_now = air[:, step]
-            transfer = np.where(top > air_now, TRANSFER_DAY, TRANSFER_NIGHT)
+            transfer = np.where(top > air_now, transfer_day, transfer_night)
             net = (absorbed[:, step] + back[:, step]
                    - emissivity * STEFAN_BOLTZMANN * top ** 4
                    - transfer * (top - air_now))
@@ -267,11 +329,24 @@ def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
             gain = np.zeros_like(column)
             gain[:, 0] = net + flux[:, 0]
             gain[:, 1:-1] = flux[:, 1:] - flux[:, :-1]
+            gain[:, -1] = -flux[:, -1]  # insulated base at five damping depths
             column = column + dt * gain / capacity
             surface[:, step] = column[:, 0]
-        # The deep ground sits at the day's mean; the diurnal wave has died
-        # out long before the bottom of the column.
-        column[:, -1] = surface.mean(axis=1)
+            net_sum += net
+        residual = net_sum / steps
+        change = np.max(np.abs(column - start_column), axis=1)
+        storage = np.sum(capacity * (column - start_column), axis=1)
+        accounting_error = storage / day_s - residual
+        if day + 1 >= SPIN_UP_DAYS and np.all(change <= CYCLE_TOLERANCE_C) and np.all(np.abs(residual) <= ENERGY_TOLERANCE_WM2):
+            break
+        if day + 1 < MAX_SPIN_UP_DAYS:
+            # A uniform mean shift accelerates only discarded warm-up cycles.
+            # The reported cycle is unmodified and conserves column energy.
+            sensitivity = mean_transfer + 4 * emissivity * STEFAN_BOLTZMANN * surface.mean(axis=1)**3
+            shift = residual / sensitivity
+            column += np.maximum(shift, 1. - column.min(axis=1))[:, None]
+    else:
+        raise ValueError('Ground cycle did not converge; no periodic ground reading is available')
     peak = surface.argmax(axis=1)
     return {
         "max_c": surface.max(axis=1) - 273.15,
@@ -279,7 +354,12 @@ def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
         "mean_c": surface.mean(axis=1) - 273.15,
         "air_max_c": air.max(axis=1) - 273.15,
         "air_min_c": air.min(axis=1) - 273.15,
-        "peak_hour": hours[peak],
+        "peak_hour": hours[peak] * (day_s / (24.0 * 3600.0)),
+        **atmosphere,
+        'spinup_days': np.full(count, day + 1),
+        'cycle_change_c': change,
+        'energy_residual_wm2': residual,
+        'energy_accounting_error_wm2': accounting_error,
     }
 
 
@@ -311,8 +391,7 @@ _EXAMPLES: Dict[str, Tuple[float, float]] = {}
 
 
 def reading_example(key: str) -> str:
-    """"at midday in a hot desert summer, about 47 °C where ordinary desert
-    ground is about 61 °C"."""
+    """Quote computed example temperatures, distinguished from a saved world."""
     if key not in _EXAMPLES:
         _EXAMPLES[key] = example_midday(key)
     here, ordinary = _EXAMPLES[key]
@@ -531,7 +610,9 @@ def cell_ground(*, surface_id: int, biome_key: str, latitude_deg: float,
         result = ground_day_night(both, latitude_deg, air, declination_deg=decl,
                                   stellar_flux_wm2=flux,
                                   elevation_m=elevation_m, dryness=dryness,
-                                  day_hours=day_hours)
+                                  day_hours=day_hours,
+                                  surface_pressure_bar=1. if forcing is None else forcing.surface_pressure_bar,
+                                  gravity_ms2=REFERENCE_GRAVITY_MS2 if forcing is None else forcing.gravity_ms2)
         rows[season] = {
             "midday_c": round(float(result["max_c"][0]), 1),
             "predawn_c": round(float(result["min_c"][0]), 1),
@@ -544,6 +625,12 @@ def cell_ground(*, surface_id: int, biome_key: str, latitude_deg: float,
             rows[season]["ordinary_predawn_c"] = round(float(result["min_c"][1]), 1)
         if forcing is not None:
             rows[season].update(stellar_flux_wm2=flux, declination_deg=decl, orbital_phase=phase)
+            rows[season]['atmosphere'] = {key: float(result[key][0]) for key in
+                ('local_pressure_bar', 'shortwave_transmissivity', 'sky_emissivity',
+                 'transfer_day_wm2k', 'transfer_night_wm2k')}
+            rows[season]['solver'] = {key: float(result[key][0]) for key in
+                ('cycle_change_c', 'energy_residual_wm2', 'energy_accounting_error_wm2')}
+            rows[season]['solver']['spinup_days'] = int(result['spinup_days'][0])
     summer_row = rows["summer"]
     underfoot = underfoot_words(summer_row["midday_c"])
     return {
@@ -558,6 +645,9 @@ def cell_ground(*, surface_id: int, biome_key: str, latitude_deg: float,
         "note": ("Ground (skin) temperature, derived from the season's air, the "
                  "sun and how much light this ground reflects; the climate "
                  "model itself solves seasons, not days and nights."
+                 " The pressure response assumes dry-air composition and a "
+                 "grey atmosphere; daily air swing, cloudiness and evaporation "
+                 "are approximations, not a chemistry or boiling calculation."
                  + (" This reading pairs saved air-temperature extrema with "
                     "local summer and winter solstice sunlight." if forcing is not None else "")),
     }
@@ -638,7 +728,9 @@ def annotate_journey(world_dir: str, timeline: List[Dict[str, Any]],
     result = ground_day_night(materials, np.array(lats), np.array(airs),
                               declination_deg=np.array(decls),
                               stellar_flux_wm2=np.array(fluxes), elevation_m=np.array(heights),
-                              dryness=np.array(dryness), day_hours=day_hours)
+                              dryness=np.array(dryness), day_hours=day_hours,
+                              surface_pressure_bar=forcing.surface_pressure_bar,
+                              gravity_ms2=forcing.gravity_ms2)
     scorching = 0.0
     for index, row in enumerate(chosen):
         midday = float(result["max_c"][index])
@@ -647,6 +739,10 @@ def annotate_journey(world_dir: str, timeline: List[Dict[str, Any]],
         row["ground"] = materials[index].label
         row['ground_stellar_flux_wm2'] = fluxes[index]
         row['ground_declination_deg'] = decls[index]
+        row['ground_pressure_bar'] = float(result['local_pressure_bar'][index])
+        row['ground_energy_residual_wm2'] = float(result['energy_residual_wm2'][index])
+        row['ground_cycle_change_c'] = float(result['cycle_change_c'][index])
+        row['ground_spinup_days'] = int(result['spinup_days'][index])
         if midday >= SCORCHING_GROUND_C:
             scorching += 1.0
     hottest = float(result["max_c"].max())

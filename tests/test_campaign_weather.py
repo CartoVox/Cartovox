@@ -115,7 +115,7 @@ def test_ground_readings_and_original_route_survive_path_edits_and_reload(tmp_pa
     campaign_id = campaigns['active_id']
     weather = _weather()
     weather.update(original_route=[[180, -20], [181.123456789, -21]],
-        ground_reading_version=2, ground_days=1, scorching_ground_days=0,
+        ground_reading_version=3, ground_days=1, scorching_ground_days=0,
         hottest_ground_c=0, hottest_ground='Basalt', underfoot='cool',
         ground_forcing=saved_ground_forcing(PlanetConfig(), {}).evidence())
     weather['timeline'][0].update(ground_midday_c=0, ground_predawn_c=-12,

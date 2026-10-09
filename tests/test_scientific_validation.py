@@ -201,6 +201,7 @@ def test_reference_catalog_contains_all_documented_analytical_worlds():
         "saddle-pass", "island-chain", "rain-shadow-transect",
         "zonal-strips", "signed-plate-boundaries", "wind-driven-basin",
         "polar-lowland",
+        "ground-atmosphere-columns",
     }
     report = catalog()
     assert set(BUILDERS) == expected
