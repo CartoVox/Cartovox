@@ -40,7 +40,9 @@ from typing import Any, Dict, Mapping, Optional
 #:      little, polar ones a lot.
 #: 3 -- Delta V7: finished-terrain climate reconciliation and numeric import
 #:      source-datum normalization change the physical generation contract.
-GENERATOR_EPOCH = 3
+#: 4 -- Delta V7: automatic escape cuts remain descending through lower
+#:      pockets and later fills cannot close an accepted escape.
+GENERATOR_EPOCH = 4
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -63,6 +65,9 @@ GENERATOR_CHANGES = (
     (3, "Delta V7",
      "Climate uses finished terrain. Numeric imports use their source waterline; "
      "legacy nonzero-datum saves need authored-terrain migration before rebuilding."),
+    (4, "Delta V7",
+     "Automatic drainage cuts stay descending through lower pockets and remain open; "
+     "local terrain and its reconciled climate may change."),
 )
 
 

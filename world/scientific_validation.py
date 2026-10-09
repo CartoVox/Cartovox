@@ -398,7 +398,7 @@ def validate_archive_fields(archive: Mapping[str, Any]) -> dict[str, Any]:
         if name in FIELD_CONTRACTS:
             contract.update(FIELD_CONTRACTS[name])
         elif name in ("moisture_provenance_schema", "ridge_skeleton_schema", "lithology_model_version", "climate_coupling_schema", "drainage_terrain_schema"):
-            contract.update(minimum=1, maximum=2 if name == "moisture_provenance_schema" else 1)
+            contract.update(minimum=1, maximum=2 if name in ("moisture_provenance_schema", "drainage_terrain_schema") else 1)
         elif name == "seasonal_frame_version":
             contract.update(minimum=1, maximum=2)
         elif name in bounds:

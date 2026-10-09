@@ -7,7 +7,7 @@ import pytest
 
 from world.config import CONFIG
 from world.sphere import Grid
-from world.drainage_terrain import repair
+from world.drainage_terrain import repair, MODEL_VERSION
 from world.drainage_validation import reach_elevation_report, saved_checks
 from world.scientific_validation import validate_archive_fields
 
@@ -95,6 +95,52 @@ def test_cut_reaches_lower_potential_and_does_not_change_input(monkeypatch):
     assert report['actions'][0]['path_cells'] == 3
 
 
+def test_escape_follows_a_lower_pocket_instead_of_cutting_back_up(monkeypatch):
+    g, cfg, z, land, mask, conditioned = escape(
+        monkeypatch, levels=(100., 140., 80., 70.))
+    # Extend the parent forest over a second obstruction after the low pocket.
+    z.ravel()[12:15] = [130., 90., 70.]
+    conditioned.flood_parent.ravel()[11:14] = [12, 13, 14]
+    conditioned.filled_elevation.ravel()[9:14] = 140.
+    conditioned.filled_elevation.ravel()[14] = 70.
+    cfg = replace(cfg, hydro_breach_max_length_cells=5)
+    result, _, report = repair(g, cfg, z, land, protected=mask)
+    np.testing.assert_array_equal(result.ravel()[9:15], [100, 100, 80, 80, 80, 70])
+    assert report['actions'][0]['escape_path'] == list(range(9, 15))
+    assert report['actions'][0]['path_cells'] == 5
+
+
+@pytest.mark.parametrize('constraint', ['depth', 'length', 'protection'])
+def test_lower_pocket_escape_is_rejected_whole_when_it_cannot_finish(monkeypatch, constraint):
+    g, cfg, z, land, mask, conditioned = escape(
+        monkeypatch, levels=(100., 140., 80., 70.))
+    z.ravel()[12:15] = [130., 90., 70.]
+    conditioned.flood_parent.ravel()[11:14] = [12, 13, 14]
+    conditioned.filled_elevation.ravel()[9:14] = 140.
+    conditioned.filled_elevation.ravel()[14] = 70.
+    cfg = replace(cfg, hydro_breach_max_length_cells=5,
+                  hydro_breach_max_depth_m=49. if constraint == 'depth' else 50.)
+    if constraint == 'length':
+        cfg = replace(cfg, hydro_breach_max_length_cells=4)
+    if constraint == 'protection':
+        mask.ravel()[13] = True
+    result, delta, report = repair(g, cfg, z, land, protected=mask)
+    np.testing.assert_array_equal(result, z)
+    assert not delta.any()
+    assert report['actions'][0]['status'] == {
+        'depth': 'depth_limit', 'length': 'length_limit', 'protection': 'protected'}[constraint]
+
+
+def test_later_fill_cannot_raise_an_unchanged_low_point_on_an_escape(monkeypatch):
+    g, cfg, z, land, mask, conditioned = escape(
+        monkeypatch, levels=(100., 140., 80., 70.))
+    conditioned.basins.append(SimpleNamespace(id=1, conditioning='fill', pit=11,
+        cells=np.array([[1, 3]]), spill_elevation_m=150.))
+    result, _, report = repair(g, cfg, z, land, protected=mask)
+    np.testing.assert_array_equal(result.ravel()[9:13], [100, 100, 80, 70])
+    assert report['actions'][-1]['status'] == 'cut_conflict'
+
+
 @pytest.mark.parametrize('settings,status', [
     ({'max_steps': 2}, 'length_limit'),
     ({'max_cut': 39.}, 'depth_limit'),
@@ -131,7 +177,7 @@ def evidence(tmp_path):
     arrays = {'elevation': result.astype('f4'), 'land': land,
               'drainage_terrain_before_m': z.astype('f4'),
               'drainage_terrain_delta_m': delta, 'drainage_terrain_protected': protected,
-              'drainage_terrain_schema': np.array(1, np.int16)}
+              'drainage_terrain_schema': np.array(MODEL_VERSION, np.int16)}
     return arrays
 
 
@@ -143,6 +189,62 @@ def test_saved_proof_recomputes_heights_volumes_and_every_channel_edge(tmp_path)
     assert profile['remaining_uphill_reaches'] == 0
     assert profile['remaining_uphill_channel_edges'] == 1
     assert profile['maximum_channel_edge_rise_m'] == 10
+
+
+def saved_escape(tmp_path, monkeypatch):
+    g, cfg, z, land, mask, _ = escape(monkeypatch)
+    result, delta, report = repair(g, cfg, z, land, protected=mask)
+    reaches = [{'cells': [9, 10, 11, 12]}]
+    report.update(reach_elevation_report(result, reaches, path_key='cells'))
+    (tmp_path/'climate_coupling.json').write_text(json.dumps({'terrain_repair': report}))
+    (tmp_path/'world_config.json').write_text(json.dumps(asdict(cfg)))
+    (tmp_path/'hydrology_graph.json').write_text(json.dumps({'river_reaches': reaches}))
+    arrays = {'elevation': result.astype('f4'), 'land': land,
+              'drainage_terrain_before_m': z.astype('f4'),
+              'drainage_terrain_delta_m': delta, 'drainage_terrain_protected': mask,
+              'drainage_terrain_schema': np.array(MODEL_VERSION, np.int16)}
+    return arrays, report
+
+
+def test_saved_monotone_corridor_is_checked_independently(tmp_path, monkeypatch):
+    arrays, report = saved_escape(tmp_path, monkeypatch)
+    assert saved_checks(tmp_path, arrays)[0].status == 'pass'
+    # All field identities remain valid; only the claimed path is changed.
+    report['actions'][0]['escape_path'] = [9, 10, 19, 12]
+    (tmp_path/'climate_coupling.json').write_text(json.dumps({'terrain_repair': report}))
+    failed = saved_checks(tmp_path, arrays)[0]
+    assert failed.status == 'error' and 'climbs' in failed.message
+
+
+@pytest.mark.parametrize('corruption', ['missing', 'fractional', 'repeated', 'outside', 'skip', 'length', 'bound'])
+def test_saved_monotone_corridor_rejects_malformed_or_unbounded_paths(tmp_path, monkeypatch, corruption):
+    arrays, report = saved_escape(tmp_path, monkeypatch)
+    action = report['actions'][0]
+    if corruption == 'missing': del action['escape_path']
+    if corruption == 'fractional': action['escape_path'][1] = 10.5
+    if corruption == 'repeated': action['escape_path'][2] = 10
+    if corruption == 'outside': action['escape_path'][2] = 32
+    if corruption == 'skip': action['escape_path'][2] = 31
+    if corruption == 'length': action['path_cells'] = 2
+    if corruption == 'bound':
+        cfg = json.loads((tmp_path/'world_config.json').read_text())
+        cfg['hydro_breach_max_length_cells'] = 2
+        report['maximum_path_cells'] = 2
+        (tmp_path/'world_config.json').write_text(json.dumps(cfg))
+    (tmp_path/'climate_coupling.json').write_text(json.dumps({'terrain_repair': report}))
+    assert saved_checks(tmp_path, arrays)[0].status == 'error'
+
+
+def test_saved_legacy_repair_remains_readable_without_new_path_claim(tmp_path, monkeypatch):
+    arrays, report = saved_escape(tmp_path, monkeypatch)
+    arrays['drainage_terrain_schema'] = np.array(1, np.int16)
+    report['model_version'] = 1
+    del report['actions'][0]['escape_path']
+    (tmp_path/'climate_coupling.json').write_text(json.dumps({'terrain_repair': report}))
+    assert saved_checks(tmp_path, arrays)[0].status == 'pass'
+    # A version-1 receipt cannot satisfy a supplied version-2 marker.
+    arrays['drainage_terrain_schema'] = np.array(2, np.int16)
+    assert saved_checks(tmp_path, arrays)[0].status == 'error'
 
 
 @pytest.mark.parametrize('corruption', ['delta', 'protection', 'version', 'missing', 'report', 'fractional_count', 'bounds', 'geometry'])

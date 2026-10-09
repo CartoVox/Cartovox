@@ -1974,7 +1974,7 @@ class Hydrology:
                     fields[f'snow_reflection_{name}_fraction'] = np.asarray(values, dtype=np.float32)
         if hasattr(self, "terrain_repair_delta_m"):
             fields.update({
-                "drainage_terrain_schema": np.asarray(1, dtype=np.int16),
+                "drainage_terrain_schema": np.asarray(getattr(self, "terrain_repair_model_version", 1), dtype=np.int16),
                 "drainage_terrain_delta_m": np.asarray(self.terrain_repair_delta_m, dtype=np.float64),
                 "drainage_terrain_before_m": np.asarray(self.terrain_repair_before_m, dtype=np.float32),
                 "drainage_terrain_protected": np.asarray(self.terrain_repair_protected, dtype=bool),

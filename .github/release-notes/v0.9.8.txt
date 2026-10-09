@@ -32,6 +32,15 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **Automatic drainage cuts keep descending.** Cuts now follow lower pockets
+  along an escape instead of returning to the starting pit's higher level.
+  Later fills cannot close the accepted path. New saves retain each path for
+  independent height, neighbour and length checks; version-1 saves remain
+  readable. The inspector shows terrain changes for both versions. Rebuilding
+  can change local ground and its reconciled climate, so the generator notice
+  records that change. Rejected cuts leave unresolved basins; this does not
+  remove the remaining dry uphill rivers or qualify the lake model.
+
 - **River contradictions are easier to inspect.** Health and saved-world
   validation now check every recorded dry river edge, so a local climb cannot
   hide behind a reach's overall descent or a depression label. Findings show

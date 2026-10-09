@@ -54,21 +54,22 @@ def _inspect(root, col):
     return inspect_world_cell(str(root), -11.25, -180 + (col + 0.5) * 22.5)
 
 
-def test_drainage_terrain_inspection_preserves_missing_zero_and_signed_changes(saved_surface_world):
+@pytest.mark.parametrize('model_version', [1, 2])
+def test_drainage_terrain_inspection_preserves_missing_zero_and_signed_changes(saved_surface_world, model_version):
     root, fields = saved_surface_world
     legacy = _inspect(root, 6)['hydrology']
     assert legacy['terrain_repair_model'] is None
     assert legacy['terrain_repair_m'] is None
     assert legacy['terrain_repair_protected'] is None
     shape = fields['land'].shape
-    fields['drainage_terrain_schema'] = np.asarray(1, dtype=np.int16)
+    fields['drainage_terrain_schema'] = np.asarray(model_version, dtype=np.int16)
     fields['drainage_terrain_delta_m'] = np.zeros(shape)
     fields['drainage_terrain_delta_m'][4, 6] = -12.345
     fields['drainage_terrain_protected'] = np.zeros(shape, dtype=bool)
     fields['drainage_terrain_protected'][4, 8] = True
     np.savez_compressed(root/'world_data.npz', **fields)
     lowered = _inspect(root, 6)['hydrology']
-    assert lowered['terrain_repair_model'] == 1
+    assert lowered['terrain_repair_model'] == model_version
     assert lowered['terrain_repair_m'] == -12.345
     assert lowered['terrain_repair_protected'] is False
     kept = _inspect(root, 8)['hydrology']

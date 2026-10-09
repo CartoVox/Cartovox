@@ -41,7 +41,7 @@ def reach_elevation_report(elevation, reaches, *, path_key='path'):
 
 def saved_checks(root, archive):
     from .climate_coupling import field_fingerprint
-    from .drainage_terrain import MODEL_VERSION
+    from .drainage_terrain import SUPPORTED_MODELS
     from .scientific_validation import InvariantResult
     from .sphere import Grid
     root = Path(root)
@@ -59,8 +59,8 @@ def saved_checks(root, archive):
             raise ValueError('Visible drainage repair evidence is incomplete')
         marker = np.asarray(archive['drainage_terrain_schema'])
         if (marker.shape != () or marker.dtype.kind not in 'iu'
-                or int(marker) != MODEL_VERSION or type(report.get('model_version')) is not int
-                or report['model_version'] != MODEL_VERSION):
+                or int(marker) not in SUPPORTED_MODELS or type(report.get('model_version')) is not int
+                or report['model_version'] != int(marker)):
             raise ValueError('Unsupported visible drainage repair version')
         z = np.asarray(archive['elevation'], dtype=float)
         land = np.asarray(archive['land'])
@@ -106,6 +106,33 @@ def saved_checks(root, archive):
                 or np.any(-delta > report['maximum_allowed_cut_m'] + tolerance)):
             raise ValueError('Visible drainage repair exceeds its configured height bounds')
         grid = Grid(z.shape[1], z.shape[0], radius)
+        if int(marker) >= 2:
+            # Inspect the delivered corridor independently of the repair code.
+            # A later proposal must not strand an accepted escape behind a rise.
+            neighbours = None
+            actions = report.get('actions')
+            if not isinstance(actions, list):
+                raise ValueError('Monotone drainage repair actions are missing')
+            for action in actions:
+                if not isinstance(action, dict):
+                    raise ValueError('Monotone drainage repair action is malformed')
+                if action.get('kind') != 'breach' or action.get('status') != 'applied':
+                    continue
+                raw = np.asarray(action.get('escape_path'))
+                if (raw.ndim != 1 or raw.dtype.kind not in 'iu' or raw.size < 2
+                        or np.any(raw < 0) or np.any(raw >= z.size)
+                        or np.unique(raw).size != raw.size
+                        or type(action.get('path_cells')) is not int
+                        or action['path_cells'] != raw.size - 1
+                        or raw.size - 1 > report['maximum_path_cells']):
+                    raise ValueError('Monotone drainage escape path is invalid or exceeds its length bound')
+                if neighbours is None:
+                    neighbours = grid.neighbors8(np.arange(z.size).reshape(z.shape)).reshape(8, -1)
+                if not np.all(np.any(neighbours[:, raw[:-1]] == raw[1:][None, :], axis=0)):
+                    raise ValueError('Monotone drainage escape path skips native neighbours')
+                if (not land.ravel()[raw[:-1]].all()
+                        or np.any(np.diff(z.ravel()[raw]) > .001)):
+                    raise ValueError('Accepted drainage escape climbs the delivered terrain')
         measured = {
             'changed_cells': int(np.count_nonzero(delta)),
             'protected_cells': int(protected.sum()),

@@ -166,6 +166,25 @@ def test_inspector_distinguishes_water_surface_from_underlying_geology(water_bod
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize('model_version', [1, 2, None, 999])
+def test_supported_drainage_repairs_keep_signed_changes_visible(model_version):
+    cell = _cell()
+    cell['hydrology'].update(terrain_repair_model=model_version,
+                             terrain_repair_m=-12.345,
+                             terrain_repair_protected=True)
+    result = _run(f"""
+      const controller=cellInspector.create({{...baseContext,
+        fetch:async()=>({{ok:true,json:async()=>({json.dumps(cell)})}})}});
+      await controller.inspect(0,0);
+      process.stdout.write(JSON.stringify({{body:body.innerHTML}}));
+    """)
+    html = result['body']
+    assert ('Drainage terrain change' in html) is (model_version in (1, 2))
+    if model_version in (1, 2):
+        assert 'Lowered' in html and '12.345' in html and 'Protected ground' in html
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 @pytest.mark.parametrize("scope,label", [("ocean", "Ocean tidal estimate"), ("coastal", "Regional coastal tide")])
 @pytest.mark.parametrize("tide", [4.11, 0.0, None])
 def test_inspector_shows_the_applicable_tide_including_zero_and_missing(scope, label, tide):

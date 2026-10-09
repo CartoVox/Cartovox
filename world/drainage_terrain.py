@@ -11,7 +11,8 @@ from __future__ import annotations
 import numpy as np
 from .hydrography import condition_terrain
 
-MODEL_VERSION = 1
+MODEL_VERSION = 2
+SUPPORTED_MODELS = (1, 2)
 
 
 def repair(grid, cfg, elevation, land, *, protected=None):
@@ -33,6 +34,7 @@ def repair(grid, cfg, elevation, land, *, protected=None):
     max_steps = int(cfg.hydro_breach_max_length_cells)
     max_cut = float(cfg.hydro_breach_max_depth_m)
     actions = []
+    escape_cells = np.zeros(before.size, dtype=bool)
     # Repair lower obstructions first. Every proposal still uses the same
     # original hydraulic forest and is bounded against the original ground.
     for basin in sorted(conditioned.basins, key=lambda b: (b.spill_elevation_m, b.id)):
@@ -42,9 +44,9 @@ def repair(grid, cfg, elevation, land, *, protected=None):
         if basin.conditioning == 'fill':
             target = potential[cells]
             changed = target > z[cells]
-            # A later fill must not close a channel this pass already cut.
+            # A later fill must not close any point on an accepted escape.
             # Reject the whole competing proposal, preserving its escape.
-            if np.any(z[cells[changed]] < original[cells[changed]]):
+            if np.any(escape_cells[cells[changed]]):
                 actions.append({'basin_id': basin.id, 'kind': 'fill', 'status': 'cut_conflict'})
                 continue
             if forbid[cells[changed]].any():
@@ -61,6 +63,8 @@ def repair(grid, cfg, elevation, land, *, protected=None):
             continue
         cursor = pit
         path = []
+        targets = []
+        head = level
         seen = {pit}
         reason = 'length_limit'
         reached = False
@@ -70,21 +74,29 @@ def repair(grid, cfg, elevation, land, *, protected=None):
                 reason = 'no_escape'
                 break
             seen.add(cursor)
-            if potential[cursor] <= level:
+            if potential[cursor] <= head:
                 reached = True
                 break
+            # A lower pocket along the escape cannot be raised to the pit
+            # level: later cuts must stay at or below that pocket too.
+            head = min(head, float(z[cursor]))
             path.append(cursor)
+            targets.append(head)
         if reached:
             path = np.asarray(path, dtype=np.int64)
-            changed = path[z[path] > level]
+            targets = np.asarray(targets, dtype=float)
+            needs_cut = z[path] > targets
+            changed = path[needs_cut]
             if forbid[changed].any():
                 reason = 'protected'
-            elif np.any(original[changed] - level > max_cut + 1e-9):
+            elif np.any(original[changed] - targets[needs_cut] > max_cut + 1e-9):
                 reason = 'depth_limit'
             else:
-                z[changed] = level
+                z[changed] = targets[needs_cut]
+                escape_cells[list(seen)] = True
                 actions.append({'basin_id': basin.id, 'kind': 'breach', 'status': 'applied',
-                                'cells': len(changed), 'path_cells': len(path) + 1})
+                                'cells': len(changed), 'path_cells': len(path) + 1,
+                                'escape_path': [pit, *path.tolist(), cursor]})
                 continue
         actions.append({'basin_id': basin.id, 'kind': 'breach', 'status': reason})
     # Evidence uses delivered archive precision. The archive retains both
@@ -94,7 +106,7 @@ def repair(grid, cfg, elevation, land, *, protected=None):
     if np.any(delta[blocked]) or np.any(delta[~land]):
         raise ValueError('Drainage repair modified protected or ocean ground')
     report = {
-        'model_version': MODEL_VERSION, 'method': 'bounded fill and Priority-Flood escape cuts',
+        'model_version': MODEL_VERSION, 'method': 'bounded fill and monotone Priority-Flood escape cuts',
         'changed_cells': int(np.count_nonzero(delta)),
         'maximum_fill_m': float(max(0., delta.max())),
         'maximum_cut_m': float(max(0., -delta.min())),
