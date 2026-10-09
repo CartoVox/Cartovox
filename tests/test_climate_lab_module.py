@@ -176,3 +176,28 @@ def test_app_commands_use_injected_controllers():
         ('runClimateComparison', 'compare', []),
         ('writeClimateReview', 'writeReview', []),
     ])
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_failed_season_read_cannot_resurrect_previous_layer_values():
+    result = _run("""
+      const controls = {};
+      const get = id => controls[id] ??= {value:'0', textContent:'', innerHTML:'',
+        options:[], addEventListener(){}, removeEventListener(){}, setAttribute(){},
+        classList:{contains(){return true;}, add(){}, toggle(){}}};
+      get('climate-lab-layer').value = 'temperature';
+      let fail = false;
+      const controller = climateLab.create({document:{getElementById:get},
+        state:{activeWorldId:'world'}, escapeHtml:String,
+        async fetch(){return {ok:!fail, async json(){return fail ?
+          {error:'Saved seasonal field is invalid'} : {available:true,unit:'C',
+           frames:[{season:'winter',min:0,max:10,mean:5}]};}};}});
+      controller.init();
+      return controller.load().then(async () => {
+        fail = true; await controller.load(); controller.render();
+        return {hasFrames:controller.hasFrames(), disabled:get('climate-lab-season').disabled,
+          error:get('climate-lab-season-readout').textContent};
+      });
+    """)
+    assert result == {"hasFrames": False, "disabled": True,
+                      "error": "Saved seasonal field is invalid"}

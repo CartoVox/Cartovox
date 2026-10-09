@@ -86,6 +86,9 @@
           renderSeason();
         } catch (error) {
           if (currentWorld(version, seasonsVersion, worldId)) {
+            climate.frames = null;
+            const slider = doc.getElementById?.('climate-lab-season');
+            if (slider) slider.disabled = true;
             readout.textContent = error.message;
           }
         }
@@ -101,7 +104,7 @@
         readout.innerHTML = `<strong>${escapeHtml(frame.season)}</strong> — `
           + `${escapeHtml(displayMetricUnit(frame.min, data.unit, 2))} to `
           + `${escapeHtml(displayMetricUnit(frame.max, data.unit, 2))}, `
-          + `mean ${escapeHtml(displayMetricUnit(frame.mean, data.unit, 2))}. `
+          + `global mean ${escapeHtml(displayMetricUnit(frame.mean, data.unit, 2))}. `
           + `<em>${escapeHtml(data.resolution_note || '')}</em>`;
       }
 

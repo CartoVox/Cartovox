@@ -95,6 +95,7 @@ class UnitConversionTests(unittest.TestCase):
             process.stdout.write(JSON.stringify({
               temperature: units.kindForMetricUnit('C'),
               rain: units.kindForMetricUnit('mm'),
+              rainRate: units.format(units.kindForMetricUnit('mm/year'), 254, {system: 'imperial', digits: 0}),
               wind: units.kindForMetricUnit('m/s'),
               relative: units.kindForMetricUnit('rel'),
             }));
@@ -102,6 +103,7 @@ class UnitConversionTests(unittest.TestCase):
         self.assertEqual(result, {
             "temperature": "temperature-c",
             "rain": "precipitation-mm",
+            "rainRate": "10 in/year",
             "wind": "wind-ms",
             "relative": None,
         })

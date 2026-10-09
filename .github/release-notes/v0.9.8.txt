@@ -508,6 +508,12 @@ recorded here before Delta V7 is released.
 
 ## Maps
 
+- **Climate Lab readings describe their real scope.** Seasonal global means now
+  account for cell area. Resolution notes report the actual saved and simulation
+  grids, including irregular layouts. Rainfall rates use explicit mm/year or
+  in/year units, and point rainfall agrees with native-cell hazard sampling.
+  Missing or invalid seasons receive an explanation; failed reads cannot bring
+  back values from a previous layer. Readings include grid and source evidence.
 - **Seasonal rain keeps its annual total.** Climate classification, snow, storm
   interpretation, crop suitability, growing-season findings and history food
   capacity now share one rainfall normalization. Tiny valid samples no longer

@@ -298,7 +298,7 @@ class SeasonalTests(Fixture):
         # the map and the cell inspector show (700 mm in this fixture).
         out = lab.seasonal_frames(self.world, "precip_raw",
                                   at={"lat": 20.0, "lon": 0.0})
-        self.assertEqual(out["unit"], "mm")
+        self.assertEqual(out["unit"], "mm/year")
         values = [row["value"] for row in out["at_point"]]
         self.assertAlmostEqual(sum(values) / 4.0, 700.0, places=1)
         # The seasonal shape survives the rescaling.
