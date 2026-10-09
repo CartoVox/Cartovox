@@ -214,6 +214,10 @@ def dryness_from_aridity(aridity: Any) -> np.ndarray:
     return np.clip((1.0 - value) / 0.75, 0.0, 1.0)
 
 
+class GroundCycleConvergenceError(ValueError):
+    """Valid inputs did not yield an accepted repeating temperature cycle."""
+
+
 def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
                      air_mean_c: Any, *, declination_deg: Any,
                      stellar_flux_wm2: Any = 1361.0, elevation_m: Any = 0.0,
@@ -346,7 +350,7 @@ def ground_day_night(materials: Sequence[GroundMaterial], latitude_deg: Any,
             shift = residual / sensitivity
             column += np.maximum(shift, 1. - column.min(axis=1))[:, None]
     else:
-        raise ValueError('Ground cycle did not converge; no periodic ground reading is available')
+        raise GroundCycleConvergenceError('Ground cycle did not converge; no periodic ground reading is available')
     peak = surface.argmax(axis=1)
     return {
         "max_c": surface.max(axis=1) - 273.15,
@@ -686,13 +690,22 @@ def annotate_journey(world_dir: str, timeline: List[Dict[str, Any]],
     from .biomes import BIOMES
     from .manifest import read_json
 
+    # This annotator may be called again on the same in-memory itinerary.
+    # A missing/failed replacement must not leave earlier temperatures behind.
+    for row in timeline:
+        for key in ('ground', 'ground_midday_c', 'ground_predawn_c',
+                    'ground_stellar_flux_wm2', 'ground_declination_deg',
+                    'ground_pressure_bar', 'ground_energy_residual_wm2',
+                    'ground_cycle_change_c', 'ground_spinup_days'):
+            row.pop(key, None)
     ashore = [row for row in timeline if not row.get("at_sea")]
     if not ashore:
         return None
     path = os.path.join(world_dir, "world_data.npz")
     with np.load(path, allow_pickle=False) as data:
         if "biome_id" not in data.files:
-            return None
+            from .ground_forcing import ground_status
+            return {'ground_status': ground_status('missing_biome')}
         biome = np.asarray(data["biome_id"])
         height, width = biome.shape
         fields = {name: np.asarray(data[name]) for name in
@@ -725,12 +738,20 @@ def annotate_journey(world_dir: str, timeline: List[Dict[str, Any]],
         dryness.append(float(dryness_from_aridity(aridity)))
     if not chosen:
         return None
-    result = ground_day_night(materials, np.array(lats), np.array(airs),
-                              declination_deg=np.array(decls),
-                              stellar_flux_wm2=np.array(fluxes), elevation_m=np.array(heights),
-                              dryness=np.array(dryness), day_hours=day_hours,
-                              surface_pressure_bar=forcing.surface_pressure_bar,
-                              gravity_ms2=forcing.gravity_ms2)
+    from .ground_forcing import ground_status
+    try:
+        result = ground_day_night(materials, np.array(lats), np.array(airs),
+                                  declination_deg=np.array(decls),
+                                  stellar_flux_wm2=np.array(fluxes), elevation_m=np.array(heights),
+                                  dryness=np.array(dryness), day_hours=day_hours,
+                                  surface_pressure_bar=forcing.surface_pressure_bar,
+                                  gravity_ms2=forcing.gravity_ms2)
+    except GroundCycleConvergenceError:
+        # Optional underfoot estimates must not discard an otherwise valid
+        # weather plan. No failed temperatures or zero hazard counts are saved.
+        return {'ground_reading_version': GROUND_READING_VERSION,
+                'ground_forcing': forcing.evidence(),
+                'ground_status': ground_status('nonconverged')}
     scorching = 0.0
     for index, row in enumerate(chosen):
         midday = float(result["max_c"][index])
@@ -748,6 +769,7 @@ def annotate_journey(world_dir: str, timeline: List[Dict[str, Any]],
     hottest = float(result["max_c"].max())
     worst = chosen[int(result["max_c"].argmax())]
     return {
+        'ground_status': ground_status('available'),
         'ground_reading_version': GROUND_READING_VERSION,
         'ground_forcing': forcing.evidence(),
         "ground_days": len(chosen),

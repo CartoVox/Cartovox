@@ -357,34 +357,44 @@ def _cell_distance_km(a: tuple[int, int], b: tuple[int, int],
 
 def _ground_heat(data: Any, read: Any, world_dir: str, row: int, col: int,
                  shape: tuple[int, int], latitude: float, biome_id: int,
-                 land: bool, water_body: Optional[str]) -> Optional[dict[str, Any]]:
+                 land: bool, water_body: Optional[str]) -> tuple[Optional[dict[str, Any]], dict[str, Any]]:
     """Midday and pre-dawn ground on open, dry land (``world.desert_ground``).
 
     Derived here from the saved seasonal air, the world's sun and what the
     ground is made of; nothing about it is stored with the world.
     """
+    from .ground_forcing import ground_status
     if not land or water_body:
-        return None
+        return None, ground_status('water_surface')
     from .biomes import BIOMES
-    from .desert_ground import cell_ground
+    from .desert_ground import cell_ground, material, OPEN_DRY_BIOMES, GroundCycleConvergenceError
     from .config import load_saved_config
     from .ground_forcing import saved_ground_forcing
     biome_key = BIOMES[biome_id][0] if 0 <= biome_id < len(BIOMES) else ""
+    surface_id = int(_cell(data, "ground_surface", row, col, shape, 0) or 0)
+    if material(surface_id) is None and biome_key not in OPEN_DRY_BIOMES:
+        return None, ground_status('shaded_or_wet')
+    warm = _cell(data, "temp_warmest", row, col, shape)
+    cold = _cell(data, "temp_coldest", row, col, shape)
+    if warm is None or cold is None:
+        return None, ground_status('missing_climate')
     orbit = (read(os.path.join(world_dir, "orbital_forcing.json")).get("orbital_state")
              or {})
     try:
         config, _ = load_saved_config(read(os.path.join(world_dir, "world_config.json")))
         forcing = saved_ground_forcing(config, data, orbit)
-        return cell_ground(
-            surface_id=int(_cell(data, "ground_surface", row, col, shape, 0) or 0),
+        ground = cell_ground(
+            surface_id=surface_id,
             biome_key=biome_key, latitude_deg=latitude,
-            warmest_c=_cell(data, "temp_warmest", row, col, shape),
-            coldest_c=_cell(data, "temp_coldest", row, col, shape),
+            warmest_c=warm, coldest_c=cold,
             elevation_m=float(_cell(data, "elevation", row, col, shape, 0.0) or 0.0),
             aridity=_cell(data, "aridity", row, col, shape),
             day_hours=config.day_length_hours, forcing=forcing)
+        return ground, ground_status('available')
+    except GroundCycleConvergenceError:
+        return None, ground_status('nonconverged')
     except (TypeError, ValueError):
-        return None
+        return None, ground_status('invalid_inputs')
 
 
 def inspect_world_cell(world_dir: str, latitude: float,
@@ -833,6 +843,9 @@ def inspect_world_cell(world_dir: str, latitude: float,
             "actions": _feature_actions("island" if is_island else "surface"),
         })
 
+        ground, ground_reading_status = _ground_heat(
+            data, read, world_dir, row, col, shape, center_lat,
+            biome_id, land, water_body)
         result = {
             "schema_version": CELL_RESPONSE_SCHEMA_VERSION,
             "coordinates": {
@@ -900,9 +913,8 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "current_north": _round(current_v, 2),
                 "sst_anomaly_c": _round(_cell(
                     data, "sst_anomaly", row, col, shape), 2),
-                "ground": _ground_heat(
-                    data, read, world_dir, row, col, shape, center_lat,
-                    biome_id, land, water_body),
+                "ground": ground,
+                "ground_status": ground_reading_status,
             },
             "hydrology": {
                 "terrain_repair_model": (int(np.asarray(data.saved["drainage_terrain_schema"]).item())

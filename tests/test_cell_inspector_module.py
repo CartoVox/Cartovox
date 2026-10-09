@@ -480,3 +480,21 @@ def test_story_layer_offers_the_gazetteer_for_every_name_at_the_cell():
     ]
     assert result["opened"] == ["lands:phys_2"]
     assert result["plain"] is False
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+@pytest.mark.parametrize('status,shown', [('unavailable',True),('not_applicable',False)])
+def test_ground_availability_reason_is_visible_only_for_unavailable_readings(status, shown):
+    payload=_cell()
+    payload['surface']['kind']='land'
+    payload['surface']['water_body']=None
+    payload['climate']={'ground':None,'ground_status':{'status':status,
+        'reason':'nonconverged','note':'Daily heat cycle did not settle <script>unsafe</script>.'}}
+    result=_run(f"""
+      const fetch=async()=>({{ok:true,json:async()=>({json.dumps(payload)})}});
+      const controller=cellInspector.create({{...baseContext,fetch}});
+      await controller.inspect(4,5);
+      process.stdout.write(JSON.stringify({{html:body.innerHTML}}));
+    """)
+    assert ('Daily heat cycle did not settle' in result['html']) is shown
+    assert '<script>' not in result['html']

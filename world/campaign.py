@@ -187,10 +187,14 @@ def _finite_readings(value, bounds):
 
 
 def _ground_evidence(value):
+    from .ground_forcing import normalise_ground_status
     result = _finite_readings(value, {
         'ground_reading_version': (1, 1000), 'ground_days': (0, WEATHER_TIMELINE_LIMIT),
         'scorching_ground_days': (0, WEATHER_TIMELINE_LIMIT),
         'hottest_ground_c': (-273.15, 10000)})
+    status = normalise_ground_status(value.get('ground_status'))
+    if status is not None:
+        result['ground_status'] = status
     for key in ('ground_reading_version', 'ground_days', 'scorching_ground_days'):
         if key in result and type(result[key]) is not int:
             del result[key]

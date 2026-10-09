@@ -11,6 +11,34 @@ import numpy as np
 from .orbit import OrbitalState, fixed_orbital_state, orbital_distance_au, stellar_flux_wm2, solar_declination
 
 GROUND_READING_VERSION = 3
+GROUND_STATUS_NOTES = {
+    'available': 'Ground temperature estimate available.',
+    'water_surface': 'The dry-ground temperature model does not apply to water.',
+    'shaded_or_wet': 'The temperature model applies to open, dry ground; this surface is outside its scope.',
+    'missing_climate': 'Ground temperature is unavailable because saved seasonal air temperatures are missing.',
+    'missing_biome': 'Ground temperature is unavailable because the saved surface classification is missing.',
+    'invalid_inputs': 'Ground temperature is unavailable because its saved inputs are invalid.',
+    'nonconverged': 'Ground temperature is unavailable because the daily heat cycle did not settle within the solver limit.',
+}
+
+
+def ground_status(reason):
+    """One availability vocabulary for derived readings and recorded plans."""
+    return {'status': ('available' if reason == 'available' else
+                       'not_applicable' if reason in ('water_surface', 'shaded_or_wet') else
+                       'unavailable'), 'reason': reason, 'note': GROUND_STATUS_NOTES[reason]}
+
+
+def normalise_ground_status(value):
+    """Retain a known recorded reason; never invent one for a legacy plan."""
+    if (isinstance(value, dict) and isinstance(value.get('reason'), str)
+            and value['reason'] in GROUND_STATUS_NOTES):
+        result = ground_status(value['reason'])
+        if value.get('status') == result['status']:
+            return result
+    return None
+
+
 GEOMETRY = {
     'orbital_obliquity_deg': 'obliquity_deg',
     'orbital_eccentricity': 'eccentricity',

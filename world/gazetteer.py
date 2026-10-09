@@ -1181,6 +1181,8 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
         if ground.get("described") and summer.get("ordinary_midday_c") is not None:
             text += f" (ordinary desert ground here: {_fmt(summer['ordinary_midday_c'], 0)} °C at midday)"
         facts.append(_fact("Ground underfoot", f"{text}; {ground.get('underfoot')}", DERIVED))
+    elif (climate.get('ground_status') or {}).get('status') == 'unavailable':
+        facts.append(_fact('Ground underfoot', climate['ground_status']['note'], DERIVED))
     if climate.get("sst_anomaly_c") is not None:
         facts.append(_fact("Sea surface anomaly", f"{_fmt(climate.get('sst_anomaly_c'), 1)} °C against the latitude norm", DERIVED))
     current_from = _compass_from(climate.get("current_east"), climate.get("current_north"))

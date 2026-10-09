@@ -88,6 +88,21 @@ FAKE_DOM = """
 """
 
 
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_failed_ground_estimate_keeps_weather_visible_with_an_explicit_reason():
+    result = _run(FAKE_DOM + """
+      payload.chosen.summary.ground_status = {status:'unavailable',reason:'nonconverged',
+        note:'The daily heat cycle did not settle <script>unsafe</script>.'};
+      controller.init();
+      return controller.loadWeather().then(() => ({html:nodes.get('travel-weather-summary').innerHTML,
+        timeline:nodes.get('travel-weather-timeline').innerHTML}));
+    """)
+    assert 'Estimate unavailable' in result['html']
+    assert 'daily heat cycle did not settle' in result['html']
+    assert '<script>' not in result['html']
+    assert 'Verdict' in result['html'] and 'Aster' in result['timeline']
+
+
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_loading_weather_posts_the_solved_route_and_renders_every_part():
     result = _run(FAKE_DOM + """

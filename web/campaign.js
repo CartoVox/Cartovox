@@ -77,6 +77,7 @@
       ...(summary.ground_forcing ? { ground_forcing: {
         ...summary.ground_forcing, sources: { ...summary.ground_forcing.sources },
         ...(summary.ground_forcing.atmosphere ? { atmosphere: { ...summary.ground_forcing.atmosphere } } : {}) } } : {}),
+      ...(summary.ground_status ? { ground_status: { ...summary.ground_status } } : {}),
       ...(data.original_route ? { original_route: data.original_route.map(point => [...point]) } : {}),
       timeline,
       encounters: (data.chosen.encounters || []).map(row => ({
@@ -112,6 +113,8 @@
     if (Number.isFinite(weather.hottest_ground_c)) lines.push(
       `Hottest ground: ${weather.hottest_ground_c} °C${weather.hottest_ground ? ` (${weather.hottest_ground})` : ''}. `
       + `${weather.scorching_ground_days ?? 'Unknown'} scorching days of ${weather.ground_days ?? 'unknown'} ground readings.`, '');
+    if (weather.ground_status?.status === 'unavailable') lines.push(
+      `Ground underfoot: ${weather.ground_status.note}`, '');
     if (weather.ground_forcing) lines.push('## Saved ground forcing', '',
       'Applied sunlight is in W/m2; declination is in degrees. These inputs accompany the saved ground readings.', '',
       '```json', JSON.stringify(weather.ground_forcing, null, 2), '```', '');
@@ -729,6 +732,7 @@ function trackWeatherMarkup(track) {
   return `<details class="campaign-track-weather">
     <summary><span class="campaign-track-verdict is-${escapeHtml(weather.verdict)}">${escapeHtml(weather.verdict)}</span> leaves ${escapeHtml(weather.departure_date)} · ${escapeHtml(weather.adjusted_days)} days · ${escapeHtml(storms)}</summary>
     <p class="side-note" data-keep-note data-campaign-weather-route="${weatherRouteStatus(track)}">Recorded plan. ${escapeHtml(weatherRouteNote(track))} Changes to the world do not recalculate this timeline.</p>
+    ${weather.ground_status?.status === 'unavailable' ? `<p class="side-note" data-keep-note data-campaign-ground-unavailable>${escapeHtml(weather.ground_status.note)}</p>` : ''}
     ${weather.options ? `<p class="side-note" data-keep-note>Storm settings: frequency ${escapeHtml(weather.options.frequency)}, intensity ${escapeHtml(weather.options.intensity)}, variability ${escapeHtml(weather.options.variability)}.</p>` : ''}
     ${tides ? `<ul class="campaign-track-tides">${tides}</ul>` : ''}
     <ol class="campaign-track-timeline">${rows}</ol>

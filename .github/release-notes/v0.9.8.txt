@@ -508,6 +508,11 @@ recorded here before Delta V7 is released.
 
 ## Maps
 
+- **Unavailable ground estimates have a reason.** Inspector and dossier readings
+  distinguish missing climate, invalid inputs and a heat cycle that did not
+  settle. Travel keeps valid weather when its optional ground estimate fails;
+  the saved campaign and Markdown timeline retain that reason. Failed readings
+  do not become zero scorching days or reuse temperatures from an earlier plan.
 - **Ground estimates respond to pressure and settle before being shown.**
   Inspector, dossier and journey readings use the planet's pressure and gravity
   in a compact dry-air atmosphere model. High-altitude sunlight stays bounded.

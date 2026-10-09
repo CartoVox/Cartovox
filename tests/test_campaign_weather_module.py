@@ -49,6 +49,20 @@ ROUTE_WEATHER = """
 """
 
 
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_unavailable_ground_reason_survives_the_adapter_and_markdown():
+    result = _run(ROUTE_WEATHER + """
+      routeWeather.chosen.summary.ground_status={status:'unavailable',reason:'nonconverged',
+        note:'Ground temperature is unavailable because the daily heat cycle did not settle within the solver limit.'};
+      const record=campaign.trackWeatherFromRoute(routeWeather);
+      routeWeather.chosen.summary.ground_status.note='Changed';
+      return {record,markdown:campaign.weatherTimelineMarkdown({title:'Journey',weather:record},'World')};
+    """)
+    assert 'did not settle' in result['record']['ground_status']['note']
+    assert 'did not settle' in result['markdown']
+    assert 'Hottest ground:' not in result['markdown']
+
+
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_route_weather_is_compacted_into_a_track_record():
     result = _run(ROUTE_WEATHER + """

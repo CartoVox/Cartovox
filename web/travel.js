@@ -313,6 +313,7 @@
           <article><span>Storms</span><strong>${summary.worst_category ? escapeHtml(summary.worst_category) : '—'}</strong><small>${escapeHtml(stormsLine)}</small></article>
           <article><span>Sea and sky</span><strong>${summary.ice_days} ice days</strong><small>${Math.round(Number(summary.wet_share || 0) * 100)}% wet days · storm-prone sea ${Math.round(Number(summary.storm_index_mean || 0) * 100)}%${isShip ? ` · headwinds ${Math.round(Number(summary.headwind_share || 0) * 100)}%` : ''}</small></article>
           ${summary.hottest_ground_c != null ? `<article data-travel-ground><span>Ground underfoot</span><strong>${summary.scorching_ground_days} scorching day${summary.scorching_ground_days === 1 ? '' : 's'}</strong><small>hottest at midday about ${escapeHtml(summary.hottest_ground_c)} °C on ${escapeHtml(String(summary.hottest_ground || '').toLowerCase())} · ${escapeHtml(summary.underfoot)}</small></article>` : ''}
+          ${summary.ground_status?.status === 'unavailable' ? `<article data-travel-ground-unavailable><span>Ground underfoot</span><strong>Estimate unavailable</strong><small>${escapeHtml(summary.ground_status.note)}</small></article>` : ''}
         </div>`;
       }
       if (el.weatherSweep) el.weatherSweep.innerHTML = sweepChart(data);
