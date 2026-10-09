@@ -311,6 +311,27 @@ def freshwater_surface_columns(width: int = 65, height: int = 33) -> ReferenceWo
         tolerances={'mass_relative': 1e-12, 'energy_relative': 1e-11})
 
 
+def freshwater_flow_columns(width: int = 65, height: int = 33) -> ReferenceWorld:
+    """Exact continuous warm through-flow, thawing and shared liquid limits."""
+    column = np.broadcast_to(np.arange(width)[None, :] % 3, (height, width))
+    latent = 333500.; vapor = 2500000.
+    return _world('freshwater-flow-columns', 'Concurrent incoming water and heat-carrying liquid/vapor sinks.',
+        {'mass_kg_m2': np.ones((height, width)),
+         'initial_enthalpy_j_m2': np.choose(column, [latent+41800., -21000., 0.]),
+         'liquid_input_kg_m2': np.choose(column, [1., 1., 0.]),
+         'liquid_temperature_c': np.choose(column, [30., 0., 0.]),
+         'non_evaporative_heat_j_m2': np.choose(column, [0., 0., .25*(3.*latent+vapor)]),
+         'evaporation_demand_kg_m2': np.choose(column, [0., 0., 1.]),
+         'liquid_withdrawal_demand_kg_m2': np.choose(column, [1., .5, 2.]),
+         'expected_withdrawn_kg_m2': np.choose(column, [1., .5*(1.-21000./latent), .5]),
+         'expected_evaporated_kg_m2': np.choose(column, [0., 0., .25]),
+         'expected_temperature_c': np.choose(column, [30.-20.*np.exp(-1.), 0., 0.])},
+        exact=('warm through-flow follows an exponential mixing temperature',
+               'cold ice blocks liquid withdrawal until incoming rain pays cold content',
+               'energy-limited evaporation and withdrawal share their affordable fraction'),
+        tolerances={'mass_relative': 1e-11, 'energy_relative': 1e-11})
+
+
 def seasonal_groundwater(width: int = 65, height: int = 33) -> ReferenceWorld:
     """Identical recharge with slow-to-fast recession, isolating initialization."""
     k = np.broadcast_to(np.geomspace(.01, 20., width)[None, :], (height, width)).copy()
@@ -346,6 +367,7 @@ BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
     'seasonal-snow-reflection': seasonal_snow_reflection,
     'freshwater-phase-columns': freshwater_phase_columns,
     'freshwater-surface-columns': freshwater_surface_columns,
+    'freshwater-flow-columns': freshwater_flow_columns,
 }
 
 
