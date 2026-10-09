@@ -37,6 +37,7 @@ class StorageSpinup:
     cycles: int
     converged: bool
     maximum_cycle_change_m: float
+    periodic_tolerance_m: float
 
 
 def _field(value, geometry, name):
@@ -88,10 +89,14 @@ def spin_up_storage(geometry, forcings, *, initial_depth_m=0., max_cycles=40,
                     tolerance_m=.01, record_spills=False) -> StorageSpinup:
     """Repeat an explicit forcing cycle, reporting bounded non-convergence.
 
-    Convergence means the entire end-of-cycle depth field repeats to tolerance,
-    not that annual totals balance or that each seasonal lake is permanent.
+    Convergence means the entire end-of-cycle depth field repeats to numerical
+    precision. A small annual change alone can conceal persistent accumulation.
+    ``tolerance_m`` caps the float64 roundoff allowance; it cannot loosen it.
+    This is repetition of the supplied deterministic forcing, not calibration
+    or a claim that each seasonal lake is permanent.
     """
-    if not forcings or not isinstance(max_cycles, int) or max_cycles <= 0:
+    if (not forcings or isinstance(max_cycles, bool)
+            or not isinstance(max_cycles, int) or max_cycles <= 0):
         raise ValueError('Storage spin-up needs forcing steps and a positive cycle bound')
     if not np.isfinite(tolerance_m) or tolerance_m < 0:
         raise ValueError('Storage convergence tolerance must be finite and nonnegative')
@@ -100,12 +105,15 @@ def spin_up_storage(geometry, forcings, *, initial_depth_m=0., max_cycles=40,
     # the meaning of a cycle already being solved.
     keys = ('runoff_m3', 'rain_m', 'evaporation_m', 'seepage_m')
     cycle = [{key: _field(row[key], geometry, key).copy() for key in keys} for row in forcings]
+    terrain_scale = max(1., float(np.max(np.abs(geometry.elevation))))
     for number in range(1, max_cycles+1):
         before = depth.copy(); steps = []
         for forcing in cycle:
             step = advance_storage(geometry, depth, **forcing, record_spills=record_spills)
             steps.append(step); depth = step.depth_m
         difference = float(np.max(np.abs(depth-before)))
-        if difference <= tolerance_m:
-            return StorageSpinup(depth, tuple(steps), number, True, difference)
-    return StorageSpinup(depth, tuple(steps), max_cycles, False, difference)
+        scale = max(terrain_scale, float(np.max(before)), float(np.max(depth)))
+        periodic_tolerance = min(float(tolerance_m), 64*np.finfo(float).eps*scale)
+        if difference <= periodic_tolerance:
+            return StorageSpinup(depth, tuple(steps), number, True, difference, periodic_tolerance)
+    return StorageSpinup(depth, tuple(steps), max_cycles, False, difference, periodic_tolerance)

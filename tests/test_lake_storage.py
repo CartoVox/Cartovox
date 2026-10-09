@@ -55,6 +55,47 @@ def test_periodic_seasonal_water_can_converge_without_being_permanent():
     assert not result.depth_m.any()
 
 
+@pytest.mark.parametrize('annual_growth_m', [.005, .000001])
+def test_small_persistent_accumulation_is_not_a_periodic_lake(annual_growth_m):
+    geometry = closed_flat()
+    forcing = dict(runoff_m3=annual_growth_m, rain_m=annual_growth_m,
+                   evaporation_m=0., seepage_m=0.)
+    result = spin_up_storage(geometry, [forcing], max_cycles=10, tolerance_m=.01)
+    assert not result.converged and result.cycles == 10
+    np.testing.assert_allclose(result.depth_m, annual_growth_m*10)
+    assert result.maximum_cycle_change_m == pytest.approx(annual_growth_m)
+    assert result.periodic_tolerance_m < annual_growth_m
+
+
+def test_requested_tolerance_cannot_loosen_numerical_periodicity():
+    geometry = closed_flat()
+    forcing = dict(runoff_m3=.5, rain_m=.5, evaporation_m=0., seepage_m=0.)
+    result = spin_up_storage(geometry, [forcing], max_cycles=5, tolerance_m=100.)
+    assert not result.converged
+    assert result.periodic_tolerance_m <= 64*np.finfo(float).eps*2.5
+
+
+def test_exact_repeat_can_be_required_and_boolean_cycle_bound_is_rejected():
+    geometry = closed_flat()
+    forcing = dict(runoff_m3=0., rain_m=0., evaporation_m=0., seepage_m=0.)
+    result = spin_up_storage(geometry, [forcing], tolerance_m=0.)
+    assert result.converged and result.periodic_tolerance_m == 0.
+    with pytest.raises(ValueError):
+        spin_up_storage(geometry, [forcing], max_cycles=True)
+
+
+def test_contracting_reservoir_reaches_the_analytical_periodic_depth():
+    geometry = closed_flat()
+    evaporation = np.zeros(geometry.land.shape); evaporation[:, :3] = 100.
+    forcing = dict(runoff_m3=.4, rain_m=.4, evaporation_m=evaporation, seepage_m=0.)
+    # Add0.4m, empty half the equal-area cells, re-level the remainder:
+    # d_next=(d+0.4)/2. The exact attracting fixed point is0.4m.
+    result = spin_up_storage(geometry, [forcing], max_cycles=80, tolerance_m=.01)
+    assert result.converged and result.cycles > 10
+    np.testing.assert_allclose(result.depth_m, .4, atol=1e-12, rtol=0.)
+    assert result.maximum_cycle_change_m <= result.periodic_tolerance_m
+
+
 @pytest.mark.parametrize('seed', range(10))
 def test_multiple_forcing_cycles_keep_independently_measured_budget(seed):
     grid = Grid(13, 7, 100.); rng = np.random.default_rng(seed)
