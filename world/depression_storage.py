@@ -1,7 +1,8 @@
 """Conservative finite-volume filling of a nested terrain hierarchy.
 
-This reference solver starts with empty depressions. Input is a finite volume
-of surface water in m3 per cell, not rainfall rate or an equilibrium lake level.
+This reference solver accepts empty or validated existing pools. Input is a
+finite volume of new surface water in m3 per cell, not rainfall rate or an
+equilibrium lake level. Existing standing water is not poured from empty again.
 Native downhill flow feeds pits; a full child spills into unfilled siblings
 before their parent can rise. Transfers enter through actual saddle contacts;
 equal-distance ties use stable cell indices, not the deepest unrelated bowl.
@@ -16,6 +17,7 @@ import numpy as np
 
 from .depression_hierarchy import build_hierarchy, native_drainage
 from .surface_topology import neighbours
+from .depression_paths import SpillTransfer, spill_paths
 
 
 @dataclass(frozen=True)
@@ -24,6 +26,8 @@ class StorageResult:
     ocean_m3: float
     retained_m3: float
     source_m3: float
+    initial_storage_m3: float = 0.
+    spills: tuple[SpillTransfer, ...] | None = None
 
 
 def _water_level(heights, areas, volume, ceiling):
@@ -66,13 +70,18 @@ class StorageGeometry:
             if not node_id or self.hierarchy.nodes[node_id - 1].children:
                 raise ValueError('A native sink must belong to a leaf depression')
         self.terminal_node = self.hierarchy.owner.ravel()[self.terminal]
-        self._targets = {}
+        self._routes = {}
         for array in (self.elevation, self.land, self.areas, self.adjacent,
                       self.terminal, self.terminal_node):
             array.setflags(write=False)
 
-    def fill(self, water_m3) -> StorageResult:
-        return _fill(self, water_m3)
+    def spill_routes(self, node_id):
+        if node_id not in self._routes:
+            self._routes[node_id] = spill_paths(self, node_id)
+        return self._routes[node_id]
+
+    def fill(self, water_m3, *, initial_depth_m=None, record_spills=False) -> StorageResult:
+        return _fill(self, water_m3, initial_depth_m, record_spills)
 
 
 def fill_surface_water(grid, elevation, land, water_m3) -> StorageResult:
@@ -80,48 +89,66 @@ def fill_surface_water(grid, elevation, land, water_m3) -> StorageResult:
     return StorageGeometry(grid, elevation, land).fill(water_m3)
 
 
-def _fill(geometry, water_m3):
+def _initial_storage(geometry, depth):
+    """Recover vertical storage strata without re-routing existing water."""
+    hierarchy = geometry.hierarchy; z = geometry.elevation.ravel()
+    initial = np.asarray(depth, dtype=float)
+    if (initial.shape != geometry.elevation.shape or not np.isfinite(initial).all()
+            or (initial < 0).any()
+            or np.any(initial[hierarchy.owner == 0])):
+        raise ValueError('Initial standing water must be finite and contained in depression cells')
+    surface = z+initial.ravel()
+    if not np.isfinite(surface).all():
+        raise ValueError('Initial standing water exceeds finite surface height')
+    try:
+        with np.errstate(over='raise', invalid='raise'):
+            initial_volume = float(np.sum(initial.ravel()*geometry.areas))
+    except FloatingPointError as error:
+        raise ValueError('Initial standing water exceeds finite storage volume') from error
+    stored = np.zeros(len(hierarchy.nodes)+1); extra = stored.copy()
+    for node in hierarchy.nodes:
+        cells = hierarchy.cells(node.id)
+        head = surface[cells] if node.spill_m is None else np.minimum(surface[cells], node.spill_m)
+        stored[node.id] = np.sum(geometry.areas[cells]*np.maximum(head-z[cells], 0.))
+        extra[node.id] = np.sum(geometry.areas[cells]*np.maximum(head-np.maximum(z[cells], node.birth_m), 0.))
+    rebuilt = _paint_depth(geometry, stored, extra)
+    # This is an in-memory float64 contract. Do not silently normalize a
+    # malformed saved float32 lake into a different physical initial state.
+    if not np.allclose(rebuilt, initial, rtol=1e-12, atol=1e-8):
+        raise ValueError('Initial standing water must form level pools below their outlets')
+    return stored, extra, initial_volume
+
+
+def _fill(geometry, water_m3, initial_depth_m=None, record_spills=False):
     z, mask = geometry.elevation, geometry.land
     source = np.asarray(water_m3, dtype=float)
     if (source.shape != z.shape or not np.isfinite(source).all()
             or (source < 0).any()):
         raise ValueError('Surface-water input must be finite nonnegative m3 per cell')
+    try:
+        with np.errstate(over='raise', invalid='raise'):
+            source_volume = float(source.sum())
+    except FloatingPointError as error:
+        raise ValueError('Total surface-water input must be finite') from error
     hierarchy = geometry.hierarchy
     count = len(hierarchy.nodes)
     # Group each source by its actual native terminal once. This is the same
     # conservative routing sum without a Python walk of every cell per season.
     direct = np.bincount(geometry.terminal_node, weights=source.ravel(), minlength=count+1)
     ocean = float(direct[0]); direct[0] = 0.
-    stored = np.zeros(count + 1)
-    extra = np.zeros(count + 1)
-    full = np.zeros(count + 1, dtype=bool)
+    initial_volume = 0.
+    stored = np.zeros(count + 1); extra = np.zeros(count + 1)
+    if initial_depth_m is not None:
+        stored, extra, initial_volume = _initial_storage(geometry, initial_depth_m)
+    if not math.isfinite(initial_volume+source_volume):
+        raise ValueError('Combined initial storage and new water must be finite')
     capacities = np.array([0.] + [n.capacity_m3 if n.capacity_m3 is not None
                                  else math.inf for n in hierarchy.nodes])
-    terminal, adjacent, targets = geometry.terminal, geometry.adjacent, geometry._targets
-
-    def spill_targets(node_id):
-        """Nearest actual entries across this node's equal-height saddle."""
-        if node_id in targets:
-            return targets[node_id]
-        node = hierarchy.nodes[node_id - 1]
-        junction = hierarchy.junctions[node.junction]
-        contacts = [(inside, plateau) for other, inside, plateau in junction.contacts
-                    if other != node_id]
-        wanted = {plateau for _, plateau in contacts}
-        distance = {node.spill_to: 0}; queue = [node.spill_to]
-        for cell in queue:
-            if wanted <= distance.keys():
-                break
-            for other in adjacent[:, cell]:
-                other = int(other)
-                if (other not in distance and mask.ravel()[other]
-                        and z.ravel()[other] == junction.level_m):
-                    distance[other] = distance[cell]+1; queue.append(other)
-        if not wanted <= distance.keys():
-            raise ValueError('Spill contacts must share a connected saddle plateau')
-        entries = sorted(contacts, key=lambda edge: (distance[edge[1]], edge))
-        targets[node_id] = tuple(int(terminal[inside]) for inside, _ in entries)
-        return targets[node_id]
+    full = np.zeros(count+1, dtype=bool)
+    finite = np.isfinite(capacities)
+    full[finite] = capacities[finite]-stored[finite] <= (
+        32*np.finfo(float).eps*np.maximum(capacities[finite], 1.))
+    transfers = [] if record_spills else None
 
     def active_pool(node_id):
         # Full children may share a rising parent, including zero-height
@@ -158,11 +185,16 @@ def _fill(geometry, water_m3):
                 continue
             visited.add(current)
             destination = None
-            for target in spill_targets(current):
+            for path in geometry.spill_routes(current):
+                target = path.terminal
                 if not mask.ravel()[target]:
+                    if transfers is not None:
+                        transfers.append(SpillTransfer(path, volume, float(stored[current])))
                     ocean += volume; volume = 0.; break
                 target_id = active_pool(int(hierarchy.owner.ravel()[target]))
                 if target_id not in visited:
+                    if transfers is not None:
+                        transfers.append(SpillTransfer(path, volume, float(stored[current])))
                     destination = target_id; break
             if volume <= 0:
                 break
@@ -170,6 +202,14 @@ def _fill(geometry, water_m3):
                 raise ValueError('Full basins have no reachable unvisited spill destination')
             current = destination
 
+    depth = _paint_depth(geometry, stored, extra)
+    retained = math.fsum(stored[n.id] for n in hierarchy.nodes if n.parent <= 0)
+    return StorageResult(depth, ocean, retained, source_volume, initial_volume,
+                         tuple(transfers) if transfers is not None else None)
+
+
+def _paint_depth(geometry, stored, extra):
+    z, hierarchy = geometry.elevation, geometry.hierarchy
     depth = np.zeros(z.size)
     areas = geometry.areas
     pending = [n.id for n in hierarchy.nodes if n.parent <= 0]
@@ -183,6 +223,5 @@ def _fill(geometry, water_m3):
         cells = hierarchy.cells(current)
         level = _water_level(z.ravel()[cells], areas[cells], stored[current], node.spill_m)
         depth[cells] = np.maximum(level - z.ravel()[cells], 0.)
-    retained = math.fsum(stored[n.id] for n in hierarchy.nodes if n.parent <= 0)
     depth = depth.reshape(z.shape); depth.setflags(write=False)
-    return StorageResult(depth, ocean, retained, float(source.sum()))
+    return depth

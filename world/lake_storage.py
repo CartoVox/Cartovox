@@ -12,6 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import numpy as np
 
+from .depression_paths import SpillTransfer
+
 
 @dataclass(frozen=True)
 class WaterStep:
@@ -25,6 +27,7 @@ class WaterStep:
     ocean_m3: float
     final_storage_m3: float
     relative_closure: float
+    spills: tuple[SpillTransfer, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -47,7 +50,7 @@ def _field(value, geometry, name):
 
 
 def advance_storage(geometry, initial_depth_m, *, runoff_m3, rain_m,
-                    evaporation_m, seepage_m) -> WaterStep:
+                    evaporation_m, seepage_m, record_spills=False) -> WaterStep:
     """One explicit finite step. Evaporation/seepage cannot remove absent water."""
     depth = _field(initial_depth_m, geometry, 'Initial depth')
     runoff = _field(runoff_m3, geometry, 'Runoff volume')
@@ -62,7 +65,8 @@ def advance_storage(geometry, initial_depth_m, *, runoff_m3, rain_m,
     local_runoff = np.where(land & ~wet, runoff, 0.)
     direct_rain = np.where(wet, rain*area, 0.)
     initial = depth*area
-    added = geometry.fill(initial + local_runoff + direct_rain)
+    added = geometry.fill(local_runoff + direct_rain, initial_depth_m=depth,
+                          record_spills=record_spills)
     available = added.depth_m*area
     evaporated = np.minimum(available, evaporation*area)
     available -= evaporated
@@ -77,11 +81,11 @@ def advance_storage(geometry, initial_depth_m, *, runoff_m3, rain_m,
     residual = before + inflow + rainfall - evap - seep - outflow - after
     relative = abs(residual)/max(before+inflow+rainfall, 1.)
     return WaterStep(final.depth_m, added.depth_m, before, inflow, rainfall,
-                     evap, seep, outflow, after, relative)
+                     evap, seep, outflow, after, relative, added.spills)
 
 
 def spin_up_storage(geometry, forcings, *, initial_depth_m=0., max_cycles=40,
-                    tolerance_m=.01) -> StorageSpinup:
+                    tolerance_m=.01, record_spills=False) -> StorageSpinup:
     """Repeat an explicit forcing cycle, reporting bounded non-convergence.
 
     Convergence means the entire end-of-cycle depth field repeats to tolerance,
@@ -99,7 +103,7 @@ def spin_up_storage(geometry, forcings, *, initial_depth_m=0., max_cycles=40,
     for number in range(1, max_cycles+1):
         before = depth.copy(); steps = []
         for forcing in cycle:
-            step = advance_storage(geometry, depth, **forcing)
+            step = advance_storage(geometry, depth, **forcing, record_spills=record_spills)
             steps.append(step); depth = step.depth_m
         difference = float(np.max(np.abs(depth-before)))
         if difference <= tolerance_m:
