@@ -141,6 +141,17 @@ def test_channel_graph_has_one_downstream_reach_and_no_loops():
     assert graph["model"] == "Hydrology V2"
     assert graph["groundwater"]["model_version"] == 2
     assert graph["groundwater"]["initialization"] == "periodic final-year recharge"
+    assert fields['snow_model_version'] == 2
+    assert fields['snowpack_initial_mm'].shape == land.shape
+    assert fields['snow_accumulation_mm_yr'].shape == land.shape
+    assert graph['snow']['model_version'] == 2
+    assert 'annual surplus retained' in graph['snow']['initialization']
+    del hydro.snow_model_version
+    del hydro.snowpack_initial_mm
+    del hydro.snow_accumulation_mm_yr
+    assert hydro.export_fields()['snow_model_version'] == 1
+    assert 'snowpack_initial_mm' not in hydro.export_fields()
+    assert build_hydrology_graph(hydro)['snow']['model_version'] == 1
     del hydro.groundwater_model_version
     assert hydro.export_fields()["groundwater_model_version"] == 1
     assert build_hydrology_graph(hydro)["groundwater"]["model_version"] == 1

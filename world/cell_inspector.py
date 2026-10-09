@@ -985,6 +985,10 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 },
                 "snowpack_mm": _round(_cell(
                     data, "snowpack_mm", row, col, shape), 1),
+                "snowpack_initial_mm": _round(_cell(
+                    data, "snowpack_initial_mm", row, col, shape), 1),
+                "snow_accumulation_mm_yr": _round(_cell(
+                    data, "snow_accumulation_mm_yr", row, col, shape), 1),
                 "snowmelt_fraction": _round(_cell(
                     data, "snowmelt_fraction", row, col, shape), 3),
                 "groundwater_storage_mm": _round(_cell(

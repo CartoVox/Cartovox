@@ -153,6 +153,13 @@ def build_hydrology_graph(hydrology: Any) -> dict:
     return {
         "schema_version": HYDROLOGY_GRAPH_SCHEMA_VERSION,
         "model": "Hydrology V2",
+        "snow": {
+            "model_version": int(getattr(hydrology, "snow_model_version", 1)),
+            "initialization": ("minimum climatological seasonal store; annual surplus retained"
+                               if getattr(hydrology, "snow_model_version", 1) == 2
+                               else "ten-year empty-store spin-up with 20000 mm cap"),
+            "scope": "Snow-water equivalent; not glacier age, ice flow or lake ice",
+        },
         "groundwater": {
             "model_version": int(getattr(hydrology, "groundwater_model_version", 1)),
             "initialization": ("periodic final-year recharge" if getattr(

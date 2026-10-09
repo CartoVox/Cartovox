@@ -159,7 +159,8 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
         "river_geometry_diagnostics", "river_nodes", "river_reaches", "rivers",
         "routing_elevation", "runoff_annual_mm", "runoff_seasonal_mm", "salt_pan",
         "land", "sealed", "lake_routing", "terrain_repair_delta_m", "terrain_repair_before_m", "terrain_repair_protected",
-        "snowmelt_fraction", "snowpack_mm", "stream_order", "substrate_permeability", "tides",
+        "snowmelt_fraction", "snowpack_mm", "snowpack_initial_mm", "snow_accumulation_mm_yr",
+        "stream_order", "substrate_permeability", "tides",
         "water"}),
     "Tides": frozenset({
         "coastal_range_m", "enabled", "intertidal_fraction", "stats", "tidal_range_m"}),

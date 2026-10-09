@@ -26,6 +26,10 @@ SIMULATION_STATE_FILES = (
 FIELD_CONTRACTS = {
     "boundary_intensity": {"units": "relative index", "minimum": 0.0, "maximum": 1.4},
     "snowmelt_fraction": {"units": "melt input / runoff ratio", "minimum": 0.0},
+    "snowpack_mm": {"units": "mm water equivalent", "minimum": 0.0},
+    "snowpack_initial_mm": {"units": "mm water equivalent", "minimum": 0.0},
+    "snow_accumulation_mm_yr": {"units": "mm water equivalent/year", "minimum": 0.0},
+    "snow_model_version": {"units": "version", "minimum": 1, "maximum": 2},
     "elevation": {"units": "m"},
     "land": {"units": "boolean"},
     "temp_annual": {"units": "degC"},
@@ -423,6 +427,26 @@ def validate_archive_fields(archive: Mapping[str, Any]) -> dict[str, Any]:
     seasonal = ("temp_warmest", "temp_annual", "temp_coldest")
     if set(seasonal) <= valid:
         results.append(seasonal_temperature_order(*(archive[name] for name in seasonal)))
+    if "snow_model_version" in valid and int(archive["snow_model_version"]) == 2:
+        snow_fields = {"snowpack_mm", "snowpack_initial_mm", "snow_accumulation_mm_yr"}
+        missing_snow = sorted(snow_fields - names)
+        results.append(InvariantResult(
+            "snow.required_fields", "error" if missing_snow else "pass",
+            "Snow model 2 requires end storage, initial storage and annual accumulation",
+            {"missing": missing_snow, "model_version": 2}))
+        if snow_fields <= valid:
+            initial = np.asarray(archive["snowpack_initial_mm"], dtype=float)
+            accumulation = np.asarray(archive["snow_accumulation_mm_yr"], dtype=float)
+            final = np.asarray(archive["snowpack_mm"], dtype=float)
+            gap = np.abs(final - initial - accumulation)
+            tolerance = np.maximum(.05, 2e-6 * np.maximum(initial + accumulation, final))
+            violation = gap > tolerance
+            results.append(InvariantResult(
+                "snow.storage_change", "error" if violation.any() else "pass",
+                "End snow storage must equal initial storage plus retained annual surplus",
+                {"units": "mm water equivalent", "violation_count": int(violation.sum()),
+                 "maximum_gap_mm": float(gap.max()), "absolute_tolerance_mm": .05,
+                 "relative_tolerance": 2e-6}, _first_location(violation)))
     return _archive_report(results, version)
 
 

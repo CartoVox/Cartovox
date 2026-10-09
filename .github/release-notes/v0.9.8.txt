@@ -32,6 +32,12 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **Snow no longer loses water at an arbitrary storage limit.** Seasonal melt
+  uses a defined starting snow store instead of ten warm-up years and a
+  20,000 mm cap. When snowfall exceeds melting, the surplus remains in storage
+  and is shown separately as annual accumulation. Inspectors and place reports
+  distinguish end-of-year storage from winter snow or glacier age. Existing
+  worlds keep their saved readings until explicitly rebuilt.
 - **Scientific maps keep their evidence when enlarged.** Higher drawing density
   no longer creates negative fertility/productivity or values above native
   maxima. Missing readings stay missing, and coastal readings do not mix with
@@ -880,6 +886,13 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- Snow model 2 records initial storage and retained annual accumulation, with
+  archive checks for consistent end storage. Analytical extremes, fourteen
+  paired native calculations and fourteen complete compact builds verify the
+  conservation change. Runoff and the other existing saved fields remain exact
+  across these builds. The existing UV approximation changes locally because
+  it uses end-of-year snow as an annual reflection proxy; seasonal snow cover
+  and lake ice remain further validation work. This is not glacier calibration.
 - Repeated basin preparation in the experimental lake integrator is now reused
   within each calculation. The same full-size recorded interval took about
   105 seconds before and 44 seconds after, preserving depths, water budgets and

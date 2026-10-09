@@ -709,12 +709,13 @@
             ['Annual runoff', cellMeasurement('precipitation-mm', h.runoff_annual_mm, currentUnits() === 'imperial' ? 1 : 0)],
             ['Seasonal runoff', cellMeasurementRange('precipitation-mm', [h.seasonal_runoff_mm?.midwinter, h.seasonal_runoff_mm?.spring, h.seasonal_runoff_mm?.midsummer, h.seasonal_runoff_mm?.autumn], currentUnits() === 'imperial' ? 1 : 0)],
             ['Seasonal discharge', cellMeasurementRange('flow-m3s', [h.seasonal_discharge_m3s?.midwinter, h.seasonal_discharge_m3s?.spring, h.seasonal_discharge_m3s?.midsummer, h.seasonal_discharge_m3s?.autumn], 2)],
-            ['Snowpack', cellMeasurement('precipitation-mm', h.snowpack_mm, currentUnits() === 'imperial' ? 1 : 0)],
+            ['End-of-year snow storage', cellMeasurement('precipitation-mm', h.snowpack_mm, currentUnits() === 'imperial' ? 1 : 0)],
+            ...(h.snow_accumulation_mm_yr == null ? [] : [['Annual snow accumulation', cellMeasurement('precipitation-mm', h.snow_accumulation_mm_yr, currentUnits() === 'imperial' ? 1 : 0)]]),
             ['Melt input / runoff', cellValue(h.snowmelt_fraction, '×', 2)],
             ['Groundwater storage', cellMeasurement('precipitation-mm', h.groundwater_storage_mm, currentUnits() === 'imperial' ? 1 : 0)],
             ['Substrate permeability', cellValue(h.substrate_permeability == null ? null : h.substrate_permeability * 100, '%', 0)],
             ['Permafrost', cellValue(h.permafrost_fraction == null ? null : h.permafrost_fraction * 100, '%', 0)],
-          ])}<p class="cell-grid-note">Seasonal values are midwinter / spring / midsummer / autumn.</p></section>
+          ])}<p class="cell-grid-note">Seasonal values are midwinter / spring / midsummer / autumn. Positive snow accumulation remains in storage; it is not a repeating annual snowpack or a glacier-age estimate.</p></section>
           <section id="cell-section-story" tabindex="-1"><h4>Story layer</h4>${cellRows([
             ...(civ.settlement ? [[
               civ.settlement.tier || 'Settlement',

@@ -1219,7 +1219,9 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
         if _num(hydrology.get("intertidal_fraction")):
             facts.append(_fact("Shore that dries at low water", _pct(hydrology.get("intertidal_fraction")), DERIVED))
     if _num(hydrology.get("snowpack_mm")):
-        facts.append(_fact("Winter snowpack", f"{_mm(hydrology.get('snowpack_mm'))} of water held as snow"))
+        facts.append(_fact("End-of-year snow storage", f"{_mm(hydrology.get('snowpack_mm'))} of water held as snow"))
+    if _num(hydrology.get("snow_accumulation_mm_yr")):
+        facts.append(_fact("Annual snow accumulation", f"{_mm(hydrology.get('snow_accumulation_mm_yr'))} water equivalent retained per year; not an annual equilibrium or glacier-age estimate"))
     if _num(hydrology.get("permafrost_fraction")):
         facts.append(_fact("Permafrost", _pct(hydrology.get("permafrost_fraction"))))
     aquifer = hydrology.get("aquifer") or {}

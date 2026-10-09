@@ -252,6 +252,21 @@ def fractional_coast(width: int = 65, height: int = 33) -> ReferenceWorld:
         tolerances={'distance_error_m': .15, 'bearing_error_deg': .1})
 
 
+def seasonal_snow(width: int = 65, height: int = 33) -> ReferenceWorld:
+    """A large thaw, a carry-over surplus, and permanently cold accumulation."""
+    column = np.broadcast_to(np.arange(width)[None, :] % 3, (height, width))
+    return _world(
+        'seasonal-snow', 'Three snow climates isolating conservation and starting storage.',
+        {'winter_snowfall_mm': np.choose(column, [30000., 0., 50000.]),
+         'spring_snowfall_mm': np.choose(column, [0., 6000., 0.]),
+         'winter_melt_capacity_mm': np.choose(column, [0., 5000., 0.]),
+         'spring_melt_capacity_mm': np.choose(column, [40000., 0., 0.])},
+        exact=('large winter melts all 30000mm without a storage cap',
+               'carry-over snow starts at 5000mm and retains 1000mm annual surplus',
+               'cold snow retains 50000mm annual surplus without fictional runoff'),
+        tolerances={'water_budget_error_mm': 1e-8, 'water_budget_relative': 1e-12})
+
+
 def seasonal_groundwater(width: int = 65, height: int = 33) -> ReferenceWorld:
     """Identical recharge with slow-to-fast recession, isolating initialization."""
     k = np.broadcast_to(np.geomspace(.01, 20., width)[None, :], (height, width)).copy()
@@ -283,6 +298,7 @@ BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
     "ground-atmosphere-columns": ground_atmosphere_columns,
     "seasonal-groundwater": seasonal_groundwater,
     "fractional-coast": fractional_coast,
+    "seasonal-snow": seasonal_snow,
 }
 
 
