@@ -240,6 +240,18 @@ def ground_atmosphere_columns(width: int = 65, height: int = 33) -> ReferenceWor
         tolerances={'fraction_error': 1e-12})
 
 
+def fractional_coast(width: int = 65, height: int = 33) -> ReferenceWorld:
+    """Sub-metre terrain with a straight, analytically located coastline."""
+    land = np.broadcast_to(np.arange(width)[None, :] >= width // 2, (height, width)).copy()
+    return _world(
+        'fractional-coast', 'Quarter-metre land beside three-quarter-metre sea.',
+        {'land': land, 'elevation': np.where(land, .25, -.75)},
+        exact=('zero-elevation shore is quarter of a cell west of first land centre',
+               'shore bearing from land is west',
+               'shore agrees with the saved Render Studio zero contour'),
+        tolerances={'distance_error_m': .15, 'bearing_error_deg': .1})
+
+
 def seasonal_groundwater(width: int = 65, height: int = 33) -> ReferenceWorld:
     """Identical recharge with slow-to-fast recession, isolating initialization."""
     k = np.broadcast_to(np.geomspace(.01, 20., width)[None, :], (height, width)).copy()
@@ -270,6 +282,7 @@ BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
     "polar-lowland": polar_lowland_and_plateau,
     "ground-atmosphere-columns": ground_atmosphere_columns,
     "seasonal-groundwater": seasonal_groundwater,
+    "fractional-coast": fractional_coast,
 }
 
 

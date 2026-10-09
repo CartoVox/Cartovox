@@ -74,6 +74,13 @@ def test_shores_are_traced_between_cell_centres():
     assert s.shore([[1.0] * 3 for _ in range(3)], .5, east_m=1, north_m=1, centre=(1, 1)) is None
 
 
+def test_named_fractional_coast_has_its_analytical_submetre_shore():
+    from world.reference_worlds import fractional_coast
+    reference=fractional_coast(9,5)
+    shore=s.shore(reference.fields['elevation'].tolist(),0.,east_m=4000,north_m=3000,centre=(2,4))
+    assert shore['distance_m']==1000 and shore['bearing_deg']==270
+
+
 def road(points, ends=(), name='North road', number=1, kind='Road'):
     return {'type': 'Feature', 'geometry': {'type': 'LineString', 'coordinates': [lonlat(*p) for p in points]},
             'properties': {'id': f'road_{number}', 'type': kind, 'name': name, 'endpoints': list(ends)}}

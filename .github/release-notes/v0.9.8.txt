@@ -61,6 +61,14 @@ recorded here before Delta V7 is released.
   towns without recorded links instead of displaying an uncomputed zero. This
   reports the actual network; it does not create missing roads or imply that
   cross-country travel is impossible.
+- **Settlement shores agree with the saved terrain.** Low coastal ground keeps
+  its actual fractional height when measuring the shoreline, matching Render
+  Studio's zero-elevation contour in the checked cases. High-latitude shore
+  checks now use the actual neighboring grid cells; water several columns away
+  no longer counts as touching the town. Recorded ports retain their separate
+  harbor treatment. New plan
+  metadata records the corrected reading version. Existing saved plans keep
+  their geometry, and numerical worlds need no rebuild for a fresh plan.
 
 - **Climate follows the finished terrain.** After glacial and river erosion,
   generation recalculates climate on the final heights and routes the resulting

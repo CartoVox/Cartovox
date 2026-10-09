@@ -20,6 +20,7 @@ SEASONS = ('annual', 'midwinter', 'spring', 'midsummer', 'autumn')
 SHORE_WINDOW_CELLS = 4
 #: A port in a river cell with the sea further than this is a river port.
 RIVER_PORT_COAST_KM = 60.0
+SETTLEMENT_READING_VERSION = 2
 
 
 def _json(folder, name, fallback):
@@ -472,19 +473,23 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
             east = (patch[5]-patch[3])/(east_km*2000)
             south = (patch[7]-patch[1])/(north_km*2000)
             evidence['uphill_angle_rad'] = math.atan2(south, east) if abs(east)+abs(south)>1e-9 else None
-        water = []
+        water, touching = [], []
         for dy in range(-6,7):
             for dx in range(-6,7):
-                y,x=max(0,min(height-1,row+dy)),(col+dx)%width
+                if not 0 <= row+dy < height:
+                    continue
+                y,x=row+dy,(col+dx)%width
                 land,lake,river=sample('land',y,x),sample('lake',y,x),sample('is_river',y,x)
                 kind = 'lake' if lake == 1 else 'ocean' if land == 0 else 'river' if river == 1 else None
                 if kind:
-                    water.append({'kind':kind,'cell_distance_km':round(math.hypot(dx*east_km,dy*north_km),3),'bearing_deg':round(math.degrees(math.atan2(dx*east_km,-dy*north_km))%360,2)})
+                    item = {'kind':kind,'cell_distance_km':round(math.hypot(dx*east_km,dy*north_km),3),'bearing_deg':round(math.degrees(math.atan2(dx*east_km,-dy*north_km))%360,2)}
+                    water.append(item)
+                    if kind in ('lake','ocean') and abs(dx) <= 1 and abs(dy) <= 1:
+                        touching.append(item)
         evidence['nearest_water_cell'] = min(water,key=lambda r:r['cell_distance_km']) if water else None
         nearest = {kind:min((item for item in water if item['kind']==kind),key=lambda item:item['cell_distance_km'],default=None) for kind in ('river','lake','ocean')}
         evidence['nearest_surface_water'] = {kind:value for kind,value in nearest.items() if value is not None}
         # The town's own shore: a lake or sea cell touching its cell (the eight neighbours).
-        touching = [item for item in water if item['kind'] in ('lake','ocean') and item['cell_distance_km'] <= math.hypot(east_km,north_km)*1.01]
         evidence['shore'] = min(touching,key=lambda item:(item['kind']!='lake',item['cell_distance_km'],item['bearing_deg'])) if touching else None
         shore_lake_id = None
         if evidence['shore'] and evidence['shore']['kind']=='lake':
@@ -503,9 +508,19 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
         cells = [[(max(0, min(height-1, row+dy)), (col+dx) % width) for dx in span] for dy in span]
         def field(read):
             return [[read(y, x) for y, x in line] for line in cells]
-        sea = field(lambda y, x: None if sample('land', y, x) is None else
-                    (max(1.0, sample('elevation', y, x) or 1.0) if sample('land', y, x) else
-                     min(-1.0, sample('elevation', y, x) or -1.0)))
+        def coast_height(y, x):
+            land = sample('land', y, x)
+            if land is None:
+                return None
+            height = sample('elevation', y, x)
+            # Render Studio traces the saved zero-elevation contour. Preserve
+            # real fractional heights, rather than shifting low coasts with a
+            # one-metre floor. Missing/zero/sign-inconsistent legacy heights
+            # still use the existing mask-based fallback.
+            if height is not None and ((height > 0 and land) or (height < 0 and not land)):
+                return height
+            return 1.0 if land else -1.0
+        sea = field(coast_height)
         lakes = field(lambda y, x: sample('lake', y, x))
         centre = (SHORE_WINDOW_CELLS, SHORE_WINDOW_CELLS)
         shores = {'coast': surroundings.shore(sea, 0.0, east_m=east_km*1000, north_m=north_km*1000, centre=centre),
@@ -692,7 +707,7 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     aquifer = _aquifer_at(_json(folder, 'aquifers.json', {}), evidence.get('aquifer_id'))
     evidence['aquifer'] = ({key:aquifer.get(key) for key in ('id','name','depth_to_water_m','saturated_thickness_m','annual_recharge_km3','renewable','confined_share','productivity','estimated_well_yield_m3_day','supports_arid_settlement')} if aquifer else None)
     design = {'forest_fraction':forest,'farm_fraction':max(0,min(1,farm))*(.45 if relief>500 else 1), 'farming_basis':farming_source,'layout_basis':'Seeded local design; rough terrain and river evidence favour elongated growth, while planned grids remain one option','orientation_rad':(evidence.get('uphill_angle_rad') or 0)+math.pi/2 if relief>300 else 0,'season_temperature_c':temp,'crop_candidates':evidence['regional_crop_tradition']}
-    context = {'version':1,'source':{'world_id':world_id,'world_name':manifest.get('name') or summary.get('world_name'),'world_created_at':manifest.get('created_at'),'revision':manifest.get('active_revision'),'settlement_id':settlement_id,'settlement_name':site['name'],'row':row,'col':col,'lat':lat,'lon':lon,'archive_sha256':digest,'captured_at':datetime.now(timezone.utc).isoformat()},'season':season,'evidence':evidence,'missing_fields':missing,'design':design,'population_basis':population_source,'scope':(f"Refined child-map ground ({refined['fine_cell_km']} km cells) for height, climate, biome, relief and river; other evidence from the world grid" if refined else 'Saved regional grid evidence')+'; local street positions, crop planting and shore outlines are design choices, not a site survey.'}
+    context = {'version':1,'source':{'reading_version':SETTLEMENT_READING_VERSION,'world_id':world_id,'world_name':manifest.get('name') or summary.get('world_name'),'world_created_at':manifest.get('created_at'),'revision':manifest.get('active_revision'),'settlement_id':settlement_id,'settlement_name':site['name'],'row':row,'col':col,'lat':lat,'lon':lon,'archive_sha256':digest,'captured_at':datetime.now(timezone.utc).isoformat()},'season':season,'evidence':evidence,'missing_fields':missing,'design':design,'population_basis':population_source,'scope':(f"Refined child-map ground ({refined['fine_cell_km']} km cells) for height, climate, biome, relief and river; other evidence from the world grid" if refined else 'Saved regional grid evidence')+'; local street positions, crop planting and shore outlines are design choices, not a site survey.'}
     recipe = {'version':1,'engine':'auto','seed':seed,'layout':layout,'shape':shape,'worldContext':context,'waterSystem':_water_design(population,evidence,aquifer,around),'settlement':{'name':site['name'][:80],'population':population,'biome':landscape,'walls':site['tier'] in ('Capital','Regional centre'),'temple':True,'capital':site['tier']=='Capital','citadel':site['tier']=='Capital','plaza':True,'trade':bool(site.get('port')),'port':is_port and (surface in ('coast','lake') or river_port and surface=='river'),'roadBearings':roads+local_roads}}
     # A seaport's harbour: a larger one for a capital or a regional centre.
     if recipe['settlement']['port']:recipe['settlement']['harbourSize']='large' if site['tier'] in ('Capital','Regional centre') else 'small'

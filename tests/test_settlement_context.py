@@ -5,6 +5,7 @@ import pytest
 from tests.professionalization_world import build_professionalization_world
 from world.settlement_context import catalog, settlement_context
 from studio_routes.world_read import dispatch_world_read_route
+from settlement_world_fixtures import inland_site
 
 
 def add_features(world, features, replace=False):
@@ -42,6 +43,9 @@ def test_catalog_keeps_all_minor_towns_and_stable_ids(tmp_path):
 
 def test_world_context_samples_saved_season_and_keeps_missing_fields_unknown(tmp_path):
     world=build_professionalization_world(tmp_path)
+    # This case needs an inland town. The shared fixture's named ports now
+    # actually reach the sea; their coastal plans correctly have no ponds.
+    inland_site(world)
     a=settlement_context(str(world),world.name,'C1','midwinter')
     e=a['context']['evidence']
     assert e['elevation']==260
@@ -52,6 +56,7 @@ def test_world_context_samples_saved_season_and_keeps_missing_fields_unknown(tmp
     assert a['recipe']['settlement']['roadBearings']
     assert 'oceanBearing' not in a['recipe']['settlement'], 'Distant coarse water must not become a local coastline'
     assert a['recipe']['worldContext']['source']['archive_sha256']
+    assert a['recipe']['worldContext']['source']['reading_version'] == 2
     assert a['context']['evidence']['nearest_surface_water']['river']['cell_distance_km'] > 0
     assert a['recipe']['waterSystem']['showAquifer'] is True
     assert a['recipe']['waterSystem']['wellCount'] > 0
@@ -59,6 +64,85 @@ def test_world_context_samples_saved_season_and_keeps_missing_fields_unknown(tmp
     assert a['recipe']['waterSystem']['surface'] == 'none'
     with pytest.raises(ValueError):settlement_context(str(world),world.name,'missing')
     with pytest.raises(ValueError):settlement_context(str(world),world.name,'C1','no-season')
+
+
+def test_shared_fixture_port_keeps_its_actual_coast_instead_of_inventing_ponds(tmp_path):
+    world=build_professionalization_world(tmp_path)
+    result=settlement_context(str(world),world.name,'C1','midwinter')
+    water=result['recipe']['waterSystem']
+    coast=result['context']['evidence']['surroundings']['coast']
+    assert water['surface']=='coast' and water['pondCount']==0
+    assert water['bearingDeg']==270 and result['recipe']['settlement']['port']
+    assert coast['recorded'] and coast['kept'] and coast['distance_km']>60
+
+
+@pytest.mark.parametrize('ground,sea', [(.5,-1000.),(.1,-.9),(.0001,-.0003),(2.,-.5)])
+def test_fractional_shore_agrees_with_saved_render_studio_contour(tmp_path,ground,sea):
+    from world.render_studio import contour_polylines
+    from world.settlement_surroundings import nearest_on_line
+    import math
+    world=build_professionalization_world(tmp_path)
+    path=world/'world_data.npz'
+    with np.load(path,allow_pickle=False) as saved:fields=dict(saved)
+    fields['land'][:]=True;fields['land'][:,:8]=False
+    fields['elevation'][:]=np.where(fields['land'],ground,sea)
+    np.savez_compressed(path,**fields)
+    result=settlement_context(str(world),world.name,'C1')
+    lat=-3.75;east=math.pi*6100*1000/24*math.cos(math.radians(lat))
+    north=math.pi*6100*1000/24
+    lines=contour_polylines(fields['elevation'],0.)
+    # Independently use the renderer's actual global contour, not the context
+    # function or its mask-based neighbours, as the nearest-shore oracle.
+    nearest=min(nearest_on_line([((x-8)*east,(y-12)*north) for x,y in line])[0] for line in lines)
+    observed=result['context']['evidence']['surroundings']['coast']
+    assert observed['distance_m']==pytest.approx(nearest,abs=.15)
+    assert observed['distance_m']==pytest.approx(east*ground/(ground-sea),abs=.15)
+    assert observed['bearing_deg']==270
+
+
+@pytest.mark.parametrize('row,latitude', [(0,86.25),(2,71.25)])
+@pytest.mark.parametrize('columns,expected_surface', [(1,'coast'),(2,'none')])
+@pytest.mark.parametrize('water_kind', ['ocean','lake'])
+def test_high_latitude_touching_shore_uses_grid_neighbours(tmp_path,row,latitude,columns,expected_surface,water_kind):
+    world=build_professionalization_world(tmp_path)
+    path=world/'world_data.npz'
+    with np.load(path,allow_pickle=False) as saved:fields=dict(saved)
+    fields['land'][:]=True;fields['elevation'][:]=260.
+    fields['lake'][:]=False;fields['is_river'][:]=False
+    if water_kind=='ocean':
+        fields['land'][row,8+columns]=False;fields['elevation'][row,8+columns]=-260.
+    else:
+        fields['lake'][row,8+columns]=True
+    np.savez_compressed(path,**fields)
+    summary_path=world/'world_summary.json';summary=json.loads(summary_path.read_text())
+    summary['cradles'][0].update(row=row,col=8,lat=latitude,lon=-116.25,port=False,kind='inland capital')
+    summary_path.write_text(json.dumps(summary))
+    result=settlement_context(str(world),world.name,'C1')
+    evidence=result['context']['evidence']
+    assert evidence['nearest_water_cell']['kind']==water_kind
+    assert (evidence['shore'] is None)==(columns>1)
+    surface='lake' if water_kind=='lake' and columns==1 else expected_surface
+    assert result['recipe']['waterSystem']['surface']==surface
+    assert not result['recipe']['settlement']['port']
+
+
+def test_bent_shore_keeps_the_nearest_rendered_direction_not_cell_centre_bearing(tmp_path):
+    from world.render_studio import contour_polylines
+    from world.settlement_surroundings import nearest_on_line,bearing
+    import math
+    world=build_professionalization_world(tmp_path)
+    path=world/'world_data.npz'
+    with np.load(path,allow_pickle=False) as saved:fields=dict(saved)
+    fields['elevation'][12,8]=260;fields['elevation'][12,7]=-260
+    np.savez_compressed(path,**fields)
+    east=math.pi*6100*1000/24*math.cos(math.radians(-3.75));north=math.pi*6100*1000/24
+    nearest=min((nearest_on_line([((x-8)*east,(y-12)*north) for x,y in line])
+                 for line in contour_polylines(fields['elevation'],0.)),key=lambda row:row[0])
+    result=settlement_context(str(world),world.name,'C1')
+    coast=result['context']['evidence']['surroundings']['coast']
+    assert coast['distance_m']==pytest.approx(nearest[0],abs=.15)
+    assert coast['bearing_deg']==bearing(*nearest[1])==292.5
+    assert result['recipe']['waterSystem']['bearingDeg']==292.5
 
 
 def test_world_water_plan_uses_river_lake_season_and_aquifer_evidence(tmp_path):
@@ -119,13 +203,16 @@ def test_context_routes_are_read_only_and_world_scoped(tmp_path):
     assert before=={p.relative_to(world):p.read_bytes() for p in world.rglob('*') if p.is_file()}
 
 
-def test_world_recipe_roundtrips_through_generator_and_editor(tmp_path):
+@pytest.mark.parametrize('legacy', [False,True])
+def test_world_recipe_roundtrips_through_generator_and_editor(tmp_path,legacy):
     from test_settlement_generator import worker
     world=build_professionalization_world(tmp_path)
     recipe=settlement_context(str(world),world.name,'C1','midwinter')['recipe']
+    if legacy:
+        del recipe['worldContext']['source']['reading_version']
     recipe['settlement']['population']=400
     recipe['shape']='twin'
-    worker("import {validateEditableScene} from './web/cartovox-settlement-edit.js';const result=await generate("+json.dumps(recipe)+");validateEditableScene(result.semantic);assert.ok(result.semantic.features.some(f=>f.properties.kind==='road'&&f.properties.route_id));")
+    worker("import {validateEditableScene} from './web/cartovox-settlement-edit.js';const saved="+json.dumps(recipe)+";const result=await generate(saved);validateEditableScene(result.semantic);assert.ok(result.semantic.features.some(f=>f.properties.kind==='road'&&f.properties.route_id));assert.deepEqual(result.source.geojson.metadata.cartovox_generator.recipe.worldContext,saved.worldContext);")
 
 
 def test_flat_cities_have_varied_stable_layouts_and_terrain_bias():
@@ -174,20 +261,22 @@ def test_a_town_on_a_shore_gets_its_shore_and_water_is_named_by_the_world(tmp_pa
     with np.load(path,allow_pickle=False) as saved:
         fields={key:saved[key].copy() for key in saved.files}
     row,col=12,8
-    # The coast is where the ground crosses sea level between the cell centres: a town at
-    # 1 m beside a sea cell 1,000 m deep, 797 km west in this coarse fixture, has its
-    # coastline 0.8 km west, on its sheet.
-    fields['land'][row,col-1]=False;fields['elevation'][row,col]=.5;fields['elevation'][row,col-1]=-1000
+    # Explicit straight coast, isolated from the shared port's bent inlet.
+    # 0.5m land beside -1000m sea puts its true coast about398m west.
+    fields['land'][row-1:row+2,col-1]=False
+    fields['elevation'][row-1:row+2,col]=.5
+    fields['elevation'][row-1:row+2,col-1]=-1000
     np.savez_compressed(path,**fields)
     coast=settlement_context(str(world),world.name,'C1')
     water=coast['recipe']['waterSystem']
     assert water['surface']=='coast' and abs(water['bearingDeg']-270)<1, water
-    assert abs(water['shoreDistanceM']-796)<1, 'placed where the world draws its coast'
+    assert abs(water['shoreDistanceM']-398)<1, 'placed where the world draws its coast'
     assert water['waterName'] is None, 'no named bay nearby: no label'
     # A sea 260 m below a town at 260 m is half a cell off. The town is still the port the
     # world records beside the sea: it keeps its shore and harbour, drawn on the side where
     # the world's coast lies, and the report gives the true distance.
-    fields['elevation'][row,col]=260;fields['elevation'][row,col-1]=-260
+    fields['elevation'][row-1:row+2,col]=260
+    fields['elevation'][row-1:row+2,col-1]=-260
     np.savez_compressed(path,**fields)
     far=settlement_context(str(world),world.name,'C1')
     water=far['recipe']['waterSystem']

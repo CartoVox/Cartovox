@@ -14,6 +14,7 @@ import pytest
 
 from tests.professionalization_world import build_professionalization_world
 from tests.test_settlement_context import add_features, river_reach, town_metres
+from settlement_world_fixtures import inland_site, south_coast
 from world.settlement_context import settlement_context
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,6 +64,7 @@ console.log(JSON.stringify({offset:f.offset,on:f.map(250,0),across:f.map(0,-300)
 
 def test_a_river_beyond_the_sheet_is_reported_at_its_true_distance_and_not_drawn(tmp_path):
     world = build_professionalization_world(tmp_path)
+    inland_site(world)
     add_features(world, [river_reach(world, [(3400, -30000), (3400, 30000)], discharge=150)])
     far = settlement_context(str(world), world.name, 'C1')
     report = far['context']['evidence']['surroundings']['river']
@@ -77,6 +79,7 @@ def test_a_river_beyond_the_sheet_is_reported_at_its_true_distance_and_not_drawn
 
 def test_a_river_on_the_sheet_runs_along_the_worlds_own_course(tmp_path):
     world = build_professionalization_world(tmp_path)
+    inland_site(world)
     add_features(world, [river_reach(world, [(400, -30000), (400, 30000)], discharge=150)])
     near = settlement_context(str(world), world.name, 'C1')
     water = near['recipe']['waterSystem']
@@ -94,17 +97,9 @@ def test_a_river_on_the_sheet_runs_along_the_worlds_own_course(tmp_path):
 def test_a_port_whose_coast_is_26_km_off_keeps_its_harbour_on_the_coasts_side(tmp_path):
     # The world draws a coast between cell centres, often tens of kilometres from a port's
     # recorded centre. The port keeps its sea and harbour, drawn toward the real coast.
-    import numpy as np
     world = build_professionalization_world(tmp_path)
-    path = world / 'world_data.npz'
-    with np.load(path, allow_pickle=False) as saved:
-        fields = {key: saved[key].copy() for key in saved.files}
-    row, col = 12, 8
     # Sea one cell south; ground at 10 m meets a sea floor at -297 m 26 km south of the town.
-    fields['land'][row + 1, col] = False
-    fields['elevation'][row, col] = 10
-    fields['elevation'][row + 1, col] = -297
-    np.savez_compressed(path, **fields)
+    south_coast(world)
     summary = json.loads((world / 'world_summary.json').read_text())
     summary.setdefault('names', {})['ocean_sites'] = [{'row': 13, 'col': 8, 'name': 'Gull Bay'}]
     (world / 'world_summary.json').write_text(json.dumps(summary))
@@ -124,6 +119,7 @@ def test_a_port_whose_coast_is_26_km_off_keeps_its_harbour_on_the_coasts_side(tm
 
 def test_a_world_road_ending_at_the_town_leaves_it_where_the_world_road_runs(tmp_path):
     world = build_professionalization_world(tmp_path)
+    inland_site(world)
     path = world / 'world_features.geojson'
     saved = json.loads(path.read_text())
     at = town_metres(world)
@@ -151,6 +147,7 @@ def test_a_port_the_world_records_keeps_its_harbour_however_far_its_coast(tmp_pa
     # is three cells west. It keeps its sea and harbour, drawn toward that coast.
     import numpy as np
     world = build_professionalization_world(tmp_path)
+    inland_site(world, 's1', keep_port=True)
     path = world / 'world_data.npz'
     with np.load(path, allow_pickle=False) as saved:
         fields = {key: saved[key].copy() for key in saved.files}
@@ -172,6 +169,7 @@ def test_a_river_port_keeps_its_river_and_builds_its_quays_there(tmp_path):
     # a river town: its river is drawn on its own course and its docks are on the river.
     import numpy as np
     world = build_professionalization_world(tmp_path)
+    inland_site(world, keep_port=True)
     path = world / 'world_data.npz'
     with np.load(path, allow_pickle=False) as saved:
         fields = {key: saved[key].copy() for key in saved.files}

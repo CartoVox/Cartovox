@@ -203,6 +203,7 @@ def test_reference_catalog_contains_all_documented_analytical_worlds():
         "polar-lowland",
         "ground-atmosphere-columns",
         "seasonal-groundwater",
+        "fractional-coast",
     }
     report = catalog()
     assert set(BUILDERS) == expected
