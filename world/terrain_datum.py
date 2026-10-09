@@ -37,8 +37,9 @@ def generation_config(cfg, *, saved_world=False):
     if saved_world and old:
         raise ValueError('This saved world uses a legacy nonzero elevation datum. '
                          'Rebuilding requires migration of its authored height targets and protected terrain; '
-                         'the existing world has not been converted. Generate a new copy from the original '
-                         'heightfield using terrain_source_sea_level_m instead.')
+                         'the existing world has not been converted. Use Update to this version for '
+                         'supported edits, or generate a new copy from the original heightfield '
+                         'using terrain_source_sea_level_m.')
     level = numeric_source_level(cfg)
     numeric = os.path.splitext(str(cfg.terrain_heightmap_path))[1].lower() in ('.npy', '.npz')
     if level and not numeric:

@@ -439,7 +439,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                               register: bool = True,
                               commit_callback=None,
                               name_continuity: bool = False,
-                              reuse_checkpoint: bool = True) -> Dict[str, Any]:
+                              reuse_checkpoint: bool = True,
+                              migrate_legacy_datum: bool = False) -> Dict[str, Any]:
     """Re-run the world with the author's tongues installed, as the build had them.
 
     ``commit_callback`` is called once, at the last point where stopping
@@ -454,6 +455,10 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
 
     ``reuse_checkpoint=False`` forces a version update to simulate fresh
     ground without discarding the old resumable state before the commit point.
+
+    ``migrate_legacy_datum`` is reserved for version updates that keep a copy
+    of the old world. It accepts only stored edits, translates qualified
+    absolute heights in memory and always runs the full simulation.
     """
     from .names import installed_tongues
     from .tongues import specs_from_world_dir
@@ -462,7 +467,27 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
     from . import publication
     world_dir = output_dir or os.path.join(worlds_dir(), world_id)
     from .terrain_datum import generation_config
-    generation_config(_resolved_config_for_world(world_dir, seed, preset), saved_world=True)
+    # Capture before reading, so an edit between loading the inputs and
+    # preparing their translated copy cannot become the accepted baseline.
+    input_reads = {}
+    if migrate_legacy_datum:
+        from .terrain_datum_migration import _digest
+        input_reads = {name: _digest(os.path.join(world_dir, name))
+                       for name in ('world_config.json', 'overrides.json')}
+    original_cfg = _resolved_config_for_world(world_dir, seed, preset)
+    datum_migration = None
+    if migrate_legacy_datum:
+        if overrides_data or not merge_existing:
+            raise ValueError('Datum migration accepts only the existing saved author edits')
+        from .terrain_datum_migration import prepare
+        datum_migration = prepare(original_cfg, get_world_overrides(world_dir), world_dir)
+    if datum_migration is None:
+        generation_config(original_cfg, saved_world=True)
+    else:
+        if any(datum_migration.input_digests[name] != digest
+               for name, digest in input_reads.items()):
+            raise ValueError('World changed while preparing datum migration; retry the update')
+        reuse_checkpoint = False
     os.makedirs(world_dir, exist_ok=True)
     # Stopping before the commit point puts back what the run already wrote.
     hold = PreCommitHold(world_dir)
@@ -475,6 +500,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         # same publication. Its commit point has already been crossed.
         if committed:
             return
+        if datum_migration is not None:
+            datum_migration.verify_inputs(world_dir)
         if commit_callback is not None:
             commit_callback()
         # The caller may need to publish its recovery copy at this boundary.
@@ -492,7 +519,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                 merge_existing=merge_existing, output_dir=output_dir,
                 register=register, commit_callback=_commit,
                 name_continuity=name_continuity, precommit_hold=hold,
-                reuse_checkpoint=reuse_checkpoint)
+                reuse_checkpoint=reuse_checkpoint, datum_migration=datum_migration)
     except BaseException:
         if not committed:
             hold.restore()
@@ -663,7 +690,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                                commit_callback=None,
                                name_continuity: bool = False,
                                precommit_hold=None,
-                               reuse_checkpoint: bool = True) -> Dict[str, Any]:
+                               reuse_checkpoint: bool = True,
+                               datum_migration=None) -> Dict[str, Any]:
     """
     Re-simulate the entire world cascade after applying author sculpt edits and custom POIs.
     """
@@ -672,7 +700,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     migration: Dict[str, Any] = {}
     cfg = _resolved_config_for_world(out_dir, seed, preset, migration)
     from .terrain_datum import generation_config
-    cfg = generation_config(cfg, saved_world=True)
+    cfg = (datum_migration.config if datum_migration is not None
+           else generation_config(cfg, saved_world=True))
     os.makedirs(out_dir, exist_ok=True)
     # Density drawings are display caches, not revision state. Retire them at
     # the start of a full rebuild so no request can reuse a pre-simulation PNG
@@ -710,6 +739,9 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # before the worker starts and opts into replacement explicitly.
     overrides_data = _resolve_override_submission(
         out_dir, overrides_data, merge_existing=merge_existing)
+    if datum_migration is not None:
+        overrides_data = datum_migration.overrides
+        reuse_checkpoint = False
     # A world made before roads from a drawing or an imported map were real
     # roads gets them now, once: they join its edits as the Road tool's records.
     from . import recipe_roads
@@ -727,6 +759,10 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         grid, out_dir, list(overrides_data.get("elevation_nudges", []))
         + [op for op in _region_terrain(overrides_data.get("region_briefs", []))
            if op.get("mode") == "protect"])
+    if datum_migration is not None and terrain_protection is not None:
+        terrain_protection.values -= datum_migration.record['source_world_sea_level_m']
+        if not np.isfinite(terrain_protection.values).all():
+            raise ValueError('Legacy datum migration produced non-finite preserved heights')
 
     # The edit list and the preserved-terrain snapshot are part of the world
     # this rebuild replaces, so they are written at the commit point below,
@@ -741,6 +777,9 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
             if os.path.isfile(snapshot):
                 os.unlink(snapshot)
         save_world_overrides(out_dir, overrides_data)
+        if datum_migration is not None:
+            atomic_write_json(os.path.join(out_dir, 'terrain_datum_migration.json'),
+                              datum_migration.record)
         if adopted_roads:
             recipe_roads.mark_adopted(out_dir)
 

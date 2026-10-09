@@ -358,10 +358,12 @@ recorded here before Delta V7 is released.
   sea level before simulation, so a file's vertical offset no longer changes
   its climate altitude or turns its ocean into land during sculpting. The
   original file and its offset are retained for consistent rebuilds.
-- Existing saves with a nonzero world datum remain readable. Rebuilding them
-  stops before changing files because their authored height targets and
-  preserved terrain still require a dedicated migration; that migration is
-  not implemented in this change.
+- Existing numeric-import saves with a nonzero world datum can use Update to
+  this version when their sculpt edits support an exact height translation.
+  The update keeps the previous world, converts absolute targets and preserved
+  heights together, and fully rebuilds dependent information. Coast-sensitive
+  or otherwise unsupported edits receive an explanation before copying or
+  converting anything. Ordinary rebuilds cannot silently mix the two datums.
 
 - **A shorter route from an idea to candidates.** Describe your world keeps
   Story, Planet and Land together, with Peoples, Tongues, Tectonics, Limits and

@@ -171,6 +171,16 @@ def offer(world_dir: str, *, saved: Any = None,
         reason = "This world does not record its seed."
     elif manifest.get("project_status") not in (None, "completed"):
         reason = "Finish or recover this world first."
+    elif saved.get('sea_level_m'):
+        from .config import load_saved_config
+        from .manifest import UnreadableProjectFile
+        from .override import get_world_overrides
+        from .terrain_datum_migration import prepare
+        try:
+            cfg, _ = load_saved_config(saved)
+            prepare(cfg, get_world_overrides(world_dir), world_dir, capture_inputs=False)
+        except (ValueError, TypeError, KeyError, UnreadableProjectFile) as error:
+            reason = str(error)
     return {
         "status": "missing" if read_stamp(saved) is None else "older",
         "made_with": made_with_label(saved),

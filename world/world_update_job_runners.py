@@ -435,6 +435,13 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
         discard_checkpoint(world_dir)
 
     try:
+        if saved_before.get('sea_level_m'):
+            from .config import load_saved_config
+            from .override import get_world_overrides
+            from .terrain_datum_migration import prepare
+            legacy_cfg, _ = load_saved_config(saved_before)
+            prepare(legacy_cfg, get_world_overrides(world_dir), world_dir,
+                    capture_inputs=False)
         handle.progress(0.0, f"Keeping a copy as {spec.keep_name}…")
         copied = update.keep_previous_version(
             world_dir, kept_staging, spec.keep_id, spec.keep_name,
@@ -455,7 +462,8 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
             spec.world_id, spec.seed, spec.preset, {},
             log_callback=handle.log, progress_callback=handle.progress,
             cancel_callback=handle.cancel, commit_callback=_commit,
-            merge_existing=True, name_continuity=True, reuse_checkpoint=False)
+            merge_existing=True, name_continuity=True, reuse_checkpoint=False,
+            migrate_legacy_datum=True)
         seconds = round(time.time() - started, 1)
         # The Library name is the author's, whatever the rebuild's namer says.
         if name_before and (load_manifest(world_dir) or {}).get("name") != name_before:
