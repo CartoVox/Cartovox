@@ -52,6 +52,11 @@ recorded here before Delta V7 is released.
   and scientific exports identify relative current strength rather than claiming
   a calibrated speed in metres per second. Export and API metadata explain the
   normalization. Circulation values and wind speed units are unchanged.
+- **Ordinary towns join the road network.** Generated roads now include local
+  town tracks while retaining links between major cities. Reachable groups
+  connect within the configured endpoint-distance limit. Ground barriers and
+  authored removals are respected. Travel, route exports and history use the
+  same saved paths. Existing worlds gain the network when rebuilt.
 - **Accurate town-access diagnostics.** Connectivity reports now count named
   towns without recorded links instead of displaying an uncomputed zero. This
   reports the actual network; it does not create missing roads or imply that

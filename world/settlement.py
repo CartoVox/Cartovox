@@ -408,7 +408,9 @@ class Settlements:
         ``drawn_roads`` is off too ("No roads").
         """
         from .transport_routing import MODEL_VERSION
+        from .road_network import MODEL_VERSION as NETWORK_VERSION
         self.routing_model = MODEL_VERSION
+        self.road_network_model = NETWORK_VERSION
         self.roads = []
         self.road_class = []
         self.road_ends = []
@@ -583,8 +585,10 @@ class Settlements:
         cost = self._cost_field()
         ground = self.land & ~np.asarray(getattr(self.hyd, "lake", False), dtype=bool)
         router = NativeRouter(ground, g.radius_km)
-        nodes = self.civ.cradles + self.civ.secondary
-        roles = self._place_roles(self.civ)
+        towns = list(getattr(self.civ, "towns", None) or [])
+        nodes = self.civ.cradles + self.civ.secondary + towns
+        major_count = len(self.civ.cradles) + len(self.civ.secondary)
+        roles = self._place_roles(self.civ) + [f"t{i+1}" for i in range(len(towns))]
         pts = [(int(n["row"]), int(n["col"])) for n in nodes]
 
         xyz = g.xyz
@@ -595,43 +599,36 @@ class Settlements:
         self._place_route_changes("road", roles, pts, cost.shape,
                                   tolerance=max(1, int(cfg.road_coarsen)))
 
-        for a in range(len(pts)):
-            # Connect each settlement to its few nearest neighbours only, or the
-            # map turns into a spider web rather than a road network.
-            d = []
-            for b in range(len(pts)):
-                if a == b:
-                    continue
-                pa = xyz[nodes[a]["row"], nodes[a]["col"]]
-                pb = xyz[nodes[b]["row"], nodes[b]["col"]]
-                dist = np.arccos(np.clip(np.dot(pa, pb), -1, 1)) * g.radius_km
-                d.append((dist, b))
-            d.sort()
-            for dist, b in d[:3]:
-                if dist > cfg.road_max_link_km:
-                    continue
-                key = (min(a, b), max(a, b))
-                if key in seen_pairs:
-                    continue
-                seen_pairs.add(key)
-                change = self._route_change("road", roles[a], roles[b])
-                if change and change.get("action") == "remove":
+        from .road_network import candidate_pairs
+        index = {role: position for position, role in enumerate(roles)}
+        removed = set()
+        for key, change in (getattr(self, "route_feature_changes", {}) or {}).items():
+            if key[0] == "road" and change.get("action") == "remove":
+                ends = [index.get(role) for role in key[1]]
+                if len(ends) == 2 and None not in ends:
+                    removed.add(tuple(sorted(ends)))
                     self._record_route_edit(change)
-                    continue
-                edited_cost = self._edited_route_cost(
-                    cost, change, 1, pts[a], pts[b], ground)
-                path = router.solve(edited_cost, pts[a], pts[b])
-                if path and len(path) > 1:
-                    self.roads.append(np.asarray(path, dtype=int))
-                    self.road_ends.append([roles[a], roles[b]])
-                    self._record_route_edit(change)
-                    # A road's rank is the rank of what it joins. Drawing every
-                    # route at one weight is why the network read as a spider
-                    # web instead of as a trunk with spurs hanging off it.
-                    n_cradles = len(self.civ.cradles)
-                    prime = (a < n_cradles) + (b < n_cradles)
-                    self.road_class.append("trunk" if prime == 2
-                                           else "spur" if prime == 1 else "track")
+        vectors = np.asarray([xyz[r, c] for r, c in pts]).reshape(-1, 3)
+        labels = np.asarray([router.labels[r, c] for r, c in pts])
+        pairs = candidate_pairs(vectors, labels, major_count=major_count,
+            radius_km=g.radius_km, max_link_km=cfg.road_max_link_km, removed=removed)
+
+        def rank(a, b):
+            if a >= major_count or b >= major_count:
+                return "track"
+            prime = (a < len(self.civ.cradles)) + (b < len(self.civ.cradles))
+            return "trunk" if prime == 2 else "spur" if prime == 1 else "track"
+
+        for a, b in pairs:
+            seen_pairs.add((a, b))
+            change = self._route_change("road", roles[a], roles[b])
+            edited_cost = self._edited_route_cost(cost, change, 1, pts[a], pts[b], ground)
+            path = router.solve(edited_cost, pts[a], pts[b])
+            if path and len(path) > 1:
+                self.roads.append(np.asarray(path, dtype=int))
+                self.road_ends.append([roles[a], roles[b]])
+                self._record_route_edit(change)
+                self.road_class.append(rank(a, b))
         # A road the author kept joins its two places even when they are no
         # longer among each other's nearest neighbours or within the usual
         # reach: it was a road, and the author asked for it to stay one.
@@ -653,10 +650,7 @@ class Settlements:
                 self.roads.append(np.asarray(path, dtype=int))
                 self.road_ends.append([roles[a], roles[b]])
                 self._record_route_edit(change)
-                n_cradles = len(self.civ.cradles)
-                prime = (a < n_cradles) + (b < n_cradles)
-                self.road_class.append("trunk" if prime == 2
-                                       else "spur" if prime == 1 else "track")
+                self.road_class.append(rank(a, b))
         return self.roads
 
     # ------------------------------------------------------------------

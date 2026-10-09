@@ -86,6 +86,8 @@ def write_transport_source(world_dir, settlement, grid, names):
         payload[key] = list(getattr(settlement, key, []) or [])
     if getattr(settlement, "routing_model", None) is not None:
         payload["routing_model"] = settlement.routing_model
+        if getattr(settlement, "road_network_model", None) is not None:
+            payload["road_network_model"] = settlement.road_network_model
         payload["route_places"] = {
             role: [int(row), int(col)] for role, row, col, _record in settlement._author_road_places()}
         payload["sea_lane_access"] = list(getattr(settlement, "sea_lane_access", []) or [])

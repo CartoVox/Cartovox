@@ -617,7 +617,7 @@ class PlanetConfig:
     # ("Only the roads I draw"); off as well is "No roads".
     drawn_roads: bool = True
     road_coarsen: int = 4                      # realm flood resolution; routes use native cells
-    road_max_link_km: float = 2600.0           # longest single road drawn
+    road_max_link_km: float = 2600.0           # maximum great-circle gap between road endpoints
     road_wall_elev_m: float = 4000.0           # above this a road detours to a pass
     build_realms: bool = True                  # political regions around hearths
     realm_reach_km: float = 2600.0             # how far a capital's writ runs
