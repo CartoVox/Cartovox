@@ -102,8 +102,8 @@ def validate_spill_transfer(geometry, transfer):
             or not np.all(z[cells[1:path.crest_end+1]] == path.head_m)):
         raise ValueError('Spill source and crest must share the declared water head')
     downstream = cells[path.crest_end:]
-    if np.any(np.diff(z[downstream]) > 0):
-        raise ValueError('A dry spill path cannot climb ground after its crest')
+    if np.any(np.diff(geometry.surface_heads.ravel()[downstream]) > 0):
+        raise ValueError('A dry spill path cannot climb ground or ocean head after its crest')
     receiver = geometry.flow.receiver.ravel()
     tail = cells[path.crest_end+1:]
     if (receiver[path.terminal] >= 0

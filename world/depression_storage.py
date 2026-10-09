@@ -18,6 +18,7 @@ import numpy as np
 from .depression_hierarchy import build_hierarchy, native_drainage
 from .surface_topology import neighbours
 from .depression_paths import SpillTransfer, spill_paths
+from .surface_water_boundary import surface_heads
 
 
 @dataclass(frozen=True)
@@ -53,11 +54,13 @@ class StorageGeometry:
     Caller arrays are copied; changing a world requires constructing another
     geometry. Only terrain-derived spill destinations are memoized, never water.
     """
-    def __init__(self, grid, elevation, land):
+    def __init__(self, grid, elevation, land, *, ocean_level_m=0.):
         self.elevation = np.array(elevation, dtype=float, copy=True)
         self.land = np.array(land, copy=True)
-        self.hierarchy = build_hierarchy(grid, self.elevation, self.land)
-        self.flow = native_drainage(grid, self.elevation, self.land)
+        self.surface_heads = surface_heads(grid, self.elevation, self.land, ocean_level_m)
+        self.ocean_level_m = float(ocean_level_m)
+        self.hierarchy = build_hierarchy(grid, self.elevation, self.land, ocean_level_m=ocean_level_m)
+        self.flow = native_drainage(grid, self.elevation, self.land, ocean_level_m=ocean_level_m)
         self.areas = np.array(grid.cell_area_km2, dtype=float, copy=True).ravel()*1e6
         self.adjacent = neighbours(grid)
         self.terminal = np.arange(self.elevation.size)
@@ -84,9 +87,9 @@ class StorageGeometry:
         return _fill(self, water_m3, initial_depth_m, record_spills)
 
 
-def fill_surface_water(grid, elevation, land, water_m3) -> StorageResult:
+def fill_surface_water(grid, elevation, land, water_m3, *, ocean_level_m=0.) -> StorageResult:
     """Route one finite pulse; use StorageGeometry for repeated fixed terrain."""
-    return StorageGeometry(grid, elevation, land).fill(water_m3)
+    return StorageGeometry(grid, elevation, land, ocean_level_m=ocean_level_m).fill(water_m3)
 
 
 def _initial_storage(geometry, depth):

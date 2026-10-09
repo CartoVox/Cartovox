@@ -14,6 +14,7 @@ import math
 import numpy as np
 
 from .surface_topology import neighbours as surface_neighbours, step_lengths_m
+from .surface_water_boundary import surface_heads
 
 
 @dataclass(frozen=True)
@@ -74,7 +75,7 @@ class NativeDrainage:
     order: np.ndarray
 
 
-def native_drainage(grid, elevation, land) -> NativeDrainage:
+def native_drainage(grid, elevation, land, *, ocean_level_m=0.) -> NativeDrainage:
     """Descend real terrain, cross flats to lower exits, stop in closed pits.
 
     Closed plateaus route to one deterministic sink; no uphill edge is invented
@@ -86,7 +87,9 @@ def native_drainage(grid, elevation, land) -> NativeDrainage:
     if (z.shape != (grid.h, grid.w) or mask.shape != z.shape or mask.dtype != bool
             or not z.size or not np.isfinite(z).all()):
         raise ValueError('Native drainage requires finite terrain and boolean land on one grid')
-    count = z.size; height = z.ravel(); land_flat = mask.ravel()
+    # An outlet's hydraulic head is the ocean surface, not its bathymetry.
+    heads = surface_heads(grid, z, mask, ocean_level_m)
+    count = z.size; height = heads.ravel(); land_flat = mask.ravel()
     neighbours = surface_neighbours(grid)
     # Match the simulation's local D8 metric. Metres divided by metres; the
     # polar topology still comes from Grid, never rectangular edge wrapping.
@@ -136,13 +139,14 @@ def native_drainage(grid, elevation, land) -> NativeDrainage:
     return NativeDrainage(receiver, flat_distance, order)
 
 
-def build_hierarchy(grid, elevation, land) -> DepressionHierarchy:
+def build_hierarchy(grid, elevation, land, *, ocean_level_m=0.) -> DepressionHierarchy:
     """Build a merge forest, leaving supplied elevations and masks unchanged.
 
     Land enters in increasing actual elevation. Union-find tracks inundated
     components; tree nodes retain each component's identity before a merge.
     All non-land cells form one absorbing external boundary, as in the main
-    world's ocean routing. Below-datum authored land is still land.
+    world's ocean routing. Below-datum authored land is still land when enclosed
+    behind a rim; exposed below-sea coastal land needs an inundation model.
     """
     z = np.asarray(elevation, dtype=float)
     mask = np.asarray(land)
@@ -153,6 +157,7 @@ def build_hierarchy(grid, elevation, land) -> DepressionHierarchy:
             or area.shape != shape or not np.isfinite(area).all()
             or (area <= 0).any()):
         raise ValueError('Hierarchy requires finite terrain, boolean land and positive cell areas on one grid')
+    surface_heads(grid, z, mask, ocean_level_m)  # shared fixed-boundary contract
     height = z.ravel(); land_flat = mask.ravel(); areas = area.ravel()
     count = height.size
     neighbours = surface_neighbours(grid)

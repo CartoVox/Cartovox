@@ -80,7 +80,7 @@ def test_every_node_matches_an_independent_sublevel_component(seed):
     grid = Grid(12, 6, 100.)
     rng = np.random.default_rng(seed)
     z = rng.integers(0, 8, (6, 12)).astype(float)
-    land = rng.random(z.shape) > .12
+    land = rng.random(z.shape) > .12; z[~land] = -1.
     h = build_hierarchy(grid, z, land)
     for node in h.nodes:
         cells = h.cells(node.id)
@@ -110,7 +110,7 @@ def test_rotating_longitude_preserves_storage_and_escape_heights(shift):
 def test_large_vertical_datum_does_not_erase_small_storage():
     grid, z, land = nested_bowls()
     low = build_hierarchy(grid, z, land)
-    high = build_hierarchy(grid, z+1e12, land)
+    high = build_hierarchy(grid, z+1e12, land, ocean_level_m=1e12)
     np.testing.assert_allclose([n.capacity_m3 for n in low.nodes],
                                [n.capacity_m3 for n in high.nodes], rtol=1e-13)
 
@@ -130,7 +130,7 @@ def test_native_flow_never_climbs_and_conserves_every_source_at_real_terminals(s
     grid = Grid(12, 6, 100.)
     rng = np.random.default_rng(seed)
     z = rng.integers(0, 8, (6, 12)).astype(float)
-    land = rng.random(z.shape) > .12
+    land = rng.random(z.shape) > .12; z[~land] = -1.
     flow = native_drainage(grid, z, land)
     receiver = flow.receiver.ravel()
     rank = np.empty(z.size, int); rank[flow.order] = np.arange(z.size)
