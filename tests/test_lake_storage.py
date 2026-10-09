@@ -28,8 +28,9 @@ def test_losses_are_capped_by_water_and_dry_ground_starts_with_runoff():
     result = advance_storage(geometry, 0., runoff_m3=2., rain_m=100.,
                              evaporation_m=1.5, seepage_m=100.)
     assert result.runoff_m3 == 36. and result.direct_rain_m3 == 0.
-    assert result.evaporation_m3 == 27. and result.seepage_m3 == 9.
-    assert result.final_storage_m3 == 0. and result.relative_closure == 0.
+    assert result.evaporation_m3 == pytest.approx(36.*1.5/101.5)
+    assert result.seepage_m3 == pytest.approx(36.*100./101.5)
+    assert result.final_storage_m3 == 0. and result.relative_closure < 1e-14
     np.testing.assert_array_equal(result.depth_before_losses_m, 2.)
     assert not result.depth_m.any()
 
@@ -84,15 +85,17 @@ def test_exact_repeat_can_be_required_and_boolean_cycle_bound_is_rejected():
         spin_up_storage(geometry, [forcing], max_cycles=True)
 
 
-def test_contracting_reservoir_reaches_the_analytical_periodic_depth():
+def test_heterogeneous_evaporation_cannot_create_a_false_nonempty_fixed_point():
     geometry = closed_flat()
     evaporation = np.zeros(geometry.land.shape); evaporation[:, :3] = 100.
     forcing = dict(runoff_m3=.4, rain_m=.4, evaporation_m=evaporation, seepage_m=0.)
-    # Add0.4m, empty half the equal-area cells, re-level the remainder:
-    # d_next=(d+0.4)/2. The exact attracting fixed point is0.4m.
+    # Half the connected area can evaporate the entire pool during the step.
+    # Per-cell capping followed by re-levelling previously manufactured a
+    # 0.4 m fixed point, although there is enough demand to empty all its water.
     result = spin_up_storage(geometry, [forcing], max_cycles=80, tolerance_m=.01)
-    assert result.converged and result.cycles > 10
-    np.testing.assert_allclose(result.depth_m, .4, atol=1e-12, rtol=0.)
+    assert result.converged and result.cycles == 1
+    np.testing.assert_array_equal(result.depth_m, 0.)
+    assert result.steps[0].evaporation_m3 == pytest.approx(.4*18.)
     assert result.maximum_cycle_change_m <= result.periodic_tolerance_m
 
 

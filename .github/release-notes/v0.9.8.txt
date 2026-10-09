@@ -795,6 +795,11 @@ recorded here before Delta V7 is released.
   terrain comparisons include a full-size world. Seasonal experiments still fail
   to reach a repeating annual state within the tested bound, so this remains
   internal groundwork; it has not replaced production lakes or river routing.
+- The experimental lake model now removes evaporation and seepage from each
+  connected pool as its level falls, separating basins when their saddle dries.
+  This corrects an artificial wet equilibrium caused by capping losses in each
+  cell before redistributing water. Analytical and native-world checks are
+  recorded; production integration and seasonal qualification remain unfinished.
 - The Render Studio/Oblique tester follow-up passed 110 focused source and
   module checks, 85 shared layout/stylesheet/theme checks, and 15 browser
   journeys with six intentional viewport skips. Coverage includes actual PNG

@@ -1,11 +1,12 @@
-"""Finite-step surface-water storage with explicit sources and capped losses.
+"""Finite-step surface-water storage with explicit sources and connected losses.
 
 This is the budget integrator for the new depression reference solver, not yet
 the production Hydrology adapter. Forcing quantities are totals for one step.
 Rain replaces terrestrial runoff over the water footprint at step start. Add
-inflow, route overflow, then apply evaporation and seepage in that order; route
-the remaining standing water back to level pools. Finer steps reduce the
-within-step timing approximation. No equilibrium is inferred from closure.
+inflow and route overflow, then recede connected level pools under competing
+evaporation/seepage until the step ends or their water is exhausted. Finer
+steps reduce the inflow-before-loss timing approximation. No equilibrium is
+inferred from closure.
 """
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .depression_paths import SpillTransfer
+from .lake_losses import lose_pool_water
 
 
 @dataclass(frozen=True)
@@ -52,7 +54,7 @@ def _field(value, geometry, name):
 
 def advance_storage(geometry, initial_depth_m, *, runoff_m3, rain_m,
                     evaporation_m, seepage_m, record_spills=False) -> WaterStep:
-    """One explicit finite step. Evaporation/seepage cannot remove absent water."""
+    """Explicit inflow then connected losses; neither can remove absent water."""
     depth = _field(initial_depth_m, geometry, 'Initial depth')
     runoff = _field(runoff_m3, geometry, 'Runoff volume')
     rain = _field(rain_m, geometry, 'Rain depth')
@@ -68,17 +70,13 @@ def advance_storage(geometry, initial_depth_m, *, runoff_m3, rain_m,
     initial = depth*area
     added = geometry.fill(local_runoff + direct_rain, initial_depth_m=depth,
                           record_spills=record_spills)
-    available = added.depth_m*area
-    evaporated = np.minimum(available, evaporation*area)
-    available -= evaporated
-    seeped = np.minimum(available, seepage*area)
-    available -= seeped
-    final = geometry.fill(available)
+    final = lose_pool_water(geometry, added.depth_m,
+                            evaporation_m=evaporation, seepage_m=seepage)
     before = float(initial.sum())
     inflow, rainfall = float(local_runoff.sum()), float(direct_rain.sum())
-    evap, seep = float(evaporated.sum()), float(seeped.sum())
-    outflow = float(added.ocean_m3 + final.ocean_m3)
-    after = float((final.depth_m*area).sum())
+    evap, seep = final.evaporation_m3, final.seepage_m3
+    outflow = float(added.ocean_m3)
+    after = final.final_storage_m3
     residual = before + inflow + rainfall - evap - seep - outflow - after
     relative = abs(residual)/max(before+inflow+rainfall, 1.)
     return WaterStep(final.depth_m, added.depth_m, before, inflow, rainfall,
