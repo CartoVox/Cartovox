@@ -48,7 +48,7 @@ def saved_checks(root, archive):
     identifier = 'hydrology.terrain_repair'
     try:
         report_path = root / 'climate_coupling.json'
-        report = (json.loads(report_path.read_text()).get('terrain_repair')
+        report = (json.loads(report_path.read_text(encoding='utf-8')).get('terrain_repair')
                   if report_path.is_file() else None)
         names = set(archive)
         if not names.intersection(FIELDS) and report is None:
@@ -81,7 +81,7 @@ def saved_checks(root, archive):
             raise ValueError('Visible drainage repair delta differs from its saved before/after heights')
         if np.any(delta[protected | ~land] != 0):
             raise ValueError('Visible drainage repair modified protected or ocean ground')
-        cfg = json.loads((root / 'world_config.json').read_text())
+        cfg = json.loads((root / 'world_config.json').read_text(encoding='utf-8'))
         radius = float(cfg['radius_km'])
         if not np.isfinite(radius) or radius <= 0 or report['radius_km'] != radius:
             raise ValueError('Visible drainage repair planet radius differs from settings')
@@ -151,7 +151,7 @@ def saved_checks(root, archive):
                        if type(value) is int else np.isclose(report[field], value, rtol=1e-10, atol=1e-10))
             if not matches:
                 raise ValueError(f'Visible drainage repair {field} differs from saved heights')
-        graph = json.loads((root / 'hydrology_graph.json').read_text())
+        graph = json.loads((root / 'hydrology_graph.json').read_text(encoding='utf-8'))
         geometry = reach_elevation_report(z, graph['river_reaches'], path_key='cells')
         for field, value in geometry.items():
             if report[field] != value:

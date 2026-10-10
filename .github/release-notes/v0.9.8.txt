@@ -868,6 +868,9 @@ recorded here before Delta V7 is released.
 
 ## Map artwork and exports
 
+- **Older worlds redraw their flat sheet again.** Redrawing a saved world's
+  vector sheet no longer fails when its numerical archive predates the saved
+  land mask; such worlds use land above sea level, as they did when saved.
 - **Render Studio is easier to find.** Its Tools and Map appearance entrances
   now say Render Studio instead of Edit artwork, matching the editor's heading.
   Search also recognises Edit artwork, oblique, relief and colour terms; Make's
@@ -954,6 +957,10 @@ recorded here before Delta V7 is released.
 
 ## Compendium and Lore
 
+- **Early-exchange proposals cite the mapped route.** The suggested early
+  corridor in a world's timeline now lists the route's kind and the length of
+  its mapped path beside its endpoints. Traffic, cargo and age remain the
+  author's to decide.
 - **Market evidence stays valid when a world moves.** Goods evidence now
   records the saved archive and the planet radius it actually reads, instead of
   the whole settings file. Duplicating, moving or restoring a world, or building

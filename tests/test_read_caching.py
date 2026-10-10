@@ -93,16 +93,25 @@ def test_fingerprint_reads_only_required_arrays_and_reuses_unchanged_inputs(worl
         accessed.append(key)
         return original(archive, key)
     monkeypatch.setattr(archive_type, '__getitem__', read)
+    with np.load(world / 'world_data.npz') as archive:
+        present = set(archive.files)
+    # The proof reads every ground field the history engine consumes, once.
+    required = [key for key in history_ground.GROUND_FIELDS if key in present]
+    assert {'land', 'realm', 'suitability'} <= set(required)
     history_ground._saved_fingerprint.cache_clear()
     assert history_ground.saved_fingerprint(str(world)) == expected
-    assert accessed == ['land', 'realm', 'suitability']
+    # Route ownership re-reads the realm map; nothing outside the list.
+    assert set(accessed) == set(required)
     accessed.clear()
     assert history_ground.saved_fingerprint(str(world)) == expected
     rewrite(world / 'world_summary.json', lambda row: row.update(atlas_render={'deferred': []}))
     assert history_ground.saved_fingerprint(str(world)) == expected and not accessed
     rewrite(world / 'world_summary.json', lambda row: row['names']['cities'].update(C1='Another name'))
     assert history_ground.saved_fingerprint(str(world)) != expected
-    assert accessed == ['land', 'realm', 'suitability']
+    # This fixture predates transport_source.json, so its routes come from the
+    # lore overlay, which a rename rebuilds; modern worlds read the compact source.
+    assert not (world / 'transport_source.json').exists()
+    assert set(required) <= set(accessed)
 
 
 def test_dated_state_hit_is_private_and_authored_event_invalidates_it(world, monkeypatch):

@@ -42,7 +42,18 @@ def rendered_world(tmp_path_factory):
                 path.write_text(json.dumps({}))
     np.savez_compressed(archive, **fields)
     summary = json.loads((root / 'world_summary.json').read_text())
-    summary['cradles'][0]['port'] = True
+    # Maritime views need a port that can actually reach the sea, so mark
+    # the first settlement with open sea beside it rather than any capital.
+    sea = ~fields['land'] & ~fields['lake']
+    def coastal(row):
+        # Open sea on a side, not only a corner: corner-crossing is no access.
+        r, c = int(row['row']), int(row['col'])
+        sides = [(r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)]
+        return any(0 <= y < sea.shape[0] and sea[y, x % sea.shape[1]] for y, x in sides)
+    candidates = [row for key in ('cradles', 'secondary_centres', 'towns')
+                  for row in summary.get(key) or [] if coastal(row)]
+    assert candidates, 'fixture world needs a coastal settlement'
+    candidates[0]['port'] = True
     (root / 'world_summary.json').write_text(json.dumps(summary))
     return root
 

@@ -260,13 +260,14 @@ def test_a_file_renamed_in_obsidian_is_a_rename(tmp_path):
 def test_lines_that_lose_their_place_are_kept_at_the_foot(tmp_path):
     world = _world(tmp_path)
     vault = _unzip(pack_codex_vault(str(world), str(tmp_path / "vault.zip")), tmp_path / "unzipped")
-    _edit(vault / "_generated" / "realms" / "Eastmark.md", "- **Rivals**: [[Westreach]]",
-          "- **Rivals**: [[Westreach]]\n- **Old friends**: the river clans")
+    # Generated rivalries are labelled as suggestions, not measured fact.
+    _edit(vault / "_generated" / "realms" / "Eastmark.md", "- **Rivals (suggested)**: [[Westreach]]",
+          "- **Rivals (suggested)**: [[Westreach]]\n- **Old friends**: the river clans")
     body = {"archive": _zip(vault)}
     review = vault_sync.prepare(str(world), body)
     vault_sync.apply(str(world), {**body, "token": review["token"]})
     page = world / "codex" / "_generated" / "realms" / "Eastmark.md"
-    assert "- **Rivals**: [[Westreach]]\n- **Old friends**: the river clans" in page.read_text()
+    assert "- **Rivals (suggested)**: [[Westreach]]\n- **Old friends**: the river clans" in page.read_text()
     # The world makes them allies: the line it was written under is gone.
     save_lore_overrides(str(world), {**get_lore_overrides(str(world)),
                                      "diplomacy": {"pairs": {"realm_0|realm_1": "alliance"}, "vassals": {}}})

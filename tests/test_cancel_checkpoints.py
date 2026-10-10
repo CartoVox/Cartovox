@@ -18,7 +18,6 @@ import pytest
 from world import progress
 from world.jobs import GenerationCancelled
 from world.progress import cancel_scope, checkpoint
-from world.settlement import Settlements
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -68,16 +67,19 @@ def test_a_scope_belongs_to_its_own_thread(monkeypatch):
 
 
 def test_a_long_route_search_stops_when_cancelled(monkeypatch):
+    from world.transport_routing import NativeRouter
     monkeypatch.setattr(progress, "CHECKPOINT_INTERVAL_S", 0.0)
-    settle = Settlements.__new__(Settlements)
-    cost = np.ones((400, 400))
-    land = np.ones((400, 400), dtype=bool)
+    # Uneven costs make the native A* expand far more than one checkpoint
+    # interval of cells before it can reach the far corner.
+    cost = np.random.default_rng(7).uniform(1., 10., (400, 400))
+    router = NativeRouter(np.ones((400, 400), dtype=bool), 6371.)
     with cancel_scope(_refuse):
         with pytest.raises(GenerationCancelled):
-            settle._dijkstra(cost, land, (0, 0), (399, 399))
+            router.solve(cost, (0, 0), (399, 399))
     # And the same search completes when nobody has cancelled.
-    assert settle._dijkstra(np.ones((40, 40)), np.ones((40, 40), bool),
-                            (0, 0), (39, 39))
+    small = NativeRouter(np.ones((40, 40), dtype=bool), 6371.)
+    path = small.solve(np.ones((40, 40)), (0, 0), (39, 39))
+    assert path[0] == (0, 0) and path[-1] == (39, 39)
 
 
 def test_building_and_rebuilding_install_the_probe():
@@ -86,7 +88,10 @@ def test_building_and_rebuilding_install_the_probe():
     assert "cancel_scope(cancel_callback)" in generate
     assert "cancel_scope(cancel_callback)" in override
     settlement = (ROOT / "world" / "settlement.py").read_text(encoding="utf-8")
-    assert settlement.count("checkpoint()") >= 2
+    routing = (ROOT / "world" / "transport_routing.py").read_text(encoding="utf-8")
+    # Realm flooding in settlements; route and shore searches in the router.
+    assert settlement.count("checkpoint()") >= 1
+    assert routing.count("checkpoint()") >= 2
 
 
 def test_a_cancel_pressed_before_the_run_has_an_id_is_kept():

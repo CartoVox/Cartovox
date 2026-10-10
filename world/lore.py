@@ -8,6 +8,7 @@ which named river or range sits on the border.
 """
 
 from typing import Dict, List, Any
+import math
 import re
 
 import numpy as np
@@ -990,6 +991,13 @@ class LoreForge:
                     {"label": "Recorded endpoints", "value": (
                         f"{route.get('origin')} to {route.get('destination')}"),
                      "source": "trade.routes"},
+                    *([{"label": "Mapped kind", "value": str(route["kind"]).replace("_", " "),
+                        "source": "trade.routes.kind"}] if route.get("kind") else []),
+                    # The mapped path's own length; traffic and cargo stay unmeasured.
+                    *([{"label": "Path length", "value": f"{float(route['length_km']):,.0f} km",
+                        "source": "trade.routes.length_km"}]
+                      if isinstance(route.get("length_km"), (int, float))
+                      and math.isfinite(route["length_km"]) else []),
                 ],
                 "canon_status": "generated_proposal",
             })

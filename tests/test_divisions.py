@@ -238,9 +238,16 @@ def test_a_saved_world_is_divided_deeper_only_when_asked_and_every_reader_agrees
     assert project["title"] == "The Salt County" and project["region_id"] == f"division:{county['id']}"
     assert project["region_outline"]["rings"]
     south, north, west, east = project["bounds"]
-    for ring in project["region_outline"]["rings"]:
-        for x, y in ring:
-            assert south - 0.01 <= y <= north + 0.01 and west - 0.01 <= x <= east + 0.01
+    if project["radius_km"] < 5000:
+        for ring in project["region_outline"]["rings"]:
+            for x, y in ring:
+                assert south - 0.01 <= y <= north + 0.01 and west - 0.01 <= x <= east + 0.01
+    else:
+        # A county larger than the lens maximum is framed at its centre; the
+        # outline honestly runs past the capped frame instead of shrinking.
+        lats = [y for ring in project["region_outline"]["rings"] for _x, y in ring]
+        assert max(lats) - min(lats) > north - south
+        assert south <= (max(lats) + min(lats)) / 2 <= north
     again = update_regional_projects(str(world_dir), {"action": "open_region", "region_id": f"division:{county['id']}"})
     assert len(again["projects"]) == len(first["projects"]) and again["active_id"] == project["id"]
     realm_map = update_regional_projects(str(world_dir), {"action": "open_region", "region_id": "realm:realm_0"})

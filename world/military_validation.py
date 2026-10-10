@@ -15,7 +15,7 @@ def check_saved_military(world_dir):
     key = 'lore.military_evidence'
     issues = []
     try:
-        lore = json.loads((root/'world_lore.json').read_text())
+        lore = json.loads((root/'world_lore.json').read_text(encoding='utf-8'))
         declared = lore.get('military_reference')
         if declared is None:
             return InvariantResult(key, 'warning', 'Legacy armies have no shared population budget', {})
@@ -23,8 +23,8 @@ def check_saved_military(world_dir):
             return InvariantResult(key, 'warning', 'Military suggestion model differs from this version', {})
         if not (root/'world_summary.json').exists():
             return InvariantResult(key, 'warning', 'Summary not retained; military source comparison unavailable', {})
-        summary = json.loads((root/'world_summary.json').read_text())
-        division = json.loads((root/'provinces.json').read_text())
+        summary = json.loads((root/'world_summary.json').read_text(encoding='utf-8'))
+        division = json.loads((root/'provinces.json').read_text(encoding='utf-8'))
         reference = saved_reference(str(root), summary, lore)
         saved_population = declared.get('population')
         if reference is not None:

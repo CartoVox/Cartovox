@@ -157,6 +157,18 @@ MODULE_SYSTEM: Dict[str, str] = {
     # Settled lakes and their per-cell loss laws (lake routing model 2).
     "settled_water": "hydrology",
     "lake_forcing": "hydrology",
+    # Bounded drainage cuts on the finished terrain, inside the water stage.
+    "drainage_terrain": "hydrology",
+    # Developer finite-water sessions: the hydrology's own elapsed clock.
+    "finite_water_state": "hydrology",
+    # The heightfield datum and its recorded migrations belong to the import.
+    "terrain_datum": "terrain_import",
+    "terrain_datum_migration": "terrain_import",
+    # Ground readings (surface heat, described sand) follow the climate.
+    "ground_forcing": "climate",
+    "desert_ground": "climate",
+    # The cell inspector reads the day length only to word saved readings.
+    "cell_inspector": "climate_lab",
     "hydrography": "hydrography",
     "biomes": "biomes",
     "biome_traits": "biomes",

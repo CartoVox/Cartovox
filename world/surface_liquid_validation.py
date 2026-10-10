@@ -148,12 +148,12 @@ def saved_check(root, fields):
             return None
         if graph_path.is_symlink():
             raise ValueError('Liquid-source graph cannot be a symlink')
-        graph = json.loads(graph_path.read_text()) if graph_path.exists() else {}
+        graph = json.loads(graph_path.read_text(encoding='utf-8')) if graph_path.exists() else {}
         if not isinstance(graph, dict):
             raise ValueError('Liquid-source graph must be an object')
         if not (GROUP & set(fields)) and not _declared(graph):
             return None
-        config = json.loads((root / 'world_config.json').read_text())
+        config = json.loads((root / 'world_config.json').read_text(encoding='utf-8'))
         metrics = check_source(fields, graph, radius_km=config['radius_km'])
     except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError) as error:
         return InvariantResult(identifier, 'error', str(error), {})

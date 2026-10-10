@@ -14,7 +14,7 @@ def saved_check(root, fields):
     try:
         root = Path(root)
         graph_path = root/'hydrology_graph.json'
-        graph = json.loads(graph_path.read_text()) if graph_path.is_file() else {}
+        graph = json.loads(graph_path.read_text(encoding='utf-8')) if graph_path.is_file() else {}
         model = graph.get('conditioning', {})
         marker = fields.get('hydrology_conditioning_schema')
         if marker is None:
@@ -77,7 +77,7 @@ def saved_check(root, fields):
         if (any(type(b.get('id')) is not int for b in basins)
                 or sorted(b['id'] for b in basins) != ids.tolist()):
             raise ValueError('Remaining-basin graph differs from saved depression IDs')
-        cfg = json.loads((root/'world_config.json').read_text())
+        cfg = json.loads((root/'world_config.json').read_text(encoding='utf-8'))
         if land.shape != (cfg['height'],cfg['width']):
             raise ValueError('Remaining-basin grid differs from settings')
         epsilon = float(cfg['hydro_depression_epsilon_m'])

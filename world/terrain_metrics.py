@@ -45,7 +45,7 @@ def saved_check(root, fields):
         marker = np.asarray(fields[VERSION_FIELD])
         if marker.shape != () or marker.dtype.kind not in 'iu' or int(marker) != MODEL_VERSION:
             raise ValueError('Ground slope model marker is invalid')
-        cfg = json.loads((Path(root)/'world_config.json').read_text())
+        cfg = json.loads((Path(root)/'world_config.json').read_text(encoding='utf-8'))
         if not np.isfinite(cfg['radius_km']) or cfg['radius_km'] <= 0:
             raise ValueError('Ground slope radius must be finite and positive')
         grid = Grid(cfg['width'],cfg['height'],cfg['radius_km'])

@@ -96,9 +96,9 @@ def saved_route_ground_check(world_dir, archive):
         from pathlib import Path
         import json
         root = Path(world_dir)
-        config = json.loads((root / "world_config.json").read_text()) if (root / "world_config.json").exists() else {}
+        config = json.loads((root / "world_config.json").read_text(encoding='utf-8')) if (root / "world_config.json").exists() else {}
         if config.get("save_json", True) and (root / "world_summary.json").exists():
-            summary = json.loads((root / "world_summary.json").read_text())
+            summary = json.loads((root / "world_summary.json").read_text(encoding='utf-8'))
             places = {f"{prefix}{i+1}": [int(row["row"]), int(row["col"])]
                 for prefix, key in (("C", "cradles"), ("s", "secondary_centres"), ("t", "towns"))
                 for i, row in enumerate(summary.get(key) or [])}

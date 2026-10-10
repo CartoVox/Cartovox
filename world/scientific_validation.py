@@ -896,7 +896,8 @@ def settlement_reachability(atlas_source: Mapping[str, Any], *,
         "scope": "Major settlements only; older road endpoints are inferred within three raster cells. Towns and railways are not assessed."})
 
 
-def recorded_settlement_reachability(source: Mapping[str, Any], *, shape=None) -> InvariantResult:
+def recorded_settlement_reachability(source: Mapping[str, Any], *,
+                                     shape: tuple[int, int] | None = None) -> InvariantResult:
     """All named settlements, with only recorded endpoint identities as edges."""
     from dataclasses import replace
     from types import SimpleNamespace

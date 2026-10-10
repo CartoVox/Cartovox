@@ -1888,7 +1888,10 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
         # This path draws relief artwork. Smooth the recorded coastline for
         # appearance, not a new classification of interpolated height. This
         # preserves imported/nonzero-datum land at native resolution too.
-        land = upsample_mask(np.asarray(data["land"], dtype=bool), scale)
+        recorded = field("land")
+        # Archives without a land mask defined land as ground above the datum.
+        land = upsample_mask(np.asarray(recorded, dtype=bool) if recorded is not None
+                             else np.asarray(data["elevation"]) > 0.0, scale)
 
         drainage = field("drainage_km2")
         hydro = SimpleNamespace(

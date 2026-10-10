@@ -197,8 +197,9 @@ def _same(a: Path, b: Path) -> bool:
 
 
 #: Not part of the comparison: the pictures and fields themselves, the derived
-#: checkpoint (keyed by folder path), and summaries filed under the clock time.
-_UNCOMPARED = {PREVIEW_DIRNAME, ".stage-cache", "snapshots"}
+#: checkpoint (keyed by folder path), summaries filed under the clock time, and
+#: the publication record of this particular build (its id, times and hashes).
+_UNCOMPARED = {PREVIEW_DIRNAME, ".stage-cache", "snapshots", "publication_state.json"}
 
 
 def _saved_files(root: Path):
