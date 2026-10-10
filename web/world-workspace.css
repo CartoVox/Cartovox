@@ -2018,6 +2018,12 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 .render-document-details { flex: none; margin: 0; border-bottom: 1px solid var(--line); }
 .render-document-details > summary { padding: var(--space-2) var(--space-3); color: var(--ink-2); font-size: var(--text-sm); cursor: pointer; }
 .render-document-details .map-document-controls { max-height: 24vh; overflow: auto; padding: var(--space-3); }
+/* Undo, Redo and Save, lifted out of the document disclosure (render-studio.js
+   setupTasks). Labels like "Undo erase paint" wrap rather than being cut. */
+.render-task-commands { flex: none; margin: 0; padding: var(--space-2) var(--space-3); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
+.render-task-commands > .btn-row { flex-wrap: wrap; }
+.render-task-commands .btn { white-space: normal; }
+.render-task-commands > p:empty { display: none; }
 .render-task-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); flex: none; border-bottom: 1px solid var(--line); }
 .render-task-tabs button { min-width: 0; padding: var(--space-2) var(--space-1); border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ink-2); font: 550 var(--text-sm)/1.4 var(--sans); cursor: pointer; }
 .render-task-tabs [aria-selected="true"] { color: var(--accent-hi); border-bottom-color: var(--accent); background: var(--bg-active); }

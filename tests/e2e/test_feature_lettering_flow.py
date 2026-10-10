@@ -40,7 +40,6 @@ def test_saved_feature_lettering_roundtrip(atlas_page, tmp_path):
     assert "following a" in row.inner_text().lower()
     assert "1 already on map" in page.locator("#btn-render-feature-label").inner_text()
 
-    # Undo and Redo sit in the "Map document & saved versions" disclosure.
     reach(page, "#btn-object-undo").click()
     assert page.locator(".render-caption-row").count() == 0
     page.locator("#btn-object-redo").click()

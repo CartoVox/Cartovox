@@ -953,6 +953,17 @@
             const details = doc.createElement('details'); details.className = 'render-document-details';
             const summary = doc.createElement('summary'); summary.textContent = 'Map document & saved versions';
             documents.before(details); details.append(summary, documents);
+            // Undo, Redo and Save end nearly every task, so they stay in sight
+            // between the documents and the tabs rather than behind the
+            // disclosure (opened on a phone, it left the task ~30px of room).
+            // Scene Studio keeps them in its document bar for the same reason.
+            const history = documents.querySelector('.render-command-history');
+            const save = doc.getElementById('btn-map-document-save');
+            if (history) {
+              history.classList.add('render-task-commands');
+              if (save) history.querySelector('.btn-row')?.append(save);
+              details.after(history);
+            }
           }
           selectTask('look');
         }

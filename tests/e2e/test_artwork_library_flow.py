@@ -177,7 +177,6 @@ def test_late_add_does_not_cross_maps_and_library_works_in_world_editor(atlas_pa
     count=page.locator('#render-object-list option').count()
     page.locator('#artwork-library-stamp').click();status(page,'Placed saved artwork')
     assert page.locator('#render-object-list option').count()==count+1
-    # Save sits in Render Studio's closed "Map document & saved versions" (0.9.8).
     reveal(page,'#btn-map-document-save');page.locator('#btn-map-document-save').click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     assert list((atlas_page.server.world_dir/'map_documents').glob('art-*.png'))

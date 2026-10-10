@@ -1,5 +1,4 @@
 """Paint with a pen, scatter trees, undo, save, reload and export the same painting."""
-from contextlib import contextmanager
 import json
 
 import numpy as np
@@ -7,7 +6,7 @@ import pytest
 from PIL import Image
 from test_cartography_flow import _open_render
 
-from conftest import open_object_panel, open_section
+from conftest import open_object_panel
 pytestmark = pytest.mark.e2e
 
 PEN = """([points, pressures]) => {
@@ -39,22 +38,6 @@ def _grid(alpha, columns, rows):
     height, width = alpha.shape
     return np.array([[alpha[r * height // rows:(r + 1) * height // rows, c * width // columns:(c + 1) * width // columns].max()
                       for c in range(columns)] for r in range(rows)])
-
-
-@contextmanager
-def _document(page):
-    """Reach Undo, Redo and Save, then fold them away again.
-
-    Since 0.9.8 they sit in Render Studio's closed "Map document & saved versions"
-    disclosure. On a narrow screen the open disclosure leaves the task below it a
-    sliver, so an author opens it to undo or save and closes it to draw on.
-    """
-    summary = page.locator('summary').filter(has_text='Map document & saved versions').first
-    was_open = summary.evaluate('el => el.parentElement.open')
-    open_section(page, summary)
-    yield
-    if not was_open and summary.evaluate('el => el.parentElement.open'):
-        summary.click()
 
 
 def _painting(page, tmp_path, name):
@@ -116,11 +99,10 @@ def test_paint_with_pressure_scatter_trees_undo_save_reload_and_export(atlas_pag
     page.mouse.move(box['x'] + box['width'] * .32, box['y'] + box['height'] * .45, steps=6)
     page.mouse.up()
     page.wait_for_function("document.querySelector('#render-paint-status').textContent.startsWith('Erased')")
-    with _document(page):
-        undo = page.locator('#btn-object-undo')
-        assert undo.inner_text() == 'Undo erase paint'
-        undo.click()
-        assert page.locator('#btn-object-redo').inner_text() == 'Redo erase paint'
+    undo = page.locator('#btn-object-undo')
+    assert undo.inner_text() == 'Undo erase paint'
+    undo.click()
+    assert page.locator('#btn-object-redo').inner_text() == 'Redo erase paint'
 
     # The colour picker reads the map as shown, paint included.
     page.locator('#render-paint-tool').select_option('pick')
@@ -143,9 +125,8 @@ def test_paint_with_pressure_scatter_trees_undo_save_reload_and_export(atlas_pag
     assert sum(1 for value in before if value) > 20
 
     # Saved with the map document and back after a reload with no local copy.
-    with _document(page):
-        page.locator('#btn-map-document-save').click()
-        page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    page.locator('#btn-map-document-save').click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     page.evaluate("localStorage.removeItem('atlas.renderRecipes.v1');localStorage.removeItem('atlas.renderArt.v1')")
     atlas_page.reload()
     page = _open_render(atlas_page)

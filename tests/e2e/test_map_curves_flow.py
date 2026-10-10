@@ -31,7 +31,6 @@ def test_bezier_editing_recipes_and_exports(atlas_page,tmp_path):
     page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2);page.mouse.down()
     page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2+25,steps=4);page.mouse.up()
     assert artwork.get_attribute('d')!=before
-    # Undo and Redo sit in the "Map document & saved versions" disclosure.
     reach(page,'#btn-object-undo').click()
     assert artwork.get_attribute('d')==before
     page.locator('#btn-object-redo').click()

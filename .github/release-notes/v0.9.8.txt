@@ -1120,9 +1120,10 @@ recorded here before Delta V7 is released.
   refinement asks for restoration first. Base PNG remains the base image;
   annotations follow each format's existing support.
 - **World artwork controls follow the task.** Look, Layers, Artwork and Export
-  show one task at a time, with preview and bundle actions kept at the bottom.
-  Saved-document/version controls and detailed resolution help can be expanded
-  when needed. Keyboard navigation works across task tabs, and a successful
+  show one task at a time, with preview and bundle actions kept at the bottom
+  and Undo, Redo and Save always in sight above the tabs. Map document names,
+  copies, saved versions and detailed resolution help can be expanded when
+  needed. Keyboard navigation works across task tabs, and a successful
   composition preview opens Export.
 
 ## Travel

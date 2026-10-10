@@ -57,7 +57,6 @@ def test_label_hierarchy_density_direct_position_history_and_reopen(atlas_page, 
     assert page.locator('#render-place-position').input_value() == 'manual'
     assert abs(float(page.locator('#render-place-x').input_value()) - 62) < 1
     assert abs(float(page.locator('#render-place-y').input_value()) - 35) < 1
-    # Undo and Redo sit in the "Map document & saved versions" disclosure.
     undo = reach(page, '#btn-object-undo')
     assert 'move place label' in undo.inner_text().lower()
     undo.click()

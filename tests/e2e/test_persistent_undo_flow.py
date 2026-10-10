@@ -49,11 +49,12 @@ def test_render_studio_undo_survives_reload_and_stale_history_is_set_aside(atlas
     atlas_page.reload()
     page = _open_render(atlas_page)
     open_object_panel(page)
-    # Undo and Redo sit in the "Map document & saved versions" disclosure
-    # since the 0.9.8 Render Studio tasks; open it the way an author does.
-    reveal(page, '#btn-object-undo')
+    # Undo and Redo stay in sight above Render Studio's tasks: nothing has to
+    # be opened to reach them, and the map document disclosure stays closed.
     undo = page.locator('#btn-object-undo')
     undo.wait_for(state='visible')
+    assert not page.locator('.render-document-details').evaluate('el => el.open')
+    assert page.locator('#btn-map-document-save').is_visible()
     page.wait_for_function("!document.querySelector('#btn-object-undo').disabled", timeout=15_000)
     assert _object_count(page) == start + 3
     for step in range(3):

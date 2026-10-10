@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from test_cartography_flow import _open_render, reach
 
-from conftest import open_object_panel
+from conftest import open_object_panel, open_section
 pytestmark = pytest.mark.e2e
 
 
@@ -46,7 +46,8 @@ def test_map_documents_reopen_copy_restore_and_backup(atlas_page, tmp_path):
     page = _open_render(atlas_page)
     status = page.locator('#map-document-status')
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
-    # Name, save, copy and versions sit in the "Map document & saved versions" disclosure.
+    # Name, copy and versions sit in the "Map document & saved versions" disclosure;
+    # Save, Undo and Redo stay in sight above the tasks.
     reach(page, '#map-document-name').fill('Northern campaign')
     page.locator('#render-recipe').select_option('political')
     page.locator('#render-filter').select_option('sepia')
@@ -62,9 +63,9 @@ def test_map_documents_reopen_copy_restore_and_backup(atlas_page, tmp_path):
     assert page.locator('#map-document-name').input_value() == 'Northern campaign'
     assert page.locator('#render-filter').input_value() == 'sepia'
     page.locator('#render-filter').select_option('none')
-    reach(page, '#btn-map-document-save').click()
+    page.locator('#btn-map-document-save').click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
-    page.get_by_text('Saved versions', exact=True).click()
+    open_section(page, page.get_by_text('Saved versions', exact=True))
     page.locator('#map-document-history').select_option(str(initial))
     page.locator('#btn-map-document-restore').click()
     page.wait_for_function("document.querySelector('#render-filter').value === 'sepia' && document.querySelector('#map-document-status').textContent.startsWith('Saved with')")

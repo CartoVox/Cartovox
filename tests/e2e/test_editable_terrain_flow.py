@@ -11,13 +11,9 @@ pytestmark = pytest.mark.e2e
 
 
 def _open_drawing(page):
-    """Open Draw and arrange in Render Studio's Artwork task, with Undo in reach.
-
-    0.9.8 sorted Render Studio into Look, Layers, Artwork and Export tasks and moved
-    Undo and Redo, with saving, into the closed "Map document & saved versions".
-    """
+    """Open Draw and arrange in Render Studio's Artwork task (0.9.8 sorted Render
+    Studio into Look, Layers, Artwork and Export tasks)."""
     open_section(page, page.locator(".render-object-editor > summary"))
-    open_section(page, "Map document & saved versions")
 
 
 def test_world_terrain_conversion_is_bounded_editable_and_one_step(atlas_page, tmp_path):

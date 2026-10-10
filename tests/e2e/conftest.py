@@ -656,7 +656,12 @@ def open_section(page, summary):
     Idempotent, unlike a bare click, which toggles.
     """
     if isinstance(summary, str):
-        summary = page.locator('summary').filter(has_text=summary).first
+        # has_text is a case-insensitive substring: "Saved versions" also matches
+        # "Map document & saved versions". A summary that is exactly the text wins.
+        exact = page.locator('summary').filter(
+            has_text=re.compile(rf'^\s*{re.escape(summary)}\s*$'))
+        summary = (exact if exact.count() else
+                   page.locator('summary').filter(has_text=summary)).first
     summary.wait_for(state='attached')
     summary.evaluate("""el => {
       for (let node = el.parentElement; node; node = node.parentElement) {

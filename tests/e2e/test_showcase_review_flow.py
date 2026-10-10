@@ -62,7 +62,6 @@ def test_world_showcase_compares_looks_and_retains_manifest(atlas_page, tmp_path
     page.wait_for_function(
         "document.querySelector('#render-showcase-saved').textContent.includes('1 retained')")
     atlas_page.open_world_tool('#btn-open-render')
-    # Undo and Redo sit in the "Map document & saved versions" disclosure.
     reach(page, "#btn-object-undo")
     assert "retain coastal region and journey review" in page.locator("#btn-object-undo").inner_text().lower()
     page.locator("#btn-object-undo").click()
