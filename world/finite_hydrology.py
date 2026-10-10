@@ -21,11 +21,11 @@ from .finite_water_state import FiniteWaterSession, _json
 from .lake_display import LakeDisplaySelection
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 GRAPH_SCHEMA_VERSION = 3
 DERIVED_SOURCES = ('finite_hydrology', 'finite_channel_graph', 'finite_lake_catalogue',
                    'finite_river_display', 'water_cycle_replay', 'lake_display', 'render',
-                   'hydrology_export')
+                   'hydrology_export', 'finite_observation_archive')
 
 
 def _source_identity():
@@ -97,6 +97,7 @@ class FiniteHydrologyObservation:
             river.ravel()[display.edges[:, 0]] = True
         fields = {
             'finite_elevation_m': geometry.elevation, 'finite_land': geometry.land,
+            'finite_ocean_level_m': _array(geometry.ocean_level_m, '<f8'),
             'finite_water_depth_m': snapshot.depth_m, 'finite_lake_id': snapshot.pool_id,
             'finite_water': water, 'finite_river_ink': _array(river),
             'finite_channel_exclusion': blocked,
@@ -145,6 +146,7 @@ class FiniteHydrologyObservation:
             'schema_version': GRAPH_SCHEMA_VERSION, 'model': 'Finite hydrology observation',
             'observation_schema': SCHEMA_VERSION, 'context_sha256': session.context_sha256,
             'geometry_sha256': graph.catalogue.geometry_sha256, 'derived_sources': _source_identity(),
+            'numerical_sources': json.loads(session._context_json)['source_modules'],
             'summary': session.summary(state),
             'observed_window': {'start_step': recovery.start_step, 'end_step': recovery.end_step,
                                 'complete_cycle': recovery.complete,
@@ -288,6 +290,7 @@ class FiniteHydrologyObservation:
 
 
 def validate_finite_observation(hydrology, grid=None, elevation=None, land=None):
-    if not isinstance(hydrology, FiniteHydrologyObservation):
+    from .finite_observation_archive import SavedFiniteObservation
+    if not isinstance(hydrology, (FiniteHydrologyObservation, SavedFiniteObservation)):
         raise ValueError('Finite hydrology requires a typed native observation')
     hydrology.validate(grid, elevation, land)
