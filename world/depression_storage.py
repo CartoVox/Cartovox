@@ -55,6 +55,8 @@ class StorageGeometry:
     geometry. Only terrain-derived spill destinations are memoized, never water.
     """
     def __init__(self, grid, elevation, land, *, ocean_level_m=0.):
+        from .finite_water_inputs import snapshot_grid
+        self.grid_inputs = snapshot_grid(grid)
         self.elevation = np.array(elevation, dtype=float, copy=True)
         self.land = np.array(land, copy=True)
         self.surface_heads = surface_heads(grid, self.elevation, self.land, ocean_level_m)

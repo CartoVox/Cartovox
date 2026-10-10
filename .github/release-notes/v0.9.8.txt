@@ -32,9 +32,12 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
-- **Lossless finite-water progress groundwork.** The replacement water solver
-  can save exact pool depths, elapsed seasons and cumulative budgets, then
-  resume the next step with the same water and future flow records. Changed
+- **Self-contained finite-water progress groundwork.** The replacement water
+  solver saves exact terrain, cell metrics and prepared water inputs alongside
+  pool depths, elapsed seasons and cumulative budgets. It can restore the next
+  step with the same water and future flow records without the original inputs
+  or rounded display fields. Repeated identical forcing steps share storage;
+  archive and metadata size checks prevent unreadable progress saves. Changed
   terrain, forcing or solver context rejects incompatible progress; failed or
   stale saves preserve the previous snapshot. Dry runoff is measured directly
   so rounded wet fractions cannot invent or erase water. These standalone

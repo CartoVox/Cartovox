@@ -15,7 +15,6 @@ import os
 import sys
 from pathlib import Path
 import tempfile
-import zipfile
 
 import numpy as np
 
@@ -23,12 +22,13 @@ from .coupled_lake_storage import advance_coupled_storage
 from .depression_storage import _initial_storage
 from .document_lock import document_lock
 from .lake_channel_flow import validate_channel_flow
+from .finite_water_inputs import DEFAULT_MAX_BYTES, pack_inputs, unpack_inputs, read_checkpoint
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 BUDGET_NAMES = ('runoff_m3', 'direct_rain_m3', 'evaporation_m3', 'seepage_m3', 'ocean_m3')
 FORCING_NAMES = ('runoff_m3', 'rain_m', 'evaporation_m', 'seepage_m')
-SOURCE_MODULES = ('finite_water_state', 'coupled_lake_storage', 'lake_channel_flow',
+SOURCE_MODULES = ('finite_water_state', 'finite_water_inputs', 'coupled_lake_storage', 'lake_channel_flow',
                   'reservoir_exchange', 'depression_storage', 'depression_paths',
                   'depression_hierarchy', 'surface_flow', 'surface_topology',
                   'surface_water_boundary', 'sphere', 'lake_forcing')
@@ -122,18 +122,38 @@ class FiniteWaterSession:
         seconds = float(hydrology.cfg.year_length_days) * float(hydrology.cfg.day_length_hours) * 3600.
         return cls(geometry, cycle, year_seconds=seconds)
 
+    @classmethod
+    def restore(cls, path, *, max_bytes=DEFAULT_MAX_BYTES):
+        """Restore a self-contained native context/state, with no external world.
+
+        Exact prepared inputs are loaded, not re-derived from archived climate.
+        Byte budgets bound archive allocations, not all routing/workspace RAM.
+        Changed solver/runtime and schema1 files need their original context;
+        there is no implicit migration from rounded inputs or different laws.
+        """
+        manifest, fields, revision = read_checkpoint(path, source_identity=_source_identity(),
+            runtime={'python_cache_tag': sys.implementation.cache_tag, 'numpy': np.__version__}, max_bytes=max_bytes)
+        geometry, cycle = unpack_inputs(manifest['context'], manifest['inputs'], fields)
+        session = cls(geometry, cycle, year_seconds=manifest['context']['year_seconds'])
+        state = session._loaded_state(manifest, fields)
+        return session, state, revision
+
     def _context(self):
         g, cycle = self.geometry, self.cycle
         names, weights = tuple(cycle.season_names), tuple(cycle.season_weights)
         n = cycle.steps_per_season
         if (type(n) is not int or n <= 0 or not names or len(set(names)) != len(names)
                 or any(type(name) is not str or not name.strip() for name in names)
-                or len(weights) != len(names) or not all(math.isfinite(w) and w > 0 for w in weights)
+                or len(weights) != len(names)
+                or not all(not isinstance(w, (bool, np.bool_)) and math.isfinite(w) and 0 < w <= 1 for w in weights)
                 or not math.isclose(math.fsum(weights), 1., rel_tol=0., abs_tol=1e-12)
                 or len(cycle.steps) != len(names) * n or not isinstance(cycle.liquid_source, str)
                 or not cycle.liquid_source):
             raise ValueError('Finite water needs a complete native forcing cycle and source label')
         ground = hashlib.sha256()
+        ground.update(_json({key: g.grid_inputs[key] for key in ('radius_km', 'dlat_km')}).encode())
+        for name in ('cell_area_km2', 'dlon_km', 'lat2d', 'lon2d', 'xyz'):
+            _update_array(ground, f'grid:{name}', g.grid_inputs[name])
         for name, array in (('elevation', g.elevation), ('land', g.land), ('areas_m2', g.areas),
                             ('surface_heads', g.surface_heads), ('adjacent', g.adjacent),
                             ('terminal', g.terminal), ('terminal_node', g.terminal_node), ('sinks', g._sinks),
@@ -262,22 +282,30 @@ class FiniteWaterSession:
         self.validate(current)
         return current, tuple(records)
 
-    def _manifest(self, state):
+    def _manifest(self, state, *, inputs=None):
+        if inputs is None:
+            _, inputs = pack_inputs(self.geometry, self.cycle)
         body = {'context': json.loads(self._context_json), 'context_sha256': self.context_sha256,
+                'inputs': inputs,
                 **self.summary(state)}
         digest = hashlib.sha256(_json(body).encode())
         for name in ARRAY_NAMES:
             _update_array(digest, name, getattr(state, name))
         return {**body, 'payload_sha256': digest.hexdigest()}
 
-    def save(self, path, state, *, expected_sha256=None):
+    def save(self, path, state, *, expected_sha256=None, max_bytes=DEFAULT_MAX_BYTES):
         """Atomic local revision update; failures preserve the previous snapshot.
 
         New paths are created exclusively. Replacing an existing snapshot
         requires its loaded file digest. Cooperative local writers share the
         project document lock; this is not a distributed sync-client lock.
         """
-        manifest = self._manifest(state)
+        self.validate(state)
+        fields, descriptor = pack_inputs(self.geometry, self.cycle, max_bytes=max_bytes)
+        manifest = self._manifest(state, inputs=descriptor)
+        metadata = _json(manifest)
+        if len(metadata) > 65536 // 4:
+            raise ValueError('Finite water checkpoint metadata exceeds its reader bound')
         path = Path(path)
         if path.name == 'world_data.npz' or path.suffix != '.npz' or path.is_symlink():
             raise ValueError('Finite water checkpoint needs its own nonsymlink NPZ path')
@@ -293,8 +321,8 @@ class FiniteWaterSession:
             descriptor, temporary = tempfile.mkstemp(prefix='.water-', suffix='.npz', dir=path.parent)
             try:
                 with os.fdopen(descriptor, 'wb') as handle:
-                    np.savez_compressed(handle, metadata=np.asarray(_json(manifest)),
-                                        **{name: getattr(state, name) for name in ARRAY_NAMES})
+                    np.savez_compressed(handle, metadata=np.asarray(metadata),
+                                        **{name: getattr(state, name) for name in ARRAY_NAMES}, **fields)
                     handle.flush(); os.fsync(handle.fileno())
                 written_digest = _file_digest(temporary)
                 check_revision()
@@ -309,53 +337,26 @@ class FiniteWaterSession:
                 raise
         return written_digest
 
-    def load(self, path):
-        """Reject mismatches and malformed headers before large allocations."""
-        self._bound()
-        path = Path(path)
-        if path.is_symlink():
-            raise ValueError('Finite water checkpoint must not be a symbolic link')
-        with path.open('rb') as handle:
-            before = os.fstat(handle.fileno())
-            digest = _handle_digest(handle)
-            handle.seek(0)
-            with zipfile.ZipFile(handle) as archive:
-                names = [info.filename for info in archive.infolist()]
-                expected = {name + '.npy' for name in (*ARRAY_NAMES, 'metadata')}
-                if len(names) != len(expected) or set(names) != expected:
-                    raise ValueError('Finite water checkpoint archive fields are invalid')
-                for name in (*ARRAY_NAMES, 'metadata'):
-                    info = archive.getinfo(name + '.npy')
-                    with archive.open(info) as member:
-                        version = np.lib.format.read_magic(member)
-                        if version == (1, 0):
-                            shape, _, dtype = np.lib.format.read_array_header_1_0(member, max_header_size=4096)
-                        elif version == (2, 0):
-                            shape, _, dtype = np.lib.format.read_array_header_2_0(member, max_header_size=4096)
-                        else:
-                            raise ValueError('Unsupported finite water array header version')
-                        header_size = member.tell()
-                    target = (5, 2) if name == 'totals_m3' else self.geometry.land.shape
-                    valid = (shape == () and dtype.kind == 'U' and dtype.itemsize <= 65536
-                             if name == 'metadata' else shape == target and dtype == np.dtype('<f8'))
-                    if not valid or info.file_size != header_size + math.prod(shape) * dtype.itemsize:
-                        raise ValueError('Finite water checkpoint array shape, type or length is invalid')
-            handle.seek(0)
-            with np.load(handle, allow_pickle=False) as archive:
-                manifest = json.loads(str(archive['metadata'].item()))
-                arrays = {name: _readonly(archive[name]) for name in ARRAY_NAMES}
-            after = os.fstat(handle.fileno())
-        if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (after.st_size, after.st_mtime_ns, after.st_ctime_ns):
-            raise WaterStateConflict('Finite water checkpoint changed while loading')
+    def _loaded_state(self, manifest, fields):
         if not isinstance(manifest, dict) or manifest.get('context_sha256') != self.context_sha256:
             raise ValueError('Saved finite water context does not match terrain, forcing, time or solver')
         clock = manifest.get('clock')
         if not isinstance(clock, dict):
             raise ValueError('Saved finite water clock is missing')
-        state = FiniteWaterState(**arrays, completed_steps=clock.get('completed_steps'), context_sha256=self.context_sha256)
-        if manifest != self._manifest(state):
+        state = FiniteWaterState(**{name: fields[name] for name in ARRAY_NAMES},
+                                 completed_steps=clock.get('completed_steps'), context_sha256=self.context_sha256)
+        _, descriptor = pack_inputs(self.geometry, self.cycle, max_bytes=2**63 - 1)
+        if manifest != self._manifest(state, inputs=descriptor):
             raise ValueError('Saved finite water metadata, budgets or payload checksum disagree')
-        return state, digest
+        return state
+
+    def load(self, path, *, max_bytes=DEFAULT_MAX_BYTES):
+        """Load into an existing exact context; all stored inputs are verified."""
+        self._bound()
+        manifest, fields, revision = read_checkpoint(path, source_identity=_source_identity(),
+            runtime={'python_cache_tag': sys.implementation.cache_tag, 'numpy': np.__version__},
+            expected_context=json.loads(self._context_json), max_bytes=max_bytes)
+        return self._loaded_state(manifest, fields), revision
 
 
 def _handle_digest(handle):
