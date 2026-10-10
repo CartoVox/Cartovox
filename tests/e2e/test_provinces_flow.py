@@ -1,11 +1,10 @@
 """Provinces: a world divided in the lore editor, a province named as canon, and its name read back from the dossier and the map."""
 import json
-import shutil
 
 import pytest
 from playwright.sync_api import expect
 
-from conftest import _build_saved_fixture
+from conftest import _build_saved_fixture, _remove_fixture_tree
 from test_write_flow import _open_lore_editor
 
 pytestmark = pytest.mark.e2e
@@ -21,7 +20,7 @@ def province_page(atlas_page):
 
     def remove():
         if path.exists():
-            shutil.rmtree(path)
+            _remove_fixture_tree(path)
         rebuild_index()
 
     remove()

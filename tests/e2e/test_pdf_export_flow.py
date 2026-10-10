@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import pytest
+from conftest import _remove_fixture_tree
 
 
 pytestmark = pytest.mark.e2e
@@ -131,7 +132,7 @@ def test_rename_requires_review_for_quick_export_and_refresh_binds_current_names
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     finally:
         page.remove_listener('request', collect)
-        shutil.rmtree(world)
+        _remove_fixture_tree(world)
         shutil.copytree(before, world)
         invalidate_search_index(str(world.parent))
         _INDEX_CACHE.pop(str(world.resolve()), None)

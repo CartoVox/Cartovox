@@ -7,12 +7,11 @@ markers, religions and cultures), and its lore what the build makes of them
 (`world.imported_structure`).
 """
 import json
-import shutil
 
 import pytest
 from playwright.sync_api import expect
 
-from conftest import _build_saved_fixture
+from conftest import _build_saved_fixture, _remove_fixture_tree
 from test_divisions_flow import open_view_menu
 
 pytestmark = pytest.mark.e2e
@@ -43,7 +42,7 @@ def azgaar_page(atlas_page):
 
     def remove():
         if path.exists():
-            shutil.rmtree(path)
+            _remove_fixture_tree(path)
         rebuild_index()
 
     remove()

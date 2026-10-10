@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from playwright.sync_api import expect
 
-from conftest import _build_saved_fixture
+from conftest import _build_saved_fixture, _remove_fixture_tree
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import living_history_world  # noqa: E402
@@ -26,7 +26,7 @@ def history_page(atlas_page, tmp_path):
 
     def remove():
         if path.exists():
-            shutil.rmtree(path)
+            _remove_fixture_tree(path)
         rebuild_index()
 
     remove()
