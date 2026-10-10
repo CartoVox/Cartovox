@@ -32,6 +32,12 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **Elapsed seasonal water recovery groundwork.** Exact finite-water saves can
+  recover the river, shoreline and spill records for elapsed substeps in the
+  current year, or the preceding year at a complete boundary. Recovery checks
+  the exact saved water state and budgets before returning results; partial
+  years retain their missing seasons. This prepares the replacement model's
+  readers and does not yet replace production lakes or public river maps.
 - **Self-contained finite-water progress groundwork.** The replacement water
   solver saves exact terrain, cell metrics and prepared water inputs alongside
   pool depths, elapsed seasons and cumulative budgets. It can restore the next
