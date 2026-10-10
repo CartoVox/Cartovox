@@ -32,6 +32,15 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **Ground processes follow real slopes.** Erosion, infiltration, wetlands,
+  geology and settlement placement now use actual terrain descent. A filled
+  routing surface no longer makes sloping ground inside a basin seem flat.
+  New saves retain that measurement for independent checks, GIS export and
+  the cell inspector, where underwater readings are labelled bed slope.
+  Rebuilding can change local terrain, water and ecology; saved-stage reuse
+  carries the new fields through story and realm edits. River and lake physics
+  remain under development.
+
 - **Unfinished drainage repairs retain their basins.** A proposed fill or cut
   no longer counts as completed terrain work. Remaining depressions keep their
   water budgets, and rebuilding recalculates affected lakes, rivers, erosion,

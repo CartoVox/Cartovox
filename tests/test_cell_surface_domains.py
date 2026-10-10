@@ -54,6 +54,21 @@ def _inspect(root, col):
     return inspect_world_cell(str(root), -11.25, -180 + (col + 0.5) * 22.5)
 
 
+@pytest.mark.parametrize('col',[6,7,0])
+def test_ground_metric_keeps_land_lake_bed_and_ocean_bed_scope(saved_surface_world,col):
+    root,fields=saved_surface_world
+    assert _inspect(root,col)['surface']['terrain_slope_m_m'] is None
+    fields['terrain_slope_m_m']=np.full(fields['land'].shape,.012345)
+    np.savez_compressed(root/'world_data.npz',**fields)
+    assert _inspect(root,col)['surface']['terrain_slope_m_m'] is None
+    fields['terrain_slope_schema']=np.asarray(1,np.int16)
+    np.savez_compressed(root/'world_data.npz',**fields)
+    assert _inspect(root,col)['surface']['terrain_slope_m_m']==.012345
+    fields['terrain_slope_schema']=np.asarray(999,np.int16)
+    np.savez_compressed(root/'world_data.npz',**fields)
+    assert _inspect(root,col)['surface']['terrain_slope_m_m'] is None
+
+
 @pytest.mark.parametrize('model_version', [1, 2, 3])
 def test_drainage_terrain_inspection_preserves_missing_zero_and_signed_changes(saved_surface_world, model_version):
     root, fields = saved_surface_world

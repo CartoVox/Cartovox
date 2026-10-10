@@ -314,7 +314,12 @@ class Hydrology:
         # so convert the denominator here once instead of leaking a 1000x unit
         # error into every downstream system.
         slope = (z[None, :, :] - nb) / np.maximum(step * 1000.0, 1e-9)
-        self.max_slope = slope.max(axis=0)
+        # Erosion, infiltration and all ground consumers need actual terrain,
+        # not the imaginary filled surface used by the current routing proxy.
+        from .terrain_metrics import maximum_descent, MODEL_VERSION
+        self.max_slope = maximum_descent(g,self.elev)
+        self.terrain_slope_m_m = self.max_slope
+        self.terrain_slope_model_version = MODEL_VERSION
         neighbours = g.neighbors8(
             np.arange(g.h * g.w, dtype=np.int64).reshape(g.h, g.w))
         de, dn = g.gradient(z)
@@ -1933,6 +1938,11 @@ class Hydrology:
             "lake": self.lake,
             "salt_pan": self.salt_pan,
         }
+        if getattr(self,'terrain_slope_model_version',None) == 1:
+            fields.update({
+                'terrain_slope_schema': np.asarray(1,dtype=np.int16),
+                'terrain_slope_m_m': np.asarray(self.terrain_slope_m_m,dtype=np.float32),
+            })
         fields.update({
             # Preserve the actual routing surface, including sub-millimetre
             # flat gradients. Float32 can erase their ordering at high elevation.

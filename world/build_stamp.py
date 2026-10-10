@@ -46,7 +46,9 @@ from typing import Any, Dict, Mapping, Optional
 #:      original flood-parent route fails, while preserving accepted paths.
 #: 6 -- Delta V7: remaining depressions enter the basin water budget even if
 #:      their ground had been eligible for a repair that was not completed.
-GENERATOR_EPOCH = 6
+#: 7 -- Delta V7: ground-driven processes use delivered terrain slopes instead
+#:      of imaginary filled routing-potential slopes.
+GENERATOR_EPOCH = 7
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -78,6 +80,9 @@ GENERATOR_CHANGES = (
     (6, "Delta V7",
      "Unrepaired depressions retain basin water budgets; local lakes, rivers, "
      "erosion and their downstream ecology or settlements may change."),
+    (7, "Delta V7",
+     "Ground slopes drive erosion, infiltration, wetlands, geology and settlement placement; "
+     "rebuilding may change local terrain, water and ecology."),
 )
 
 

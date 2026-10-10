@@ -173,8 +173,8 @@
       }
 
       function cellRows(rows) {
-        return rows.map(([label, value]) =>
-          `<div class="cell-reading"><span>${escapeHtml(label)}</span><strong>${value}</strong></div>`
+        return rows.map(([label, value, help]) =>
+          `<div class="cell-reading"><span${help ? ` title="${escapeHtml(help)}"` : ''}>${escapeHtml(label)}</span><strong>${value}</strong></div>`
         ).join('');
       }
 
@@ -639,6 +639,11 @@
               ['Regional relief', cellMeasurement('length-m', nr.relief_m, 0)],
             ] : []),
             [elevationLabel, cellMeasurement('length-m', s.elevation_m, 0)],
+            ...(s.terrain_slope_m_m != null ? [[
+              isWater ? 'Bed slope' : 'Ground slope',
+              cellValue(s.terrain_slope_m_m * 100, '%', 3),
+              'Steepest descent between neighbouring ground samples. Depends on map resolution; underwater values describe the bed.',
+            ]] : []),
             ['Plate', cellValue(s.plate_id == null ? null : `#${s.plate_id + 1}`)],
             ['Boundary', cellValue(s.boundary?.name)],
             ['Crust', s.continental_crust ? 'Continental' : 'Oceanic'],

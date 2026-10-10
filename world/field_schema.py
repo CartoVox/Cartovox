@@ -19,6 +19,8 @@ CURRENT_BASIS = (
 # download's privacy boundary auditable and prevents later project files from
 # being swept into the archive accidentally.
 FIELD_METADATA: Dict[str, Dict[str, str]] = {
+    'terrain_slope_m_m': {'title': 'Maximum sampled ground descent', 'units': 'metres per metre',
+        'note': 'Steepest positive drop to a native D8 neighbour divided by the production stencil length. Includes underwater bed relief; resolution dependent, not water-surface or subcell slope.'},
     "drainage_terrain_before_m": {"title": "Terrain before bounded drainage repair", "units": "metres"},
     "elevation": {"title": "Surface elevation", "units": "metres"},
     "land": {"title": "Land mask", "units": "boolean, 1 land"},
@@ -190,6 +192,7 @@ BOOLEAN_FIELDS = {
 # be used to downgrade a declared v1 archive to the legacy contract.
 ARCHIVE_SCHEMA_VERSION = 2
 SCALAR_FIELDS = {
+    'terrain_slope_schema': ((), 'version', 'integer'),
     'hydrology_conditioning_schema': ((), 'version', 'integer'),
     'snow_reflection_model_version': ((), 'version', 'integer'),
     "archive_schema_version": ((), "version", "integer"),

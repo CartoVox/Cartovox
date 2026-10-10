@@ -102,10 +102,17 @@ def test_bounded_eviction_concurrent_worlds_and_recreation(tmp_path, monkeypatch
         assert data['elevation'][2,3] == changed['elevation'][2,3]
 
 
-def test_cell_response_equals_uncached_reader_and_independent_report_edits(tmp_path):
+@pytest.mark.parametrize('ground_metrics',[False,True])
+def test_cell_response_equals_uncached_reader_and_independent_report_edits(tmp_path,ground_metrics):
     path = tmp_path / 'world_data.npz'
     fields = write(path, 9)
     fields['realm'] = np.zeros(fields['elevation'].shape, dtype=np.int16)
+    if ground_metrics:
+        from world.sphere import Grid
+        from world.terrain_metrics import maximum_descent
+        fields['terrain_slope_schema']=np.asarray(1,np.int16)
+        fields['terrain_slope_m_m']=maximum_descent(
+            Grid(65,37,3200.),fields['elevation']).astype('f4')
     np.savez(path, **fields)
     for latitude, longitude in [(0,0),(90,-180),(-90,180),(40,-50)]:
         actual = cell_inspector.inspect_world_cell(str(tmp_path), latitude, longitude)

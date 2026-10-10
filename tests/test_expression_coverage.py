@@ -336,6 +336,9 @@ PRODUCT_SURFACES = {
 COMMON_FIELD_TOKENS = frozenset({"orbital", "annual", "geologic", "field"})
 
 INTERNAL = {
+    'terrain_slope_schema': (
+        'Scalar ground slope model marker identifies the saved native terrain '
+        'measurement and its stencil/precision contract; not a cell raster.'),
     'seasonal_frame_version': (
         'Scalar seasonal frame version identifies the saved seasonal climate '
         'synchronization and interpolation contract; not a cell raster.'),
@@ -570,7 +573,7 @@ def test_orbital_scalars_resolve_to_exported_non_raster_provenance(tmp_path):
     assert set(ORBITAL_SCALAR_PROVENANCE) == (
         set(INTERNAL) - {
             "archive_schema_version", 'snow_reflection_model_version', 'snow_model_version', 'groundwater_model_version', 'seasonal_frame_version',
-            "climate_coupling_schema", "lake_routing_schema", "drainage_terrain_schema", "hydrology_conditioning_schema",
+            "climate_coupling_schema", "lake_routing_schema", "drainage_terrain_schema", "hydrology_conditioning_schema", 'terrain_slope_schema',
             "geologic_foundation_age_myr", "moisture_provenance_schema",
             "ridge_skeleton_schema", "lithology_model_version"})
     for field, path in ORBITAL_SCALAR_PROVENANCE.items():

@@ -29,7 +29,8 @@ from .hydrology import (
 
 # 17: editable features include places of power, story pins and held passes.
 # 18: a realm can be removed (its capital stops raising a flag).
-CELL_RESPONSE_SCHEMA_VERSION = 18
+# 19: optional verified-model sampled ground slope, separate from water head.
+CELL_RESPONSE_SCHEMA_VERSION = 19
 
 # One source of truth for the editor's generated-feature affordances.  The
 # inspector uses this matrix directly and tests assert the complete public
@@ -103,6 +104,17 @@ def _cell(data: np.lib.npyio.NpzFile, name: str, row: int, col: int,
 
 def _round(value: Any, digits: int = 2) -> Any:
     return round(float(value), digits) if value is not None else None
+
+
+def _terrain_slope(data, row, col, shape):
+    if 'terrain_slope_schema' not in data.files:
+        return None
+    marker = np.asarray(data['terrain_slope_schema'])
+    if marker.shape != () or marker.dtype.kind not in 'iu' or int(marker) != 1:
+        return None
+    value = _cell(data,'terrain_slope_m_m',row,col,shape)
+    return (_round(value,8) if isinstance(value,(int,float)) and not isinstance(value,bool)
+            and math.isfinite(value) and value >= 0 else None)
 
 
 def _near(data: Any, name: str, row: int, col: int,
@@ -862,6 +874,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "kind": "water" if water_body else "land",
                 "water_body": water_body,
                 "elevation_m": _round(_cell(data, "elevation", row, col, shape), 1),
+                'terrain_slope_m_m': _terrain_slope(data,row,col,shape),
                 "continental_crust": bool(_cell(
                     data, "continental_crust", row, col, shape, False)),
                 "plate_id": plate_id if plate_id >= 0 else None,
