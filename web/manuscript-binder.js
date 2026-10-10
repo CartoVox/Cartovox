@@ -660,7 +660,7 @@
           ${labels.length ? `<span class="manuscript-labels">${labels.map(label => `<span class="manuscript-label">${escapeHtml(label)}</span>`).join('')}</span>` : ''}
           ${target ? `<span class="manuscript-progress" aria-label="${progress}% of target"><span style="width:${progress}%"></span></span>` : ''}
         </button>${hub.chapterScenesHtml ? hub.chapterScenesHtml(row, Boolean(active)) : ''}${
-          !active && !inOther && view.chapter ? `<button type="button" class="btn btn-ghost btn-sm manuscript-chapter-beside" data-chapter-beside="${escapeHtml(row.file)}">Open beside</button>` : ''}</li>`;
+          !active && !inOther && view.chapter ? `<button type="button" class="btn btn-ghost btn-sm manuscript-chapter-beside" data-chapter-beside="${escapeHtml(row.file)}" aria-label="Open beside" title="Open beside the chapter you are writing"><svg class="icon" aria-hidden="true"><use href="#i-split"/></svg><span class="manuscript-chapter-beside-label">Open beside</span></button>` : ''}</li>`;
       }).join(''));
     }
 

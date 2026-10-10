@@ -444,9 +444,11 @@ body.write-workspace-ready {
 
 /* Every chapter row carried its own "Open beside" button under the title:
    36 px a row, so a forty-chapter book spent 1,400 px of the column on a
-   control meant for the one row the pointer is on. It sits over the row's
-   corner now and comes up with the pointer or the keyboard. Where there is
-   no pointer to hover with, it stays in the flow as before. */
+   control meant for the one row the pointer is on. It comes up with the
+   pointer or the keyboard as an icon in a gutter the row keeps for it: laid
+   over the row as a labelled button it covered half of a 224 px rail, so a
+   click meant for the chapter opened it beside. Where there is no pointer
+   to hover with, it stays in the flow, labelled, as before. */
 @media (hover: hover) {
 @layer workspaces {
 
@@ -454,16 +456,35 @@ body.write-workspace-ready {
     position: relative;
   }
 
+  :where(body.write-workspace-ready) #tab-manuscript .write-rail .manuscript-chapters > li:has(> .manuscript-chapter-beside)
+    > .manuscript-chapter {
+    padding-right: 36px;
+  }
+
   :where(body.write-workspace-ready) #tab-manuscript .write-rail .manuscript-chapter-beside {
     position: absolute;
-    right: 6px;
-    bottom: 6px;
+    top: 6px;
+    right: 4px;
     z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
     margin: 0;
+    padding: 0;
     opacity: 0;
     pointer-events: none;
     border: 1px solid var(--line);
     background: var(--bg-raised);
+  }
+
+  :where(body.write-workspace-ready) #tab-manuscript .write-rail .manuscript-chapter-beside .icon {
+    width: 16px;
+    height: 16px;
+  }
+
+  :where(body.write-workspace-ready) #tab-manuscript .write-rail .manuscript-chapter-beside-label {
+    display: none;
   }
 
   :where(body.write-workspace-ready) #tab-manuscript .write-rail .manuscript-chapters > li:hover
@@ -478,6 +499,16 @@ body.write-workspace-ready {
 }
 @layer workspaces {
 
+
+/* A chapter's title is shown whole: in a 224 px rail "A rather long chapter
+   title" was cut to "A rather long cha…", and no label is ever cut short.
+   It wraps instead; most titles still take one line. */
+:where(body.write-workspace-ready) #tab-manuscript .write-rail .manuscript-chapter-title {
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
 
 /* Add a chapter or bring one in: the two ways to grow a book, side by side
    under the list they add to. */

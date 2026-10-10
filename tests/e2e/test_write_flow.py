@@ -852,6 +852,45 @@ def test_a_scrivener_project_imports_as_a_book_both_ways(atlas_page, tmp_path):
         clean()
 
 
+def test_chapter_rows_show_whole_titles_and_open_beside_from_their_own_gutter(atlas_page):
+    """A long chapter title wraps in the narrow rail instead of ending in "…",
+    and the hover action sits in a gutter of its own beside it."""
+    from clipped_text import format_rows, scan
+    from playwright.sync_api import expect
+    page = atlas_page.page
+    book = f"Long titles {atlas_page.viewport['name']}"
+    base = "/api/worlds/world_professionalization"
+    _remove_manuscript_fixture(atlas_page, book)
+
+    def command(body):
+        return page.evaluate("""async ({url, body}) => {
+          const r = await fetch(url, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+          const value = await r.json(); if (!r.ok) throw Error(value.error); return value;
+        }""", {"url": base + "/manuscript", "body": body})
+
+    title = "The Long Night Before the Bells of Harrowgate Rang"
+    command({"action": "create_book", "title": book})
+    command({"action": "create_chapter", "book": book, "title": "The Gate", "markdown": "The gate stood open.\n"})
+    command({"action": "create_chapter", "book": book, "title": title, "markdown": "The bell tower.\n"})
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "manuscript")
+    page.locator("#manuscript-book-select").select_option(book)
+    page.locator("#manuscript-editor-pane .manuscript-prose").wait_for(state="visible")
+    row = page.locator("#manuscript-chapter-list li[data-chapter-row]").filter(has_text=title)
+    row.hover()
+    expect(row.locator(".manuscript-chapter-title")).to_have_text(title)
+    cut = [hit for hit in scan(page) if "manuscript-chapter" in hit["selector"]]
+    assert not cut, format_rows(cut)
+    beside = row.locator(".manuscript-chapter-beside")
+    if beside.evaluate("el => getComputedStyle(el).position") == "absolute":
+        expect(beside).to_have_css("opacity", "1")
+        button = beside.bounding_box()
+        for part in (".manuscript-chapter-title", ".manuscript-chapter-meta"):
+            text = row.locator(part).bounding_box()
+            assert text["x"] + text["width"] <= button["x"] + 1, (part, text, button)
+    expect(beside).to_have_accessible_name("Open beside")
+
+
 def test_two_chapters_write_side_by_side_and_a_passage_moves_across(atlas_page):
     """The chapter beside is a second whole editor, not a reading pane.
 
@@ -896,7 +935,15 @@ def test_two_chapters_write_side_by_side_and_a_passage_moves_across(atlas_page):
     # The chapter row offers "Open beside"; it comes up with the pointer.
     row = page.locator(f'#manuscript-chapter-list li[data-chapter-row="{bell}"]')
     row.hover()
-    row.locator(".manuscript-chapter-beside").click()
+    # Over a row it keeps a gutter of its own: laid over the chapter's text it
+    # caught clicks meant for the chapter (where there is a pointer to hover).
+    beside_button = row.locator(".manuscript-chapter-beside")
+    if beside_button.evaluate("el => getComputedStyle(el).position") == "absolute":
+        button = beside_button.bounding_box()
+        for part in (".manuscript-chapter-title", ".manuscript-chapter-meta"):
+            text = row.locator(part).bounding_box()
+            assert text["x"] + text["width"] <= button["x"] + 1, (part, text, button)
+    beside_button.click()
     beside = page.locator("#manuscript-beside-pane .manuscript-prose")
     beside.wait_for(state="visible")
     beside.filter(has_text="The bell tower.").wait_for(state="visible")

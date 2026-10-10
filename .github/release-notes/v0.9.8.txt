@@ -1152,6 +1152,10 @@ recorded here before Delta V7 is released.
 
 ## Manuscript and Chronicle
 
+- **Chapter rows show whole titles.** In the chapter rail a long title wraps
+  instead of being cut to "A rather long cha…", and Open beside appears as a
+  small icon in a space the row keeps for it, so a click meant for a chapter
+  no longer lands on a button that covered half the row.
 - **The plotline grid has room on phones again.** Opening Plotlines in a narrow
   window shows the grid below its filters instead of a 24-pixel sliver.
 - **More writing space and direct panels.** Plan, Draft, World, Find, Style,
