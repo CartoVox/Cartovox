@@ -1158,6 +1158,14 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- The full unit suite is green again. Make is registered as a routed
+  workspace, the Deep Time lifecycle test expects the empty starting canvas
+  the flow now opens on, and a manuscript test no longer fails when a random
+  note id happens to begin with the id it was counting.
+- Every preset and five extremes were built at the shipping size with
+  settled water: no river climbs uphill and every saved world validates.
+  Two cases (a small planet and an ocean world) exposed a lake-join crash,
+  fixed before release.
 - The fast full-world calibration baseline was re-recorded for Delta V7.
   Every material drift since the V6 baseline is attributed to specific
   commits in docs/RELEASE-READINESS.md (area-weighted means, climate on the
