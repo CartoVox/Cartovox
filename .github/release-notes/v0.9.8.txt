@@ -757,6 +757,9 @@ recorded here before Delta V7 is released.
 
 ## World exploration
 
+- **Planet card buttons are easy to tap on phones.** Fold and Close each keep a
+  full 24-pixel target when the card's header closes up, instead of a 22-pixel
+  Fold squeezed beside Close.
 - **A quieter favourite control.** Map layers keeps a compact star in the
   lower action row beside Original and Download, with its action named on hover.
 - **Visible exits for map panels.** World overview, Map layers and the floating

@@ -4767,6 +4767,9 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
   #app #tab-studio #world-planet .panel-head { gap: 6px; padding-inline: var(--space-2); }
   #app #tab-studio #world-planet .panel-head > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #app #tab-studio #world-planet .panel-head .btn-row { flex: none; gap: 0; }
+  /* Closed up, each button keeps the 24 px a pointer or finger needs (WCAG
+     2.5.8): beside the Close button a 22 px Fold had no room of its own. */
+  #app #tab-studio #world-planet .panel-head .icon-btn { width: 24px; }
 }
 
 }
