@@ -48,7 +48,9 @@ from typing import Any, Dict, Mapping, Optional
 #:      their ground had been eligible for a repair that was not completed.
 #: 7 -- Delta V7: ground-driven processes use delivered terrain slopes instead
 #:      of imaginary filled routing-potential slopes.
-GENERATOR_EPOCH = 7
+#: 8 -- Delta V7: erosion catchments follow actual ground to true pits, without
+#:      filled-surface escapes. The Erosion Lab uses the same routing basis.
+GENERATOR_EPOCH = 8
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -83,6 +85,8 @@ GENERATOR_CHANGES = (
     (7, "Delta V7",
      "Ground slopes drive erosion, infiltration, wetlands, geology and settlement placement; "
      "rebuilding may change local terrain, water and ecology."),
+    (8, "Delta V7",
+     "Erosion catchments follow actual ground to pits; rebuilding may change valleys, floodplains, ecology and settlement placement."),
 )
 
 

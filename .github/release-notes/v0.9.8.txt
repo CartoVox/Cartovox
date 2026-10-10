@@ -32,6 +32,13 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **Erosion follows real catchments.** Incision and floodplain build-up now use
+  contributing area routed over actual ground, stopping at pits rather than
+  escaping across an imaginary filled surface. The Erosion Lab uses the same
+  catchment and ground-slope calculations. Rebuilding can change valleys and
+  floodplains; this remains a terrain-shaping approximation, without a sediment
+  budget or timed lake spill simulation.
+
 - **Ground processes follow real slopes.** Erosion, infiltration, wetlands,
   geology and settlement placement now use actual terrain descent. A filled
   routing surface no longer makes sloping ground inside a basin seem flat.

@@ -192,6 +192,7 @@ BOOLEAN_FIELDS = {
 # be used to downgrade a declared v1 archive to the legacy contract.
 ARCHIVE_SCHEMA_VERSION = 2
 SCALAR_FIELDS = {
+    'erosion_flow_model_version': ((), 'version', 'integer'),
     'terrain_slope_schema': ((), 'version', 'integer'),
     'hydrology_conditioning_schema': ((), 'version', 'integer'),
     'snow_reflection_model_version': ((), 'version', 'integer'),

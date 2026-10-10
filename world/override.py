@@ -1139,6 +1139,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         return water
 
     hyd = make_hydrology(elev, clim).run()
+    erosion_flow_model_version = getattr(hyd, 'erosion_flow_model_version', None)
     repair_before = np.asarray(hyd.elev, dtype=np.float32).copy()
     from .drainage_terrain import repair as repair_drainage_terrain, MODEL_VERSION as DRAINAGE_REPAIR_VERSION
     repair_protected = np.zeros(land.shape, dtype=bool)
@@ -1170,6 +1171,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
             raise ValueError("Final hydrology changed the terrain used by climate")
     climate_coupling = coupling_report(
         grid, coupling_change, elev, land, clim, recomputed=recalculate_climate)
+    if erosion_flow_model_version is not None:
+        hyd.erosion_flow_model_version = erosion_flow_model_version
     hyd.terrain_repair_model_version = DRAINAGE_REPAIR_VERSION
     hyd.terrain_repair_delta_m = repair_delta
     hyd.terrain_repair_before_m = repair_before

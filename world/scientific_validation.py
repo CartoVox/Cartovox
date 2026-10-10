@@ -24,6 +24,7 @@ SIMULATION_STATE_FILES = (
     "tectonic_provenance.json", "orbital_provenance.json",
 )
 FIELD_CONTRACTS = {
+    'erosion_flow_model_version': {'units': 'version', 'minimum': 1, 'maximum': 1},
     'terrain_slope_schema': {'units': 'version', 'minimum': 1, 'maximum': 1},
     'terrain_slope_m_m': {'units': 'm/m', 'minimum': 0.0},
     'hydrology_conditioning_schema': {'units': 'version', 'minimum': 1, 'maximum': 2},

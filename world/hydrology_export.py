@@ -175,6 +175,11 @@ def build_hydrology_graph(hydrology: Any) -> dict:
                 hydrology, "groundwater_model_version", 1) == 2 else "ten-year empty-store spin-up"),
         },
         "routing": "D-infinity distributed hillslopes and canonical channel DAG",
+        **({'erosion': {
+            'catchment_model_version': int(hydrology.erosion_flow_model_version),
+            'catchment_basis': 'Actual-ground split flow with native flat routes and true pit terminals; ocean surface at terrain datum zero',
+            'scope': 'Geometric contributing area for heuristic incision/deposition; not lake spill discharge, a sediment budget or time integration',
+        }} if getattr(hydrology, 'erosion_flow_model_version', None) == 1 else {}),
         **({"lake_routing": dict(hydrology.lake_routing)}
            if getattr(hydrology, "lake_routing", None) else {}),
         "season_names": [str(value) for value in

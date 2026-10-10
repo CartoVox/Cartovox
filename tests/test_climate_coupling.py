@@ -59,6 +59,10 @@ def test_final_climate_and_water_use_finished_ground_without_a_second_erosion(tm
     np.testing.assert_array_equal(terrain.hyd.precip, terrain.clim.precip_annual)
     np.testing.assert_array_equal(terrain.hyd.temp, terrain.clim.temp_annual)
     assert terrain.hyd.climate is terrain.clim
+    # The final rainfall solve does no further erosion, but keeps the actual
+    # historical erosion basis rather than dropping it with the old object.
+    assert getattr(terrain.hyd, 'erosion_flow_model_version', None) == (1 if changed else None)
+    assert ('erosion_flow_model_version' in terrain.hyd.export_fields()) == changed
     # An independent solve on the actual final terrain gives the published
     # temperature and rainfall, without any lapse-only shortcut.
     reference = climate_run(Climate(ctx.grid, ctx.cfg, terrain.elev, terrain.land,

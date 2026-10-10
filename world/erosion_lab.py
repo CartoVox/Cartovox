@@ -194,25 +194,14 @@ def _max_slope(grid, elevation: np.ndarray) -> np.ndarray:
     thousand is the exact mistake `hydrology.flow_directions` records having
     made, and the lab must not repeat it.
     """
-    neighbours = grid.neighbors8(elevation)
-    step = np.empty((8,) + elevation.shape)
-    for k in range(8):
-        east = D8_DX[k] * grid.dlon_km
-        north = D8_DY[k] * grid.dlat_km
-        step[k] = np.hypot(east, north)
-    slope = (elevation[None, :, :] - neighbours) / np.maximum(step * 1000.0, 1e-9)
-    return slope.max(axis=0)
+    from .terrain_metrics import maximum_descent
+    return maximum_descent(grid, elevation)
 
 
 def _drainage(bench: _Bench, elevation: np.ndarray) -> np.ndarray:
     """Catchment area through every cell, in square kilometres."""
-    from .downscale import accumulate_flow, fill_depressions
-
-    drains = ~bench.land
-    filled = fill_depressions(elevation, drains)
-    weight = np.asarray(bench.grid.cell_area_km2, dtype=float)
-    routed = accumulate_flow(filled, bench.land, weight)
-    return np.maximum(np.asarray(routed["accumulation"], dtype=float), 1.0)
+    from .erosion_flow import contributing_area
+    return contributing_area(bench.grid, elevation, bench.land)
 
 
 # ---------------------------------------------------------------------------

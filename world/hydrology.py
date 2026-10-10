@@ -1912,9 +1912,13 @@ class Hydrology:
         preview exactly what a run would do rather than an approximation of
         it. A lab that models the model is worse than no lab.
         """
+        from .erosion_flow import contributing_area, MODEL_VERSION
+        sources = self.land if self.sealed is None else self.land & ~self.sealed
+        drainage = contributing_area(self.g, self.elev, self.land, source_mask=sources)
         self.elev = erosion_increment(
-            self.g, self.elev, self.land, self.drainage_km2, self.max_slope,
+            self.g, self.elev, self.land, drainage, self.max_slope,
             self.cfg, strength=strength)["elevation"]
+        self.erosion_flow_model_version = MODEL_VERSION
         if self.terrain_protection is not None:
             self.terrain_protection.restore(self.elev)
         return self.elev
@@ -1943,6 +1947,8 @@ class Hydrology:
                 'terrain_slope_schema': np.asarray(1,dtype=np.int16),
                 'terrain_slope_m_m': np.asarray(self.terrain_slope_m_m,dtype=np.float32),
             })
+        if getattr(self, 'erosion_flow_model_version', None) == 1:
+            fields.update({'erosion_flow_model_version': np.asarray(1, dtype=np.int16)})
         fields.update({
             # Preserve the actual routing surface, including sub-millimetre
             # flat gradients. Float32 can erase their ordering at high elevation.

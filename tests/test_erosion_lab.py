@@ -300,7 +300,16 @@ def test_the_channel_metric_can_actually_discriminate(world):
               ["before"]["channel_share"]
               for divisor in el.PREVIEW_DIVISORS]
     for share in shares:
-        assert 0.0 < share < 0.5, shares
+        assert 0.0 <= share < 0.5, shares
+    # Actual-ground routes may end at pits before reaching the threshold.
+    # Do not require a virtual ocean escape merely to draw a channel.
+    assert max(shares)>0 and len(set(shares))>1, shares
+    bench=el._Bench(world,4)
+    own_area=np.asarray(bench.grid.cell_area_km2)
+    synthetic=own_area*(el.CHANNEL_MIN_CATCHMENT_CELLS-1)
+    assert el._channel_share(bench.grid,synthetic,bench.land)==0.
+    synthetic=own_area*(el.CHANNEL_MIN_CATCHMENT_CELLS+1)
+    assert el._channel_share(bench.grid,synthetic,bench.land)==1.
 
 
 def test_the_preview_states_that_it_is_coarser_than_the_simulation(world):
