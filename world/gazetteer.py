@@ -2040,8 +2040,18 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
                            str(row.get("name")) + (", its seat" if row.get("seat_id") == fid else ""),
                            AUTHORED if row.get("authored") else DERIVED))
 
+    lanes_here = [row for row in world.routes_by_endpoint.get(fid, [])
+                  if row.get("kind") == "sea lane"]
     if data.get("port"):
         facts.append(_fact("Harbour", "a working port; ships call here", DERIVED))
+    elif lanes_here:
+        # A sea lane may leave a place with no sheltered harbour of its own:
+        # its ships load at the nearest reachable shore.
+        away = _num(data.get("coast_distance_km"))
+        facts.append(_fact(
+            "Harbour", "no sheltered harbour of its own; its sea "
+            + ("lanes leave" if len(lanes_here) != 1 else "lane leaves") + " from the coast"
+            + (f" about {_km(away)} away" if away else ""), DERIVED))
     if _num(data.get("coast_distance_km")) is not None:
         facts.append(_fact("To the sea", _km(data.get("coast_distance_km"))))
     if _num(data.get("river_distance_to_ocean_km")) is not None and _num(data.get("drainage_km2")):
@@ -2728,7 +2738,20 @@ def _range_dossier(world: _World, fid: str) -> Dict[str, Any]:
     else:
         facts.append(_fact("Passes", "no road crosses it at a held pass; crossings are the writer's to place", PROMPT))
     snowline = None
-    if lat is not None:
+    # Snow on the summit is read from the saved climate at the summit cell;
+    # a latitude rule of thumb only where the summit was not recorded.
+    summit = row.get("summit") if isinstance(row.get("summit"), Mapping) else None
+    summit_at = _rowcol_latlon(summit.get("row"), summit.get("col"), *_grid_shape(world)) if summit else (None, None)
+    peak = world.cell(*summit_at) if summit_at[0] is not None else None
+    warmest = _num(((peak or {}).get("climate") or {}).get("temperature_warmest_c"))
+    if warmest is not None:
+        ice = _num(((peak or {}).get("climate") or {}).get("ice_fraction")) or 0.0
+        facts.append(_fact("Summit snow", (
+            f"snow and ice lie on the summit all year (warmest month {_fmt(warmest, 1)} °C)"
+            if warmest <= 0.0 or ice >= 0.5 else
+            f"the summit thaws in summer (warmest month {_fmt(warmest, 1)} °C)"), DERIVED,
+            "the saved climate at the range's highest cell"))
+    elif lat is not None:
         snowline = max(0.0, 4800.0 - abs(lat) * 55.0)
         facts.append(_fact("Snowline", f"about {_m(snowline)} at this latitude — {'the summits carry snow all year' if (_num(row.get('max_elev_m')) or 0) > snowline else 'the peaks clear of snow in summer'}", DERIVED, "a latitude rule of thumb, not a measured field"))
     dossier["sections"].append(_section("range", "The range", facts))

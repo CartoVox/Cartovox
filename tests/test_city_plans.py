@@ -228,6 +228,14 @@ def test_saved_worlds_draw_their_plans_and_record_them(tmp_path):
         assert (world / row["path"]).is_file()
         assert row["role"] in ("capital", "seat") and row["quarters"]
     summary = json.loads((world / "world_summary.json").read_text(encoding="utf-8"))
+    # A plan's port flag is the town's own, as every other output gives it;
+    # whether the harbour falls on the sheet is recorded separately.
+    places = {f"{prefix}{index}": row for prefix, key in (("C", "cradles"), ("s", "secondary_centres"))
+              for index, row in enumerate(summary.get(key) or [], 1)}
+    for row in records:
+        assert row["port"] == bool(places[row["key"]].get("port"))
+        assert row["harbour_on_sheet"] in (True, False)
+        assert not (row["harbour_on_sheet"] and not row["port"])
     assert summary["city_plans"] == records
     saved = json.loads((world / "city_plans" / "city_plans.json").read_text(encoding="utf-8"))
     assert saved["plans"] == records

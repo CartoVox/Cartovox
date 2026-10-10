@@ -338,3 +338,41 @@ def test_imported_land_cannot_be_flooded_by_a_new_lake():
     outside.authored_land_mask = np.zeros_like(land)
     outside.run()
     np.testing.assert_array_equal(outside.lake, baseline.lake)
+
+
+def test_river_records_keep_each_channel_to_one_sea_cell_and_branches_keep_their_paths():
+    """Two channels reaching one sea cell from different shores are two rivers,
+    and collapsing tributaries never rewrites a headwater branch's own path."""
+    from dataclasses import replace
+    from world.config import CONFIG
+    from world.hydrology import Hydrology
+    from world.sphere import Grid
+    h, w = 24, 24
+    rows, cols = np.mgrid[:h, :w]
+    # The sea touches the land at one cell, (12, 0); two valleys reach it
+    # from (11, 1) and (13, 1) on either side of a ridge along row 12.
+    z = 40. + 6. * cols + 10. * np.abs(rows - 12)
+    z[:, 0] = 600.
+    z[12, 0] = -100.
+    z[11, 1:], z[13, 1:] = 20. + 4. * np.arange(1, w), 20. + 4. * np.arange(1, w)
+    z[12, 1:] = 400.
+    cfg = replace(CONFIG, width=w, height=h, radius_km=400., erosion_passes=0,
+                  river_threshold_km2=1.0, major_river_threshold_km2=1.0)
+    land = z > 0
+    model = Hydrology(Grid(w, h, 400.), cfg, z, land, np.full(land.shape, 2000.),
+                      np.full(land.shape, 15.)).run()
+    ends = {}
+    for river in model.rivers:
+        path = river["path"]
+        last = int(path[-1]) if land.reshape(-1)[int(path[-1])] else int(path[-2])
+        ends.setdefault(last, []).append(river)
+    assert all(len(group) == 1 for group in ends.values())
+    # Every channel end the branches reach is some river's own mouth.
+    branch_ends = {int(b["path"][-1]) if land.reshape(-1)[int(b["path"][-1])] else int(b["path"][-2])
+                   for b in model.river_branches}
+    assert branch_ends == set(ends)
+    sea_cells = [int(r["mouth"]) for r in model.rivers if not land.reshape(-1)[int(r["mouth"])]]
+    assert len(sea_cells) > len(set(sea_cells))      # two rivers share a sea cell here
+    paths = [tuple(map(int, branch["path"])) for branch in model.river_branches]
+    assert len(set(paths)) == len(paths)
+    assert all(river is not branch for river in model.rivers for branch in model.river_branches)

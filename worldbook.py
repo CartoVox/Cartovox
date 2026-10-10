@@ -6,7 +6,7 @@ sizes and climate, but no names.
 
 import numpy as np
 
-from world.analysis import (CONTINENT_MIN_AREA_KM2, label_components, numbered, span_km, latitude_band_summary,
+from world.analysis import (CONTINENT_MIN_AREA_KM2, label_by_id, label_components, numbered, span_km, latitude_band_summary,
                             biome_areas)
 from world.biomes import BIOME_NAMES, BIOME_INDEX
 from world.measurements import MEASUREMENT_VERSION, area_mean
@@ -45,6 +45,16 @@ def _band_share(grid, area, land, pick):
     if total <= 0:
         return 0.0
     return float(area[land & pick(lat)].sum() / total)
+
+
+def _lake_ids(grid, hyd):
+    """Each lake cell's settled lake identity (connected pieces of the lake
+    mask for a hydrology without lake ids)."""
+    lake = np.asarray(hyd.lake, dtype=bool)
+    ids = getattr(hyd, "lake_id", None)
+    if ids is None:
+        ids, _ = label_components(grid, lake)
+    return np.where(lake, np.asarray(ids), -1)
 
 
 def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
@@ -100,7 +110,8 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
     # inaccessibility rather than the centroid, so a name on a bent lake still
     # lands in water.
     out["lakes"] = []
-    _, kcomps = label_components(grid, hyd.lake, min_area_km2=6000.0)
+    # One record per settled lake: its cells may touch only diagonally.
+    kcomps = label_by_id(grid, _lake_ids(grid, hyd), min_area_km2=6000.0)
     for c in kcomps[:40]:
         pts = component_interior_points(c["cells"], land.shape)
         r, col = (pts[0][0], pts[0][1]) if pts else \
@@ -505,8 +516,10 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
             origin = "continental collision"
         elif d_sub < 700:
             origin = "subduction cordillera"
+        top = cells[int(np.argmax(e))]
         rec = {"rank": i, "length_km": c["extent_km"], "area_km2": c["area_km2"],
                "max_elev_m": float(e.max()),
+               "summit": {"row": int(top[0]), "col": int(top[1])},
                "mean_elev_m": area_mean(e, area[cells[:, 0], cells[:, 1]]),
                "centroid": fmt_coord(c["centroid_lat"], c["centroid_lon"]),
                "origin": origin}
@@ -553,7 +566,9 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
             f"The routed network contains {diag.get('headwater_branches', 0):,} "
             f"headwater branches feeding {diag.get('river_systems', 0):,} "
             f"named-scale systems; {diag.get('ocean_outlet_share', 0):.1%} of "
-            "traced branches reach the ocean. Distributed D-infinity hillslope "
+            "traced branches reach the ocean, "
+            f"{diag.get('direct_ocean_outlet_share', 0):.1%} directly and the rest "
+            "through lakes that overflow to the sea. Distributed D-infinity hillslope "
             "flow converges into one directed channel graph. Rendered reaches "
             "follow continuous flow tangents and stop at lake shores; open lake "
             "nodes release water through one solved outlet.\n")
@@ -575,10 +590,18 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
 
     lake_area = float(area[hyd.lake].sum())
     pan_area = float(area[hyd.salt_pan].sum())
-    _, lcomps = label_components(grid, hyd.lake, min_area_km2=4000.0)
+    # A salt pan is either a lake that dries to salt (it has a lake id) or
+    # the floor of a dry desert hollow that only ever holds a film of water.
+    pan_lake = np.asarray(hyd.salt_pan, dtype=bool) & (
+        np.asarray(getattr(hyd, "lake_id", np.full(hyd.salt_pan.shape, -1))) >= 0)
+    playa_area = float(area[np.asarray(hyd.salt_pan, dtype=bool) & ~pan_lake].sum())
+    lcomps = label_by_id(grid, _lake_ids(grid, hyd), min_area_km2=4000.0)
     s.append(f"\n**Standing water.** {lake_area/1e3:,.0f} k km² of lake water "
-             f"and {pan_area/1e3:,.0f} k km² of evaporative pan. "
-             f"{len(lcomps)} lakes exceed 4,000 km².\n")
+             f"and {pan_area/1e3:,.0f} k km² of salt pan"
+             + (f" ({(pan_area - playa_area)/1e3:,.0f} k km² in lakes that dry to salt, "
+                f"{playa_area/1e3:,.0f} k km² on the floors of dry desert hollows)"
+                if pan_area > 0 else "")
+             + f". {len(lcomps)} lakes exceed 4,000 km².\n")
     if lcomps:
         s.append(_table(
             ["#", "area", "greatest extent", "centroid"],

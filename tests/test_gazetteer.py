@@ -704,3 +704,32 @@ def test_an_ocean_reports_its_distance_from_land_and_a_sea_its_extent(world: Pat
     assert "km²" not in ocean["brief_markdown"].split("\n")[0]
     sea = _facts(build_gazetteer_entry(str(world), "waters:W1"), "sea")
     assert sea["Greatest extent"]["value"] == "6,784 km" and "Shoreline" not in sea
+
+
+def test_a_sea_lane_end_without_a_harbour_says_where_its_ships_load(world: Path):
+    path = world / "world_summary.json"
+    summary = json.loads(path.read_text(encoding="utf-8"))
+    summary["secondary_centres"][0].update(port=False, coast_distance_km=93.0)
+    _write(path, summary)
+    place = _facts(build_gazetteer_entry(str(world), "cities:s1"), "place")
+    assert place["Harbour"]["value"] == (
+        "no sheltered harbour of its own; its sea lane leaves from the coast about 93 km away")
+
+
+def test_summit_snow_comes_from_the_saved_climate_at_the_summit(world: Path):
+    path = world / "world_summary.json"
+    summary = json.loads(path.read_text(encoding="utf-8"))
+    summary["mountain_ranges"][0]["summit"] = {"row": 14, "col": 32}
+    _write(path, summary)
+    facts = _facts(build_gazetteer_entry(str(world), "ranges:M1"), "range")
+    assert "Snowline" not in facts
+    assert facts["Summit snow"]["value"] == "the summit thaws in summer (warmest month 24.0 °C)"
+
+    archive = world / "world_data.npz"
+    with np.load(archive) as saved:
+        fields = {key: saved[key] for key in saved.files}
+    fields["temp_warmest"] = fields["temp_warmest"].copy()
+    fields["temp_warmest"][14, 32] = -3.5
+    np.savez_compressed(archive, **fields)
+    facts = _facts(build_gazetteer_entry(str(world), "ranges:M1"), "range")
+    assert facts["Summit snow"]["value"].startswith("snow and ice lie on the summit all year")

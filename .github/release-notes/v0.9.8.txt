@@ -343,6 +343,17 @@ recorded here before Delta V7 is released.
 
 ## World evidence and lore
 
+- **Rivers and lakes are counted as the water itself runs.** Two rivers
+  that reach the sea at the same spot are now two rivers; one used to
+  vanish into the other, keeping only the larger basin. Branches that end in
+  a lake which overflows to the sea now count as reaching the sea (the
+  default test world read 77% of branches reaching the ocean; it is about
+  98%), and every lake is counted as open or closed. A lake whose water
+  touches only corner to corner is one lake with one name, not two. The
+  Worldbook's lake count and table follow the same lakes, and its salt-pan
+  figure says how much is lakes that dry to salt and how much is dry desert
+  floors. River reach exports add the discharge at each reach's end and say
+  that their mean is the largest along the reach.
 - **Exports and dossiers report the measure they name.** Capitals in the
   GeoJSON export carry their saved height instead of 100 m for every capital.
   An ocean's dossier gives its farthest distance from land instead of
@@ -363,6 +374,12 @@ recorded here before Delta V7 is released.
   spherical cell areas and state their scope and missing coverage. Category IDs
   and circular bearings are no longer averaged. Receiver indices stay exact
   integers in TIFF exports; the original numerical archive remains unchanged.
+- **Harbours, plans and summits agree with the map.** A capital whose sea
+  lane leaves from a distant shore says so instead of being silently "not a
+  port" with passages. City plans keep the town's own port status and record
+  separately whether the harbour falls on the sheet. A range's summit snow
+  comes from the saved climate at its highest point, so a summit with a
+  +9 °C warmest month no longer "carries snow all year".
 - **Island harbours get a sea lane.** Generated sea lanes joined only the
   founding and secondary cities, so a harbour town alone on its island had
   no recorded route anywhere. Each road network that no lane reaches now

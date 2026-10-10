@@ -68,6 +68,38 @@ def label_components(grid, mask, min_area_km2=0.0):
         cur += 1
 
     comps = [c for c in comps if c["area_km2"] >= min_area_km2]
+    _describe_components(grid, comps, area)
+    return lab, comps
+
+
+def label_by_id(grid, ids, min_area_km2=0.0):
+    """The cells of each non-negative id as one feature, largest first.
+
+    For features the simulation already identifies -- a settled lake is one
+    lake node however its cells touch, diagonally included -- so a measured
+    and named lake is the lake the hydrology solved, not a four-connected
+    piece of it. Records have :func:`label_components`' shape, with the id
+    as ``id``.
+    """
+    ids = np.asarray(ids)
+    area = np.broadcast_to(grid.cell_area_km2, ids.shape)
+    flat = ids.reshape(-1)
+    where = np.flatnonzero(flat >= 0)
+    where = where[np.argsort(flat[where], kind="stable")]
+    values, starts = np.unique(flat[where], return_index=True)
+    comps = []
+    for value, group in zip(values, np.split(where, starts[1:])):
+        cells = np.column_stack(np.unravel_index(group, ids.shape))
+        total = float(area[cells[:, 0], cells[:, 1]].sum())
+        if total >= min_area_km2:
+            comps.append({"id": int(value), "area_km2": total, "cells": cells,
+                          "n_cells": len(cells)})
+    _describe_components(grid, comps, area)
+    return comps
+
+
+def _describe_components(grid, comps, area):
+    """Centroid, latitude span and extent of each component, then largest first."""
     for c in comps:
         cells = c["cells"]
         xyz = grid.xyz[cells[:, 0], cells[:, 1]]
@@ -80,7 +112,6 @@ def label_components(grid, mask, min_area_km2=0.0):
         c["lat_max"] = float(grid.lat2d_deg[cells[:, 0], cells[:, 1]].max())
         c["extent_km"] = span_km(grid, cells)
     comps.sort(key=lambda c: -c["area_km2"])
-    return lab, comps
 
 
 def numbered(items, order=None, limit=None):

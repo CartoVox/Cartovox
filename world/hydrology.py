@@ -680,13 +680,17 @@ class Hydrology:
         # entry per tributary -- all sharing a mouth, a basin area and a
         # discharge. Collapse them to one record per outlet and quote the
         # longest headwater-to-mouth path, which is how river length is
-        # conventionally measured.
+        # conventionally measured. A river is keyed by its last land cell:
+        # two channels entering one sea cell from different shores are two
+        # rivers, not one that keeps the larger basin. Records are copies,
+        # so the headwater branches keep their own paths.
         by_mouth = {}
         for r in rivers:
-            cur = by_mouth.get(r["mouth"])
+            path = r["path"]
+            key = int(path[-1]) if land_flat[int(path[-1])] else int(path[-2])
+            cur = by_mouth.get(key)
             if cur is None:
-                r["tributaries"] = 1
-                by_mouth[r["mouth"]] = r
+                by_mouth[key] = dict(r, tributaries=1)
                 continue
             cur["tributaries"] += 1
             cur["drainage_km2"] = max(cur["drainage_km2"], r["drainage_km2"])
@@ -707,6 +711,38 @@ class Hydrology:
         branch_lengths = [float(r["length_km"]) for r in self.river_branches]
         outlet_count = sum(
             bool(sea_flat[int(r["path"][-1])]) for r in self.river_branches)
+        # A branch that ends at a lake shore still reaches the sea when that
+        # lake, or the chain of lakes it overflows into, spills to the ocean.
+        destination = {}
+        for record in (getattr(self, "lake_routing", None) or {}).get("transfers") or []:
+            source = int(record.get("source_lake", -1))
+            if source >= 0:
+                destination.setdefault(source, []).append(
+                    "ocean" if record.get("to_ocean") else int(record.get("receiving_lake", -1)))
+        # Lakes that overflow to the sea, found backwards from the ocean so a
+        # long chain of lakes needs no recursion.
+        feeds = {}
+        sea_lakes = []
+        for source, targets in destination.items():
+            for target in targets:
+                if target == "ocean":
+                    sea_lakes.append(source)
+                elif target >= 0:
+                    feeds.setdefault(target, []).append(source)
+        drains_to_sea = set(sea_lakes)
+        pending = list(sea_lakes)
+        while pending:
+            for source in feeds.get(pending.pop(), ()):
+                if source not in drains_to_sea:
+                    drains_to_sea.add(source)
+                    pending.append(source)
+
+        def reaches_sea(lake):
+            return lake in drains_to_sea
+
+        sea_reached = outlet_count + sum(
+            r.get("terminal_kind") == "lake" and reaches_sea(int(r.get("terminal_lake_id", -1)))
+            for r in self.river_branches)
         routed_steps = []
         for branch in self.river_branches:
             path = np.asarray(branch["path"], dtype=np.int64)
@@ -722,10 +758,14 @@ class Hydrology:
             "longest_channel_km": round(max(branch_lengths, default=0.0), 1),
             "median_channel_km": round(float(np.median(branch_lengths)), 1)
                 if branch_lengths else 0.0,
+            # Branches whose water reaches the sea, directly or through lakes
+            # that overflow to it; the rest end in closed basins.
             "ocean_outlet_share": round(
-                outlet_count / max(len(self.river_branches), 1), 4),
+                sea_reached / max(len(self.river_branches), 1), 4),
             "endorheic_outlet_share": round(
-                1.0 - outlet_count / max(len(self.river_branches), 1), 4),
+                1.0 - sea_reached / max(len(self.river_branches), 1), 4),
+            "direct_ocean_outlet_share": round(
+                outlet_count / max(len(self.river_branches), 1), 4),
             "diagonal_step_share": round(
                 diagonal_steps / max(len(routed_steps), 1), 4),
             "lake_inlet_branches": sum(
@@ -735,8 +775,10 @@ class Hydrology:
             "open_lakes": sum(
                 node.hydrologically_open
                 for node in getattr(self, "lake_nodes", [])),
+            # Every lake is one or the other: no outlet means closed, whatever
+            # its regime's name (a salt pan or a small lake included).
             "closed_lakes": sum(
-                node.regime.startswith("closed")
+                not node.hydrologically_open
                 for node in getattr(self, "lake_nodes", [])),
             "renderer": "canonical D-infinity tangent-constrained vector reaches",
         }
@@ -1226,7 +1268,13 @@ class Hydrology:
             step_km = np.asarray(self.channel_step_km, dtype=float).reshape(-1)
             length_km = float(np.sum(step_km[path[:-1]])) if path.size > 1 else 0.0
 
+            # The reach's own envelope (largest mean, lowest low, highest peak
+            # anywhere along it) sizes the channel; where it ends -- a river
+            # mouth, a lake shore, a confluence -- is the downstream cell's own
+            # flow, which a split or a lake upstream can leave smaller.
+            end_q = float(q_mean[sample[-1]])
             reach.update({
+                "end_mean_discharge_m3s": end_q,
                 "mean_discharge_m3s": mean_q,
                 "minimum_discharge_m3s": minimum_q,
                 "peak_discharge_m3s": peak_q,

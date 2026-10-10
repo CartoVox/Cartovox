@@ -159,6 +159,8 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                 "length_km": round(float(reach.get("length_km", 0.0)), 3),
                 "mean_discharge_m3s": round(float(
                     reach.get("mean_discharge_m3s", 0.0)), 4),
+                "end_mean_discharge_m3s": round(float(
+                    reach.get("end_mean_discharge_m3s", reach.get("mean_discharge_m3s", 0.0))), 4),
                 "minimum_discharge_m3s": round(float(
                     reach.get("minimum_discharge_m3s", 0.0)), 4),
                 "peak_discharge_m3s": round(float(
@@ -200,9 +202,12 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
             },
         })
 
+    from .hydrology_export import REACH_DISCHARGE_BASIS
     geojson = {
         "type": "FeatureCollection",
         "name": named.get("world", "FantasyWorld"),
+        # A foreign member: what a River Reach's discharge values measure.
+        "reach_discharge_basis": REACH_DISCHARGE_BASIS,
         "features": features
     }
 

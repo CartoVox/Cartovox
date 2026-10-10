@@ -1209,7 +1209,10 @@ def build_city_plans(world_dir: str, *, names: Dict[str, Any], cradles: List[dic
             "path": f"{CITY_PLANS_DIR}/{filename}",
             "lat": site["lat"],
             "lon": site["lon"],
-            "port": bool(plan["port"]),
+            # The town's own port status, as every other output gives it;
+            # whether the harbour falls on this sheet is a separate fact.
+            "port": bool(plan.get("regional_port", plan["port"])),
+            "harbour_on_sheet": bool(plan["port"]),
             "river": bool(plan.get("river")),
             "shore": plan.get("shore_kind"),
             "style": plan["style"],

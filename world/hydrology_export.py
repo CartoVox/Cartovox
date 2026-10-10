@@ -18,6 +18,14 @@ from .manifest import atomic_write_json
 HYDROLOGY_GRAPH_SCHEMA_VERSION = 2
 
 
+
+#: What each discharge value of a saved river reach measures.
+REACH_DISCHARGE_BASIS = (
+    "Per reach, mean_discharge_m3s is the largest mean discharge anywhere along it, "
+    "minimum_discharge_m3s the lowest seasonal low and peak_discharge_m3s the highest "
+    "peak (the envelope that sizes its channel); end_mean_discharge_m3s is the mean "
+    "discharge at its last land cell, the value quoted at a river's mouth.")
+
 def _location(hydrology: Any, cell: int) -> dict | None:
     if cell is None or int(cell) < 0:
         return None
@@ -110,6 +118,8 @@ def build_hydrology_graph(hydrology: Any) -> dict:
             "length_km": round(float(reach.get("length_km", 0.0)), 4),
             "mean_discharge_m3s": round(float(
                 reach.get("mean_discharge_m3s", 0.0)), 6),
+            "end_mean_discharge_m3s": round(float(
+                reach.get("end_mean_discharge_m3s", reach.get("mean_discharge_m3s", 0.0))), 6),
             "minimum_discharge_m3s": round(float(
                 reach.get("minimum_discharge_m3s", 0.0)), 6),
             "peak_discharge_m3s": round(float(
@@ -185,6 +195,7 @@ def build_hydrology_graph(hydrology: Any) -> dict:
             }} if getattr(hydrology, 'groundwater_flux_schema', None) == 1 else {}),
         },
         "routing": "Actual-ground split hillslopes, settled lake surfaces and native spill paths",
+        "reach_discharge_basis": REACH_DISCHARGE_BASIS,
         **({'erosion': {
             'catchment_model_version': int(hydrology.erosion_flow_model_version),
             'catchment_basis': 'Actual-ground split flow with native flat routes and true pit terminals; ocean surface at terrain datum zero',
