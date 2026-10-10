@@ -21,7 +21,7 @@ from PIL import Image
 from .manifest import read_json
 
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 from .field_schema import (
     FIELD_METADATA, CATEGORICAL_FIELDS as _CATEGORICAL,
@@ -38,6 +38,7 @@ _METADATA_FILES = (
     "simulation_health.json", "tectonic_provenance.json",
     "orbital_forcing.json", "climate_coupling.json", "world_features.geojson", "hydrology_graph.json",
     "physiography.json", "aquifers.json", "domestication.json",
+    "terrain_datum_migration.json",
 )
 _PRIVATE_CONFIG_FIELDS = {
     "out_dir", "terrain_heightmap_path", "geologic_foundation_path",
@@ -174,7 +175,21 @@ def export_scientific_bundle(world_dir: str) -> str:
     data_path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(data_path):
         raise FileNotFoundError("This world has no saved numerical data")
-    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    from .datum_migration_validation import read_public_record
+    datum_migration = read_public_record(world_dir)
+    config_path = os.path.join(world_dir, "world_config.json")
+    if datum_migration is not None:
+        # Historical translations do not authorize conflicting present settings.
+        # Preserve legacy missing-datum scope; never guess a new current datum.
+        from .datum_migration_validation import current_datum_recorded
+        if os.path.isfile(config_path):
+            with open(config_path, encoding='utf-8') as handle:
+                config = json.load(handle)
+        else:
+            config = {}
+        current_datum_recorded(config)
+    else:
+        config = read_json(config_path, {}) or {}
     radius_km = float(config.get("radius_km", 6100.0))
     public_parameters = {
         key: value for key, value in config.items()
@@ -267,6 +282,7 @@ def export_scientific_bundle(world_dir: str) -> str:
                         "excluded": [
                             "author notes", "lore documents", "revisions",
                             "name choices", "source-file paths", "rendered images",
+                            "datum migration edit IDs and private author-edit fingerprints",
                         ],
                     }, indent=2) + "\n")
                 for filename in sorted(os.listdir(raster_dir)):
@@ -274,7 +290,11 @@ def export_scientific_bundle(world_dir: str) -> str:
                                  f"rasters/{filename}")
                 for filename in _METADATA_FILES:
                     source = os.path.join(world_dir, filename)
-                    if os.path.isfile(source):
+                    if filename == 'terrain_datum_migration.json':
+                        if datum_migration is not None:
+                            bundle.writestr(f'metadata/{filename}',
+                                json.dumps(datum_migration, indent=2, allow_nan=False) + '\n')
+                    elif os.path.isfile(source):
                         bundle.write(source, f"metadata/{filename}")
         os.replace(temporary_zip, output)
     except Exception:

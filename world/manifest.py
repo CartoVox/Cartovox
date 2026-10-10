@@ -51,6 +51,7 @@ AUTHORITATIVE_FILES = (
     "entity_identities.json",
     "identity_review.json",
     "terrain_import.json",
+    "terrain_datum_migration.json",
     "terrain_preservation.npz",
     "simulation_health.json",
     "campaigns.json",

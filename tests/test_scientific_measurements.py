@@ -70,7 +70,7 @@ def test_scientific_bundle_keeps_receiver_indices_exact_and_uses_the_same_summar
         saved = np.array(Image.open(io.BytesIO(bundle.read('rasters/flow_receiver_a.tif'))))
         assert np.array_equal(saved, field)
         dictionary = json.loads(bundle.read('data_dictionary.json'))
-        assert dictionary['schema_version'] == 10
+        assert dictionary['schema_version'] == 11
         assert dictionary['fields']['flow_receiver_a']['storage_dtype'] == 'int32'
         assert 'mean' not in dictionary['fields']['flow_receiver_a']['summary']
         assert dictionary['fields']['elevation']['summary']['mean'] == pytest.approx(

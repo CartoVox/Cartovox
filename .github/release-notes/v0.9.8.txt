@@ -32,6 +32,15 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **Height-datum migration history stays with the world.** Saved checks now
+  verify recorded author-height translations and the world's sea-zero settings.
+  Scientific/GIS bundles include the numeric history while removing private
+  edit IDs and author-edit fingerprints. Completion records detect a changed,
+  missing or added report, and revision checkpoints keep its exact local copy.
+  Later edits do not falsely invalidate historical evidence. Older completion
+  records that omitted an existing migration report need a newly verified build;
+  existing reports and worlds are preserved.
+
 - **Erosion follows real catchments.** Incision and floodplain build-up now use
   contributing area routed over actual ground, stopping at pits rather than
   escaping across an imaginary filled surface. The Erosion Lab uses the same

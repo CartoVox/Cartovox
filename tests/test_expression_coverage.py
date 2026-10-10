@@ -520,7 +520,7 @@ def test_internal_reasons_are_field_specific():
 
 
 def test_gis_suitable_findings_are_documented_numeric_rasters():
-    assert SCHEMA_VERSION == 10
+    assert SCHEMA_VERSION == 11
     for field, units in GIS_PROMOTIONS.items():
         assert FIELD_METADATA[field]["units"] == units
         assert FIELD_METADATA[field]["title"], field

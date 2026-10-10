@@ -155,7 +155,7 @@ def test_ratio_and_intensity_units_match_the_saved_equations(tmp_path):
     np.savez(tmp_path / "world_data.npz", **fields)
     assert validate_saved_archive(tmp_path / "world_data.npz")["passed"]
     dictionary = build_data_dictionary(fields, radius_km=3200)
-    assert dictionary["schema_version"] == 10
+    assert dictionary["schema_version"] == 11
     assert "1.4" in dictionary["fields"]["boundary_intensity"]["units"]
     assert "may exceed 1" in dictionary["fields"]["snowmelt_fraction"]["units"]
     assert "not a fraction of runoff" in dictionary["fields"]["snowmelt_fraction"]["note"]

@@ -31,6 +31,7 @@ RECORD_FILES = frozenset({
     "ridge_skeleton.json", "ridge_skeleton.geojson", "provinces.json", "provinces.npz",
     "atlas_source.json", "atlas_fields.npz", "transport_source.json", "WORLDBOOK.md",
     "terrain_import.json", "nation_brief_report.json", "realm_handbooks.zip", "vectors_bundle.zip",
+    "terrain_datum_migration.json",
 })
 GENERATED_FOLDERS = ("projection_sources", "plates", "arms", "handbooks", "codex/_generated",
                      "city_plans", "vectors")
@@ -233,6 +234,11 @@ def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = Tru
                 if not isinstance(value, dict) or not value:
                     raise ValueError(f"World publication has an empty or invalid {name}")
         validation = validate_saved_world(root) if numerical else None
+        if not numerical:
+            from .datum_migration_validation import saved_check
+            datum_migration = saved_check(root)
+            if datum_migration is not None and datum_migration.status == 'error':
+                raise ValueError(f'World publication validation failed: terrain.datum_migration; {datum_migration.message}')
         if validation and not validation.get("integrity_passed", validation["passed"]):
             failed = [row["id"] for row in validation["checks"] if row["status"] == "error"]
             raise ValueError(f"World publication validation failed: {', '.join(failed)}")

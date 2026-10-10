@@ -112,6 +112,8 @@ DISCOVERED_GENERATED_JSON = frozenset().union(*(
 # use the filename marker; shared helpers use the function that owns the
 # filename.
 PRODUCER_EVIDENCE = {
+    "terrain_datum_migration.json": (
+        ("world/override.py", "terrain_datum_migration.json"),),
     "climate_coupling.json": (
         ("world/override.py", "climate_coupling.json"),),
     "physiography.json": (
@@ -139,6 +141,10 @@ PRODUCER_EVIDENCE = {
 
 
 PRODUCT_EVIDENCE = {
+    "terrain_datum_migration.json": {
+        "saved world validation": ("world/scientific_validation.py", "saved_datum_migration_check"),
+        "publication integrity": ("world/publication.py", "terrain_datum_migration.json"),
+    },
     "climate_coupling.json": {
         "saved world validation": ("world/scientific_validation.py", "saved_climate_coupling_check"),
     },

@@ -1008,6 +1008,10 @@ def validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
         return report
     checks: list[InvariantResult] = []
     invalid_companions = set()
+    from .datum_migration_validation import saved_check as saved_datum_migration_check
+    datum_migration = saved_datum_migration_check(root)
+    if datum_migration is not None:
+        checks.append(datum_migration)
     if report["archive_schema_version"] is not None:
         companions = REQUIRED_V2_COMPANIONS if report["archive_schema_version"] == 2 else REQUIRED_V1_COMPANIONS
         for filename in companions:
