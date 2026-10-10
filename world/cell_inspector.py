@@ -69,6 +69,14 @@ CHANNEL_MORPHOLOGY_NAMES = {
 }
 
 
+def _saved_water_facts(world_dir: str) -> Mapping[str, Any]:
+    try:
+        from .lake_facts import saved_facts
+        return saved_facts(world_dir)
+    except (OSError, ValueError, TypeError):
+        return {"lakes": {}, "hollows": {}}
+
+
 def _read_json(path: str) -> dict[str, Any]:
     try:
         with open(path, "r", encoding="utf-8") as handle:
@@ -501,6 +509,11 @@ def inspect_world_cell(world_dir: str, latitude: float,
         lake_id = int(_cell(data, "lake_id", row, col, shape, -1))
         lake_regime_id = int(_cell(
             data, "lake_regime_id", row, col, shape, 0))
+        # Every standing-water cell carries the one lake biome; the saved
+        # regime says whether the water is fresh, so a closed saline lake
+        # is not read out as a freshwater one.
+        if lake and LAKE_REGIME_NAMES.get(lake_regime_id) == "closed_saline":
+            biome_name = "Salt lake"
         channel_regime_id = int(_cell(
             data, "channel_regime_id", row, col, shape, 0))
         morphology_id = int(_cell(
@@ -980,6 +993,10 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "lake": lake,
                 "salt_pan": bool(_cell(data, "salt_pan", row, col, shape, False)),
                 "lake_id": lake_id if lake_id >= 0 else None,
+                # The settled budget behind the lake or dry hollow here.
+                "lake_budget": (_saved_water_facts(world_dir)["lakes"].get(lake_id)
+                                if lake_id >= 0 else None),
+                "closed_hollow": _saved_water_facts(world_dir)["hollows"].get(row * width + col),
                 "lake_flow_model": (int(np.asarray(data.saved["lake_routing_schema"]).item())
                                     if "lake_routing_schema" in data.files else None),
                 "lake_regime_id": (

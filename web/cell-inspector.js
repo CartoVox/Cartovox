@@ -124,6 +124,25 @@
           kind, value, digits, { fixed: digits != null }));
       }
 
+      // A closed hollow holds no painted lake: say where its water goes.
+      function hollowNote(hollow) {
+        const flow = cellMeasurement('flow-m3s', hollow.inflow_m3s, 2);
+        const share = typeof hollow.wet_share !== 'number' ? null
+          : hollow.wet_share < 0.01 ? 'under 1%' : `about ${Math.round(hollow.wet_share * 100)}%`;
+        if (hollow.kind === 'authored_dry') {
+          return `Kept dry by the author: water reaching this hollow (${flow}) passes on over its rim.`;
+        }
+        if (hollow.kind === 'spilling_floor') {
+          return `This hollow's water (${flow}) spills over its rim without deepening into a lake.`;
+        }
+        const wet = share ? `; ${share} of its floor is wet in the settled year` : '';
+        if (hollow.kind === 'playa') {
+          return `A closed desert hollow: it receives ${flow} and evaporates all of it, leaving a salt flat${wet}.`;
+        }
+        const sheet = share ? ` over ${share} of its floor` : '';
+        return `A closed hollow: its water (${flow}) spreads level with the flat floor${sheet} and evaporates there, without the depth to draw as a lake.`;
+      }
+
       function cellMeasurementRange(kind, values, digits = null) {
         if (!Array.isArray(values)
             || values.some(value => value == null || value === '')) {
@@ -705,12 +724,18 @@
             ['Lake regime', (h.lake || h.salt_pan) ? cellValue(h.lake_regime?.replaceAll('_', ' ')) : cellValue(null)],
             ['Lake depth', (h.lake || h.salt_pan) ? cellMeasurement('length-m', h.lake_depth_m, 1) : cellValue(null)],
             ['Solved outlet', (h.lake || h.salt_pan) ? (h.lake_outlet ? 'This cell' : 'Elsewhere or closed') : cellValue(null)],
+            ...(h.lake_budget ? [
+              ['Water arriving', cellMeasurement('flow-m3s', h.lake_budget.inflow_m3s, 2)],
+              ['Rain on the water', cellMeasurement('flow-m3s', h.lake_budget.direct_rain_m3s, 2)],
+              ['Evaporation and seepage', cellMeasurement('flow-m3s', h.lake_budget.evaporation_m3s == null ? null : h.lake_budget.evaporation_m3s + (h.lake_budget.seepage_m3s ?? 0), 2)],
+              ['Overflow at the rim', h.lake_budget.spills ? cellMeasurement('flow-m3s', h.lake_budget.outflow_m3s, 2) : 'None: losses use its water'],
+            ] : []),
             ...([1, 2, 3].includes(h.terrain_repair_model) ? [
               ['Drainage terrain change', h.terrain_repair_m == null ? cellValue(null) : h.terrain_repair_m === 0 ? 'Unchanged' : `${h.terrain_repair_m > 0 ? 'Raised' : 'Lowered'} ${cellMeasurement('length-m', Math.abs(h.terrain_repair_m), 2)}`],
               ['Drainage protection', h.terrain_repair_protected == null ? cellValue(null) : h.terrain_repair_protected ? 'Protected ground' : 'Not protected'],
             ] : []),
             [tidalLabel, tidalValue],
-          ])}${(h.lake || h.salt_pan) ? `<p class="cell-grid-note" data-cell-lake-model>${h.lake_flow_model === 2 ? 'Settled level: the hollow fills until evaporation and seepage use its inflow, then spills at its rim when full. An annual estimate, not a seasonal drying forecast.' : h.lake_flow_model === 1 ? 'Lake inflow and releases use both downstream flow branches. Level and residence time are scenario estimates, not a seasonal drying forecast.' : 'This saved lake predates distributed-flow accounting evidence. Its level and regime are scenario estimates.'}</p>` : ''}${h.delta?.text ? `<p class="cell-grid-note" data-cell-delta="${escapeHtml(h.delta.river_id || '')}">${escapeHtml(h.delta.text)}</p>` : ''}${hasTidalEstimate ? '<p class="cell-grid-note">Tides are a regional estimate from orbital forcing and coastal amplification, not a local tide table.</p>' : ''}</section>
+          ])}${h.closed_hollow ? `<p class="cell-grid-note" data-cell-hollow="${escapeHtml(h.closed_hollow.kind || '')}">${hollowNote(h.closed_hollow)}</p>` : ''}${(h.lake || h.salt_pan) ? `<p class="cell-grid-note" data-cell-lake-model>${h.lake_flow_model === 2 ? 'Settled level: the hollow fills until evaporation and seepage use its inflow, then spills at its rim when full. An annual estimate, not a seasonal drying forecast.' : h.lake_flow_model === 1 ? 'Lake inflow and releases use both downstream flow branches. Level and residence time are scenario estimates, not a seasonal drying forecast.' : 'This saved lake predates distributed-flow accounting evidence. Its level and regime are scenario estimates.'}</p>` : ''}${h.delta?.text ? `<p class="cell-grid-note" data-cell-delta="${escapeHtml(h.delta.river_id || '')}">${escapeHtml(h.delta.text)}</p>` : ''}${hasTidalEstimate ? '<p class="cell-grid-note">Tides are a regional estimate from orbital forcing and coastal amplification, not a local tide table.</p>' : ''}</section>
           <section id="cell-section-runoff" tabindex="-1"><h4>Runoff &amp; storage</h4>${cellRows([
             ['Aquifer', cellValue(h.aquifer?.id ? h.aquifer.id.toUpperCase().replace('_', '-') : null)],
             ['Recharge status', cellValue(h.aquifer ? (h.aquifer.renewable === true ? 'Renewable' : h.aquifer.renewable === false ? 'Fossil' : 'Unknown') : null)],

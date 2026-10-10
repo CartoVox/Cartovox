@@ -517,3 +517,31 @@ def test_ground_availability_reason_is_visible_only_for_unavailable_readings(sta
     """)
     assert ('Daily heat cycle did not settle' in result['html']) is shown
     assert '<script>' not in result['html']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_settled_lakes_and_closed_hollows_show_their_water_budget():
+    lake = _cell()
+    lake["surface"].update(kind="water", water_body="lake")
+    lake["hydrology"].update(lake=True, lake_id=3, lake_flow_model=2, lake_regime="closed_fresh",
+                             lake_budget={"spills": False, "inflow_m3s": 12.5, "direct_rain_m3s": 1.5,
+                                          "evaporation_m3s": 13.0, "seepage_m3s": 1.0,
+                                          "outflow_m3s": 0.0})
+    playa = _cell()
+    playa["hydrology"].update(salt_pan=True, closed_hollow={
+        "kind": "playa", "inflow_m3s": 0.8, "wet_share": 0.54})
+    pages = {}
+    for name, cell in (("lake", lake), ("playa", playa)):
+        pages[name] = _run(f"""
+          const controller=cellInspector.create({{...baseContext,
+            fetch:async()=>({{ok:true,json:async()=>({json.dumps(cell)})}})}});
+          await controller.inspect(0,0);
+          console.log(JSON.stringify({{body:body.innerHTML}}));
+        """)["body"]
+    assert "Water arriving" in pages["lake"] and "flow-m3s:12.5" in pages["lake"]
+    assert "flow-m3s:14" in pages["lake"]                      # evaporation plus seepage
+    assert "None: losses use its water" in pages["lake"]
+    assert "Settled level" in pages["lake"]
+    assert 'data-cell-hollow="playa"' in pages["playa"]
+    assert "evaporates all of it" in pages["playa"] and "about 54%" in pages["playa"]
+    assert "Water arriving" not in pages["playa"]
