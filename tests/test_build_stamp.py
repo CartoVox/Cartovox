@@ -56,7 +56,7 @@ def test_an_older_generator_names_the_build_and_says_what_a_rebuild_does(monkeyp
     detail = notice["detail"]
     assert detail.startswith("Rebuilding with Delta V4 re-simulates the planet "
                              "with the newer generator")
-    for phrase in ("continents and coasts will come out differently",
+    for phrase in ("terrain, water or climate may change",
                    "your edits will be replayed onto the new ground",
                    "Preserve", "comparison draft"):
         assert phrase in detail
@@ -160,7 +160,7 @@ def test_the_review_and_the_plan_lead_with_another_generator():
     """)
     assert result["before"].startswith(
         f"{notice['title']}. Rebuilding with ")
-    assert "continents and coasts will come out differently" in result["before"]
+    assert "terrain, water or climate may change" in result["before"]
     assert "Made with" not in result["same"]
     assert result["same"].startswith("Saved world · 1 added")
     assert 'class="edit-plan-generator"' in result["planBefore"]

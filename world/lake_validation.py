@@ -15,6 +15,8 @@ SEASONS=('midwinter','spring','midsummer','autumn')
 
 
 def check_lake_routing(fields, graph, *, radius_km):
+    from .surface_liquid_validation import check_source
+    liquid_source = check_source(fields, graph, radius_km=radius_km)
     model=graph.get('lake_routing') or {}
     version=int(np.asarray(fields.get('lake_routing_schema',0)))
     if not version:
@@ -140,7 +142,8 @@ def check_lake_routing(fields, graph, *, radius_km):
          'lake_budget_failures':budget_failures,'global_relative_closure':closure,
          'source_m3':sources,'terminal_and_lake_sink_m3':sinks,
          'absolute_tolerance_m3':1e-3,'relative_tolerance':1e-5,
-         'scope':'Runoff, direct lake rain, recorded losses/storage and original network terminals; not calibrated evaporation or a transient lake forecast.'})
+         'liquid_source_verified': liquid_source is not None,
+         'scope':'Runoff, recorded direct lake liquid input, losses/storage and original network terminals; not calibrated evaporation or a transient lake forecast.'})
 
 
 def saved_check(root,archive):

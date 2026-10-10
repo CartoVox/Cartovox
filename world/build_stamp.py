@@ -50,7 +50,9 @@ from typing import Any, Dict, Mapping, Optional
 #:      of imaginary filled routing-potential slopes.
 #: 8 -- Delta V7: erosion catchments follow actual ground to true pits, without
 #:      filled-surface escapes. The Erosion Lab uses the same routing basis.
-GENERATOR_EPOCH = 8
+#: 9 -- Delta V7: lake direct inputs use rain and shared modeled snowmelt on
+#:      their actual water footprint, instead of unpartitioned basin-mean rain.
+GENERATOR_EPOCH = 9
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -87,6 +89,8 @@ GENERATOR_CHANGES = (
      "rebuilding may change local terrain, water and ecology."),
     (8, "Delta V7",
      "Erosion catchments follow actual ground to pits; rebuilding may change valleys, floodplains, ecology and settlement placement."),
+    (9, "Delta V7",
+     "Lakes receive rain and modeled snowmelt over their actual water footprint; rebuilding may change lakes, downstream rivers and ecology."),
 )
 
 
@@ -181,7 +185,7 @@ def generator_notice(saved_config: Any) -> Optional[Dict[str, Any]]:
                  if status == "newer" else "the newer generator")
     detail = (
         f"Rebuilding with {running} re-simulates the planet with {generator}, "
-        "so continents and coasts will come out differently, and your edits "
+        "so terrain, water or climate may change, and your edits "
         "will be replayed onto the new ground. Mark areas with Preserve to "
         "keep them as they are, or build a comparison draft first: it "
         "rebuilds a copy and leaves this world as it is.")
@@ -207,5 +211,5 @@ def log_line(notice: Optional[Mapping[str, Any]]) -> str:
         return ""
     _version, running = _identity()
     return (f"{notice['title']}: {running} re-simulates it with a different "
-            "generator, so continents and coasts come out differently and the "
+            "generator, so terrain, water or climate may change and the "
             "saved edits are replayed onto the new ground")

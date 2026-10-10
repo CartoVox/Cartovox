@@ -24,6 +24,9 @@ SIMULATION_STATE_FILES = (
     "tectonic_provenance.json", "orbital_provenance.json",
 )
 FIELD_CONTRACTS = {
+    'surface_liquid_schema': {'units': 'version', 'minimum': 1, 'maximum': 1},
+    **{f'surface_liquid_{season}_mm': {'units': 'mm/year' if season == 'annual' else 'mm in season', 'minimum': 0.0}
+       for season in ('midwinter', 'spring', 'midsummer', 'autumn', 'annual')},
     'groundwater_flux_schema': {'units': 'version', 'minimum': 1, 'maximum': 1},
     'groundwater_recharge_mm_yr': {'units': 'mm/year', 'minimum': 0.0},
     'groundwater_baseflow_mm_yr': {'units': 'mm/year', 'minimum': 0.0},
@@ -1049,6 +1052,10 @@ def validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
                 "ocean-fetch diagnostic applies (legacy_ocean_fetch)",
                 {"method": "legacy_ocean_fetch"}))
         checks.extend(saved_hydrology_checks(archive))
+        from .surface_liquid_validation import saved_check as saved_liquid_source_check
+        liquid_source = saved_liquid_source_check(root, archive)
+        if liquid_source is not None:
+            checks.append(liquid_source)
         from .groundwater_validation import saved_check as saved_groundwater_source_check
         groundwater_source = saved_groundwater_source_check(root, archive)
         if groundwater_source is not None:

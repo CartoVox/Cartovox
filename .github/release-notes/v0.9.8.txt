@@ -32,6 +32,15 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **Lakes use rain and modeled snowmelt.** Direct lake input now follows the
+  shared rain/snow partition and sums water over the actual lake footprint.
+  Frozen precipitation retained as snow no longer creates direct liquid outflow.
+  New saves and GIS bundles retain annual/seasonal source depths; checks compare
+  lake budgets with those native inputs. Rebuilding may change lake levels and
+  downstream seasonal flow, and generator notices explain that change. Existing
+  worlds stay unchanged. The annual lake-area approximation still needs finite
+  storage and time integration; these source corrections do not complete it.
+
 - **Aquifer recharge uses its actual water source.** Aquifer reports now read
   infiltration-derived shallow recharge from the groundwater solver, replacing
   the unrelated quarter-of-runoff estimate. New saves and GIS bundles retain

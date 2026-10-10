@@ -205,6 +205,10 @@ def export_scientific_bundle(world_dir: str) -> str:
             raster_dir = os.path.join(staging, "rasters")
             os.makedirs(raster_dir)
             with np.load(data_path, allow_pickle=False) as archive:
+                from .surface_liquid_validation import saved_check as saved_liquid_source_check
+                liquid_source = saved_liquid_source_check(world_dir, archive)
+                if liquid_source is not None and liquid_source.status == 'error':
+                    raise ValueError(liquid_source.message)
                 from .groundwater_validation import saved_check as saved_groundwater_source_check
                 groundwater_source = saved_groundwater_source_check(world_dir, archive)
                 if groundwater_source is not None and groundwater_source.status == 'error':

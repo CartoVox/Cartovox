@@ -613,6 +613,14 @@ class Hydrology:
             np.maximum(temperature - float(cfg.snowmelt_base_temperature_c), 0.)
             * float(cfg.snowmelt_factor_mm_c_day) * float(cfg.year_length_days) * durations,
             snow.initial_storage_mm), 0.)
+        # The annual lake-area proxy must receive the same rain-and-melt
+        # partition as land hydrology, before terrestrial losses. This is the
+        # degree-day land-snow proxy, not lake ice/energy or glacier melt.
+        self.surface_liquid_season_names = names
+        self.surface_liquid_seasonal_mm = np.where(
+            self.land[None], p_depth * (1. - snow_fraction) + snow.melt_mm, 0.)
+        self.surface_liquid_annual_mm = self.surface_liquid_seasonal_mm.sum(axis=0)
+        self.surface_liquid_schema = 1
         for index, weight in enumerate(weights):
             t = temperature[index]
             melt = snow.melt_mm[index]
@@ -764,8 +772,6 @@ class Hydrology:
             if cells.size == 0:
                 rejected.add(basin.id)
                 continue
-            precipitation_mm = float(np.average(
-                self.precip[ys, xs], weights=area[ys, xs]))
             temperature_c = float(np.average(
                 self.temp[ys, xs], weights=area[ys, xs]))
             aridity = float(np.average(
@@ -796,12 +802,6 @@ class Hydrology:
 
             # m3/yr: one millimetre over one square kilometre is 1,000 m3.
             if self.climate is not None and getattr(self.climate, "seasons", None):
-                seasonal_precip_mm = np.array([
-                    float(np.average(
-                        self.climate.seasons[name]["precip_mm"][ys, xs],
-                        weights=area[ys, xs])) * season_weights[index]
-                    for index, name in enumerate(self.discharge_season_names)
-                ])
                 seasonal_temp_c = np.array([
                     float(np.average(
                         self.climate.seasons[name]["temperature"][ys, xs],
@@ -813,9 +813,14 @@ class Hydrology:
                 seasonal_evap_mm *= (
                     float(cfg.lake_evaporation_scale) * season_weights)
             else:
-                seasonal_precip_mm = np.array([precipitation_mm], dtype=float)
                 seasonal_evap_mm = np.array([potential_evap_mm], dtype=float)
             seasonal_seep_mm = seepage_mm * season_weights
+
+            def direct_liquid(wet_mask):
+                # mm in each season * km2 * 1000 = m3 in that season.
+                # Sum the actual water footprint, not the whole-basin mean.
+                return np.sum(self.surface_liquid_seasonal_mm[:, ys[wet_mask], xs[wet_mask]]
+                              * area[ys[wet_mask], xs[wet_mask]][None, :] * 1000., axis=1)
 
             def external_inflow(wet_mask):
                 """Remove runoff generated on the future water surface.
@@ -841,7 +846,7 @@ class Hydrology:
             seasonal_inflow = external_inflow(spill_wet)
             inflow = float(seasonal_inflow.sum())
 
-            precip_spill = float(seasonal_precip_mm.sum()) * spill_area * 1000.0
+            precip_spill = float(direct_liquid(spill_wet).sum())
             evap_spill = float(seasonal_evap_mm.sum()) * spill_area * 1000.0
             seep_spill = float(seasonal_seep_mm.sum()) * spill_area * 1000.0
             available_at_spill = inflow + precip_spill - evap_spill - seep_spill
@@ -855,8 +860,11 @@ class Hydrology:
                     trial_wet = ground < level
                     seasonal_inflow = external_inflow(trial_wet)
                     inflow = float(seasonal_inflow.sum())
+                    trial_area = float(area[ys[trial_wet], xs[trial_wet]].sum())
+                    liquid_mm = (float(direct_liquid(trial_wet).sum()) / (trial_area * 1000.)
+                                 if trial_area > 0. else 0.)
                     net_loss_mm = max(
-                        potential_evap_mm + seepage_mm - precipitation_mm, 1.0)
+                        float(seasonal_evap_mm.sum()) + seepage_mm - liquid_mm, 1.0)
                     target_area = inflow / (net_loss_mm * 1000.0)
                     target_area = float(np.clip(
                         target_area, area[ys, xs].min(), spill_area))
@@ -916,7 +924,7 @@ class Hydrology:
             lake_id[wy, wx] = node_id
             water_depth[wy, wx] = np.maximum(level - z[wy, wx], 0.0)
 
-            seasonal_precipitation = seasonal_precip_mm * wet_area * 1000.0
+            seasonal_precipitation = direct_liquid(wet)
             seasonal_evaporation = seasonal_evap_mm * wet_area * 1000.0
             seasonal_seepage = seasonal_seep_mm * wet_area * 1000.0
             precipitation_volume = float(seasonal_precipitation.sum())
@@ -965,6 +973,8 @@ class Hydrology:
                 storage_change_m3yr=storage_change,
                 residence_time_years=residence,
                 routing={"model_version": MODEL_VERSION,
+                    "surface_liquid_schema": 1,
+                    "direct_liquid_seasonal_m3": seasonal_precipitation.tolist(),
                     "regime_basis": "Size/depth and annual water-balance class; size alone does not establish seasonal drying.",
                     "boundary_edge_count": len(intercepted_edges[1]),
                     "intercepted_seasonal_m3": routed_seasonal_inflow.tolist(),
@@ -986,6 +996,11 @@ class Hydrology:
         self.discharge_peak_m3s = rates.max(axis=0)
         self.permanence_index = self.discharge_min_m3s / np.maximum(self.discharge_mean_m3s, 1e-9)
         self.lake_routing = {"model_version": MODEL_VERSION,
+            "surface_liquid": {
+                "schema_version": 1, "snow_model_version": self.snow_model_version,
+                "annual_field": "surface_liquid_annual_mm",
+                "seasonal_fields": [f"surface_liquid_{name}_mm" for name in self.discharge_season_names],
+                "scope": "Direct rain plus shared degree-day snowmelt before terrestrial losses, integrated over the fixed annual water footprint. Excludes glacier melt; not a lake ice/thermal model or finite storage forecast. Legacy direct_precipitation budget key denotes this liquid input."},
             "method": "All candidate basin exits cut before solving; releases propagated on both distributed branches",
             "season_weights": weights.tolist(), "seconds_per_year": seconds_year,
             "solved_basins": len(nodes), "roundoff_clipped_m3": router.roundoff_clipped_m3,
@@ -2004,6 +2019,14 @@ class Hydrology:
                 fields[VERSION_FIELD] = np.asarray(self.snow_reflection_model_version, dtype=np.int16)
                 for name, values in zip(names, self.snow_reflection_seasonal_fraction):
                     fields[f'snow_reflection_{name}_fraction'] = np.asarray(values, dtype=np.float32)
+        if getattr(self, 'surface_liquid_schema', None) == 1:
+            fields.update({
+                'surface_liquid_schema': np.asarray(1, dtype=np.int16),
+                'surface_liquid_annual_mm': np.asarray(self.surface_liquid_annual_mm, dtype=np.float32),
+            })
+            if tuple(self.surface_liquid_season_names) == ('midwinter', 'spring', 'midsummer', 'autumn'):
+                for key, values in zip(self.surface_liquid_season_names, self.surface_liquid_seasonal_mm):
+                    fields[f'surface_liquid_{key}_mm'] = np.asarray(values, dtype=np.float32)
         if hasattr(self, "terrain_repair_delta_m"):
             fields.update({
                 "drainage_terrain_schema": np.asarray(getattr(self, "terrain_repair_model_version", 1), dtype=np.int16),
