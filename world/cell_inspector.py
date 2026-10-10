@@ -714,11 +714,14 @@ def inspect_world_cell(world_dir: str, latitude: float,
         editable_features.extend(
             feature for _km, feature in sorted(towns + landmarks, key=lambda item: item[0]))
         try:
-            from .feature_routes import route_ends, route_name, routes_at_cell
+            from .feature_routes import _line_mask, route_ends, route_name, routes_at_cell
             from .recipe_roads import where_from
             routes = (scope.routes_at(row, col, shape) if scope is not None
                       else routes_at_cell(world_dir, row, col, shape))
             for route in routes:
+                # Selection reaches a few cells either side of a route; only
+                # a route whose line runs through this cell explains it.
+                on_line = bool(_line_mask(route["path"], shape)[row, col])
                 if route.get("drawn"):
                     # A road or sea lane the author drew or imported:
                     # withdrawn as the applied edit it is, or redrawn with the
@@ -744,6 +747,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                         "ends": route_ends(route, shape),
                         "applied_edit_id": route["drawn"],
                         "drawn": True,
+                        "on_line": on_line,
                     })
                     continue
                 editable_features.append({
@@ -758,6 +762,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     "actions": _feature_actions("route"),
                     "roles": route["roles"],
                     "ends": route_ends(route, shape),
+                    "on_line": on_line,
                 })
         except (FileNotFoundError, OSError, KeyError, TypeError, ValueError):
             # Route sources are optional in worlds saved before deferred atlas.

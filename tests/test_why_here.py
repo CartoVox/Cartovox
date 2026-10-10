@@ -42,7 +42,7 @@ def _cell():
         "fantasy": {"classification_id": 2, "intensity": 0.77},
         "editable_features": [
             {"type": "road", "name": "Copper Road",
-             "detail": "Generated least-cost land route"},
+             "detail": "Generated least-cost land route", "on_line": True},
             {"type": "magical_region", "name": "The River Door"},
         ],
     }
@@ -84,6 +84,14 @@ def test_why_here_keeps_proxy_and_authorship_boundaries_explicit():
     assert "not observed traffic" in by_id["route"]["limitation"]
     assert "supernatural interpretation" in by_id["place_of_power"]["limitation"]
     assert "simulation fields are unchanged" in result["persistence"]
+
+
+def test_a_route_only_within_selection_reach_is_not_explained_as_crossing():
+    cell = _cell()
+    cell["editable_features"][0]["on_line"] = False
+    result = build_why_here(cell)
+    assert "route" not in {target["id"] for target in result["targets"]}
+    assert result["preferred_target"] == "settlement"
 
 
 def test_why_here_omits_feature_specific_subjects_when_the_cell_lacks_them():

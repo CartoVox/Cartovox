@@ -372,7 +372,8 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
         limitation="Annual grid rainfall is not a weather forecast or a local precipitation record."))
 
     route = next((feature for feature in features
-                  if str(feature.get("type") or "") in {"road", "sea_lane"}), None)
+                  if str(feature.get("type") or "") in {"road", "sea_lane"}
+                  and feature.get("on_line")), None)
     if route:
         subject = str(route.get("name") or "Saved route")
         targets.append(_target(

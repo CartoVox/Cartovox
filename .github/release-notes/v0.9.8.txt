@@ -692,6 +692,10 @@ recorded here before Delta V7 is released.
   lake explains where its water goes: a desert hollow evaporates it into a
   salt flat, and a flat floor spreads it thinly over a stated share. A closed
   saline lake is titled Salt lake rather than Freshwater lake.
+- **Why here? explains only routes that cross the cell.** A road or sea lane
+  within a few cells can still be selected and edited from the inspector, but
+  only a route whose line runs through the inspected cell is offered as its
+  explanation. A lake beside a road no longer claims the road crosses it.
 
 ## Sculpt terrain
 
