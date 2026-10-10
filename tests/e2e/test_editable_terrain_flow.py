@@ -4,21 +4,34 @@ import pytest
 
 from test_art_direction_flow import open_world_render
 
+from conftest import open_section
+
 
 pytestmark = pytest.mark.e2e
 
 
+def _open_drawing(page):
+    """Open Draw and arrange in Render Studio's Artwork task, with Undo in reach.
+
+    0.9.8 sorted Render Studio into Look, Layers, Artwork and Export tasks and moved
+    Undo and Redo, with saving, into the closed "Map document & saved versions".
+    """
+    open_section(page, page.locator(".render-object-editor > summary"))
+    open_section(page, "Map document & saved versions")
+
+
 def test_world_terrain_conversion_is_bounded_editable_and_one_step(atlas_page, tmp_path):
     page = open_world_render(atlas_page)
-    objects_panel = page.locator(".render-object-editor")
-    if not objects_panel.evaluate("element => element.open"):
-        objects_panel.locator(":scope > summary").click()
+    _open_drawing(page)
     panel = page.locator("#render-editable-terrain-panel")
     assert panel.is_visible()
     panel.locator(":scope > summary").click()
     page.locator("#render-editable-terrain-amount").select_option("light")
+    # The export layer switches are in the Layers task.
+    page.get_by_role("tab", name="Layers", exact=True).click()
     page.locator('[data-render-layer="mountains"]').check()
     page.locator('[data-render-layer="forests"]').check()
+    page.get_by_role("tab", name="Artwork", exact=True).click()
 
     page.locator("#btn-render-editable-terrain").click()
     page.wait_for_function("""
@@ -68,9 +81,7 @@ def test_vectors_follow_a_rebuilt_world_where_the_author_left_them(atlas_page):
     from pathlib import Path
 
     page = open_world_render(atlas_page)
-    objects_panel = page.locator(".render-object-editor")
-    if not objects_panel.evaluate("element => element.open"):
-        objects_panel.locator(":scope > summary").click()
+    _open_drawing(page)
     panel = page.locator("#render-editable-terrain-panel")
     panel.locator(":scope > summary").click()
     page.locator("#render-editable-terrain-amount").select_option("light")

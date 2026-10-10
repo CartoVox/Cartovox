@@ -3,6 +3,9 @@ import json
 
 import pytest
 
+from conftest import open_section
+from test_cartography_flow import reach
+
 pytestmark = pytest.mark.e2e
 
 
@@ -17,10 +20,9 @@ def open_render(atlas_page):
 
 
 def open_label_editor(page):
-    summary = page.locator('summary').filter(has_text='Place label editing')
+    # Place label editing is in Render Studio's Artwork task.
+    summary = open_section(page, 'Place label editing')
     panel = summary.locator('..')
-    if not panel.evaluate('element => element.open'):
-        summary.click()
     page.locator('#render-place-select option').first.wait_for(state='attached')
     return panel
 
@@ -55,13 +57,15 @@ def test_label_hierarchy_density_direct_position_history_and_reopen(atlas_page, 
     assert page.locator('#render-place-position').input_value() == 'manual'
     assert abs(float(page.locator('#render-place-x').input_value()) - 62) < 1
     assert abs(float(page.locator('#render-place-y').input_value()) - 35) < 1
-    assert 'move place label' in page.locator('#btn-object-undo').inner_text().lower()
-    page.locator('#btn-object-undo').click()
+    # Undo and Redo sit in the "Map document & saved versions" disclosure.
+    undo = reach(page, '#btn-object-undo')
+    assert 'move place label' in undo.inner_text().lower()
+    undo.click()
     assert page.locator('#render-place-position').input_value() == 'auto'
     page.locator('#btn-object-redo').click()
     assert page.locator('#render-place-position').input_value() == 'manual'
 
-    page.locator('#render-recipe-name').fill('Readable coastal labels')
+    reach(page, '#render-recipe-name').fill('Readable coastal labels')
     with page.expect_download() as downloaded:
         page.locator('#btn-render-export-recipe').click()
     recipe_path = tmp_path / 'readable-labels.json'

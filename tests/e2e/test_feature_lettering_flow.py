@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from test_cartography_flow import _open_render
+from conftest import open_section
+from test_cartography_flow import _open_render, reach
 
 
 pytestmark = pytest.mark.e2e
@@ -13,7 +14,7 @@ pytestmark = pytest.mark.e2e
 
 def test_saved_feature_lettering_roundtrip(atlas_page, tmp_path):
     page = _open_render(atlas_page)
-    page.locator("summary").filter(has_text="Titles and captions").click()
+    open_section(page, "Titles and captions")
     panel = page.locator("#render-feature-label-panel")
     panel.locator("summary").click()
     page.locator("#render-feature-label-status").get_by_text(
@@ -39,12 +40,13 @@ def test_saved_feature_lettering_roundtrip(atlas_page, tmp_path):
     assert "following a" in row.inner_text().lower()
     assert "1 already on map" in page.locator("#btn-render-feature-label").inner_text()
 
-    page.locator("#btn-object-undo").click()
+    # Undo and Redo sit in the "Map document & saved versions" disclosure.
+    reach(page, "#btn-object-undo").click()
     assert page.locator(".render-caption-row").count() == 0
     page.locator("#btn-object-redo").click()
     assert page.locator(".render-caption-row").count() == 1
 
-    page.locator("#render-recipe-name").fill("Saved feature lettering")
+    reach(page, "#render-recipe-name").fill("Saved feature lettering")
     with page.expect_download() as download:
         page.locator("#btn-render-export-recipe").click()
     target = tmp_path / "feature-lettering.json"
@@ -58,7 +60,7 @@ def test_saved_feature_lettering_roundtrip(atlas_page, tmp_path):
         "document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload()
     page = _open_render(atlas_page)
-    page.locator("summary").filter(has_text="Titles and captions").click()
+    open_section(page, "Titles and captions")
     assert page.get_by_label("Caption 1 caption", exact=True).input_value() == expected_text
     assert page.get_by_label("Caption 1 label purpose", exact=True).input_value() == "region"
 

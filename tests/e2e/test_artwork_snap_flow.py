@@ -91,7 +91,8 @@ def test_snap_zoom_and_grid_priority(atlas_page,tmp_path):
     expect(page.locator('[data-snap-guides] line')).to_have_count(2)
     page.mouse.up();result=read_recipe(page,tmp_path)['objects'];assert result[0]['x']==pytest.approx(39.8)
     page.locator('#btn-object-undo').click();reveal(page,'#render-object-zoom');page.locator('#render-object-zoom').select_option('1')
-    page.locator('#render-object-snap').fill('2')
+    # Zoom moved beside the scene viewport (0.9.8); grid snap stayed with the drawing settings.
+    reveal(page,'#render-object-snap');page.locator('#render-object-snap').fill('2')
     reveal(page,'#render-object-list');page.locator('#render-object-list').select_option('target');at,box=start(page,16,20)
     # The grid proposes x=40; the target at 39.8 is within six screen pixels.
     page.mouse.move(*at(39.2,40.2),steps=3)

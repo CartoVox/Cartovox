@@ -646,21 +646,43 @@ def reveal(page, selector):
         return False
 
 
+def open_section(page, summary):
+    """Open the disclosure a <summary> heads, the way a user reaches it.
+
+    `summary` is a Locator for the <summary> or text it contains. Render Studio
+    (0.9.8) sorts its sections into Look, Layers, Artwork and Export task tabs, so a
+    section can be in the page yet hidden behind a tab nobody selected: this selects
+    the tab that owns it, opens any enclosing disclosure, then opens the section.
+    Idempotent, unlike a bare click, which toggles.
+    """
+    if isinstance(summary, str):
+        summary = page.locator('summary').filter(has_text=summary).first
+    summary.wait_for(state='attached')
+    summary.evaluate("""el => {
+      for (let node = el.parentElement; node; node = node.parentElement) {
+        if (node.getAttribute('role') === 'tabpanel' && node.id) {
+          const tab = document.querySelector(`[role="tab"][aria-controls="${node.id}"]`);
+          if (tab && tab.getAttribute('aria-selected') !== 'true') tab.click();
+        }
+      }
+      for (let node = el.parentElement.parentElement; node; node = node.parentElement) {
+        if (node.tagName === 'DETAILS') node.open = true;
+      }
+    }""")
+    if not summary.evaluate('el => el.parentElement.open'):
+        summary.click()
+    return summary
+
+
 def open_object_panel(page):
     """Open the panel holding the stamp and object tools, whichever layout the page uses.
 
     Both the world editor and the scene workspace call it "Draw and arrange" (the
     world editor said "Stamps and shapes" until 0.9.2; that is still the name of the
-    export layer the objects are drawn on).
-
-    Opening rather than clicking also makes this idempotent: a bare click toggles, so
-    calling it twice used to close what the first call opened.
+    export layer the objects are drawn on). In Render Studio it sits in the Artwork task.
     """
-    for name in ('Draw and arrange',):
-        summary = page.locator('summary').filter(has_text=name)
-        if not summary.count():
-            continue
-        if not summary.first.evaluate('el => el.parentElement.open'):
-            summary.first.click()
-        return True
-    return False
+    summary = page.locator('summary').filter(has_text='Draw and arrange')
+    if not summary.count():
+        return False
+    open_section(page, summary.first)
+    return True

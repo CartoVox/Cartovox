@@ -16,6 +16,11 @@ def prepare(atlas_page,tmp_path):
     imported(page,image_file(tmp_path));return page
 
 
+def artwork(page):
+    """Back to Render Studio's Artwork task, where the reference list lives (4dca7974)."""
+    page.get_by_role('tab',name='Artwork',exact=True).click()
+
+
 def pick(page,x,y):
     canvas=page.locator('#render-object-canvas');canvas.scroll_into_view_if_needed();box=canvas.bounding_box();canvas.click(position=dict(x=x*box['width'],y=y*box['height']))
 
@@ -87,7 +92,7 @@ def test_coordinate_validation_date_line_cancel_and_map_switch(atlas_page,tmp_pa
     expect(page.locator('#render-reference-alignment-status')).to_contain_text('Preview:')
     reveal(page,'#btn-reference-align-cancel');page.get_by_role('button',name='Cancel reference alignment',exact=True).click();assert read_recipe(page,tmp_path,'cancel.json')['reference']==original
     begin(page);coordinate(page,0,-45);coordinate(page,0,45)
-    name=page.locator('#map-document-name').input_value();page.locator('#btn-map-document-copy').click();expect(page.locator('#map-document-name')).to_have_value(name+' (copy)')
+    name=page.locator('#map-document-name').input_value();reveal(page,'#btn-map-document-copy');page.locator('#btn-map-document-copy').click();expect(page.locator('#map-document-name')).to_have_value(name+' (copy)')
     expect(page.locator('[data-reference-alignment-guide]')).to_have_count(0)
     assert read_recipe(page,tmp_path,'copy.json')['reference']==original
 
@@ -156,7 +161,7 @@ def test_two_references_one_mercator_one_warped_residuals_lock_and_snap(atlas_pa
     page.wait_for_function("[...document.querySelectorAll('[data-reference-map]')].some(el=>el.getAttribute('href').startsWith('blob:'))")
 
     # The bottom one is hand-drawn: warp it through six points.
-    page.locator('[data-reference-choose="0"]').click()
+    artwork(page);page.locator('[data-reference-choose="0"]').click()
     expect(page.locator('#render-reference-info')).to_contain_text('Reference 1 of 2')
     reveal(page,'#btn-reference-geographic');page.get_by_role('button',name='Calibrate reference to world',exact=True).click()
     expect(page.locator('#render-reference-projection')).to_have_value('plate-carree')
@@ -180,7 +185,7 @@ def test_two_references_one_mercator_one_warped_residuals_lock_and_snap(atlas_pa
     expect(page.locator('#render-reference-geographic-info')).to_contain_text('Warped through 6 points')
 
     # Lock the warped one in place; hide the Mercator one while tracing.
-    page.locator('#render-reference-list [data-reference-flag="locked"][data-reference-index="0"]').check()
+    artwork(page);page.locator('#render-reference-list [data-reference-flag="locked"][data-reference-index="0"]').check()
     expect(page.get_by_role('button',name='Remove reference',exact=True)).to_be_disabled()
     page.locator('#render-reference-list [data-reference-flag="visible"][data-reference-index="1"]').uncheck()
     saved=read_recipe(page,tmp_path,'locked.json')

@@ -1,4 +1,5 @@
 """Paint with a pen, scatter trees, undo, save, reload and export the same painting."""
+from contextlib import contextmanager
 import json
 
 import numpy as np
@@ -6,7 +7,7 @@ import pytest
 from PIL import Image
 from test_cartography_flow import _open_render
 
-from conftest import open_object_panel
+from conftest import open_object_panel, open_section
 pytestmark = pytest.mark.e2e
 
 PEN = """([points, pressures]) => {
@@ -40,9 +41,29 @@ def _grid(alpha, columns, rows):
                       for c in range(columns)] for r in range(rows)])
 
 
+@contextmanager
+def _document(page):
+    """Reach Undo, Redo and Save, then fold them away again.
+
+    Since 0.9.8 they sit in Render Studio's closed "Map document & saved versions"
+    disclosure. On a narrow screen the open disclosure leaves the task below it a
+    sliver, so an author opens it to undo or save and closes it to draw on.
+    """
+    summary = page.locator('summary').filter(has_text='Map document & saved versions').first
+    was_open = summary.evaluate('el => el.parentElement.open')
+    open_section(page, summary)
+    yield
+    if not was_open and summary.evaluate('el => el.parentElement.open'):
+        summary.click()
+
+
 def _painting(page, tmp_path, name):
+    # Recipes sit in Render Studio's Look task (0.9.8); come back to the task the author was in.
+    task = page.locator('#render-studio [role="tab"][aria-selected="true"]').get_attribute('id')
+    page.get_by_role('tab', name='Look', exact=True).click()
     with page.expect_download() as downloaded:
         page.locator('#btn-render-export-recipe').click()
+    page.locator(f'#{task}').click()
     target = tmp_path / name
     downloaded.value.save_as(target)
     return json.loads(target.read_text())['settings']['appearance']['painting']
@@ -95,10 +116,11 @@ def test_paint_with_pressure_scatter_trees_undo_save_reload_and_export(atlas_pag
     page.mouse.move(box['x'] + box['width'] * .32, box['y'] + box['height'] * .45, steps=6)
     page.mouse.up()
     page.wait_for_function("document.querySelector('#render-paint-status').textContent.startsWith('Erased')")
-    undo = page.locator('#btn-object-undo')
-    assert undo.inner_text() == 'Undo erase paint'
-    undo.click()
-    assert page.locator('#btn-object-redo').inner_text() == 'Redo erase paint'
+    with _document(page):
+        undo = page.locator('#btn-object-undo')
+        assert undo.inner_text() == 'Undo erase paint'
+        undo.click()
+        assert page.locator('#btn-object-redo').inner_text() == 'Redo erase paint'
 
     # The colour picker reads the map as shown, paint included.
     page.locator('#render-paint-tool').select_option('pick')
@@ -121,8 +143,9 @@ def test_paint_with_pressure_scatter_trees_undo_save_reload_and_export(atlas_pag
     assert sum(1 for value in before if value) > 20
 
     # Saved with the map document and back after a reload with no local copy.
-    page.locator('#btn-map-document-save').click()
-    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    with _document(page):
+        page.locator('#btn-map-document-save').click()
+        page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     page.evaluate("localStorage.removeItem('atlas.renderRecipes.v1');localStorage.removeItem('atlas.renderArt.v1')")
     atlas_page.reload()
     page = _open_render(atlas_page)
@@ -135,6 +158,7 @@ def test_paint_with_pressure_scatter_trees_undo_save_reload_and_export(atlas_pag
     assert after == before
 
     # The export draws the same painting the editor shows.
+    page.get_by_role('tab', name='Look', exact=True).click()
     page.locator('#render-resolution').select_option('1k')
     page.locator('#btn-render-bundle').click()
     page.wait_for_function("document.querySelector('#render-progress').textContent.includes('Written to renders/')", timeout=90000)

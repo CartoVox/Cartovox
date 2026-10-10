@@ -6,9 +6,15 @@ import xml.etree.ElementTree as ET
 import pytest
 
 from test_cartography_flow import _open_render
+from test_render_painting_flow import _document
 
 from conftest import open_object_panel, reveal
 pytestmark=pytest.mark.e2e
+
+
+def _task(page,name):
+    """Select a Render Studio task: 0.9.8 sorts its sections into Look, Layers, Artwork and Export."""
+    page.get_by_role('tab',name=name,exact=True).click()
 
 
 def test_object_editing_roundtrip_and_vector_export(atlas_page,tmp_path):
@@ -155,7 +161,8 @@ def test_custom_art_drawings_grouping_and_scene_roundtrip(atlas_page,tmp_path):
     reveal(page,'#render-object-lock');page.locator('#render-object-lock').uncheck()
     page.locator('#btn-object-copy').click()
     assert page.locator('#render-object-list option').count()==4
-    page.locator('#btn-object-undo').click()
+    # Undo, Redo and Save sit in the closed "Map document & saved versions" since 0.9.8.
+    with _document(page):page.locator('#btn-object-undo').click()
     assert page.locator('#render-object-list option').count()==2
     canvas=page.locator('#render-object-canvas')
     page.locator('#render-object-mode').select_option('polygon')
@@ -212,6 +219,8 @@ def test_custom_art_drawings_grouping_and_scene_roundtrip(atlas_page,tmp_path):
     page.locator('#render-scene-unit').select_option('m')
     page.locator('#btn-scene-apply').click()
     page.locator('#render-scene-status').get_by_text('20 columns · 10 m',exact=False).wait_for()
+    # Recipes are part of the map's look.
+    _task(page,'Look')
     with page.expect_download() as downloaded:
         page.locator('#btn-render-export-recipe').click()
     target=tmp_path/'scene.json';downloaded.value.save_as(target)
@@ -242,12 +251,14 @@ def test_custom_art_drawings_grouping_and_scene_roundtrip(atlas_page,tmp_path):
     page.locator('#render-recipe').select_option('physical')
     page.locator('#render-import-recipe').set_input_files(target)
     page.get_by_text('Recipe loaded. Save it to keep a named copy on this device.',exact=True).wait_for()
-    page.locator('#btn-map-document-save').click()
-    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    with _document(page):
+        page.locator('#btn-map-document-save').click()
+        page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload();page=_open_render(atlas_page)
     assert page.locator('#render-object-list option').count()==len(named)
     page.locator('#render-resolution').select_option('1k')
     page.locator('#btn-render-preview').click()
+    _task(page,'Export')
     page.locator('#render-preview-img').wait_for(state='visible')
     page.locator('#btn-render-bundle').click()
     page.wait_for_function("document.querySelector('#render-progress').textContent.includes('Written to renders/')",timeout=60000)
@@ -278,7 +289,8 @@ def test_keyboard_edits_the_decoration_canvas(atlas_page):
     assert abs(float(page.locator('#render-object-x').input_value())-50.5)<.01
     page.keyboard.press('Shift+ArrowDown')
     assert abs(float(page.locator('#render-object-y').input_value())-52)<.01
-    page.locator('#btn-object-undo').click()
+    # Undo sits in the closed "Map document & saved versions" since 0.9.8.
+    with _document(page):page.locator('#btn-object-undo').click()
     assert abs(float(page.locator('#render-object-y').input_value())-50)<.01
     # Escape with nothing to cancel leaves the selection alone; Delete removes it.
     canvas.focus()

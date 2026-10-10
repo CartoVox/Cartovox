@@ -4,14 +4,14 @@ import pytest
 from PIL import Image
 from test_cartography_flow import _open_render
 
-from conftest import open_object_panel
+from conftest import open_object_panel, open_section, reveal
 pytestmark=pytest.mark.e2e
 
 
 def test_portrait_scene_roundtrip_and_export(atlas_page,tmp_path):
     page=_open_render(atlas_page)
     open_object_panel(page)
-    page.locator('summary').filter(has_text='Scenes and encounter layouts').click()
+    open_section(page,'Scenes and encounter layouts')
     page.locator('#btn-scene-create').click()
     page.locator('#render-scene-canvas').select_option('tall')
     page.locator('#btn-scene-apply').click()
@@ -23,10 +23,12 @@ def test_portrait_scene_roundtrip_and_export(atlas_page,tmp_path):
     page.locator('#btn-object-apply').click()
     selected=page.locator('#render-object-list').input_value()
     assert '1500' in canvas.locator(f'[data-object-id="{selected}"] g[transform]').first.get_attribute('transform')
+    # Render Studio sorts its sections into task tabs (4dca7974): export layers are under Layers.
+    page.get_by_role('tab',name='Layers',exact=True).click()
     page.locator('[data-render-layer="scene"]').uncheck()
     page.locator('[data-render-layer="scene_grid"]').uncheck()
     assert canvas.get_attribute('viewBox')=='0 0 1000 2000'
-    page.locator('#btn-map-document-save').click()
+    reveal(page,'#btn-map-document-save');page.locator('#btn-map-document-save').click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload();page=_open_render(atlas_page)
     assert page.locator('#render-scene-canvas').input_value()=='tall'
@@ -35,6 +37,7 @@ def test_portrait_scene_roundtrip_and_export(atlas_page,tmp_path):
     page.locator('#btn-render-preview').click()
     page.locator('#render-preview-img').wait_for(state='visible')
     assert page.locator('#render-preview-img').evaluate('el=>el.naturalHeight/el.naturalWidth')==2
+    reveal(page,'#btn-render-export-recipe')
     with page.expect_download() as download:page.locator('#btn-render-export-recipe').click()
     recipe=tmp_path/'scene.json';download.value.save_as(recipe)
     assert json.loads(recipe.read_text())['settings']['appearance']['scene']['canvas']=='tall'
@@ -50,7 +53,7 @@ def test_portrait_scene_roundtrip_and_export(atlas_page,tmp_path):
 def test_a_scene_of_any_proportion_between_one_to_two_and_two_to_one(atlas_page,tmp_path):
     page=_open_render(atlas_page)
     open_object_panel(page)
-    page.locator('summary').filter(has_text='Scenes and encounter layouts').click()
+    open_section(page,'Scenes and encounter layouts')
     page.locator('#btn-scene-create').click()
     page.locator('#render-scene-canvas').select_option('custom')
     ratio=page.locator('#render-scene-ratio');ratio.wait_for(state='visible')
@@ -61,7 +64,7 @@ def test_a_scene_of_any_proportion_between_one_to_two_and_two_to_one(atlas_page,
     ratio.fill('5:1');page.locator('#btn-scene-apply').click()
     page.locator('#render-scene-status').get_by_text('between 1:2 and 2:1',exact=False).wait_for()
     assert canvas.get_attribute('viewBox')=='0 0 1000 562.5', 'a refused ratio changes nothing'
-    page.locator('#btn-map-document-save').click()
+    reveal(page,'#btn-map-document-save');page.locator('#btn-map-document-save').click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload();page=_open_render(atlas_page)
     assert page.locator('#render-scene-canvas').input_value()=='custom'

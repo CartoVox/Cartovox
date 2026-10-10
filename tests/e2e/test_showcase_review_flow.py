@@ -5,6 +5,7 @@ import shutil
 import pytest
 
 from test_art_direction_flow import open_world_render
+from test_cartography_flow import reach
 
 
 pytestmark = pytest.mark.e2e
@@ -61,7 +62,8 @@ def test_world_showcase_compares_looks_and_retains_manifest(atlas_page, tmp_path
     page.wait_for_function(
         "document.querySelector('#render-showcase-saved').textContent.includes('1 retained')")
     atlas_page.open_world_tool('#btn-open-render')
-    page.locator("#btn-object-undo").wait_for(state="visible")
+    # Undo and Redo sit in the "Map document & saved versions" disclosure.
+    reach(page, "#btn-object-undo")
     assert "retain coastal region and journey review" in page.locator("#btn-object-undo").inner_text().lower()
     page.locator("#btn-object-undo").click()
     assert "redo retain coastal region and journey review" in page.locator("#btn-object-redo").inner_text().lower()
@@ -82,7 +84,7 @@ def test_world_showcase_compares_looks_and_retains_manifest(atlas_page, tmp_path
         manifest["composite_order"])
 
     atlas_page.open_world_tool('#btn-open-render')
-    page.locator("#render-recipe-name").wait_for(state="visible")
+    reach(page, "#render-recipe-name")
     page.locator("#render-recipe-name").fill("Reviewed coastal brief")
     with page.expect_download() as download:
         page.locator("#btn-render-export-recipe").click()

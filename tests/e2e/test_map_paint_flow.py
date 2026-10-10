@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import pytest
 from test_cartography_flow import _open_render
+from test_render_painting_flow import _document
 
 from conftest import open_object_panel, reveal
 pytestmark=pytest.mark.e2e
@@ -39,15 +40,16 @@ def test_soft_paint_masks_and_erasers_roundtrip(atlas_page,tmp_path):
     assert page.locator('#render-mask-status').inner_text().startswith('2 / 32')
     paint('mask-erase',cancel=True)
     assert page.locator('#render-mask-status').inner_text().startswith('2 / 32')
-    page.locator('#btn-object-undo').click()
+    # Undo and Redo sit in the closed "Map document & saved versions" since 0.9.8.
+    with _document(page):page.locator('#btn-object-undo').click()
     assert page.locator('#render-mask-status').inner_text().startswith('1 / 32')
-    page.locator('#btn-object-redo').click()
+    with _document(page):page.locator('#btn-object-redo').click()
     assert page.locator('#render-mask-status').inner_text().startswith('2 / 32')
     page.locator('#btn-mask-clear').click()
     page.locator('#text-input-modal').get_by_role(
         'button', name='Clear masks', exact=True).click()
     assert canvas.locator(f'mask[id="paint-mask-{target}"]').count()==0
-    page.locator('#btn-object-undo').click()
+    with _document(page):page.locator('#btn-object-undo').click()
     page.locator('#render-object-angle').fill('35')
     page.locator('#render-object-flip').check()
     page.locator('#btn-object-apply').click()
@@ -74,10 +76,12 @@ def test_soft_paint_masks_and_erasers_roundtrip(atlas_page,tmp_path):
     page.locator('#render-object-visible').uncheck()
     page.locator('#btn-object-apply').click()
     assert canvas.locator(f'mask[id="paint-erase-{eraser}"]').count()==0
-    page.locator('#btn-object-undo').click()
+    with _document(page):page.locator('#btn-object-undo').click()
     # A click with no drag also creates a usable dab.
     paint('brush',start=(.2,.3),end=None)
     assert page.locator('#render-object-list option').count()==4
+    # Recipes are in Render Studio's Look task (0.9.8).
+    page.get_by_role('tab',name='Look',exact=True).click()
     with page.expect_download() as downloaded:page.locator('#btn-render-export-recipe').click()
     path=tmp_path/'paint.json';downloaded.value.save_as(path)
     recipe=json.loads(path.read_text());objects=recipe['settings']['appearance']['objects']

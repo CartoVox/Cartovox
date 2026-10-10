@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 import pytest
-from test_cartography_flow import _open_render
+from test_cartography_flow import _open_render, reach
 
 from conftest import open_object_panel
 pytestmark = pytest.mark.e2e
@@ -35,7 +35,8 @@ def test_legacy_art_migrates_and_copies_start_fresh_undo_history(atlas_page):
     page.locator('#render-object-kind').select_option('rectangle')
     page.locator('#btn-object-add').click()
     assert page.locator('#btn-object-undo').is_enabled()
-    page.locator('#btn-map-document-copy').click()
+    # Save a copy sits in the "Map document & saved versions" disclosure.
+    reach(page, '#btn-map-document-copy').click()
     page.wait_for_function("document.querySelector('#map-document-name').value.endsWith('(copy)')")
     assert page.locator('#render-object-list option').count() == 2
     assert page.locator('#btn-object-undo').is_disabled()
@@ -45,7 +46,8 @@ def test_map_documents_reopen_copy_restore_and_backup(atlas_page, tmp_path):
     page = _open_render(atlas_page)
     status = page.locator('#map-document-status')
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
-    page.locator('#map-document-name').fill('Northern campaign')
+    # Name, save, copy and versions sit in the "Map document & saved versions" disclosure.
+    reach(page, '#map-document-name').fill('Northern campaign')
     page.locator('#render-recipe').select_option('political')
     page.locator('#render-filter').select_option('sepia')
     page.locator('#btn-map-document-save').click()
@@ -60,7 +62,7 @@ def test_map_documents_reopen_copy_restore_and_backup(atlas_page, tmp_path):
     assert page.locator('#map-document-name').input_value() == 'Northern campaign'
     assert page.locator('#render-filter').input_value() == 'sepia'
     page.locator('#render-filter').select_option('none')
-    page.locator('#btn-map-document-save').click()
+    reach(page, '#btn-map-document-save').click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     page.get_by_text('Saved versions', exact=True).click()
     page.locator('#map-document-history').select_option(str(initial))
@@ -92,6 +94,6 @@ def test_map_documents_reopen_copy_restore_and_backup(atlas_page, tmp_path):
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     output = Path('out/test-artifacts/map-documents') / atlas_page.viewport['name']
     output.mkdir(parents=True, exist_ok=True)
-    page.locator('.map-document-controls').evaluate("el => el.scrollIntoView({block: 'center', behavior: 'instant'})")
+    reach(page, '.map-document-controls').evaluate("el => el.scrollIntoView({block: 'center', behavior: 'instant'})")
     page.locator('.map-document-controls').screenshot(path=str(output / 'documents.png'))
     assert status.inner_text().startswith('Saved with')

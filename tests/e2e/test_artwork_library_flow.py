@@ -22,11 +22,17 @@ def open_library(page):
     # scene deselects that tab, so the panel is display:none however open its details are.
     tab=page.get_by_role('tab',name='Tool',exact=True)
     if tab.count() and tab.first.get_attribute('aria-selected')!='true':tab.first.click()
+    # In the world editor's Render Studio it sits in the Artwork task (0.9.8), so
+    # select whichever task tab owns it as well as opening its disclosures.
     page.evaluate("""() => {
       for (const id of ['artwork-library-search', 'artwork-library-refresh', 'render-art-import']) {
         let node = document.getElementById(id);
         while (node) {
           if (node.tagName === 'DETAILS') node.open = true;
+          if (node.getAttribute('role') === 'tabpanel' && node.id) {
+            const tab = document.querySelector(`[role="tab"][aria-controls="${node.id}"]`);
+            if (tab && tab.getAttribute('aria-selected') !== 'true') tab.click();
+          }
           node = node.parentElement;
         }
       }
@@ -171,7 +177,8 @@ def test_late_add_does_not_cross_maps_and_library_works_in_world_editor(atlas_pa
     count=page.locator('#render-object-list option').count()
     page.locator('#artwork-library-stamp').click();status(page,'Placed saved artwork')
     assert page.locator('#render-object-list option').count()==count+1
-    page.locator('#btn-map-document-save').click()
+    # Save sits in Render Studio's closed "Map document & saved versions" (0.9.8).
+    reveal(page,'#btn-map-document-save');page.locator('#btn-map-document-save').click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     assert list((atlas_page.server.world_dir/'map_documents').glob('art-*.png'))
 

@@ -248,7 +248,8 @@ def test_link_scene_to_a_codex_article_and_come_back_from_its_dossier(atlas_page
     name = article['name'].split(' · ')[0]
     assert name in page.locator('.gazetteer-article header').inner_text()
     # And the dossier leads back to the scenes that name it.
-    page.locator('.gazetteer-article').get_by_role('link', name='Linked scenes').click()
+    # Scene maps are named apart from Manuscript chapter scenes since e6f4152f.
+    page.locator('.gazetteer-article').get_by_role('link', name='Linked scene maps', exact=True).click()
     scene.wait_for_url('**/scene-studio.html?world_id=*&article_id=*')
     scene.get_by_text('Showing scenes linked to this Compendium article.', exact=True).wait_for()
     scene.get_by_role('button', name='Open Council hall', exact=True).wait_for()

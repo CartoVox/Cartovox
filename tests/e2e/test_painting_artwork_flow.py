@@ -55,8 +55,11 @@ def test_scatter_own_artwork_follow_the_look_and_export_paint_as_svg(atlas_page,
     page.wait_for_function("document.querySelector('#render-paint-status').textContent.startsWith('Scattered stamps')")
     page.wait_for_function("document.querySelector('[data-paint-canvas=\"base\"]')?.dataset.complete === 'true'")
     looks.append(page.evaluate(EDITOR_COLOURS))
+    # The palette is in Render Studio's Look task (0.9.8), the painting in Artwork.
+    page.get_by_role('tab', name='Look', exact=True).click()
     with page.expect_response(lambda response: 'painting_look=ember' in response.url):
         page.locator('#render-palette').select_option('ember')
+    page.get_by_role('tab', name='Artwork', exact=True).click()
     page.wait_for_function("document.querySelector('[data-paint-canvas=\"base\"]')?.dataset.complete === 'true'")
     page.wait_for_timeout(200)
     looks.append(page.evaluate(EDITOR_COLOURS))
@@ -99,6 +102,7 @@ def test_scatter_own_artwork_follow_the_look_and_export_paint_as_svg(atlas_page,
     assert '· used' in page.locator('#render-art-list option').first.inner_text()
 
     # The export's objects SVG carries each layer's paint as a picture.
+    page.get_by_role('tab', name='Look', exact=True).click()
     page.locator('#render-resolution').select_option('1k')
     page.locator('#btn-render-bundle').click()
     page.wait_for_function("document.querySelector('#render-progress').textContent.includes('Written to renders/')", timeout=90000)

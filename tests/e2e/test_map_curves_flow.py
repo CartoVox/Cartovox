@@ -3,9 +3,9 @@ import json
 from pathlib import Path
 import xml.etree.ElementTree as ET
 import pytest
-from test_cartography_flow import _open_render
+from test_cartography_flow import _open_render, reach
 
-from conftest import open_object_panel, reveal
+from conftest import open_object_panel, open_section, reveal
 pytestmark=pytest.mark.e2e
 
 
@@ -31,7 +31,8 @@ def test_bezier_editing_recipes_and_exports(atlas_page,tmp_path):
     page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2);page.mouse.down()
     page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2+25,steps=4);page.mouse.up()
     assert artwork.get_attribute('d')!=before
-    page.locator('#btn-object-undo').click()
+    # Undo and Redo sit in the "Map document & saved versions" disclosure.
+    reach(page,'#btn-object-undo').click()
     assert artwork.get_attribute('d')==before
     page.locator('#btn-object-redo').click()
     page.locator('#render-curve-anchor').select_option('0')
@@ -57,14 +58,14 @@ def test_bezier_editing_recipes_and_exports(atlas_page,tmp_path):
     page.locator('#render-object-angle').fill('20')
     page.locator('#render-object-shadow').fill('0.4')
     page.locator('#btn-object-apply').click()
-    page.locator('summary').filter(has_text='Titles and captions').click()
+    open_section(page,'Titles and captions')
     page.locator('#btn-render-add-caption').click()
     page.get_by_label('Caption 1 caption',exact=True).fill('The winding road')
     page.get_by_label('Caption 1 caption',exact=True).press('Tab')
     page.get_by_label('Caption 1 path and fine tuning',exact=True).click()
     page.get_by_label('Caption 1 drawing path',exact=True).select_option(identifier)
     page.get_by_role('button',name='Caption 1 use drawing path',exact=True).click()
-    with page.expect_download() as downloaded:page.locator('#btn-render-export-recipe').click()
+    with page.expect_download() as downloaded:reach(page,'#btn-render-export-recipe').click()
     recipe_file=tmp_path/'curves.json';downloaded.value.save_as(recipe_file)
     recipe=json.loads(recipe_file.read_text());appearance=recipe['settings']['appearance']
     assert len(appearance['objects'][0]['handles'])==4
