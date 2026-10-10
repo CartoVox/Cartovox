@@ -1716,8 +1716,21 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
 @layer workspaces {
   :where(body.create-workspace-ready) #tab-explorer .candidate-pick {
     grid-template-areas: "map map" "name name" "fit fit" "numbers numbers";
+    row-gap: 2px;
+    padding-bottom: var(--space-1);
   }
   :where(body.create-workspace-ready) #tab-explorer .candidate-hook { display: none; }
+  /* Three rows of twelve stay on screen at laptop height now that the
+     checks label takes two lines: a shorter thumbnail that still shows the
+     whole world, and closer rows. */
+  :where(body.create-workspace-ready) #tab-explorer .candidate-grid { row-gap: var(--space-2); }
+  :where(body.create-workspace-ready) #tab-explorer .candidate-pick .card-media {
+    aspect-ratio: 8 / 3;
+    margin-bottom: 0;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .candidate-pick .card-media img {
+    object-fit: contain;
+  }
 }
 }
 

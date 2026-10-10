@@ -697,6 +697,10 @@ recorded here before Delta V7 is released.
   or otherwise unsupported edits receive an explanation before copying or
   converting anything. Ordinary rebuilds cannot silently mix the two datums.
 
+- **All twelve candidates fit a laptop screen.** At 1280×720 the third row of
+  matches was cut off, with no way to scroll to it, once the checks label took
+  two lines. Cards are slightly more compact there, with a shorter thumbnail
+  that still shows the whole world.
 - **A shorter route from an idea to candidates.** Describe your world keeps
   Story, Planet and Land together, with Peoples, Tongues, Tectonics, Limits and
   Advanced directly available. Section names are centred; their empty/default/
