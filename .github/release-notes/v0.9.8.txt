@@ -337,6 +337,14 @@ recorded here before Delta V7 is released.
 
 ## World evidence and lore
 
+- **Exports and dossiers report the measure they name.** Capitals in the
+  GeoJSON export carry their saved height instead of 100 m for every capital.
+  An ocean's dossier gives its farthest distance from land instead of
+  calling that distance an area; an enclosed sea's longest span is its
+  greatest extent, not its shoreline. Lake kinds use one name everywhere.
+  The Worldbook lists ranges as largest first, says when the island table is
+  cut short, and names the largest rivers with deltas. The codex lists the
+  named continents by the Worldbook's rule.
 - **Held passes are real cols.** A keep now marks a road's crossing only where
   land rises on both sides of the road. A road's high point on a hillside or an
   open crest is no longer called a pass. The default test world keeps 18 of its

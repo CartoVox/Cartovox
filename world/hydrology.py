@@ -41,7 +41,7 @@ LAKE_REGIME_NAMES = {
     1: "open",
     2: "closed_fresh",
     3: "closed_saline",
-    4: "small_or_shallow_freshwater_lake",
+    4: "small_freshwater_lake",
     5: "seasonal_salt_pan",
 }
 

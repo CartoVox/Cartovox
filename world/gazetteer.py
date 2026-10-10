@@ -2896,11 +2896,19 @@ def _sea_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
     if kind == "waters":
         bodies = world.summary.get("water_bodies") or []
         body = bodies[index - 1] if index <= len(bodies) and isinstance(bodies[index - 1], Mapping) else None
-    dossier = _base(kind, fid, name, f"{(body or {}).get('kind') or KIND_LABELS[kind].lower()} · {_km2(site.get('area_km2'))}", lat, lon)
-    facts = [_fact("Area", _km2(site.get("area_km2")))]
+    if kind == "oceans":
+        # An ocean is not measured as a closed area: its naming point is the
+        # open water farthest from any shore, and that distance is its measure.
+        reach = _num(site.get("shore_distance_km"))
+        dossier = _base(kind, fid, name, "ocean", lat, lon)
+        facts = [_fact("Farthest from land", f"{_km(reach)} at its centre", DERIVED)] if reach else []
+        radius = max(300.0, (reach or 0.0) * 1.3)
+    else:
+        dossier = _base(kind, fid, name, f"{(body or {}).get('kind') or KIND_LABELS[kind].lower()} · {_km2(site.get('area_km2'))}", lat, lon)
+        facts = [_fact("Area", _km2(site.get("area_km2")))]
+        radius = max(300.0, math.sqrt((_num(site.get("area_km2")) or 0.0) / math.pi) * 1.3)
     if body:
-        facts.append(_fact("Shoreline", _km(body.get("length_km")), DERIVED))
-    radius = max(300.0, math.sqrt((_num(site.get("area_km2")) or 0.0) / math.pi) * 1.3)
+        facts.append(_fact("Greatest extent", _km(body.get("length_km")), DERIVED))
     ports = [row for row in _nearest_settlements(world, lat, lon, limit=200, radius_km=radius) if row.get("port")]
     if ports:
         facts.append(_fact("Harbours on it", ", ".join(row["name"] for row in ports[:8]), DERIVED))

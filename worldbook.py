@@ -6,7 +6,7 @@ sizes and climate, but no names.
 
 import numpy as np
 
-from world.analysis import (label_components, numbered, span_km, latitude_band_summary,
+from world.analysis import (CONTINENT_MIN_AREA_KM2, label_components, numbered, span_km, latitude_band_summary,
                             biome_areas)
 from world.biomes import BIOME_NAMES, BIOME_INDEX
 from world.measurements import MEASUREMENT_VERSION, area_mean
@@ -135,8 +135,9 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
         r, c = divmod(idx, grid.w)
         if work[r, c] < 900.0:
             break
+        # How far this open water lies from any shore: the site's measure.
         out["ocean_sites"].append({"row": r, "col": c,
-                                   "area_km2": float(work[r, c])})
+                                   "shore_distance_km": float(work[r, c])})
         p3 = grid.xyz[r, c]
         far = np.arccos(np.clip(np.einsum("ijk,k->ij", grid.xyz, p3), -1, 1)) * grid.radius_km
         work = np.where(far < 4200.0, -1.0, work)
@@ -447,15 +448,18 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
                f"{c['extent_km']:,.0f} km", fmt_coord(c["centroid_lat"], c["centroid_lon"]),
                f"{c['lat_min']:+.0f}° to {c['lat_max']:+.0f}°",
                f"{e.max():,.0f} m", f"{rec['mean_temp_c']:.1f} °C", f"{rec['mean_precip_mm']:,.0f} mm"]
-        (cont_rows if c["area_km2"] >= 2.0e6 else island_rows).append(row)
+        (cont_rows if c["area_km2"] >= CONTINENT_MIN_AREA_KM2 else island_rows).append(row)
 
     hdr = ["#", "area", "greatest extent", "centroid", "latitude span",
            "highest point", "mean temp", "mean rainfall"]
     s.append(f"**Continents** (≥ 2 million km²) — {len(cont_rows)} of them:\n")
     s.append(_table(hdr, cont_rows))
     if island_rows:
-        s.append(f"\n**Major islands and microcontinents** — {len(island_rows)}:\n")
-        s.append(_table(hdr, island_rows[:22]))
+        shown = island_rows[:22]
+        s.append(f"\n**Major islands and microcontinents** — {len(island_rows)}"
+                 + (f"; the {len(shown)} largest are listed" if len(shown) < len(island_rows) else "")
+                 + ":\n")
+        s.append(_table(hdr, shown))
 
     # ---- the named waters ---------------------------------------------
     # Every figure here is the same measurement the plate labelled, so a reader
@@ -511,7 +515,7 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
                       f"{c['area_km2']/1e3:,.0f} k km²", f"{e.max():,.0f} m",
                       f"{rec['mean_elev_m']:,.0f} m",
                       fmt_coord(c["centroid_lat"], c["centroid_lon"]), origin])
-    s.append("Contiguous land above 1,800 m, longest first. 'Length' is the greatest "
+    s.append("Contiguous land above 1,800 m, largest area first. 'Length' is the greatest "
              "great-circle distance across the system.\n")
     s.append(_table(["#", "length", "area", "highest", "mean elevation",
                      "centroid", "how it formed"], rrows))
@@ -563,7 +567,7 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
             f"\n**Deltas.** {len(stats['deltas'])} rivers arrive at the sea with "
             "almost no gradient left, over a shelf shallow enough to build on, "
             "and spread into distributaries."
-            + (f" The largest belong to {', '.join(named_deltas[:5])}."
+            + (f" The largest rivers among them are {', '.join(named_deltas[:5])}."
                if named_deltas else "")
             + " Every other river that reaches the sea ends in an estuary.\n")
 

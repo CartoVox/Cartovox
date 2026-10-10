@@ -516,7 +516,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
             regime = LAKE_REGIME_NAMES.get(lake_regime_id)
             biome_name = ("Salt lake" if regime == "closed_saline" else
                           "Freshwater lake" if regime in {
-                              "open", "closed_fresh", "small_or_shallow_freshwater_lake"}
+                              "open", "closed_fresh", "small_freshwater_lake"}
                           else biome_name)
         channel_regime_id = int(_cell(
             data, "channel_regime_id", row, col, shape, 0))

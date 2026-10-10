@@ -2369,7 +2369,7 @@ class NameForge:
             nm = self.name("sea", f"O{i}", r, c, bucket="oceans")
             out["oceans"][f"O{i}"] = nm
             out["ocean_sites"].append({"row": r, "col": c, "name": nm,
-                                       "area_km2": site.get("area_km2", 0.0)})
+                                       "shore_distance_km": site.get("shore_distance_km")})
 
         # The waters the coast encloses. A plate with one ocean name and a flat
         # blue field reads as unfinished; these are what a reader points at.

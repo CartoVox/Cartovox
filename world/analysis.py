@@ -10,6 +10,10 @@ import numpy as np
 from .measurements import area_mean
 
 
+#: A landmass is a continent from this area up; smaller ones are islands and
+#: microcontinents. The Worldbook, the codex and the counts all use it.
+CONTINENT_MIN_AREA_KM2 = 2.0e6
+
 def label_components(grid, mask, min_area_km2=0.0):
     """
     Flood-fill connected regions of `mask`, four-connected.

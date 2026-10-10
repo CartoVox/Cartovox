@@ -684,3 +684,20 @@ def test_current_description_uses_relative_strength_and_omits_missing_current():
     assert 'm/s' not in text
     empty = json.dumps(_climate_sections(world, {'climate': {}}, None, None))
     assert 'relative strength' not in empty
+
+
+def test_an_ocean_reports_its_distance_from_land_and_a_sea_its_extent(world: Path):
+    path = world / "world_summary.json"
+    summary = json.loads(path.read_text(encoding="utf-8"))
+    summary["names"]["oceans"] = {"O1": "The Cold Deep"}
+    summary["names"]["ocean_sites"] = [{"row": 30, "col": 60, "name": "The Cold Deep",
+                                        "shore_distance_km": 1820.0}]
+    summary["water_bodies"] = [{"kind": "sea", "area_km2": 2.5e7, "length_km": 6784.0}]
+    _write(path, summary)
+    ocean = build_gazetteer_entry(str(world), "oceans:O1")
+    facts = _facts(ocean, "sea")
+    assert "Area" not in facts
+    assert facts["Farthest from land"]["value"] == "1,820 km at its centre"
+    assert "km²" not in ocean["brief_markdown"].split("\n")[0]
+    sea = _facts(build_gazetteer_entry(str(world), "waters:W1"), "sea")
+    assert sea["Greatest extent"]["value"] == "6,784 km" and "Shoreline" not in sea

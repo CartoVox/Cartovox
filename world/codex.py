@@ -16,6 +16,7 @@ import zipfile
 from typing import Dict, Any
 from urllib.parse import quote
 
+from .analysis import CONTINENT_MIN_AREA_KM2
 from .lore_status import ensure_lore_field_status, lore_value, field_status, trade_section
 from .names import resolve_hearth_display_names
 from .physiography import region_detail
@@ -536,8 +537,8 @@ def _write_overview(codex_dir: str, world_name: str, lore: Dict[str, Any],
         "## Planetary Summary",
         f"- **Equatorial Circumference**: "
         f"{_fmt_number(stats.get('planet', {}).get('circumference_km'))} km",
-        f"- **Continents**: {len([lm for lm in stats.get('landmasses', []) if lm.get('area_km2', 0) >= 2.0e6])} "
-        f"(plus {len([lm for lm in stats.get('landmasses', []) if lm.get('area_km2', 0) < 2.0e6])} islands)",
+        f"- **Continents**: {len([lm for lm in stats.get('landmasses', []) if lm.get('area_km2', 0) >= CONTINENT_MIN_AREA_KM2])} "
+        f"(plus {len([lm for lm in stats.get('landmasses', []) if lm.get('area_km2', 0) < CONTINENT_MIN_AREA_KM2])} islands)",
         f"- **Promoted Realms**: {len(detailed_realms)}",
         f"- **Other Simulated Polities**: {len(compact_realms)}",
         f"- **Political Regions in Data**: {len(lore.get('realms', []))}",
@@ -1208,10 +1209,16 @@ def _write_geography_files(geo_dir: str, stats: dict, lore: dict):
         "",
         "Overview of major mountain cordilleras, river systems, and ocean basins.",
         "",
-        "## Major Continents",
+        "## Continents",
     ]
-    for lm in stats.get("landmasses", [])[:6]:
-        lines.append(f"- **Landmass**: {lm.get('area_km2', 0)/1e6:.1f}M km² "
+    # The Worldbook's own rule and names: a landmass of two million km² or
+    # more is a continent; smaller ones are islands, not listed here.
+    named = (stats.get("names") or {}).get("continents") or {}
+    for index, lm in enumerate(stats.get("landmasses", []), 1):
+        if (lm.get("area_km2") or 0) < CONTINENT_MIN_AREA_KM2:
+            continue
+        lines.append(f"- **{named.get(f'L{index}') or f'Landmass L{index}'}**: "
+                     f"{lm.get('area_km2', 0)/1e6:.1f}M km² "
                      f"(Centroid: {lm.get('centroid', '—')})")
 
     with open(os.path.join(geo_dir, "Continents_and_Ranges.md"), "w", encoding="utf-8") as f:

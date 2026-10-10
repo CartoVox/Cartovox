@@ -1,0 +1,25 @@
+"""Exported places carry the ground height the world saved for them."""
+import json
+from types import SimpleNamespace
+
+import numpy as np
+
+from world.export import export_geojson
+from world.sphere import Grid
+
+
+def test_capitals_and_centres_export_their_saved_elevation_or_none(tmp_path):
+    grid = Grid(8, 4, 3200)
+    cradles = [{"row": 1, "col": 0, "lat": 22.5, "lon": -157.5, "elevation_m": 1393.4},
+               {"row": 1, "col": 7, "lat": 22.5, "lon": 157.5}]
+    civ = SimpleNamespace(cradles=cradles, secondary=[], towns=[])
+    settle = SimpleNamespace(g=grid, roads=[], road_ends=[], sea_lanes=[], sea_lane_roles=[],
+                             railways=[], railway_ends=[], realm=np.zeros((4, 8), np.int16))
+    names = {"world": "Heights", "cities": {"C1": "High", "C2": "Unknown"}}
+    export_geojson(str(tmp_path), grid, np.ones((4, 8), bool), SimpleNamespace(), civ,
+                   None, settle, names)
+    features = json.loads((tmp_path / "world_features.geojson").read_text())["features"]
+    capitals = {row["properties"]["id"]: row["properties"] for row in features
+                if row["properties"].get("type") == "Capital City"}
+    assert capitals["C1"]["elevation_m"] == 1393
+    assert capitals["C2"]["elevation_m"] is None

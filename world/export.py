@@ -14,6 +14,19 @@ import numpy as np
 from .sphere import Grid
 
 
+def _place_elevation(place):
+    """A saved place's ground height in whole metres; None when it has none.
+
+    Places carry ``elevation_m``; an unknown height is left unknown rather
+    than exported as a stand-in value.
+    """
+    value = place.get("elevation_m", place.get("elev"))
+    try:
+        return round(float(value))
+    except (TypeError, ValueError):
+        return None
+
+
 def _reach_geojson_geometry(grid: Grid, points: np.ndarray) -> dict:
     """River XY coordinates already include their sub-cell centre offset."""
     from .line_geometry import line_geometry
@@ -76,7 +89,7 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                 "type": "Capital City",
                 "realm": realm_name,
                 "character": c.get("kind", "Agrarian Hearth"),
-                "elevation_m": round(float(c.get("elev", 100.0)))
+                "elevation_m": _place_elevation(c)
             }
         })
 
@@ -96,7 +109,7 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                 "name": _centre_name(named_cities, i),
                 "type": "Regional Centre",
                 "character": c.get("kind", "Agrarian Hearth"),
-                "elevation_m": round(float(c.get("elevation_m", c.get("elev", 100.0))))
+                "elevation_m": _place_elevation(c)
             }
         })
 
