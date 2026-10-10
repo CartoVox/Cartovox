@@ -196,3 +196,23 @@ def test_a_lake_without_a_saved_budget_keeps_the_general_explanation():
     target = next(t for t in build_why_here(cell)["targets"] if t["id"] == "biome")
     assert "classed by whether it drains or evaporates" in target["summary"]
     assert "Settled water budget" not in {row["label"] for row in target["evidence"]}
+
+
+def test_a_river_cell_is_explained_by_its_catchment_and_flow():
+    cell = _cell()
+    cell["civilization"]["settlement"] = None
+    cell["hydrology"] = {"river": True, "drainage_basin_id": 11, "drainage_km2": 1225958.0,
+                         "mean_discharge_m3s": 15816.4, "minimum_discharge_m3s": 8815.4,
+                         "peak_discharge_m3s": 26881.1, "river_regime": "perennial",
+                         "channel_morphology": "meandering", "bankfull_width_m": 871.45,
+                         "bankfull_depth_m": 9.52}
+    result = build_why_here(cell)
+    assert result["preferred_target"] == "river"
+    river = next(t for t in result["targets"] if t["id"] == "river")
+    assert river["subject"] == "River in drainage basin #11"
+    rows = {row["label"]: row for row in river["evidence"]}
+    assert rows["Upstream drainage area"]["value"] == "1,225,958 km²"
+    assert rows["Mean discharge"]["value"] == "15,816.4 m³/s (seasons 8,815.4 to 26,881.1)"
+    assert rows["Channel form"]["value"] == "meandering, about 871 m wide and 9.5 m deep at bankfull"
+    assert {row["role"] for row in river["evidence"]} == {"decisive", "supporting", "uncertain"}
+    assert "not a gauge record" in river["limitation"]

@@ -326,6 +326,64 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
             longitude=longitude,
             limitation="A grid-cell biome is not a field survey or a claim of uniform local habitat."))
 
+    hydrology = cell.get("hydrology") if isinstance(cell.get("hydrology"), Mapping) else {}
+    if hydrology.get("river"):
+        basin = hydrology.get("drainage_basin_id")
+        subject = f"River in drainage basin #{basin}" if basin else "River"
+        low, mean, peak = (hydrology.get(key) for key in (
+            "minimum_discharge_m3s", "mean_discharge_m3s", "peak_discharge_m3s"))
+        width, depth = hydrology.get("bankfull_width_m"), hydrology.get("bankfull_depth_m")
+        targets.append(_target(
+            "river", f"River · {subject}", subject,
+            "A channel runs here because enough ground drains through this cell; "
+            "its flow is the runoff of everything upstream, in the world's own year.",
+            "deterministic drainage solution",
+            [
+                _evidence(
+                    "Upstream drainage area",
+                    (f"{float(hydrology['drainage_km2']):,.0f} km²"
+                     if hydrology.get("drainage_km2") is not None else "not recorded"),
+                    "decisive", source_map="drainage", source_map_label="Drainage",
+                    inspector_section="cell-section-water", inspector_label="Water",
+                    source_field="drainage_km2",
+                    note="Water follows the saved ground downhill; a channel is drawn where "
+                         "the area draining through a cell passes the world's channel threshold "
+                         "and the flow converges."),
+                _evidence(
+                    "Mean discharge",
+                    (f"{float(mean):,.1f} m³/s (seasons {float(low):,.1f} to {float(peak):,.1f})"
+                     if None not in (low, mean, peak) else _number(mean, " m³/s", 1)),
+                    "decisive", source_map="drainage", source_map_label="Drainage",
+                    inspector_section="cell-section-water", inspector_label="Water",
+                    source_field="discharge_mean_m3s",
+                    note="Runoff from every upstream cell, plus what full lakes upstream overflow."),
+                _evidence(
+                    "Flow regime", str(hydrology.get("river_regime") or "not recorded"),
+                    "supporting", source_map="drainage", source_map_label="Drainage",
+                    inspector_section="cell-section-water", inspector_label="Water",
+                    source_field="channel_regime_id",
+                    note="Perennial rivers keep enough flow through the driest season; seasonal "
+                         "ones carry enough on average, ephemeral ones only at peak."),
+                _evidence(
+                    "Channel form",
+                    (f"{hydrology.get('channel_morphology') or 'channel'}, about "
+                     f"{float(width):,.0f} m wide and {float(depth):,.1f} m deep at bankfull"
+                     if None not in (width, depth) else
+                     str(hydrology.get("channel_morphology") or "not recorded")),
+                    "supporting", source_map="drainage", source_map_label="Drainage",
+                    inspector_section="cell-section-water", inspector_label="Water",
+                    source_field="channel_width_m/channel_depth_m",
+                    note="Hydraulic geometry scaled from discharge and slope, not a surveyed bed."),
+                _evidence(
+                    "Course within the cell, floods and channel shifts", "not resolved",
+                    "uncertain", source_map="drainage", source_map_label="Drainage",
+                    inspector_section="cell-section-water", inspector_label="Water",
+                    source_field="grid scale",
+                    note="The channel is placed by cell; meanders, braids and individual floods are below the map's scale."),
+            ], row=row, column=column, latitude=latitude,
+            longitude=longitude,
+            limitation="An annual drainage solution is not a gauge record or a flood forecast."))
+
     if (resources.get("primary_id") is not None
             and int(resources.get("primary_id")) > 0):
         subject = str(resources.get("primary") or "Resource province")
@@ -497,7 +555,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
             limitation="The footprint is saved evidence; supernatural interpretation is generated or authored lore."))
 
     preferred = next((kind for kind in (
-        "settlement", "route", "place_of_power", "biome", "resource", "rainfall")
+        "settlement", "river", "route", "place_of_power", "biome", "resource", "rainfall")
         if any(target["id"] == kind for target in targets)), "rainfall")
     return {
         "schema_version": WHY_HERE_SCHEMA_VERSION,

@@ -709,6 +709,10 @@ recorded here before Delta V7 is released.
   lake class Lake, since a closed desert lake is salt. The inspector names each
   lake Freshwater lake or Salt lake from its saved regime, and a salt lake's
   place prompts describe brine rather than reeds and frogs.
+- **Why here? explains rivers.** A river cell now has its own subject: the
+  upstream drainage area, mean and seasonal discharge, whether it runs all
+  year and its channel form, with what the map does not resolve. It is offered
+  first on a river cell unless a settlement stands there.
 - **Why here? explains only routes that cross the cell.** A road or sea lane
   within a few cells can still be selected and edited from the inspector, but
   only a route whose line runs through the inspected cell is offered as its
