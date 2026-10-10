@@ -1037,6 +1037,9 @@ recorded here before Delta V7 is released.
 
 ## Map artwork and exports
 
+- **The Export menu scrolls again.** On shorter windows the format list no
+  longer snaps back to the top as you scroll it, so the last formats, including
+  the complete project backup, can be reached.
 - **Older worlds redraw their flat sheet again.** Redrawing a saved world's
   vector sheet no longer fails when its numerical archive predates the saved
   land mask; such worlds use land above sea level, as they did when saved.

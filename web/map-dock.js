@@ -335,6 +335,12 @@
       const ceiling = rail && rail.height > 0
         ? Math.max(hostBox.top, rail.bottom) : hostBox.top;
       for (const [panel, trigger] of popovers()) {
+        // Measuring without the cap lets the panel grow to fit, which sends
+        // any list inside it back to the top. This runs on every class change
+        // and resize, including the Export menu's own scroll shading, so the
+        // reader's place is put back or the menu could never scroll down.
+        const scrollers = [panel, ...(panel.querySelectorAll?.('.export-menu-scroll') || [])];
+        const kept = scrollers.map(node => node.scrollTop);
         panel.style.removeProperty('max-height');
         const natural = parseFloat(win.getComputedStyle(panel).maxHeight) || panel.scrollHeight;
         const wanted = Math.min(panel.scrollHeight, natural);
@@ -343,6 +349,7 @@
         const up = above >= wanted || above >= below;
         panel.dataset.open = up ? 'up' : 'down';
         panel.style.maxHeight = `${Math.max(120, Math.floor(Math.min(natural, up ? above : below)))}px`;
+        scrollers.forEach((node, index) => { if (kept[index]) node.scrollTop = kept[index]; });
         const width = panel.offsetWidth;
         const start = (trigger || dock).getBoundingClientRect().left;
         const left = clamp(start, hostBox.left + EDGE, hostBox.right - EDGE - width);
