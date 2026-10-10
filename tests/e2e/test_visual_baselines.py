@@ -275,6 +275,11 @@ def _photograph_and_compare(atlas_page, screen, theme=None):
     # their content and interaction have focused coverage elsewhere.
     page.add_style_tag(content=(
         ".preflight-notice { display: none !important; }"))
+    # The fixture world is saved when the run starts, so the Library's
+    # "Last saved <date, time>" line changes every run; it is hidden in
+    # place (its space kept) so the comparison is about the layout.
+    page.add_style_tag(content=(
+        ".library-continue-when { visibility: hidden !important; }"))
     # The Planet globe is a live WebGL scene whose frame is not repeatable;
     # it is masked so the comparison is about the stylesheet, not the globe.
     page.add_style_tag(content=(
