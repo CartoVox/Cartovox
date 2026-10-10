@@ -558,7 +558,7 @@ def _description(key: str, good: str, place: Mapping[str, Any], site: Mapping[st
         return "black tea", "town", "a dark, strong tea from the lowland gardens"
     if good == "coffee":
         if words["volcanic"]:
-            return "coffee", "town", "a bright coffee grown in the volcanic soil of the highlands"
+            return "coffee", "town", "a bright coffee grown in the volcanic soil" + (" of the highlands" if words["high"] else "")
         if words["high"]:
             return "coffee", "town", "a sharp, fragrant coffee from the high groves above the town"
         return "coffee", "town", "a heavy, earthy coffee from shaded hillside groves"
@@ -578,16 +578,18 @@ def _description(key: str, good: str, place: Mapping[str, Any], site: Mapping[st
         return ("saffron", "of_hills" if words["high"] else "of_town",
                 "crimson threads picked by hand from autumn crocus fields")
     if good in ("cinnamon", "pepper", "cloves", "nutmeg", "vanilla", "cardamom"):
+        # The line says only what the site is: a coast for a port, hills where
+        # the ground is high, no monsoon the climate was never asked about.
         return good, "town", {
-            "cinnamon": "sweet bark peeled from laurels on the wet coast",
+            "cinnamon": "sweet bark peeled from laurels " + ("on the wet coast" if port else "in the wet forests"),
             "pepper": "black peppercorns from vines climbing the forest trees",
             "cloves": "dried flower buds with a sharp, numbing heat",
             "nutmeg": "nutmeg and mace from groves near the sea",
             "vanilla": "cured pods of a forest orchid, pollinated by hand",
-            "cardamom": "green pods from the shade of the monsoon hills",
+            "cardamom": "green pods from the shade of the " + ("forested hills" if words["high"] else "forest"),
         }[good]
     if good == "tobacco":
-        return "leaf", "town", "a dark, heavy tobacco cured in the barns of the plain"
+        return "leaf", "town", "a dark, heavy tobacco cured in the barns of the " + ("hill farms" if words["high"] else "plain")
     if good == "pearls":
         return "pearls", "town", "pearls brought up by divers from the warm banks off the town"
     if good == "purple_dye":
@@ -596,7 +598,7 @@ def _description(key: str, good: str, place: Mapping[str, Any], site: Mapping[st
     if good == "coral":
         return "red coral", "town", "red coral cut from the reefs and polished for beads"
     if good == "ivory":
-        return "ivory", "town", "ivory from the elephant herds of the plains"
+        return "ivory", "town", "ivory from the elephant herds of the " + ("uplands" if words["high"] else "plains")
     if good == "spices":
         return "spice", "town", "spices of the hot, wet forests around the town"
     if good == "incense":

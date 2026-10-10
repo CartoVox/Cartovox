@@ -34,6 +34,22 @@ def test_a_place_makes_the_goods_of_its_ground_its_people_its_rock_and_its_harbo
     assert markets.made_at({}) == []
 
 
+@pytest.mark.parametrize("site,port,expect", [
+    ({"elevation": 120.0}, False, {"cinnamon": "in the wet forests", "cardamom": "shade of the forest",
+                                    "ivory": "herds of the plains", "tobacco": "barns of the plain"}),
+    ({"elevation": 1400.0}, True, {"cinnamon": "on the wet coast", "cardamom": "forested hills",
+                                    "ivory": "herds of the uplands", "tobacco": "barns of the hill farms"})])
+def test_a_specialty_line_says_only_what_its_site_is(site, port, expect):
+    """Cinnamon "on the wet coast" a hundred kilometres inland, cardamom from
+    "monsoon hills" where there was no monsoon, ivory "of the plains" at
+    1,400 m."""
+    for good, words in expect.items():
+        line = markets._description("t1", good, {"port": port}, site, {})[2]
+        assert words in line and "monsoon" not in line
+    coffee = markets._description("t1", "coffee", {}, dict(site, bedrock="volcanic_arc"), {})[2]
+    assert ("highlands" in coffee) == (site["elevation"] >= 700)
+
+
 def test_towns_bring_their_goods_to_their_own_realms_market_and_distance_sets_the_price():
     summary, lore = marketed()
     markets.apply(lore, {}, summary["names"])
