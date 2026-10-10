@@ -1276,11 +1276,16 @@ def _write_tongues_file(codex_dir: str, world_name: str, stats: Dict[str, Any]):
     if not tongues:
         return
 
+    from .analysis import published_features
+    published = published_features(stats)
     by_lang: Dict[str, list] = {}
     for bucket, entries in etym.items():
         if not isinstance(entries, dict):
             continue
         for fid, rec in entries.items():
+            # A name made for a feature no output keeps is not on the map.
+            if bucket in published and fid not in published[bucket]:
+                continue
             if isinstance(rec, dict) and rec.get("lang"):
                 by_lang.setdefault(rec["lang"], []).append((bucket, rec))
 

@@ -172,7 +172,7 @@
           ? `<tr class="ms-season-notes"><td colspan="5">${esc(row.notes.join('; '))}</td></tr>` : '';
         return `<tr><th>${esc(row.label)}${local}</th><td>${row.temperature_c == null ? '—' : `${Math.round(row.temperature_c)} °C`}</td><td>${row.rain_mm == null ? '—' : `${row.rain_mm} mm`}</td><td>${row.daylight_hours == null ? '—' : `${row.daylight_hours} h`}</td><td>${esc(row.wind_from || '—')}</td></tr>${notes}`;
       }).join('');
-      return `<details class="ms-section" open><summary>A year here</summary><table class="ms-seasons"><thead><tr><th>Season</th><th>Temp</th><th>Rain</th><th>Daylight</th><th>Wind</th></tr></thead><tbody>${rows}</tbody></table><p class="ms-note">Season names follow the northern calendar; the small label is the local season. Daylight is the longest day of that quarter.</p></details>`;
+      return `<details class="ms-section" open><summary>A year here</summary><table class="ms-seasons"><thead><tr><th>Season</th><th>Temp</th><th>Rain</th><th>Daylight</th><th>Wind</th></tr></thead><tbody>${rows}</tbody></table><p class="ms-note">Season names follow the northern calendar; the small label is the local season. Daylight is the length of the day at the solstice or equinox that names the season.</p></details>`;
     }
 
     function sensesHtml(senses) {

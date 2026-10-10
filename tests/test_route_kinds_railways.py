@@ -402,6 +402,11 @@ def test_a_causeway_lifts_the_traveller_off_the_wet_ground():
 
 def test_a_settlements_dossier_offers_the_train_on_a_railway():
     from world.gazetteer import _travel_estimates
-    rows = _travel_estimates(300.0, {"kind": "railway", "length_km": 960.0,
-                                     "route_class": "mainline"}, False)
+    rail = {"kind": "railway", "length_km": 960.0, "route_class": "mainline"}
+    rows = _travel_estimates(300.0, [rail])
     assert rows[0]["mode"] == "rail" and rows[0]["days"] == 2.0
+    # A pair with a road as well keeps its train; walkers take the road.
+    road = {"kind": "road", "length_km": 400.0}
+    rows = _travel_estimates(300.0, [road, rail])
+    assert rows[0]["mode"] == "rail" and rows[0]["days"] == 2.0
+    assert all(row["distance_km"] == 400 for row in rows[1:])

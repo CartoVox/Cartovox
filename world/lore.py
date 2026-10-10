@@ -119,6 +119,11 @@ NAMED_GOVERNMENTS = {
     "march": ("Marcher Lordship", "Frontier lords hold delegated military authority along a contested border.", "Lord Marcher"),
 }
 
+
+#: A hearth this near the sea is coastal in every line lore writes about it;
+#: a culture was "coastal" in its name and "inland" in its situation before.
+COASTAL_KM = 120.0
+
 def government_implied_by_name(name: str):
     lowered = str(name or "").lower()
     for marker, government in NAMED_GOVERNMENTS.items():
@@ -137,7 +142,7 @@ def culture_archetype(kind: str, cradle: Dict[str, Any]) -> str:
     precipitation = float(cradle.get("precip_mm", 0.0))
     latitude = abs(float(cradle.get("lat", 0.0)))
     biome = str(cradle.get("biome", "open country")).lower()
-    if coast < 120:
+    if coast < COASTAL_KM:
         qualifier = "coastal"
     elif elevation > 900:
         qualifier = "upland"
@@ -300,7 +305,7 @@ class LoreForge:
             coast = cradle.get("coast_distance_km", 999.0)
             ns = "north" if lat >= 0 else "south"
             where = f"{abs(lat):.0f}° {ns}"
-            if coast < 80:
+            if coast < COASTAL_KM:
                 sit = f"on the coast at {where}"
             elif elev > 1200:
                 sit = f"in the highlands at {where}, {elev:.0f} m above the sea"

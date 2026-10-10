@@ -200,3 +200,20 @@ def biome_areas(grid, biome_id, names):
         out.append({"biome": nm, "area_km2": float(area[m].sum())})
     out.sort(key=lambda r: -r["area_km2"])
     return out
+
+
+def published_features(stats):
+    """The numbered features each measured list keeps, by name bucket.
+
+    Names are made for every feature the first measurement found (sixty
+    rivers, say) so a feature that moves up keeps its name, but the summary,
+    maps and dossiers keep only the largest (twenty). Readers that list or
+    count named features use these ids, not every name ever made.
+    """
+    out = {}
+    for bucket, key, prefix in (("rivers", "rivers", "R"), ("ranges", "mountain_ranges", "M"),
+                                ("deserts", "deserts", "D")):
+        rows = [row for row in stats.get(key) or [] if isinstance(row, dict)]
+        out[bucket] = {f"{prefix}{row['rank'] if isinstance(row.get('rank'), int) else index}"
+                       for index, row in enumerate(rows, 1)}
+    return out

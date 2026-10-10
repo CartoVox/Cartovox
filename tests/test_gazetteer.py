@@ -745,3 +745,27 @@ def test_a_river_ending_in_a_lake_names_the_lake_instead_of_a_mouth(world: Path)
     assert "Mouth" not in facts and "Flow at the mouth" not in facts
     assert facts["Ends in"]["value"].startswith("Stillmere at ")
     assert facts["Flow into the lake"]["status"] == "derived"
+
+
+def test_southern_rivers_and_senses_use_the_local_season_names(world: Path):
+    from world.gazetteer import _World, _climate_sections, _senses
+    cell = {"coordinates": {"cell_center_latitude": -30.0},
+            "hydrology": {"river": True, "mean_discharge_m3s": 40.0,
+                          "seasonal_discharge_m3s": {"midwinter": 90.0, "spring": 30.0,
+                                                     "midsummer": 10.0, "autumn": 20.0}}}
+    sections = _climate_sections(_World(str(world)), cell, -30.0, 10.0)
+    flow = next(fact for section in sections for fact in section["facts"] if fact["label"] == "Flow")
+    assert "highest in high summer" in flow["value"] and "lowest in deep winter" in flow["value"]
+    sound = _senses(_World(str(world)), cell, {})["sound"]
+    assert any("roars in high summer" in line for line in sound)
+
+
+def test_travel_rows_use_each_recorded_way_and_never_an_impossible_one():
+    from world.gazetteer import _travel_estimates
+    road = {"kind": "road", "length_km": 3512.0}
+    lane = {"kind": "sea lane", "length_km": 2945.0}
+    both = {row["mode"]: row for row in _travel_estimates(2800.0, [lane, road])}
+    assert both["foot"]["distance_km"] == 3512 and both["ship"]["distance_km"] == 2945
+    assert "ship" not in {row["mode"] for row in _travel_estimates(500.0, [])}
+    assert _travel_estimates(900.0, [], across_sea=True) == []
+    assert {row["mode"] for row in _travel_estimates(900.0, [lane], across_sea=True)} == {"ship"}

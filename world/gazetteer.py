@@ -111,6 +111,23 @@ SOUTHERN_LABELS = {
     "midwinter": "high summer", "spring": "autumn",
     "midsummer": "deep winter", "autumn": "spring",
 }
+
+
+def _local_season(season: str, lat: Any) -> str:
+    """A saved (northern-calendar) season as the people at ``lat`` name it."""
+    la = _num(lat)
+    if la is not None and la < 0:
+        return SOUTHERN_LABELS.get(season, season)
+    return SEASON_LABELS.get(season, season).lower()
+
+
+#: Biomes that are open country whatever their canopy score: their trees are
+#: groves and gallery woods, never a closed canopy.
+_OPEN_COUNTRY = {
+    "Tropical savanna": "savanna", "Temperate grassland": "grassland",
+    "Cold steppe": "steppe", "Semi-arid scrub": "scrub", "Tundra": "tundra",
+}
+
 SEASON_DECLINATION = {
     "midwinter": -1.0, "spring": 0.0, "midsummer": 1.0, "autumn": 0.0,
 }
@@ -514,6 +531,47 @@ class _World:
         return {row["id"]: row for row in self.settlements}
 
     @cached_property
+    def settlement_landmass(self) -> Dict[str, int]:
+        """Which landmass each settlement stands on (absent where unknown).
+
+        Natural regions never cross the sea and neighbour each other only
+        across land, so the regions joined by their neighbours are the
+        landmasses; a settlement's is that of the region under it.
+        """
+        import numpy as np
+        path = os.path.join(self.dir, "world_data.npz")
+        try:
+            with np.load(path, allow_pickle=False) as data:
+                if "physiographic_region" not in data.files:
+                    return {}
+                region_map = np.asarray(data["physiographic_region"])
+        except (OSError, ValueError):
+            return {}
+        parent: Dict[str, str] = {}
+
+        def find(key: str) -> str:
+            parent.setdefault(key, key)
+            while parent[key] != key:
+                parent[key] = parent[parent[key]]
+                key = parent[key]
+            return key
+
+        for region in self.regions:
+            for other in region.get("neighbours") or []:
+                parent[find(str(region["id"]))] = find(str(other))
+        roots: Dict[str, int] = {}
+        out = {}
+        for row in self.settlements:
+            try:
+                value = int(region_map[int(row["row"]), int(row["col"])])
+            except (TypeError, ValueError, IndexError):
+                continue
+            if value < 0:
+                continue
+            out[row["id"]] = roots.setdefault(find(f"phys_{value:04d}"), len(roots))
+        return out
+
+    @cached_property
     def settlements_by_name(self) -> Dict[str, dict]:
         return {row["name"].casefold(): row for row in self.settlements}
 
@@ -698,10 +756,25 @@ class _World:
 
                 raw = {season: at(f"season_{season}_precip_raw") for season in SEASONS}
                 total = sum(value for value in raw.values() if value)
+                # Temperature at the place's own height, not its frame box's.
+                from .seasonal_temperature import lapse_rate, season_temperature_at
+                native = data["elevation"].shape if "elevation" in files else None
+                lapse = lapse_rate(self.config)
+                heights = None
                 for season in SEASONS:
                     share = (raw[season] / total) if raw[season] and total else None
+                    temperature = None
+                    if native is not None:
+                        nr = min(native[0] - 1, max(0, int((90.0 - la) / 180.0 * native[0])))
+                        nc = min(native[1] - 1, max(0, int((lo + 180.0) / 360.0 * native[1])))
+                        if heights is None:
+                            from .seasonal_temperature import _smoothed_heights
+                            heights = _smoothed_heights(np.asarray(data["elevation"]), self.radius_km)
+                        temperature = _num(season_temperature_at(
+                            data, season, nr, nc, lapse, self.radius_km, heights))
                     out[season] = {
-                        "temperature_c": at(f"season_{season}_temperature"),
+                        "temperature_c": temperature if temperature is not None
+                        else at(f"season_{season}_temperature"),
                         "rain_share": share,
                         "wind_u": at(f"season_{season}_wind_u"),
                         "wind_v": at(f"season_{season}_wind_v"),
@@ -1159,7 +1232,14 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
                            f"{_pct(_num(ocean_mm) / _num(rain))} off the sea, {_pct(_num(recycled_mm) / _num(rain))} breathed out by the land", DERIVED))
     wind_from = _compass_from(climate.get("wind_east"), climate.get("wind_north"))
     if wind_from:
-        facts.append(_fact("Prevailing wind", f"from the {wind_from} at {_fmt(climate.get('wind_speed'), 1)} m/s"))
+        speeds = _seasonal_wind_speeds(world, lat, lon, cell)
+        annual = _num(climate.get("wind_speed"))
+        if speeds and annual is not None and annual < 0.5 * (sum(speeds) / len(speeds)):
+            facts.append(_fact("Prevailing wind", f"from the {wind_from} on balance, but it turns with the seasons: {_fmt(min(speeds), 1)}–{_fmt(max(speeds), 1)} m/s in each season, {_fmt(annual, 1)} m/s averaged over the year", DERIVED))
+        elif speeds:
+            facts.append(_fact("Prevailing wind", f"from the {wind_from}; {_fmt(min(speeds), 1)}–{_fmt(max(speeds), 1)} m/s through the seasons"))
+        else:
+            facts.append(_fact("Prevailing wind", f"from the {wind_from} at {_fmt(climate.get('wind_speed'), 1)} m/s"))
     aridity = ecology.get("aridity_index", fallback.get("aridity"))
     if aridity is not None:
         number = _num(aridity)
@@ -1205,7 +1285,7 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
         if seasonal:
             peak = max(seasonal, key=lambda key: _num(seasonal[key]) or 0.0)
             low = min(seasonal, key=lambda key: _num(seasonal[key]) or 0.0)
-            facts.append(_fact("Flow", f"{_fmt(hydrology.get('mean_discharge_m3s'))} m³/s on average; highest in {SEASON_LABELS.get(peak, peak).lower()} ({_fmt(seasonal[peak])} m³/s), lowest in {SEASON_LABELS.get(low, low).lower()} ({_fmt(seasonal[low])} m³/s)"))
+            facts.append(_fact("Flow", f"{_fmt(hydrology.get('mean_discharge_m3s'))} m³/s on average; highest in {_local_season(peak, lat)} ({_fmt(seasonal[peak])} m³/s), lowest in {_local_season(low, lat)} ({_fmt(seasonal[low])} m³/s)"))
         if _num(hydrology.get("floodplain_width_km")):
             facts.append(_fact("Floodplain", f"{_fmt(hydrology.get('floodplain_width_km'), 1)} km wide", DERIVED))
     elif _num(hydrology.get("drainage_km2")):
@@ -1258,7 +1338,17 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
         facts.append(_fact("Biome", fallback["biome"]))
     if ecology.get("canopy_fraction") is not None:
         canopy = _num(ecology["canopy_fraction"]) or 0.0
-        facts.append(_fact("Tree cover", f"{_pct(canopy)} — {'closed canopy' if canopy > 0.6 else 'open woodland' if canopy > 0.3 else 'scattered trees' if canopy > 0.1 else 'open ground'}", DERIVED))
+        biome_name = str(ecology.get("biome") or fallback.get("biome") or "")
+        open_kind = _OPEN_COUNTRY.get(biome_name)
+        if open_kind and canopy > 0.3:
+            # The canopy score measures how much tree the climate could hold;
+            # the biome says the country is open, so the trees stand in groves
+            # and along water rather than as a closed forest.
+            words = f"well-wooded {open_kind}: trees in groves and along watercourses, not a closed forest"
+        else:
+            words = ('closed canopy' if canopy > 0.6 else 'open woodland' if canopy > 0.3
+                     else 'scattered trees' if canopy > 0.1 else 'open ground')
+        facts.append(_fact("Tree cover", f"{_pct(canopy)} — {words}", DERIVED))
     natural = (cell or {}).get("natural_region") or {}
     if natural.get("name"):
         facts.append(_fact("Natural region", f"{natural['name']} ({natural.get('label')})", DERIVED))
@@ -1280,10 +1370,17 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
         facts.append(_fact("Ice age legacy", f"ice once lay {_m(glacial.get('maximum_ice_thickness_m'))} thick here; scoured rock, erratics and about {_fmt(glacial.get('subgrid_lakes_per_10000_km2'))} ponds per 10,000 km²", DERIVED))
     resources = (cell or {}).get("geological_resources") or {}
     if resources.get("primary") and _num(resources.get("prospectivity")):
-        facts.append(_fact("Under the ground", f"{resources['primary']} ({_pct(resources.get('prospectivity'))} prospectivity; {resources.get('interpretation') or 'not proven reserves'})"))
         potentials = resources.get("potentials") or {}
-        others = sorted(((k, _num(v) or 0.0) for k, v in potentials.items()), key=lambda kv: -kv[1])
-        others = [f"{k.replace('_', ' ')} {_pct(v)}" for k, v in others[1:4] if v >= 0.25]
+        ranked = sorted(((k, _num(v) or 0.0) for k, v in potentials.items()), key=lambda kv: -kv[1])
+        if not resources.get("primary_id"):
+            # No family is strong enough to name the province: the score is
+            # the strongest family's, so say which family it belongs to.
+            lead = (f"; the strongest family here is {ranked[0][0].replace('_', ' ')} at {_pct(ranked[0][1])}"
+                    if ranked and ranked[0][1] > 0 else "")
+            facts.append(_fact("Under the ground", f"no dominant mapped prospect{lead} ({resources.get('interpretation') or 'not proven reserves'})"))
+        else:
+            facts.append(_fact("Under the ground", f"{resources['primary']} ({_pct(resources.get('prospectivity'))} prospectivity; {resources.get('interpretation') or 'not proven reserves'})"))
+        others = [f"{k.replace('_', ' ')} {_pct(v)}" for k, v in ranked[1:4] if v >= 0.25]
         if others:
             facts.append(_fact("Also possible", ", ".join(others), DERIVED))
     fantasy = (cell or {}).get("fantasy") or {}
@@ -1293,6 +1390,19 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
     if section:
         out.append(section)
     return out
+
+
+def _seasonal_wind_speeds(world: _World, lat: Any, lon: Any, cell: Optional[dict]) -> List[float]:
+    """The wind speed of each saved season here (m/s).
+
+    The annual wind is the average of the seasons' wind vectors, so where the
+    wind turns with the seasons (a monsoon) it cancels to a near calm that no
+    season has: how hard the wind blows is read from the seasons.
+    """
+    if world is None:
+        return []
+    return [float(row["wind_speed"]) for row in _seasons(world, lat, lon, cell)
+            if row.get("wind_speed") is not None]
 
 
 def _seasons(world: _World, lat: Any, lon: Any, cell: Optional[dict]) -> List[dict]:
@@ -1420,7 +1530,25 @@ def _sky(world: _World, lat: Any, cell: Optional[dict]) -> Optional[dict]:
     return _section("sky", "Sky and calendar", facts)
 
 
-def _senses(world: _World, cell: Optional[dict], fallback: Mapping[str, Any]) -> Dict[str, List[str]]:
+def _worked_here(world: _World, fid: Optional[str], primary: str) -> Optional[bool]:
+    """Whether the market a settlement belongs to sells the goods of the
+    mineral province under it; None where there is no settlement to ask.
+
+    A province is a prospect. Only a worked deposit puts its metal in the
+    market (world/goods.py), and the dossier must not say the ground gives
+    what nobody there digs.
+    """
+    if not fid:
+        return None
+    from .markets import _ROCK, market_of
+    keys = set(_ROCK.get(primary, ()))
+    market = market_of(world.lore, fid) or {}
+    sold = {str(item.get("good")) for item in market.get("sells") or [] if isinstance(item, Mapping)}
+    return bool(keys & sold)
+
+
+def _senses(world: _World, cell: Optional[dict], fallback: Mapping[str, Any],
+            fid: Optional[str] = None) -> Dict[str, List[str]]:
     """What a character would notice. Rules over measurements; never canon."""
     climate = (cell or {}).get("climate") or {}
     hydrology = (cell or {}).get("hydrology") or {}
@@ -1449,7 +1577,11 @@ def _senses(world: _World, cell: Optional[dict], fallback: Mapping[str, Any]) ->
     elif rain is not None and rain < 250:
         out["sight"].append("dust on everything; water carried, guarded, paid for")
     wind_from = _compass_from(climate.get("wind_east"), climate.get("wind_north"))
-    speed = _num(climate.get("wind_speed"))
+    coordinates = (cell or {}).get("coordinates") or {}
+    speeds = _seasonal_wind_speeds(world, coordinates.get("cell_center_latitude", fallback.get("lat")),
+                                   coordinates.get("cell_center_longitude", fallback.get("lon")), cell) if cell else []
+    # How hard it blows is the seasons' typical speed, not the annual vector.
+    speed = sum(speeds) / len(speeds) if speeds else _num(climate.get("wind_speed"))
     if wind_from and speed:
         strength = "a gale" if speed > 14 else "a steady wind" if speed > 7 else "a light air"
         out["touch"].append(f"{strength} from the {wind_from}; smoke, washing and weathercocks all point away from it")
@@ -1480,7 +1612,8 @@ def _senses(world: _World, cell: Optional[dict], fallback: Mapping[str, Any]) ->
             values = [v for v in (_num(x) for x in seasonal.values()) if v is not None]
             if values and min(values) > 0 and max(values) / min(values) >= 2.5:
                 peak = max(seasonal, key=lambda key: _num(seasonal[key]) or 0.0)
-                out["sound"].append(f"a river that roars in {SEASON_LABELS[peak].lower()} and whispers the rest of the year")
+                here = ((cell or {}).get("coordinates") or {}).get("cell_center_latitude", fallback.get("lat"))
+                out["sound"].append(f"a river that roars in {_local_season(peak, here)} and whispers the rest of the year")
     elev = _num(surface.get("elevation_m", fallback.get("elevation_m")))
     if elev is not None and elev >= 2500:
         out["touch"].append("thin air that shortens breath and sleep; sun that burns in cold weather")
@@ -1493,7 +1626,10 @@ def _senses(world: _World, cell: Optional[dict], fallback: Mapping[str, Any]) ->
         out["sight"].append("field walls built from the stones the plough turned up")
     resources = (cell or {}).get("geological_resources") or {}
     primary = str(resources.get("primary") or "")
-    if primary and _num(resources.get("prospectivity")) and _num(resources.get("prospectivity")) > 0.5:
+    worked = _worked_here(world, fid, primary) if primary else None
+    if primary and worked is False and _num(resources.get("prospectivity")) and _num(resources.get("prospectivity")) > 0.5:
+        out["sight"].append("prospectors' pits and stained rock in the hills; nobody here works them yet")
+    elif primary and _num(resources.get("prospectivity")) and _num(resources.get("prospectivity")) > 0.5:
         if "Coal" in primary:
             out["smell"].append("coal smoke, sulphur in the fog")
         elif "Copper" in primary or "Iron" in primary:
@@ -1547,36 +1683,86 @@ def _nearest_settlements(world: _World, lat: Any, lon: Any, *, exclude: str = ""
     return out
 
 
-def _travel_estimates(distance_km: float, route: Optional[dict], port_to_port: bool) -> List[dict]:
+def _landmass_cover(world: _World, regions: Sequence[Mapping[str, Any]]) -> Dict[str, float]:
+    """Biome areas (km²) over the cells of a landmass's natural regions.
+
+    Read cell by cell from the saved biome map: counting each region
+    wholly as its dominant biome doubled some biomes' shares.
+    """
+    import numpy as np
+    from .biomes import BIOME_NAMES
+    from .sphere import Grid
+    ids = [int(str(r.get("id"))[5:]) for r in regions
+           if str(r.get("id") or "").startswith("phys_") and str(r.get("id"))[5:].isdigit()]
+    try:
+        with np.load(os.path.join(world.dir, "world_data.npz"), allow_pickle=False) as data:
+            if not {"physiographic_region", "biome_id"} <= set(data.files) or not ids:
+                return {}
+            cells = np.isin(np.asarray(data["physiographic_region"]), ids)
+            biome = np.asarray(data["biome_id"])[cells]
+            height, width = cells.shape
+    except (OSError, ValueError):
+        return {}
+    area = np.broadcast_to(Grid(width, height, world.radius_km).cell_area_km2, cells.shape)[cells]
+    out: Dict[str, float] = {}
+    for value in np.unique(biome):
+        if 0 <= int(value) < len(BIOME_NAMES):
+            out[BIOME_NAMES[int(value)]] = float(area[biome == value].sum())
+    return out
+
+
+def _travel_estimates(distance_km: float, routes: Iterable[dict], *,
+                      across_sea: bool = False) -> List[dict]:
+    """Days between two places by each way the world records.
+
+    A ship needs a recorded sea lane between them; walking, riding and a
+    caravan follow a recorded road (or a straight-line detour where there is
+    none) and are not offered between two landmasses.
+    """
+    routes = [row for row in routes or [] if isinstance(row, Mapping)]
+    lane = next((row for row in routes if row.get("kind") == "sea lane"), None)
+    road, railway = (next((row for row in routes if row.get("kind") == kind
+                           and row.get("length_km")), None) for kind in ("road", "railway"))
+    # Walkers and riders keep to the road; the line's own length stands in
+    # where a railway is the only way recorded.
+    overland = road or railway
     rows = []
     for mode, label, speed in TRAVEL_MODES:
         if mode == "ship":
-            if not (route and route.get("kind") == "sea lane") and not port_to_port:
+            if lane is None:
                 continue
-            length = route["length_km"] if route and route.get("length_km") else distance_km * 1.15
+            length = lane["length_km"] if lane.get("length_km") else distance_km * 1.15
         else:
-            if route and route.get("kind") in ("road", "railway") and route.get("length_km"):
-                length = route["length_km"]
+            if overland is not None:
+                length = overland["length_km"]
+            elif across_sea:
+                continue
             else:
                 length = distance_km * OVERLAND_DETOUR
         days = length / speed
         rows.append({"mode": mode, "label": label, "days": round(days, 1) if days < 10 else round(days),
                      "distance_km": round(length)})
-    if route and route.get("kind") == "railway" and route.get("length_km"):
+    if railway is not None:
         # A railway between the two: a train at its line's pace
         # (world/route_kinds.py), first in the list.
         from .route_kinds import RAIL_SPEED_KM_DAY, rail_kind
-        days = route["length_km"] / RAIL_SPEED_KM_DAY[rail_kind(route.get("route_class"))]
+        days = railway["length_km"] / RAIL_SPEED_KM_DAY[rail_kind(railway.get("route_class"))]
         rows.insert(0, {"mode": "rail", "label": "by rail",
                         "days": round(days, 1) if days < 10 else round(days),
-                        "distance_km": round(route["length_km"])})
+                        "distance_km": round(railway["length_km"])})
     return rows
 
 
 def _neighbours_for_settlement(world: _World, settlement: dict) -> List[dict]:
     rows = _nearest_settlements(world, settlement["lat"], settlement["lon"],
                                 exclude=settlement["id"], limit=MAX_NEIGHBOURS)
-    routes = {row["to"]: row for row in world.routes_by_endpoint.get(settlement["id"], [])}
+    # Every recorded way to each place: a pair can have a road and a sea lane.
+    every: Dict[str, List[dict]] = {}
+    for row in world.routes_by_endpoint.get(settlement["id"], []):
+        every.setdefault(row["to"], []).append(row)
+    # The row's headline route: the road or railway first, else the lane.
+    routes = {other: next((row for row in found if row["kind"] in ("road", "railway")), found[0])
+              for other, found in every.items()}
     ids = {row["id"].split(":", 1)[1] for row in rows}
     # Roads reach further than the nearest handful; a road's far end belongs here.
     for other_id, route in routes.items():
@@ -1594,14 +1780,18 @@ def _neighbours_for_settlement(world: _World, settlement: dict) -> List[dict]:
             "realm": (world.names.get("realms") or {}).get(realm_fid) if realm_fid else None,
             "port": bool(other["data"].get("port")),
         })
-    here_port = bool(settlement["data"].get("port"))
+    landmass = world.settlement_landmass
+    here = landmass.get(settlement["id"])
     for row in rows:
         other_id = row["id"].split(":", 1)[1]
         route = routes.get(other_id)
         row["route"] = ({"kind": route["kind"], "name": route.get("name"),
                          "route_class": route.get("route_class"), "length_km": route.get("length_km")}
                         if route else None)
-        row["travel"] = _travel_estimates(row["distance_km"], route, here_port and row.get("port", False))
+        there = landmass.get(other_id)
+        row["travel"] = _travel_estimates(
+            row["distance_km"], every.get(other_id, []),
+            across_sea=here is not None and there is not None and here != there)
     rows.sort(key=lambda row: (row["route"] is None, row["distance_km"]))
     return rows
 
@@ -2091,7 +2281,7 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
     origin = domestication.get("first_origin") or domestication.get("local_cradle") or {}
     if origin.get("founder_crops"):
         facts.append(_fact("Crops", ", ".join(map(str, origin["founder_crops"])).lower(), DERIVED,
-                           "the founder package of the nearest farming cradle"))
+                           "the founder package of the farming cradle whose reach covers this place"))
     if _num(domestication.get("farming_potential")) is not None:
         potential = _num(domestication.get("farming_potential"))
         facts.append(_fact("Farming", f"{_pct(potential)} potential — {'granary country' if potential > 0.6 else 'fields where the ground allows' if potential > 0.25 else 'herding and gathering more than ploughing'}", DERIVED))
@@ -2110,9 +2300,13 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
     resources = (cell or {}).get("geological_resources") or {}
     try:
         from world.travel_settings import RESOURCE_TRADE_GOODS
-        goods = RESOURCE_TRADE_GOODS.get(str(resources.get("primary") or ""))
+        primary = str(resources.get("primary") or "")
+        goods = RESOURCE_TRADE_GOODS.get(primary)
         if goods and _num(resources.get("prospectivity")) and _num(resources.get("prospectivity")) > 0.3:
-            facts.append(_fact("The ground gives", goods, DERIVED))
+            if _worked_here(world, fid, primary):
+                facts.append(_fact("The ground gives", goods, DERIVED))
+            else:
+                facts.append(_fact("The ground could give", f"{goods} — a {_pct(resources.get('prospectivity'))} prospect; no worked deposit supplies its market yet", MODELLED))
     except ImportError:  # pragma: no cover
         pass
     dossier["sections"].append(_section("livelihood", "Livelihood", facts))
@@ -2123,7 +2317,7 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
     dossier["lexicon"] = _lexicon(world, language or (pronunciation or {}).get("language") or "")
     dossier["sections"].append(_sky(world, settlement["lat"], cell))
     dossier["seasons"] = _seasons(world, settlement["lat"], settlement["lon"], cell)
-    dossier["senses"] = _senses(world, cell, data)
+    dossier["senses"] = _senses(world, cell, data, fid)
     dossier["neighbours"] = _neighbours_for_settlement(world, settlement)
     dossier["landmarks"] = _nearby_landmarks(world, settlement["lat"], settlement["lon"])
     natural = (cell or {}).get("natural_region") or {}
@@ -2645,7 +2839,7 @@ def _landmark_common(world: _World, dossier: Dict[str, Any], lat: Any, lon: Any,
     dossier["senses"] = _senses(world, cell, {})
     if radius_km:
         dossier["related"].extend(_settlements_within(world, lat, lon, radius_km))
-    dossier["neighbours"] = [dict(row, travel=_travel_estimates(row["distance_km"], None, False))
+    dossier["neighbours"] = [dict(row, travel=_travel_estimates(row["distance_km"], []))
                              for row in _nearest_settlements(world, lat, lon, limit=6)]
     dossier["landmarks"] = _nearby_landmarks(world, lat, lon, exclude_id=dossier["id"])
     civilization = (cell or {}).get("civilization") or {}
@@ -2681,18 +2875,11 @@ def _continent_dossier(world: _World, fid: str) -> Dict[str, Any]:
     if regions:
         regions.sort(key=lambda r: -(_num(r.get("area_km2")) or 0.0))
         facts.append(_fact("Natural regions", f"{len(regions)}: " + ", ".join(f"{r.get('name')} ({r.get('label')})" for r in regions[:8]), DERIVED))
-        try:
-            from .biomes import BIOME_NAMES
-            mix: Dict[str, float] = {}
-            for r in regions:
-                biome_id = r.get("dominant_biome_id")
-                if isinstance(biome_id, int) and 0 <= biome_id < len(BIOME_NAMES):
-                    mix[BIOME_NAMES[biome_id]] = mix.get(BIOME_NAMES[biome_id], 0.0) + (_num(r.get("area_km2")) or 0.0)
-            total = sum(mix.values()) or 1.0
-            if mix:
-                facts.append(_fact("Land cover", ", ".join(f"{b} {_pct(a / total)}" for b, a in sorted(mix.items(), key=lambda kv: -kv[1])[:6]), DERIVED))
-        except ImportError:  # pragma: no cover
-            pass
+        mix = _landmass_cover(world, regions)
+        total = sum(mix.values()) or 1.0
+        if mix:
+            facts.append(_fact("Land cover", ", ".join(f"{b} {_pct(a / total)}" for b, a in sorted(mix.items(), key=lambda kv: -kv[1])[:6]), MEASURED,
+                               "the saved biome of every cell on the landmass"))
         for r in regions[:MAX_LIST]:
             dossier["related"].append({"id": f"lands:{r['id']}", "name": r.get("name"), "kind": "lands", "relation": str(r.get("label") or "region")})
         realms, settlements = _related_from_links(world, [str(r["id"]) for r in regions])
@@ -2701,7 +2888,8 @@ def _continent_dossier(world: _World, fid: str) -> Dict[str, Any]:
         if realms:
             facts.append(_fact("Realms", ", ".join(r["name"] for r in realms), DERIVED))
     dossier["sections"].append(_section("landmass", "The landmass", facts))
-    _landmark_common(world, dossier, lat, lon, name=str(name), bucket="continents", fid=fid)
+    if _landmark_common(world, dossier, lat, lon, name=str(name), bucket="continents", fid=fid):
+        dossier["caveats"].append("Climate and ground are read at one cell at the landmass's centre, which may even be sea; the figures above describe the whole landmass.")
     return _finish(world, dossier)
 
 
@@ -2793,7 +2981,8 @@ def _desert_dossier(world: _World, fid: str) -> Dict[str, Any]:
             facts.append(_fact("Oases", "groundwater here can carry a town", DERIVED))
     dossier["sections"].append(_section("desert", "The desert", facts))
     dossier["related"].extend(_realms_listing(world, "deserts", str(name)))
-    _landmark_common(world, dossier, lat, lon, name=str(name), radius_km=radius, bucket="deserts", fid=fid)
+    if _landmark_common(world, dossier, lat, lon, name=str(name), radius_km=radius, bucket="deserts", fid=fid):
+        dossier["caveats"].append("Climate and ground are read at one cell at the desert's centre; the figures above are its averages.")
     return _finish(world, dossier)
 
 
@@ -3165,7 +3354,8 @@ def _land_dossier(world: _World, fid: str) -> Dict[str, Any]:
     realms, settlements = _related_from_links(world, [fid])
     dossier["related"].extend(realms)
     dossier["related"].extend(settlements[:MAX_LIST])
-    _landmark_common(world, dossier, lat, lon, name=name, bucket="physiography", fid=fid)
+    if _landmark_common(world, dossier, lat, lon, name=name, bucket="physiography", fid=fid):
+        dossier["caveats"].append("Climate and ground are read at one cell at the region's centre; the figures above describe the whole region.")
     page = world.page_for("lands", fid, name)
     if page:
         dossier["pages"].append(page)
@@ -3257,15 +3447,17 @@ def _world_dossier(world: _World) -> Dict[str, Any]:
             dossier["related"].append({"id": f"extremes:{fid}", "name": label,
                                        "kind": "extremes", "relation": subtitle})
     dossier["sections"].append(_sky(world, 0.0, None))
+    from .analysis import CONTINENT_MIN_AREA_KM2, published_features
+    published = published_features(summary)
     counts = [
-        _fact("Continents", str(len([r for r in (summary.get('landmasses') or []) if (_num(r.get('area_km2')) or 0) >= 2.0e6])), DERIVED),
+        _fact("Continents", str(len([r for r in (summary.get('landmasses') or []) if (_num(r.get('area_km2')) or 0) >= CONTINENT_MIN_AREA_KM2])), DERIVED),
         # A world whose realms are left to the author has none yet; the note
         # says where they come from rather than leave a bare "0".
         _fact("Realms", str(len(world.names.get("realms") or {})), DERIVED,
               "" if world.names.get("realms") else NO_REALMS_YET),
         _fact("Settlements", f"{len(world.settlements)} recorded, {sum(1 for r in world.settlements if r['data'].get('port'))} ports", DERIVED),
-        _fact("Named rivers", str(len(world.names.get("rivers") or {})), DERIVED),
-        _fact("Named ranges", str(len(world.names.get("ranges") or {})), DERIVED),
+        _fact("Named rivers", str(len(published["rivers"] & set(world.names.get("rivers") or {}))), DERIVED),
+        _fact("Named ranges", str(len(published["ranges"] & set(world.names.get("ranges") or {}))), DERIVED),
         _fact("Natural regions", str(len(world.regions)), DERIVED),
         _fact("Tongues", ", ".join(str(k).title() for k in (world.names.get("tongues") or {})), DERIVED),
     ]
