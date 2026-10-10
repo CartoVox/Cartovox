@@ -1045,6 +1045,10 @@ recorded here before Delta V7 is released.
   delayed preview. Isometric pointer edits focus the canvas so Undo works after
   inspector changes. Scene links, geometry, lighting, fog and exports retain
   their existing editing and saving behaviour.
+- **Choosing a world place keeps the list it is reading.** Opening Choose a
+  world place while Settlement Studio was still reading the saved worlds
+  cancelled that read and started it again; it now waits for the one under
+  way.
 - **Viewpoint pins show their view.** Following a viewpoint pin from the scene
   preview, or Go to in Viewpoints, closes the preview, so the saved plan or
   isometric view is on screen instead of hidden behind it.
