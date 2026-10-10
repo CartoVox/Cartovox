@@ -59,7 +59,7 @@ def test_lake_inspection_and_return_to_land_keep_readings_in_their_domain(atlas_
     water.scroll_into_view_if_needed()
     assert water.get_by_text("Not modelled for lakes", exact=True).is_visible()
     assert "4.11" not in water.inner_text()
-    assert 'small or shallow freshwater lake' in water.inner_text()
+    assert 'small freshwater lake' in water.inner_text()
     assert water.get_by_text('Protected ground', exact=True).count() == 1
     assert water.get_by_text('Unchanged', exact=True).count() == 1
     note = water.locator('[data-cell-lake-model]')

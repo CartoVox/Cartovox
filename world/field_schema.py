@@ -54,7 +54,7 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "depression_id": {"title": "Topographic depression identifier", "units": "category, negative is none"},
     "depression_depth_m": {"title": "Depression depth below spill surface", "units": "metres"},
     "lake_id": {"title": "Solved lake-node identifier", "units": "category, negative is none"},
-    "lake_regime_id": {"title": "Lake water-balance regime", "units": "category: 1 open, 2 closed fresh, 3 closed saline, 4 small or shallow freshwater lake, 5 evaporative pan"},
+    "lake_regime_id": {"title": "Lake water-balance regime", "units": "category: 1 open, 2 closed fresh, 3 closed saline, 4 small freshwater lake, 5 seasonal salt pan"},
     "lake_depth_m": {"title": "Solved standing-water depth", "units": "metres"},
     "lake_outlet": {"title": "Solved lake outlet cell", "units": "boolean, 1 outlet"},
     "runoff_annual_mm": {"title": "Annual surface and baseflow runoff", "units": "millimetres per year"},
