@@ -954,6 +954,11 @@ recorded here before Delta V7 is released.
 
 ## Compendium and Lore
 
+- **Market evidence stays valid when a world moves.** Goods evidence now
+  records the saved archive and the planet radius it actually reads, instead of
+  the whole settings file. Duplicating, moving or restoring a world, or building
+  it with more workers, no longer makes its markets look stale. Changing the
+  planet still does.
 - **Name and lore edits work on worlds saved without realms.** Renaming
   places or reapplying lore no longer fails on an older or minimal world whose
   saved data has no realm map. Its recorded population estimate is kept and

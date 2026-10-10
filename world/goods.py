@@ -261,8 +261,11 @@ def read(world_dir: str, places: Mapping[str, Mapping[str, Any]], *, strict: boo
     evidence = {"method": "saved_ground", "species_version": species_version, "habitat_version": HABITAT_VERSION,
                 "sampling_version": SAMPLING_VERSION, "land_radius_km": LAND_REACH_KM, "sea_radius_km": SEA_REACH_KM,
                 "deposit_rules_version": deposit_version, "missing": missing,
-                "source_files": {name: file_hash(os.path.join(world_dir, name))
-                                 for name in ("world_data.npz", "world_config.json")},
+                # The settings this evidence reads, not the settings file: it
+                # also records the folder and worker count, which must not
+                # make a moved, restored or faster-built world look stale.
+                "source_files": {"world_data.npz": file_hash(os.path.join(world_dir, "world_data.npz"))},
+                "ground_settings": {"radius_km": float(radius_km)},
                 "land_scope": "maximum land suitability among cell centres within 50 km of the settlement cell centre",
                 "sea_scope": "maximum marine suitability among cell centres within 250 km of a port cell centre",
                 "limits": "Cell-centre samples do not resolve sub-cell habitat; radii do not prove travel access. Habitat suitability and worked deposit placement do not establish yields, labour, technology or consumption."}

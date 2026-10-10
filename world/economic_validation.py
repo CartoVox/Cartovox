@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .economic_facts import resource_views
 from .freshness import file_hash
+from .species_ranges import saved_radius_km
 from .lore_status import field_status
 from .market_transport import connections, saved_records
 from .markets import REACH_KM, MARKET_RULES_VERSION, _craft_markets, reckon
@@ -102,8 +103,12 @@ def check_saved_economy(world_dir):
             ground = (row.get("provenance") or {}).get("ground_evidence") or {}
             missing.extend(ground.get("missing") or [])
             for name, fingerprint in (ground.get("source_files") or {}).items():
+                # Older evidence fingerprinted the whole settings file.
                 if name not in {"world_data.npz", "world_config.json"} or fingerprint != file_hash(root / name):
                     issues.append(f"{fid} has stale ground evidence: {name}")
+            settings = ground.get("ground_settings")
+            if settings is not None and settings != {"radius_km": float(saved_radius_km(str(root)))}:
+                issues.append(f"{fid} has stale ground evidence: planet radius")
             wanted = access["connections"][row["settlement"]] if access is not None else None
             if row.get("market_connections") != wanted:
                 issues.append(f"{fid} access differs from recorded transport paths")

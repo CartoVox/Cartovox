@@ -159,6 +159,23 @@ def test_saved_market_contradictions_fail_the_publication_check(saved_economy, c
     assert result.status == "error", result
 
 
+def test_ground_evidence_ignores_folder_and_workers_but_not_planet_radius(saved_economy):
+    lore_path = saved_economy / "world_lore.json"
+    config_path = saved_economy / "world_config.json"
+    lore = json.loads(lore_path.read_text())
+    for row in lore["markets"]:
+        row["provenance"]["ground_evidence"] = {"source_files": {}, "ground_settings": {"radius_km": 3200.}}
+    lore_path.write_text(json.dumps(lore))
+    assert check_saved_economy(saved_economy).status == "pass"
+    config = json.loads(config_path.read_text())
+    config.update(out_dir="/somewhere/else", climate_workers=4)
+    config_path.write_text(json.dumps(config))
+    assert check_saved_economy(saved_economy).status == "pass"
+    config_path.write_text(json.dumps(dict(config, radius_km=6371.)))
+    result = check_saved_economy(saved_economy)
+    assert result.status == "error" and "planet radius" in json.dumps(result.evidence)
+
+
 @pytest.mark.parametrize("version,status", [(1, "warning"), (None, "error"), (999, "error")])
 def test_older_goods_rules_are_explicitly_unverified_and_unknown_rules_rejected(saved_economy, version, status):
     path = saved_economy / "world_lore.json"
