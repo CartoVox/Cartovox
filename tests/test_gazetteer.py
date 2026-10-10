@@ -769,3 +769,19 @@ def test_travel_rows_use_each_recorded_way_and_never_an_impossible_one():
     assert "ship" not in {row["mode"] for row in _travel_estimates(500.0, [])}
     assert _travel_estimates(900.0, [], across_sea=True) == []
     assert {row["mode"] for row in _travel_estimates(900.0, [lane], across_sea=True)} == {"ship"}
+
+
+def test_the_wild_crop_package_is_not_called_the_farming_a_place_can_do(world: Path):
+    """The saved "farming potential" is the founder-crop package strength. As
+    "Farming 5% potential — herding and gathering more than ploughing" it
+    called rain-fed farming towns with good growing seasons herders."""
+    archive = world / "world_data.npz"
+    with np.load(archive) as saved:
+        fields = {key: saved[key] for key in saved.files}
+    fields["farming_potential"] = np.full((H, W), 0.05, np.float32)
+    np.savez_compressed(archive, **fields)
+    facts = _facts(build_gazetteer_entry(str(world), "cities:C1"), "livelihood")
+    assert "Farming" not in facts
+    assert facts["Wild crop package"]["value"] == "5% strength — few wild crops worth domesticating"
+    assert "not how well fields grow" in facts["Wild crop package"]["note"]
+    assert "herding" not in json.dumps(facts)

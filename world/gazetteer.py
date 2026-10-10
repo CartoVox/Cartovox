@@ -2284,7 +2284,14 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
                            "the founder package of the farming cradle whose reach covers this place"))
     if _num(domestication.get("farming_potential")) is not None:
         potential = _num(domestication.get("farming_potential"))
-        facts.append(_fact("Farming", f"{_pct(potential)} potential — {'granary country' if potential > 0.6 else 'fields where the ground allows' if potential > 0.25 else 'herding and gathering more than ploughing'}", DERIVED))
+        # The saved "farming potential" is the strength of the wild founder-
+        # crop package a farming cradle could start from (the inspector's
+        # "Farming package strength"), not whether fields grow here. Read as
+        # farming, it called towns with good growing seasons, in rain-fed
+        # farming country, herders; the growing seasons are the Agricultural
+        # calendar's to tell.
+        facts.append(_fact("Wild crop package", f"{_pct(potential)} strength — {'a rich founder-crop package' if potential > 0.6 else 'a partial founder-crop package' if potential > 0.25 else 'few wild crops worth domesticating'}", DERIVED,
+                           "how much a first farming people could domesticate from the wild here; not how well fields grow"))
     biome = ((cell or {}).get("ecology") or {}).get("biome") or data.get("biome")
     try:
         from .biome_traits import TERRAN_TRADE_GOODS
