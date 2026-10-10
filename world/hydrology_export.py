@@ -184,7 +184,7 @@ def build_hydrology_graph(hydrology: Any) -> dict:
                 'scope': 'Local annual shallow-reservoir depths before surface routing/source exclusions; baseflow is already part of runoff. No lake-seepage return or deep aquifer flux.'
             }} if getattr(hydrology, 'groundwater_flux_schema', None) == 1 else {}),
         },
-        "routing": "D-infinity distributed hillslopes and canonical channel DAG",
+        "routing": "Actual-ground split hillslopes, settled lake surfaces and native spill paths",
         **({'erosion': {
             'catchment_model_version': int(hydrology.erosion_flow_model_version),
             'catchment_basis': 'Actual-ground split flow with native flat routes and true pit terminals; ocean surface at terrain datum zero',

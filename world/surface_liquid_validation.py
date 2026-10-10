@@ -101,13 +101,25 @@ def check_source(fields, graph, *, radius_km):
         mask = indexes == identity
         if not mask.any() or np.any(mask & ~land):
             raise ValueError('Liquid source lake footprint is missing or outside land')
+        routing = node.get('routing') or {}
+        # Settled lakes (model 2) also wet a recorded share of the height
+        # group they are pinned on; that share receives the same liquid input.
+        share = np.zeros(land.size)
+        shoreline = np.asarray(routing.get('shoreline_cells', []), dtype=np.int64)
+        if shoreline.size:
+            fraction = float(routing.get('shoreline_fraction', 0.))
+            if (not 0. <= fraction <= 1. or (shoreline < 0).any() or (shoreline >= land.size).any()
+                    or mask.ravel()[shoreline].any()):
+                raise ValueError(f'Lake {identity} shoreline share is malformed')
+            share[shoreline] = fraction
+        weight = (mask.ravel().astype(float) + share).reshape(land.shape)
+        footprint = weight > 0
         with np.errstate(over='ignore', invalid='ignore'):
-            expected = np.sum(seasonal[:, mask] * area[mask][None, :], axis=1) * 1000.
-            tolerance = np.sum(_precision(seasonal[:, mask]) * area[mask][None, :], axis=1) * 1000.
+            expected = np.sum(seasonal[:, footprint] * (area * weight)[footprint][None, :], axis=1) * 1000.
+            tolerance = np.sum(_precision(seasonal[:, footprint]) * (area * weight)[footprint][None, :], axis=1) * 1000.
         tolerance += 64 * np.finfo(float).eps * expected
         if not np.isfinite(expected).all() or not np.isfinite(tolerance).all():
             raise ValueError('Liquid source volume exceeds finite numeric range')
-        routing = node.get('routing') or {}
         reported = np.asarray(routing.get('direct_liquid_seasonal_m3'), dtype=float)
         if (type(routing.get(VERSION)) is not int or routing.get(VERSION) != 1
                 or reported.shape != expected.shape or not np.isfinite(reported).all()

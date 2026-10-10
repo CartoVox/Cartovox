@@ -55,7 +55,7 @@ def test_each_erosion_pass_preserves_terrain_and_final_flow_matches_surface():
     np.testing.assert_array_equal(hyd.elev[constraint.mask], saved[constraint.mask])
     assert np.any(hyd.elev[~constraint.mask] != saved[~constraint.mask])
     check = Hydrology(grid, cfg, hyd.elev, land, climate.precip_annual, climate.temp_annual)
-    check.fill_depressions(); check.flow_directions(); check.accumulate()
+    check.run(erosion_passes=0)
     np.testing.assert_array_equal(check.max_slope, hyd.max_slope)
     np.testing.assert_array_equal(check.drainage_km2, hyd.drainage_km2)
 

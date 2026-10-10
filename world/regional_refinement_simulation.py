@@ -128,9 +128,10 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
         block = z[row * factor:(row + 1) * factor, col * factor:(col + 1) * factor]
         low = np.unravel_index(int(np.argmin(block)), block.shape)
         exits[row * factor + low[0], col * factor + low[1]] = True
-    # The world's depressions: where its routing surface stands above its
-    # ground, it routed its water across a filled hollow (a lake, a flat or
-    # a closed basin it spills out of). The fine routing does the same.
+    # The world's standing water: where its routing surface stands above its
+    # ground, the world routed its water across a lake surface. Settled worlds
+    # keep dry hollows at ground height; older worlds also lift their filled
+    # basins here. The fine routing follows whichever the parent recorded.
     coarse_routing = _take(fields, "hydrology_routing_elevation_m", window)
     floor = None
     if coarse_routing is not None:

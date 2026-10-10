@@ -273,16 +273,12 @@ class FeedbackFeatureTests(unittest.TestCase):
         hydro = Hydrology(
             grid, replace(CONFIG, width=grid.w, height=grid.h), elevation,
             np.ones(shape, bool), np.ones(shape), np.ones(shape))
-        hydro.filled = elevation
-        hydro.flow_directions()
+        hydro.run(erosion_passes=0)
 
         expected = 100.0 / (float(grid.dlon_km[row, col]) * 1000.0)
         self.assertAlmostEqual(float(hydro.max_slope[row, col]), expected, places=8)
         self.assertLess(float(hydro.max_slope[row, col]), 0.01)
-
-        hydro.drainage_km2 = np.asarray(grid.cell_area_km2, dtype=float).copy()
-        hydro.discharge_m3yr = np.ones(shape)
-        hydro.trace_rivers()
+        # A flat world with one low hill has no channel worth drawing.
         self.assertFalse(hydro.is_river.any())
 
     def test_precipitation_scale_uses_fixed_physical_bands(self):

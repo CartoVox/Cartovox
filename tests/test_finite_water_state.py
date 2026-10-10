@@ -225,7 +225,8 @@ def test_frozen_binding_uses_executable_bytes_and_refuses_a_changed_binary(tmp_p
 def test_real_hydrology_entry_point_does_not_import_the_frozen_minimum_pool(tmp_path):
     from tests.test_production_storage_forcing import production
     _, hyd, _ = production(cold=True)
-    assert hyd.lake_depth[3, 5] > 0  # preserved legacy proxy counterexample
+    # The old annual proxy painted a 1 cm pool here; settled lakes do not.
+    assert hyd.lake_depth[3, 5] == 0 and not hyd.water[3, 5]
     s = FiniteWaterSession.from_hydrology(hyd, steps_per_season=3)
     state, _ = s.advance(s.start(), steps=3)
     assert not state.depth_m.any() and state.completed_steps == 3

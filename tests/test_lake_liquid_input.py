@@ -40,13 +40,23 @@ def test_warm_nonuniform_rain_is_integrated_over_the_actual_water_footprint():
     rain[3, 5] = 5000.
     climate = SimpleNamespace(season_weights=np.array([1.]), seasons={
         'annual': {'precip_mm': rain, 'temperature': np.full(shape, 20.)}})
-    grid, hyd = basin(20., 100., climate, evaporation=10., two_levels=True)
-    assert hyd.lake_nodes
-    assert any(not n.hydrologically_open and len(n.cells) == 1 for n in hyd.lake_nodes)
-    for node in hyd.lake_nodes:
-        y, x = node.cells.T
-        expected = np.sum(rain[y, x] * grid.cell_area_km2[y, x]) * 1000.
-        assert node.precipitation_m3yr == pytest.approx(expected, rel=1e-13)
+    grid, hyd = basin(20., 100., climate, evaporation=3., two_levels=True)
+    # Settled closed lake: the 100 m floor is covered and the lake is pinned
+    # part-way across the 200 m cell, which receives its share of the rain.
+    (node,) = hyd.lake_nodes
+    assert not node.hydrologically_open and node.cells.tolist() == [[3, 5]]
+    assert node.level_m == 200. and node.routing['shoreline_cells'] == [3 * 12 + 6]
+    share = node.routing['shoreline_fraction']
+    assert 0. < share < 1.
+    weights = np.zeros(shape)
+    weights[3, 5] = 1.
+    weights[3, 6] = share
+    expected = np.sum(rain * weights * grid.cell_area_km2) * 1000.
+    assert node.precipitation_m3yr == pytest.approx(expected, rel=1e-13)
+    # A wetter world fills the whole hollow and passes the rest to the sea.
+    grid, wet = basin(20., 100., climate, evaporation=2., two_levels=True)
+    (full,) = wet.lake_nodes
+    assert full.hydrologically_open and full.cells.tolist() == [[3, 5], [3, 6]]
 
 
 def seasonal_basin():

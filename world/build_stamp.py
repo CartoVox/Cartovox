@@ -52,7 +52,9 @@ from typing import Any, Dict, Mapping, Optional
 #:      filled-surface escapes. The Erosion Lab uses the same routing basis.
 #: 9 -- Delta V7: lake direct inputs use rain and shared modeled snowmelt on
 #:      their actual water footprint, instead of unpartitioned basin-mean rain.
-GENERATOR_EPOCH = 9
+#: 10 -- Delta V7: lakes settle hollow by hollow (fill, spill, merge) and dry
+#:       land routes on actual ground; no 1 cm minimum pools or uphill rivers.
+GENERATOR_EPOCH = 10
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -91,6 +93,8 @@ GENERATOR_CHANGES = (
      "Erosion catchments follow actual ground to pits; rebuilding may change valleys, floodplains, ecology and settlement placement."),
     (9, "Delta V7",
      "Lakes receive rain and modeled snowmelt over their actual water footprint; rebuilding may change lakes, downstream rivers and ecology."),
+    (10, "Delta V7",
+     "Lakes settle hollow by hollow and rivers run downhill; rebuilding may remove tiny lakes and move rivers and ecology."),
 )
 
 

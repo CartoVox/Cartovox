@@ -117,7 +117,7 @@ def test_a_described_region_can_name_a_climate_or_seal_its_ground():
 
 def test_the_pipeline_places_the_zones_and_hydrology_honours_sealed_ground():
     override = (ROOT / "world" / "override.py").read_text(encoding="utf-8")
-    hydrology = (ROOT / "world" / "hydrology.py").read_text(encoding="utf-8")
+    settled = (ROOT / "world" / "settled_water.py").read_text(encoding="utf-8")
     assert "load_zones(cfg.out_dir)" in override
     assert "sealed=sealed_ground" in override
-    assert "contributes = self.land if self.sealed is None" in hydrology
+    assert "contributes = land if sources.sealed is None" in settled

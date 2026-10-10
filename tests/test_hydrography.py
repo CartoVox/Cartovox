@@ -84,9 +84,11 @@ def test_continuous_flow_splits_runoff_between_bracketing_receivers():
     hydro = Hydrology(
         grid, cfg, elevation, land,
         np.full(elevation.shape, 1000.0), np.full(elevation.shape, 15.0))
-    hydro.fill_depressions()
-    hydro.flow_directions()
-    interior = land & (hydro.max_slope > 1e-8)
+    hydro.run()
+    # Coastal land the sea surface floods is sea for water: no receivers.
+    interior = hydro.routing_land & (hydro.max_slope > 1e-8) & ~hydro.water
+    assert (land & ~hydro.routing_land).any()
+    assert hydro.lake_routing['sea_boundary']['flooded_coastal_land_cells'] > 0
     weights = hydro.flow_fraction_a + hydro.flow_fraction_b
     np.testing.assert_allclose(weights[interior], 1.0, atol=1e-9)
     assert (hydro.flow_fraction_a[interior] > 0.0).any()
@@ -105,13 +107,21 @@ def test_channel_graph_has_one_downstream_reach_and_no_loops():
         grid, cfg, elevation, land,
         np.full(elevation.shape, 1600.0), np.full(elevation.shape, 12.0)).run()
     assert hydro.river_reaches
+    down = hydro.channel_downstream.reshape(hydro.land.shape)
+    spill_steps = {(cells[i], cells[i + 1])
+                   for record in hydro.lake_routing["transfers"]
+                   for cells in [record["cells"]] for i in range(len(cells) - 1)}
+    flat = np.arange(hydro.land.size).reshape(hydro.land.shape)
     allowed_receiver = (
-        ((hydro.channel_downstream == hydro.flow_receiver_a)
-         & (hydro.flow_fraction_a > 0.0))
-        | ((hydro.channel_downstream == hydro.flow_receiver_b)
-           & (hydro.flow_fraction_b > 0.0))
-        | (hydro.channel_downstream < 0))
+        ((down == hydro.flow_receiver_a) & (hydro.flow_fraction_a > 0.0))
+        | ((down == hydro.flow_receiver_b) & (hydro.flow_fraction_b > 0.0))
+        | (down < 0) | hydro.water
+        | np.vectorize(lambda cell, target: (int(cell), int(target)) in spill_steps)(flat, down))
     assert allowed_receiver[land].all()
+    # A dry channel step never climbs the delivered ground.
+    dry = land & ~hydro.water & (down >= 0)
+    rise = hydro.elev.reshape(-1)[down[dry]] - hydro.elev[dry]
+    assert (rise <= 1e-9).all()
     assert all(branch["terminal_kind"] != "loop"
                for branch in hydro.river_branches)
     for reach in hydro.river_reaches:

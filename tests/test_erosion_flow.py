@@ -22,7 +22,7 @@ def explicit_area(g,z,land,sources):
 
 
 def test_hollow_stops_at_pit_and_does_not_borrow_an_ocean_escape_catchment():
-    g,cfg,z,land,m=hollow();m.accumulate()
+    g,cfg,z,land,m=hollow();m.run(erosion_passes=0)
     actual=contributing_area(g,z,land)
     expected,flow=explicit_area(g,z,land,land)
     np.testing.assert_allclose(actual,expected,rtol=1e-14)
@@ -56,7 +56,7 @@ def test_sealed_sources_polar_flats_and_nonmutation(width):
 
 
 def test_lab_and_production_share_ground_area_and_slope_on_one_resolution():
-    g,cfg,z,land,m=hollow();m.accumulate()
+    g,cfg,z,land,m=hollow();m.run(erosion_passes=0)
     bench=SimpleNamespace(grid=g,elevation=z,land=land,cfg=cfg,area_scale=1.)
     np.testing.assert_array_equal(erosion_lab._drainage(bench,z),contributing_area(g,z,land))
     np.testing.assert_array_equal(erosion_lab._max_slope(g,z),maximum_descent(g,z))
@@ -67,7 +67,7 @@ def test_lab_and_production_share_ground_area_and_slope_on_one_resolution():
 
 def test_production_excludes_sealed_local_sources():
     g,cfg,z,land,m=hollow();m.sealed=np.zeros(z.shape,bool);m.sealed[2:5,2:5]=True
-    m.accumulate()
+    m.run(erosion_passes=0)
     expected=erosion_increment(g,z,land,
         contributing_area(g,z,land,source_mask=land & ~m.sealed),m.max_slope,cfg)['elevation']
     m.erode();np.testing.assert_array_equal(m.elev,expected)

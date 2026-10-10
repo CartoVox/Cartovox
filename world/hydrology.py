@@ -268,10 +268,13 @@ class Hydrology:
     # ------------------------------------------------------------------
 
     def fill_depressions(self):
-        """Inventory remaining basins and their Priority-Flood routing potential.
+        """Inventory remaining basins and their Priority-Flood potential.
 
         Real terrain repair is separate; eligibility alone never removes a
         basin or establishes a physical dry channel through its obstruction.
+        The filled potential is an inventory, not the water routing surface:
+        ``classify_water`` replaces ``routing_elevation`` with the settled
+        water surface (ground, or lake level over standing water).
         """
         conditioned = condition_terrain(
             self.g, self.cfg, self.elev, self.land)
@@ -290,233 +293,32 @@ class Hydrology:
     # ------------------------------------------------------------------
 
     def flow_directions(self):
-        """Continuous downslope routing with a Priority-Flood flat fallback.
+        """Actual-ground slope and native step lengths.
 
-        Hydrology V2 accumulates hillslope runoff along a D-infinity-style flow
-        angle and proportions it between the two bracketing downslope cells.
-        The canonical channel later chooses one receiver, but its sub-cell
-        geometry retains the continuous angle.
+        Water is routed by ``classify_water`` on the actual ground and the
+        settled lake surfaces (lake routing model 2). Erosion, infiltration
+        and every ground consumer use this maximum positive descent in m/m.
         """
         g = self.g
-        z = getattr(self, "routing_elevation", self.filled)
-        nb = g.neighbors8(z)
-
         # Physical step length differs N-S vs E-W and with latitude.
-        step = np.empty((8,) + z.shape)
+        step = np.empty((8,) + self.land.shape)
         for k in range(8):
             de = D8_DX[k] * g.dlon_km
             dn = D8_DY[k] * g.dlat_km
             step[k] = np.hypot(de, dn)
-
         self.step_len = step
-        # Elevation is metres and horizontal step is kilometres. All consumers
-        # (wetlands, roads, deltas, erosion and surface geology) specify m/m,
-        # so convert the denominator here once instead of leaking a 1000x unit
-        # error into every downstream system.
-        slope = (z[None, :, :] - nb) / np.maximum(step * 1000.0, 1e-9)
-        # Erosion, infiltration and all ground consumers need actual terrain,
-        # not the imaginary filled surface used by the current routing proxy.
         from .terrain_metrics import maximum_descent, MODEL_VERSION
-        self.max_slope = maximum_descent(g,self.elev)
+        self.max_slope = maximum_descent(g, self.elev)
         self.terrain_slope_m_m = self.max_slope
         self.terrain_slope_model_version = MODEL_VERSION
-        neighbours = g.neighbors8(
-            np.arange(g.h * g.w, dtype=np.int64).reshape(g.h, g.w))
-        de, dn = g.gradient(z)
-        east = -de
-        north = -dn
-        theta = np.mod(np.arctan2(east, north), 2.0 * np.pi)
-        sector = theta / (np.pi / 4.0)
-        k0 = np.floor(sector).astype(np.int8) % 8
-        k1 = (k0 + 1) % 8
-        frac1 = sector - np.floor(sector)
-        frac0 = 1.0 - frac1
+        return self.max_slope
 
-        jj, ii = np.indices(z.shape)
-        s0 = slope[k0, jj, ii]
-        s1 = slope[k1, jj, ii]
-        receiver0 = neighbours[k0, jj, ii]
-        receiver1 = neighbours[k1, jj, ii]
-        valid0 = s0 > 1e-12
-        valid1 = s1 > 1e-12
-        # A locally lower cell can still point back into a filled depression.
-        # Require every distributed edge to also descend the Priority-Flood
-        # topological key: lower filled level, or shorter flat distance at the
-        # same level. This makes accumulation and the later channel graph DAGs.
-        filled_flat = np.asarray(self.filled, dtype=float).reshape(-1)
-        flat_distance = np.asarray(
-            getattr(self, "flat_distance", np.zeros(z.shape, dtype=np.int32)),
-            dtype=np.int32)
-        distance_flat = flat_distance.reshape(-1)
-        land_flat = self.land.reshape(-1)
-        current_level = np.asarray(self.filled, dtype=float)
-        current_distance = flat_distance
-
-        def topologically_downstream(receiver):
-            next_level = filled_flat[receiver]
-            same_level = np.abs(next_level - current_level) <= 1e-9
-            return ((~land_flat[receiver])
-                    | (next_level < current_level - 1e-9)
-                    | (same_level & (distance_flat[receiver] < current_distance)))
-
-        valid0 &= topologically_downstream(receiver0)
-        valid1 &= topologically_downstream(receiver1)
-        frac0 = np.where(valid0, frac0, 0.0)
-        frac1 = np.where(valid1, frac1, 0.0)
-        total = frac0 + frac1
-        frac0 = np.divide(frac0, total, out=np.zeros_like(frac0), where=total > 0)
-        frac1 = np.divide(frac1, total, out=np.zeros_like(frac1), where=total > 0)
-
-        needs_parent = self.land & (total <= 0.0)
-        parent = np.asarray(
-            getattr(self, "flood_parent", np.full(z.shape, -1, dtype=np.int64)),
-            dtype=np.int64)
-        for direction in range(8):
-            use = needs_parent & (neighbours[direction] == parent)
-            k0[use] = direction
-            receiver0[use] = parent[use]
-            receiver1[use] = parent[use]
-            frac0[use] = 1.0
-            frac1[use] = 0.0
-            theta[use] = direction * (np.pi / 4.0)
-
-        # Ocean is a boundary, not another routed surface cell.
-        frac0 = np.where(self.land, frac0, 0.0)
-        frac1 = np.where(self.land, frac1, 0.0)
-        receiver0 = np.where(self.land, receiver0, -1)
-        receiver1 = np.where(self.land, receiver1, -1)
-        self.flow_angle_rad = theta
-        self.flow_receiver_a = receiver0.astype(np.int64)
-        self.flow_receiver_b = receiver1.astype(np.int64)
-        self.flow_fraction_a = frac0.astype(np.float64)
-        self.flow_fraction_b = frac1.astype(np.float64)
-        self.flow_direction_a = k0.astype(np.int8)
-        self.flow_direction_b = k1.astype(np.int8)
-        choose_b = frac1 > frac0
-        self.flow_dir = np.where(choose_b, k1, k0).astype(np.int8)
-        self.channel_downstream = np.where(
-            choose_b, self.flow_receiver_b, self.flow_receiver_a).astype(np.int64)
-        self.is_sink = ~self.land | (self.channel_downstream < 0)
-        return self.flow_dir
-
-    def _downstream_index(self):
-        if hasattr(self, "channel_downstream"):
-            return np.asarray(self.channel_downstream, dtype=np.int64)
-        g = self.g
-        h, w = g.h, g.w
-        jj, ii = np.meshgrid(np.arange(h), np.arange(w), indexing="ij")
-        dy = D8_DY[self.flow_dir]
-        dx = D8_DX[self.flow_dir]
-        ny = jj + dy
-        nx = (ii + dx) % w
-        # Reflect at the poles the same way Grid.roll_y does
-        over_n = ny < 0
-        over_s = ny > h - 1
-        ny = np.clip(ny, 0, h - 1)
-        nx = np.where(over_n | over_s, (nx + w // 2) % w, nx)
-        return ny * w + nx
-
-    def accumulate(self):
-        """
-        Flow accumulation, weighted by local precipitation.
-
-        Processing cells in order of descending filled elevation guarantees a
-        cell is only visited after everything that drains into it, so a single
-        pass is enough -- no iteration to convergence.
-        """
-        g = self.g
-        h, w = g.h, g.w
-        contributes = self.land if self.sealed is None else (self.land & ~self.sealed)
-        area = np.where(contributes, g.cell_area_km2, 0.0)
-        seasonal_runoff_mm, names, weights = self._seasonal_runoff()
-        local_volumes = (
-            seasonal_runoff_mm / 1000.0
-            * g.cell_area_km2[None, :, :] * 1.0e6)
-        local_volumes = np.where(contributes[None, :, :], local_volumes, 0.0)
-
-        # Higher filled surfaces route first.  Across a flat, Priority-Flood
-        # distance decreases toward the outlet, so the secondary key keeps
-        # every parent after all of its contributors.
-        order = np.lexsort((
-            np.asarray(self.flat_distance).reshape(-1),
-            self.filled.reshape(-1)))[::-1]
-        land_flat = self.land.reshape(-1)
-        sink_flat = self.is_sink.reshape(-1)
-
-        acc_a = area.reshape(-1).astype(np.float64).copy()
-        acc_v = local_volumes.reshape(local_volumes.shape[0], -1).astype(
-            np.float64).copy()
-
-        recv_a = self.flow_receiver_a.reshape(-1)
-        recv_b = self.flow_receiver_b.reshape(-1)
-        weight_a = self.flow_fraction_a.reshape(-1)
-        weight_b = self.flow_fraction_b.reshape(-1)
-        for idx in order:
-            if not land_flat[idx] or sink_flat[idx]:
-                continue
-            a = int(recv_a[idx]); b = int(recv_b[idx])
-            wa = float(weight_a[idx]); wb = float(weight_b[idx])
-            if a >= 0 and wa > 0.0:
-                acc_a[a] += acc_a[idx] * wa
-                acc_v[:, a] += acc_v[:, idx] * wa
-            if b >= 0 and wb > 0.0:
-                acc_a[b] += acc_a[idx] * wb
-                acc_v[:, b] += acc_v[:, idx] * wb
-
-        self.drainage_km2 = acc_a.reshape(h, w)
-        self.discharge_seasonal_m3yr = acc_v.reshape(
-            local_volumes.shape[0], h, w)
-        self.discharge_m3yr = self.discharge_seasonal_m3yr.sum(axis=0)
-        seconds_year = (
-            float(self.cfg.year_length_days)
-            * float(self.cfg.day_length_hours) * 3600.0)
-        durations = np.maximum(np.asarray(weights, dtype=float), 1e-6)
-        seasonal_rate = self.discharge_seasonal_m3yr / (
-            durations[:, None, None] * seconds_year)
-        self.discharge_mean_m3s = self.discharge_m3yr / seconds_year
-        self.discharge_min_m3s = seasonal_rate.min(axis=0)
-        self.discharge_peak_m3s = seasonal_rate.max(axis=0)
+    def _prepare_sources(self):
+        """Seasonal runoff and direct liquid input, before any routing."""
+        runoff, names, weights = self._seasonal_runoff()
         self.discharge_season_names = tuple(names)
-        self.discharge_season_weights = durations
-        self.permanence_index = np.divide(
-            self.discharge_min_m3s, np.maximum(self.discharge_mean_m3s, 1e-9),
-            out=np.zeros((h, w), dtype=float),
-            where=self.discharge_mean_m3s > 0.0)
-        self._select_channel_receivers()
-        return self.drainage_km2
-
-    def _select_channel_receivers(self):
-        """Collapse the distributed hillslope field into a convergent channel tree.
-
-        D-infinity is intentionally dispersive while gathering hillslope runoff.
-        A river channel is not: once water organizes into a thalweg it follows a
-        single downstream branch until a legitimate delta.  Prefer the receiver
-        already carrying the greater accumulated discharge, with the angular
-        fraction as a tie-breaker, so neighbouring flow lines converge rather
-        than becoming parallel one-cell combs.
-        """
-
-        shape = self.land.shape
-        qa = np.zeros(shape, dtype=float)
-        qb = np.zeros(shape, dtype=float)
-        # A bracketing cell with zero angular fraction is not a receiver. It
-        # can be uphill or level and was previously allowed to win on its large
-        # accumulated discharge, which could redirect a channel into a cycle.
-        valid_a = (self.flow_receiver_a >= 0) & (self.flow_fraction_a > 1e-12)
-        valid_b = (self.flow_receiver_b >= 0) & (self.flow_fraction_b > 1e-12)
-        discharge = self.discharge_m3yr.reshape(-1)
-        qa[valid_a] = discharge[self.flow_receiver_a[valid_a]]
-        qb[valid_b] = discharge[self.flow_receiver_b[valid_b]]
-        scale = np.maximum(qa + qb, 1.0)
-        score_a = qa + self.flow_fraction_a * scale * 0.08
-        score_b = qb + self.flow_fraction_b * scale * 0.08
-        choose_b = valid_b & (~valid_a | (score_b > score_a))
-        self.channel_downstream = np.where(
-            choose_b, self.flow_receiver_b,
-            np.where(valid_a, self.flow_receiver_a, -1)).astype(np.int64)
-        self.flow_dir = np.where(
-            choose_b, self.flow_direction_b, self.flow_direction_a).astype(np.int8)
-        self.is_sink = ~self.land | (self.channel_downstream < 0)
+        self.discharge_season_weights = np.asarray(weights, dtype=float)
+        return runoff
 
     def _substrate_permeability(self):
         """Pre-soil infiltration capacity from geology and glacial legacy."""
@@ -675,360 +477,18 @@ class Hydrology:
     # ------------------------------------------------------------------
 
     def classify_water(self):
+        """Settle standing water and route discharge (lake routing model 2).
+
+        A lake is the annual equilibrium of its own hollow on the native
+        depression hierarchy: it rises from dry until its wet surface uses
+        the water delivered to it, spills at its saddle when full and merges
+        with full neighbours. Water that cannot cover one whole map cell is
+        recorded as a shoreline share, never painted. Each lake is then kept
+        or marked a salt pan whole: depth is asked of its deepest point and
+        size of its footprint, as before.
         """
-        Split standing water into freshwater lakes and endorheic salt pans.
-
-        Every test here is asked of the *basin*, not of the cell.
-
-        That distinction is the whole of it. Depression filling leaves water
-        over every closed hollow, and the obvious way to thin that down is to
-        require each cell to have real depth and real inflow. The depth test is
-        fine per cell. The inflow test is not: drainage accumulates *along* a
-        valley, so the cells carrying a large catchment are precisely the
-        thalweg threading the basin, and the margins -- where the water has not
-        gathered yet -- carry almost none. Intersecting a filled basin with
-        "cells with big catchments" therefore keeps the valley line and deletes
-        the lake around it, and what comes out is a body 400 km long and 25 km
-        wide: a lake shaped like a river, because a river is what was left.
-
-        Every world had one, which is what gave the whole atlas its tell.
-
-        A basin either receives a river or it does not, so inflow is measured
-        once per basin, and the basin is then kept or dropped whole.
-
-        A lake is also traced at its *shoreline*, not at its deepest contour.
-        Requiring every cell of a lake to be hundreds of metres deep sounds
-        conservative and is actually a way of having no lakes at all: applied to
-        Earth it rejects Victoria (84 m at its deepest), Erie (64 m) and
-        Titicaca, and it left this generator with 21 lake cells on a whole
-        planet -- 0.009% of land where Earth is near 1.8%. Depth is a property
-        of the deepest point of a basin, so that is where it is asked.
-
-        What the deep contour was really buying was protection from ribbons: at
-        a shoreline contour a river valley floors out into a one-cell string,
-        and a string that qualifies as a lake is the old lake-shaped-like-a-
-        river bug wearing a different hat. That is a question about *width*, so
-        it is asked directly -- a lake has to survive a one-cell erosion, i.e.
-        have an interior and not just a thalweg. Across six worlds that takes
-        the worst aspect ratio from degenerate to under 5 while leaving lake
-        cover at a median 1.7% of land.
-        """
-        return self._solve_lake_nodes()
-
-    def _solve_lake_nodes(self):
-        """Solve with all basin bypasses cut before any lake budget is read.
-
-        Interleaved basins can have early raw-flow exits into a basin whose
-        final cell precedes their own. Cutting that exit later would invalidate
-        an already solved budget. Author-vetoed basins are removed and the
-        network replayed from its original volumes until no new veto occurs.
-        """
-        seasonal = getattr(self, "discharge_seasonal_m3yr", self.discharge_m3yr[None, ...])
-        original = seasonal.copy()
-        excluded = set()
-        while True:
-            seasonal[...] = original
-            result = self._solve_lake_nodes_pass(excluded)
-            if result is not None:
-                self.lake_routing["excluded_basins"] = sorted(excluded)
-                return result
-
-    def _solve_lake_nodes_pass(self, excluded):
-        """One acyclic budget pass over the current candidate basin set."""
-
-        g, cfg = self.g, self.cfg
-        shape = self.land.shape
-        z = np.asarray(self.elev, dtype=float)
-        area = np.asarray(g.cell_area_km2, dtype=float)
-        lake = np.zeros(shape, dtype=bool)
-        pan = np.zeros(shape, dtype=bool)
-        lake_id = np.full(shape, -1, dtype=np.int32)
-        water_depth = np.zeros(shape, dtype=np.float32)
-        regime_id = np.zeros(shape, dtype=np.int8)
-        nodes = []
-
-        preserved_basins = [
-            basin for basin in getattr(self, "depression_basins", [])
-            if basin.conditioning == "preserve" and basin.id not in excluded]
-        from .lake_routing import LakeRouting, MODEL_VERSION
-        order = np.lexsort((self.flat_distance.reshape(-1), self.filled.reshape(-1)))[::-1]
-        seasonal_grid = getattr(self, "discharge_seasonal_m3yr", self.discharge_m3yr[None, ...])
-        router = LakeRouting(
-            np.stack((self.flow_receiver_a, self.flow_receiver_b)),
-            np.stack((self.flow_fraction_a, self.flow_fraction_b)),
-            seasonal_grid, self.land, order)
-        # Every outlet is strictly later than all its basin's cells. Ordering
-        # basins by their last cell therefore also orders their water budgets.
-        preserved_basins.sort(key=lambda basin: int(router.rank[
-            basin.cells[:, 0] * g.w + basin.cells[:, 1]].max()))
-        tokens = {}
-        rejected = set()
-        for basin in preserved_basins:
-            flat_cells = basin.cells[:, 0] * g.w + basin.cells[:, 1]
-            _, tokens[basin.id] = router.intercept(flat_cells)
-        for basin in preserved_basins:
-            cells = np.asarray(basin.cells, dtype=np.int64)
-            ys, xs = cells[:, 0], cells[:, 1]
-            if cells.size == 0:
-                rejected.add(basin.id)
-                continue
-            temperature_c = float(np.average(
-                self.temp[ys, xs], weights=area[ys, xs]))
-            aridity = float(np.average(
-                np.clip(1.0 - self.precip[ys, xs] / 850.0, 0.0, 1.0),
-                weights=area[ys, xs]))
-            potential_evap_mm = max(
-                220.0, 520.0 + 32.0 * max(temperature_c, 0.0))
-            potential_evap_mm *= float(cfg.lake_evaporation_scale)
-            seepage_mm = float(cfg.lake_seepage_mm_yr) * (
-                0.55 + 0.90 * np.clip(aridity, 0.0, 1.0))
-
-            season_weights = np.asarray(getattr(self, "discharge_season_weights", [1.]), dtype=float)
-            ground = z[ys, xs]
-            order = np.argsort(ground)
-            cumulative_area = np.cumsum(area[ys[order], xs[order]])
-            spill_level = float(basin.spill_elevation_m)
-            spill_wet = ground < spill_level + 1e-6
-            spill_area = float(area[ys[spill_wet], xs[spill_wet]].sum())
-            if spill_area <= 0.0:
-                rejected.add(basin.id)
-                continue
-
-            flat_cells = ys * g.w + xs
-            if router.rank[int(basin.outlet_cell)] <= router.rank[flat_cells].max():
-                raise ValueError("Lake outlet must be downstream of every basin cell")
-            intercepted_edges = tokens[basin.id]
-            routed_seasonal_inflow = router.boundary_flux(intercepted_edges)
-
-            # m3/yr: one millimetre over one square kilometre is 1,000 m3.
-            if self.climate is not None and getattr(self.climate, "seasons", None):
-                seasonal_temp_c = np.array([
-                    float(np.average(
-                        self.climate.seasons[name]["temperature"][ys, xs],
-                        weights=area[ys, xs]))
-                    for name in self.discharge_season_names
-                ])
-                seasonal_evap_mm = np.maximum(
-                    220.0, 520.0 + 32.0 * np.maximum(seasonal_temp_c, 0.0))
-                seasonal_evap_mm *= (
-                    float(cfg.lake_evaporation_scale) * season_weights)
-            else:
-                seasonal_evap_mm = np.array([potential_evap_mm], dtype=float)
-            seasonal_seep_mm = seepage_mm * season_weights
-
-            def direct_liquid(wet_mask):
-                # mm in each season * km2 * 1000 = m3 in that season.
-                # Sum the actual water footprint, not the whole-basin mean.
-                return np.sum(self.surface_liquid_seasonal_mm[:, ys[wet_mask], xs[wet_mask]]
-                              * area[ys[wet_mask], xs[wet_mask]][None, :] * 1000., axis=1)
-
-            def external_inflow(wet_mask):
-                """Remove runoff generated on the future water surface.
-
-                That precipitation is accounted for explicitly below. Without
-                this subtraction a lake receives its own rain twice: once as
-                routed terrestrial runoff and again as direct precipitation.
-                """
-                wet_mask = np.asarray(wet_mask, dtype=bool).copy()
-                if self.sealed is not None:
-                    wet_mask &= ~self.sealed[ys, xs]
-                if hasattr(self, "runoff_seasonal_mm"):
-                    local = np.sum(
-                        self.runoff_seasonal_mm[:, ys[wet_mask], xs[wet_mask]]
-                        * area[ys[wet_mask], xs[wet_mask]][None, :] * 1000.0,
-                        axis=1)
-                    return np.maximum(routed_seasonal_inflow - local, 0.0)
-                local = float(np.sum(
-                    self.runoff_annual_mm[ys[wet_mask], xs[wet_mask]]
-                    * area[ys[wet_mask], xs[wet_mask]] * 1000.0))
-                return np.maximum(routed_seasonal_inflow - local, 0.0)
-
-            seasonal_inflow = external_inflow(spill_wet)
-            inflow = float(seasonal_inflow.sum())
-
-            precip_spill = float(direct_liquid(spill_wet).sum())
-            evap_spill = float(seasonal_evap_mm.sum()) * spill_area * 1000.0
-            seep_spill = float(seasonal_seep_mm.sum()) * spill_area * 1000.0
-            available_at_spill = inflow + precip_spill - evap_spill - seep_spill
-            open_lake = available_at_spill > 0.0
-
-            if open_lake:
-                level = spill_level
-            else:
-                level = spill_level
-                for _ in range(3):
-                    trial_wet = ground < level
-                    seasonal_inflow = external_inflow(trial_wet)
-                    inflow = float(seasonal_inflow.sum())
-                    trial_area = float(area[ys[trial_wet], xs[trial_wet]].sum())
-                    liquid_mm = (float(direct_liquid(trial_wet).sum()) / (trial_area * 1000.)
-                                 if trial_area > 0. else 0.)
-                    net_loss_mm = max(
-                        float(seasonal_evap_mm.sum()) + seepage_mm - liquid_mm, 1.0)
-                    target_area = inflow / (net_loss_mm * 1000.0)
-                    target_area = float(np.clip(
-                        target_area, area[ys, xs].min(), spill_area))
-                    index = int(np.searchsorted(
-                        cumulative_area, target_area, side="left"))
-                    index = min(index, len(order) - 1)
-                    level = min(
-                        spill_level, float(ground[order[index]]) + 0.01)
-
-            wet = ground < level
-            if not wet.any():
-                rejected.add(basin.id)
-                continue
-            wy, wx = ys[wet], xs[wet]
-            authored_land = getattr(self, "authored_land_mask", None)
-            if authored_land is not None and np.any(authored_land[wy, wx]):
-                # Decide before routing lake flux. Clipping the painted water
-                # after solving would leave phantom lakes in the river graph.
-                rejected.add(basin.id)
-                continue
-            lake_exclusions = np.asarray(getattr(
-                self, "lake_exclusion_mask", np.zeros(shape, dtype=bool)),
-                dtype=bool)
-            excluded_anchors = lake_exclusions[wy, wx]
-            if excluded_anchors.any():
-                counts = getattr(self, "lake_exclusion_counts", {})
-                for anchor_y, anchor_x in zip(
-                        wy[excluded_anchors], wx[excluded_anchors]):
-                    counts[(int(anchor_y), int(anchor_x))] = int(wet.sum())
-                self.lake_exclusion_counts = counts
-                rejected.add(basin.id)
-                continue
-            seasonal_inflow = external_inflow(wet)
-            inflow = float(seasonal_inflow.sum())
-            wet_area = float(area[ys[wet], xs[wet]].sum())
-            maximum_depth = float(level - ground[wet].min())
-            deep_enough = maximum_depth >= float(cfg.lake_min_depth_m)
-            large_enough = wet_area >= float(cfg.lake_min_area_km2)
-            permanent = deep_enough and large_enough
-            saline = (not open_lake and aridity >= float(
-                cfg.lake_closed_salinity_aridity))
-            if permanent:
-                regime = "open" if open_lake else (
-                    "closed_saline" if saline else "closed_fresh")
-            else:
-                regime = "seasonal_salt_pan" if saline else "small_freshwater_lake"
-
-            node_id = len(nodes)
-            if permanent or not saline:
-                lake[wy, wx] = True
-                regime_id[wy, wx] = {
-                    "open": 1, "closed_fresh": 2, "closed_saline": 3,
-                    "small_freshwater_lake": 4}[regime]
-            else:
-                pan[wy, wx] = True
-                regime_id[wy, wx] = 5
-            lake_id[wy, wx] = node_id
-            water_depth[wy, wx] = np.maximum(level - z[wy, wx], 0.0)
-
-            seasonal_precipitation = direct_liquid(wet)
-            seasonal_evaporation = seasonal_evap_mm * wet_area * 1000.0
-            seasonal_seepage = seasonal_seep_mm * wet_area * 1000.0
-            precipitation_volume = float(seasonal_precipitation.sum())
-            evaporation_volume = float(seasonal_evaporation.sum())
-            seepage_volume = float(seasonal_seepage.sum())
-            outflow = max(
-                0.0, inflow + precipitation_volume
-                - evaporation_volume - seepage_volume) if open_lake else 0.0
-            seasonal_net = np.maximum(
-                seasonal_inflow + seasonal_precipitation
-                - seasonal_evaporation - seasonal_seepage, 0.0)
-            if open_lake and outflow > 0.0:
-                variable = seasonal_net / max(float(seasonal_net.sum()), 1.0)
-                allocation = 0.62 * season_weights + 0.38 * variable
-                allocation /= max(float(allocation.sum()), 1e-9)
-                seasonal_outflow = outflow * allocation
-            else:
-                seasonal_outflow = np.zeros_like(seasonal_inflow)
-            storage_change = (
-                inflow + precipitation_volume - evaporation_volume
-                - seepage_volume - outflow)
-            volume_m3 = float((
-                np.maximum(level - z[wy, wx], 0.0)
-                * area[wy, wx] * 1.0e6).sum())
-            residence = volume_m3 / max(outflow, inflow, 1.0)
-            nodes.append(LakeNode(
-                id=node_id,
-                basin_id=int(basin.id),
-                cells=np.column_stack((wy, wx)).astype(np.int64),
-                regime=regime,
-                hydrologically_open=bool(open_lake),
-                level_m=float(level),
-                area_km2=wet_area,
-                volume_km3=volume_m3 / 1.0e9,
-                maximum_depth_m=maximum_depth,
-                pit=int(basin.pit),
-                spill_cell=int(basin.spill_cell),
-                outlet_cell=int(basin.outlet_cell) if open_lake else -1,
-                inflow_m3yr=inflow,
-                precipitation_m3yr=precipitation_volume,
-                evaporation_m3yr=evaporation_volume,
-                seepage_m3yr=seepage_volume,
-                outflow_m3yr=outflow,
-                seasonal_outflow_m3yr=tuple(
-                    float(value) for value in seasonal_outflow),
-                storage_change_m3yr=storage_change,
-                residence_time_years=residence,
-                routing={"model_version": MODEL_VERSION,
-                    "surface_liquid_schema": 1,
-                    "direct_liquid_seasonal_m3": seasonal_precipitation.tolist(),
-                    "regime_basis": "Size/depth and annual water-balance class; size alone does not establish seasonal drying.",
-                    "boundary_edge_count": len(intercepted_edges[1]),
-                    "intercepted_seasonal_m3": routed_seasonal_inflow.tolist(),
-                    "displaced_runoff_seasonal_m3": (routed_seasonal_inflow - seasonal_inflow).tolist()},
-            ))
-            router.release(int(basin.outlet_cell), seasonal_outflow)
-
-        if rejected:
-            excluded.update(rejected)
-            return None
-
-        self.discharge_seasonal_m3yr = router.volumes.reshape(seasonal_grid.shape)
-        self.discharge_m3yr = self.discharge_seasonal_m3yr.sum(axis=0)
-        seconds_year = float(cfg.year_length_days) * float(cfg.day_length_hours) * 3600.
-        weights = np.asarray(getattr(self, "discharge_season_weights", [1.]), dtype=float)
-        rates = self.discharge_seasonal_m3yr / (seconds_year * weights[:, None, None])
-        self.discharge_mean_m3s = self.discharge_m3yr / seconds_year
-        self.discharge_min_m3s = rates.min(axis=0)
-        self.discharge_peak_m3s = rates.max(axis=0)
-        self.permanence_index = self.discharge_min_m3s / np.maximum(self.discharge_mean_m3s, 1e-9)
-        self.lake_routing = {"model_version": MODEL_VERSION,
-            "surface_liquid": {
-                "schema_version": 1, "snow_model_version": self.snow_model_version,
-                "annual_field": "surface_liquid_annual_mm",
-                "seasonal_fields": [f"surface_liquid_{name}_mm" for name in self.discharge_season_names],
-                "scope": "Direct rain plus shared degree-day snowmelt before terrestrial losses, integrated over the fixed annual water footprint. Excludes glacier melt; not a lake ice/thermal model or finite storage forecast. Legacy direct_precipitation budget key denotes this liquid input."},
-            "method": "All candidate basin exits cut before solving; releases propagated on both distributed branches",
-            "season_weights": weights.tolist(), "seconds_per_year": seconds_year,
-            "solved_basins": len(nodes), "roundoff_clipped_m3": router.roundoff_clipped_m3,
-            "limits": "Equilibrium-area lake proxy with reported storage residual; not a time-resolved lake forecast. "
-                      "Small preserved basins participate even when below permanent-lake display thresholds. "
-                      "Authored dry ground and lake exclusions retain their explicit exceptions."}
-        self.lake = lake
-        self.salt_pan = pan
-        self.water = lake | pan
-        self.lake_id = lake_id
-        self.lake_regime_id = regime_id
-        self.lake_depth = water_depth
-        self.lake_nodes = nodes
-        self.lake_outlet = np.zeros(shape, dtype=bool)
-        for node in nodes:
-            if node.outlet_cell >= 0:
-                oy, ox = divmod(int(node.outlet_cell), g.w)
-                if self.land[oy, ox] and not self.water[oy, ox]:
-                    self.lake_outlet[oy, ox] = True
-        return self.lake
-
-    def _has_interior(mask, ys, xs, h, w):
-        """True if any cell of the basin has all four neighbours inside it."""
-        up = mask[np.clip(ys - 1, 0, h - 1), xs]
-        down = mask[np.clip(ys + 1, 0, h - 1), xs]
-        left = mask[ys, (xs - 1) % w]
-        right = mask[ys, (xs + 1) % w]
-        return bool((up & down & left & right).any())
+        from .settled_water import settle
+        return settle(self)
 
     # ------------------------------------------------------------------
 
@@ -1055,8 +515,14 @@ class Hydrology:
         excluded = np.asarray(getattr(
             self, "channel_exclusion_mask", np.zeros((h, w), dtype=bool)),
             dtype=bool)
-        down = self._downstream_index().reshape(-1)
+        # Ground a settled lake partly covers at its exact level is shoreline,
+        # not a channel bed: a river ends there as it does at open water.
+        shoreline = np.asarray(getattr(
+            self, "shoreline_wet_fraction", np.zeros((h, w))), dtype=float) > 0.
+        down = np.asarray(self.channel_downstream, dtype=np.int64).reshape(-1)
         land_flat = self.land.reshape(-1)
+        # Land the sea surface floods ends a river at the sea, like ocean.
+        sea_flat = ~np.asarray(getattr(self, "routing_land", self.land), dtype=bool).reshape(-1)
         sink_flat = self.is_sink.reshape(-1)
         convergent = np.ones((h, w), dtype=bool)
         # A channel is decided on the channel tree,
@@ -1068,21 +534,12 @@ class Hydrology:
         # fan of parallel strips.  The saved drainage, discharge, lakes
         # and erosion are untouched; only which cells are drawn and
         # graphed as channels changes.
-        flat_distance = np.asarray(getattr(
-            self, "flat_distance", np.zeros((h, w), dtype=np.int32)))
-        order = np.lexsort((flat_distance.reshape(-1),
-                            np.asarray(self.filled).reshape(-1)))[::-1]
+        # Contributors before receivers on the settled channel forest.
+        order = np.asarray(self.channel_order, dtype=np.int64)
         area_flat = np.broadcast_to(
             np.asarray(g.cell_area_km2, dtype=float), (h, w)).reshape(-1)
-        # A receiver that carries no flow fraction is a placeholder from
-        # the distributed routing, not a channel edge: a level cell with
-        # nowhere to go ends the tree instead of leaking area sideways.
-        routed = np.ones(h * w, dtype=bool)
-        if hasattr(self, "flow_fraction_a"):
-            routed = ((np.asarray(self.flow_fraction_a).reshape(-1) > 0.0)
-                      | (np.asarray(self.flow_fraction_b).reshape(-1) > 0.0))
         tree_km2, path_cells = channel_tree(
-            down, order, land_flat, sink_flat | ~routed, area_flat)
+            down, order, land_flat, sink_flat, area_flat)
         drain = tree_km2.reshape(h, w)
         self.channel_drainage_km2 = drain
         self.flow_path_cells = path_cells.reshape(h, w)
@@ -1093,7 +550,7 @@ class Hydrology:
         if min_convergence > 0.0:
             convergent = self.flow_convergence >= min_convergence
         base_channel = (
-            self.land & ~water & ~excluded & convergent
+            self.land & ~water & ~shoreline & ~excluded & convergent
             & (drain >= effective_threshold))
         if hasattr(self, "discharge_mean_m3s"):
             perennial = (
@@ -1119,8 +576,8 @@ class Hydrology:
 
         if hasattr(self, "flow_convergence"):
             # Convergence starts channels; continuity keeps them whole.
-            allowed = (land_flat & ~water.reshape(-1) & ~excluded.reshape(-1)
-                       & ~sink_flat)
+            allowed = (land_flat & ~water.reshape(-1) & ~shoreline.reshape(-1)
+                       & ~excluded.reshape(-1) & ~sink_flat)
             river_flat, regime_flat = channel_continuity(
                 is_river.reshape(-1), down, order, allowed,
                 self.channel_regime_id.reshape(-1))
@@ -1143,8 +600,7 @@ class Hydrology:
         heads = [i for i in idxs if inflow[i] == 0]
         # Length of the step each cell actually takes, not a blanket diagonal:
         # using the diagonal everywhere inflates every river by up to 41%.
-        jj, ii = np.meshgrid(np.arange(h), np.arange(w), indexing="ij")
-        seg_len = self.step_len[self.flow_dir, jj, ii].reshape(-1)
+        seg_len = np.asarray(self.channel_step_km, dtype=float).reshape(-1)
         rivers = []
         visited_main = np.zeros(h * w, dtype=bool)
 
@@ -1158,8 +614,8 @@ class Hydrology:
             terminal_lake_id = -1
             while guard < 20000:
                 guard += 1
-                if sink_flat[cur] or not land_flat[cur]:
-                    terminal_kind = "ocean" if not land_flat[cur] else "sink"
+                if sink_flat[cur] or sea_flat[cur]:
+                    terminal_kind = "ocean" if sea_flat[cur] else "sink"
                     break
                 nxt = int(down[cur])
                 if nxt < 0:
@@ -1180,7 +636,7 @@ class Hydrology:
                 path.append(nxt)
                 seen.add(nxt)
                 cur = nxt
-                if not land_flat[cur]:
+                if sea_flat[cur]:
                     terminal_kind = "ocean"
                     break
             if len(path) < 6:
@@ -1250,7 +706,7 @@ class Hydrology:
         self.deltas = self.find_deltas(rivers)
         branch_lengths = [float(r["length_km"]) for r in self.river_branches]
         outlet_count = sum(
-            not bool(land_flat[int(r["path"][-1])]) for r in self.river_branches)
+            bool(sea_flat[int(r["path"][-1])]) for r in self.river_branches)
         routed_steps = []
         for branch in self.river_branches:
             path = np.asarray(branch["path"], dtype=np.int64)
@@ -1301,7 +757,7 @@ class Hydrology:
         water = np.asarray(
             getattr(self, "water", np.zeros(self.land.shape)),
             dtype=bool).reshape(-1)
-        downstream = self._downstream_index().reshape(-1)
+        downstream = np.asarray(self.channel_downstream, dtype=np.int64).reshape(-1)
         cell_area = np.broadcast_to(
             np.asarray(g.cell_area_km2, dtype=float), self.land.shape).reshape(-1)
         drainage = np.asarray(self.drainage_km2, dtype=float).reshape(-1)
@@ -1315,13 +771,19 @@ class Hydrology:
         # disjoint namespace above the raster's cell count.
         terminal = np.full(n, -1, dtype=np.int64)
         terminal[~land] = np.flatnonzero(~land)
+        # Coastal land under the sea surface is an ocean terminal for water.
+        sea = land & ~np.asarray(getattr(self, "routing_land", self.land), dtype=bool).reshape(-1)
+        terminal[sea] = np.flatnonzero(sea)
         closed_offset = n
         for flat_cell in np.flatnonzero(water):
             lid = int(lake_id[flat_cell])
             node = nodes.get(lid)
-            if (node is None or node.outlet_cell < 0
+            if lid < 0:
+                # A playa floor (salt pan without a lake) ends its own basin.
+                terminal[flat_cell] = closed_offset + n + int(flat_cell)
+            elif (node is None or node.outlet_cell < 0
                     or not node.hydrologically_open):
-                terminal[flat_cell] = closed_offset + max(lid, 0)
+                terminal[flat_cell] = closed_offset + lid
 
         visiting = np.zeros(n, dtype=np.int8)
         for start_value in np.flatnonzero(land):
@@ -1352,7 +814,9 @@ class Hydrology:
                             and node.outlet_cell >= 0):
                         cursor = int(node.outlet_cell)
                         continue
-                    terminus = closed_offset + max(int(lake_id[cursor]), 0)
+                    lid = int(lake_id[cursor])
+                    terminus = (closed_offset + lid if lid >= 0
+                                else closed_offset + n + cursor)
                     break
                 nxt = int(downstream[cursor])
                 if nxt < 0:
@@ -1759,14 +1223,8 @@ class Hydrology:
             floodplain_km = float(np.clip(
                 width_m / 1000.0 * (8.0 + 34.0 * (1.0 - confinement))
                 * float(cfg.floodplain_development), 0.0, 95.0))
-            path_rows, path_cols = np.unravel_index(path, (g.h, g.w))
-            if path.size > 1:
-                length_km = float(np.sum(
-                    self.step_len[
-                        self.flow_dir[path_rows[:-1], path_cols[:-1]],
-                        path_rows[:-1], path_cols[:-1]]))
-            else:
-                length_km = 0.0
+            step_km = np.asarray(self.channel_step_km, dtype=float).reshape(-1)
+            length_km = float(np.sum(step_km[path[:-1]])) if path.size > 1 else 0.0
 
             reach.update({
                 "mean_discharge_m3s": mean_q,
@@ -1891,7 +1349,7 @@ class Hydrology:
                 continue
             mouth = int(path[-1])
             my, mx = divmod(mouth, w)
-            if self.land[my, mx]:
+            if np.asarray(getattr(self, "routing_land", self.land))[my, mx]:
                 continue                    # ends in a sink, not at the sea
             # Slope over the last stretch of channel, in m per m.
             a = int(path[max(0, len(path) - 6)])
@@ -1900,9 +1358,9 @@ class Hydrology:
             by, bx = divmod(b, w)
             drop = float(self.elev[ay, ax] - self.elev[by, bx])
             run_km = 0.0
+            step_km = np.asarray(self.channel_step_km, dtype=float).reshape(-1)
             for k in range(max(0, len(path) - 6), len(path) - 2):
-                cy, cx = divmod(int(path[k]), w)
-                run_km += float(self.step_len[self.flow_dir[cy, cx], cy, cx])
+                run_km += float(step_km[int(path[k])])
             slope = drop / max(run_km * 1000.0, 1.0)
             if slope > cfg.delta_max_slope:
                 continue
@@ -2065,12 +1523,14 @@ class Hydrology:
     def run(self, erosion_passes=None):
         if erosion_passes is None:
             erosion_passes = self.cfg.erosion_passes
-        for i in range(erosion_passes + 1):
-            self.fill_depressions()
+        # Erosion reads only actual-ground slope and catchment area; water is
+        # settled once, on the final terrain.
+        for _ in range(erosion_passes):
             self.flow_directions()
-            self.accumulate()
-            if i < erosion_passes:
-                self.erode()
+            self.erode()
+        self.fill_depressions()
+        self.flow_directions()
+        self._prepare_sources()
         self.classify_water()
         self.trace_rivers()
         return self

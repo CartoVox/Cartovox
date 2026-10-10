@@ -154,6 +154,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "tides": "tides",
     "glaciation": "glaciation",
     "hydrology": "hydrology",
+    # Settled lakes and their per-cell loss laws (lake routing model 2).
+    "settled_water": "hydrology",
+    "lake_forcing": "hydrology",
     "hydrography": "hydrography",
     "biomes": "biomes",
     "biome_traits": "biomes",

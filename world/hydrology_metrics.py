@@ -574,8 +574,8 @@ def diagnose(metrics: Mapping[str, Any]) -> list[dict[str, str]]:
         findings.append({"metric": "reach_uphill_share",
                          "stage": "terrain conditioning",
                          "why": "reaches climb on delivered terrain; compare "
-                                "filled and routing surfaces before attributing "
-                                "this to a routing failure"})
+                                "the routing water surface (ground and lake "
+                                "levels) before attributing this to a routing failure"})
     if outside("bifurcation_ratio_tokunaga"):
         findings.append({"metric": "bifurcation_ratio_tokunaga",
                          "stage": "terrain conditioning",
@@ -721,8 +721,8 @@ def hydrology_metrics(world_dir: str | Path) -> dict[str, Any]:
     return {
         "schema_version": HYDROLOGY_METRICS_SCHEMA_VERSION,
         "scope": ("Regional, non-CFD river metrics measured on the saved world. "
-                  "Reach uphill share uses delivered elevation, not the filled "
-                  "hydraulic potential or conditioned routing surface."),
+                  "Reach uphill share uses delivered elevation, not the routing "
+                  "water surface (ground and settled lake levels)."),
         "metrics": metrics,
         "reference_ranges": {key: list(value) for key, value in REFERENCE_RANGES.items()},
         "reference_sources": dict(REFERENCE_SOURCES),

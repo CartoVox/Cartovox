@@ -24,6 +24,8 @@ def check_lake_routing(fields, graph, *, radius_km):
             raise ValueError('Lake-routing graph evidence requires the archive model marker')
         return InvariantResult('hydrology.lake_flux','warning',
             'This older world has no proof of distributed lake-flow accounting',{'model_version':None})
+    if version==2 and model.get('model_version')==2:
+        return check_settled_lakes(fields,graph,model,radius_km=radius_km,liquid_source=liquid_source)
     if version!=1 or model.get('model_version')!=1:
         raise ValueError('Unsupported or missing lake-routing model evidence')
     seasons=tuple(graph.get('season_names') or ())
@@ -144,6 +146,184 @@ def check_lake_routing(fields, graph, *, radius_km):
          'absolute_tolerance_m3':1e-3,'relative_tolerance':1e-5,
          'liquid_source_verified': liquid_source is not None,
          'scope':'Runoff, recorded direct lake liquid input, losses/storage and original network terminals; not calibrated evaporation or a transient lake forecast.'})
+
+
+def check_settled_lakes(fields, graph, model, *, radius_km, liquid_source=None):
+    """Replay lake model 2: actual-ground runoff, lake arrivals and spill paths.
+
+    Independent of the equilibrium solver: dry runoff is accumulated with a
+    fresh Kahn traversal of the saved split receivers, stopping at saved lake
+    cells; recorded overflow is laid along its recorded native path, which
+    must start in its lake, cross the crest at lake level and never climb.
+    """
+    from .surface_topology import neighbours
+    seasons=tuple(graph.get('season_names') or ())
+    if seasons not in (SEASONS,('annual',)):raise ValueError('Unrecognized lake-routing seasons')
+    k=len(seasons)
+    runoff_keys=[f'runoff_{s}_mm' for s in seasons]
+    discharge_keys=(['discharge_mean_m3s'] if seasons==('annual',) else [f'discharge_{s}_m3s' for s in seasons])
+    required=['land','elevation','hydrology_runoff_source','lake_id','flow_receiver_a','flow_receiver_b',
+        'flow_fraction_a','flow_fraction_b','discharge_mean_m3s',*runoff_keys,*discharge_keys]
+    missing=[key for key in required if key not in fields]
+    if missing:raise ValueError('Settled lake evidence is missing: '+', '.join(missing))
+    land=np.asarray(fields['land'],bool)
+    if land.ndim!=2:raise ValueError('Lake evidence needs a two-dimensional grid')
+    h,w=land.shape;n=land.size
+    for key in required:
+        data=np.asarray(fields[key])
+        if data.shape!=land.shape or not np.isfinite(data).all():
+            raise ValueError('Invalid settled lake field: '+key)
+    flat_land=land.ravel()
+    source=np.asarray(fields['hydrology_runoff_source'],bool).ravel()
+    if (source&~flat_land).any():raise ValueError('Ocean cannot contribute terrestrial runoff')
+    lake_id=np.asarray(fields['lake_id']).ravel()
+    if lake_id.dtype.kind not in 'iu':raise ValueError('Lake identifiers must be integers')
+    wet=lake_id>=0
+    if (wet&~flat_land).any():raise ValueError('A saved lake lies outside land')
+    z=np.asarray(fields['elevation'],float).ravel()
+    receivers=np.stack([fields['flow_receiver_a'],fields['flow_receiver_b']]).reshape(2,n)
+    if not np.issubdtype(receivers.dtype,np.integer):raise ValueError('Receivers must be integer indices')
+    fractions=np.stack([fields['flow_fraction_a'],fields['flow_fraction_b']]).astype(float).reshape(2,n)
+    fractions[:,~flat_land]=0;fractions[:,wet]=0  # standing water stops dry runoff
+    active=fractions>0
+    if (fractions<0).any() or (fractions>1).any() or ((receivers<0)|(receivers>=n))[active].any():
+        raise ValueError('Invalid settled receivers or fractions')
+    season_weights=np.asarray(model.get('season_weights'),float)
+    seconds=float(model.get('seconds_per_year',0))
+    if (season_weights.shape!=(k,) or not np.isfinite(season_weights).all()
+            or (season_weights<=0).any() or not np.isclose(season_weights.sum(),1.)
+            or not np.isfinite(seconds) or seconds<=0):
+        raise ValueError('Lake-routing seasonal durations are invalid')
+    grid=Grid(w,h,radius_km);area=grid.cell_area_km2.ravel()
+    nodes=graph.get('lakes') or []
+    if int(model.get('solved_basins',-1))!=len(nodes):raise ValueError('Lake node count does not match routing evidence')
+    by_id={}
+    shore=np.zeros(n)
+    for node in nodes:
+        lid=int(node['id'])
+        if lid in by_id:raise ValueError('Duplicate lake identifier')
+        by_id[lid]=node
+        cells=np.flatnonzero(lake_id==lid)
+        if not cells.size:raise ValueError(f'Lake {lid} has no saved footprint')
+        routing=node.get('routing') or {}
+        fraction=float(routing.get('shoreline_fraction',0.))
+        shoreline=np.asarray(routing.get('shoreline_cells',[]),dtype=np.int64)
+        if (not 0.<=fraction<=1. or (shoreline<0).any() or (shoreline>=n).any()
+                or wet[shoreline].any() or not flat_land[shoreline].all()):
+            raise ValueError(f'Lake {lid} shoreline share is invalid')
+        shore[shoreline]=fraction
+    for record in model.get('terminal_hollow_records') or []:
+        # Unpainted hollows can still wet a share of their floor group.
+        fraction=float(record.get('shoreline_fraction',0.))
+        shoreline=np.asarray(record.get('shoreline_cells',[]),dtype=np.int64)
+        if (not 0.<=fraction<=1. or (shoreline<0).any() or (shoreline>=n).any()
+                or wet[shoreline].any() or not flat_land[shoreline].all()):
+            raise ValueError('A terminal hollow floor share is invalid')
+        shore[shoreline]=fraction
+    if not np.isin(lake_id[wet],list(by_id)).all():raise ValueError('Unrecorded lake footprint')
+    local=np.stack([fields[key] for key in runoff_keys]).astype(float).reshape(k,n)*area[None,:]*1000.
+    if (local<0).any():raise ValueError('Runoff cannot be negative')
+    local[:,~source]=0;local[:,wet]=0;local*=(1.-shore)[None,:]
+    replay=local.copy()
+    indegree=np.bincount(receivers[active],minlength=n)
+    ready=np.flatnonzero(indegree==0).tolist();visited=0
+    while ready:
+        cell=ready.pop();visited+=1
+        for branch in range(2):
+            weight=fractions[branch,cell]
+            if weight<=0:continue
+            target=int(receivers[branch,cell]);replay[:,target]+=replay[:,cell]*weight
+            indegree[target]-=1
+            if indegree[target]==0:ready.append(target)
+    if visited!=n:raise ValueError('Saved settled flow graph has a cycle')
+    arrival={lid:replay[:,lake_id==lid].sum(axis=1) for lid in by_id}
+    transfer_in={lid:np.zeros(k) for lid in by_id};transfer_out={lid:np.zeros(k) for lid in by_id}
+    adjacent=neighbours(grid)
+    terminal=flat_land&~wet&~active.any(axis=0)
+    ocean_arrival=replay[:,~flat_land].sum(axis=1);sink_arrival=replay[:,terminal].sum(axis=1)
+    hollow_out=np.zeros(k);path_failures=[]
+    tolerance_m=1e-3
+    for index,record in enumerate(model.get('transfers') or []):
+        cells=np.asarray(record.get('cells'),dtype=np.int64);crest=int(record.get('crest_end',-1))
+        amount=np.asarray(record.get('seasonal_m3'),float)
+        if (cells.ndim!=1 or cells.size<3 or (cells<0).any() or (cells>=n).any()
+                or not 1<=crest<cells.size-1 or amount.shape!=(k,)
+                or not np.isfinite(amount).all() or (amount<0).any()
+                or not np.isclose(amount.sum(),float(record.get('rate_m3yr',-1)),rtol=1e-9,atol=1e-6)
+                or not np.all(np.any(adjacent[:,cells[:-1]]==cells[None,1:],axis=0))):
+            path_failures.append(index);continue
+        source_lake=int(record.get('source_lake',-1))
+        tail=[]
+        for cell in cells[1:]:
+            if wet[cell] or not flat_land[cell]:break
+            tail.append(int(cell))
+        tail=np.asarray(tail,dtype=np.int64)
+        level=z[cells[1]]
+        heads=z[tail]
+        spacing=np.abs(np.spacing(np.float32(level)))+tolerance_m
+        if (not tail.size or np.any(np.diff(heads[crest-1:])>spacing)
+                or np.any(np.abs(z[cells[1:crest+1]]-level)>spacing)):
+            path_failures.append(index);continue
+        if source_lake>=0:
+            node=by_id.get(source_lake)
+            if (node is None or lake_id[cells[0]]!=source_lake
+                    or abs(float(node['level_m'])-level)>spacing+1e-4):
+                path_failures.append(index);continue
+            transfer_out[source_lake]+=amount
+        else:
+            hollow_out+=amount
+        replay[:,tail]+=amount[:,None]
+        end=int(cells[1+tail.size]) if 1+tail.size<cells.size else int(cells[-1])
+        if bool(record.get('to_ocean')):
+            if flat_land[end]:path_failures.append(index);continue
+            ocean_arrival+=amount
+        elif wet[end]:
+            if int(record.get('receiving_lake',-2))!=int(lake_id[end]):path_failures.append(index);continue
+            transfer_in[int(lake_id[end])]+=amount
+        else:
+            if int(record.get('receiving_lake',-2))!=-1 or not terminal[end]:path_failures.append(index);continue
+            sink_arrival+=amount
+    saved=np.stack([fields[key] for key in discharge_keys]).astype(float).reshape(k,n)
+    saved*=seconds*season_weights[:,None]
+    dry=flat_land&~wet
+    tolerance=1e-3+1e-5*np.abs(replay)
+    invalid=(np.abs(saved-replay)>tolerance)&dry[None,:]
+    max_relative=float(np.max((np.abs(saved-replay)/np.maximum(np.abs(replay),1.))[:,dry])) if dry.any() else 0.
+    def agrees(a,b):return bool(np.all(np.abs(np.asarray(a,float)-np.asarray(b,float))<=1e-3+1e-5*np.abs(np.asarray(b,float))))
+    budget_failures=[];precip_total=0.;loss_total=0.
+    for lid,node in by_id.items():
+        proof=node.get('routing') or {};budget=node['annual_water_balance_m3']
+        values=[budget[key] for key in ('inflow','direct_precipitation','evaporation','seepage','outflow','storage_change')]
+        if not np.isfinite(values).all():raise ValueError('Lake budget contains non-finite values')
+        incoming=arrival[lid]+transfer_in[lid]
+        cells=lake_id==lid
+        lake_discharge=saved[:,cells]
+        valid=(agrees(proof.get('intercepted_seasonal_m3',[-1]*k),incoming)
+               and agrees(budget['inflow'],incoming.sum())
+               and agrees(budget['outflow'],transfer_out[lid].sum())
+               and agrees(node.get('seasonal_outflow_m3',[-1]*k),transfer_out[lid])
+               and agrees(lake_discharge,np.repeat(incoming[:,None],lake_discharge.shape[1],axis=1))
+               and bool(node['hydrologically_open'])==bool(transfer_out[lid].sum()>0)
+               and agrees(budget['inflow']+budget['direct_precipitation'],
+                          budget['evaporation']+budget['seepage']+budget['outflow']+budget['storage_change']))
+        if not valid:budget_failures.append(lid)
+        precip_total+=float(budget['direct_precipitation'])
+        loss_total+=float(budget['evaporation']+budget['seepage']+budget['storage_change'])
+    sources=float(local.sum())+precip_total
+    sinks=float(ocean_arrival.sum())+loss_total+float(sink_arrival.sum()-hollow_out.sum())
+    closure=abs(sources-sinks)/max(abs(sources),abs(sinks),1.)
+    failed=bool(invalid.any() or budget_failures or path_failures or closure>1e-5)
+    return InvariantResult('hydrology.lake_flux','error' if failed else 'pass',
+        'Saved settled lakes, spill paths and dry discharge disagree' if failed else
+        'Settled lake budgets, spill paths and actual-ground discharge conserve water',
+        {'model_version':2,'lake_count':len(nodes),'transfer_count':len(model.get('transfers') or []),
+         'seasonal_cell_mismatches':int(invalid.sum()),'max_relative_discharge_error':max_relative,
+         'lake_budget_failures':budget_failures[:20],'spill_path_failures':path_failures[:20],
+         'global_relative_closure':closure,'source_m3':sources,'terminal_and_lake_sink_m3':sinks,
+         'absolute_tolerance_m3':1e-3,'relative_tolerance':1e-5,
+         'liquid_source_verified':liquid_source is not None,
+         'scope':'Saved runoff on actual-ground receivers, recorded lake liquid input, losses and native spill paths; '
+                 'not a re-solve of the equilibrium, calibrated evaporation or a transient lake forecast.'})
 
 
 def saved_check(root,archive):

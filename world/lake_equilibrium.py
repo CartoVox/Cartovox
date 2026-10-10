@@ -68,6 +68,7 @@ class Pool:
     seepage_m3: float
     outflow_m3: float
     unresolved_m3: float = 0.
+    pass_through: bool = False
 
     @property
     def inflow_m3(self) -> float:
@@ -101,6 +102,7 @@ class LakeEquilibrium:
     ocean_spill_m3: float
     consumed_m3: float
     unresolved_m3: float
+    node_pool: np.ndarray      # final active pool of every hierarchy node
     model_version: int = MODEL_VERSION
 
     def pool(self, node):
@@ -170,7 +172,8 @@ def _own_groups(hierarchy, z, demand):
     return groups
 
 
-def solve_equilibrium(geometry, forcing: AnnualForcing) -> LakeEquilibrium:
+def solve_equilibrium(geometry, forcing: AnnualForcing, *,
+                      pass_through=()) -> LakeEquilibrium:
     """Steady annual pools reached from dry on a prepared StorageGeometry.
 
     Demand of a wet cell is (evaporation + seepage - liquid) x area, plus the
@@ -178,6 +181,11 @@ def solve_equilibrium(geometry, forcing: AnnualForcing) -> LakeEquilibrium:
     delivered into its subtree exceeds the largest demand met on the way up
     from dry; it then passes the remainder over its saddle. Water and transfer
     order follow the finite reference's split-flow terminals and spill routes.
+
+    ``pass_through`` names hierarchy nodes an author keeps free of standing
+    water. Their whole subtree stays unpainted and loses nothing, so delivered
+    water crosses their saddle as if the hollow were full. That is an explicit
+    authored exception, not evaporation, an underground route or a dry climb.
     """
     runoff, liquid, evaporation, seepage = _check_forcing(geometry, forcing)
     hierarchy = geometry.hierarchy
@@ -188,7 +196,13 @@ def solve_equilibrium(geometry, forcing: AnnualForcing) -> LakeEquilibrium:
     land = geometry.land.ravel()
     owner = hierarchy.owner.ravel()
     loss_rate = (evaporation + seepage - liquid) * area
-    demand = loss_rate + runoff
+    dry = np.zeros(z.size, dtype=bool)
+    authored = sorted({int(node_id) for node_id in pass_through})
+    for node_id in authored:
+        if not 1 <= node_id <= count:
+            raise ValueError('Pass-through hollows must be hierarchy nodes')
+        dry[hierarchy.cells(node_id)] = True
+    demand = np.where(dry, 0., loss_rate + runoff)
 
     # Every drop's terminal: both split branches, as the finite model routes
     # dry runoff. Water draining straight to the ocean never meets a pool.
@@ -263,6 +277,11 @@ def solve_equilibrium(geometry, forcing: AnnualForcing) -> LakeEquilibrium:
                     volume = 0.
                     break
                 target_pool = active_pool(int(owner[target]))
+                if (full[target_pool]
+                        and nodes[target_pool - 1].junction == nodes[current - 1].junction):
+                    # A full neighbour brims at this same saddle: equal head,
+                    # so the overflow continues to a lower side instead.
+                    continue
                 if target_pool not in visited:
                     events.append((current, path, volume, target_pool))
                     destination = target_pool
@@ -354,7 +373,8 @@ def solve_equilibrium(geometry, forcing: AnnualForcing) -> LakeEquilibrium:
                              if own else np.empty(0, dtype=np.int64))
                 fraction = 1. if own else 0.
             used = delivered - unresolved
-        wet = subtree[z[subtree] < level]
+        wet = subtree[(z[subtree] < level) & ~dry[subtree]]
+        shoreline = shoreline[~dry[shoreline]]
         if wet.size:
             depth[wet] = level - z[wet]
             pool_node[wet] = node_id
@@ -380,7 +400,7 @@ def solve_equilibrium(geometry, forcing: AnnualForcing) -> LakeEquilibrium:
             volume_m3=math.fsum((area[wet] * (level - z[wet])).tolist()),
             runoff_in_m3=runoff_in, transfer_in_m3=incoming, liquid_m3=rain,
             evaporation_m3=evap, seepage_m3=seep, outflow_m3=outflow,
-            unresolved_m3=unresolved)
+            unresolved_m3=unresolved, pass_through=bool(dry[subtree].all()))
         residual = (pool.inflow_m3 + pool.liquid_m3 - pool.evaporation_m3
                     - pool.seepage_m3 - pool.outflow_m3 - pool.unresolved_m3)
         scale = max(pool.inflow_m3 + pool.liquid_m3, pool.evaporation_m3 + pool.seepage_m3, 1.)
@@ -398,9 +418,9 @@ def solve_equilibrium(geometry, forcing: AnnualForcing) -> LakeEquilibrium:
     if abs(closure) > CLOSURE_TOLERANCE * max(total, 1.):
         raise ValueError('Equilibrium does not conserve the delivered annual runoff')
     shape = geometry.elevation.shape
-    for array in (depth, pool_node, wet_fraction):
+    for array in (depth, pool_node, wet_fraction, pool_of):
         array.setflags(write=False)
     return LakeEquilibrium(
         tuple(pools), tuple(transfers), depth.reshape(shape), pool_node.reshape(shape),
         wet_fraction.reshape(shape), total, ocean_runoff, ocean_spill,
-        consumed_total, unresolved_sum)
+        consumed_total, unresolved_sum, pool_of)

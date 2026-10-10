@@ -728,4 +728,4 @@ def test_late_checkpoint_miss_reuses_the_active_publication(library, monkeypatch
     journal = json.loads((output / publication.FILENAME).read_text())
     assert journal['phase'] == 'complete'
     with np.load(output / 'world_data.npz') as fields:
-        assert int(fields['lake_routing_schema']) == 1
+        assert int(fields['lake_routing_schema']) == 2

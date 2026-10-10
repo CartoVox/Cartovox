@@ -127,8 +127,9 @@ def configure_hydrology_feature_removals(
 
     Lakes affect routed discharge, so suppressing them after ``run()`` would
     leave the visible water and the flux calculation disagreeing.  Their
-    anchors are therefore registered before the solve; ``_solve_lake_nodes``
-    skips a generated water body when its wet footprint contains one.
+    anchors are therefore registered before the solve; the settled-lake
+    solve keeps the hollow whose standing water would cover one dry, and its
+    water passes over that hollow's saddle instead (world/settled_water.py).
     """
     lake_anchors = np.zeros((grid.h, grid.w), dtype=bool)
     for operation in enabled_operations(operations):

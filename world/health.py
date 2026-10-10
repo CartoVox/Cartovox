@@ -654,7 +654,9 @@ def _closed_basin_check(report: _Report, grid: Grid, hydrology: Any, cfg: Any) -
               if not lake.hydrologically_open and int(lake.basin_id) in basins]
     if not closed:
         return
-    sinks = [basins[int(lake.basin_id)] for lake in closed]
+    # Settled lakes are pools within depressions; several closed pools can
+    # share one depression, which is still one sink of its own shape.
+    sinks = [basins[basin_id] for basin_id in sorted({int(lake.basin_id) for lake in closed})]
     pits = [basin for basin in sinks if len(basin.cells) <= PIT_MAX_CELLS]
     broad = len(sinks) - len(pits)
     breach = float(getattr(cfg, "hydro_breach_max_depth_m", 0.0) or 0.0)
@@ -1151,10 +1153,10 @@ def _hydrology_network_checks(report: _Report, grid: Grid,
             expectation=("This legacy network statistic compares reach endpoints; "
                          "the separate dry-channel check assesses every native edge. "
                          "Its broad reference band is not permission for uphill dry rivers."),
-            suggested_action=("Compare the filled and routing surfaces before "
-                              "attributing this to routing; heavy sculpt edits "
-                              "and low-resolution grids raise it."),
-            caveat="Measured on delivered elevation, not the conditioned routing surface.",
+            suggested_action=("Compare the routing water surface (ground and lake "
+                              "levels) before attributing this to routing; heavy "
+                              "sculpt edits and low-resolution grids raise it."),
+            caveat="Measured on delivered elevation, not the routing water surface.",
         )
     tokunaga = form["tokunaga"]
     ratio = tokunaga.get("ratio")

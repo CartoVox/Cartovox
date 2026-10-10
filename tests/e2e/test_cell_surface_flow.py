@@ -9,7 +9,11 @@ from world.biomes import BIOME_INDEX
 pytestmark = pytest.mark.e2e
 
 
-def test_lake_inspection_and_return_to_land_keep_readings_in_their_domain(atlas_page):
+@pytest.mark.parametrize("lake_model, wording", [
+    (1, "both downstream flow branches"),
+    (2, "fills until evaporation and seepage use its inflow"),
+])
+def test_lake_inspection_and_return_to_land_keep_readings_in_their_domain(atlas_page, lake_model, wording):
     # Add a lake to the disposable server fixture, with the underlying ground
     # readings that originally leaked into the water-surface inspector.
     archive = atlas_page.server.world_dir / "world_data.npz"
@@ -20,7 +24,7 @@ def test_lake_inspection_and_return_to_land_keep_readings_in_their_domain(atlas_
     fields["current_v"] = np.full(shape, .4)
     fields["lake"] = np.zeros(shape, dtype=bool)
     fields["lake"][10, 10] = True
-    fields["lake_routing_schema"] = np.asarray(1, dtype=np.int16)
+    fields["lake_routing_schema"] = np.asarray(lake_model, dtype=np.int16)
     fields["lake_regime_id"] = np.zeros(shape, dtype=np.int8)
     fields["lake_regime_id"][10, 10] = 4
     fields['drainage_terrain_schema'] = np.asarray(1, dtype=np.int16)
@@ -60,12 +64,12 @@ def test_lake_inspection_and_return_to_land_keep_readings_in_their_domain(atlas_
     assert water.get_by_text('Unchanged', exact=True).count() == 1
     note = water.locator('[data-cell-lake-model]')
     note.scroll_into_view_if_needed()
-    assert note.is_visible() and 'both downstream flow branches' in note.inner_text()
+    assert note.is_visible() and wording in note.inner_text()
     import os
     from pathlib import Path
     packet = Path(os.environ.get('ATLAS_E2E_ARTIFACTS', '/private/tmp/cartovox-lake-inspector'))
     packet.mkdir(parents=True, exist_ok=True)
-    page.screenshot(path=str(packet / f'lake-accounting-{page.viewport_size["width"]}.png'))
+    page.screenshot(path=str(packet / f'lake-accounting-model{lake_model}-{page.viewport_size["width"]}.png'))
     # The note and final action remain reachable when the inspector is scrolled.
     page.locator("#cell-why-run").scroll_into_view_if_needed()
     assert page.locator("#cell-why-run").is_visible()

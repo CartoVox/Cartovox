@@ -115,7 +115,8 @@ def test_snapshot_arrays_are_included_in_catalogue_retention_limit():
 def test_dry_starting_pits_and_cold_production_proxy_do_not_create_catalogue_lakes():
     from tests.test_production_storage_forcing import production
     _, hydrology, _ = production(cold=True)
-    assert hydrology.lake_depth.any()
+    # Settled lakes paint no frozen, input-free minimum pool either.
+    assert not hydrology.lake_depth.any()
     s = FiniteWaterSession.from_hydrology(hydrology)
     state, _ = s.advance(s.start(), steps=4)
     result = catalogue_water_cycle(s, state)

@@ -1,0 +1,201 @@
+"""Production lake routing model 2: settled lakes on actual-ground routing."""
+from dataclasses import replace
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from world.channel_validation import channel_height_check
+from world.config import CONFIG
+from world.hydrology import Hydrology
+from world.hydrology_export import build_hydrology_graph
+from world.lake_validation import check_lake_routing
+from world.sphere import Grid
+
+
+def one_cell_hollow(**overrides):
+    settings = dict(width=12, height=6, radius_km=20., erosion_passes=0,
+                    lake_evaporation_scale=0., lake_seepage_mm_yr=0.)
+    cfg = replace(CONFIG, **(settings | overrides))
+    grid = Grid(cfg.width, cfg.height, cfg.radius_km)
+    elevation = np.full((6, 12), 1000.)
+    elevation[:, 0] = -10.
+    elevation[:, 1] = 500.
+    elevation[3, 5] = 100.
+    return cfg, grid, elevation, elevation > 0
+
+
+def saved(model, land):
+    """The archive fields a validator reads: hydrology export plus ground."""
+    return model.export_fields() | {'land': land, 'elevation': model.elev.astype(np.float32)}
+
+
+def audit(model, land, cfg):
+    return check_lake_routing(saved(model, land), build_hydrology_graph(model),
+                              radius_km=cfg.radius_km)
+
+
+def test_small_deep_hollow_fills_spills_and_its_outflow_is_replayed():
+    cfg, grid, elevation, land = one_cell_hollow()
+    model = Hydrology(grid, cfg, elevation, land, np.full(land.shape, 1000.),
+                      np.full(land.shape, 20.)).run()
+    (node,) = [n for n in model.lake_nodes if (n.cells == [3, 5]).all(axis=1).any()]
+    assert node.hydrologically_open and node.outflow_m3yr > 0
+    assert model.water[3, 5] and not model.is_river[3, 5]
+    assert node.inflow_m3yr + node.precipitation_m3yr == pytest.approx(node.outflow_m3yr)
+    (transfer,) = [t for t in model.lake_routing['transfers'] if t['source_lake'] == node.id]
+    assert transfer['cells'][0] == 3 * 12 + 5 and node.outlet_cell == transfer['cells'][1]
+    assert model.lake_outlet.reshape(-1)[node.outlet_cell]
+    report = audit(model, land, cfg)
+    assert report.status == 'pass', report
+    assert report.evidence['global_relative_closure'] < 1e-9
+
+
+def test_saved_audit_rejects_discharge_corruption_and_needs_its_marker():
+    cfg, grid, elevation, land = one_cell_hollow(lake_evaporation_scale=.2)
+    climate = SimpleNamespace(season_weights=np.array([.1, .2, .3, .4]), seasons={
+        name: {'precip_mm': np.full(land.shape, rain), 'temperature': np.full(land.shape, temp)}
+        for name, rain, temp in zip(cfg.seasons, [500, 1000, 1500, 800], [5, 15, 25, 15])})
+    model = Hydrology(grid, cfg, elevation, land, np.full(land.shape, 1000.),
+                      np.full(land.shape, 15.), climate=climate).run()
+    fields = saved(model, land)
+    graph = build_hydrology_graph(model)
+    report = check_lake_routing(fields, graph, radius_km=cfg.radius_km)
+    assert report.status == 'pass', report
+    fields['discharge_spring_m3s'] = fields['discharge_spring_m3s'].copy()
+    fields['discharge_spring_m3s'][2, 3] += 1
+    assert check_lake_routing(fields, graph, radius_km=cfg.radius_km).status == 'error'
+    del fields['lake_routing_schema']
+    with pytest.raises(ValueError, match='archive model marker'):
+        check_lake_routing(fields, graph, radius_km=cfg.radius_km)
+
+
+def test_a_forged_spill_path_that_climbs_is_rejected():
+    cfg, grid, elevation, land = one_cell_hollow()
+    model = Hydrology(grid, cfg, elevation, land, np.full(land.shape, 1000.),
+                      np.full(land.shape, 20.)).run()
+    graph = build_hydrology_graph(model)
+    record = graph['lake_routing']['transfers'][0]
+    # Swap the crest for an inner hollow cell: the path would leave the lake
+    # uphill through dry ground instead of at its level.
+    record['cells'] = [record['cells'][0], 3 * 12 + 6, *record['cells'][2:]]
+    report = check_lake_routing(saved(model, land), graph, radius_km=cfg.radius_km)
+    assert report.status == 'error' and report.evidence['spill_path_failures']
+
+
+@pytest.mark.parametrize('mode', ['sealed', 'authored_land', 'excluded_lake'])
+def test_author_masks_keep_the_hollow_dry_and_pass_its_water_on(mode):
+    cfg, grid, elevation, land = one_cell_hollow()
+    mask = np.zeros_like(land)
+    mask[3, 5] = True
+    model = Hydrology(grid, cfg, elevation, land, np.full(land.shape, 1000.),
+                      np.full(land.shape, 15.), sealed=mask if mode == 'sealed' else None)
+    if mode == 'authored_land':
+        model.authored_land_mask = mask
+    if mode == 'excluded_lake':
+        model.lake_exclusion_mask = mask
+    model.run()
+    report = audit(model, land, cfg)
+    assert report.status == 'pass', report
+    fields = model.export_fields()
+    if mode == 'sealed':
+        assert not fields['hydrology_runoff_source'][3, 5]
+        return
+    assert not model.water[3, 5] and model.lake_id[3, 5] == -1
+    (hollow,) = model.lake_routing['authored_dry_hollows']
+    assert hollow['reason'] == ('lake removal' if mode == 'excluded_lake' else 'authored land')
+    records = model.lake_routing['terminal_hollow_records']
+    assert any(r['kind'] == 'authored_dry' and r['outflow_m3yr'] > 0 for r in records)
+    if mode == 'excluded_lake':
+        assert model.lake_exclusion_counts[(3, 5)] == 1
+
+
+@pytest.mark.parametrize('terrain', ['tilted_plane', 'cone', 'two_sided_ridge', 'closed_bowl',
+                                     'island_chain', 'saddle_pass', 'all_ocean', 'flat_land'])
+def test_analytical_terrain_accounts_close_and_no_dry_channel_climbs(terrain):
+    from world import reference_worlds
+    cfg = replace(CONFIG, width=65, height=33, erosion_passes=0)
+    if terrain in ('all_ocean', 'flat_land'):
+        z = np.full((33, 65), -100. if terrain == 'all_ocean' else 100.)
+        land = z > 0
+    else:
+        fields = getattr(reference_worlds, terrain)(65, 33).fields
+        z, land = fields['elevation'], fields['land']
+    model = Hydrology(Grid(65, 33, cfg.radius_km), cfg, z, land, np.full(z.shape, 1000.),
+                      np.full(z.shape, 15.)).run()
+    report = audit(model, land, cfg)
+    assert report.status == 'pass', report
+    graph = build_hydrology_graph(model)
+    climb = channel_height_check(model.elev, land, model.lake, graph['river_reaches'])
+    assert climb.status != 'error', climb
+
+
+def bowl_with_side_pit(rain_mm, temperature_c, evaporation_scale=1.):
+    """A 40x20 island: a broad main hollow and a smaller pit on its rim slope."""
+    cfg = replace(CONFIG, width=40, height=20, radius_km=600., erosion_passes=0,
+                  lake_evaporation_scale=evaporation_scale, river_threshold_km2=1.,
+                  river_convergence_min=0.)
+    grid = Grid(cfg.width, cfg.height, cfg.radius_km)
+    yy, xx = np.mgrid[:20, :40]
+    z = np.full((20, 40), -50.)
+    land = (yy > 1) & (yy < 18) & (xx > 1) & (xx < 38)
+    distance = np.hypot((xx - 20) / 9., (yy - 10) / 5.)
+    z[land] = 400. + 300. * np.clip(distance[land], 0, 2)
+    z[(distance < 1) & land] = 200. + 250. * distance[(distance < 1) & land]
+    z[10, 13] = 330.                     # a side pit in the hollow's dry rim
+    return cfg, grid, z, land, np.full(z.shape, rain_mm), np.full(z.shape, temperature_c)
+
+
+def test_dry_rim_of_a_closed_lake_drains_down_to_it_never_over_the_saddle():
+    cfg, grid, z, land, rain, temp = bowl_with_side_pit(120., 28.)
+    model = Hydrology(grid, cfg, z, land, rain, temp).run()
+    closed = [n for n in model.lake_nodes if not n.hydrologically_open]
+    assert closed, 'arid hollow should hold a closed lake'
+    graph = build_hydrology_graph(model)
+    climb = channel_height_check(model.elev, land, model.lake, graph['river_reaches'])
+    assert climb.evidence.get('uphill_dry_edges', 0) == 0
+    down = model.channel_downstream
+    dry = land.reshape(-1) & ~model.water.reshape(-1) & (down >= 0)
+    assert (model.elev.reshape(-1)[down[dry]] <= model.elev.reshape(-1)[dry] + 1e-9).all()
+    assert audit(model, land, cfg).status == 'pass'
+
+
+def test_a_basin_that_cannot_wet_one_cell_paints_no_minimum_pool():
+    cfg, grid, z, land, rain, temp = bowl_with_side_pit(0., -30.)
+    model = Hydrology(grid, cfg, z, land, rain, temp).run()
+    assert not model.water.any() and not model.lake_nodes
+    assert all(r['kind'] != 'authored_dry' for r in model.lake_routing['terminal_hollow_records'])
+
+
+def test_side_pit_fills_and_spills_in_wet_climates_and_holds_its_own_water_in_dry_ones():
+    wet_cfg, grid, z, land, rain, temp = bowl_with_side_pit(2400., 8.)
+    wet = Hydrology(grid, wet_cfg, z, land, rain, temp).run()
+    side = int(wet.lake_id[10, 13])
+    assert side >= 0 and wet.lake_nodes[side].hydrologically_open
+    dry_cfg, grid, z, land, rain, temp = bowl_with_side_pit(60., 35., evaporation_scale=3.)
+    dry = Hydrology(grid, dry_cfg, z, land, rain, temp).run()
+    pit = 10 * 40 + 13
+    side_records = [r for r in dry.lake_routing['terminal_hollow_records'] if r['pit'] == pit]
+    side_lakes = [n for n in dry.lake_nodes if n.pit == pit]
+    # Either a separate closed pool or an unpainted subgrid terminal; never
+    # water silently credited to the main hollow's lake.
+    assert side_records or (side_lakes and not side_lakes[0].hydrologically_open)
+    for model, cfg in ((wet, wet_cfg), (dry, dry_cfg)):
+        assert audit(model, land, cfg).status == 'pass'
+
+
+def test_an_arid_hollow_that_evaporates_its_water_shows_a_playa_not_a_lake():
+    cfg, grid, z, land, rain, temp = bowl_with_side_pit(30., 35., evaporation_scale=4.)
+    model = Hydrology(grid, cfg, z, land, rain, temp).run()
+    playas = [r for r in model.lake_routing['terminal_hollow_records'] if r['kind'] == 'playa']
+    assert playas
+    floor = np.asarray(playas[0]['shoreline_cells'])
+    assert model.salt_pan.reshape(-1)[floor].all()
+    assert (model.lake_id.reshape(-1)[floor] == -1).all()
+    assert (model.lake_depth.reshape(-1)[floor] == 0).all()
+    assert (model.lake_regime_id.reshape(-1)[floor] == 5).all()
+    # Its own closed basin, never merged with a lake's.
+    basins = model.drainage_basin_id.reshape(-1)
+    for node in model.lake_nodes:
+        assert basins[node.pit] != basins[floor[0]]
+    assert audit(model, land, cfg).status == 'pass'

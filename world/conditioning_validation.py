@@ -44,7 +44,28 @@ def saved_check(root, fields):
                 or any(a.shape != land.shape or not np.isfinite(a).all()
                        for a in (z,labels,filled,routing))):
             raise ValueError('Remaining-basin fields have invalid shapes, types or values')
-        if not np.array_equal(routing, filled):
+        lake_model = fields.get('lake_routing_schema')
+        settled = lake_model is not None and int(np.asarray(lake_model)) == 2
+        if settled:
+            # Lake routing model 2 routes on the settled water surface: the
+            # delivered ground, or the lake level over standing water. The
+            # filled potential stays an inventory and is never a surface
+            # water may cross as a dry breach.
+            if not {'lake_id', 'lake_depth_m'} <= set(fields):
+                raise ValueError('Settled routing evidence needs lake footprints and depths')
+            wet = np.asarray(fields['lake_id']) >= 0
+            depth = np.asarray(fields['lake_depth_m'], dtype=float)
+            ground = z.astype(float)
+            expected = np.where(wet, ground + depth, ground)
+            # Ground, depth and (after stage checkpoints) the level itself are
+            # each rounded to float32 once; allow exactly those spacings.
+            allowance = (np.abs(np.spacing(z.astype(np.float32))).astype(float)
+                         + np.abs(np.spacing(depth.astype(np.float32))).astype(float)
+                         + np.abs(np.spacing(routing.astype(np.float32))).astype(float) + 1e-6)
+            if (np.any(land & (np.abs(routing - expected) > allowance))
+                    or np.any(land & (routing > filled + allowance))):
+                raise ValueError('Settled routing differs from the saved water surface')
+        elif not np.array_equal(routing, filled):
             raise ValueError('Remaining-basin routing claims a virtual terrain breach')
         depression_cells = labels >= 0
         ids,inverse,counts = np.unique(labels[depression_cells],return_inverse=True,return_counts=True)
@@ -107,4 +128,5 @@ def saved_check(root, fields):
     return InvariantResult(identifier,'pass',
         'Every saved remaining depression is a retained basin candidate, not a completed terrain repair',
         {**expected,'repair_candidates':proposals,
-         'scope':'Classification/footprint/routing-potential agreement; not finite-volume lake or dry-channel physics'})
+         'routing_surface':'settled water surface' if settled else 'filled potential',
+         'scope':'Classification/footprint/routing-surface agreement; not finite-volume lake or dry-channel physics'})

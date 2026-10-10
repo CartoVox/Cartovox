@@ -187,3 +187,58 @@ def test_finite_reference_from_dry_converges_to_the_same_pools(seed):
     settled = spin_up_storage(g, [step], max_cycles=4000, advance_step=advance_coupled_storage)
     assert settled.converged, settled.cycles
     np.testing.assert_allclose(settled.depth_m, result.depth_m, atol=1e-7)
+
+
+def test_an_authored_dry_hollow_passes_its_water_on_without_standing_water():
+    g = bowls()
+    left = int(g.hierarchy.owner[3, 5])
+    kept = solve_equilibrium(g, forcing(g, runoff=rim_runoff(g, 3.)), pass_through=[left])
+    assert not kept.depth_m[3:5, 5:7].any() and not kept.wet_fraction[3:5, 5:7].any()
+    pool = kept.pool(left)
+    assert pool.pass_through and pool.full and pool.outflow_m3 == pytest.approx(3.)
+    (transfer,) = kept.transfers
+    right = kept.pool(transfer.receiving)
+    # The right bowl receives everything and pins at 3/4 of its floor.
+    assert right.transfer_in_m3 == pytest.approx(3.) and right.shoreline_fraction == pytest.approx(.75)
+    closes(kept, 3.)
+    assert kept.node_pool[left] == left
+
+
+def test_every_node_maps_to_its_final_pool():
+    g = bowls()
+    merged = solve_equilibrium(g, forcing(g, runoff=rim_runoff(g, 20.)))
+    (pool,) = [p for p in merged.pools if p.painted]
+    for node in g.hierarchy.nodes:
+        assert merged.node_pool[node.id] == pool.node
+
+
+def test_full_lakes_sharing_a_sea_saddle_send_overflow_seaward_not_into_each_other():
+    """One saddle cell touches both bowls and a channel down to the sea."""
+    grid = Grid(16, 9, 100.)
+    grid.cell_area_km2[:] = 1e-6
+    z = np.full((9, 16), -10.)
+    land = np.zeros(z.shape, bool)
+    land[1:8, 2:13] = True
+    z[land] = 9.
+    z[3, 4:7] = 1.                     # west floor
+    z[3, 8:11] = 2.                    # east floor
+    z[3, 7] = 5.                       # the shared saddle cell
+    z[4, 7], z[5, 7], z[6, 7], z[7, 7] = 4., 3., 2.5, 2.  # channel to the sea
+    land[8, 7] = False
+    g = StorageGeometry(grid, z, land)
+    junction = g.hierarchy.junctions[g.hierarchy.nodes[0].junction]
+    assert {contact[0] for contact in junction.contacts} == {0, 1, 2}
+    runoff = np.zeros(z.shape)
+    runoff[2, 4] = 40.                 # drains only into the west floor
+    runoff[2, 10] = 40.                # drains only into the east floor
+    result = solve_equilibrium(g, forcing(g, runoff=runoff))
+    assert all(pool.full for pool in result.pools)
+    graph = {}
+    for transfer in result.transfers:
+        graph.setdefault(transfer.source, set()).add(transfer.receiving)
+    for source, targets in graph.items():
+        for target in targets - {0}:
+            assert source not in graph.get(target, set())
+    assert result.consumed_m3 == pytest.approx(6.)
+    assert result.ocean_spill_m3 == pytest.approx(74.)
+    closes(result, 80.)
