@@ -35,7 +35,7 @@ SCHEMA_VERSION = 5
 TABS = ("explorer", "history", "studio", "region-project",
         "atlas", "travel", "campaign", "chronicle",
         "dossier", "manuscript", "archive", "gallery", "scenes",
-        "settlement", "tabletop")
+        "settlement", "tabletop", "make")
 
 # The promise an author should read before committing a long run. The exact
 # number belongs to the generated world's km-per-cell badge; the invariant is
@@ -135,6 +135,9 @@ WORKSPACE_ROUTES = {
     "scenes": "purpose:campaign and the World Scenes tab",
     "settlement": "purpose:campaign via Scenes, New settlement",
     "tabletop": "Library Tabletop and Campaign Open tabletop",
+    # Make became its own primary workspace in Delta V7 (fe7d2d4e): the
+    # rail's Make button opens its guide cards.
+    "make": "primary rail Make and its guides",
 }
 
 

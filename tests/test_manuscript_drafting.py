@@ -1,4 +1,5 @@
 """Draft recovery keeps prose safe through conflicts, rewrites and failures."""
+import re
 import json
 from pathlib import Path
 
@@ -200,8 +201,9 @@ def test_cursor_restore_carries_note_bodies_and_scene_details_without_id_collisi
     restored = update_manuscript(novel, {"action": "restore_darling", "book": "Novel", "chapter": "Two", "darling": kept["darling"]["id"],
                                         "markdown": destination + "\n" + excerpt, "base_version": current["version"]})
     saved = restored["saved"]
-    assert saved["markdown"].count("id=n1") == 1
-    assert saved["markdown"].count("id=s1") == 1
+    # Whole ids: a fresh random id such as n161ef... contains "id=n1".
+    assert len(re.findall(r"id=n1(?= )", saved["markdown"])) == 1
+    assert len(re.findall(r"id=s1(?= )", saved["markdown"])) == 1
     notes = {row["id"]: row["text"] for row in saved["annotations"]}
     assert notes["n1"] == "Destination note"
     assert "Keep the café's accent" in notes.values()

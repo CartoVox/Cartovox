@@ -100,7 +100,8 @@ def test_deep_time_lifecycle_registers_each_owned_listener_once_and_disposes():
     assert result["same"] is True
     assert result["lifecycle"] is True
     assert result["initialized"] is False
-    assert result["startingLabel"] == "Preparing outline"
+    # Deep Time opens on an empty canvas for the author to draw (7e88f250).
+    assert result["startingLabel"] == "No drawing yet"
     assert len(result["added"]) == 29
     assert len(result["removed"]) == 29
     assert all(row[3] is True for row in result["removed"])
