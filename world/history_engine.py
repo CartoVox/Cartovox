@@ -729,9 +729,15 @@ class Engine:
                   self._ground_cause(affected, "affected farmland")]
         last = realm.get("famine_event")
         if last is not None and realm["famine_year"] == year - 1:
-            # The same hunger running on: one famine, longer and deadlier.
+            # The same hunger running on: one famine, longer and deadlier --
+            # when most of this year's hunger is where last year's was. One
+            # shared parcel is not enough: a small island hungry year after
+            # year otherwise absorbed every later mainland famine, which was
+            # then dated, and pinned, to the island's first lean year.
             event = next((row for row in reversed(self.events) if row["id"] == last), None)
-            if event is not None and set(event['last_affected_parcels']) & set(affected.tolist()):
+            hunger = self.last_food['unmet'][affected]
+            carried = np.isin(affected, event['last_affected_parcels']) if event is not None else None
+            if event is not None and carried.any() and hunger[carried].sum() >= 0.5 * hunger.sum():
                 event["end_year"] = year + 1
                 event["deaths"] = event.get("deaths", 0.0) + total
                 event["deaths_share"] = max(event.get("deaths_share", 0.0), fraction)
@@ -745,6 +751,9 @@ class Engine:
                 event['food_balance'] = dict(ledger)
                 event['affected_parcels'] = sorted(set(event['affected_parcels']) | set(affected.tolist()))
                 event['last_affected_parcels'] = affected.tolist()
+                # The ground of the whole famine, as its deaths and its years
+                # are, not only of its last year.
+                event["causes"][2] = self._ground_cause(np.asarray(event['affected_parcels']), "affected farmland")
                 event["consequence"] = f"Stability fell to {realm['stability']:.2f}."
                 if event["deaths_share"] >= 0.04:
                     event["prominence"] = max(event["prominence"], 2)
@@ -1708,8 +1717,7 @@ class Engine:
                 town["alive"] = False
                 town["ended"] = year
                 town["history"].append([year, "abandoned", town["name"]])
-                shocks = [text for y, kind, text in realm["notes"] if y >= year - 30
-                          and kind in {"famine", "plague", "war_lost"}]
+                shocks = self._town_shocks(owner, p, year)
                 self.events.append(ev.make_event(
                     year=year, kind="town_abandoned", title=f"{town['name']} is abandoned", subject=town["id"],
                     participants=[realm["name"], town["name"]], realms=[realm["id"]],
@@ -1719,6 +1727,18 @@ class Engine:
                                      "parcel population"), self._ground_cause(np.asarray([p]))],
                     geometry=ev.point_geometry(town["lon"], town["lat"]), settlements=[town["id"]],
                     ends=[town["name"]]))
+
+    def _town_shocks(self, r: int, p: int, year: int) -> List[str]:
+        """The realm's recent famines, plagues and lost wars that bear on parcel ``p``.
+
+        A famine is the town's only where it reached the town's own parcel:
+        the realm's other famines did not empty this country.
+        """
+        realm = self.realms[r]
+        hungry = {event["year"] for event in self.events if event["kind"] == "famine"
+                  and event["realms"] == [realm["id"]] and p in event["affected_parcels"]}
+        return [text for y, kind, text in realm["notes"] if y >= year - 30
+                and kind in {"famine", "plague", "war_lost"} and (kind != "famine" or y in hungry)]
 
     # Pins due this year --------------------------------------------------
 

@@ -219,6 +219,49 @@ def test_unrelated_island_shortfalls_do_not_become_one_continuing_famine():
     assert not set(events[0]['affected_parcels']) & set(events[1]['affected_parcels'])
 
 
+def test_a_small_lingering_famine_does_not_absorb_a_greater_one_that_follows():
+    """A small island hungry year after year swallowed a later mainland
+    famine sharing one of its parcels: the great famine was dated, and
+    pinned, to the island's first lean year."""
+    model = engine()
+    model.food_store[:] = 0
+    west, east = model.g.lon < 0, model.g.lon >= 0
+    model._food(0, np.where(west, 0., 2.))
+    model.pop[east] *= 20
+    model._food(1, np.zeros(model.P))
+    first, second = [event for event in model.events if event['kind'] == 'famine']
+    assert (first['year'], 'end_year' in first) == (0, False)
+    assert second['year'] == 1 and set(np.flatnonzero(east)) <= set(second['affected_parcels'])
+    assert second['geometry']['coordinates'][0] >= 0
+
+
+def test_a_famine_that_runs_on_describes_all_of_its_ground():
+    """Its deaths and years were the whole famine's; its ground was only the
+    last year's."""
+    model = engine()
+    model.food_store[:] = 0
+    west = model.g.lon < 0
+    model._food(0, np.where(west, 0., .8))
+    model.food_store[:] = 0
+    model._food(1, np.where(west, 0., 2.))
+    famine, = [event for event in model.events if event['kind'] == 'famine']
+    assert famine['end_year'] == 2 and len(famine['affected_parcels']) == model.P
+    assert sorted(famine['last_affected_parcels']) == np.flatnonzero(west).tolist()
+    from world.history_events import km2
+    assert famine['causes'][2]['value'].startswith(f"{km2(model.g.area.sum())} of affected farmland")
+
+
+def test_an_abandoned_town_cites_only_the_famines_that_reached_it():
+    model = engine()
+    model.food_store[:] = 0
+    west, east = np.flatnonzero(model.g.lon < 0), np.flatnonzero(model.g.lon >= 0)
+    model._food(0, np.where(model.g.lon < 0, 0., 2.))
+    model.food_store[:] = 0
+    model._food(5, np.where(model.g.lon < 0, 2., 0.))
+    assert model._town_shocks(0, int(west[0]), 10) == ['the famine of 0']
+    assert model._town_shocks(0, int(east[0]), 10) == ['the famine of 5']
+
+
 @pytest.mark.parametrize('damage', ['stock', 'balance', 'groups', 'missing'])
 def test_damaged_checkpoint_food_is_rejected(damage):
     model = engine()
