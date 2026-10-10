@@ -15,6 +15,7 @@ from .depression_storage import _initial_storage, _water_level
 from .depression_paths import SpillTransfer, SpillChannel, spill_channel
 from .reservoir_exchange import _PreparedReservoir
 from .progress import checkpoint
+from .lake_channel_flow import ChannelFlow, _ChannelRecorder
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,8 @@ class TimedSpill:
     end_fraction: float
     transfer: SpillTransfer
     channel_at_end: SpillChannel
+    receiving_start_head_m: float | None = None
+    receiving_end_head_m: float | None = None
 
 
 @dataclass(frozen=True)
@@ -39,6 +42,7 @@ class CoupledWaterStep:
     relative_closure: float
     events: int
     spills: tuple[TimedSpill, ...] | None = None
+    channel_flow: ChannelFlow | None = None
 
 
 def _sum(values):
@@ -52,13 +56,16 @@ def _sum(values):
 
 
 def advance_coupled_storage(geometry, initial_depth_m, *, runoff_m3, rain_m,
-                            evaporation_m, seepage_m, record_spills=False, max_events=100000):
+                            evaporation_m, seepage_m, record_spills=False, max_events=100000,
+                            record_channel_flow=False):
     """Integrate constant original-interval forcing, stopping at every event.
 
     Inputs have the existing storage units: runoff m3/cell, rain/evaporation/
     seepage metres over a normalized interval. Positive spill is contemporaneous
     net water, never initial standing storage. Dry runoff follows native split
     flow; wet rain replaces it. Native contact order defines tied spill choices.
+    record_channel_flow retains hillslope/shoreline interval volumes and timed
+    spills together, without changing the clock or promoting a public river.
     """
     if (isinstance(max_events,(bool,np.bool_)) or not isinstance(max_events,(int,np.integer))
             or max_events <= 0):
@@ -107,7 +114,8 @@ def advance_coupled_storage(geometry, initial_depth_m, *, runoff_m3, rain_m,
     levels = {}
     wet_time = np.zeros(z.size)
     budgets = [[] for _ in range(5)]  # runoff, rain, evaporation, seepage, ocean
-    raw_spills = [] if record_spills else None
+    raw_spills = [] if record_spills or record_channel_flow else None
+    channel_recorder = _ChannelRecorder(geometry, runoff) if record_channel_flow else None
     last_spill = {};full_exchange = {};stationary_exchange = {}
     elapsed = 0.; event_count = 0
 
@@ -292,6 +300,8 @@ def advance_coupled_storage(geometry, initial_depth_m, *, runoff_m3, rain_m,
             if not math.isclose(result.outflow_m3,outgoing[n]*duration,rel_tol=1e-11,abs_tol=1e-8):
                 raise ValueError('Timed pool outflow disagrees with routed net spill')
         budgets[0].append(dry_runoff*duration);budgets[4].append(boundary_rate*duration)
+        if channel_recorder is not None:
+            channel_recorder.record(member, results, horizons, duration, external)
         if raw_spills is not None:
             for source,target,path,rate in routes:
                 recipient = target if target else source
@@ -332,6 +342,9 @@ def advance_coupled_storage(geometry, initial_depth_m, *, runoff_m3, rain_m,
             start_args = {} if target == 0 else dict(receiving_pool=target,receiving_head_m=row['start_head'])
             end_args = {} if target == 0 else dict(receiving_pool=target,receiving_head_m=row['end_head'])
             transfer = replace(transfer,channel_at_start=spill_channel(geometry,transfer,**start_args))
-            spills.append(TimedSpill(row['start'],row['end'],transfer,spill_channel(geometry,transfer,**end_args)))
+            spills.append(TimedSpill(row['start'],row['end'],transfer,spill_channel(geometry,transfer,**end_args),
+                row['start_head'] if target else None,row['end_head'] if target else None))
+    spills = tuple(spills) if spills is not None else None
+    channel_flow = channel_recorder.finish(spills, runoff_total) if channel_recorder is not None else None
     return CoupledWaterStep(result_depth,wet_time,initial,runoff_total,rain_total,evap_total,seep_total,
-        ocean_total,final,relative,event_count,tuple(spills) if spills is not None else None)
+        ocean_total,final,relative,event_count,spills,channel_flow)

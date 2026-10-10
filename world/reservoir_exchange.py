@@ -28,6 +28,9 @@ class ExchangeSegment:
     evaporation_m3: float
     seepage_m3: float
     outflow_m3: float
+    # For a stationary tied-height shelf, all its cells share this wet-time
+    # fraction. Below-shelf cells stay wet; above-shelf cells stay dry.
+    shelf_wet_fraction: float = 0.
 
 
 @dataclass(frozen=True)
@@ -220,7 +223,7 @@ def _advance_reservoir(ground,area,z,areas,order,cumulative,area_sum,capacity,
     durations = []
     stopped = stop is not None and level == stop
 
-    def record(elapsed, start_level, end_level, values, outflow=0.):
+    def record(elapsed, start_level, end_level, values, outflow=0., shelf_wet_fraction=0.):
         durations.append(elapsed)
         if segments is None:
             return
@@ -230,7 +233,7 @@ def _advance_reservoir(ground,area,z,areas,order,cumulative,area_sum,capacity,
             raise ValueError('Reservoir event duration is below the clock resolution')
         segments.append(ExchangeSegment(float(start), float(end), float(start_level),
             float(end_level), float(external*elapsed),
-            *(float(v*elapsed) for v in values), float(outflow)))
+            *(float(v*elapsed) for v in values), float(outflow), float(shelf_wet_fraction)))
 
     def flux(wet_count):
         values = cumulative[:, wet_count].copy()
@@ -262,7 +265,8 @@ def _advance_reservoir(ground,area,z,areas,order,cumulative,area_sum,capacity,
                 share = (net/scale)/(net/scale-upper_net/scale)
                 wet_time[:below] += remaining
                 wet_time[below:above] += share*remaining
-                record(remaining, level, level, values*(1.-share)+upper*share)
+                record(remaining, level, level, values*(1.-share)+upper*share,
+                       shelf_wet_fraction=share)
                 fluxes.append((values*(1.-share)+upper*share)*remaining)
                 remaining = 0.; break
             below = above; values = upper; net = upper_net

@@ -28,12 +28,14 @@ class SplitDrainage:
     _layer_cells: np.ndarray = field(repr=False)
     _layer_offsets: np.ndarray = field(repr=False)
 
-    def accumulate(self, sources):
+    def accumulate(self, sources, *, stop_mask=None):
         """Accumulate nonnegative extensive quantities; optional leading batches.
 
         Units are those of the caller (m3, m2, ...); no time/area conversion is
         implicit. Inputs and cached geometry remain untouched on every call.
         Ocean sources stay at the absorbing boundary rather than re-enter land.
+        An optional native boolean stop mask retains incoming water at those
+        cells. It changes accumulation only, never the cached terrain graph.
         """
         values = np.asarray(sources, dtype=float)
         shape = self.receiver_a.shape
@@ -41,6 +43,12 @@ class SplitDrainage:
                 or not np.isfinite(values).all() or (values < 0).any()):
             raise ValueError('Flow sources must be finite nonnegative values on the native grid')
         result = values.reshape(-1, self.receiver_a.size).copy()
+        stopped = None
+        if stop_mask is not None:
+            stopped = np.asarray(stop_mask)
+            if stopped.shape != shape or stopped.dtype.kind != 'b':
+                raise ValueError('Flow stop mask must be boolean on the native grid')
+            stopped = stopped.ravel()
         edges = [(self.receiver_a.ravel(), self.fraction_a.ravel()),
                  (self.receiver_b.ravel(), self.fraction_b.ravel())]
         with np.errstate(over='raise', invalid='raise'):
@@ -51,6 +59,8 @@ class SplitDrainage:
                     cells = self._layer_cells[start:end]
                     for receivers, fractions in edges:
                         active = fractions[cells] > 0
+                        if stopped is not None:
+                            active &= ~stopped[cells]
                         selected = cells[active]
                         np.add.at(result, (slice(None), receivers[selected]),
                                   result[:, selected] * fractions[selected])

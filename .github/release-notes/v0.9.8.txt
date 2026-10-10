@@ -32,6 +32,13 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **Finite river-graph integration groundwork.** The replacement water solver
+  now records distributed runoff stopped at moving lake shores and dry spill
+  tails stopped at receiving water, with cell budgets and actual spill timing.
+  Native annual transient checks preserve the solver's water state exactly.
+  This prepares the replacement graph; production lake/river integration and
+  saved finite-state replay remain in development.
+
 - **Finite lake-storage integration groundwork.** The replacement storage
   solver now accepts actual production rain-and-snowmelt depths, native season
   durations and runoff exclusions, with immutable source snapshots and budget
