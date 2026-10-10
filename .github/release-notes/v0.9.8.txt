@@ -1004,6 +1004,9 @@ recorded here before Delta V7 is released.
   delayed preview. Isometric pointer edits focus the canvas so Undo works after
   inspector changes. Scene links, geometry, lighting, fog and exports retain
   their existing editing and saving behaviour.
+- **Viewpoint pins show their view.** Following a viewpoint pin from the scene
+  preview, or Go to in Viewpoints, closes the preview, so the saved plan or
+  isometric view is on screen instead of hidden behind it.
 - **Settlement planning gives the map more space.** Plan settings sit beside
   the drawing where room permits; naming and saving sit near the result.
   Planning reports and drawing/tabletop exports follow the map, with export

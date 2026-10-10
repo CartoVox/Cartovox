@@ -389,7 +389,8 @@ let renderStudioDomain;
       title: () => node('scene-title').textContent, track: trackWork,
       views: {save: (map, settings) => sceneViews?.saveSettings(map, settings)},
       documentId: () => node('map-document-select')?.value || 'composition', fog: () => fog?.shown?.() || null});
-    sceneViews = AtlasSceneViews.create({json, sceneId: () => state.activeWorldId, isometric, track: trackWork});
+    sceneViews = AtlasSceneViews.create({json, sceneId: () => state.activeWorldId, isometric, track: trackWork,
+      show: () => workspace?.closePreview()});
     const flushDocuments = renderStudioDomain.flush;
     renderStudioDomain = {...renderStudioDomain, flush: async () => hotspots.flush() && await saveLink() && await flushDocuments()};
     // Inside the window this frame is kept, not left; it is only written

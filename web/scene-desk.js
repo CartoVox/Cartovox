@@ -130,5 +130,8 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
   }
   new MutationObserver(syncPage).observe(editor, {attributes: true, attributeFilter: ['hidden']});
   syncPage();
-  return {refresh() { previewDismissed = false; showPreview(false); sidebar.scrollTop = 0; }};
+  // A viewpoint is a way of looking at the drawing, so going to one (a pin on
+  // the preview, or Go to in Viewpoints) puts the drawing back on screen.
+  return {refresh() { previewDismissed = false; showPreview(false); sidebar.scrollTop = 0; },
+    closePreview: dismissPreview};
 }};

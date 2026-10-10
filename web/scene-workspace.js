@@ -333,7 +333,7 @@ window.AtlasSceneWorkspace = {init() {
   node('scene-tool-search').addEventListener('keydown', event => { if (event.key === 'Escape') {event.target.value = ''; search();} });
   const desk = window.AtlasSceneDesk.mount({editor, authoring, canvasColumn,
     toolRail, inspector, finder, composition, modeRow, previewButton, backToTools, reveal});
-  return {refresh() {
+  return {closePreview: () => desk.closePreview(), refresh() {
     desk.refresh();
     previewRequested = false;
     // Keep any task the author deliberately opened visible while moving among

@@ -130,10 +130,13 @@ def test_a_viewpoint_a_page_and_a_file_open_from_pins(atlas_page, codex_world, t
     # The viewpoint pin puts the picture back the way it was saved.
     page.get_by_role('button', name='Open hotspot Behind the bar', exact=True).click()
     page.locator('#scene-viewpoint-status').get_by_text('Looking at The bar from behind.', exact=True).wait_for()
+    # The composition preview steps aside: the viewpoint is what is on screen.
+    expect(page.locator('.scene-preview-surface')).to_be_hidden()
     expect(page.locator('#scene-iso')).to_be_visible()
     page.wait_for_function("c => document.querySelector('#scene-iso-corner').textContent === c", arg=turned)
     # The file pin downloads the file, never shows it in the app.
     page.locator('#scene-view-plan').check()
+    preview(page)
     with page.expect_download() as download:
         page.get_by_role('button', name='Open hotspot The old notes', exact=True).click()
     assert download.value.suggested_filename == 'Old campaign notes.pdf'

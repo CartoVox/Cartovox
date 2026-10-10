@@ -7,7 +7,7 @@
    what is on screen; going to one puts it back. A hotspot can open one, on
    this scene or another (scene-hotspots.js), and so can a World map hotspot
    (it opens this page with ?scene=…&view=…). */
-window.AtlasSceneViews = {create({json, sceneId, isometric, track}) {
+window.AtlasSceneViews = {create({json, sceneId, isometric, track, show}) {
   const node = id => document.getElementById(id);
   const trackWork = (task, options) => (track ? track(task, options) : task());
   const currentDocument = () => node('map-document-select')?.value || 'composition';
@@ -134,6 +134,7 @@ window.AtlasSceneViews = {create({json, sceneId, isometric, track}) {
     }
     set('render-scene-level', view.level);
     set('render-object-zoom', view.zoom);
+    show?.();
     isometric?.look({mode: view.mode === 'iso' ? 'iso' : 'plan', view: view.view});
     await new Promise(resolve => requestAnimationFrame(resolve));
     const {port, width, height} = viewport();
