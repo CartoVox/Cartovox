@@ -733,3 +733,15 @@ def test_summit_snow_comes_from_the_saved_climate_at_the_summit(world: Path):
     np.savez_compressed(archive, **fields)
     facts = _facts(build_gazetteer_entry(str(world), "ranges:M1"), "range")
     assert facts["Summit snow"]["value"].startswith("snow and ice lie on the summit all year")
+
+
+def test_a_river_ending_in_a_lake_names_the_lake_instead_of_a_mouth(world: Path):
+    path = world / "world_summary.json"
+    summary = json.loads(path.read_text(encoding="utf-8"))
+    summary["rivers"][0].update(ends_in="lake", end_lake_id=12)
+    summary["names"]["lake_sites"][0]["lake_id"] = 12
+    _write(path, summary)
+    facts = _facts(build_gazetteer_entry(str(world), "rivers:R1"), "river")
+    assert "Mouth" not in facts and "Flow at the mouth" not in facts
+    assert facts["Ends in"]["value"].startswith("Stillmere at ")
+    assert facts["Flow into the lake"]["status"] == "derived"

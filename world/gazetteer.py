@@ -2842,11 +2842,25 @@ def _river_dossier(world: _World, fid: str) -> Dict[str, Any]:
     discharge = _num(row.get("discharge_m3s")) or 0.0
     scale = ("one of the great rivers of the world" if discharge > 15000 else "a major river" if discharge > 3000
              else "a substantial river" if discharge > 500 else "a modest river")
+    ends = row.get("ends_in") or "sea"
+    lake_name = next((site.get("name") for site in world.names.get("lake_sites") or []
+                      if isinstance(site, Mapping) and row.get("end_lake_id") is not None
+                      and site.get("lake_id") == row.get("end_lake_id")), None)
+    if ends == "lake":
+        # Its water carries on through the lake: this is where the river
+        # ends, on the lake's shore, not a mouth at the sea.
+        end_facts = [_fact("Flow into the lake", f"{_fmt(discharge)} m³/s — {scale}", DERIVED),
+                     _fact("Ends in", f"{lake_name or 'a lake'} at {_coord(lat, lon)}", DERIVED)]
+    elif ends == "closed basin":
+        end_facts = [_fact("Flow where it ends", f"{_fmt(discharge)} m³/s — {scale}", DERIVED),
+                     _fact("Ends in", f"a closed basin at {_coord(lat, lon)}", DERIVED)]
+    else:
+        end_facts = [_fact("Flow at the mouth", f"{_fmt(discharge)} m³/s — {scale}", DERIVED),
+                     _fact("Mouth", _coord(lat, lon))]
     facts = [
         _fact("Length", _km(row.get("length_km"))),
         _fact("Basin", _km2(row.get("basin_km2"))),
-        _fact("Flow at the mouth", f"{_fmt(discharge)} m³/s — {scale}", DERIVED),
-        _fact("Mouth", _coord(lat, lon)),
+        *end_facts,
     ]
     far = (world.names.get("rivers_far") or {}).get(fid)
     if far:
@@ -2861,7 +2875,7 @@ def _river_dossier(world: _World, fid: str) -> Dict[str, Any]:
     cell = _landmark_common(world, dossier, lat, lon, name=str(name), radius_km=400.0, bucket="rivers", fid=fid)
     hydrology = (cell or {}).get("hydrology") or {}
     if hydrology.get("river"):
-        dossier["caveats"].append("Channel, flow and flood figures are read at the mouth; upstream reaches are narrower and quicker.")
+        dossier["caveats"].append("Channel, flow and flood figures are read where the river ends; upstream reaches are narrower and quicker.")
     return _finish(world, dossier)
 
 

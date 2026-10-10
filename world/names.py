@@ -2409,7 +2409,8 @@ class NameForge:
             nm = self.name("lake", f"K{i}", r, c, bucket="lakes")
             out["lakes"][f"K{i}"] = nm
             out["lake_sites"].append({"row": r, "col": c, "name": nm,
-                                      "area_km2": rec.get("area_km2", 0.0)})
+                                      "area_km2": rec.get("area_km2", 0.0),
+                                      **({"lake_id": rec["lake_id"]} if "lake_id" in rec else {})})
 
         # Rivers, and the second name a frontier river carries.
         #

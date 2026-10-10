@@ -47,6 +47,17 @@ def _band_share(grid, area, land, pick):
     return float(area[land & pick(lat)].sum() / total)
 
 
+#: Words a lake's own name may already carry, so "lake" is not said twice.
+_LAKE_WORDS = ("lake", "mere", "tarn", "pool", "water", "loch", "mirror", "sea", "lagoon", "pond")
+
+
+def _lake_label(name):
+    """A named lake as a river's end: its name, with "lake" where it lacks one."""
+    if not name:
+        return "a lake"
+    return name if any(word in name.lower() for word in _LAKE_WORDS) else f"lake {name}"
+
+
 def _lake_ids(grid, hyd):
     """Each lake cell's settled lake identity (connected pieces of the lake
     mask for a hydrology without lake ids)."""
@@ -119,7 +130,7 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
         out["lakes"].append({
             "area_km2": c["area_km2"],
             "centroid_lat": c["centroid_lat"], "centroid_lon": c["centroid_lon"],
-            "row": int(r), "col": int(col),
+            "row": int(r), "col": int(col), "lake_id": int(c["id"]),
         })
 
     desert_ids = [BIOME_INDEX["hot_desert"], BIOME_INDEX["cold_desert"],
@@ -547,16 +558,31 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
         lat = float(grid.lat2d_deg[j, k]); lon = float(grid.lon2d_deg[j, k])
         # m^3/yr -> m^3/s
         cumecs = r["discharge_m3yr"] / (cfg.year_length_days * cfg.day_length_hours * 3600.0)
+        # Where the river ends: the sea, a lake (which may overflow on as
+        # another river) or a closed basin. A river ending in a lake has its
+        # "mouth" on that lake's shore, not at the sea.
+        ends = {"ocean": "sea", "lake": "lake"}.get(str(r.get("terminal_kind")), "closed basin")
         rec = {"rank": i, "length_km": r["length_km"],
                "basin_km2": r["drainage_km2"], "discharge_m3s": cumecs,
-               "mouth": fmt_coord(lat, lon)}
+               "mouth": fmt_coord(lat, lon), "ends_in": ends}
+        if ends == "lake" and int(r.get("terminal_lake_id", -1)) >= 0:
+            rec["end_lake_id"] = int(r["terminal_lake_id"])
         stats["rivers"].append(rec)
         nm = (names or {}).get("rivers", {}).get(f"R{i}")
+        lake_name = next((site.get("name") for site in (names or {}).get("lake_sites") or []
+                          if site.get("lake_id") == rec.get("end_lake_id")), None)
         rrows.append([f"R{i}" + (f" — **{nm}**" if nm else ""),
                       f"{r['length_km']:,.0f} km",
                       f"{r['drainage_km2']/1e3:,.0f} k km²",
-                      f"{cumecs:,.0f} m³/s", fmt_coord(lat, lon)])
-    s.append("Twenty largest river systems by basin area. Hydrology V2 routes "
+                      f"{cumecs:,.0f} m³/s",
+                      ("the sea" if ends == "sea" else
+                       _lake_label(lake_name) if ends == "lake"
+                       else "a closed basin") + f", {fmt_coord(lat, lon)}"])
+    s.append("Twenty largest rivers by basin area. A river runs from its highest "
+             "source, or from the lake it leaves, to the sea, a lake or a closed "
+             "basin; a lake that overflows sends its water on as the river leaving "
+             "it, so a river ending in a lake is part of a larger basin and its own "
+             "basin can sit inside a bigger river's. Hydrology V2 routes "
              "seasonal rain, snowmelt, infiltration and groundwater baseflow "
              "across the conditioned terrain, so both mean discharge and river "
              "permanence respond to climate, substrate, glaciation and relief.\n")
@@ -572,7 +598,7 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
             "flow converges into one directed channel graph. Rendered reaches "
             "follow continuous flow tangents and stop at lake shores; open lake "
             "nodes release water through one solved outlet.\n")
-    s.append(_table(["#", "length", "basin", "mean discharge", "mouth"], rrows))
+    s.append(_table(["#", "length", "basin", "mean discharge", "ends in"], rrows))
 
     # The deltas the simulation built (Hydrology.find_deltas), recorded so the
     # maps, the dossier, the inspector and the calibration all read one list.

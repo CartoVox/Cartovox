@@ -353,7 +353,10 @@ recorded here before Delta V7 is released.
   Worldbook's lake count and table follow the same lakes, and its salt-pan
   figure says how much is lakes that dry to salt and how much is dry desert
   floors. River reach exports add the discharge at each reach's end and say
-  that their mean is the largest along the reach.
+  that their mean is the largest along the reach. The Worldbook's river table
+  and each river's dossier say whether it ends at the sea, in a named lake
+  (which may overflow on as another river) or in a closed basin, instead of
+  giving a lake shore as its mouth.
 - **Exports and dossiers report the measure they name.** Capitals in the
   GeoJSON export carry their saved height instead of 100 m for every capital.
   An ocean's dossier gives its farthest distance from land instead of
