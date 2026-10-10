@@ -69,13 +69,26 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
     named_cities = named.get("cities", {})
     named_realms = named.get("realms", {})
 
-    for i, c in enumerate(cradles, 1):
-        cid = f"C{i}"
+    # Every realm's capital: the founding hearths, then each realm seated in a
+    # regional centre or a town (``settle.realm_seats``, realm C<owner>),
+    # found by its cell as the lore names it. Listing the hearths alone gave
+    # seven capitals to a map of thirty-eight realms.
+    capitals = [(f"C{i}", c, f"C{i}", f"City {i}") for i, c in enumerate(cradles, 1)]
+    places = [(f"{prefix}{index}", row) for prefix, group in (("s", "secondary"), ("t", "towns"))
+              for index, row in enumerate(getattr(civ, group, None) or [], 1) if isinstance(row, dict)]
+    seats = list(getattr(settle, "realm_seats", None) or []) if settle is not None else []
+    for owner, seat in enumerate(seats[len(cradles):], len(cradles) + 1):
+        found = next(((key, row) for key, row in places
+                      if (row.get("row"), row.get("col")) == (seat.get("row"), seat.get("col"))), None)
+        if found is not None:
+            capitals.append((found[0], found[1], f"C{owner}", found[0]))
+    for cid, c, realm_key, fallback in capitals:
         r, col = c["row"], c["col"]
         lat = float(grid.lat_deg[r])
         lon = float(grid.lon_deg[col])
-        city_name = named_cities.get(cid, f"City {i}") if isinstance(named_cities, dict) else f"City {i}"
-        realm_name = named_realms.get(cid, f"Realm {i}") if isinstance(named_realms, dict) else f"Realm {i}"
+        city_name = named_cities.get(cid, fallback) if isinstance(named_cities, dict) else fallback
+        realm_name = (named_realms.get(realm_key, f"Realm {realm_key[1:]}") if isinstance(named_realms, dict)
+                      else f"Realm {realm_key[1:]}")
 
         features.append({
             "type": "Feature",

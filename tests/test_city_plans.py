@@ -219,6 +219,22 @@ def test_sites_take_every_capital_then_the_best_seats_within_the_cap():
     assert sites[2]["culture"] == "The East"
 
 
+def test_a_realm_seated_in_a_regional_centre_has_a_capital_plan():
+    """Most realms sit in a regional centre, not a founding hearth; their
+    capitals were planned and titled as ordinary seats."""
+    names = {"cities": {"C1": "Anchor", "s1": "Ford", "s2": "Mill"}}
+    realms = [{"name": "Westmark", "capital": "Anchor"}, {"name": "Eastreach", "capital": "Mill"}]
+    secondary = [{"row": 3, "col": 3, "suitability": 0.9}, {"row": 4, "col": 4, "suitability": 0.2}]
+    realm_grid = np.zeros((6, 6), dtype=np.int32)
+    realm_grid[4, 4] = 1
+    sites = city_plans.city_sites(names, [{"row": 1, "col": 1, "suitability": 0.5}], secondary, realms,
+                                  realm_grid, max_plans=2)
+    # Every capital first, the regional-centre capital among them.
+    assert [(row["key"], row["role"]) for row in sites] == [("C1", "capital"), ("s2", "capital")]
+    assert sites[1]["realm"] == "Eastreach"
+    assert city_plans.city_sites(names, [], secondary, realms, realm_grid)[1]["role"] == "seat"
+
+
 def test_saved_worlds_draw_their_plans_and_record_them(tmp_path):
     world = build_professionalization_world(tmp_path)
     result = city_plans.render_saved_city_plans(str(world), width_px=360)

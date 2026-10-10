@@ -76,6 +76,22 @@ def test_shared_fixture_port_keeps_its_actual_coast_instead_of_inventing_ponds(t
     assert coast['recorded'] and coast['kept'] and coast['distance_km']>60
 
 
+def test_a_realm_seated_in_a_regional_centre_builds_it_as_its_capital(tmp_path):
+    """Eastmere (s1) is Eastmark's capital. Most realms sit in a regional
+    centre or a town; built from the tier alone, their capitals had no
+    citadel and the population of an ordinary place."""
+    world=build_professionalization_world(tmp_path)
+    capital=settlement_context(str(world),world.name,'s1')
+    town=capital['recipe']['settlement']
+    assert town['capital'] and town['citadel'] and town['walls']
+    assert not town['port'] or town['harbourSize']=='large'
+    assert town['population']==12000 and capital['context']['population_basis']=='design estimate for a realm capital'
+    path=world/'world_lore.json';lore=json.loads(path.read_text())
+    lore['realms'][1]['capital']='Somewhere else';path.write_text(json.dumps(lore))
+    seat=settlement_context(str(world),world.name,'s1')
+    assert not seat['recipe']['settlement']['capital'] and seat['recipe']['settlement']['population']==3000
+
+
 @pytest.mark.parametrize('ground,sea', [(.5,-1000.),(.1,-.9),(.0001,-.0003),(2.,-.5)])
 def test_fractional_shore_agrees_with_saved_render_studio_contour(tmp_path,ground,sea):
     from world.render_studio import contour_polylines

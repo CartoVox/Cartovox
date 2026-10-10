@@ -182,6 +182,30 @@ def test_only_a_town_somebody_wrote_about_earns_a_page(tmp_path: Path):
                    "known_for": "Its ford."}]) == ["Nushitor.md"]
 
 
+def test_a_capital_seated_in_a_centre_or_a_town_has_a_capital_page(tmp_path: Path):
+    """Most realms sit in a regional centre or a town. Their capitals' pages
+    said "Secondary centre" or did not exist, while the realm table linked
+    them as capitals."""
+    cities = tmp_path / "cities"
+    cities.mkdir()
+    point = {"row": 1, "col": 1, "lat": 1.0, "lon": 2.0, "kind": "market"}
+    stats = {"names": {"cities": {"C1": "Morimiya", "s1": "Ormebrenn", "t1": "Kamimachi", "t2": "Nushitor"}},
+             "cradles": [dict(point)], "secondary_centres": [dict(point, row=2)],
+             "towns": [dict(point, row=3), dict(point, row=4)]}
+    lore = {"realms": [{"id": "realm_1", "name": "Miyakoku", "capital": "Morimiya"},
+                       {"id": "realm_2", "name": "Ormerik", "capital": "Ormebrenn"},
+                       {"id": "realm_3", "name": "Kamirik", "capital": "Kamimachi"}],
+            "realm_settlements": {"realm_1": ["C1"], "realm_2": ["s1"], "realm_3": ["t1", "t2"]}}
+    _write_city_files(str(cities), lore, stats, {"by_id": {}}, detailed_realm_ids={"realm_1", "realm_2"})
+    assert sorted(path.name for path in cities.iterdir()) == ["Kamimachi.md", "Morimiya.md", "Ormebrenn.md"]
+    centre = (cities / "Ormebrenn.md").read_text(encoding="utf-8")
+    assert "**Role**: Capital of [[Ormerik]] · secondary centre" in centre
+    assert centre.rstrip().endswith("[[Overview]] | [[Ormerik]] | [[Timeline]]")
+    # A realm without its own page is a row of Other_Polities.
+    town = (cities / "Kamimachi.md").read_text(encoding="utf-8")
+    assert "**Role**: Capital of [[Other_Polities|Kamirik]] · town" in town
+
+
 def test_the_library_finds_a_town_by_what_the_author_said_about_it(world: Path):
     """Indexing only what the simulation knows would mean an author who wrote
     "the weir is failing" could search their own library for "weir" and be

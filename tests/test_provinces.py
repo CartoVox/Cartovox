@@ -206,3 +206,27 @@ process.stdout.write(JSON.stringify([after,cleared]));"""
     assert after == {"size": "more", "edits": {"province_t9": {"name": "Old"},
                                                "province_t3": {"name": "Ridge March", "description": "Held."}}}
     assert cleared == {"size": "more", "edits": {"province_t9": {"name": "y"}}}
+
+
+def test_a_realm_seated_in_a_centre_or_a_town_has_that_place_for_its_capital():
+    """Most realms sit in a regional centre or a town, not a founding hearth.
+    Readers that took the hearth tier for "capital" built and filed those
+    capitals as ordinary towns while the realm and its guard said otherwise."""
+    summary = {"names": {"cities": {"C1": "Ashford", "s1": "Brightwater", "t1": "Coldhill", "t2": "Brightwater"}},
+               "cradles": [place(10, 10)], "secondary_centres": [place(20, 20)],
+               "towns": [place(30, 30), place(40, 40)]}
+    lore = {"realms": [{"id": "realm_1", "capital": "Ashford"},
+                       {"id": "realm_2", "capital": "Coldhill"},
+                       {"id": "realm_3", "capital": "Brightwater"}],
+            "realm_settlements": {"realm_1": [{"id": "C1"}], "realm_2": ["t1"],
+                                  "realm_3": [{"id": "t2", "name": "Brightwater"}]}}
+    # The capital is the named place among the realm's own: the second
+    # Brightwater, not the regional centre of that name in another realm.
+    assert provinces.capitals(lore, summary) == {"C1": "realm_1", "t1": "realm_2", "t2": "realm_3"}
+    # A capital renamed since its realm's members were listed is the seat of
+    # the realm's capital province.
+    renamed = dict(lore, realms=[{"id": "realm_2", "capital": "Coldmere"}],
+                   provinces=[{"realm_id": "realm_2", "seat_id": "t1", "capital": True}])
+    assert provinces.capitals(renamed, summary) == {"t1": "realm_2"}
+    # An import that never listed its realms' towns is read by name alone.
+    assert provinces.capitals({"realms": [{"id": "realm_9", "capital": "Coldhill"}]}, summary) == {"t1": "realm_9"}

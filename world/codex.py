@@ -145,7 +145,8 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
     #     in the vault resolves to a place you can write.
     _write_city_files(
         cities_dir, lore, stats, culture_pages, settlement_lands, media,
-        divided.get("chains"))
+        divided.get("chains"),
+        {str(r.get("id")) for r in presentation["detailed_realms"]})
 
     # 11b. Lands — one measured page per saved natural region. The generated
     #      namespace is safe to replace; author-owned notes remain outside it.
@@ -1377,12 +1378,15 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
                       culture_pages: Dict[str, Any],
                       settlement_lands: Dict[str, list[str]] | None = None,
                       media: dict | None = None,
-                      chains: Dict[str, list] | None = None):
+                      chains: Dict[str, list] | None = None,
+                      detailed_realm_ids: set | None = None):
     """
     One stub page per settlement so every [[Capital]] / [[City]] link in the
     vault resolves. The physics supplies coordinates, character, climate and
     biome; the prose section is left empty for the author. ``chains`` is
     each settlement's divisions in a world divided deeper than its provinces.
+    ``detailed_realm_ids`` are the realms with their own page; a capital of
+    any other realm links its realm's row in Other_Polities.
     """
     names = stats.get("names") or {}
     city_names = names.get("cities") or {}
@@ -1459,12 +1463,22 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         with open(_path(name, i + 1), "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
 
+    # Most realms are seated in a regional centre or a town, not a founding
+    # hearth. Their capitals' pages say so, as the realm pages, regiments and
+    # provinces do, and a capital town has a page for its realm's [[link]].
+    from .provinces import capitals as capital_ids
+    by_id = {str(row.get("id")): row for row in realms if isinstance(row, dict)}
+    detailed = set(by_id) if detailed_realm_ids is None else set(detailed_realm_ids)
+    capital_of = {key: _realm_link_for_land(by_id[realm_id], detailed)
+                  for key, realm_id in capital_ids(lore, stats).items() if realm_id in by_id}
     for i, c in enumerate(stats.get("secondary_centres", [])):
         sid = f"s{i + 1}"
         name = city_names.get(sid) or f"Settlement {i + 1}"
+        realm = capital_of.get(sid)
         lines = [
             f"# {name}",
             "",
+            f"**Role**: Capital of {realm} · secondary centre" if realm else
             "**Role**: Secondary centre / trade-founded town",
             f"**Coordinates**: `{_fmt_coord(c.get('lat', 0), c.get('lon', 0))}`",
             f"**Character**: {c.get('kind', 'settlement')}",
@@ -1486,25 +1500,27 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
             "",
             "> *Unwritten — this page is yours.*",
         ])
-        lines.extend(["", "---", "[[Overview]] | [[Timeline]]"])
+        lines.extend(["", "---", "[[Overview]]" + (f" | {realm}" if realm else "") + " | [[Timeline]]"])
         with open(_path(name, i + 100), "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
 
-    # A town the author has written about earns a page. The other four
-    # hundred do not get one: the vault would drown in stubs nobody asked
-    # for, and a [[link]] to a town is only made by writing about it.
+    # A town the author has written about earns a page, and so does a town a
+    # realm is seated in: its realm's pages link it. The other four hundred do
+    # not get one: the vault would drown in stubs nobody asked for, and a
+    # [[link]] to a town is only made by writing about it.
     described = {str(entry.get("id") or "")
                  for entry in (lore.get("settlements") or [])
                  if isinstance(entry, dict)}
     for i, c in enumerate(stats.get("towns", [])):
         tid = f"t{i + 1}"
-        if tid not in described:
+        realm = capital_of.get(tid)
+        if tid not in described and not realm:
             continue
         name = city_names.get(tid) or f"Town {i + 1}"
         lines = [
             f"# {name}",
             "",
-            "**Role**: Town",
+            f"**Role**: Capital of {realm} · town" if realm else "**Role**: Town",
             f"**Coordinates**: `{_fmt_coord(c.get('lat', 0), c.get('lon', 0))}`",
             f"**Character**: {c.get('kind', 'settlement')}",
             f"**Biome**: {c.get('biome', '—')}",
@@ -1517,7 +1533,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         lines.extend(_division_lines(lore, tid, chains))
         lines.extend(_etymology_block(etymology_for(stats, "cities", tid)))
         lines.extend(_authored_settlement_block(lore, tid))
-        lines.extend(["", "---", "[[Overview]] | [[Timeline]]"])
+        lines.extend(["", "---", "[[Overview]]" + (f" | {realm}" if realm else "") + " | [[Timeline]]"])
         with open(_path(name, i + 1000), "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
 

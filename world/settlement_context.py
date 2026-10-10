@@ -567,10 +567,16 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
                                       'factor': refined['factor'], 'fine_cell_km': refined['fine_cell_km'],
                                       'relief_reach_km': refined['relief_reach_km']}
     features=_json(folder,'world_features.geojson',{}).get('features',[])
+    # A realm's capital is the lore's, wherever it is seated: most realms sit in
+    # a regional centre or a town, and their capital was built as a town with
+    # no citadel while its realm, its guard and its province called it capital.
+    from .provinces import capitals
+    capital = site['tier'] == 'Capital' or settlement_id in capitals(_json(folder, 'world_lore.json', {}) or {}, summary)
     population = _number(site.get('population'))
-    population_source = 'saved settlement population' if population is not None and population>0 else 'design estimate from settlement tier'
+    population_source = ('saved settlement population' if population is not None and population>0 else
+                         'design estimate for a realm capital' if capital else 'design estimate from settlement tier')
     if population is None or population<=0:
-        population = {'Capital':12000,'Regional centre':3000,'Town':800,'Village':250}.get(site['tier'],600)
+        population = {'Capital':12000,'Regional centre':3000,'Town':800,'Village':250}.get('Capital' if capital else site['tier'],600)
     if population>200000:population_source += '; capped at the 200,000-person local planner limit'
     population = max(1,min(200000,int(population)))
     # Where the world's water and roads run, measured from the town's recorded centre
@@ -721,9 +727,9 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     evidence['aquifer'] = ({key:aquifer.get(key) for key in ('id','name','depth_to_water_m','saturated_thickness_m','annual_recharge_km3','renewable','confined_share','productivity','estimated_well_yield_m3_day','supports_arid_settlement')} if aquifer else None)
     design = {'forest_fraction':forest,'farm_fraction':max(0,min(1,farm))*(.45 if relief>500 else 1), 'farming_basis':farming_source,'layout_basis':'Seeded local design; rough terrain and river evidence favour elongated growth, while planned grids remain one option','orientation_rad':(evidence.get('uphill_angle_rad') or 0)+math.pi/2 if relief>300 else 0,'season_temperature_c':temp,'crop_candidates':evidence['regional_crop_tradition']}
     context = {'version':1,'source':{'reading_version':SETTLEMENT_READING_VERSION,'world_id':world_id,'world_name':manifest.get('name') or summary.get('world_name'),'world_created_at':manifest.get('created_at'),'revision':manifest.get('active_revision'),'settlement_id':settlement_id,'settlement_name':site['name'],'row':row,'col':col,'lat':lat,'lon':lon,'archive_sha256':digest,'captured_at':datetime.now(timezone.utc).isoformat()},'season':season,'evidence':evidence,'missing_fields':missing,'design':design,'population_basis':population_source,'scope':(f"Refined child-map ground ({refined['fine_cell_km']} km cells) for height, climate, biome, relief and river; other evidence from the world grid" if refined else 'Saved regional grid evidence')+'; local street positions, crop planting and shore outlines are design choices, not a site survey.'}
-    recipe = {'version':1,'engine':'auto','seed':seed,'layout':layout,'shape':shape,'worldContext':context,'waterSystem':_water_design(population,evidence,aquifer,around),'settlement':{'name':site['name'][:80],'population':population,'biome':landscape,'walls':site['tier'] in ('Capital','Regional centre'),'temple':True,'capital':site['tier']=='Capital','citadel':site['tier']=='Capital','plaza':True,'trade':bool(site.get('port')),'port':is_port and (surface in ('coast','lake') or river_port and surface=='river'),'roadBearings':roads+local_roads}}
+    recipe = {'version':1,'engine':'auto','seed':seed,'layout':layout,'shape':shape,'worldContext':context,'waterSystem':_water_design(population,evidence,aquifer,around),'settlement':{'name':site['name'][:80],'population':population,'biome':landscape,'walls':capital or site['tier'] in ('Capital','Regional centre'),'temple':True,'capital':capital,'citadel':capital,'plaza':True,'trade':bool(site.get('port')),'port':is_port and (surface in ('coast','lake') or river_port and surface=='river'),'roadBearings':roads+local_roads}}
     # A seaport's harbour: a larger one for a capital or a regional centre.
-    if recipe['settlement']['port']:recipe['settlement']['harbourSize']='large' if site['tier'] in ('Capital','Regional centre') else 'small'
+    if recipe['settlement']['port']:recipe['settlement']['harbourSize']='large' if capital or site['tier'] in ('Capital','Regional centre') else 'small'
     if evidence['elevation'] is not None:recipe['settlement']['elevation']=evidence['elevation']
     if temp is not None:recipe['settlement']['temperature']=temp
     if _snapshot(folder)!=snapshot:raise ValueError('The world metadata changed during sampling. Review it again.')

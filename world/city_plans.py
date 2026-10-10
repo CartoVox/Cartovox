@@ -154,13 +154,17 @@ def city_sites(names: Dict[str, Any], cradles: List[dict], secondary: List[dict]
                 owner = None
         realm = realm_by_index.get(owner + 1, {}) if owner is not None and owner >= 0 else {}
         realm_key = f"C{owner + 1}" if owner is not None and owner >= 0 else None
+        name = city_names.get(key) or f"Seat {index}"
+        # Most realms are seated in a regional centre, not a founding hearth:
+        # the one its realm names as capital is planned and titled as one.
+        capital = bool(realm.get("capital")) and str(realm.get("capital")) == name
         seats.append(_site_record(
-            key, "seat", site,
-            name=city_names.get(key) or f"Seat {index}",
+            key, "capital" if capital else "seat", site,
+            name=name,
             realm=realm.get("name") or (realm_names.get(realm_key) if realm_key else None),
             government=realm.get("government_type"),
             culture=realm.get("culture_name") or (culture_names.get(realm_key) if realm_key else None)))
-    seats.sort(key=lambda row: (-float(row.get("suitability") or 0.0), row["key"]))
+    seats.sort(key=lambda row: (row["role"] != "capital", -float(row.get("suitability") or 0.0), row["key"]))
     sites.extend(seats)
     return sites[:max(0, int(max_plans))]
 

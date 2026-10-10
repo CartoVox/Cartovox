@@ -164,6 +164,40 @@ def settlements(summary: Mapping[str, Any], names: Optional[Mapping[str, Any]] =
     return out
 
 
+def capitals(lore: Mapping[str, Any], summary: Mapping[str, Any],
+             names: Optional[Mapping[str, Any]] = None) -> Dict[str, str]:
+    """Every realm capital's settlement id -> its realm's id.
+
+    A realm's capital is the lore's: the settlement of that name among the
+    realm's own (``realm_settlements``), as its regiments and its market read
+    it. Only the first realms sit in a founding hearth (a C id); the rest are
+    seated in a regional centre or a town, so a reader that takes the C tier
+    for "capital" called most capitals ordinary towns.
+    """
+    places = {row["id"]: row for row in settlements(summary, names)}
+    members = lore.get("realm_settlements") or {}
+    out: Dict[str, str] = {}
+    for realm in lore.get("realms") or []:
+        if not isinstance(realm, Mapping) or not realm.get("id"):
+            continue
+        realm_id = str(realm["id"])
+        held = [str(item.get("id") if isinstance(item, Mapping) else item)
+                for item in members.get(realm_id) or []]
+        # A world that never listed its realms' towns (an import) is read by
+        # the capital's name alone.
+        held = held or list(places)
+        name = str(realm.get("capital") or "").casefold()
+        named = [key for key in held if key in places and places[key]["name"].casefold() == name]
+        if not named:
+            # A capital renamed since the members were listed: the capital
+            # province's seat is the same town under its id.
+            seat = next((str(row.get("seat_id")) for row in of_realm(lore, realm_id) if row.get("capital")), None)
+            named = [seat] if seat in places else []
+        if named:
+            out[min(named, key=lambda key: (places[key]["tier"], key))] = realm_id
+    return out
+
+
 def _realm_rows(lore: Mapping[str, Any]) -> Dict[int, Dict[str, Any]]:
     """The realm map's value ``v`` → its lore realm (key C{v+1})."""
     out: Dict[int, Dict[str, Any]] = {}
