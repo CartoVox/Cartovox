@@ -217,7 +217,8 @@ class Engine:
             heritage = int(self.owner[parcel]) if parcel >= 0 else -1
             self.towns.append({
                 "index": i, "id": row["id"], "name": row["name"], "names": [[None, row["name"]]],
-                "tier": int(row["tier"]), "parcel": parcel, "lon": row["lon"], "lat": row["lat"],
+                "tier": int(row["tier"]), "start_tier": int(row["tier"]),
+                "parcel": parcel, "lon": row["lon"], "lat": row["lat"],
                 "alive": parcel >= 0, "founded": None, "ended": None, "origin": "world",
                 "family": self.realms[heritage]["family"] if heritage >= 0 else None,
                 "history": [],
@@ -282,6 +283,36 @@ class Engine:
         candidates += [t for t in self.towns[len(self.g.settlements):] if t["parcel"] == parcel]
         alive = [t for t in candidates if t["alive"]]
         return min(alive, key=lambda t: (t["tier"], t["index"])) if alive else None
+
+    def seat_town_at(self, parcel: int, year: int) -> Optional[Dict[str, Any]]:
+        """The leading town of a parcel as it stood in ``year``.
+
+        Rebuilt from each town's own record (founding, the year it was sacked
+        or abandoned and refounded, the year it grew), so a capital sacked
+        later in the run is still the capital it was at the start.
+        """
+        candidates = [self.towns[i] for i in self.g.towns[parcel]] if parcel >= 0 else []
+        candidates += [t for t in self.towns[len(self.g.settlements):] if t["parcel"] == parcel]
+
+        def state(town):
+            if town["founded"] is not None and town["founded"] > year:
+                return None
+            alive = town["parcel"] >= 0
+            tier = 2 if town["founded"] is not None else int(town.get("start_tier", town["tier"]))
+            for when, kind, _text in sorted(town["history"], key=lambda row: row[0]):
+                if when > year:
+                    break
+                if kind in ("abandoned", "sacked"):
+                    alive = False
+                elif kind == "refounded":
+                    alive = True
+                elif kind == "grown":
+                    tier = min(tier, 1)
+            return tier if alive else None
+
+        ranked = [(tier, town["index"], town) for town in candidates
+                  if (tier := state(town)) is not None]
+        return min(ranked, key=lambda row: row[:2])[2] if ranked else None
 
     def place_name(self, parcel: int) -> str:
         name = self.seat_name(parcel)
@@ -1216,10 +1247,14 @@ class Engine:
             if rng.random() >= hazard:
                 continue
             # The balance of power: B's other neighbours, smaller than A and
-            # no friends of it, send help rather than see A grow.
+            # no friends of it, send help rather than see A grow -- but never
+            # a realm that is B's rival: rivals do not rescue each other.
             helpers = []
             for (x, c) in pairs:
                 if x != b or c == a or not self.alive(c) or self.realms[c]["id"] in A["allies"]:
+                    continue
+                if (self.realms[c]["id"] in (B.get("rivals") or [])
+                        or B["id"] in (self.realms[c].get("rivals") or [])):
                     continue
                 if strength.get(c, 0.0) >= strength.get(a, 0.0) or self.realms[c]["busy"] == year:
                     continue

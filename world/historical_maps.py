@@ -209,17 +209,22 @@ def _normalise_era(value: Mapping[str, Any], order: int) -> Dict[str, Any]:
     }
 
 
+#: Words that type a Chronicle event, matched from the start of a word so a
+#: name cannot type it: "Warwick" is not a war and "Felicity" not a city.
+_EVENT_WORDS = tuple((event_type, re.compile(r"\b(?:" + "|".join(words) + r")", re.IGNORECASE))
+                     for event_type, words in (
+    ("war", ("wars?\\b", "battle", "siege", "conquest", "invasion", "invade")),
+    ("migration", ("migrat", "diaspora", "refuge", "exodus")),
+    ("border", ("border", "frontier", "annex")),
+    ("settlement", ("founded\\b", "settle", "city\\b", "cities\\b", "hearth", "abandon")),
+    ("route", ("routes?\\b", "roads?\\b", "voyage", "expedition", "trade\\b", "trading")),
+    ("disaster", ("eruption", "erupt", "flood", "plague", "quake", "disaster")),
+))
+
+
 def _event_type(text: str) -> str:
-    text = text.lower()
-    for event_type, words in (
-        ("war", ("war", "battle", "siege", "conquest", "invasion")),
-        ("migration", ("migrat", "diaspora", "refuge", "exodus")),
-        ("border", ("border", "frontier", "annex", "realm", "empire")),
-        ("settlement", ("founded", "settle", "city", "hearth", "abandon")),
-        ("route", ("route", "road", "voyage", "expedition", "trade")),
-        ("disaster", ("eruption", "flood", "plague", "quake", "disaster")),
-    ):
-        if any(word in text for word in words):
+    for event_type, pattern in _EVENT_WORDS:
+        if pattern.search(text or ""):
             return event_type
     return "politics"
 

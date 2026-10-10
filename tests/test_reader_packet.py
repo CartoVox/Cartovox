@@ -17,7 +17,11 @@ def test_a_companion_holds_what_the_author_chose_and_nothing_secret(tmp_path):
     reapply_to_world(world)
     era = load_historical_map(world)["eras"][0]["id"]
     update_historical_map(world, {"action": "save_event", "era_id": era, "event": {
-        "id": "event_charter", "title": "The charter signed", "year": 12, "description": "The ports agree.",
+        "id": "event_charter", "title": "The charter signed", "year": 12, "end_year": 13,
+        "description": "The ports agree.", "geometry": {"type": "point", "coordinates": [1, 1]}}})
+    # end_year is exclusive: a three-year siege from year 20 ends before 23.
+    update_historical_map(world, {"action": "save_event", "era_id": era, "event": {
+        "id": "event_siege", "title": "The long siege", "year": 20, "end_year": 23,
         "geometry": {"type": "point", "coordinates": [1, 1]}}})
     built = build(world, ["realms:C1", "cities:C1", "realms:C1", "nonsense:9"], "The Meridian Companion")
     archive = zipfile.ZipFile(io.BytesIO(built["zip"]))
@@ -28,6 +32,7 @@ def test_a_companion_holds_what_the_author_chose_and_nothing_secret(tmp_path):
     assert f"{root}/History.md" in names
     history = archive.read(f"{root}/History.md").decode()
     assert "Year 12 — **The charter signed**: The ports agree." in history
+    assert "Year 20–22 — **The long siege**" in history
     everything = "".join(archive.read(name).decode("utf-8", "ignore") for name in names if name.endswith(".md"))
     assert "betray" not in everything and "Story" not in everything
     contents = archive.read(f"{root}/Companion.md").decode()

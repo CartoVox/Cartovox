@@ -175,8 +175,14 @@ def _write_outputs(world_dir: str, engine: Engine, ground, params: RunParams, ke
         row["suitability"] = round(float(suit[p]), 3)
     realms = []
     for index, realm in enumerate(engine.realms):
-        capital = next((cap for year, r, cap in engine.capitals if r == index), realm["capital"])
-        seat = engine.seat_town(capital) if capital is not None and capital >= 0 else None
+        first = next(((year, cap) for year, r, cap in engine.capitals if r == index), None)
+        capital = first[1] if first else realm["capital"]
+        # The capital as it stood when the realm began, not as the run ended:
+        # a capital sacked in year 105 was still the capital in year 0.
+        began = first[0] if first else (realm["founded"] if realm["founded"] is not None
+                                         else engine.params.start_year)
+        seat = (engine.seat_town_at(capital, began)
+                if capital is not None and capital >= 0 else None)
         realms.append({
             "index": index, "id": realm["id"], "name": realm["name"], "colour": realm_colour(index),
             "founded": realm["founded"], "ended": realm["ended"], "origin": realm["origin"],

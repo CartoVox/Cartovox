@@ -48,7 +48,12 @@ def event_connections(world_dir, event_id, branch='canon'):
                 targets.add(str(change[key]))
                 targets.add(f"cities:{change[key]}")
         if change.get('realm_id'):
-            targets.add(f"realms:{change['realm_id']}")
+            realm_id = str(change['realm_id'])
+            targets.add(f"realms:{realm_id}")
+            # Lore names realm n "realm_n"; the gazetteer and name registry
+            # call the same realm "C<n>".
+            if realm_id.startswith('realm_') and realm_id[6:].isdigit():
+                targets.add(f"realms:C{realm_id[6:]}")
     geometry = event.get('geometry') or {}
     point = geometry.get('coordinates') if geometry.get('type') == 'point' else None
     for place in places.values():

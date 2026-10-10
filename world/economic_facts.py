@@ -71,6 +71,13 @@ def sync(lore):
     from .lore import LoreForge
     refresh = [realm for realm in by_realm.values() if field_status(realm, "government_alternatives") != "author"]
     LoreForge._enrich_government_alternatives(refresh, trade)
+    # The interpretation alternatives quote the same options; they were a
+    # copy taken before the market goods were known, so they quoted stale
+    # goods. Keep each one in step with its realm's refreshed options.
+    for item in lore.get("interpretation_alternatives") or []:
+        realm = by_realm.get(str(item.get("id") or "").removeprefix("interpret_"))
+        if realm is not None and realm in refresh and field_status(item, "alternatives") != "author":
+            item["alternatives"] = list(realm.get("government_alternatives") or [])
 
 
 def _label(good):

@@ -496,3 +496,34 @@ def test_a_stopped_job_is_reported_cancelled_and_resumable(tmp_path):
     assert Path(world, lh.CHECKPOINT_FILE).exists()
     resume = _resume_action("living_history", "world_lh", {})
     assert resume["resumable"] and resume["route"] == "/api/worlds/world_lh/history/run"
+
+
+def test_no_realm_comes_to_the_aid_of_its_own_rival(tmp_path):
+    # Every realm in this world is everyone's rival: the balance of power
+    # can still make wars, but no defender is ever rescued by a rival.
+    import json as _json
+    from tests import living_history_world
+    from world import living_history as lh
+    root = living_history_world.build(tmp_path / "world")
+    lore = _json.loads((root / "world_lore.json").read_text())
+    names = [realm["name"] for realm in lore["realms"]]
+    for realm in lore["realms"]:
+        realm["rivals"] = [name for name in names if name != realm["name"]]
+    (root / "world_lore.json").write_text(_json.dumps(lore))
+    rescues = 0
+    for variant in range(3):
+        lh.run_history(str(root), {"span": 300, "variant": variant}, write_chronicle=False)
+        run = _json.loads((root / lh.RUN_FILE).read_text())
+        for event in run["events"]:
+            for cause in event.get("causes") or []:
+                if cause.get("label") != "Allies":
+                    continue
+                rescues += 1
+                text = str(cause.get("value") or "")
+                helpers, defender = text.split(" came to ", 1)
+                defender = defender.split("'s aid", 1)[0]
+                # Realms founded during the run are nobody's lore rival; the
+                # world's own realms are all each other's.
+                if defender in names:
+                    assert not any(name in helpers for name in names), text
+    assert rescues  # the balance of power still sends help where it may

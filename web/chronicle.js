@@ -1000,8 +1000,11 @@ function renderChronicle() {
     if (el.eventsHeading) el.eventsHeading.textContent = 'Events in this era';
   }
   renderChronicleChanges();
+  // An event's end_year is exclusive (the first year it no longer holds),
+  // so a one-year event reads "105", not "105–106".
   const yearText = event => Number.isFinite(event.year)
-    ? ` · ${event.year}${Number.isFinite(event.end_year) ? `–${event.end_year}` : ''}` : '';
+    ? ` · ${event.year}${Number.isFinite(event.end_year) && event.end_year - 1 > event.year
+      ? `–${event.end_year - 1}` : ''}` : '';
   // Read holds no editing control: an event is a row to select, and
   // selecting it opens its editor. Every row says where the event came from.
   el.events.innerHTML = listed.length ? listed.map(event => {

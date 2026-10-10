@@ -260,8 +260,13 @@ def test_accepting_history_preserves_food_evidence_when_the_next_preview_replace
     from world import living_history as lh
     from world.historical_state import STATE_DIR
     root = living_history_world.build(tmp_path/'world')
-    lh.run_history(str(root), {'span':100}, write_chronicle=False)
-    run = json.loads((root/lh.RUN_FILE).read_text())
+    # The proof needs a run with a famine in it; which variant of the
+    # scenario has one is the engine's business, not this test's.
+    for variant in range(8):
+        lh.run_history(str(root), {'span':100, 'variant':variant}, write_chronicle=False)
+        run = json.loads((root/lh.RUN_FILE).read_text())
+        if any(event['kind'] == 'famine' for event in run['events']):
+            break
     accepted = lh.apply_to_chronicle(str(root))
     saved = root/STATE_DIR/(accepted['state_key']+'.json')
     original = saved.read_bytes()
@@ -272,5 +277,5 @@ def test_accepting_history_preserves_food_evidence_when_the_next_preview_replace
     famine = next(event for event in run['events'] if event['kind'] == 'famine')
     proof = next(event for event in snapshot['food_evidence']['events'] if event['id'] == famine['id'])
     assert proof['food_balance'] == famine['food_balance']
-    lh.run_history(str(root), {'span':100, 'variant':1}, write_chronicle=False)
+    lh.run_history(str(root), {'span':100, 'variant':variant + 1}, write_chronicle=False)
     assert saved.read_bytes() == original

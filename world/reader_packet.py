@@ -48,7 +48,9 @@ def _timeline(world_dir: str) -> List[str]:
         for event in sorted(events, key=lambda row: (row.get("year") is None, row.get("year") or 0)):
             when = ""
             if isinstance(event.get("year"), int):
-                when = f"Year {event['year']}" + (f"–{event['end_year']}" if isinstance(event.get("end_year"), int) else "") + " — "
+                # end_year is exclusive: a one-year event is "Year 105".
+                last = event.get("end_year") - 1 if isinstance(event.get("end_year"), int) else None
+                when = f"Year {event['year']}" + (f"–{last}" if last is not None and last > event["year"] else "") + " — "
             text = f"- {when}**{event.get('title') or 'An event'}**"
             if event.get("description"):
                 text += f": {event['description']}"

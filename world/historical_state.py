@@ -326,6 +326,22 @@ def _accepted(event):
     return event.get("canon_status") not in ("generated_proposal", "generated_suggestion")
 
 
+
+#: The run's town ranks as the rest of the application names them.
+_TIER_LABELS = {0: "Capital", 1: "Regional centre", 2: "Town"}
+
+
+def _tier_in(town, label, year):
+    """A town's rank in ``year``: a town the run grew is a regional centre
+    only from the year it grew, and a rank number is given its name."""
+    grew = [when for when, kind, _text in town.get("history") or []
+            if kind == "grown" and when is not None]
+    if grew:
+        return "Regional centre" if min(grew) <= year else "Town"
+    if isinstance(label, str) and label:
+        return label
+    return _TIER_LABELS.get(town.get("tier"), "Town") if isinstance(town.get("tier"), int) else "Town"
+
 class HistoricalState:
     def __init__(self, world_dir: str, year=None, branch="canon", *, places=None):
         self.world_dir = world_dir
@@ -457,7 +473,7 @@ class HistoricalState:
             present = not ((town.get("founded") is not None and town["founded"] > self.year)
                            or (town.get("ended") is not None and town["ended"] <= self.year))
             self.places[pid] = {**previous, "id": pid, "name": name, "lat": town["lat"], "lon": town["lon"],
-                                "tier": previous.get("tier", town.get("tier", "Town")), "kind": "settlement",
+                                "tier": _tier_in(town, previous.get("tier"), self.year), "kind": "settlement",
                                 "presence": "present" if present else "absent", "name_basis": "known",
                                 "modes": previous.get("modes", ["foot", "horse", "caravan", "wagon", "courier", "march"])}
 
