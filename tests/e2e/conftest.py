@@ -555,6 +555,15 @@ def atlas_page(
 
     page.on("console", on_console)
     page.on("pageerror", lambda error: failures.page_errors.append(str(error)))
+    # When the page last navigated (ms since the epoch, as request timings are).
+    navigated = {"at": 0.0}
+
+    def on_frame_navigated(frame: Any) -> None:
+        if frame == page.main_frame:
+            navigated["at"] = time.time() * 1000
+
+    page.on("framenavigated", on_frame_navigated)
+
     def on_request_failed(request_: Any) -> None:
         detail = str(request_.failure)
         if "/map-tile?" in request_.url and "ERR_ABORTED" in detail:
@@ -562,6 +571,16 @@ def atlas_page(
             return
         if failures.ignore_navigation_aborts and "ERR_ABORTED" in detail:
             return
+        if "ERR_ABORTED" in detail:
+            # A request the previous page started, cancelled by the navigation
+            # that replaced it. Playwright can report it after goto() returns,
+            # outside the window that ignore_navigation_aborts covers.
+            try:
+                started = float(request_.timing.get("startTime") or 0)
+            except Exception:  # pragma: no cover - timing is best effort
+                started = 0.0
+            if 0 < started < navigated["at"]:
+                return
         failures.request_failures.append(
             f"{request_.method} {request_.url}: {detail}")
 
