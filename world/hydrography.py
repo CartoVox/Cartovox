@@ -36,6 +36,7 @@ class DepressionBasin:
     mean_depth_m: float
     conditioning: str
     parent_id: int = -1
+    repair_proposal: str | None = None
 
 
 @dataclass(frozen=True)
@@ -201,8 +202,15 @@ def _conditioning_kind(cfg, area_km2: float, depth_m: float,
 
 
 def condition_terrain(grid, cfg, elevation: np.ndarray,
-                      land: np.ndarray) -> ConditioningResult:
-    """Build the depression inventory and a minimally altered routing surface."""
+                      land: np.ndarray, *, propose_repairs=False) -> ConditioningResult:
+    """Inventory real depressions; recommendations are never completed repairs.
+
+    Remaining hollows are retained basin candidates. Only the explicit terrain
+    repair caller requests fill/breach recommendations; it must apply real
+    bounded ground changes before they can disappear from the next inventory.
+    The retained filled surface is a routing potential for the existing annual
+    lake proxy, not proof of a physical dry channel or finite-volume lake.
+    """
 
     z = np.asarray(elevation, dtype=np.float64)
     L = np.asarray(land, dtype=bool)
@@ -244,14 +252,14 @@ def condition_terrain(grid, cfg, elevation: np.ndarray,
             if cursor < 0:
                 break
 
-        kind = _conditioning_kind(
+        proposal = _conditioning_kind(
             cfg, float(component["area_km2"]), float(local_depth.max()), breach_steps)
+        kind = proposal if propose_repairs else 'preserve'
         if kind == "fill":
             routing[ys, xs] = filled[ys, xs]
         elif kind == "breach":
-            # Preserve the visible terrain.  The parent forest supplies a
-            # hydraulic breach for routing without carving a conspicuous trench
-            # into the delivered elevation map.
+            # A repair recommendation, available only to the terrain cutter.
+            # Production water routing must not treat this as a completed cut.
             routing[ys, xs] = z[ys, xs]
         else:
             # Preserved depressions become lake/endoreic nodes.  Their filled
@@ -271,6 +279,7 @@ def condition_terrain(grid, cfg, elevation: np.ndarray,
             mean_depth_m=float(np.average(
                 local_depth, weights=grid.cell_area_km2[ys, xs])),
             conditioning=kind,
+            repair_proposal=proposal,
         ))
 
     # Link nested/serial depressions by walking from each outlet along the
@@ -298,6 +307,10 @@ def condition_terrain(grid, cfg, elevation: np.ndarray,
     counts = {kind: sum(b.conditioning == kind for b in basins)
               for kind in ("fill", "breach", "preserve")}
     diagnostics = {
+        'model_version': 2,
+        'mode': 'repair_proposals' if propose_repairs else 'remaining_depressions',
+        'repair_candidates': {kind: sum(b.repair_proposal == kind for b in basins)
+                              for kind in ('fill', 'breach', 'preserve')},
         "model": "priority-flood depression hierarchy",
         "depression_count": len(basins),
         "filled_micro_depressions": counts["fill"],

@@ -52,7 +52,7 @@ def test_conditioning_inventory_records_spill_and_preserves_deep_basin():
         CONFIG, width=grid.w, height=grid.h,
         hydro_micro_depression_area_km2=1.0,
         hydro_breach_max_depth_m=10.0)
-    result = condition_terrain(grid, cfg, elevation, land)
+    result = condition_terrain(grid, cfg, elevation, land, propose_repairs=True)
     assert result.basins
     basin = max(result.basins, key=lambda item: item.maximum_depth_m)
     assert basin.conditioning == "preserve"
@@ -70,7 +70,7 @@ def test_micro_depression_is_classified_for_fill():
         CONFIG, width=grid.w, height=grid.h,
         hydro_micro_depression_area_km2=1.0e9,
         hydro_micro_depression_depth_m=100.0)
-    result = condition_terrain(grid, cfg, elevation, land)
+    result = condition_terrain(grid, cfg, elevation, land, propose_repairs=True)
     target = [b for b in result.basins if b.pit == cy * grid.w + cx]
     assert target and target[0].conditioning == "fill"
 

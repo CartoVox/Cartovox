@@ -21,6 +21,7 @@ from world.config import CONFIG
 from world.orbit import write_orbital_provenance
 from world.moisture import SOURCE_FIELD_NAMES
 from world.ridge_skeleton import RIDGE_FIELD_NAMES
+from world.snow_reflection import FIELDS as SNOW_REFLECTION_FIELDS, ANNUAL_FIELD as SNOW_REFLECTION_ANNUAL, VERSION_FIELD as SNOW_REFLECTION_VERSION
 from world.scientific_export import (_CATEGORICAL, _METADATA_FILES,
                                      FIELD_METADATA, SCHEMA_VERSION)
 from world.upsample import SCALED_VIEW_REGISTRY
@@ -91,6 +92,19 @@ def _hydrology_fields() -> set[str]:
     if not seasons:
         raise AssertionError("Hydrology.export_fields lost its season_keys contract")
 
+    # Fixed attribute-copy groups are fields too; they are not dictionary keys
+    # in the AST and must not vanish from the saved-data coverage inventory.
+    for node in ast.walk(function):
+        if (isinstance(node, ast.For) and isinstance(node.target, ast.Name)
+                and isinstance(node.iter, (ast.Tuple, ast.List))
+                and all(isinstance(item, ast.Constant) and isinstance(item.value, str)
+                        for item in node.iter.elts)):
+            if any(isinstance(store, ast.Subscript) and isinstance(store.ctx, ast.Store)
+                   and isinstance(store.value, ast.Name) and store.value.id == 'fields'
+                   and isinstance(store.slice, ast.Name) and store.slice.id == node.target.id
+                   for child in node.body for store in ast.walk(child)):
+                fields.update(item.value for item in node.iter.elts)
+
     templates = []
     for node in ast.walk(function):
         if (not isinstance(node, ast.Subscript)
@@ -100,6 +114,9 @@ def _hydrology_fields() -> set[str]:
                 or not isinstance(node.slice, ast.JoinedStr)):
             continue
         parts = []
+        if ast.unparse(node.slice) == "f'snow_reflection_{name}_fraction'":
+            fields.update((*SNOW_REFLECTION_FIELDS, SNOW_REFLECTION_ANNUAL, SNOW_REFLECTION_VERSION))
+            continue
         for part in node.slice.values:
             if isinstance(part, ast.Constant) and isinstance(part.value, str):
                 parts.append(part.value)
@@ -319,6 +336,21 @@ PRODUCT_SURFACES = {
 COMMON_FIELD_TOKENS = frozenset({"orbital", "annual", "geologic", "field"})
 
 INTERNAL = {
+    'seasonal_frame_version': (
+        'Scalar seasonal frame version identifies the saved seasonal climate '
+        'synchronization and interpolation contract; not a cell raster.'),
+    'snow_reflection_model_version': (
+        'Scalar snow reflection model version identifies the seasonal optical '
+        'snow cover proxy used for ultraviolet radiation; not a cell raster.'),
+    'snow_model_version': (
+        'Scalar snow model version identifies the snow-water storage and seasonal '
+        'surplus contract recorded in hydrology_graph.json; not a cell raster.'),
+    'groundwater_model_version': (
+        'Scalar groundwater model version identifies the periodic recharge and '
+        'storage contract recorded in hydrology_graph.json; not a cell raster.'),
+    'hydrology_conditioning_schema': (
+        'Scalar hydrology conditioning model marker, not a cell raster; identifies '
+        'remaining depression classification and repair proposals in hydrology_graph.json.'),
     "lake_routing_schema": (
         "Scalar lake routing model marker, not a cell raster; identifies the "
         "lake water budgets and downstream flux proof in hydrology_graph.json."),
@@ -537,8 +569,8 @@ def test_orbital_scalars_resolve_to_exported_non_raster_provenance(tmp_path):
     assert "orbital_forcing.json" in _METADATA_FILES
     assert set(ORBITAL_SCALAR_PROVENANCE) == (
         set(INTERNAL) - {
-            "archive_schema_version",
-            "climate_coupling_schema", "lake_routing_schema", "drainage_terrain_schema",
+            "archive_schema_version", 'snow_reflection_model_version', 'snow_model_version', 'groundwater_model_version', 'seasonal_frame_version',
+            "climate_coupling_schema", "lake_routing_schema", "drainage_terrain_schema", "hydrology_conditioning_schema",
             "geologic_foundation_age_myr", "moisture_provenance_schema",
             "ridge_skeleton_schema", "lithology_model_version"})
     for field, path in ORBITAL_SCALAR_PROVENANCE.items():

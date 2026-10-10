@@ -268,8 +268,11 @@ class Hydrology:
     # ------------------------------------------------------------------
 
     def fill_depressions(self):
-        """Condition the terrain for routing: filled surfaces, breached
-        depressions and Priority-Flood flat distances (`condition_terrain`)."""
+        """Inventory remaining basins and their Priority-Flood routing potential.
+
+        Real terrain repair is separate; eligibility alone never removes a
+        basin or establishes a physical dry channel through its obstruction.
+        """
         conditioned = condition_terrain(
             self.g, self.cfg, self.elev, self.land)
         self.conditioning = conditioned
@@ -1917,6 +1920,8 @@ class Hydrology:
         """Return stable, lossless cell fields for the saved world archive."""
 
         fields = {
+            'hydrology_conditioning_schema': np.asarray(
+                getattr(self, 'conditioning_diagnostics', {}).get('model_version', 1), dtype=np.int16),
             "snow_model_version": np.asarray(
                 getattr(self, "snow_model_version", 1), dtype=np.int16),
             "groundwater_model_version": np.asarray(

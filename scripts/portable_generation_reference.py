@@ -62,34 +62,38 @@ def _priority_flood_core(grid, elevation: np.ndarray,
             flat_distance.reshape(z.shape))
 
 def _spill_edge(grid, cells: np.ndarray, mask: np.ndarray,
-                elevation: np.ndarray, filled: np.ndarray) -> tuple[int, int, float]:
+                elevation: np.ndarray, filled: np.ndarray, *, parent=None,
+                flat_distance=None) -> tuple[int, int, float]:
     """Return the lowest inside/outside edge connecting a depression onward."""
 
     neighbours = _neighbour_indices(grid)
     flat_mask = mask.reshape(-1)
     z = elevation.reshape(-1)
     f = filled.reshape(-1)
-    best: tuple[float, float, int, int] | None = None
+    best: tuple[float, int, float, int, int] | None = None
     for cell in cells:
         inside = int(cell[0]) * grid.w + int(cell[1])
-        for outside in neighbours[:, inside]:
+        candidates = ([np.asarray(parent).reshape(-1)[inside]] if parent is not None
+                      else neighbours[:, inside])
+        for outside in candidates:
             outside = int(outside)
-            if flat_mask[outside]:
+            if outside < 0 or flat_mask[outside]:
                 continue
             # Filled level is the hydraulic saddle; original relief breaks ties
             # in favour of the least terrain alteration.
             saddle = max(float(f[inside]), float(f[outside]))
             alteration = max(0.0, saddle - min(float(z[inside]), float(z[outside])))
-            candidate = (saddle, alteration, inside, outside)
+            distance = int(np.asarray(flat_distance).reshape(-1)[inside]) if flat_distance is not None else 0
+            candidate = (saddle, distance, alteration, inside, outside)
             if best is None or candidate < best:
                 best = candidate
     if best is None:
         inside = int(cells[0, 0]) * grid.w + int(cells[0, 1])
         return inside, inside, float(f.reshape(-1)[inside])
-    return best[2], best[3], best[0]
+    return best[3], best[4], best[0]
 
 def condition_terrain(grid, cfg, elevation: np.ndarray,
-                      land: np.ndarray) -> ConditioningResult:
+                      land: np.ndarray, *, propose_repairs=False) -> ConditioningResult:
     """Build the depression inventory and a minimally altered routing surface."""
 
     z = np.asarray(elevation, dtype=np.float64)
@@ -111,7 +115,8 @@ def condition_terrain(grid, cfg, elevation: np.ndarray,
         pit_local = int(np.argmin(z[ys, xs]))
         pit = int(flat[pit_local])
         spill_cell, outlet_cell, spill_elevation = _spill_edge(
-            grid, cells, depression_id == int(component["id"]), z, filled)
+            grid, cells, depression_id == int(component["id"]), z, filled,
+            parent=parent, flat_distance=flat_distance)
 
         # The Priority-Flood parent chain is also the least-fill escape path.
         # Its length determines whether a shallow obstruction is best treated as
@@ -127,8 +132,9 @@ def condition_terrain(grid, cfg, elevation: np.ndarray,
             if cursor < 0:
                 break
 
-        kind = _conditioning_kind(
+        proposal = _conditioning_kind(
             cfg, float(component["area_km2"]), float(local_depth.max()), breach_steps)
+        kind = proposal if propose_repairs else 'preserve'
         if kind == "fill":
             routing[ys, xs] = filled[ys, xs]
         elif kind == "breach":
@@ -154,6 +160,7 @@ def condition_terrain(grid, cfg, elevation: np.ndarray,
             mean_depth_m=float(np.average(
                 local_depth, weights=grid.cell_area_km2[ys, xs])),
             conditioning=kind,
+            repair_proposal=proposal,
         ))
 
     # Link nested/serial depressions by walking from each outlet along the
@@ -181,6 +188,10 @@ def condition_terrain(grid, cfg, elevation: np.ndarray,
     counts = {kind: sum(b.conditioning == kind for b in basins)
               for kind in ("fill", "breach", "preserve")}
     diagnostics = {
+        'model_version': 2,
+        'mode': 'repair_proposals' if propose_repairs else 'remaining_depressions',
+        'repair_candidates': {kind: sum(b.repair_proposal == kind for b in basins)
+                              for kind in ('fill', 'breach', 'preserve')},
         "model": "priority-flood depression hierarchy",
         "depression_count": len(basins),
         "filled_micro_depressions": counts["fill"],

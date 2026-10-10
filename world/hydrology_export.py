@@ -41,6 +41,7 @@ def build_hydrology_graph(hydrology: Any) -> dict:
             "id": int(basin.id),
             "parent_id": int(basin.parent_id),
             "conditioning": str(basin.conditioning),
+            'repair_proposal': getattr(basin, 'repair_proposal', None),
             "cell_count": int(len(basin.cells)),
             "area_km2": round(float(basin.area_km2), 6),
             "pit": _location(hydrology, basin.pit),

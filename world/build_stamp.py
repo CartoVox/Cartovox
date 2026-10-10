@@ -44,7 +44,9 @@ from typing import Any, Dict, Mapping, Optional
 #:      pockets and later fills cannot close an accepted escape.
 #: 5 -- Delta V7: bounded alternate escapes can repair obstructions where the
 #:      original flood-parent route fails, while preserving accepted paths.
-GENERATOR_EPOCH = 5
+#: 6 -- Delta V7: remaining depressions enter the basin water budget even if
+#:      their ground had been eligible for a repair that was not completed.
+GENERATOR_EPOCH = 6
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -73,6 +75,9 @@ GENERATOR_CHANGES = (
     (5, "Delta V7",
      "Drainage can use bounded alternate escapes when the first route fails; "
      "local ground and reconciled climate may change."),
+    (6, "Delta V7",
+     "Unrepaired depressions retain basin water budgets; local lakes, rivers, "
+     "erosion and their downstream ecology or settlements may change."),
 )
 
 

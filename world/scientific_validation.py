@@ -24,6 +24,7 @@ SIMULATION_STATE_FILES = (
     "tectonic_provenance.json", "orbital_provenance.json",
 )
 FIELD_CONTRACTS = {
+    'hydrology_conditioning_schema': {'units': 'version', 'minimum': 1, 'maximum': 2},
     'snow_reflection_model_version': {'units': 'version', 'minimum': 1, 'maximum': 1},
     "boundary_intensity": {"units": "relative index", "minimum": 0.0, "maximum": 1.4},
     "snowmelt_fraction": {"units": "melt input / runoff ratio", "minimum": 0.0},
@@ -364,6 +365,9 @@ def validate_archive_fields(archive: Mapping[str, Any]) -> dict[str, Any]:
         required.update(SOURCE_FIELD_NAMES)
     if "ridge_skeleton_schema" in names:
         required.update(("ridge_evidence", "ridge_skeleton_id"))
+    if 'hydrology_conditioning_schema' in names:
+        from .conditioning_validation import EVIDENCE_FIELDS
+        required.update(EVIDENCE_FIELDS)
     if "seasonal_frame_version" in names:
         from .field_schema import SEASONAL_FIELDS
         required.update(SEASONAL_FIELDS)
@@ -1035,6 +1039,8 @@ def validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
         checks.extend(saved_hydrology_checks(archive))
         from .lake_validation import saved_check as saved_lake_flux_check
         checks.append(saved_lake_flux_check(root, archive))
+        from .conditioning_validation import saved_check as saved_conditioning_check
+        checks.append(saved_conditioning_check(root, archive))
         from .climate_coupling import saved_check as saved_climate_coupling_check
         checks.append(saved_climate_coupling_check(root, archive))
         from .drainage_validation import saved_checks as saved_drainage_checks

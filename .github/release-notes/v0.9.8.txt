@@ -32,6 +32,14 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **Unfinished drainage repairs retain their basins.** A proposed fill or cut
+  no longer counts as completed terrain work. Remaining depressions keep their
+  water budgets, and rebuilding recalculates affected lakes, rivers, erosion,
+  ecology and settlements. Saved checks compare basin footprints and routing
+  potential with actual ground; older worlds remain readable. Compact test
+  worlds lose their dry uphill river edges, while full-resolution river routing
+  and time-resolved lake physics remain under development.
+
 - **Drainage tries another bounded escape.** If the first route cannot be cut
   within the existing depth, length or protection limits, repair searches for
   a nearby descending route. Accepted corridors remain open, and new saves

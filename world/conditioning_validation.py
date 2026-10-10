@@ -1,0 +1,110 @@
+"""Saved remaining-basin policy proof, separate from lake and river physics."""
+from pathlib import Path
+import json
+import numpy as np
+
+EVIDENCE_FIELDS = frozenset({'hydrology_conditioning_schema', 'land', 'elevation',
+    'depression_id', 'hydrology_filled_elevation_m', 'hydrology_routing_elevation_m'})
+
+
+def saved_check(root, fields):
+    from .scientific_validation import InvariantResult
+    from .sphere import Grid
+    identifier = 'hydrology.remaining_basins'
+    try:
+        root = Path(root)
+        graph_path = root/'hydrology_graph.json'
+        graph = json.loads(graph_path.read_text()) if graph_path.is_file() else {}
+        model = graph.get('conditioning', {})
+        marker = fields.get('hydrology_conditioning_schema')
+        if marker is None:
+            if model.get('model_version', 1) != 1:
+                raise ValueError('Remaining-basin policy marker is missing')
+            return InvariantResult(identifier, 'warning',
+                'Legacy conditioning remains readable; remaining-basin policy is unverified', {})
+        raw = np.asarray(marker)
+        if raw.shape != () or raw.dtype.kind not in 'iu' or int(raw) not in (1,2):
+            raise ValueError('Remaining-basin policy marker is invalid')
+        if int(raw) == 1:
+            if model.get('model_version', 1) != 1:
+                raise ValueError('Remaining-basin policy marker differs from graph')
+            return InvariantResult(identifier, 'warning',
+                'Legacy conditioning remains readable; remaining-basin policy is unverified', {})
+        if model.get('model_version') != 2 or model.get('mode') != 'remaining_depressions':
+            raise ValueError('Saved hydrology uses repair proposals instead of remaining basins')
+        if not EVIDENCE_FIELDS <= set(fields):
+            raise ValueError('Remaining-basin policy evidence is incomplete')
+        land = np.asarray(fields['land']); z = np.asarray(fields['elevation'])
+        labels = np.asarray(fields['depression_id'])
+        filled = np.asarray(fields['hydrology_filled_elevation_m'])
+        routing = np.asarray(fields['hydrology_routing_elevation_m'])
+        if (land.ndim != 2 or land.dtype.kind != 'b' or not land.size
+                or labels.dtype.kind not in 'iu' or (labels < -1).any()
+                or any(a.dtype.kind not in 'fiu' for a in (z,filled,routing))
+                or any(a.shape != land.shape or not np.isfinite(a).all()
+                       for a in (z,labels,filled,routing))):
+            raise ValueError('Remaining-basin fields have invalid shapes, types or values')
+        if not np.array_equal(routing, filled):
+            raise ValueError('Remaining-basin routing claims a virtual terrain breach')
+        depression_cells = labels >= 0
+        ids,inverse,counts = np.unique(labels[depression_cells],return_inverse=True,return_counts=True)
+        if ((labels >= 0) & ~land).any():
+            raise ValueError('Ocean cannot belong to a remaining land depression')
+        basins = graph.get('depressions')
+        if not isinstance(basins,list) or any(not isinstance(b,dict) for b in basins):
+            raise ValueError('Remaining-basin graph inventory is missing')
+        if (any(type(b.get('id')) is not int for b in basins)
+                or sorted(b['id'] for b in basins) != ids.tolist()):
+            raise ValueError('Remaining-basin graph differs from saved depression IDs')
+        cfg = json.loads((root/'world_config.json').read_text())
+        if land.shape != (cfg['height'],cfg['width']):
+            raise ValueError('Remaining-basin grid differs from settings')
+        epsilon = float(cfg['hydro_depression_epsilon_m'])
+        if not np.isfinite(epsilon) or epsilon < 0 or np.any(np.abs(z) > np.finfo(np.float32).max):
+            raise ValueError('Remaining-basin terrain or depression threshold is invalid')
+        # Native saved ground is float32; the routing potential is retained
+        # float64. Require clear footprints without inventing sub-ULP certainty
+        # at the original strict depression threshold.
+        tolerance = np.maximum(1e-6,np.abs(np.spacing(z.astype(np.float32))).astype(float))
+        depth = filled-z.astype(float)
+        if (np.any(land & (depth < -tolerance))
+                or np.any(land & (depth > epsilon+tolerance) & ~depression_cells)
+                or np.any(land & (depth < epsilon-tolerance) & depression_cells)):
+            raise ValueError('Remaining depression IDs disagree with saved ground and filled potential')
+        grid = Grid(cfg['width'],cfg['height'],cfg['radius_km'])
+        measured = dict(zip(ids.tolist(),counts.tolist()))
+        areas = dict(zip(ids.tolist(),np.bincount(inverse,
+                         weights=grid.cell_area_km2[depression_cells]).tolist()))
+        proposals = {k:0 for k in ('fill','breach','preserve')}
+        for basin in basins:
+            bid = basin['id']
+            if basin.get('conditioning') != 'preserve':
+                raise ValueError('A remaining depression is falsely declared filled or breached')
+            if (type(basin.get('cell_count')) is not int
+                    or basin['cell_count'] != measured[bid]
+                    or not np.isclose(basin.get('area_km2'),areas[bid],rtol=1e-12,atol=1e-6)):
+                raise ValueError('Remaining-basin cell count or area differs from its saved footprint')
+            pit = basin.get('pit')
+            if (not isinstance(pit,dict) or type(pit.get('cell')) is not int
+                    or not 0 <= pit['cell'] < land.size
+                    or labels.ravel()[pit['cell']] != bid):
+                raise ValueError('Remaining-basin pit is outside its saved footprint')
+            proposal = basin.get('repair_proposal')
+            if proposal not in proposals:
+                raise ValueError('Remaining-basin repair recommendation is missing or invalid')
+            proposals[proposal] += 1
+        expected = {'depression_count':len(basins),'preserved_basins':len(basins),
+                    'filled_micro_depressions':0,'breached_depressions':0}
+        if any(type(model.get(k)) is not int or model[k] != v for k,v in expected.items()):
+            raise ValueError('Remaining-basin diagnostics differ from saved inventory')
+        hints = model.get('repair_candidates')
+        if (not isinstance(hints,dict) or set(hints) != set(proposals)
+                or any(type(value) is not int for value in hints.values())
+                or hints != proposals):
+            raise ValueError('Repair recommendation counts differ from remaining-basin graph')
+    except (OSError,ValueError,KeyError,TypeError,IndexError,AttributeError) as error:
+        return InvariantResult(identifier,'error',str(error),{})
+    return InvariantResult(identifier,'pass',
+        'Every saved remaining depression is a retained basin candidate, not a completed terrain repair',
+        {**expected,'repair_candidates':proposals,
+         'scope':'Classification/footprint/routing-potential agreement; not finite-volume lake or dry-channel physics'})

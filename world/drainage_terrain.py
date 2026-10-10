@@ -27,7 +27,7 @@ def repair(grid, cfg, elevation, land, *, protected=None):
     if blocked.shape != land.shape:
         raise ValueError('Drainage protection must match the terrain grid')
     result = before.copy()
-    conditioned = condition_terrain(grid, cfg, before, land)
+    conditioned = condition_terrain(grid, cfg, before, land, propose_repairs=True)
     parent = conditioned.flood_parent.ravel()
     potential = conditioned.filled_elevation.ravel()
     z = result.ravel()

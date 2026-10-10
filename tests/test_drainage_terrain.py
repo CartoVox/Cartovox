@@ -80,7 +80,7 @@ def escape(monkeypatch, *, levels=(100., 140., 130., 90.), max_steps=3, max_cut=
     basin = SimpleNamespace(id=0, conditioning='breach', pit=9,
         cells=np.array([[1, 1]]), spill_elevation_m=max(levels))
     conditioned = SimpleNamespace(flood_parent=parents, filled_elevation=potential, basins=[basin])
-    monkeypatch.setattr('world.drainage_terrain.condition_terrain', lambda *_: conditioned)
+    monkeypatch.setattr('world.drainage_terrain.condition_terrain', lambda *_, **__: conditioned)
     mask = np.zeros(z.shape, bool)
     mask.ravel()[list(protected)] = True
     return grid, cfg, z, land, mask, conditioned
