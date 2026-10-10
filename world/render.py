@@ -225,6 +225,11 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
     casing supplies a definite bank edge and the opaque core survives resize;
     drainage still controls the hierarchy and no channel is moved.
     """
+    if getattr(hydro, 'finite_hydrology_schema', None) is not None:
+        from .finite_hydrology import validate_finite_observation
+        validate_finite_observation(hydro, grid)
+        if hydro.finite_river_display is None:
+            return Image.new('RGBA', tuple(target) if target else (grid.w, grid.h), (0, 0, 0, 0))
     finite = getattr(hydro, 'finite_river_display', None)
     if finite is not None:
         from .finite_river_display import finite_river_overlay
@@ -569,6 +574,9 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
                   *, pnginfo=None, map_style="natural", biome_id=None,
                   canopy=None, shallows="glow", ground_surface=None,
                   draw_geography=True):
+    if getattr(hydro, 'finite_hydrology_schema', None) is not None:
+        from .finite_hydrology import validate_finite_observation
+        validate_finite_observation(hydro, grid, elev, land)
     map_style = normalise_map_style(map_style)
     from .map_appearance import tint_steps
     if tint_steps(map_style):

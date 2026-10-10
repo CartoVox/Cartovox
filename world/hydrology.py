@@ -1945,6 +1945,19 @@ class Hydrology:
 
     # ------------------------------------------------------------------
 
+    def observe_finite_water(self, *, completed_steps, initial_depth_m,
+                             steps_per_season=3, ocean_level_m=0., **kwargs):
+        """Observe explicit elapsed liquid forcing before source compaction.
+
+        Returns a separate finite product, leaving this annual proxy and all
+        its consumers unchanged. Call on final terrain/climate at completion;
+        neither old lake paint nor an automatic spin-up supplies the origin.
+        """
+        from .finite_hydrology import FiniteHydrologyObservation
+        return FiniteHydrologyObservation.from_hydrology(
+            self, completed_steps=completed_steps, initial_depth_m=initial_depth_m,
+            steps_per_season=steps_per_season, ocean_level_m=ocean_level_m, **kwargs)
+
     def export_fields(self):
         """Return stable, lossless cell fields for the saved world archive."""
 

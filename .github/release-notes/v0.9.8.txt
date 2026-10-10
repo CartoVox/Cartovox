@@ -32,6 +32,14 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **Coherent elapsed water observations.** An explicit production API can now
+  derive a finite observation from a declared starting water state and elapsed
+  time. Lake display, relief rendering and graph export use its same native
+  depths, lake identities and historical channel records. Lossless public fields
+  include time, budgets, fork links and provenance; unknown salinity and permanent
+  lake status stay unknown. Existing annual worlds remain unchanged. Ordinary
+  generation, archive validation and the remaining readers still need adoption,
+  and full-size validation costs need improvement before interactive use.
 - **Seasonal river display groundwork.** The replacement water model now draws
   selected channels from actual elapsed flow, clips them at observed lake and
   ocean shores, and preserves the complete runoff and spill evidence separately.

@@ -179,6 +179,10 @@ def _retained(profile: str, thresholds: Mapping[str, float], *, named: bool,
 def select_lakes_for_display(grid, hydrology: Any, names: Mapping | None = None,
                              profile: str = "balanced") -> LakeDisplaySelection:
     """Return masks for rendering while leaving ``hydrology`` untouched."""
+    if getattr(hydrology, 'finite_hydrology_schema', None) is not None:
+        from .finite_hydrology import validate_finite_observation
+        validate_finite_observation(hydrology, grid)
+        return hydrology.lake_display(grid, profile=profile)
     profile = normalise_lake_display_profile(profile)
     thresholds = DISPLAY_PROFILES[profile]
     lake = np.asarray(getattr(hydrology, "lake"), dtype=bool)

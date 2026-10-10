@@ -35,6 +35,10 @@ def _location(hydrology: Any, cell: int) -> dict | None:
 
 
 def build_hydrology_graph(hydrology: Any) -> dict:
+    if getattr(hydrology, 'finite_hydrology_schema', None) is not None:
+        from .finite_hydrology import validate_finite_observation
+        validate_finite_observation(hydrology)
+        return hydrology.manifest()
     depressions = []
     for basin in getattr(hydrology, "depression_basins", []):
         depressions.append({
