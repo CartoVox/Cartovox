@@ -474,6 +474,20 @@ class Civilization:
         for rec in coastal[:max(1, int(len(coastal) * cfg.port_share))]:
             rec["port"] = True
 
+    def _near_delta(self, row: int, col: int) -> bool:
+        """Whether a delta the hydrology built lies within its fan's reach
+        (and at least 150 km) of this cell."""
+        deltas = getattr(self.hydro, "deltas", None) or []
+        if not deltas:
+            return False
+        here = self.g.xyz[row, col]
+        for delta in deltas:
+            there = self.g.xyz[int(delta["row"]), int(delta["col"])]
+            km = float(np.arccos(np.clip(np.dot(here, there), -1.0, 1.0))) * self.g.radius_km
+            if km <= max(150.0, float(delta.get("reach_km") or 0.0)):
+                return True
+        return False
+
     def _downstream_distance_to_ocean(self, idx, max_steps=96):
         """Return routed channel distance to an ocean mouth, in kilometres.
 
@@ -547,10 +561,18 @@ class Civilization:
             / max(self.climate.precip_wettest[j, i] + self.climate.precip_driest[j, i], 1e-6)
         )
 
-        # Character follows from what the site actually offers.
+        # Character follows from what the site actually offers. A monsoon
+        # delta needs both: a delta the hydrology built within reach, and
+        # rain that comes in the warm season (a dry-summer or desert river
+        # mouth is not one, however seasonal its rain).
+        warm_rain = getattr(self.climate, "precip_warm_season", None)
+        cold_rain = getattr(self.climate, "precip_cold_season", None)
+        summer_wet = (warm_rain is None or cold_rain is None
+                      or float(warm_rain[j, i]) > float(cold_rain[j, i]))
         if (drain > 90000.0 and seas > 0.32 and elev < 350.0
                 and coast < 90.0 and ocean_route < 190.0
-                and harbour > 0.018):
+                and harbour > 0.018 and summer_wet and arid >= 1.0
+                and self._near_delta(j, i)):
             kind = "monsoon delta"
         elif drain > 120000.0 and arid < 1.1 and elev < 900.0:
             kind = "river-valley irrigation"

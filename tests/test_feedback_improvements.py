@@ -488,10 +488,14 @@ class FeedbackImprovementTests(unittest.TestCase):
         civ.hydro = SimpleNamespace(
             drainage_km2=np.full(shape, 120000.0, dtype=float),
             channel_downstream=downstream,
+            # The delta the hydrology built at this river's mouth.
+            deltas=[{"row": 1, "col": 3, "reach_km": 120.0}],
         )
         civ.climate = SimpleNamespace(
             precip_wettest=np.full(shape, 1100.0, dtype=float),
             precip_driest=np.full(shape, 300.0, dtype=float),
+            precip_warm_season=np.full(shape, 1100.0, dtype=float),
+            precip_cold_season=np.full(shape, 300.0, dtype=float),
         )
         return civ, site
 
@@ -506,6 +510,15 @@ class FeedbackImprovementTests(unittest.TestCase):
         closed, site = self._civilization()
         closed.hydro.channel_downstream[:] = -1
         self.assertNotEqual(closed._site_kind(site), "monsoon delta")
+
+        # No delta was built, or the rain falls in winter: not a monsoon delta.
+        no_delta, site = self._civilization()
+        no_delta.hydro.deltas = []
+        self.assertNotEqual(no_delta._site_kind(site), "monsoon delta")
+        dry_summer, site = self._civilization()
+        dry_summer.climate.precip_warm_season, dry_summer.climate.precip_cold_season = (
+            dry_summer.climate.precip_cold_season, dry_summer.climate.precip_warm_season)
+        self.assertNotEqual(dry_summer._site_kind(site), "monsoon delta")
 
     def test_biome_smoothing_changes_only_isolated_mutable_land(self):
         grid = Grid(8, 4, 6371.0)
