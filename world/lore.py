@@ -280,6 +280,24 @@ class LoreForge:
             return []
         return range_passes(passes, feature["id"], tuple(shape))
 
+    def _harbours(self) -> Dict[int, int]:
+        """How many ports stand on each realm's ground (realm map value -> count)."""
+        grid = getattr(self.settle, "realm", None) if self.settle is not None else None
+        if grid is None:
+            return {}
+        out: Dict[int, int] = {}
+        for group in ("cradles", "secondary", "towns"):
+            for place in getattr(self.civ, group, None) or []:
+                if not isinstance(place, dict) or not place.get("port"):
+                    continue
+                try:
+                    owner = int(grid[int(place["row"]), int(place["col"])])
+                except (KeyError, TypeError, ValueError, IndexError):
+                    continue
+                if owner >= 0:
+                    out[owner] = out.get(owner, 0) + 1
+        return out
+
     def _adjacent(self):
         """Pairs of realm ids that share a land border, from the travel-cost map."""
         if self.settle is None or getattr(self.settle, "realm", None) is None:
@@ -371,6 +389,7 @@ class LoreForge:
         named_realms = self.names.get("realms") or {}
         named_cities = self.names.get("cities") or {}
         adj = self._adjacent()
+        harbours = self._harbours()
 
         # A realm is seated on whatever place could hold one, and once there
         # are more polities than second-tier cities that includes the larger
@@ -485,6 +504,8 @@ class LoreForge:
                     "settlement_pattern": kind,
                     "annual_rainfall_mm": round(float(cradle.get("precip_mm", 0))),
                     "coast_distance_km": round(float(cradle.get("coast_distance_km", 0))),
+                    # The ports on the realm's ground, its capital's or not.
+                    "harbours": harbours.get(i, 0),
                     "elevation_m": round(float(cradle.get("elevation_m", 0))),
                     "nearby_features": [
                         {"id": feature["id"], "name": feature["name"],
@@ -789,7 +810,9 @@ class LoreForge:
                              if trade.get("resource_evidence_version") else
                              f"the settlement type suggests {resource_name}; consult the market's local goods")
 
-            if coast_km is not None and coast_km <= 220:
+            # Harbour districts need a harbour: a realm near the sea with no
+            # port on its ground was offered one it does not have.
+            if coast_km is not None and coast_km <= 220 and pressure.get("harbours"):
                 water_type, water_title = "Harbour Compact", "First Harbourer"
                 water_opening = "Coastal access puts harbour districts"
             elif river:

@@ -7,6 +7,9 @@ from pathlib import Path
 from types import SimpleNamespace
 import zipfile
 
+import numpy as np
+import pytest
+
 from world.codex import build_codex_vault
 from world.handbook import build_handbooks
 from world.lore import LoreForge
@@ -267,6 +270,29 @@ def test_government_alternatives_cite_all_five_measured_dimensions():
         assert fact in rendered
     assert "account for the mapped proximity of Gate Range; usable passes are not recorded" \
         in rendered
+
+
+@pytest.mark.parametrize("harbours", [0, 2])
+def test_a_harbour_compact_needs_a_harbour_on_the_realms_ground(harbours):
+    """A capital 150 km from the sea was offered harbour districts in a realm
+    with no port anywhere on its ground."""
+    realm = _realm(1, "promoted")
+    realm["capital"] = "Fordhaven"
+    realm["pressures"] = {"coast_distance_km": 150, "harbours": harbours, "nearby_features": []}
+    LoreForge._enrich_government_alternatives([realm], {"routes": [], "resources": []})
+    kinds = [option["type"] for option in realm["government_alternatives"]]
+    assert ("Harbour Compact" in kinds) == bool(harbours)
+    assert harbours or "Watershed Assembly" in kinds
+
+
+def test_a_realm_counts_the_ports_on_its_own_ground():
+    realm = np.array([[0, 0, 1], [0, 1, 1]])
+    civ = SimpleNamespace(cradles=[{"row": 0, "col": 0, "port": False}],
+                          secondary=[{"row": 1, "col": 0, "port": True}],
+                          towns=[{"row": 0, "col": 2, "port": True}, {"row": 1, "col": 2, "port": True},
+                                 {"row": 1, "col": 1, "port": False}])
+    forge = LoreForge(9, {}, civ, SimpleNamespace(), None, SimpleNamespace(realm=realm), {})
+    assert forge._harbours() == {0: 1, 1: 2}
 
 
 def test_dashboard_and_lore_editor_share_the_presentation_contract():
