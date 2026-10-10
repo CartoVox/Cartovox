@@ -1084,6 +1084,12 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- The fast full-world calibration baseline was re-recorded for Delta V7.
+  Every material drift since the V6 baseline is attributed to specific
+  commits in docs/RELEASE-READINESS.md (area-weighted means, climate on the
+  finished terrain, settled lakes, the corrected water-balance reading); the
+  structural baseline is unchanged. Hack's exponent at default size now reads
+  above its Earth band and stays visible as a health warning.
 - The freshwater flow reference now handles direct ice sublimation, alongside
   liquid evaporation and received vapor. Both outgoing pathways use the same
   explicit vapor enthalpy convention, with separate mass and heat accounting.
