@@ -136,12 +136,24 @@ def saved_reference(world_dir, summary, lore):
     """Refresh from saved ground; missing optional archives retain a labelled snapshot."""
     from pathlib import Path
     from copy import deepcopy
+    import numpy as np
     from .history_ground import read_world
-    if not (Path(world_dir) / 'world_data.npz').exists():
+    archive = Path(world_dir) / 'world_data.npz'
+
+    def saved_snapshot(reason):
         reference = deepcopy(summary.get('population_reference'))
         if reference:
-            reference['verification'] = 'saved reference; numerical archive not retained'
+            reference['verification'] = reason
         return reference
+
+    if not archive.exists():
+        return saved_snapshot('saved reference; numerical archive not retained')
+    with np.load(archive, allow_pickle=False) as data:
+        has_owners = {'land', 'realm'} <= set(data.files)
+    if not has_owners:
+        # A world saved without realm owners cannot recompute residents;
+        # keep its labelled snapshot rather than block a lore or name edit.
+        return saved_snapshot('saved reference; archive has no realm owners to recompute from')
     state = read_world(world_dir)
     if state.get('seed') is None:
         # Old imports may contain fields but no reproducible parcel seed.

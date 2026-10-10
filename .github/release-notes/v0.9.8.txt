@@ -954,6 +954,10 @@ recorded here before Delta V7 is released.
 
 ## Compendium and Lore
 
+- **Name and lore edits work on worlds saved without realms.** Renaming
+  places or reapplying lore no longer fails on an older or minimal world whose
+  saved data has no realm map. Its recorded population estimate is kept and
+  labelled as not recomputed, rather than blocking the edit.
 - **Sections open at the top.** Choosing or reselecting a Compendium section
   resets its reading pane, so opening Realms after scrolling Land starts at the
   beginning. Refreshing the same content preserves its reading position.

@@ -100,6 +100,15 @@ def test_saved_reference_handles_missing_archive_but_rejects_corruption(tmp_path
         population.saved_reference(str(tmp_path), summary, {})
 
 
+def test_saved_reference_keeps_snapshot_when_archive_has_no_realm_owners(tmp_path):
+    reference = {'realms': {'r': 20}, 'method': 'shared_history_reference'}
+    summary = {'population_reference': reference}
+    np.savez(tmp_path/'world_data.npz', land=np.ones((2, 4), bool), elevation=np.ones((2, 4)))
+    saved = population.saved_reference(str(tmp_path), summary, {})
+    assert saved['realms'] == {'r': 20} and 'no realm owners' in saved['verification']
+    assert population.saved_reference(str(tmp_path), {}, {}) is None
+
+
 def test_empty_world_has_zero_residents_not_a_town_proxy():
     state = agrarian_world()
     state['arrays']['land'][:] = False
