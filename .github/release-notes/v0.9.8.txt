@@ -340,6 +340,22 @@ recorded here before Delta V7 is released.
   optional numerical archive or JSON summary moves an earlier copy into
   recoverable safety storage. The completed-build check rejects leftover stale
   files. Author notes remain untouched, and safety copies stay in backups.
+- **Mediterranean means a dry summer.** Climate classes apply the full
+  Köppen–Geiger summer-dry test: the driest summer month is under 40 mm, under a
+  third of the wettest winter month and drier than every winter month, and the
+  summer season as a whole is drier than winter. One dry shoulder month used to
+  be enough, so monsoon coasts with rainy summers read "Mediterranean" (half of
+  the default test world's Cs/Ds area had wetter summers than winters).
+  Settlements classed as Mediterranean there fell from 87 to 8. Winter-dry
+  climates use the same paired test.
+- **Season temperatures belong to the place.** Seasonal frames are saved at half
+  resolution, so a valley town shared its season reading with the mountain
+  beside it, and season tables could sit degrees outside the town's own coldest
+  and warmest months. Dossier season tables, settlement context and the travel
+  planner now move each reading from the frame's average height to the place's
+  own with the world's lapse rate. On the default test world 77 settlements had
+  a season colder than their coldest month or warmer than their warmest; none
+  do now.
 
 ## World evidence and lore
 
@@ -390,6 +406,61 @@ recorded here before Delta V7 is released.
   respecting removed lanes and cut-off zones. On the default-size test
   world every one of the 12 unlinked places is now connected, and 16
   separate networks become 2.
+- **Dossiers credit only worked ground.** "The ground gives…" named the mineral
+  province under a town even when no worked deposit supplied its market; 228 of
+  274 such claims on the default test world did not match that settlement's
+  market. Dossiers now say what the ground could give, with its prospect, and
+  that no worked deposit supplies the market yet. A place without a dominant
+  prospect names its strongest family instead of quoting a contradictory
+  percentage, and farming crops come from "the farming cradle whose reach
+  covers this place" rather than a mislabelled nearest one.
+- **Roads out tell land from sea.** A road was dropped from a place's routes
+  whenever the same pair also had a sea lane, and travel times offered a ship
+  where no lane existed and days on foot between separate landmasses. Every
+  route is listed now; a ship appears only with a lane, overland times follow
+  the road or railway's own length, and no overland time is given across sea.
+- **Southern places have southern seasons.** River flow notes, the "river that
+  roars" detail and Foundry season labels named northern seasons for southern
+  places; they use the local season, as the season table does. The season-card
+  note says daylight is measured on the solstice or equinox that names the
+  season, not on the quarter's longest day.
+- **Winds that turn with the seasons.** Prevailing wind was the year's average
+  vector, which cancels where monsoon winds reverse, so places with 7 m/s
+  seasonal winds read "light air". Where that average is under half the
+  seasonal speed, dossiers now say the wind turns with the seasons and describe
+  it by its seasonal strength.
+- **Open country is not closed canopy.** Tree cover in savanna and other open
+  biomes is described in that biome's terms (well-wooded savanna, scattered
+  trees) instead of as a closed forest canopy.
+- **One storm vocabulary.** Dossiers and the storm hazard map share their
+  thresholds for frequent, common and occasional storms.
+- **Region dossiers say when they read one cell.** Continent, desert and
+  physiographic-region dossiers that follow an area average with the centre
+  cell's climate now say so. Continent land cover adds each biome's actual area
+  from the archive instead of counting each region wholly as its dominant biome.
+- **Only kept features are counted.** Names were made for early river, mountain
+  and desert candidates that later passes dropped (60 rivers named, 20 kept on
+  the default test world). World dossier counts and the Codex's Tongues page
+  use only the features the map publishes, and continent counts use the map's
+  own minimum area.
+- **A monsoon delta has both.** A culture is a monsoon-delta people only when a
+  delta the hydrology built lies within reach and its rain comes in the warm
+  season. A seasonal river mouth in a dry-summer or desert climate used to
+  qualify. Founding cradles are picked one per kind, so where a false monsoon
+  delta founded a realm, rebuilding moves that cradle and nearby borders: on the
+  compact test world (seed 576601) two of seven cradles move, monsoon-delta
+  towns fall from 12 to 2 and 42 realms form instead of 45. Ground, water and
+  climate are unchanged.
+- **Living History starts where it started.** The starting capital, and every
+  town's rank in the dated-state reader, came from the end of the run; both are
+  rebuilt from each town's own history at the year asked. Realms no longer come
+  to the aid of their own rivals.
+- **Smaller agreements.** A culture within 120 km of the sea is coastal in both
+  its qualifier and its situation line. The settlement catalogue lists each
+  place once (441 rows for 441 places, was 446) and travel catalogue rows carry
+  their realm. Interpretation goods follow the realm's current government
+  alternatives. Chronicle panels link realms by their own id, and Chronicle
+  event types match whole words, so "Warwick" is no longer a war.
 - **Route tools share the saved transport record.** Roads, sea lanes and railways
   remain available without an illustrated atlas. Names and endpoints agree with
   lore, GIS and market evidence; open ends stay unassigned. Older inferred
@@ -809,6 +880,13 @@ recorded here before Delta V7 is released.
   their storm settings and climate reading context, and their expanded timelines
   and Markdown downloads identify the weather as a recorded plan. Older journeys
   remain readable without invented source information.
+- **Tides and storms keep the world's own clock.** The calendar gives the moon's
+  orbit in local days, but tides read it in Earth days, so a world with a long
+  day got the wrong tidal rhythm. Journey weather used Earth's spring-to-neap
+  ratio on every world (2.7, against 1.39 on the default test world); it now
+  uses the world's own, reads a port's tide at its nearest coastal cell instead
+  of the highest within about 80 km, and moves storms by the world's own day
+  length and radius.
 - **Saved journeys retain their original readings.** Campaign timelines and
   Markdown downloads keep Travel's midday/predawn ground temperatures, materials
   and sunlight inputs. The original planned route stays with the weather record;
@@ -1016,6 +1094,13 @@ recorded here before Delta V7 is released.
   a newer world or journey. Selecting the same historical year no longer
   needlessly reloads and discards the route. Compact layouts bring results into
   view and keep fields clear of enlarged headings.
+- **One season for the whole journey.** The chosen season's runoff and mud were
+  read by calendar date, but its temperature as the northern midwinter or
+  midsummer everywhere. Temperature now comes from the same seasonal frame,
+  at each cell's own height, so a southern road is not frozen in its summer.
+- **Dry stretches can be dry.** The supply plan's "dry stretch" threshold was a
+  percentile over sea and land together; the sea's zero runoff made it 0 mm,
+  so no stretch ever counted. It is measured over land.
 
 ## Manuscript and Chronicle
 
@@ -1032,6 +1117,9 @@ recorded here before Delta V7 is released.
   chooser for rich writing, Markdown and rulebooks. Rich chapters retain caption
   and placement controls; source chapters insert portable map references.
   Conflicts and draft recovery prevent insertion until resolved.
+- **Chronicle years say what they mean.** An event's end year is exclusive, so
+  "Year 20–23" for a siege that ended before year 23 now reads "Year 20–22", in
+  the Chronicle and in reader packets; a one-year event shows one year.
 - **Move from a Chronicle event to its places and writing.** Places & writing
   is available in Read, Timeline, Gantt and Calendar. It shows the event's date,
   history branch and evidence, with direct edit, mapped-place, dossier and
