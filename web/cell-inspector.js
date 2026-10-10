@@ -700,7 +700,7 @@
             ['Lake regime', (h.lake || h.salt_pan) ? cellValue(h.lake_regime?.replaceAll('_', ' ')) : cellValue(null)],
             ['Lake depth', (h.lake || h.salt_pan) ? cellMeasurement('length-m', h.lake_depth_m, 1) : cellValue(null)],
             ['Solved outlet', (h.lake || h.salt_pan) ? (h.lake_outlet ? 'This cell' : 'Elsewhere or closed') : cellValue(null)],
-            ...([1, 2].includes(h.terrain_repair_model) ? [
+            ...([1, 2, 3].includes(h.terrain_repair_model) ? [
               ['Drainage terrain change', h.terrain_repair_m == null ? cellValue(null) : h.terrain_repair_m === 0 ? 'Unchanged' : `${h.terrain_repair_m > 0 ? 'Raised' : 'Lowered'} ${cellMeasurement('length-m', Math.abs(h.terrain_repair_m), 2)}`],
               ['Drainage protection', h.terrain_repair_protected == null ? cellValue(null) : h.terrain_repair_protected ? 'Protected ground' : 'Not protected'],
             ] : []),

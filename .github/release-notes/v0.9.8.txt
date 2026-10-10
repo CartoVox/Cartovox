@@ -32,6 +32,15 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **Drainage tries another bounded escape.** If the first route cannot be cut
+  within the existing depth, length or protection limits, repair searches for
+  a nearby descending route. Accepted corridors remain open, and new saves
+  record the chosen method for independent checks. Original protection and
+  ocean heights stay intact. Rebuilding may change local ground and climate.
+  This reduces contradictions in the full saved-terrain routing trial, but
+  some cuts expose further unresolved basin routing; river and lake physics
+  remain under development and strict scientific checks continue to fail them.
+
 - **Automatic drainage cuts keep descending.** Cuts now follow lower pockets
   along an escape instead of returning to the starting pit's higher level.
   Later fills cannot close the accepted path. New saves retain each path for

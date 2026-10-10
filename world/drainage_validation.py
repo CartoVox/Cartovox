@@ -133,6 +133,11 @@ def saved_checks(root, archive):
                 if (not land.ravel()[raw[:-1]].all()
                         or np.any(np.diff(z.ravel()[raw]) > .001)):
                     raise ValueError('Accepted drainage escape climbs the delivered terrain')
+                if int(marker) >= 3:
+                    if action.get('escape_method') not in ('flood_parent', 'bounded_search'):
+                        raise ValueError('Drainage escape search method is missing or invalid')
+                    if not land.ravel()[raw[-1]] and z.ravel()[raw[-2]] < float(cfg['sea_level_m'])-.001:
+                        raise ValueError('Drainage escape falls below its ocean surface boundary')
         measured = {
             'changed_cells': int(np.count_nonzero(delta)),
             'protected_cells': int(protected.sum()),

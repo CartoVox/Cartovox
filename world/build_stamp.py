@@ -42,7 +42,9 @@ from typing import Any, Dict, Mapping, Optional
 #:      source-datum normalization change the physical generation contract.
 #: 4 -- Delta V7: automatic escape cuts remain descending through lower
 #:      pockets and later fills cannot close an accepted escape.
-GENERATOR_EPOCH = 4
+#: 5 -- Delta V7: bounded alternate escapes can repair obstructions where the
+#:      original flood-parent route fails, while preserving accepted paths.
+GENERATOR_EPOCH = 5
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -68,6 +70,9 @@ GENERATOR_CHANGES = (
     (4, "Delta V7",
      "Automatic drainage cuts stay descending through lower pockets and remain open; "
      "local terrain and its reconciled climate may change."),
+    (5, "Delta V7",
+     "Drainage can use bounded alternate escapes when the first route fails; "
+     "local ground and reconciled climate may change."),
 )
 
 

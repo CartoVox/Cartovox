@@ -351,3 +351,55 @@ def test_fresh_supplied_import_publishes_exact_protected_heights(tmp_path, monke
         np.testing.assert_array_equal(fields['elevation'], fields['drainage_terrain_before_m'])
         assert saved_checks(root, fields)[0].status == 'pass'
     assert verify(root)['verified']
+
+
+def test_protected_parent_uses_bounded_native_detour_and_preserves_accepted_edges(monkeypatch):
+    g, cfg, z, land, mask, conditioned = escape(monkeypatch, protected=(10,11),max_cut=65.)
+    z.ravel()[[18,19,27,28]] = [125.,110.,50.,40.]
+    conditioned.filled_elevation.ravel()[[18,19]] = 140.
+    conditioned.filled_elevation.ravel()[[27,28]] = [140.,40.]
+    # Later parent proposal would lower19 to50, stranding its accepted19->12.
+    conditioned.flood_parent.ravel()[[27,19]] = [19,28]
+    conditioned.basins.append(SimpleNamespace(id=1,conditioning='breach',pit=27,
+        cells=np.array([[3,3]]),spill_elevation_m=160.))
+    result, _, report = repair(g,cfg,z,land,protected=mask)
+    first, second = report['actions']
+    assert first['escape_method'] == 'bounded_search'
+    assert first['parent_status'] == 'protected'
+    assert first['escape_path'] == [9,18,19,12]
+    assert second['parent_status'] == 'cut_conflict'
+    assert second['escape_path'] == [27,28]
+    assert result.ravel()[10] == 140.
+    assert result.ravel()[19] == 100.
+    for action in report['actions']:
+        assert np.all(np.diff(result.ravel()[action['escape_path']]) <= 0)
+
+
+@pytest.mark.parametrize('version',[1,2])
+def test_prior_repair_versions_remain_readable_without_search_method(tmp_path,monkeypatch,version):
+    arrays, report = saved_escape(tmp_path,monkeypatch)
+    arrays['drainage_terrain_schema'] = np.array(version,np.int16)
+    report['model_version'] = version
+    del report['actions'][0]['escape_method']
+    if version == 1:
+        del report['actions'][0]['escape_path']
+    (tmp_path/'climate_coupling.json').write_text(json.dumps({'terrain_repair':report}))
+    assert saved_checks(tmp_path,arrays)[0].status == 'pass'
+
+
+def test_new_search_receipt_requires_known_method(tmp_path,monkeypatch):
+    arrays, report = saved_escape(tmp_path,monkeypatch)
+    report['actions'][0]['escape_method'] = 'unbounded'
+    (tmp_path/'climate_coupling.json').write_text(json.dumps({'terrain_repair':report}))
+    assert saved_checks(tmp_path,arrays)[0].status == 'error'
+
+
+def test_parent_must_continue_through_a_lower_pocket_with_higher_filled_potential(monkeypatch):
+    g,cfg,z,land,mask,conditioned = escape(monkeypatch)
+    z.ravel()[12:15] = [40.,60.,30.]
+    conditioned.filled_elevation.ravel()[12:15] = [60.,60.,30.]
+    conditioned.flood_parent.ravel()[12:14] = [13,14]
+    cfg = replace(cfg,hydro_breach_max_length_cells=5)
+    result,_,report = repair(g,cfg,z,land,protected=mask)
+    assert report['actions'][0]['escape_path'] == list(range(9,15))
+    np.testing.assert_array_equal(result.ravel()[9:15],[100,100,100,40,40,30])

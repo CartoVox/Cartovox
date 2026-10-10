@@ -54,7 +54,7 @@ def _inspect(root, col):
     return inspect_world_cell(str(root), -11.25, -180 + (col + 0.5) * 22.5)
 
 
-@pytest.mark.parametrize('model_version', [1, 2])
+@pytest.mark.parametrize('model_version', [1, 2, 3])
 def test_drainage_terrain_inspection_preserves_missing_zero_and_signed_changes(saved_surface_world, model_version):
     root, fields = saved_surface_world
     legacy = _inspect(root, 6)['hydrology']

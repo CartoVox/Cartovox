@@ -1,7 +1,8 @@
 """Bounded, explicit terrain repair before final climate and water routing.
 
-Microdepressions receive fill; shallow obstructions receive a real cut along a
-Priority-Flood escape path. Neither changes ocean or protected ground. A cut
+Microdepressions receive fill; shallow obstructions receive a real descending
+cut, trying the Priority-Flood parent before a bounded search. Neither changes
+ocean or protected ground. A cut
 must reach lower hydraulic potential within the configured length and depth;
 an unachievable proposal is rejected whole, never left as a partial trench.
 This is a regional terrain-repair approximation, not sediment transport.
@@ -10,9 +11,10 @@ from __future__ import annotations
 
 import numpy as np
 from .hydrography import condition_terrain
+from .drainage_escape import alternate_escape
 
-MODEL_VERSION = 2
-SUPPORTED_MODELS = (1, 2)
+MODEL_VERSION = 3
+SUPPORTED_MODELS = (1, 2, 3)
 
 
 def repair(grid, cfg, elevation, land, *, protected=None):
@@ -35,8 +37,28 @@ def repair(grid, cfg, elevation, land, *, protected=None):
     max_cut = float(cfg.hydro_breach_max_depth_m)
     actions = []
     escape_cells = np.zeros(before.size, dtype=bool)
-    # Repair lower obstructions first. Every proposal still uses the same
-    # original hydraulic forest and is bounded against the original ground.
+    outgoing = {}
+    adjacent = None
+
+    def conflict(path, heights):
+        projected = dict(zip(path.tolist(), heights.tolist()))
+        return any(projected[source] < projected.get(target, z[target])
+                   for source in path for target in outgoing.get(int(source), ()))
+
+    def accept(basin, path, heights, method, parent_status=None):
+        changed = z[path] > heights
+        z[path[changed]] = heights[changed]
+        escape_cells[path] = True
+        for source, target in zip(path[:-1], path[1:]):
+            outgoing.setdefault(int(source), set()).add(int(target))
+        action = {'basin_id': basin.id, 'kind': 'breach', 'status': 'applied',
+                  'cells': int(changed.sum()), 'path_cells': len(path)-1,
+                  'escape_path': path.tolist(), 'escape_method': method}
+        if parent_status is not None:
+            action['parent_status'] = parent_status
+        actions.append(action)
+    # Repair lower obstructions first. Parent-first proposals and alternate
+    # searches use original flood potential and original-ground depth bounds.
     for basin in sorted(conditioned.basins, key=lambda b: (b.spill_elevation_m, b.id)):
         if basin.conditioning == 'preserve':
             continue
@@ -74,12 +96,13 @@ def repair(grid, cfg, elevation, land, *, protected=None):
                 reason = 'no_escape'
                 break
             seen.add(cursor)
-            if potential[cursor] <= head:
+            next_head = min(head, float(z[cursor]))
+            if potential[cursor] <= next_head:
                 reached = True
                 break
             # A lower pocket along the escape cannot be raised to the pit
             # level: later cuts must stay at or below that pocket too.
-            head = min(head, float(z[cursor]))
+            head = next_head
             path.append(cursor)
             targets.append(head)
         if reached:
@@ -92,13 +115,28 @@ def repair(grid, cfg, elevation, land, *, protected=None):
             elif np.any(original[changed] - targets[needs_cut] > max_cut + 1e-9):
                 reason = 'depth_limit'
             else:
-                z[changed] = targets[needs_cut]
-                escape_cells[list(seen)] = True
-                actions.append({'basin_id': basin.id, 'kind': 'breach', 'status': 'applied',
-                                'cells': len(changed), 'path_cells': len(path) + 1,
-                                'escape_path': [pit, *path.tolist(), cursor]})
-                continue
-        actions.append({'basin_id': basin.id, 'kind': 'breach', 'status': reason})
+                full_path = np.asarray([pit, *path.tolist(), cursor], dtype=np.int64)
+                heights = np.asarray([level, *targets.tolist(), float(z[cursor])])
+                if not land.ravel()[cursor] and head < float(cfg.sea_level_m):
+                    reason = 'sea_head'
+                elif conflict(full_path, heights):
+                    reason = 'cut_conflict'
+                else:
+                    accept(basin, full_path, heights, 'flood_parent')
+                    continue
+        if adjacent is None:
+            adjacent = grid.neighbors8(np.arange(before.size).reshape(before.shape)).reshape(8, -1)
+        alternative = alternate_escape(pit, z, original, potential, forbid | escape_cells,
+            adjacent, max_steps=max_steps, max_cut=max_cut, land=land.ravel(),
+            sea_level=float(cfg.sea_level_m))
+        if alternative is not None:
+            path, heights = alternative
+            if conflict(path, heights):
+                raise ValueError('Alternate drainage escape would strand an accepted path')
+            accept(basin, path, heights, 'bounded_search', reason)
+        else:
+            actions.append({'basin_id': basin.id, 'kind': 'breach', 'status': reason,
+                            'alternate_status': 'no_admissible_escape'})
     # Evidence uses delivered archive precision. The archive retains both
     # surfaces: subtracting delta alone can lose tiny pre-fill elevations.
     delta = result.astype(np.float32).astype(float) - before.astype(np.float32).astype(float)
@@ -106,7 +144,7 @@ def repair(grid, cfg, elevation, land, *, protected=None):
     if np.any(delta[blocked]) or np.any(delta[~land]):
         raise ValueError('Drainage repair modified protected or ocean ground')
     report = {
-        'model_version': MODEL_VERSION, 'method': 'bounded fill and monotone Priority-Flood escape cuts',
+        'model_version': MODEL_VERSION, 'method': 'bounded fill and monotone parent-first escape search',
         'changed_cells': int(np.count_nonzero(delta)),
         'maximum_fill_m': float(max(0., delta.max())),
         'maximum_cut_m': float(max(0., -delta.min())),
