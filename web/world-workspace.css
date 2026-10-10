@@ -2021,9 +2021,21 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 /* Undo, Redo and Save, lifted out of the document disclosure (render-studio.js
    setupTasks). Labels like "Undo erase paint" wrap rather than being cut. */
 .render-task-commands { flex: none; margin: 0; padding: var(--space-2) var(--space-3); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
-.render-task-commands > .btn-row { flex-wrap: wrap; }
-.render-task-commands .btn { white-space: normal; }
+/* One row however long the label: "Undo change palette" wraps inside its
+   own button instead of pushing Save onto a second row of the sheet. */
+.render-task-commands > .btn-row { flex-wrap: nowrap; }
+.render-task-commands .btn { height: auto; min-height: var(--control-h-sm); padding-block: 2px; white-space: normal; }
+.render-task-commands #btn-map-document-save { flex: none; white-space: nowrap; }
 .render-task-commands > p:empty { display: none; }
+/* On a phone the buttons are 40 px touch targets and the sheet can be as
+   short as 271 px (390x720): the row keeps no padding of its own above or
+   below them, and the task keeps a narrower margin, so Preview and Create
+   render bundle stay on the sheet at 125% text. */
+@media (max-width: 760px) {
+  .render-task-commands { padding-block: 0; }
+  .render-task-commands .btn { min-height: 40px; }
+  .render-task-view { padding: var(--space-2); }
+}
 .render-task-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); flex: none; border-bottom: 1px solid var(--line); }
 .render-task-tabs button { min-width: 0; padding: var(--space-2) var(--space-1); border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ink-2); font: 550 var(--text-sm)/1.4 var(--sans); cursor: pointer; }
 .render-task-tabs [aria-selected="true"] { color: var(--accent-hi); border-bottom-color: var(--accent); background: var(--bg-active); }
