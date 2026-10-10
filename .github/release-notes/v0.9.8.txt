@@ -461,6 +461,31 @@ recorded here before Delta V7 is released.
   their realm. Interpretation goods follow the realm's current government
   alternatives. Chronicle panels link realms by their own id, and Chronicle
   event types match whole words, so "Warwick" is no longer a war.
+- **Every realm's capital is a capital everywhere.** Most realms are seated in
+  a regional centre or a town, but the settlement builder, Compendium, city
+  plans, GeoJSON export and lore map treated only the founding hearths as
+  capitals: those capitals were built with no citadel, their pages said
+  "Secondary centre" or were missing, and the export listed 7 capitals for 38
+  realms on the default test world. All 38 now read as capitals, and each town
+  a realm is seated in has a Compendium page its realm links to.
+- **A famine is dated where it struck.** A small island famine could absorb a
+  later mainland one and date it to the island's first lean year. A famine now
+  runs on only while most of its hunger stays where it was, and describes all
+  the ground it covered. On the default test world misdated famines fall from
+  12 to 1 and mismatched descriptions from 84 to 0, and abandoned towns cite
+  only the famines that reached them (13 of 31 corrected).
+- **Dossiers no longer call farming towns herders.** "Farming 5% potential —
+  herding and gathering" measured the wild crops a first farming people could
+  domesticate, not how well fields grow; 184 of 441 settlements read
+  "herding", most with good growing seasons. It is now labelled Wild crop
+  package.
+- **A Harbour Compact needs a harbour.** Realms with no port on their ground are
+  no longer offered one: 3 of 38 realms on the default test world, 10 of 42 on
+  the compact one.
+- **Specialty descriptions fit their towns.** No more "monsoon hills" where no
+  monsoon was asked about; highlands, uplands and plains follow the town's
+  height, and coastal wording needs a port. 18 of 19 contradicting lines are
+  gone on the compact test world.
 - **Route tools share the saved transport record.** Roads, sea lanes and railways
   remain available without an illustrated atlas. Names and endpoints agree with
   lore, GIS and market evidence; open ends stay unassigned. Older inferred
