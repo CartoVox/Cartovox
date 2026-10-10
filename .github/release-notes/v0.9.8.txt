@@ -32,12 +32,19 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **Seasonal river display groundwork.** The replacement water model now draws
+  selected channels from actual elapsed flow, clips them at observed lake and
+  ocean shores, and preserves the complete runoff and spill evidence separately.
+  The atlas renderer accepts this display only with matching terrain, water and
+  source context. Existing river rendering remains unchanged. Normal generation,
+  public saved-world fields and dependent readers still need integration.
 - **Native seasonal channel graph groundwork.** The replacement water model
   exposes both downhill runoff branches and dry lake-spill tails as elapsed
   interval volumes. Reach paths preserve forks and joins, with flow values for
   individual edges and mean rates based on actual season durations. Hydraulic
-  lake connections remain separate from dry rivers. River display selection and
-  production readers still need integration; hillslope flow is retained evidence.
+  lake connections remain separate from dry rivers. Visible river selection now
+  has a guarded renderer path; production readers still need integration, and
+  hillslope flow is retained evidence.
 - **Observed seasonal lake catalogue groundwork.** The replacement water model
   now records actual lake cells, levels, areas and volumes at elapsed seasonal
   endpoints. Terrain identities follow parent joins and child splits; dry basins

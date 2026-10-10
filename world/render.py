@@ -225,6 +225,18 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
     casing supplies a definite bank edge and the opaque core survives resize;
     drainage still controls the hierarchy and no channel is moved.
     """
+    finite = getattr(hydro, 'finite_river_display', None)
+    if finite is not None:
+        from .finite_river_display import finite_river_overlay
+        if (getattr(hydro, 'finite_water_context_sha256', None) != finite.context_sha256
+                or not np.array_equal(hydro.elev, finite.native_elevation_m)
+                or not np.array_equal(hydro.land, finite.native_land)
+                or not np.array_equal(hydro.water, finite.endpoint_depth_m > 0)
+                or not np.array_equal(np.asarray(getattr(hydro, 'lake', hydro.water), dtype=bool)
+                    | np.asarray(getattr(hydro, 'salt_pan', np.zeros_like(hydro.water)), dtype=bool), finite.endpoint_depth_m > 0)
+                or not np.array_equal(getattr(hydro, 'channel_exclusion_mask', np.zeros_like(hydro.water)), finite.excluded_mask)):
+            raise ValueError('Finite river rendering requires matching terrain, water endpoint and context')
+        return finite_river_overlay(grid, finite, supersample=supersample, color=color, target=target)
     # The sheet may have been redrawn larger than the grid, in which case the
     # channels have to be inked at that size or every river lands in the
     # wrong place. Drawing finer also costs nothing here, since the network
