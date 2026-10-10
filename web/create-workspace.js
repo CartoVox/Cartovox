@@ -1053,6 +1053,14 @@
         if (changed) {
           const pane = doc.querySelector?.('#tab-explorer .brief-panel');
           if (pane) pane.scrollTop = 0;
+          // On a phone the whole Create page scrolls, not the brief's pane:
+          // a section the author chooses starts with the section tabs at the
+          // top, not wherever the route questions left the page, where its
+          // first settings sat behind the search footer.
+          const strip = doc.getElementById?.('brief-index');
+          if (options.reveal && host && strip && host.scrollHeight > host.clientHeight + 1) {
+            host.scrollTop += strip.getBoundingClientRect().top - host.getBoundingClientRect().top;
+          }
         }
         if (options.remember !== false) {
           try { storage?.setItem?.(SECTION_KEY, name); }
@@ -1113,7 +1121,7 @@
         if (stageNamed('describe')?.hidden || tab()?.dataset.createView !== 'describe') {
           go('describe');
         }
-        showBriefSection('advanced', { focus: options.focus !== false });
+        showBriefSection('advanced', { focus: options.focus !== false, reveal: true });
         return true;
       }
 
@@ -1130,7 +1138,7 @@
         }[event.key];
         if (!next) return;
         event.preventDefault?.();
-        showBriefSection(next.dataset.briefSection, { focus: true });
+        showBriefSection(next.dataset.briefSection, { focus: true, reveal: true });
       }
 
       /* What a section holds, in a word or two: "default" until something in
@@ -1336,13 +1344,13 @@
         });
         listen(index, 'click', event => {
           const button = event.target?.closest?.('[role="tab"]');
-          if (button) showBriefSection(button.dataset.briefSection);
+          if (button) showBriefSection(button.dataset.briefSection, { reveal: true });
         });
         listen(index, 'keydown', onBriefKey);
         // The pictures and names in "Your world so far" open their section.
         listen(node('brief-reading'), 'click', event => {
           const go = event.target?.closest?.('[data-brief-go]');
-          if (go) showBriefSection(go.dataset.briefGo, { focus: true });
+          if (go) showBriefSection(go.dataset.briefGo, { focus: true, reveal: true });
         });
         buildDepthChoices();
         const panel = doc.querySelector?.('#tab-explorer .brief-panel');

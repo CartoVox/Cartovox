@@ -722,6 +722,10 @@ recorded here before Delta V7 is released.
   or otherwise unsupported edits receive an explanation before copying or
   converting anything. Ordinary rebuilds cannot silently mix the two datums.
 
+- **Brief sections open in view on phones.** After the first questions on a
+  narrow screen, choosing a brief section (Advanced included) left the page
+  where those questions were, with the section's first settings behind the
+  search footer. Choosing a section now brings the section tabs to the top.
 - **All twelve candidates fit a laptop screen.** At 1280×720 the third row of
   matches was cut off, with no way to scroll to it, once the checks label took
   two lines. Cards are slightly more compact there, with a shorter thumbnail
