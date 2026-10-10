@@ -183,8 +183,19 @@ def classify_arrays(*, land: np.ndarray, temp_annual: np.ndarray,
 
     temperate = humid & ~tropical & (t_cold > 0.0)
     continental = humid & ~tropical & ~temperate
-    summer_dry = (p_warm_min < 480.0) & (p_warm_min * 3.0 < p_cold_max)
-    winter_dry = p_cold_min * 10.0 < p_warm_max
+    # Kottek et al. (2006): a dry summer is drier than the driest winter
+    # season, and a dry winter drier than the driest summer one. With four
+    # seasons the summer half includes an equinox season, so the summer
+    # itself (the warmest season) must also be drier than the winter (the
+    # coldest), and the reverse for a dry winter. Without both, a monsoon
+    # summer with one dry shoulder season read as "Mediterranean
+    # (summer-dry)", and the two letters could both apply.
+    p_summer = seasonal_p[warm1, jj, ii]
+    p_winter = seasonal_p[cold0, jj, ii]
+    summer_dry = ((p_warm_min < 480.0) & (p_warm_min * 3.0 < p_cold_max)
+                  & (p_warm_min < p_cold_min) & (p_summer < p_winter))
+    winter_dry = ((p_cold_min * 10.0 < p_warm_max) & (p_cold_min < p_warm_min)
+                  & (p_winter < p_summer))
     moisture_letter = np.full(shape, "f", dtype="U1")
     moisture_letter[summer_dry] = "s"
     moisture_letter[~summer_dry & winter_dry] = "w"

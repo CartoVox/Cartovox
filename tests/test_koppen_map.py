@@ -65,6 +65,20 @@ def test_temperate_and_continental_season_letters_follow_rain_timing():
         temperatures=(-40.0, 5.0, 15.0, 5.0)) == "Dfd"
 
 
+def test_a_wet_summer_with_one_dry_warm_shoulder_is_not_mediterranean():
+    # Seasons midwinter, spring, midsummer, autumn; the two warmest are
+    # midsummer (wettest of the year) and spring/autumn (a dry shoulder).
+    # The summer's driest season is not drier than winter's, so this is not
+    # Cs (Kottek et al. 2006 compare the minima).
+    monsoon_summer = dict(temperatures=(5.0, 18.0, 25.0, 15.0),
+                          seasonal_rain=(0.3, 0.08, 2.0, 0.6))
+    assert classify_one(**monsoon_summer)[1] != "s"
+    # A genuine dry summer still is.
+    assert classify_one(seasonal_rain=(1.2, 0.6, 0.05, 0.3)) == "Csa"
+    # And one dry shoulder in an otherwise wet year is neither letter.
+    assert classify_one(seasonal_rain=(1.0, 0.25, 1.0, 1.0))[1] == "f"
+
+
 def test_polar_codes_take_precedence_over_dryness():
     assert classify_one(hottest=5.0, coldest=-20.0, aridity=0.2) == "ET"
     assert classify_one(hottest=0.0, coldest=-25.0, aridity=0.2) == "ET"
