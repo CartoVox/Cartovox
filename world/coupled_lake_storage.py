@@ -43,6 +43,7 @@ class CoupledWaterStep:
     events: int
     spills: tuple[TimedSpill, ...] | None = None
     channel_flow: ChannelFlow | None = None
+    runoff_source_m3: np.ndarray | None = None
 
 
 def _sum(values):
@@ -116,6 +117,7 @@ def advance_coupled_storage(geometry, initial_depth_m, *, runoff_m3, rain_m,
     budgets = [[] for _ in range(5)]  # runoff, rain, evaporation, seepage, ocean
     raw_spills = [] if record_spills or record_channel_flow else None
     channel_recorder = _ChannelRecorder(geometry, runoff) if record_channel_flow else None
+    runoff_source = np.zeros(z.size) if record_channel_flow else None
     last_spill = {};full_exchange = {};stationary_exchange = {}
     elapsed = 0.; event_count = 0
 
@@ -295,12 +297,15 @@ def advance_coupled_storage(geometry, initial_depth_m, *, runoff_m3, rain_m,
             elif nodes[n-1].children and result.level_m == nodes[n-1].birth_m:active[n] = birth_volume[n]
             else:active[n] = result.final_storage_m3
             wet_time[cells(n)] += result.wet_time_fraction*horizons[n]
+            if runoff_source is not None:
+                runoff_source[cells(n)] += runoff[cells(n)]*result.dry_time_fraction*horizons[n]
             for i,key in enumerate(('runoff_m3','rain_m3','evaporation_m3','seepage_m3')):
                 budgets[i].append(getattr(result,key))
             if not math.isclose(result.outflow_m3,outgoing[n]*duration,rel_tol=1e-11,abs_tol=1e-8):
                 raise ValueError('Timed pool outflow disagrees with routed net spill')
         budgets[0].append(dry_runoff*duration);budgets[4].append(boundary_rate*duration)
         if channel_recorder is not None:
+            runoff_source[member == 0] += runoff[member == 0]*duration
             channel_recorder.record(member, results, horizons, duration, external)
         if raw_spills is not None:
             for source,target,path,rate in routes:
@@ -346,5 +351,7 @@ def advance_coupled_storage(geometry, initial_depth_m, *, runoff_m3, rain_m,
                 row['start_head'] if target else None,row['end_head'] if target else None))
     spills = tuple(spills) if spills is not None else None
     channel_flow = channel_recorder.finish(spills, runoff_total) if channel_recorder is not None else None
+    if runoff_source is not None:
+        runoff_source = runoff_source.reshape(shape);runoff_source.setflags(write=False)
     return CoupledWaterStep(result_depth,wet_time,initial,runoff_total,rain_total,evap_total,seep_total,
-        ocean_total,final,relative,event_count,spills,channel_flow)
+        ocean_total,final,relative,event_count,spills,channel_flow,runoff_source)

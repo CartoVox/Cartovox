@@ -77,6 +77,53 @@ def test_water_covered_sources_cannot_create_dry_channel_flux():
     check(geometry, result, 100.)
 
 
+def test_rounded_wet_time_does_not_invent_native_dry_runoff():
+    geometry = flat()
+    result = run(geometry, np.full(geometry.land.shape, 2.), runoff_m3=5e8)
+    wet = result.wet_time_fraction.copy()
+    wet[0, 0] = np.nextafter(1., 0.)
+    rounded = replace(result, wet_time_fraction=wet)
+    assert not result.runoff_source_m3.any()
+    assert not result.runoff_source_m3.flags.writeable
+    validate_channel_flow(geometry, rounded, 5e8)
+    # Preserves the native failure: 1 ULP of occupation creates 5.55e-8 m3
+    # if the source is inferred by subtraction. The cell tolerance stays 1e-10.
+    with pytest.raises(ValueError, match='cell budgets'):
+        validate_channel_flow(geometry, replace(rounded, runoff_source_m3=None), 5e8)
+
+
+def test_tiny_real_dry_share_survives_a_wet_fraction_rounded_to_one():
+    geometry = flat()
+    result = run(geometry, np.full(geometry.land.shape, 2.),
+                 runoff_m3=1e18, evaporation_m=4.)
+    # First half drains 2 m. The empty shelf then balances 4 m/step loss
+    # against 1e18 m3/cell/step source on 1 m2 cells: dry time ~2e-18.
+    # A rounded wet-time field is 1, but the real accepted source is 2 m3/cell.
+    np.testing.assert_array_equal(result.wet_time_fraction, 1.)
+    np.testing.assert_allclose(result.runoff_source_m3, 2., rtol=1e-14)
+    assert result.runoff_m3 == pytest.approx(36., rel=1e-14)
+    assert result.evaporation_m3 == pytest.approx(72., rel=1e-14)
+    assert not result.depth_m.any()
+    check(geometry, result, 1e18)
+
+
+@pytest.mark.parametrize('value', [-1., np.nan, 101.])
+def test_malformed_accepted_source_cannot_pass_graph_replay(value):
+    geometry = flat(); result = run(geometry, runoff_m3=100.)
+    bad = result.runoff_source_m3.copy(); bad.flat[0] = value
+    with pytest.raises(ValueError, match='accepted runoff source'):
+        validate_channel_flow(geometry, replace(result, runoff_source_m3=bad), 100.)
+
+
+def test_empty_flat_has_no_zero_time_runoff_burst_when_wet_balance_is_zero():
+    geometry = flat(); result = run(geometry, runoff_m3=100.)
+    assert result.runoff_m3 == 0.
+    assert not result.depth_m.any()
+    assert not result.runoff_source_m3.any()
+    assert not result.channel_flow.captured_runoff_m3.any()
+    check(geometry, result, 100.)
+
+
 def test_rising_shoreline_stops_runoff_at_the_actual_wet_cells():
     grid = Grid(6, 3, 100.); grid.cell_area_km2[:] = 1e-6
     z = np.zeros((3, 6)); z[:, 3:] = 1.

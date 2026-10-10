@@ -32,12 +32,21 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **Lossless finite-water progress groundwork.** The replacement water solver
+  can save exact pool depths, elapsed seasons and cumulative budgets, then
+  resume the next step with the same water and future flow records. Changed
+  terrain, forcing or solver context rejects incompatible progress; failed or
+  stale saves preserve the previous snapshot. Dry runoff is measured directly
+  so rounded wet fractions cannot invent or erase water. These standalone
+  checkpoints prepare production integration; generated lakes, the public
+  river catalogue and their consumers still await the complete model switch.
+
 - **Finite river-graph integration groundwork.** The replacement water solver
   now records distributed runoff stopped at moving lake shores and dry spill
   tails stopped at receiving water, with cell budgets and actual spill timing.
   Native annual transient checks preserve the solver's water state exactly.
   This prepares the replacement graph; production lake/river integration and
-  saved finite-state replay remain in development.
+  public saved-world integration remain in development.
 
 - **Finite lake-storage integration groundwork.** The replacement storage
   solver now accepts actual production rain-and-snowmelt depths, native season

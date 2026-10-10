@@ -4,6 +4,12 @@ import pytest
 from world.reservoir_exchange import exchange_reservoir
 
 
+def test_unrepresentable_pinned_share_fails_instead_of_losing_real_source():
+    with pytest.raises(ValueError, match='float64 share range'):
+        exchange_reservoir([0.], [1.], initial_storage_m3=0.,
+                           runoff_m3=1e308, evaporation_m=np.nextafter(0., 1.))
+
+
 def test_balanced_rain_and_evaporation_at_full_outlet_do_not_create_overflow():
     result=exchange_reservoir([0.,0.],[1.,1.],initial_storage_m3=2.,
         rain_m=1.,evaporation_m=1.,spill_level_m=1.)

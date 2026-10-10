@@ -54,7 +54,18 @@ def validate_channel_flow(geometry, step, runoff_m3):
             or wet.shape != shape or not np.isfinite(wet).all()
             or (wet < 0).any() or (wet > 1. + 1e-12).any()):
         raise ValueError('Recorded channel source or wet occupation is malformed')
-    local = (source * (1. - wet)).ravel()
+    accepted = getattr(step, 'runoff_source_m3', None)
+    if accepted is None:
+        local = (source * (1. - wet)).ravel()
+    else:
+        accepted = np.asarray(accepted)
+        if (accepted.shape != shape or not np.isfinite(accepted).all()
+                or (accepted < 0).any() or np.any(accepted[~geometry.land])
+                or np.any(accepted > source * (1. + 1e-12))):
+            raise ValueError('Recorded accepted runoff source is malformed')
+        # Integrate dry source directly. Subtracting a near-one rounded wet
+        # fraction invents or loses water when multiplied by a large runoff.
+        local = accepted.ravel()
     incoming = np.zeros(local.size)
     for volume, receiver, fraction in ((edge_a, geometry.split_flow.receiver_a, geometry.split_flow.fraction_a),
                                       (edge_b, geometry.split_flow.receiver_b, geometry.split_flow.fraction_b)):
@@ -202,7 +213,7 @@ class _ChannelRecorder:
                 if piece.shelf_wet_fraction:
                     if piece.start_level_m != piece.end_level_m:
                         raise ValueError('Fractional wet occupation needs a stationary shoreline')
-                    variants = [(below, 1. - piece.shelf_wet_fraction),
+                    variants = [(below, piece.shelf_dry_fraction),
                                 (ground <= level, piece.shelf_wet_fraction)]
                 for wet, share in variants:
                     sources = np.where(wet, 0., local) + entry

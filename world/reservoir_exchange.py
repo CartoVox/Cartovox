@@ -31,6 +31,7 @@ class ExchangeSegment:
     # For a stationary tied-height shelf, all its cells share this wet-time
     # fraction. Below-shelf cells stay wet; above-shelf cells stay dry.
     shelf_wet_fraction: float = 0.
+    shelf_dry_fraction: float = 1.
 
 
 @dataclass(frozen=True)
@@ -51,6 +52,7 @@ class ReservoirExchange:
     segments: tuple[ExchangeSegment, ...] | None = None
     elapsed_fraction: float = 1.
     stop_reached: bool = False
+    dry_time_fraction: np.ndarray | None = None
 
 
 def exchange_reservoir(ground_m, area_m2, *, initial_storage_m3,
@@ -217,13 +219,13 @@ def _advance_reservoir(ground,area,z,areas,order,cumulative,area_sum,capacity,
         level = supplied_level
     else:
         level = ceiling if ceiling is not None and initial == capacity else _water_level(z,areas,initial,ceiling)
-    remaining = 1.; wet_time = np.zeros(z.size); fluxes = []; outflows = []
+    remaining = 1.; wet_time = np.zeros(z.size); dry_time = np.zeros(z.size); fluxes = []; outflows = []
     events = 0
     segments = [] if record_segments else None
     durations = []
     stopped = stop is not None and level == stop
 
-    def record(elapsed, start_level, end_level, values, outflow=0., shelf_wet_fraction=0.):
+    def record(elapsed, start_level, end_level, values, outflow=0., shelf_wet_fraction=0., shelf_dry_fraction=1.):
         durations.append(elapsed)
         if segments is None:
             return
@@ -233,7 +235,7 @@ def _advance_reservoir(ground,area,z,areas,order,cumulative,area_sum,capacity,
             raise ValueError('Reservoir event duration is below the clock resolution')
         segments.append(ExchangeSegment(float(start), float(end), float(start_level),
             float(end_level), float(external*elapsed),
-            *(float(v*elapsed) for v in values), float(outflow), float(shelf_wet_fraction)))
+            *(float(v*elapsed) for v in values), float(outflow), float(shelf_wet_fraction), float(shelf_dry_fraction)))
 
     def flux(wet_count):
         values = cumulative[:, wet_count].copy()
@@ -254,25 +256,32 @@ def _advance_reservoir(ground,area,z,areas,order,cumulative,area_sum,capacity,
         if ceiling is not None and level >= ceiling and net >= 0:
             record(remaining, level, level, values, net*remaining)
             wet_time[:below] += remaining
+            dry_time[below:] += remaining
             fluxes.append(values*remaining); outflows.append(net*remaining)
             remaining = 0.; break
         if above > below and net > 0:
             upper, upper_net = flux(above)
-            if upper_net < 0:
+            if upper_net <= 0:
                 # At this shelf, neither permanently dry nor permanently wet
                 # is self-consistent. The wet-time share balances its fluxes.
                 scale = max(net, -upper_net)
                 share = (net/scale)/(net/scale-upper_net/scale)
+                dry_share = (-upper_net/scale)/(net/scale-upper_net/scale)
+                if share == 0 or (upper_net < 0 and dry_share == 0):
+                    raise ValueError('Reservoir wet/dry balance exceeds float64 share range')
                 wet_time[:below] += remaining
                 wet_time[below:above] += share*remaining
-                record(remaining, level, level, values*(1.-share)+upper*share,
-                       shelf_wet_fraction=share)
-                fluxes.append((values*(1.-share)+upper*share)*remaining)
+                dry_time[below:above] += dry_share*remaining
+                dry_time[above:] += remaining
+                record(remaining, level, level, values*dry_share+upper*share,
+                       shelf_wet_fraction=share, shelf_dry_fraction=dry_share)
+                fluxes.append((values*dry_share+upper*share)*remaining)
                 remaining = 0.; break
             below = above; values = upper; net = upper_net
         if net == 0:
             record(remaining, level, level, values)
             wet_time[:below] += remaining
+            dry_time[below:] += remaining
             fluxes.append(values*remaining)
             remaining = 0.; break
         if below == 0:
@@ -290,7 +299,7 @@ def _advance_reservoir(ground,area,z,areas,order,cumulative,area_sum,capacity,
         speed = net/area_sum[below]
         time_to_boundary = (boundary-level)/speed
         elapsed = min(remaining, time_to_boundary)
-        wet_time[:below] += elapsed; fluxes.append(values*elapsed)
+        wet_time[:below] += elapsed; dry_time[below:] += elapsed; fluxes.append(values*elapsed)
         next_level = boundary if time_to_boundary <= remaining else level+speed*elapsed
         record(elapsed, level, next_level, values)
         level = next_level
@@ -300,6 +309,7 @@ def _advance_reservoir(ground,area,z,areas,order,cumulative,area_sum,capacity,
         stopped = stop is not None and level == stop
     depth = np.maximum(level-ground, 0.)
     occupation = np.empty_like(wet_time); occupation[order] = wet_time
+    dry_occupation = np.empty_like(dry_time); dry_occupation[order] = dry_time
     try:
         with np.errstate(over='raise', invalid='raise'):
             final = math.fsum(depth*area)
@@ -315,8 +325,8 @@ def _advance_reservoir(ground,area,z,areas,order,cumulative,area_sum,capacity,
     relative = abs(residual)/max(supplied, 1.)
     if not math.isfinite(final) or not math.isfinite(relative):
         raise ValueError('Reservoir budget exceeds finite numeric range')
-    depth.setflags(write=False); occupation.setflags(write=False)
+    depth.setflags(write=False); occupation.setflags(write=False); dry_occupation.setflags(write=False)
     return ReservoirExchange(level, depth, occupation, initial, final, applied_external,
                              *totals, outflow, relative, events,
                              tuple(segments) if segments is not None else None,
-                             elapsed_fraction, stopped)
+                             elapsed_fraction, stopped, dry_occupation)
