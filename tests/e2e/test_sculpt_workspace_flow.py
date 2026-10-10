@@ -36,6 +36,11 @@ def controls_in_view(page):
         drawing = page.locator('#active-map-img').bounding_box()
         panel = page.locator('#editor-toolbar').bounding_box()
         assert drawing['y'] + drawing['height'] <= panel['y'], (drawing, panel)
+    if page.viewport_size['width'] <= 620:
+        # The band is the plate's alone: Saved views and Find places step aside
+        # while the Sculptor is open (their row once left the world 50 px tall).
+        assert page.locator('#btn-map-views').is_hidden()
+        assert drawing['height'] >= 80, drawing
 
 
 @pytest.mark.parametrize('density', ['compact', 'comfortable'])

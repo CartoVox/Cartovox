@@ -878,6 +878,10 @@ recorded here before Delta V7 is released.
   reading "Saving the rebuilt copy in the background" for ever when the save
   failed. The status now reports whether the copy was saved or why it was not,
   and the draft stays ready to retry.
+- **More map to sculpt on phones.** With the Sculptor open on a narrow screen,
+  Saved views and Find places step aside, as the globe does, so the map band
+  above the workbench is no longer squeezed: the whole world draws at 179×86
+  instead of 104×50 pixels on a 390-pixel-wide phone.
 - **An illustrated palette for all 31 tools.** Coloured tool illustrations,
   the original selector and searchable Browse tools make every sculpting tool
   reachable. Settings, Preview, Edits, Compare and Help open directly; active
