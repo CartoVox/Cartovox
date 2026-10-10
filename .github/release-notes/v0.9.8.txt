@@ -726,6 +726,10 @@ recorded here before Delta V7 is released.
   narrow screen, choosing a brief section (Advanced included) left the page
   where those questions were, with the section's first settings behind the
   search footer. Choosing a section now brings the section tabs to the top.
+- **Candidates can be picked while the search runs.** The candidate grid redrew
+  every card twice a second during a search, so a click that straddled a
+  redraw was lost and an open More menu closed. Cards that have not changed
+  are kept as they are; only new or changed ones are drawn.
 - **All twelve candidates fit a laptop screen.** At 1280×720 the third row of
   matches was cut off, with no way to scroll to it, once the checks label took
   two lines. Cards are slightly more compact there, with a shorter thumbnail

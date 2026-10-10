@@ -739,12 +739,38 @@
         if (grid) {
           // One tab stop in the group: the chosen card, or the first.
           const tabStop = visible.some(isSelected) ? -1 : 0;
-          grid.innerHTML = visible.map((world, index) =>
-            cardMarkup(world, index === tabStop)).join('');
+          const cards = visible.map((world, index) => cardMarkup(world, index === tabStop));
+          if (!patchCards(grid, cards)) grid.innerHTML = cards.join('');
           grid.setAttribute?.('role', 'radiogroup');
         }
         onChange();
         return visible;
+      }
+
+      /* A search in progress redraws the grid every half second. Rebuilding
+         every card each time replaced the card under a press before its
+         release, so the click was lost, and closed a More menu opened on it.
+         A card whose markup is unchanged is kept, moved into place if the
+         order changed; only new or changed cards are built. */
+      const MARKUP = Symbol('candidate card markup');
+      function patchCards(grid, cards) {
+        const template = doc.createElement?.('template');
+        if (!template?.content || !grid.children || !grid.replaceChildren) return false;
+        const kept = new Map();
+        for (const card of [...grid.children]) if (card[MARKUP]) kept.set(card[MARKUP], card);
+        const nodes = cards.map(markup => {
+          const same = kept.get(markup);
+          if (same) { kept.delete(markup); return same; }
+          template.innerHTML = markup.trim();
+          const card = template.content.firstElementChild;
+          card[MARKUP] = markup;
+          return card;
+        });
+        const current = [...grid.children];
+        if (current.length !== nodes.length || nodes.some((card, index) => card !== current[index])) {
+          grid.replaceChildren(...nodes);
+        }
+        return true;
       }
 
       /* Choosing a card changes three attributes, not the grid: focus and
@@ -762,6 +788,10 @@
           pick?.setAttribute('tabindex', stop ? '0' : '-1');
           // The step's first control: arriving on Candidates focuses it.
           pick?.toggleAttribute?.('data-create-autofocus', stop);
+          // The card now reads as render would write it; say so, or the next
+          // redraw would keep it on the strength of its old markup.
+          const world = findCandidate(card.dataset.seed);
+          if (card[MARKUP]) card[MARKUP] = world ? cardMarkup(world, !anySelected && index === 0) : null;
         });
         for (const pick of doc.querySelectorAll?.('#compare-grid .compare-pick') || []) {
           const selected = isSelected({ seed: pick.dataset.seed });

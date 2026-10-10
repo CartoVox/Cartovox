@@ -1313,6 +1313,41 @@ def test_the_side_panel_is_the_chosen_world_or_what_the_set_spans(browser):
         page.close()
 
 
+def test_a_redraw_keeps_every_card_it_does_not_change(browser):
+    """A search in progress redraws the grid every half second. A card that
+    reads the same is the same element afterwards, so a press on it is not
+    lost to the redraw and a More menu opened on it stays open; a card whose
+    words changed is the only one rebuilt."""
+    page = _open(browser, width=1440, height=900)
+    try:
+        _cards(page)
+        page.evaluate("""() => {
+          window.before = [...document.querySelectorAll('#seed-grid .candidate-card')];
+          document.querySelector('#seed-grid .candidate-card[data-seed="1003"] .candidate-more').open = true;
+          window.results.render(); }""")
+        kept = page.evaluate("""() => window.before.map(card => card.isConnected
+          && card === document.querySelector(`#seed-grid .candidate-card[data-seed="${card.dataset.seed}"]`))""")
+        assert all(kept) and len(kept) == 12, kept
+        assert page.evaluate("""() => document.querySelector(
+          '#seed-grid .candidate-card[data-seed="1003"] .candidate-more').open""")
+        page.evaluate("""() => { const s = window.candidateState;
+          s.candidateWorlds = s.candidateWorlds.map(world => world.seed === 1005
+            ? { ...world, label: 'World Q' } : world);
+          window.results.render(); }""")
+        rebuilt = page.evaluate("""() => window.before.filter(card => !card.isConnected)
+          .map(card => card.dataset.seed)""")
+        assert rebuilt == ["1005"], rebuilt
+        assert "World Q" in page.locator('#seed-grid .candidate-card[data-seed="1005"]').inner_text()
+        # Choosing a card edits it in place; the next redraw keeps it chosen.
+        page.locator('#seed-grid .candidate-card[data-seed="1002"] .candidate-pick').click()
+        page.evaluate("() => window.results.render()")
+        assert page.locator('#seed-grid .candidate-card[data-seed="1002"] .candidate-pick').get_attribute(
+            "aria-checked") == "true"
+        assert page.script_errors == []
+    finally:
+        page.close()
+
+
 def test_a_card_under_the_pointer_shows_a_larger_look_beside_it(browser):
     page = _open(browser, width=1440, height=900)
     try:
