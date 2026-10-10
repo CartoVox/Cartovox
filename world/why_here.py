@@ -187,16 +187,17 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
             spills = bool(budget.get("spills"))
             budget_evidence.append(_evidence(
                 "Settled water budget",
-                (f"{arriving:,.1f} m³/s arrives; {losses:,.1f} m³/s evaporates or seeps; "
-                 + (f"{float(budget.get('outflow_m3s') or 0.0):,.1f} m³/s overflows the rim"
-                    if spills else "nothing overflows")),
+                (f"overflows {float(budget.get('outflow_m3s') or 0.0):,.0f} m³/s"
+                 if spills else "no outlet"),
                 "decisive", source_map="drainage", source_map_label="Drainage",
                 inspector_section="cell-section-water", inspector_label="Water",
                 source_field="hydrology_graph lakes.annual_water_balance_m3",
-                note=("The hollow filled to its rim; the water its surface does not lose "
-                      "flows on downstream." if spills else
-                      "The level rose until the open water's losses used everything that "
-                      "arrives, below the rim, so the lake has no outlet.")))
+                note=(f"{arriving:,.0f} m³/s arrives (inflow and rain on the water) and "
+                      f"{losses:,.0f} m³/s evaporates or seeps. "
+                      + ("The hollow filled to its rim; the rest flows on downstream."
+                         if spills else
+                         "The level rose until those losses used everything that arrives, "
+                         "below the rim."))))
             regime = str(water.get("lake_regime") or "")
             if regime == "closed_saline":
                 budget_evidence.append(_evidence(
@@ -351,12 +352,13 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                          "and the flow converges."),
                 _evidence(
                     "Mean discharge",
-                    (f"{float(mean):,.1f} m³/s (seasons {float(low):,.1f} to {float(peak):,.1f})"
-                     if None not in (low, mean, peak) else _number(mean, " m³/s", 1)),
+                    (f"{float(mean):,.0f} m³/s" if mean is not None else "not recorded"),
                     "decisive", source_map="drainage", source_map_label="Drainage",
                     inspector_section="cell-section-water", inspector_label="Water",
                     source_field="discharge_mean_m3s",
-                    note="Runoff from every upstream cell, plus what full lakes upstream overflow."),
+                    note=((f"Seasons range from {float(low):,.0f} to {float(peak):,.0f} m³/s. "
+                           if None not in (low, peak) else "")
+                          + "Runoff from every upstream cell, plus what full lakes upstream overflow.")),
                 _evidence(
                     "Flow regime", str(hydrology.get("river_regime") or "not recorded"),
                     "supporting", source_map="drainage", source_map_label="Drainage",
@@ -365,15 +367,13 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                     note="Perennial rivers keep enough flow through the driest season; seasonal "
                          "ones carry enough on average, ephemeral ones only at peak."),
                 _evidence(
-                    "Channel form",
-                    (f"{hydrology.get('channel_morphology') or 'channel'}, about "
-                     f"{float(width):,.0f} m wide and {float(depth):,.1f} m deep at bankfull"
-                     if None not in (width, depth) else
-                     str(hydrology.get("channel_morphology") or "not recorded")),
+                    "Channel form", str(hydrology.get("channel_morphology") or "not recorded"),
                     "supporting", source_map="drainage", source_map_label="Drainage",
                     inspector_section="cell-section-water", inspector_label="Water",
-                    source_field="channel_width_m/channel_depth_m",
-                    note="Hydraulic geometry scaled from discharge and slope, not a surveyed bed."),
+                    source_field="channel_morphology_id/channel_width_m/channel_depth_m",
+                    note=((f"About {float(width):,.0f} m wide and {float(depth):,.1f} m deep at "
+                           "bankfull: " if None not in (width, depth) else "")
+                          + "hydraulic geometry scaled from discharge and slope, not a surveyed bed.")),
                 _evidence(
                     "Course within the cell, floods and channel shifts", "not resolved",
                     "uncertain", source_map="drainage", source_map_label="Drainage",

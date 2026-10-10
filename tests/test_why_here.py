@@ -177,8 +177,9 @@ def test_a_settled_lake_is_explained_by_its_water_budget():
     rows = {row["label"]: row for row in target["evidence"]}
     budget = rows["Settled water budget"]
     assert budget["role"] == "decisive"
-    assert budget["value"] == ("1,227.1 m³/s arrives; 1,227.1 m³/s evaporates or seeps; "
-                               "nothing overflows")
+    assert budget["value"] == "no outlet"
+    assert budget["note"].startswith("1,227 m³/s arrives (inflow and rain on the water) and "
+                                     "1,227 m³/s evaporates or seeps.")
     assert "salts stay behind" in rows["Salt"]["note"]
 
     open_lake = _lake_cell(spills=True, outflow_m3s=310.0)
@@ -186,7 +187,7 @@ def test_a_settled_lake_is_explained_by_its_water_budget():
     target = next(t for t in build_why_here(open_lake)["targets"] if t["id"] == "biome")
     assert "overflows its rim" in target["summary"]
     rows = {row["label"]: row for row in target["evidence"]}
-    assert rows["Settled water budget"]["value"].endswith("310.0 m³/s overflows the rim")
+    assert rows["Settled water budget"]["value"] == "overflows 310 m³/s"
     assert "Salt" not in rows
 
 
@@ -212,7 +213,11 @@ def test_a_river_cell_is_explained_by_its_catchment_and_flow():
     assert river["subject"] == "River in drainage basin #11"
     rows = {row["label"]: row for row in river["evidence"]}
     assert rows["Upstream drainage area"]["value"] == "1,225,958 km²"
-    assert rows["Mean discharge"]["value"] == "15,816.4 m³/s (seasons 8,815.4 to 26,881.1)"
-    assert rows["Channel form"]["value"] == "meandering, about 871 m wide and 9.5 m deep at bankfull"
+    assert rows["Mean discharge"]["value"] == "15,816 m³/s"
+    assert rows["Mean discharge"]["note"].startswith("Seasons range from 8,815 to 26,881 m³/s.")
+    assert rows["Channel form"]["value"] == "meandering"
+    assert rows["Channel form"]["note"].startswith("About 871 m wide and 9.5 m deep at bankfull")
+    # Values stay short so the label beside them is never squeezed or cut.
+    assert all(len(row["value"]) <= 24 for row in river["evidence"])
     assert {row["role"] for row in river["evidence"]} == {"decisive", "supporting", "uncertain"}
     assert "not a gauge record" in river["limitation"]
