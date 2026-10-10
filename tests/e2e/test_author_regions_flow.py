@@ -134,5 +134,7 @@ def test_drawn_regions_keep_their_borders_names_capitals_and_plates(atlas_page):
     page.locator("#btn-render-deferred-atlas-draft").click()
     page.locator('.atlas-thumb[data-kind="region"]').first.wait_for(
         state="attached", timeout=300_000)
-    titles = page.locator('.atlas-sheet-card .atlas-thumb[data-kind="region"] span').all_inner_texts()
+    # Each thumb also carries its review badge in a span of its own.
+    titles = page.locator('.atlas-sheet-card .atlas-thumb[data-kind="region"]'
+                          ' > span:not(.atlas-sheet-review-badge)').all_inner_texts()
     assert [title.split(" — ")[0] for title in titles] == ["Aldmark", "Brennvar"]

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from test_cartography_flow import _open_render
 
-from conftest import open_object_panel
+from conftest import open_object_panel, reveal
 
 pytestmark = pytest.mark.e2e
 
@@ -49,6 +49,9 @@ def test_render_studio_undo_survives_reload_and_stale_history_is_set_aside(atlas
     atlas_page.reload()
     page = _open_render(atlas_page)
     open_object_panel(page)
+    # Undo and Redo sit in the "Map document & saved versions" disclosure
+    # since the 0.9.8 Render Studio tasks; open it the way an author does.
+    reveal(page, '#btn-object-undo')
     undo = page.locator('#btn-object-undo')
     undo.wait_for(state='visible')
     page.wait_for_function("!document.querySelector('#btn-object-undo').disabled", timeout=15_000)

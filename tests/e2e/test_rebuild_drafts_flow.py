@@ -959,7 +959,10 @@ def name_transfer_fixture(atlas_page,swap=False):
     raw={'world':'Test','cities':{'C1':'Copper','C2':'Beta','C3':'Gamma'}}
     if swap: raw['cities']['C3']='Gold'
     chosen={'world':'Test','cities':{'C1':'Alpha','C2':'Beta','C3':'Gamma'}}
-    lore={'world_name':'Test','story_hooks':[{'title':'Road','synopsis':'Alpha trades with Gamma.'}]}
+    # Keep the copy's realm records: since Delta V7 the history rebuilt with
+    # the transferred names refuses a realm map whose owners have no record.
+    realms=read_json(str(target/'world_lore.json')).get('realms') or []
+    lore={'world_name':'Test','realms':realms,'story_hooks':[{'title':'Road','synopsis':'Alpha trades with Gamma.'}]}
     save_generated_names(str(target),raw);save_generated_lore(str(target),lore,generated_names=raw,names_used=chosen)
     summary=read_json(str(target/'world_summary.json'));summary.update(names=chosen,lore=lore)
     atomic_write_json(str(target/'world_summary.json'),summary);atomic_write_json(str(target/'world_lore.json'),lore)

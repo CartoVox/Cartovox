@@ -59,7 +59,11 @@ def test_library_actions_have_icons_and_one_row_in_saved_and_empty_libraries(atl
     gm = studio_frame(atlas_page, 'tabletop')
     expect(gm.locator('#tabletop-empty')).to_be_visible()
     assert len(page.context.pages) == window_count
-    page.locator('.workspace-btn[data-workspace="home"]').click()
+    # Returning Home re-reads the shelf, then update jobs, then the trash, one
+    # after another. Let that finish: reloading mid-read aborts the fetch and
+    # the Library rightly reports it ("Failed to load archive").
+    with page.expect_response('**/api/trash'):
+        page.locator('.workspace-btn[data-workspace="home"]').click()
     expect(page.locator('#tab-archive.active')).to_be_visible()
 
     # An empty Library puts the same controls under its heading; no user data

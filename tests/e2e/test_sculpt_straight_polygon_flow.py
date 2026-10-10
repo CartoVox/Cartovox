@@ -104,8 +104,13 @@ def test_straight_lines_and_filled_polygons(atlas_page, tmp_path):
     page.locator('#editor-target-input').fill('1200')
     page.locator('#editor-target-input').dispatch_event('change')
     page.locator('#btn-minimize-sculptor').click()
+    # A click within 12 px of the first corner closes the shape. At compact
+    # width Sculpt's map band is only ~50 px tall, so keep every other corner
+    # clear of that radius there too.
     corners = [_at(frame, .40, .45), _at(frame, .56, .45), _at(frame, .56, .60),
-               _at(frame, .48, .66), _at(frame, .40, .60)]
+               _at(frame, .50, .68), _at(frame, .28, .64)]
+    first = corners[0]
+    assert all(((x - first[0]) ** 2 + (y - first[1]) ** 2) ** .5 > 13 for x, y in corners[1:])
     before = page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length')
     for corner in corners:
         _click(page, corner)

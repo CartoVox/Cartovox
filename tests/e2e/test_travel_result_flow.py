@@ -155,6 +155,7 @@ def test_sea_journey_keeps_nautical_estimates_and_weather_direct(atlas_page, tmp
     expect(page.locator('#travel-logistics-details')).to_contain_text('Potable-water capacity')
     page.locator('#travel-open-weather').click()
     expect(page.locator('#travel-weather')).to_be_focused()
-    # This older fixture has no seasonal frames; keep that limitation visible
-    # at the direct weather destination instead of presenting an empty report.
-    expect(page.locator('#travel-weather-note')).to_contain_text('before seasonal frames were kept')
+    # This fixture has no seasonal frames; keep that limitation visible at the
+    # direct weather destination instead of presenting an empty report.
+    expect(page.locator('#travel-weather-note')).to_contain_text(
+        'lacks a complete set of saved seasonal frames')

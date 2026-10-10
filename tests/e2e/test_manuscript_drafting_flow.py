@@ -121,7 +121,7 @@ def test_right_pane_cut_and_cursor_insertion_follow_the_active_chapter(atlas_pag
     book = setup_book(atlas_page)
     page.locator("#manuscript-side-close").click()
     # The right-hand pane holds the source; the left holds the destination.
-    page.locator('#manuscript-chapter-list [data-chapter="Second"]').click()
+    page.locator('#manuscript-chapter-list [data-chapter="Second"] .manuscript-chapter-title').click()
     page.locator("#manuscript-title").filter(has_text="Second").wait_for()
     row = page.locator('#manuscript-chapter-list [data-chapter-row="First"]')
     row.hover()
@@ -151,7 +151,9 @@ def test_inserted_private_note_keeps_its_own_body_beside_an_existing_note(atlas_
     page.keyboard.press("ControlOrMeta+Shift+d")
     page.locator("#manuscript-darlings-list .ms-darling").wait_for()
     page.locator("#manuscript-side-close").click()
-    page.locator('#manuscript-chapter-list [data-chapter="Second"]').click()
+    # Click the chapter's name, as an author does: in the 224 px laptop rail
+    # the row's hover action "Open beside" reaches the middle of the row.
+    page.locator('#manuscript-chapter-list [data-chapter="Second"] .manuscript-chapter-title').click()
     page.locator("#manuscript-title").filter(has_text="Second").wait_for()
     page.locator("#manuscript-editor-pane .manuscript-prose p").click()
     page.keyboard.press("ControlOrMeta+End")

@@ -121,6 +121,18 @@ def _open_lore_editor(page) -> None:
     page.locator("#lore-editor-body").wait_for(state="visible")
 
 
+def _open_lore_section(page, label: str) -> None:
+    """Open the Lore editor on one section, as an author does.
+
+    Since the 2026-10-07 workspace pass the editor shows one section at a
+    time, chosen from its Section menu; the other sections stay in the DOM
+    (drafts and saves keep their owners) but are hidden.
+    """
+    _open_lore_editor(page)
+    page.locator("#lore-editor-body").get_by_role(
+        "combobox", name="Jump to a Lore editor section").select_option(label=label)
+
+
 def test_codex_note_persists_and_can_be_cleanly_restored(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
@@ -132,6 +144,7 @@ def test_codex_note_persists_and_can_be_cleanly_restored(atlas_page):
     slug = f"browser-note-{atlas_page.viewport['name']}"
     note = "This note was authored through the real Codex persistence flow."
 
+    _open_lore_section(page, "Author notes")
     page.locator("#le-note-slug").fill(slug)
     page.locator("#le-note-text").fill(note)
     page.get_by_role("button", name="Save note", exact=True).click()
@@ -147,7 +160,7 @@ def test_codex_note_persists_and_can_be_cleanly_restored(atlas_page):
 
     # Restore the fixture's exact original overrides so both viewport runs and
     # local reruns remain independent.
-    page.get_by_text("Advanced: raw JSON overrides", exact=True).click()
+    _open_lore_section(page, "Raw JSON overrides")
     raw_overrides.wait_for(state="visible")
     raw_overrides.fill(original_json)
     page.get_by_role("button", name="Save JSON", exact=True).click()
@@ -223,8 +236,7 @@ def test_inline_answer_failure_retains_draft_then_retry_persists(atlas_page, tmp
                 assert resolved in files, (name, target)
                 references.append(resolved)
         assert len(references) >= 2
-    _open_lore_editor(page)
-    page.get_by_text("Advanced: raw JSON overrides", exact=True).click()
+    _open_lore_section(page, "Raw JSON overrides")
     page.locator("#le-json").fill(json.dumps(original))
     page.get_by_role("button", name="Save JSON", exact=True).click()
     page.locator("#lore-editor-status").filter(
@@ -711,6 +723,7 @@ def test_a_canon_edit_is_undone_and_redone_from_the_lore_editor(atlas_page):
     try:
         assert page.locator("#le-undo").is_disabled()
         name = f"Undo World {atlas_page.viewport['name']}"
+        _open_lore_section(page, "World name")
         page.locator("#le-world-name").fill(name)
         page.locator("#le-apply-world-name").click()
         status.filter(has_text="saved & reapplied").wait_for(state="visible")
@@ -723,7 +736,7 @@ def test_a_canon_edit_is_undone_and_redone_from_the_lore_editor(atlas_page):
         status.filter(has_text=f"redid renaming the world to {name}").wait_for(state="visible")
         assert json.loads(raw_overrides.input_value())["renames"]["world"] == name
     finally:
-        page.get_by_text("Advanced: raw JSON overrides", exact=True).click()
+        _open_lore_section(page, "Raw JSON overrides")
         raw_overrides.wait_for(state="visible")
         raw_overrides.fill(original_json)
         page.get_by_role("button", name="Save JSON", exact=True).click()
@@ -1146,7 +1159,9 @@ def test_scene_journey_matches_checks_travel_and_keeps_its_mode(atlas_page):
         atlas_page.open_fixture_world()
         atlas_page.open_workspace('write','manuscript')
         page.locator('#manuscript-book-select').select_option(book)
-        page.locator('#manuscript-chapter-list [data-chapter="Arrival"]').click()
+        # The chapter's name, not the row's middle: at laptop width the row's
+        # hover action "Open beside" reaches the centre of the 224 px rail.
+        page.locator('#manuscript-chapter-list [data-chapter="Arrival"] .manuscript-chapter-title').click()
         open_panel(page,'plan')
         card = page.locator('#manuscript-scene-world')
         expect(card).to_contain_text('From Westhaven',timeout=20_000)
@@ -1183,7 +1198,7 @@ def test_scene_journey_matches_checks_travel_and_keeps_its_mode(atlas_page):
         atlas_page.open_fixture_world()
         atlas_page.open_workspace('write','manuscript')
         page.locator('#manuscript-book-select').select_option(book)
-        page.locator('#manuscript-chapter-list [data-chapter="Arrival"]').click()
+        page.locator('#manuscript-chapter-list [data-chapter="Arrival"] .manuscript-chapter-title').click()
         open_panel(page,'plan')
         expect(page.locator('#manuscript-scene-travel-mode')).to_have_value('courier')
         expect(page.locator('#manuscript-scene-travel-profile')).to_have_value('safer')

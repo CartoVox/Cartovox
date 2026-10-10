@@ -143,8 +143,14 @@ def _advanced(atlas_page):
 
 
 def _setup_checklist(atlas_page):
+    page = atlas_page.page
     _open_create(atlas_page)
-    atlas_page.page.locator("#btn-open-checklist").click()
+    # Since 2026-10-07 the Setup guide button is disabled while the start
+    # questions are asked; an author answers or skips them first.
+    if page.locator("#create-start").is_visible():
+        page.locator("#create-start-skip").click()
+    page.locator("#btn-open-checklist").click()
+    page.locator("#creation-checklist").wait_for(state="visible")
 
 
 def _preview(atlas_page):

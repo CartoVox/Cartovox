@@ -20,7 +20,9 @@ def test_early_candidate_can_be_kept_compared_and_carried_through_completion(atl
     first.wait_for(timeout=120_000)
     assert page.locator('#seed-grid').get_attribute('aria-busy') == 'true'
     seed = first.get_attribute('data-seed')
-    name = first.locator('.candidate-name').inner_text()
+    # Progress can re-sort the grid between two reads of `.first`, so read
+    # the name from this seed's own card, not from whichever card is first.
+    name = page.locator(f'#seed-grid .candidate-pick[data-seed="{seed}"] .candidate-name').inner_text()
     # Choose and compare the first real passing result while evaluation continues.
     page.locator(f'#seed-grid .candidate-pick[data-seed="{seed}"]').click()
     page.locator(f'#seed-grid [data-ui-action="candidate-compare"][data-seed="{seed}"]').click()

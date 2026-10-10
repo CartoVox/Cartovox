@@ -2,7 +2,7 @@
 import json
 import pytest
 from playwright.sync_api import expect
-from test_write_flow import _open_lore_editor
+from test_write_flow import _open_lore_section
 pytestmark = pytest.mark.e2e
 
 
@@ -10,9 +10,13 @@ def test_a_realm_goes_to_war_and_back(atlas_page, tmp_path):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     atlas_page.open_workspace("write", "dossier")
-    _open_lore_editor(page)
+    _open_lore_section(page, 'Diplomacy')
     expect(page.locator('#le-diplomacy')).to_be_visible()
+    # The realm is chosen in Realm details; Diplomacy then shows its relations.
+    _open_lore_section(page, 'Realm details')
     page.locator('#le-realm-select').select_option('realm_0')
+    _open_lore_section(page, 'Diplomacy')
+    expect(page.locator('#le-diplomacy')).to_be_visible()
     toward = page.locator('select[data-stance="realm_1"]')
     expect(toward).to_be_visible()
     toward.select_option('war')

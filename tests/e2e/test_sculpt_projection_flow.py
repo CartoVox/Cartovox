@@ -67,7 +67,10 @@ def test_select_paint_and_undo_on_two_hemispheres(atlas_page):
     page.wait_for_function("() => window.mapEditor.live?.ready === true")
     page.mouse.move(*south)
     page.mouse.down()
-    page.mouse.move(south[0] + 16, south[1] - 12, steps=5)
+    # The same short arc near the pole on every sheet: at compact width the
+    # Sculpt band draws the whole Gott sheet only ~100 px wide, where a fixed
+    # 20 px drag would cross the southern hemisphere.
+    page.mouse.move(south[0] + frame['width'] * .025, south[1] - frame['height'] * .04, steps=5)
     page.mouse.up()
     page.wait_for_function("() => window.mapEditor.previewStatus === 'ready'")
     assert page.evaluate("""() => window.mapEditor.pendingEdits.elevation_nudges

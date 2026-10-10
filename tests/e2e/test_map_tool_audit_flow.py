@@ -120,7 +120,8 @@ def test_climate_comparison_review_and_erosion_preview_preserve_saved_ground(atl
     expect(page.locator('#climate-lab-season-readout')).to_contain_text('midsummer')
     expect(page.locator('#climate-lab-season-readout')).to_be_visible()
     page.get_by_label('Seasonal climate layer', exact=True).select_option('pressure')
-    expect(page.locator('#climate-lab-season-readout')).to_contain_text('rel')
+    # Pressure is a signed anomaly read in hPa (v0.9.8 unit fix), not 'rel'.
+    expect(page.locator('#climate-lab-season-readout')).to_contain_text('hPa')
     page.get_by_label('Climate parameter', exact=True).select_option('axial_tilt_deg')
     page.get_by_label('New climate value', exact=True).fill('35')
     page.locator('#btn-climate-compare').click()

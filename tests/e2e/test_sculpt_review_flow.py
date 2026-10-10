@@ -248,20 +248,32 @@ def test_a_polygon_region_is_drawn_corner_by_corner_and_kept_exactly(atlas_page)
     page.get_by_label('Sculpt tool', exact=True).select_option('region')
     page.locator('#editor-region-shape').select_option('polygon')
     assert 'click the first again' in page.locator('#editor-region-hint').inner_text()
+    # The wider Sculpt settings panel covers the west of the plate at laptop
+    # width; hide its controls (the tool stays armed) and draw on the map.
+    page.locator('#btn-minimize-sculptor').click()
     target = page.locator('#active-map-img')
     target.scroll_into_view_if_needed()
     box = target.bounding_box()
     at = lambda fx, fy: (box['x'] + box['width'] * fx, box['y'] + box['height'] * fy)
+
+    def click(point):
+        hit = page.evaluate("""([x, y]) => {
+          const el = document.elementFromPoint(x, y);
+          return el?.closest('#map-container') ? '' : `${el?.tagName}#${el?.id}.${el?.className}`;
+        }""", list(point))
+        assert not hit, f'{hit} covers the map at {point}'
+        page.mouse.click(*point)
+
     for fx, fy in [(.40, .40), (.60, .38), (.62, .55), (.50, .52)]:
-        page.mouse.click(*at(fx, fy))
+        click(at(fx, fy))
     assert page.evaluate('window.mapEditor.gesture.points.length') == 4
     # Backspace takes back a corner; the outline follows the pointer meanwhile.
     page.keyboard.press('Backspace')
     assert page.evaluate('window.mapEditor.gesture.points.length') == 3
-    page.mouse.click(*at(.47, .58))
+    click(at(.47, .58))
     page.locator('.sculpt-region.is-prospective .sculpt-region-outline').first.wait_for()
     # Clicking the first corner again closes the shape and asks what is there.
-    page.mouse.click(*at(.40, .40))
+    click(at(.40, .40))
     page.locator('#text-input-modal:not(.hidden)').wait_for(state='visible')
     assert 'A shape with 4 corners' in page.locator('#text-input-description').inner_text()
     page.locator('#text-input-textarea').fill('keep this ground as it is')
@@ -363,7 +375,7 @@ def test_a_world_another_generator_made_is_said_before_the_rebuild(atlas_page):
     page.locator('#btn-apply-resimulate').click()
     text = wait_review(page)
     assert text.startswith('Made with an earlier Delta build. Rebuilding with ')
-    assert 'continents and coasts will come out differently' in text
+    assert 'terrain, water or climate may change' in text
     assert page.locator('#text-input-title').inner_text() == (
         'Re-simulate this world with the current generator?')
     page.locator('#text-input-modal .modal-foot').get_by_role(

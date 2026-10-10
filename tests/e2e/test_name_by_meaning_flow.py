@@ -5,6 +5,7 @@ locked with that meaning."""
 import json
 
 from compendium_helpers import open_compendium_section
+from test_write_flow import _open_lore_section
 import pytest
 from playwright.sync_api import expect
 
@@ -176,8 +177,7 @@ def test_world_and_lore_names_are_optional_drafts_with_preferences(atlas_page):
         (world / filename).write_text(json.dumps(lore))
     atlas_page.open_fixture_world()
     atlas_page.open_workspace("write", "dossier")
-    editor = page.locator("#lore-editor")
-    editor.locator(":scope > summary").click()
+    _open_lore_section(page, "World name")
     old_name = page.locator("#le-world-name").input_value()
     page.locator("#le-suggest-world-name").click()
     suggestions = page.locator("#name-meaning-modal")
@@ -200,6 +200,7 @@ def test_world_and_lore_names_are_optional_drafts_with_preferences(atlas_page):
     expect(page.locator("#lore-editor-status")).to_contain_text("saved & reapplied")
     assert json.loads((world / "world_lore.json").read_text())["world_name"] == chosen
 
+    _open_lore_section(page, "Author notes")
     note = page.locator("#le-note-text")
     note.fill("The keeper UNKNOWN waits.")
     note.evaluate("node => node.setSelectionRange(11, 18)")
@@ -211,6 +212,7 @@ def test_world_and_lore_names_are_optional_drafts_with_preferences(atlas_page):
 
     # A faith has no registry tongue: offer an explicit language choice and
     # save through its ordinary lore identity, rather than inventing a canon id.
+    _open_lore_section(page, "Rename a place or people")
     page.locator("#le-rename-kind").select_option("religion")
     page.locator("#le-suggest-name").click()
     expect(first).to_be_visible()

@@ -37,7 +37,7 @@ def _read(path: Path):
 def _build_world(world_id: str, name: str, seed: int) -> Path:
     from generate import build_world
     from studio_routes.world_mutations import lock_names
-    from world.build_stamp import GENERATOR_EPOCH, STAMP_FIELD
+    from world.build_stamp import GENERATOR_CHANGES, STAMP_FIELD
     from world.generation_quality import enforce_studio_quality
     from world.lore_override import get_lore_overrides, save_lore_overrides
     from world.manager import rebuild_index
@@ -65,8 +65,13 @@ def _build_world(world_id: str, name: str, seed: int) -> Path:
         save_lore_overrides(str(world_dir), lore)
         update_manifest(str(world_dir), {"name": name, "project_status": "completed"})
         config = _read(world_dir / "world_config.json")
+        # The epoch Delta V4 really shipped: one before Delta V5's first
+        # generator change. (GENERATOR_EPOCH - 1 stopped meaning "Delta V4"
+        # once Delta V7 bumped the epoch several times.)
+        delta_v4_epoch = next(since for since, release, _ in GENERATOR_CHANGES
+                              if release == "Delta V5") - 1
         config[STAMP_FIELD] = {"app_version": "0.9.5", "release": "Delta V4",
-                               "generator_epoch": GENERATOR_EPOCH - 1}
+                               "generator_epoch": delta_v4_epoch}
         (world_dir / "world_config.json").write_text(json.dumps(config), encoding="utf-8")
         shutil.copytree(world_dir, pristine)
     else:
@@ -145,6 +150,10 @@ def test_a_world_an_older_build_made_is_updated_and_its_previous_version_kept(at
         description = page.locator("#text-input-description").inner_text()
         assert "Continents and coasts may come out differently:" in description
         assert "· Delta V5: Inland basins keep their true shape" in description
+        # ...and every later change up to this build's, the newest included.
+        from world.build_stamp import GENERATOR_CHANGES
+        _, newest_release, newest_text = GENERATOR_CHANGES[-1]
+        assert f"· {newest_release}: {newest_text}" in description
         assert "stays in your Library as “Ashvale Journey (Delta V4)”." in description
         page.locator("#text-input-modal .modal-foot").get_by_role(
             "button", name="Update", exact=True).click()
