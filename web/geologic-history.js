@@ -658,6 +658,11 @@
             : 'Draw your starting continents, then watch them drift, divide and collide.';
           if (closedAction) closedAction.textContent = fraction > 0
             ? 'Continue drawing' : 'Draw starting continents';
+          // Clear, erasing every coast or a failed outline all leave bare
+          // ocean; the summary must not call that a custom drawing.
+          if (startSummary && fraction === 0 && maskSource !== 'loading') {
+            startSummary.textContent = 'No drawing yet';
+          }
           const target = Number(
             doc.getElementById('history-land-fraction').value || 0.36);
           const custom = maskSource !== 'generated';

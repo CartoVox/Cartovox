@@ -676,6 +676,9 @@ recorded here before Delta V7 is released.
   fullscreen action share a footer outside the drawing, including in fullscreen,
   so the button no longer covers information. Specialist plate and orbital
   settings are grouped separately from the main starting controls.
+- **An empty canvas says so.** After Clear, after erasing every coast, or when a
+  generated outline fails to load, the Starting crust summary reads No drawing
+  yet instead of Custom drawing, matching the drawing prompt beside it.
 
 ## World exploration
 

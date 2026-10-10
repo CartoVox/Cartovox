@@ -1,5 +1,6 @@
 """Deep Time starts with the author's work and keeps map controls off the map."""
 import pytest
+from playwright.sync_api import expect
 from test_persistent_undo_flow import _kept, _crust_digest
 
 pytestmark = pytest.mark.e2e
@@ -37,6 +38,27 @@ def test_new_history_starts_blank_and_restores_the_authors_drawing(atlas_page):
     page.get_by_role('button', name='Continue drawing', exact=True).click()
     assert _crust_digest(page) == digest
     assert generated == []
+    summary = page.locator('#history-start-summary')
+    expect(summary).to_have_text('Custom drawing')
+
+    # Clearing leaves bare ocean, which is not a custom drawing.
+    page.locator('#history-clear').click()
+    page.locator('#text-input-modal:not(.hidden)').wait_for(state='visible')
+    expect(page.locator('#text-input-submit')).to_have_text('Empty drawing')
+    page.locator('#text-input-submit').click()
+    expect(page.locator('#history-land-share')).to_have_text('0%')
+    expect(summary).to_have_text('No drawing yet')
+
+    # Nor is the ocean a failed generated outline paints.
+    page.route('**/initial-continent?**', lambda route: route.fulfill(status=503))
+    page.locator('#history-generated').click()
+    expect(page.locator('#history-mask-state')).to_have_text(
+        'Could not load generated outline')
+    expect(summary).to_have_text('No drawing yet')
+    expected = ('Failed to load resource: the server responded with a status '
+                'of 503 (Service Unavailable)')
+    assert atlas_page.failures.console_errors.count(expected) == 1
+    atlas_page.failures.console_errors.remove(expected)
 
 
 @pytest.mark.parametrize('theme', ['dark', 'light'])
