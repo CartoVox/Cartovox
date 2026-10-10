@@ -702,7 +702,9 @@ recorded here before Delta V7 is released.
   arriving, rain on its surface, evaporation and seepage, and any overflow at
   its rim, in m³/s from the world's own year. A closed hollow without a drawn
   lake explains where its water goes: a desert hollow evaporates it into a
-  salt flat, and a flat floor spreads it thinly over a stated share.
+  salt flat, and a flat floor spreads it thinly over a stated share. Why here?
+  explains a lake by the same budget: whether its losses use everything that
+  arrives below the rim, or the rest overflows, and why a closed lake is salt.
 - **Lakes are named for their water.** The biome maps and legends call the
   lake class Lake, since a closed desert lake is salt. The inspector names each
   lake Freshwater lake or Salt lake from its saved regime, and a salt lake's

@@ -155,3 +155,44 @@ def test_every_evidence_link_names_a_map_the_catalogue_can_actually_open():
             for factor in target["evidence"]:
                 assert factor["source_map"] in catalogue, (
                     f"{target['id']} points at {factor['source_map']}")
+
+
+def _lake_cell(**budget):
+    return {
+        "coordinates": {"row": 4, "column": 7, "cell_center_latitude": 19.0,
+                        "cell_center_longitude": 115.0},
+        "surface": {"kind": "water", "water_body": "lake", "elevation_m": 210.0},
+        "climate": {"temperature_annual_c": 24.0},
+        "ecology": {"biome_id": 3, "biome": "Salt lake"},
+        "hydrology": {"lake": True, "lake_regime": "closed_saline",
+                      "lake_budget": {"spills": False, "inflow_m3s": 1003.2,
+                                      "direct_rain_m3s": 223.9, "evaporation_m3s": 1084.6,
+                                      "seepage_m3s": 142.5, "outflow_m3s": 0.0, **budget}},
+    }
+
+
+def test_a_settled_lake_is_explained_by_its_water_budget():
+    target = next(t for t in build_why_here(_lake_cell())["targets"] if t["id"] == "biome")
+    assert "below its rim, so it has no outlet" in target["summary"]
+    rows = {row["label"]: row for row in target["evidence"]}
+    budget = rows["Settled water budget"]
+    assert budget["role"] == "decisive"
+    assert budget["value"] == ("1,227.1 m³/s arrives; 1,227.1 m³/s evaporates or seeps; "
+                               "nothing overflows")
+    assert "salts stay behind" in rows["Salt"]["note"]
+
+    open_lake = _lake_cell(spills=True, outflow_m3s=310.0)
+    open_lake["hydrology"]["lake_regime"] = "open"
+    target = next(t for t in build_why_here(open_lake)["targets"] if t["id"] == "biome")
+    assert "overflows its rim" in target["summary"]
+    rows = {row["label"]: row for row in target["evidence"]}
+    assert rows["Settled water budget"]["value"].endswith("310.0 m³/s overflows the rim")
+    assert "Salt" not in rows
+
+
+def test_a_lake_without_a_saved_budget_keeps_the_general_explanation():
+    cell = _lake_cell()
+    del cell["hydrology"]["lake_budget"]
+    target = next(t for t in build_why_here(cell)["targets"] if t["id"] == "biome")
+    assert "classed by whether it drains or evaporates" in target["summary"]
+    assert "Settled water budget" not in {row["label"] for row in target["evidence"]}

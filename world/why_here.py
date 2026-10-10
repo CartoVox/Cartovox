@@ -173,10 +173,48 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
         subject = str(ecology.get("biome") or "Water")
         lake = bool(water.get("lake"))
         depth = surface.get("elevation_m")
+        budget = water.get("lake_budget") if lake else None
+        budget = budget if isinstance(budget, Mapping) else None
+        # A settled lake (lake routing model 2) is explained by its own
+        # annual water budget: what arrives, what the surface loses, and
+        # whether the rest overflows its rim.
+        budget_evidence = []
+        if budget is not None:
+            losses = sum(float(budget.get(key) or 0.0)
+                         for key in ("evaporation_m3s", "seepage_m3s"))
+            arriving = sum(float(budget.get(key) or 0.0)
+                           for key in ("inflow_m3s", "direct_rain_m3s"))
+            spills = bool(budget.get("spills"))
+            budget_evidence.append(_evidence(
+                "Settled water budget",
+                (f"{arriving:,.1f} m³/s arrives; {losses:,.1f} m³/s evaporates or seeps; "
+                 + (f"{float(budget.get('outflow_m3s') or 0.0):,.1f} m³/s overflows the rim"
+                    if spills else "nothing overflows")),
+                "decisive", source_map="drainage", source_map_label="Drainage",
+                inspector_section="cell-section-water", inspector_label="Water",
+                source_field="hydrology_graph lakes.annual_water_balance_m3",
+                note=("The hollow filled to its rim; the water its surface does not lose "
+                      "flows on downstream." if spills else
+                      "The level rose until the open water's losses used everything that "
+                      "arrives, below the rim, so the lake has no outlet.")))
+            regime = str(water.get("lake_regime") or "")
+            if regime == "closed_saline":
+                budget_evidence.append(_evidence(
+                    "Salt", "closed lake in a dry basin", "supporting",
+                    source_map="drainage", source_map_label="Drainage",
+                    inspector_section="cell-section-water", inspector_label="Water",
+                    source_field="lake_regime_id",
+                    note=("Evaporation removes the water but not what it carries, so "
+                          "salts stay behind in a lake with no outlet.")))
         targets.append(_target(
             "biome", f"Water · {subject}", subject,
-            ("This cell is standing water on land: a lake left by the drainage "
-             "solution, classed by whether it drains or evaporates."
+            (("This cell is standing water on land: the hollow filled until "
+              "evaporation and seepage balanced what flows in"
+              + (", and it overflows its rim." if budget.get("spills") else
+                 ", below its rim, so it has no outlet.")
+              if budget is not None else
+              "This cell is standing water on land: a lake left by the drainage "
+              "solution, classed by whether it drains or evaporates.")
              if lake else
              "This cell is sea: its class follows the saved seafloor depth and "
              "surface temperature, not a land climate."),
@@ -192,6 +230,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                     note=("The land mask decides that this is open water."
                           if not lake else
                           "The drainage solution filled this depression with water.")),
+                *budget_evidence,
                 _evidence(
                     "Seafloor elevation" if not lake else "Lake-bed elevation",
                     _number(depth, " m"),
