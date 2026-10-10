@@ -32,6 +32,16 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **Aquifer recharge uses its actual water source.** Aquifer reports now read
+  infiltration-derived shallow recharge from the groundwater solver, replacing
+  the unrelated quarter-of-runoff estimate. New saves and GIS bundles retain
+  annual recharge and baseflow, with checks that reports, renewal classifications
+  and graph provenance agree. Maps and settlement readings use the corrected
+  reports. Baseflow is already included in runoff; renewal remains a model
+  interpretation rather than measured fossil age or a pumping allowance.
+  Existing saved worlds are preserved, and inconsistent exports leave previous
+  downloads intact.
+
 - **Height-datum migration history stays with the world.** Saved checks now
   verify recorded author-height translations and the world's sea-zero settings.
   Scientific/GIS bundles include the numeric history while removing private

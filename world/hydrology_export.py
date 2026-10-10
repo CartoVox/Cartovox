@@ -173,6 +173,12 @@ def build_hydrology_graph(hydrology: Any) -> dict:
             "model_version": int(getattr(hydrology, "groundwater_model_version", 1)),
             "initialization": ("periodic final-year recharge" if getattr(
                 hydrology, "groundwater_model_version", 1) == 2 else "ten-year empty-store spin-up"),
+            **({'flux': {
+                'schema_version': 1,
+                'recharge_field': 'groundwater_recharge_mm_yr',
+                'baseflow_field': 'groundwater_baseflow_mm_yr',
+                'scope': 'Local annual shallow-reservoir depths before surface routing/source exclusions; baseflow is already part of runoff. No lake-seepage return or deep aquifer flux.'
+            }} if getattr(hydrology, 'groundwater_flux_schema', None) == 1 else {}),
         },
         "routing": "D-infinity distributed hillslopes and canonical channel DAG",
         **({'erosion': {

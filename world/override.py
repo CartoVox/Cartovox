@@ -1297,9 +1297,9 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         permeability=getattr(hyd, "substrate_permeability", None),
         storage_mm=getattr(hyd, "groundwater_storage_mm", None),
         bedrock_id=surface.bedrock_id, bedrock_index=BEDROCK_INDEX,
-        recharge_mm=(getattr(hyd, "runoff_annual_mm", None) * 0.25
-                     if getattr(hyd, "runoff_annual_mm", None) is not None
-                     else None),
+        recharge_mm=getattr(hyd, "groundwater_recharge_mm_yr", None),
+        recharge_field=('groundwater_recharge_mm_yr' if
+                        getattr(hyd, 'groundwater_flux_schema', None) == 1 else None),
         moisture=aridity,
         surface_water=(np.asarray(hyd.is_river, dtype=bool)
                        | np.asarray(hyd.lake, dtype=bool)))

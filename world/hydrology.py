@@ -646,6 +646,11 @@ class Hydrology:
             recharge_record, weights, cfg.groundwater_recession_per_year)
         runoff += groundwater.baseflow_mm
         self.groundwater_model_version = MODEL_VERSION
+        # Aquifer renewal must use the same input that actually charges this
+        # reservoir, rather than an unrelated share of total surface runoff.
+        self.groundwater_recharge_mm_yr = recharge_record.sum(axis=0)
+        self.groundwater_baseflow_mm_yr = groundwater.baseflow_mm.sum(axis=0)
+        self.groundwater_flux_schema = 1
         self.runoff_seasonal_mm = runoff
         self.runoff_annual_mm = runoff.sum(axis=0)
         self.snow_model_version = SNOW_VERSION
@@ -1949,6 +1954,12 @@ class Hydrology:
             })
         if getattr(self, 'erosion_flow_model_version', None) == 1:
             fields.update({'erosion_flow_model_version': np.asarray(1, dtype=np.int16)})
+        if getattr(self, 'groundwater_flux_schema', None) == 1:
+            fields.update({
+                'groundwater_flux_schema': np.asarray(1, dtype=np.int16),
+                'groundwater_recharge_mm_yr': np.asarray(self.groundwater_recharge_mm_yr, dtype=np.float32),
+                'groundwater_baseflow_mm_yr': np.asarray(self.groundwater_baseflow_mm_yr, dtype=np.float32),
+            })
         fields.update({
             # Preserve the actual routing surface, including sub-millimetre
             # flat gradients. Float32 can erase their ordering at high elevation.

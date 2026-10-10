@@ -59,6 +59,14 @@ def test_final_climate_and_water_use_finished_ground_without_a_second_erosion(tm
     np.testing.assert_array_equal(terrain.hyd.precip, terrain.clim.precip_annual)
     np.testing.assert_array_equal(terrain.hyd.temp, terrain.clim.temp_annual)
     assert terrain.hyd.climate is terrain.clim
+    # The aquifer survey must use the reconciled reservoir's actual input,
+    # rather than a fraction of quickflow + baseflow surface runoff.
+    aq = terrain.aquifers
+    assert aq['recharge_provenance']['field'] == 'groundwater_recharge_mm_yr'
+    for index, body in enumerate(aq['aquifers']):
+        mask = aq['aquifer_map'] == index
+        expected = np.sum(terrain.hyd.groundwater_recharge_mm_yr[mask] * ctx.grid.cell_area_km2[mask]) / 1e6
+        assert body['annual_recharge_km3'] == round(float(expected), 3)
     # The final rainfall solve does no further erosion, but keeps the actual
     # historical erosion basis rather than dropping it with the old object.
     assert getattr(terrain.hyd, 'erosion_flow_model_version', None) == (1 if changed else None)

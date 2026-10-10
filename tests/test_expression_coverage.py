@@ -336,6 +336,9 @@ PRODUCT_SURFACES = {
 COMMON_FIELD_TOKENS = frozenset({"orbital", "annual", "geologic", "field"})
 
 INTERNAL = {
+    'groundwater_flux_schema': (
+        'Scalar identifies saved shallow recharge/baseflow depths and aquifer '
+        'source agreement; not a raster or a claim of complete groundwater physics.'),
     'erosion_flow_model_version': (
         'Scalar identifies actual-ground catchments used by the erosion passes; '
         'not a raster or a claim that river/lake/time physics is integrated.'),
@@ -576,7 +579,7 @@ def test_orbital_scalars_resolve_to_exported_non_raster_provenance(tmp_path):
     assert set(ORBITAL_SCALAR_PROVENANCE) == (
         set(INTERNAL) - {
             "archive_schema_version", 'snow_reflection_model_version', 'snow_model_version', 'groundwater_model_version', 'seasonal_frame_version',
-            "climate_coupling_schema", "lake_routing_schema", "drainage_terrain_schema", "hydrology_conditioning_schema", 'terrain_slope_schema', 'erosion_flow_model_version',
+            "climate_coupling_schema", "lake_routing_schema", "drainage_terrain_schema", "hydrology_conditioning_schema", 'terrain_slope_schema', 'erosion_flow_model_version', 'groundwater_flux_schema',
             "geologic_foundation_age_myr", "moisture_provenance_schema",
             "ridge_skeleton_schema", "lithology_model_version"})
     for field, path in ORBITAL_SCALAR_PROVENANCE.items():

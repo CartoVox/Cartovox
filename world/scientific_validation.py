@@ -24,6 +24,9 @@ SIMULATION_STATE_FILES = (
     "tectonic_provenance.json", "orbital_provenance.json",
 )
 FIELD_CONTRACTS = {
+    'groundwater_flux_schema': {'units': 'version', 'minimum': 1, 'maximum': 1},
+    'groundwater_recharge_mm_yr': {'units': 'mm/year', 'minimum': 0.0},
+    'groundwater_baseflow_mm_yr': {'units': 'mm/year', 'minimum': 0.0},
     'erosion_flow_model_version': {'units': 'version', 'minimum': 1, 'maximum': 1},
     'terrain_slope_schema': {'units': 'version', 'minimum': 1, 'maximum': 1},
     'terrain_slope_m_m': {'units': 'm/m', 'minimum': 0.0},
@@ -1046,6 +1049,10 @@ def validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
                 "ocean-fetch diagnostic applies (legacy_ocean_fetch)",
                 {"method": "legacy_ocean_fetch"}))
         checks.extend(saved_hydrology_checks(archive))
+        from .groundwater_validation import saved_check as saved_groundwater_source_check
+        groundwater_source = saved_groundwater_source_check(root, archive)
+        if groundwater_source is not None:
+            checks.append(groundwater_source)
         from .lake_validation import saved_check as saved_lake_flux_check
         checks.append(saved_lake_flux_check(root, archive))
         from .terrain_metrics import saved_check as saved_ground_slope_check

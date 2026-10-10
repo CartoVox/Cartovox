@@ -191,12 +191,21 @@ def productivity(land, permeability=None, host_yield=None,
 
 def build_aquifers(grid, elevation, land, *, permeability=None,
                    storage_mm=None, bedrock_id=None, bedrock_index=None,
-                   recharge_mm=None, moisture=None, surface_water=None,
+                   recharge_mm=None, recharge_field=None, moisture=None, surface_water=None,
                    minimum_km2: float = MIN_AQUIFER_KM2) -> Dict[str, Any]:
     """Find aquifer bodies and describe each one."""
     elevation = np.asarray(elevation, dtype=float)
     land = np.asarray(land, dtype=bool)
     area = np.asarray(grid.cell_area_km2, dtype=float)
+    if recharge_mm is not None:
+        recharge_mm = np.asarray(recharge_mm)
+        if (recharge_mm.shape != land.shape or recharge_mm.dtype.kind not in 'iuf'
+                or not np.isfinite(recharge_mm).all() or (recharge_mm < 0).any()
+                or np.any(recharge_mm[~land])):
+            raise ValueError('Aquifer recharge must be finite nonnegative native land depths in mm/year')
+    if recharge_field is not None and (
+            recharge_field != 'groundwater_recharge_mm_yr' or recharge_mm is None):
+        raise ValueError('Recorded aquifer recharge must name its supplied native source field')
 
     host_yield = _bedrock_yield_map(bedrock_id, bedrock_index)
     field = productivity(land, permeability, host_yield, storage_mm)
@@ -300,6 +309,15 @@ def build_aquifers(grid, elevation, land, *, permeability=None,
     desert = [row for row in bodies if row["supports_arid_settlement"]]
     return {
         "schema_version": SCHEMA_VERSION,
+        'recharge_provenance': {
+            'schema_version': 1 if recharge_field is not None else None,
+            'field': recharge_field,
+            'scope': ('Modeled local shallow-groundwater recharge before surface routing/source exclusions; '
+                      'not deep aquifer replenishment, lake-seepage return, measured fossil age or a pumping allowance.'
+                      if recharge_field is not None else
+                      'Recharge source is unrecorded.' if recharge_mm is not None else
+                      'Recharge is unavailable; renewal is unknown.'),
+        },
         "aquifer_count": len(bodies),
         "fossil_aquifer_count": len(fossil),
         "arid_settlement_aquifer_count": len(desert),

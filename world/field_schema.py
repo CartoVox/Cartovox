@@ -80,6 +80,12 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
         "note": "Melt input is measured before interception, infiltration and evapotranspiration losses; this is not a fraction of runoff attributed to melt.",
     },
     "groundwater_storage_mm": {"title": "Equilibrated shallow groundwater storage", "units": "millimetres"},
+    'groundwater_recharge_mm_yr': {
+        'title': 'Annual shallow-groundwater recharge', 'units': 'millimetres per year',
+        'note': 'Local infiltration input to the shallow groundwater model before surface routing/source exclusions; not deep aquifer replenishment or lake-seepage return.'},
+    'groundwater_baseflow_mm_yr': {
+        'title': 'Annual shallow-groundwater baseflow', 'units': 'millimetres per year',
+        'note': 'Local shallow groundwater release already included in annual runoff; do not add it to runoff again.'},
     "aquifer_id": {
         "title": "Aquifer body identifier",
         "units": "category, negative is none",
@@ -203,6 +209,7 @@ SCALAR_FIELDS = {
     "seasonal_frame_version": ((), "version", "integer"),
     "lithology_model_version": ((), "version", "integer"),
     "groundwater_model_version": ((), "version", "integer"),
+    'groundwater_flux_schema': ((), 'version', 'integer'),
     "snow_model_version": ((), "version", "integer"),
     "moisture_provenance_schema": ((1,), "version", "integer"),
     "ridge_skeleton_schema": ((1,), "version", "integer"),
