@@ -250,6 +250,10 @@ class LoreForge:
 
         best = None
         for index, rec in enumerate(recs[:max(limit, len(named))], 1):
+            # A measured record carries the number that names it; a kept
+            # feature order can make that differ from its place in the list.
+            if isinstance(rec.get("rank"), int):
+                index = rec["rank"]
             name = named.get(f"{prefix}{index}")
             point = coord(rec)
             if not name or point is None:
@@ -263,15 +267,13 @@ class LoreForge:
         return None
 
     def _held_passes(self, feature):
-        """Held passes inside a named range's reach, by the range dossier's rule."""
-        from .held_passes import passes_in_range, range_centre
+        """The held passes the Worldbook attributed to a named range."""
+        from .held_passes import range_passes
         shape = getattr(getattr(self.settle, "land", None), "shape", None)
         passes = self.stats.get("passes") or []
-        centre = range_centre(feature["measurement"]) if feature else None
-        if not passes or shape is None or centre is None:
+        if not feature or not passes or shape is None:
             return []
-        return passes_in_range(passes, centre, feature["measurement"],
-                               tuple(shape), self.radius_km)
+        return range_passes(passes, feature["id"], tuple(shape))
 
     def _adjacent(self):
         """Pairs of realm ids that share a land border, from the travel-cost map."""

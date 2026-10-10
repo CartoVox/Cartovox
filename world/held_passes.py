@@ -1,21 +1,21 @@
 """Which held passes belong to a named mountain range.
 
 A held pass is a col a generated road crosses (``Settlements.find_passes``).
-The range dossier and the realm prose both ask which passes a range has; one
-rule keeps them from disagreeing. A range has no saved footprint, so its
-reach is a circle about its centroid sized from its measured length and area.
+It belongs to the range whose high ground flanks it: the Worldbook records
+that attribution on each pass (``range``, the range's feature id, or None)
+when it measures the ranges, and the range dossier, the realm prose and the
+saved lore check all read it rather than each guessing from distances.
 """
 from __future__ import annotations
 
 import math
-import re
 from typing import Any, Iterable, Mapping, Optional
 
-from .measurements import spherical_distance_km
+import numpy as np
 
 
 def range_reach_km(record: Mapping[str, Any]) -> float:
-    """How far from a range's centroid its passes and approaches are counted."""
+    """How far from a range's centroid its approaches are looked for."""
     def number(key: str) -> float:
         try:
             value = float(record.get(key) or 0.0)
@@ -26,15 +26,28 @@ def range_reach_km(record: Mapping[str, Any]) -> float:
                math.sqrt(max(0.0, number("area_km2")) / math.pi) * 1.5)
 
 
-def range_centre(record: Mapping[str, Any]) -> Optional[tuple[float, float]]:
-    """A measured range's centroid as (latitude, longitude), or None."""
-    if record.get("centroid_lat") is not None:
-        return float(record["centroid_lat"]), float(record.get("centroid_lon", 0.0))
-    match = re.search(r"([0-9.]+)°([NS])\s+([0-9.]+)°([EW])", str(record.get("centroid") or ""))
-    if not match:
-        return None
-    return (float(match.group(1)) * (1 if match.group(2) == "N" else -1),
-            float(match.group(3)) * (1 if match.group(4) == "E" else -1))
+def attribute_passes(passes: Iterable[dict], range_cells: Mapping[str, np.ndarray],
+                     grid: Any) -> None:
+    """Record on each pass the range whose high ground flanks it.
+
+    A pass is a col with higher ground on both sides within
+    ``PASS_FLANK_REACH_KM`` (never less than two cells), so the range it
+    crosses is the one with a cell that near; when several are, the nearest.
+    A pass with no measured range that near records None.
+    """
+    from .settlement import PASS_FLANK_REACH_KM
+    reach = max(PASS_FLANK_REACH_KM, 2.0 * float(grid.dlat_km))
+    xyz = np.asarray(grid.xyz)
+    points = {key: xyz[cells[:, 0], cells[:, 1]] for key, cells in range_cells.items()
+              if len(cells)}
+    for row in passes:
+        here = xyz[int(row["row"]), int(row["col"])]
+        best = None
+        for key, cells in points.items():
+            km = float(np.arccos(np.clip(cells @ here, -1.0, 1.0)).min()) * float(grid.radius_km)
+            if km <= reach and (best is None or km < best[0]):
+                best = (km, key)
+        row["range"] = best[1] if best else None
 
 
 def pass_position(row: Mapping[str, Any], shape: tuple[int, int]
@@ -51,22 +64,14 @@ def pass_position(row: Mapping[str, Any], shape: tuple[int, int]
             -180.0 + ((c % width) + 0.5) * 360.0 / width)
 
 
-def passes_in_range(passes: Iterable[Any], centre: tuple[float, float],
-                    record: Mapping[str, Any], shape: tuple[int, int],
-                    radius_km: float) -> list[tuple[float, Mapping[str, Any], float, float]]:
-    """Saved passes within a range's reach, nearest first.
-
-    Each row is ``(distance_km, pass, latitude, longitude)``.
-    """
-    reach = range_reach_km(record)
+def range_passes(passes: Iterable[Any], range_id: str, shape: tuple[int, int]
+                 ) -> list[tuple[Mapping[str, Any], float, float]]:
+    """The saved passes attributed to one range: ``(pass, latitude, longitude)``."""
     found = []
     for row in passes or []:
-        if not isinstance(row, Mapping):
+        if not isinstance(row, Mapping) or row.get("range") != range_id:
             continue
         at = pass_position(row, shape)
-        if at is None:
-            continue
-        distance = spherical_distance_km(centre, at, radius_km)
-        if distance <= reach:
-            found.append((distance, row, at[0], at[1]))
-    return sorted(found, key=lambda item: item[0])
+        if at is not None:
+            found.append((row, at[0], at[1]))
+    return found

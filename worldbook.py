@@ -491,8 +491,10 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
     _, rcomps = label_components(grid, ranges, min_area_km2=25000.0)
     rrows = []
     stats["mountain_ranges"] = []
+    range_cells = {}
     for i, c in numbered(rcomps, order.get("ranges"), 16):
         cells = c["cells"]
+        range_cells[f"M{i}"] = cells
         e = elev[cells[:, 0], cells[:, 1]]
         bt = tec.btype[cells[:, 0], cells[:, 1]]
         # What built it: the dominant nearby boundary class
@@ -799,6 +801,8 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
                  "symbol.\n")
     forts = list(getattr(settle, "forts", []) or []) if settle is not None else []
     if forts:
+        from world.held_passes import attribute_passes
+        attribute_passes(forts, range_cells, grid)
         stats["passes"] = forts
         s.append(f"\n**Held passes** — {len(forts)} places where a road crosses between "
                  "higher ground. Each is a high point of a solved least-cost route that "
@@ -809,9 +813,10 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
                  "Whether another route could avoid a pass is not tested.\n")
         frows = [[f"P{i}", fmt_coord(float(grid.lat2d_deg[f['row'], f['col']]),
                                      float(grid.lon2d_deg[f['row'], f['col']])),
-                  f"{f['elev_m']:,.0f} m", f"{f['climb_m']:,.0f} m"]
+                  f"{f['elev_m']:,.0f} m", f"{f['climb_m']:,.0f} m",
+                  ((names or {}).get("ranges") or {}).get(f.get("range")) or f.get("range") or "—"]
                  for i, f in enumerate(forts, 1)]
-        s.append(_table(["#", "position", "summit", "climb from the lower approach"],
+        s.append(_table(["#", "position", "summit", "climb from the lower approach", "range"],
                         frows))
 
     s.append(

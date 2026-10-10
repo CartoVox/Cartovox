@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from world.held_passes import passes_in_range, range_reach_km
+from world.held_passes import attribute_passes, range_passes, range_reach_km
 from world.lore import LoreForge
 from world.settlement import PASS_FLANK_RISE_M, Settlements
 from world.sphere import Grid
@@ -48,12 +48,18 @@ def test_a_road_summit_on_a_hillside_is_not_a_pass():
     assert _settlements(elev, [_east_west_road(90)]).find_passes() == []
 
 
-def test_range_reach_and_pass_membership_follow_the_measured_range():
-    assert range_reach_km({}) == 400.0
-    assert range_reach_km({"length_km": 3000.0}) == 1500.0
-    passes = [{"row": 90, "col": 180}, {"row": 10, "col": 0}, "not a pass"]
-    found = passes_in_range(passes, (0.0, 0.0), {"length_km": 1000.0}, (180, 360), 6371.0)
-    assert [row for _distance, row, _lat, _lon in found] == [{"row": 90, "col": 180}]
+def test_a_pass_belongs_to_the_range_whose_high_ground_flanks_it():
+    grid = Grid(360, 180, 6371.0)                 # cells about 111 km
+    ranges = {"M1": np.array([[90, c] for c in range(170, 176)]),
+              "M2": np.array([[90, c] for c in range(178, 190)])}
+    passes = [{"row": 91, "col": 176},            # beside both: M1's end is nearer
+              {"row": 92, "col": 182},            # two cells below M2
+              {"row": 60, "col": 180}]            # far from every range
+    attribute_passes(passes, ranges, grid)
+    assert [row["range"] for row in passes] == ["M1", "M2", None]
+    found = range_passes(passes + ["not a pass"], "M2", (180, 360))
+    assert [row for row, _lat, _lon in found] == [passes[1]]
+    assert range_reach_km({}) == 400.0 and range_reach_km({"length_km": 3000.0}) == 1500.0
 
 
 def _forge(passes):
@@ -72,7 +78,8 @@ def _forge(passes):
 
 
 def test_realm_prose_counts_the_ranges_held_passes_or_leaves_the_crossing_open():
-    held = _forge([{"row": 1, "col": 0, "elev_m": 1500.0, "climb_m": 900.0}])
+    held = _forge([{"row": 1, "col": 0, "elev_m": 1500.0, "climb_m": 900.0, "range": "M1"},
+                   {"row": 1, "col": 1, "elev_m": 1400.0, "climb_m": 800.0, "range": "M9"}])
     realm = held._generate_realms([])[0]
     assert realm["strategic_vulnerability"] == (
         "Roads across [[Gate Range]] climb through 1 held pass, each a col between higher ground.")
@@ -112,7 +119,7 @@ def test_saved_lore_check_recounts_a_realms_held_passes(tmp_path):
     forge.settle.land = np.ones((4, 8), bool)
     forge.names["ranges"] = {"M1": "Gate Range"}
     ranges = [{"length_km": 2000.0, "area_km2": 1.0e5, "centroid": "22.5°N 157.5°W"}]
-    passes = [{"row": 1, "col": 0, "elev_m": 1500.0, "climb_m": 900.0}]
+    passes = [{"row": 1, "col": 0, "elev_m": 1500.0, "climb_m": 900.0, "range": "M1"}]
     forge.stats.update(mountain_ranges=ranges, passes=passes)
     realms = forge._generate_realms([])
     lore = {"geographic_evidence_version": 1, "realms": realms,

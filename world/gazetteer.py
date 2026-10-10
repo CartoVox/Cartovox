@@ -2720,15 +2720,13 @@ def _range_dossier(world: _World, fid: str) -> Dict[str, Any]:
         _fact("Typical height", _m(row.get("mean_elev_m"))),
         _fact("Origin", f"{origin}" + (f" — {how}" if how else ""), DERIVED),
     ]
-    from .held_passes import passes_in_range, range_reach_km
+    from .held_passes import range_passes, range_reach_km
     radius = range_reach_km(row)
-    passes = (passes_in_range(world.summary.get("passes") or [], (lat, lon), row,
-                              _grid_shape(world), world.radius_km)
-              if lat is not None else [])
+    passes = range_passes(world.summary.get("passes") or [], fid, _grid_shape(world))
     if passes:
-        facts.append(_fact("Passes", "; ".join(f"{_m(pas.get('elev_m'))} pass ({_m(pas.get('climb_m'))} climb) at {_coord(plat, plon)}" for _d, pas, plat, plon in passes[:5]), DERIVED))
+        facts.append(_fact("Passes", "; ".join(f"{_m(pas.get('elev_m'))} pass ({_m(pas.get('climb_m'))} climb) at {_coord(plat, plon)}" for pas, plat, plon in passes[:5]), DERIVED))
     else:
-        facts.append(_fact("Passes", "none recorded near the centre; crossings are the writer's to place", PROMPT))
+        facts.append(_fact("Passes", "no road crosses it at a held pass; crossings are the writer's to place", PROMPT))
     snowline = None
     if lat is not None:
         snowline = max(0.0, 4800.0 - abs(lat) * 55.0)

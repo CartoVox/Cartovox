@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .held_passes import passes_in_range, range_centre
+from .held_passes import range_passes
 from .lore_status import field_status
 from .measurements import label_adjacency, spherical_midpoint
 from .transport_facts import transport_records, transport_features, validate_transport_source
@@ -131,22 +131,16 @@ def check_saved_lore(world_dir):
                 if border.get("sample") != {"lat": round(lat, 4), "lon": round(lon, 4)}:
                     issues.append(f"{realm['id']} border focus disagrees with its sample cells")
         # A realm's count of a nearby range's held passes is derived: it must
-        # still be what the saved passes and range give by the shared rule.
+        # still be the saved passes attributed to that range.
         if (root / "world_summary.json").is_file():
-            summary = read("world_summary.json")
-            ranges = summary.get("mountain_ranges") or []
-            passes = summary.get("passes") or []
+            passes = read("world_summary.json").get("passes") or []
             for realm in realms:
                 for feature in (realm.get("pressures") or {}).get("nearby_features") or []:
                     if not isinstance(feature, dict) or "held_passes" not in feature:
                         continue
                     counts["held_pass_records"] += 1
-                    fid = str(feature.get("id") or "")
-                    index = int(fid[1:]) if fid[:1] == "M" and fid[1:].isdigit() else 0
-                    record = ranges[index - 1] if 0 < index <= len(ranges) else None
-                    centre = range_centre(record) if isinstance(record, dict) else None
-                    expected = (len(passes_in_range(passes, centre, record, (height, width),
-                                                    grid.radius_km)) if centre else None)
+                    expected = len(range_passes(passes, str(feature.get("id") or ""),
+                                                (height, width)))
                     if feature["held_passes"] != expected:
                         issues.append(f"{realm['id']} held passes near {feature.get('name')} "
                                       "disagree with the saved passes")
