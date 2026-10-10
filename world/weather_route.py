@@ -137,18 +137,24 @@ def _compass(u: float, v: float) -> str:
     return ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][int(round(angle / 45.0)) % 8]
 
 
-def _moon_state(phase: Optional[float]) -> Tuple[str, float]:
-    """Spring or neap, and the share of the typical range the tide reaches.
+def _moon_state(phase: Optional[float], spring_to_neap: Optional[float] = None
+                ) -> Tuple[str, float]:
+    """Spring or neap, and the share of the saved range the tide reaches.
 
-    No phase means a calendar with no months: a world without a moon, whose
-    tide is its star's alone, or a moon that shows one phase all year. Either
-    way the tide reaches the same range every day.
+    The saved coastal range is the spring range (the moon's and the star's
+    tides in step), so a spring tide reaches all of it and a neap
+    1 / ``spring_to_neap`` of it -- the tide model's own ratio, 2.7 on an
+    Earth-like world. No phase means a calendar with no months: a world
+    without a moon, whose tide is its star's alone, or a moon that shows one
+    phase all year. Either way the tide reaches the same range every day.
     """
     if phase is None:
         return "no spring or neap tides", 1.0
     value = float(phase) % 1.0
+    ratio = float(spring_to_neap) if spring_to_neap and spring_to_neap >= 1.0 else 2.7
+    neap = 1.0 / ratio
     # Range swells at new and full moon and shrinks at the quarters.
-    factor = 0.72 + 0.28 * abs(math.cos(2.0 * math.pi * value))
+    factor = (1.0 + neap) / 2.0 + (1.0 - neap) / 2.0 * math.cos(4.0 * math.pi * value)
     distance_to_syzygy = min(value, abs(value - 0.5), 1.0 - value)
     distance_to_quarter = min(abs(value - 0.25), abs(value - 0.75))
     if distance_to_syzygy <= SPRING_WINDOW:
@@ -347,14 +353,22 @@ def _tide_window(year: YearData, name: str, lat: float, lon: float,
     row, col = _cell(year, lat, lon)
     tide = 0.0
     if year.coastal_tide_m is not None:
+        # The port's own shore: the nearest cell with a recorded range, not
+        # the largest range anywhere within reach (an estuary 80 km off).
         height, width = year.shape
-        rows = slice(max(0, row - radius), min(height, row + radius + 1))
-        cols = [(col + d) % width for d in range(-radius, radius + 1)]
-        patch = year.coastal_tide_m[rows][:, cols]
-        tide = float(patch.max()) if patch.size else 0.0
+        best = None
+        for dr in range(-radius, radius + 1):
+            r = row + dr
+            if not 0 <= r < height:
+                continue
+            for dc in range(-radius, radius + 1):
+                value = float(year.coastal_tide_m[r, (col + dc) % width])
+                if value > 0 and (best is None or dr * dr + dc * dc < best[0]):
+                    best = (dr * dr + dc * dc, value)
+        tide = best[1] if best else 0.0
     date = date_for_day(year.calendar, round(day % year.orbit["year_length_days"], 3))
     phase = date.get("moon_phase")
-    state, factor = _moon_state(phase)
+    state, factor = _moon_state(phase, year.orbit.get("spring_to_neap"))
     month = (year.calendar.get("month") or {}).get("synodic_days")
     next_spring = None
     if month and phase is not None:

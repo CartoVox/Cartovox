@@ -281,3 +281,13 @@ def test_create_and_advanced_surfaces_share_one_state_and_explain_limits():
     assert "'/api/celestial-summary'" in module
     for limit in ('stellar colour', 'N-body', 'one dominant moon', 'tide tables'):
         assert limit.lower() in (ROOT / 'world' / 'celestial.py').read_text(encoding='utf-8').lower()
+
+
+def test_the_moon_period_is_in_local_days_for_the_tide_too():
+    # A 48-hour day and a moon of 27.32 local days: the moon's orbit is
+    # 54.64 Earth days, the same moon the calendar counts.
+    import pytest
+    from world.tides import semidiurnal_period_hours
+    period = semidiurnal_period_hours(48.0, 27.32, 1.0)
+    assert period == pytest.approx(24.0 / (2.0 * abs(1.0 / 2.0 - 1.0 / 54.64)), rel=1e-6)
+    assert semidiurnal_period_hours(24.0, 27.32, 1.0) == pytest.approx(12.456, abs=0.001)

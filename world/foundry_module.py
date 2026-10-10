@@ -116,7 +116,10 @@ def _dossier_html(dossier):
     if dossier.get('seasons'):
         pieces.append('<h2>A year here</h2><ul>')
         for season in dossier['seasons']:
-            details = [str(season.get('label') or '')]
+            # The local name: south of the equator "Midwinter" is high summer.
+            local = season.get('local_label')
+            label = str(season.get('label') or '')
+            details = [label + (f' (local {local})' if local and local != label.lower() else '')]
             for key, unit in (('temperature_c', ' °C'), ('rain_mm', ' mm rain'), ('daylight_hours', ' h daylight')):
                 if season.get(key) is not None:
                     details.append(str(season[key]) + unit)

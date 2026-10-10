@@ -46,7 +46,14 @@ def _records(folder):
             key = f'{prefix}{index}'
             rows.append({**site, 'id': key, 'name': str(names.get(key) or site.get('name') or key), 'tier': tier, 'source_group': group})
     # Imported/generated point settlements not represented in summary groups.
-    known = {(str(row['name']).casefold(), _number(row.get('lat')), _number(row.get('lon'))) for row in rows}
+    # The export writes the same places at its own coordinate precision, so
+    # a place is known by its id, or by its name within a hundredth of a
+    # degree -- exact float equality let every capital in twice.
+    def _near(value):
+        number = _number(value)
+        return None if number is None else round(number, 2)
+    known_ids = {str(row['id']) for row in rows}
+    known = {(str(row['name']).casefold(), _near(row.get('lat')), _near(row.get('lon'))) for row in rows}
     for feature in (_json(folder, 'world_features.geojson', {}).get('features') or []):
         props, geometry = feature.get('properties') or {}, feature.get('geometry') or {}
         kind = str(props.get('type') or props.get('kind') or '').lower()
@@ -54,8 +61,8 @@ def _records(folder):
         if geometry.get('type') != 'Point' or len(coords) < 2 or not any(word in kind for word in ('capital', 'city', 'town', 'village', 'settlement', 'regional centre')):
             continue
         name = str(props.get('name') or 'Settlement')
-        identity = (name.casefold(), _number(coords[1]), _number(coords[0]))
-        if identity in known:
+        identity = (name.casefold(), _near(coords[1]), _near(coords[0]))
+        if str(props.get('id') or '') in known_ids or identity in known:
             continue
         known.add(identity)
         key = 'point_' + hashlib.sha256(repr(identity).encode()).hexdigest()[:16]
@@ -456,6 +463,12 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
                 missing.append(key)
         seasonal_key = 'temp_annual' if season == 'annual' else f'season_{season}_temperature'
         evidence['season_temperature_c'] = sample(seasonal_key)
+        if season != 'annual' and evidence['season_temperature_c'] is not None:
+            # The season at the town's own height, not its frame box's mean.
+            from .seasonal_temperature import lapse_rate, season_temperature_at
+            at_height = season_temperature_at(data, season, row, col, lapse_rate(config), radius)
+            if at_height is not None:
+                evidence['season_temperature_c'] = round(float(at_height), 2)
         if evidence['season_temperature_c'] is None and seasonal_key not in missing:missing.append(seasonal_key)
         evidence['season_temperature_field'] = seasonal_key if evidence['season_temperature_c'] is not None else None
         discharge_key = f'discharge_{season}_m3s' if season != 'annual' else 'discharge_mean_m3s'

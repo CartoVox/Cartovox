@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List, Mapping, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 
@@ -262,16 +262,27 @@ def _nautical_plan(path: List[Tuple[int, int]], grid: Grid,
     }
 
 
+def _dry_runoff_threshold(runoff: np.ndarray, land: Optional[np.ndarray]) -> float:
+    """Runoff below which a stretch counts as dry: the 28th percentile of the
+    land. Over the whole grid the sea's zero runoff made it 0 mm, so nothing
+    was ever dry."""
+    runoff = np.asarray(runoff, dtype=float)
+    keep = np.isfinite(runoff)
+    if land is not None:
+        keep &= np.asarray(land, dtype=bool)
+    values = runoff[keep]
+    return float(np.nanpercentile(values, 28)) if values.size else 0.0
+
+
 def _supply_plan(path: List[Tuple[int, int]], grid: Grid, mode: str,
                  party_size: int, travel_days: float, biome: np.ndarray,
-                 runoff: np.ndarray, vocabulary: str = "terran", *, railways=None, edge_days=None
-                 ) -> Dict[str, Any]:
+                 runoff: np.ndarray, vocabulary: str = "terran", *, railways=None, edge_days=None,
+                 land=None) -> Dict[str, Any]:
     # "Which biomes are deserts" is a question about the ground, not about
     # this planet's particular vocabulary.
     from .biome_traits import get_vocabulary
     parched = get_vocabulary(vocabulary or "terran").mask(biome, "parched")
-    land_runoff = runoff[np.isfinite(runoff)]
-    dry_threshold = float(np.nanpercentile(land_runoff, 28)) if land_runoff.size else 0.0
+    dry_threshold = _dry_runoff_threshold(runoff, land)
     speed = float(MODES[mode]["speed_km_day"])
     def pace(cell):
         return (float(MODES[RAIL_WALK]['speed_km_day'])
@@ -324,8 +335,7 @@ def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
     from .biome_traits import get_vocabulary
     terrain = get_vocabulary(vocabulary or "terran")
     parched = terrain.mask(biome, "parched")
-    land_runoff = runoff[np.isfinite(runoff)]
-    dry_threshold = float(np.nanpercentile(land_runoff, 28)) if land_runoff.size else 0.0
+    dry_threshold = _dry_runoff_threshold(runoff, land)
     total_days = max(1, int(math.ceil(days)))
     span = max(1, int(math.ceil(total_days / max_entries)))
     h, w = land.shape

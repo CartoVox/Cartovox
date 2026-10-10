@@ -308,3 +308,12 @@ def test_headwind_timeline_reaches_the_actual_arrival_including_extra_days(tmp_p
     assert timeline[-1]["lon"] == WESTBOUND[-1][0]
     assert timeline[-1]["day_of_year"] == chosen["summary"]["arrival_day"]
     assert timeline[-1]["date"] == chosen["summary"]["arrival_date"]
+
+
+def test_neap_tides_reach_the_tide_models_share_of_the_spring_range():
+    # The saved coastal range is the spring range; a neap reaches 1/ratio.
+    import pytest
+    from world import weather_route as route
+    assert route._moon_state(0.0, 2.7)[1] == pytest.approx(1.0)
+    assert route._moon_state(0.25, 2.7)[1] == pytest.approx(1 / 2.7)
+    assert route._moon_state(0.0, 2.7)[1] / route._moon_state(0.25, 2.7)[1] == pytest.approx(2.7)

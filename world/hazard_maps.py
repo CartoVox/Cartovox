@@ -197,6 +197,16 @@ class _Geo:
             * np.cos(np.deg2rad(self.lat)), 1e-3)
 
 
+#: How often a storm kind is, in words, from its 0..1 storm-climate score.
+#: The storm map's reading and every "Frequent storms" line use these.
+STORM_WORDS = ((0.6, "frequent"), (0.35, "common"), (0.15, "occasional"))
+
+
+def storm_word(value):
+    """The word for one storm-climate score, or "" below occasional."""
+    return next((word for floor, word in STORM_WORDS if value >= floor), "")
+
+
 def _radius_km(world_dir: str) -> float:
     try:
         with open(os.path.join(world_dir, "world_config.json"),
@@ -1362,8 +1372,7 @@ def reading(world_dir: str, view_id: str, row: int, col: int) -> Dict[str, Any]:
         parts = []
         for key in STORM_VARIANTS:
             value = float(data[key][row, col])
-            word = ("frequent" if value >= 0.6 else "common" if value >= 0.35
-                    else "occasional" if value >= 0.15 else "")
+            word = storm_word(value)
             if word:
                 parts.append(f"{STORM_NAMES[key]} {word}")
         line = " · ".join(parts) or "No storm hazard stands out"
@@ -1412,7 +1421,7 @@ def cell_hazards(world_dir: str, row: int, col: int) -> Dict[str, Any]:
     if available(fields, "storm_climate"):
         data = storms(world_dir)
         frequent = [STORM_NAMES[key] for key in STORM_VARIANTS
-                    if float(data[key][row, col]) >= 0.45]
+                    if storm_word(float(data[key][row, col])) == "frequent"]
         if frequent:
             out["storms"] = ", ".join(frequent)
     return out

@@ -84,3 +84,14 @@ def test_fixture_still_carries_the_trade_resource_after_semantics_test(tmp_path)
     summary = json.loads(
         (world / "world_summary.json").read_text(encoding="utf-8"))
     assert summary["names"]["cities"] == {"C1": "Westhaven", "s1": "Eastmere"}
+
+
+def test_a_dry_stretch_is_measured_against_the_land_not_the_sea():
+    import numpy as np
+    from world.travel_reading import _dry_runoff_threshold
+    runoff = np.zeros((10, 10))
+    land = np.zeros((10, 10), bool)
+    land[:, :3] = True                      # 70% sea at 0 mm, as on a real world
+    runoff[land] = np.linspace(100.0, 500.0, land.sum())
+    assert _dry_runoff_threshold(runoff, None) == 0.0     # the old basis
+    assert 180.0 < _dry_runoff_threshold(runoff, land) < 230.0

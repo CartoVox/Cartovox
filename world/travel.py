@@ -112,9 +112,15 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         rockiness = field("soil_rockiness", 0., np.float32)
         current_u, current_v = field("current_u", 0., np.float32), field("current_v", 0., np.float32)
         wind_u, wind_v = field("wind_u", 0., np.float32), field("wind_v", 0., np.float32)
-        temp_key = ("temp_coldest" if season == "midwinter" else
-                    "temp_warmest" if season == "midsummer" else "temp_annual")
-        temperature = np.asarray(data[temp_key])
+        # The chosen season is a date on the calendar, as its runoff and mud
+        # are: north and south of the equator get that date's temperature,
+        # at each cell's own height (world/seasonal_temperature.py).
+        from .seasonal_temperature import lapse_rate, season_temperature_grid
+        temperature = season_temperature_grid(data, season, lapse_rate(config), radius)
+        if temperature is None:
+            temp_key = ("temp_coldest" if season == "midwinter" else
+                        "temp_warmest" if season == "midsummer" else "temp_annual")
+            temperature = np.asarray(data[temp_key])
         runoff_key = f"runoff_{season}_mm"
         runoff = np.asarray(data[runoff_key] if runoff_key in data else
             data["runoff_annual_mm"] if "runoff_annual_mm" in data else data["precip_annual"])
@@ -280,7 +286,8 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     wind_effect = _wind_advantage(path, wind_u, wind_v, mode, w, grid=grid)
     supplies = (_supply_plan(path, grid, mode, party_size, days, biome, runoff,
                              config.get("biome_vocabulary") or "terran",
-                             railways=rails if mode == 'rail' else None, edge_days=edge_days)
+                             railways=rails if mode == 'rail' else None, edge_days=edge_days,
+                             land=land)
                 if mode != "ship" else None)
     nautical_catalog = {**catalog, "_start": start_place, "_end": end_place}
     nautical = (_nautical_plan(

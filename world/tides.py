@@ -38,8 +38,10 @@ def semidiurnal_period_hours(day_length_hours: float,
     """
     if is_moonless(moon_mass_lunar):
         return float(day_length_hours) / 2.0
+    # Both in Earth days: the moon's period is set in the world's own local
+    # days (the calendar and setting help read it so), each day_length_hours long.
     rotation_days = float(day_length_hours) / 24.0
-    orbit_days = max(float(moon_orbital_period_days), 1e-6)
+    orbit_days = max(float(moon_orbital_period_days) * rotation_days, 1e-6)
     if rotation_sign(rotation_direction) < 0:
         relative_cycles_day = 1.0 / rotation_days + 1.0 / orbit_days
     else:

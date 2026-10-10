@@ -47,6 +47,15 @@ def travel_places(world_dir: str, town_limit: int = 90,
 
     rows = list(_place_rows(summary))
     railed = _has_railways(world_dir)
+    # The summary's settlement rows carry no realm; the saved territory does.
+    realm_map = None
+    try:
+        import numpy as np
+        with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+            if "realm" in data.files:
+                realm_map = np.asarray(data["realm"])
+    except (OSError, ValueError):
+        realm_map = None
     fixed = [item for item in rows if not item[0].startswith("t")]
     towns = sorted(
         (item for item in rows if item[0].startswith("t")),
@@ -63,6 +72,12 @@ def travel_places(world_dir: str, town_limit: int = 90,
         port = bool(row.get("port"))
         realm_id = row.get("realm_id")
         realm = row.get("realm")
+        if realm is None and not isinstance(realm_id, (int, float)) and realm_map is not None:
+            try:
+                owner = int(realm_map[int(row["row"]), int(row["col"]) % realm_map.shape[1]])
+            except (KeyError, TypeError, ValueError, IndexError):
+                owner = -1
+            realm_id = owner if owner >= 0 else None
         if realm is None and isinstance(realm_id, (int, float)):
             realm = realm_names.get(f"C{int(realm_id) + 1}")
         modes = list(LAND_COSTS)

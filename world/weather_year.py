@@ -269,6 +269,17 @@ def _layer_bounds(frames: Dict[str, Dict[str, np.ndarray]],
     return bounds, reference
 
 
+def _spring_to_neap(world_dir: str) -> Optional[float]:
+    from .manifest import read_json
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    tides = summary.get("tides") or (summary.get("planet") or {}).get("tides") or {}
+    try:
+        ratio = float(tides.get("spring_to_neap_range_ratio"))
+    except (TypeError, ValueError):
+        return None
+    return ratio if ratio >= 1.0 else None
+
+
 @functools.lru_cache(maxsize=4)
 def _year_data(path: str, source_stamp: tuple) -> YearData:
     world_dir = os.path.dirname(path)
@@ -339,6 +350,11 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         "year_length_days": float(getattr(cfg, "year_length_days", 365.25)),
         "orbital_eccentricity": float(getattr(cfg, "orbital_eccentricity", 0.0)),
         "periapsis_phase_deg": float(getattr(cfg, "periapsis_phase_deg", 0.0)),
+        # Storm tracks move a day's wind on this planet's day and size.
+        "day_length_hours": float(getattr(cfg, "day_length_hours", 24.0) or 24.0),
+        # How much bigger the spring tides are than the neaps here (the tide
+        # model's own ratio; the saved coastal range is the spring range).
+        "spring_to_neap": _spring_to_neap(world_dir),
     }
     bounds, reference = _layer_bounds(frames, coastal_tide)
     from .sphere import Grid

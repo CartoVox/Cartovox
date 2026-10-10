@@ -58,8 +58,6 @@ STEERING_SHARE = 0.75
 BETA_POLEWARD_MS = 4.0
 BETA_WESTWARD_MS = 2.0
 FRONTAL_STEERING_SHARE = 0.9
-METRES_PER_DEGREE = 111_000.0
-SECONDS_PER_DAY = 86_400.0
 MAX_DEGREES_PER_DAY = 9.0
 
 #: Intensity, as peak sustained wind in metres a second.
@@ -321,7 +319,11 @@ def _advance(year: YearData, clock: DayClock, lat: float, lon: float,
     if wander > 0:
         u += float(rng.normal(0.0, wander))
         v += float(rng.normal(0.0, wander))
-    degrees = SECONDS_PER_DAY / METRES_PER_DEGREE
+    # This world's day and degree, not Earth's: a 26-hour day and a 6,100 km
+    # radius move a storm 11.5% further a day than Earth's numbers allow.
+    seconds_per_day = float(year.orbit.get("day_length_hours") or 24.0) * 3600.0
+    metres_per_degree = math.pi * float(year.radius_km or 6371.0) * 1000.0 / 180.0
+    degrees = seconds_per_day / metres_per_degree
     dlat = max(-MAX_DEGREES_PER_DAY, min(MAX_DEGREES_PER_DAY, v * degrees))
     cos_lat = max(0.2, math.cos(math.radians(lat)))
     dlon = max(-MAX_DEGREES_PER_DAY, min(MAX_DEGREES_PER_DAY, u * degrees / cos_lat))
