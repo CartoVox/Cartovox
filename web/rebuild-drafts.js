@@ -6,6 +6,9 @@
   if (!panel) return;
   let epoch = 0, refreshSequence = 0, busy = false, timer, retrySubmission = null;
   let pendingHandover = null;
+  // A rebuilt copy saved in the background: the status line says how it
+  // ended, not "Saving…" for ever (a failed save leaves the draft ready).
+  let pendingSave = null;
   const renderKeys = new WeakMap();
   const owner = () => window.mapEditor?.currentWorldId;
   const message = text => {node('rebuild-draft-status').textContent = text;};
@@ -91,6 +94,9 @@
         // even with this disclosure closed; changing worlds releases the pause.
         pendingHandover = {world,ticket,id:row.id,resume:resumeDrawing};
         resumeDrawing = null;
+      }
+      if (current(world,ticket) && action === 'accept' && ['started','queued'].includes(result.status)) {
+        pendingSave = {world,ticket,id:row.id};
       }
       if (current(world,ticket) && swapsFiles && !['started','queued'].includes(result.status)) {
         await window.AtlasEditorBridge?.reloadWorld?.(world);
@@ -286,9 +292,19 @@
           clearMessage=false;
         }
       }
+      const saving = pendingSave;
+      if (saving && current(saving.world,saving.ticket)) {
+        const row = data.drafts.find(item=>item.id===saving.id);
+        if (!row || row.error || !['saving','queued'].includes(row.status)) {
+          pendingSave = null;
+          message(row?.status==='accepted' && !row.error ? 'Rebuilt copy saved. Open it from this draft or the World Library.'
+            : `The rebuilt copy was not saved: ${row?.error || 'the save stopped before it finished.'} The draft is still here to retry.`);
+          clearMessage = false;
+        }
+      }
       render(world,data.drafts);
       if(clearMessage && !pendingHandover) message('Drafts refreshed. The original world is unchanged.');
-      if(pendingHandover || data.drafts.some(row=>['building','queued','saving'].includes(row.status))) timer=setTimeout(()=>refresh(false),2500);
+      if(pendingHandover || pendingSave || data.drafts.some(row=>['building','queued','saving'].includes(row.status))) timer=setTimeout(()=>refresh(false),2500);
     } catch(error) {
       if(current(world,ticket) && sequence===refreshSequence) {
         message(`Could not refresh drafts: ${error.message} Use Refresh drafts to retry.`);
@@ -312,5 +328,5 @@
   });
   node('btn-refresh-drafts').addEventListener('click',()=>trackWork(()=>refresh(),{control:node('btn-refresh-drafts'),notice:false}));
   panel.addEventListener('toggle',()=>{if(panel.open) refresh(); else if(!pendingHandover) clearTimeout(timer);});
-  window.AtlasRebuildDrafts={worldChanged(){epoch++; clearTimeout(timer); retrySubmission=null; const handover=pendingHandover;pendingHandover=null;handover?.resume?.(); node('rebuild-draft-list').replaceChildren(); message(''); setTimeout(()=>refresh(),0);}};
+  window.AtlasRebuildDrafts={worldChanged(){epoch++; clearTimeout(timer); retrySubmission=null; pendingSave=null; const handover=pendingHandover;pendingHandover=null;handover?.resume?.(); node('rebuild-draft-list').replaceChildren(); message(''); setTimeout(()=>refresh(),0);}};
 })();

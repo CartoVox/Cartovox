@@ -4,6 +4,7 @@ import json
 import shutil
 import numpy as np
 import pytest
+from playwright.sync_api import expect
 from world import rebuild_drafts as drafts
 from world.manifest import load_manifest, read_json, atomic_write_json
 from test_sculpt_protection_flow import open_sculpt, place, raise_sculptor
@@ -952,7 +953,7 @@ def test_name_generation_baseline_evidence(atlas_page, tmp_path, valid):
 
 
 
-def name_transfer_fixture(atlas_page,swap=False):
+def name_transfer_fixture(atlas_page,swap=False,keep_realms=True):
     from world.lore_override import save_generated_names, save_generated_lore
     from world.rebuild_name_review import capture
     state=name_review_fixture(atlas_page,swap);folder=drafts._folder(atlas_page.server.world_dir,state['id']);target=folder/'world'
@@ -961,7 +962,7 @@ def name_transfer_fixture(atlas_page,swap=False):
     chosen={'world':'Test','cities':{'C1':'Alpha','C2':'Beta','C3':'Gamma'}}
     # Keep the copy's realm records: since Delta V7 the history rebuilt with
     # the transferred names refuses a realm map whose owners have no record.
-    realms=read_json(str(target/'world_lore.json')).get('realms') or []
+    realms=read_json(str(target/'world_lore.json')).get('realms') or [] if keep_realms else []
     lore={'world_name':'Test','realms':realms,'story_hooks':[{'title':'Road','synopsis':'Alpha trades with Gamma.'}]}
     save_generated_names(str(target),raw);save_generated_lore(str(target),lore,generated_names=raw,names_used=chosen)
     summary=read_json(str(target/'world_summary.json'));summary.update(names=chosen,lore=lore)
@@ -1010,6 +1011,23 @@ def test_name_transfer_selection_reload_export_acceptance(atlas_page,tmp_path):
     row.locator('.name-transfer-preview > summary').click()
     assert 'Name transfer applied' in row.inner_text()
     assert not refs.get_by_role('button',name='Include change when saving copy',exact=True).count()
+
+
+def test_a_background_save_that_fails_says_so_and_keeps_the_draft(atlas_page):
+    # Without realm records the history rebuilt with the transferred names
+    # refuses the copy's realm map, so the background save fails part-way.
+    page=open_sculpt(atlas_page);state=name_transfer_fixture(atlas_page,keep_realms=False);source=atlas_page.server.world_dir
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page));row=name_row(refs)
+    row.locator('.name-transfer-preview > summary').click()
+    row.get_by_role('button',name='Include change when saving copy',exact=True).click()
+    row.get_by_role('button',name='Remove selected change',exact=True).wait_for()
+    page.get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    page.locator('#text-input-modal').get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    status=page.locator('#rebuild-draft-status')
+    expect(status).to_contain_text('The rebuilt copy was not saved',timeout=90000)
+    expect(status).to_contain_text('The draft is still here to retry')
+    assert not (source.parent/state['target_id']/'world_config.json').exists()
+    expect(page.get_by_role('button',name='Save rebuilt copy',exact=True)).to_be_visible()
 
 
 def test_name_transfer_remove_coupled_records_and_identity_clear(atlas_page):

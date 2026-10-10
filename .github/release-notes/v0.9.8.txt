@@ -848,6 +848,11 @@ recorded here before Delta V7 is released.
 
 ## Sculpt terrain
 
+- **A rebuilt copy that fails to save says so.** Saving a comparison draft as
+  a new world in the background (with name transfers) used to leave the status
+  reading "Saving the rebuilt copy in the background" for ever when the save
+  failed. The status now reports whether the copy was saved or why it was not,
+  and the draft stays ready to retry.
 - **An illustrated palette for all 31 tools.** Coloured tool illustrations,
   the original selector and searchable Browse tools make every sculpting tool
   reachable. Settings, Preview, Edits, Compare and Help open directly; active
