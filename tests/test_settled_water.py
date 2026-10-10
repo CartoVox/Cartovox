@@ -199,3 +199,30 @@ def test_an_arid_hollow_that_evaporates_its_water_shows_a_playa_not_a_lake():
     for node in model.lake_nodes:
         assert basins[node.pit] != basins[floor[0]]
     assert audit(model, land, cfg).status == 'pass'
+
+
+@pytest.mark.parametrize("outlet", ["west", "east"])
+def test_a_spill_arriving_across_a_full_lakes_level_neck_leaves_the_neck_to_the_lake(outlet):
+    # Two hollows merge into one full lake whose level is exactly the height
+    # of the three-cell neck between them. An upstream lake's spill path
+    # descends onto that neck. The neck is the lake's own surface: claiming
+    # it for the incoming path split the lake (a small-planet default build
+    # failed with "standing water must be one connected surface").
+    z = np.full((12, 20), 1000.)
+    z[:, 0] = z[:, -1] = -10.
+    z[7, 6] = z[7, 10] = 100.
+    z[7, 7:10] = 300.
+    course, drop = (range(5, 0, -1), 40.) if outlet == "west" else (range(11, 19), 25.)
+    for step, col in enumerate(course):
+        z[7, col] = 300. - drop * step
+    z[2, 8], z[3, 8], z[4, 8], z[5, 8], z[6, 8] = 500., 600., 500., 400., 300.
+    cfg = replace(CONFIG, width=20, height=12, radius_km=20., erosion_passes=0,
+                  lake_evaporation_scale=0., lake_seepage_mm_yr=0.)
+    land = z > 0
+    model = Hydrology(Grid(20, 12, 20.), cfg, z, land, np.full(land.shape, 1000.),
+                      np.full(land.shape, 20.)).run()
+    (merged,) = [n for n in model.lake_nodes if len(n.cells) == 2 and n.level_m == 300.]
+    assert {tuple(c) for c in merged.cells} == {(7, 6), (7, 10)}
+    assert any(t["receiving_lake"] == merged.id for t in model.lake_routing["transfers"])
+    report = audit(model, land, cfg)
+    assert report.status == "pass", report

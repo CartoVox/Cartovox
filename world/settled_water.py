@@ -355,9 +355,17 @@ def settle(hydrology):
             outlets[node] = transfers[0]
         for transfer in transfers:
             path = transfer.cells
+            target = pools.get(transfer.receiving) if transfer.receiving else None
+            arrive = (target.level_m if target is not None and target.cells.size
+                      else None)
             for index in range(1, len(path) - 1):
                 cell, nxt = path[index], path[index + 1]
                 if painted[cell] or not land[cell]:
+                    break
+                # Water at the receiving lake's level has arrived: a neck of
+                # ground exactly at that level is the lake's own surface,
+                # which its outlet search must be free to cross.
+                if arrive is not None and z[cell] <= arrive:
                     break
                 if claimed.get(cell, nxt) != nxt:
                     # Both volumes are already on their own native paths

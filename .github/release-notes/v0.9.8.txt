@@ -51,6 +51,12 @@ recorded here before Delta V7 is released.
   unchanged for a further year. Rebuilding a world may remove tiny lakes and
   move rivers, basins and ecology; worlds keep their previous lake checks
   until rebuilt.
+- **Worlds with a lake joined at its brim build again.** A full lake made of
+  two hollows that meet only at ground exactly at its level could stop world
+  generation ("standing water must be one connected surface") when another
+  lake's overflow arrived across that join. It happened on a default-size
+  small planet. The arriving overflow now ends at the lake's level; rivers
+  and lakes elsewhere are unchanged.
 - **Shallow standing water is drawn as wetland.** Where a settled hollow's
   water spreads over most of a map cell without the depth to draw a lake, the
   cell is now marsh, swamp forest or bog for its climate instead of forest,
