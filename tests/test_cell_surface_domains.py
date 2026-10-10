@@ -215,3 +215,6 @@ def test_a_closed_saline_lake_is_not_read_out_as_freshwater(saved_surface_world,
     assert cell["hydrology"]["lake_regime_id"] == regime
     assert cell["ecology"]["biome"] == name
     assert cell["ecology"]["biome_id"] == BIOME_INDEX["lake"]
+    # The gazetteer's sensory prompts describe the water the cell reports.
+    from world.gazetteer import BIOME_SENSES
+    assert name in BIOME_SENSES

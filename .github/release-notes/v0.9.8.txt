@@ -697,7 +697,8 @@ recorded here before Delta V7 is released.
   its rim, in m³/s from the world's own year. A closed hollow without a drawn
   lake explains where its water goes: a desert hollow evaporates it into a
   salt flat, and a flat floor spreads it thinly over a stated share. A closed
-  saline lake is titled Salt lake rather than Freshwater lake.
+  saline lake is titled Salt lake rather than Freshwater lake, and its place
+  prompts describe brine and salt rather than reeds and frogs.
 - **Why here? explains only routes that cross the cell.** A road or sea lane
   within a few cells can still be selected and edited from the inspector, but
   only a route whose line runs through the inspected cell is offered as its
