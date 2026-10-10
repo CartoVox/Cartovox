@@ -298,7 +298,7 @@ def test_finish_keeps_the_route_on_the_map_and_starts_a_new_one():
         tags:(elements.measureMapOverlay.innerHTML.match(/class="measure-tag[ "]/g)||[]).length,
         routes:(elements.measureMapOverlay.innerHTML.match(/class="measure-saved[ "]/g)||[]).length,
         legs:[...elements.measureMapOverlay.innerHTML.matchAll(
-          /measure-leg-label[^>]*x="([\d.]+)"[^>]*>([^<]*)</g)].map(m=>[m[1],m[2]])};
+          /measure-leg-label[^>]*x="([\\d.]+)"[^>]*>([^<]*)</g)].map(m=>[m[1],m[2]])};
       key('Escape');
       process.stdout.write(JSON.stringify({early,open,finished,reopened,again,two,
         exited:{enabled:state.mapMeasureEnabled,draft:state.mapMeasurePoints.length,
