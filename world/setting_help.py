@@ -186,6 +186,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "region_briefs": "fantasy",
     "settlement": "settlement",
     "travel": "settlement",
+    "held_passes": "settlement",
     # Which roads a world built from an import gets: generated roads follow
     # who settles it (import_outcomes.road_fields).
     "import_outcomes": "settlement",

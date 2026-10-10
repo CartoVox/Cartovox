@@ -2717,20 +2717,11 @@ def _range_dossier(world: _World, fid: str) -> Dict[str, Any]:
         _fact("Typical height", _m(row.get("mean_elev_m"))),
         _fact("Origin", f"{origin}" + (f" — {how}" if how else ""), DERIVED),
     ]
-    radius = max(400.0, (_num(row.get("length_km")) or 0.0) * 0.5,
-                 math.sqrt((_num(row.get("area_km2")) or 0.0) / math.pi) * 1.5)
-    passes = []
-    for pas in world.summary.get("passes") or []:
-        if not isinstance(pas, Mapping):
-            continue
-        h, w = _grid_shape(world)
-        plat, plon = _rowcol_latlon(pas.get("row"), pas.get("col"), h, w)
-        if plat is None or lat is None:
-            continue
-        distance = _haversine_km(lat, lon, plat, plon, world.radius_km)
-        if distance <= radius:
-            passes.append((distance, pas, plat, plon))
-    passes.sort(key=lambda item: item[0])
+    from .held_passes import passes_in_range, range_reach_km
+    radius = range_reach_km(row)
+    passes = (passes_in_range(world.summary.get("passes") or [], (lat, lon), row,
+                              _grid_shape(world), world.radius_km)
+              if lat is not None else [])
     if passes:
         facts.append(_fact("Passes", "; ".join(f"{_m(pas.get('elev_m'))} pass ({_m(pas.get('climb_m'))} climb) at {_coord(plat, plon)}" for _d, pas, plat, plon in passes[:5]), DERIVED))
     else:

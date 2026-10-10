@@ -13,6 +13,7 @@ from world.measurements import MEASUREMENT_VERSION, area_mean
 from world.labels import component_interior_points
 from world.names import resolve_hearth_display_names
 from world.political_presentation import NO_REALMS_YET
+from world.settlement import PASS_FLANK_REACH_KM, PASS_FLANK_RISE_M
 from world.tectonics import (BOUNDARY_NAMES, COLLIDE, SUBDUCT, ARC, RIFT,
                              RIDGE, TRANSFORM)
 
@@ -795,16 +796,18 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
     forts = list(getattr(settle, "forts", []) or []) if settle is not None else []
     if forts:
         stats["passes"] = forts
-        s.append(f"\n**Held passes** — {len(forts)} places where a road has no choice "
-                 "but to climb. Each is the summit of a solved least-cost route that "
-                 f"gains at least {cfg.pass_min_climb_m:,.0f} m over its approach and "
-                 f"tops {cfg.pass_min_elev_m:,.0f} m; the plates put a keep on each "
-                 "one.\n")
+        s.append(f"\n**Held passes** — {len(forts)} places where a road crosses between "
+                 "higher ground. Each is a high point of a solved least-cost route that "
+                 f"tops {cfg.pass_min_elev_m:,.0f} m, climbs at least "
+                 f"{cfg.pass_min_climb_m:,.0f} m from its lower approach, and has land "
+                 f"rising at least {PASS_FLANK_RISE_M:,.0f} m on both sides within "
+                 f"{PASS_FLANK_REACH_KM:,.0f} km; the plates put a keep on each one. "
+                 "Whether another route could avoid a pass is not tested.\n")
         frows = [[f"P{i}", fmt_coord(float(grid.lat2d_deg[f['row'], f['col']]),
                                      float(grid.lon2d_deg[f['row'], f['col']])),
                   f"{f['elev_m']:,.0f} m", f"{f['climb_m']:,.0f} m"]
                  for i, f in enumerate(forts, 1)]
-        s.append(_table(["#", "position", "summit", "climb from the easier side"],
+        s.append(_table(["#", "position", "summit", "climb from the lower approach"],
                         frows))
 
     s.append(

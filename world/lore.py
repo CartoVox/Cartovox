@@ -262,6 +262,17 @@ class LoreForge:
                     "id": best[2], "measurement": best[3]}
         return None
 
+    def _held_passes(self, feature):
+        """Held passes inside a named range's reach, by the range dossier's rule."""
+        from .held_passes import passes_in_range, range_centre
+        shape = getattr(getattr(self.settle, "land", None), "shape", None)
+        passes = self.stats.get("passes") or []
+        centre = range_centre(feature["measurement"]) if feature else None
+        if not passes or shape is None or centre is None:
+            return []
+        return passes_in_range(passes, centre, feature["measurement"],
+                               tuple(shape), self.radius_km)
+
     def _adjacent(self):
         """Pairs of realm ids that share a land border, from the travel-cost map."""
         if self.settle is None or getattr(self.settle, "realm", None) is None:
@@ -412,16 +423,25 @@ class LoreForge:
             desert = self._nearest_named(lat, lon, "deserts")
             local_features = [feature for feature in (river, mountain, desert)
                               if feature and feature["distance_km"] <= 1800]
+            held = (self._held_passes(mountain)
+                    if mountain and mountain["distance_km"] <= 1200 else [])
             strength = (
                 f"Holds [[{cap}]] and the {KIND_LABEL.get(kind, 'country')} around it"
                 + (f", within reach of [[{river['name']}]]" if river and
                    river["distance_km"] <= 1200 else "")
                 + f". About {share:.1f}% of the world's land is in reach."
             )
-            if mountain and mountain["distance_km"] <= 1200:
-                vuln = f"Movement toward [[{mountain['name']}]] depends on a small number of passes."
+            # Only what the map records: a pass is a col a generated road
+            # crosses, and wells or caravan stages are not modelled at all.
+            if held:
+                vuln = (f"Roads across [[{mountain['name']}]] climb through {len(held)} held "
+                        f"pass{'es' if len(held) != 1 else ''}, each a col between higher ground.")
             elif desert and desert["distance_km"] <= 1200:
-                vuln = f"The dry approach toward [[{desert['name']}]] makes wells and caravan stages strategic."
+                vuln = (f"Crossing [[{desert['name']}]] would depend on wells and caravan "
+                        "stages, which the map does not record.")
+            elif mountain and mountain["distance_km"] <= 1200:
+                vuln = (f"No generated road crosses [[{mountain['name']}]] at a held pass; "
+                        "where it is crossed is the author's to decide.")
             else:
                 vuln = "Its open frontier has no single natural line on which defense can rely."
             if self.fantasy is not None:
@@ -461,7 +481,9 @@ class LoreForge:
                     "elevation_m": round(float(cradle.get("elevation_m", 0))),
                     "nearby_features": [
                         {"id": feature["id"], "name": feature["name"],
-                         "distance_km": feature["distance_km"]}
+                         "distance_km": feature["distance_km"],
+                         **({"held_passes": len(held)} if feature is mountain
+                            and mountain["distance_km"] <= 1200 else {})}
                         for feature in local_features
                     ],
                 },
@@ -781,7 +803,10 @@ class LoreForge:
             if mountain:
                 frontier_type, frontier_title = "Pass Wardenship", "Pass Warden"
                 frontier_opening = f"The approaches toward {mountain['name']}"
+                held = int(mountain.get("held_passes") or 0)
                 frontier_constraint = (
+                    f"the mapped proximity of {mountain['name']} and the {held} held "
+                    f"pass{'es' if held != 1 else ''} its roads cross" if held else
                     f"the mapped proximity of {mountain['name']}; usable passes are not recorded")
             elif desert:
                 frontier_type, frontier_title = "Dry March Compact", "March Speaker"

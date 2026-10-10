@@ -1,0 +1,134 @@
+"""A held pass is a col a road crosses, and every reader counts it by one rule."""
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from world.held_passes import passes_in_range, range_reach_km
+from world.lore import LoreForge
+from world.settlement import PASS_FLANK_RISE_M, Settlements
+from world.sphere import Grid
+
+
+def _settlements(elev, roads):
+    height, width = elev.shape
+    settle = Settlements.__new__(Settlements)
+    settle.g = Grid(width, height, 6371.0)
+    settle.land = np.ones((height, width), bool)
+    settle.elev = elev.astype(float)
+    settle.realm = np.zeros((height, width), np.int16)
+    settle.roads = [np.asarray(road, int) for road in roads]
+    settle.cfg = SimpleNamespace(pass_min_elev_m=900.0, pass_min_climb_m=550.0,
+                                 pass_min_separation_km=700.0)
+    return settle
+
+
+def _east_west_road(row, first=88, last=112):
+    return [[row, col] for col in range(first, last + 1)]
+
+
+def test_a_road_crossing_a_ridge_at_its_col_is_a_held_pass():
+    elev = np.full((180, 360), 200.0)
+    elev[60:121, 99:102] = 3000.0          # a north-south ridge
+    elev[89:92, 99:102] = 1500.0           # with a col the road crosses
+    forts = _settlements(elev, [_east_west_road(90)]).find_passes()
+    assert len(forts) == 1
+    fort = forts[0]
+    assert fort["row"] == 90 and 99 <= fort["col"] <= 101
+    assert fort["elev_m"] == 1500.0 and fort["climb_m"] == 1300.0
+    assert min(fort["flank_rise_m"]) >= PASS_FLANK_RISE_M
+
+
+def test_a_road_summit_on_a_hillside_is_not_a_pass():
+    # The road tops out at 1,500 m with a 3,000 m slope above it to the north,
+    # but the ground falls away to the south: a traveller could go round lower.
+    elev = np.full((180, 360), 200.0)
+    for row, height in ((88, 3000.0), (89, 2500.0), (90, 1500.0), (91, 600.0)):
+        elev[row, 95:106] = height
+    assert _settlements(elev, [_east_west_road(90)]).find_passes() == []
+
+
+def test_range_reach_and_pass_membership_follow_the_measured_range():
+    assert range_reach_km({}) == 400.0
+    assert range_reach_km({"length_km": 3000.0}) == 1500.0
+    passes = [{"row": 90, "col": 180}, {"row": 10, "col": 0}, "not a pass"]
+    found = passes_in_range(passes, (0.0, 0.0), {"length_km": 1000.0}, (180, 360), 6371.0)
+    assert [row for _distance, row, _lat, _lon in found] == [{"row": 90, "col": 180}]
+
+
+def _forge(passes):
+    grid = Grid(8, 4, 3200)
+    cities = [{"row": 1, "col": 0, "lat": 22.5, "lon": -157.5}]
+    names = {"world": "Passes", "cities": {"C1": "Ash"}, "ranges": {"M1": "Gate Range"}}
+    settle = SimpleNamespace(g=grid, land=np.ones((4, 8), bool), realm_seats=cities,
+                             roads=[], road_ends=[], sea_lanes=[], sea_lane_roles=[],
+                             railways=[], railway_ends=[])
+    stats = {"planet": {"radius_km": 3200},
+             "mountain_ranges": [{"length_km": 2000.0, "area_km2": 1.0e5,
+                                  "centroid": "22.5°N 157.5°W"}],
+             "passes": passes}
+    return LoreForge(7, names, SimpleNamespace(cradles=cities, secondary=[], towns=[]),
+                     None, None, settle, stats)
+
+
+def test_realm_prose_counts_the_ranges_held_passes_or_leaves_the_crossing_open():
+    held = _forge([{"row": 1, "col": 0, "elev_m": 1500.0, "climb_m": 900.0}])
+    realm = held._generate_realms([])[0]
+    assert realm["strategic_vulnerability"] == (
+        "Roads across [[Gate Range]] climb through 1 held pass, each a col between higher ground.")
+    mountain = next(row for row in realm["pressures"]["nearby_features"] if row["id"] == "M1")
+    assert mountain["held_passes"] == 1
+
+    none = _forge([])._generate_realms([])[0]
+    assert "small number of passes" not in none["strategic_vulnerability"]
+    assert none["strategic_vulnerability"].startswith(
+        "No generated road crosses [[Gate Range]] at a held pass")
+    assert next(row for row in none["pressures"]["nearby_features"]
+                if row["id"] == "M1")["held_passes"] == 0
+
+
+@pytest.mark.parametrize("held,expected", [
+    (2, "the mapped proximity of Gate Range and the 2 held passes its roads cross"),
+    (0, "the mapped proximity of Gate Range; usable passes are not recorded"),
+])
+def test_government_frontier_options_cite_the_recorded_passes(held, expected):
+    import json
+    realm = {"capital": "Ash", "neighbours": [], "pressures": {"nearby_features": [
+        {"id": "M1", "name": "Gate Range", "distance_km": 200,
+         **({"held_passes": held} if held else {})}]}}
+    LoreForge._enrich_government_alternatives([realm], {"routes": [], "resources": []})
+    assert expected in json.dumps(realm["government_alternatives"])
+
+
+def test_saved_lore_check_recounts_a_realms_held_passes(tmp_path):
+    import json
+    from world.lore_evidence import check_saved_lore
+    from test_transport_facts import example
+    from world.export import export_geojson
+    from world.transport_facts import write_transport_source
+    forge, _ = example()
+    forge.settle.realm = np.full((4, 8), -1, np.int16)
+    forge.settle.realm[1, 0], forge.settle.realm[1, 7] = 0, 1
+    forge.settle.land = np.ones((4, 8), bool)
+    forge.names["ranges"] = {"M1": "Gate Range"}
+    ranges = [{"length_km": 2000.0, "area_km2": 1.0e5, "centroid": "22.5°N 157.5°W"}]
+    passes = [{"row": 1, "col": 0, "elev_m": 1500.0, "climb_m": 900.0}]
+    forge.stats.update(mountain_ranges=ranges, passes=passes)
+    realms = forge._generate_realms([])
+    lore = {"geographic_evidence_version": 1, "realms": realms,
+            "trade": forge._generate_trade_and_resources(realms)}
+    summary = {"names": forge.names, "mountain_ranges": ranges, "passes": passes}
+    for name, contents in {"world_lore.json": lore, "world_summary.json": summary,
+                           "world_config.json": {"radius_km": forge.settle.g.radius_km}}.items():
+        (tmp_path / name).write_text(json.dumps(contents))
+    write_transport_source(tmp_path, forge.settle, forge.settle.g, forge.names)
+    np.savez(tmp_path / "world_data.npz", realm=forge.settle.realm)
+    export_geojson(str(tmp_path), forge.settle.g, forge.settle.realm >= 0,
+                   SimpleNamespace(), forge.civ, None, forge.settle, forge.names)
+    result = check_saved_lore(tmp_path)
+    assert result.status == "pass" and result.evidence["held_pass_records"] >= 1, result
+    summary["passes"] = []
+    (tmp_path / "world_summary.json").write_text(json.dumps(summary))
+    result = check_saved_lore(tmp_path)
+    assert result.status == "error"
+    assert any("held passes near Gate Range" in issue for issue in result.evidence["issues"])

@@ -331,6 +331,12 @@ recorded here before Delta V7 is released.
 
 ## World evidence and lore
 
+- **Held passes are real cols.** A keep now marks a road's crossing only where
+  land rises on both sides of the road. A road's high point on a hillside or an
+  open crest is no longer called a pass. The default test world keeps 18 of its
+  27 keeps. Realm prose counts a range's held passes instead of assuming "a
+  small number", and no longer calls unmapped wells strategic. The Worldbook
+  states the rule and measures each climb from the road's lower approach.
 - **Scientific downloads explain their measurements.** Global summaries use
   spherical cell areas and state their scope and missing coverage. Category IDs
   and circular bearings are no longer averaged. Receiver indices stay exact

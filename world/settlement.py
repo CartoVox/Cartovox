@@ -39,6 +39,14 @@ REALM_SEAT_CEILING = 60
 #: grid, and the shortfall closes geometrically, so a handful is plenty.
 REALM_SEAT_PASSES = 6
 
+#: A held pass is where a road crosses between higher ground. Across the road,
+#: within this reach on both sides, the land must rise at least
+#: :data:`PASS_FLANK_RISE_M` above the crossing; a road's high point on a
+#: slope or an open crest is not a pass however high it climbs. The reach is
+#: a few cells at the shipping size and never less than two cells.
+PASS_FLANK_REACH_KM = 120.0
+PASS_FLANK_RISE_M = 50.0
+
 #: What a provincial seat pays for ground a founding hearth would pay one for.
 #: It reaches about three quarters as far in every direction, so its realm is
 #: about half the area — a marked difference in rank that still leaves it a
@@ -1281,18 +1289,49 @@ class Settlements:
                     self.sea_lane_ends.append((ports[a][1], ports[b][1], dist))
         return self.sea_lanes
 
+    def _pass_flanks(self, road, k):
+        """How far the ground rises above road cell ``k`` on each side across it.
+
+        Sampled along the ground-true perpendicular to the road's local
+        heading, one cell height per step out to :data:`PASS_FLANK_REACH_KM`.
+        """
+        height, width = self.land.shape
+        y, x = int(road[k, 0]), int(road[k, 1]) % width
+        before, after = road[max(0, k - 2)], road[min(len(road) - 1, k + 2)]
+        step_km = float(self.g.dlat_km)
+        across_km = max(1e-6, float(self.g.dlon_km[y, 0]))
+        d_col = float(after[1] - before[1])
+        if d_col > width / 2:
+            d_col -= width
+        elif d_col < -width / 2:
+            d_col += width
+        heading = np.array([float(after[0] - before[0]) * step_km, d_col * across_km])
+        heading /= float(np.hypot(*heading)) or 1.0
+        normal = (heading[1], -heading[0])
+        steps = max(2, int(np.ceil(PASS_FLANK_REACH_KM / step_km)))
+        ground = float(self.elev[y, x])
+        rises = []
+        for sign in (1.0, -1.0):
+            highest = -np.inf
+            for step in range(1, steps + 1):
+                row = int(round(y + sign * normal[0] * step))
+                col = int(round(x + sign * normal[1] * step * step_km / across_km)) % width
+                if 0 <= row < height:
+                    highest = max(highest, float(self.elev[row, col]))
+            rises.append(highest - ground)
+        return rises
+
     def find_passes(self):
         """
-        The places worth fortifying: where a road has to climb.
+        The places worth fortifying: where a road crosses between higher ground.
 
         A fortress is not a decoration scattered on high ground -- it is built
-        where traffic has no choice but to come to you. The roads are already
-        solved as least-cost paths, so the summit of a road that crosses real
-        relief *is* a pass, and the map can mark it because the simulation
-        found it rather than because a mountain looked good there.
-
-        Also marks where a road runs out at a frontier crossing between two
-        realms, which is the other place a keep gets built.
+        where traffic is funnelled. The roads are already solved as least-cost
+        paths; a held pass is a high point of one that climbs real relief and
+        has land rising on both sides across it (:data:`PASS_FLANK_RISE_M`
+        within :data:`PASS_FLANK_REACH_KM`), so the map marks a col the
+        simulation found. A road's summit on a hillside or an open crest is
+        not one. Whether another route could avoid the pass is not tested.
         """
         cfg = self.cfg
         self.forts = []
@@ -1303,15 +1342,24 @@ class Settlements:
             ys = np.clip(road[:, 0], 0, self.land.shape[0] - 1)
             xs = np.mod(road[:, 1], self.land.shape[1])
             prof = self.elev[ys, xs]
-            k = int(np.argmax(prof))
+            best = None
             # Ignore the ends: a road's highest point being its own start is a
             # hill town, not a pass.
-            if k < 2 or k > len(prof) - 3:
+            for k in range(2, len(prof) - 2):
+                summit = float(prof[k])
+                if summit < cfg.pass_min_elev_m or summit < float(prof[k - 2:k + 3].max()):
+                    continue
+                # The climb from the lower approach along this road.
+                climb = summit - float(min(prof[:k].min(), prof[k + 1:].min()))
+                if climb < cfg.pass_min_climb_m or (best is not None and climb <= best[1]):
+                    continue
+                flanks = self._pass_flanks(road, k)
+                if min(flanks) < PASS_FLANK_RISE_M:
+                    continue
+                best = (k, climb, flanks)
+            if best is None:
                 continue
-            summit = float(prof[k])
-            approach = float(min(prof[0], prof[-1]))
-            if summit < cfg.pass_min_elev_m or summit - approach < cfg.pass_min_climb_m:
-                continue
+            k, climb, flanks = best
             y, x = int(ys[k]), int(xs[k])
             p = self.g.xyz[y, x]
             if any(np.arccos(np.clip(float(np.dot(p, q)), -1, 1)) * self.g.radius_km
@@ -1319,8 +1367,9 @@ class Settlements:
                 continue
             taken.append(p)
             realm = int(self.realm[y, x]) if getattr(self, "realm", None) is not None else -1
-            self.forts.append({"row": y, "col": x, "elev_m": summit,
-                               "climb_m": summit - approach, "realm": realm})
+            self.forts.append({"row": y, "col": x, "elev_m": float(prof[k]),
+                               "climb_m": climb, "realm": realm,
+                               "flank_rise_m": [round(float(rise), 1) for rise in flanks]})
         return self.forts
 
     def run(self):
