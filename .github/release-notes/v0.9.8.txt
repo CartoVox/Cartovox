@@ -32,6 +32,11 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **Observed seasonal lake catalogue groundwork.** The replacement water model
+  now records actual lake cells, levels, areas and volumes at elapsed seasonal
+  endpoints. Terrain identities follow parent joins and child splits; dry basins
+  stay dry, and incomplete years retain missing seasons. These observations
+  prepare shared readers without assigning salinity or permanent-lake labels.
 - **Elapsed seasonal water recovery groundwork.** Exact finite-water saves can
   recover the river, shoreline and spill records for elapsed substeps in the
   current year, or the preceding year at a complete boundary. Recovery checks
