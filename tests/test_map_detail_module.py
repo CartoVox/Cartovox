@@ -345,3 +345,33 @@ def test_releasing_previous_world_pause_does_not_request_its_catalogue_on_new_wo
       process.stdout.write(JSON.stringify({afterRelease,afterFreshCatalogue:draws}));
     """)
     assert result == {"afterRelease": 0, "afterFreshCatalogue": 1}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_tiles_wait_for_a_map_still_being_laid_out_before_falling_back():
+    """A world opened while the page was still laying its map out found no map
+    for the tiles to cover, and the unsharpened map stayed until the author
+    zoomed or panned. The tiles try again until the map has a size (up to five
+    seconds), and only then settle for the unsharpened map."""
+    result = _run("""
+      const state={activeWorldId:'saved',activeLayer:'relief',mapDetailRequestToken:0};
+      const view={id:'relief'};const timers=[];
+      let answers=['unplaced','unplaced',true],renders=0,clears=0;
+      const controller=mapDetail.create({document,state,elements:{},setTimeout:fn=>timers.push(fn),
+        currentMapView:()=>view,mapTiles:{create:()=>({eligible:()=>true,
+          render:async()=>{renders++;return answers.shift();},clear:()=>clears++,dispose:()=>{}})}});
+      controller.init();
+      const settle=async(step=0)=>{for(let i=0;i<12;i++){await new Promise(r=>setImmediate(r));
+        now+=step;timers.splice(0).forEach(fn=>fn());}};
+      const realNow=Date.now;let now=realNow();Date.now=()=>now;
+      (async()=>{
+        let before=clears;controller.request();await settle();
+        const placed={renders,fallbacks:clears-before};
+        answers=new Array(50).fill('unplaced');renders=0;before=clears;
+        controller.request();await settle(1000);
+        Date.now=realNow;
+        process.stdout.write(JSON.stringify({placed,never:{renders,fallbacks:clears-before}}));
+      })();
+    """)
+    assert result['placed'] == {'renders': 3, 'fallbacks': 0}
+    assert 5 <= result['never']['renders'] <= 8 and result['never']['fallbacks'] >= 1

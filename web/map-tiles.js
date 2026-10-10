@@ -156,7 +156,9 @@
       const batch = visibleTiles({ plate: fitted, viewport: viewport.getBoundingClientRect(),
         zoom: state.mapZoom, dpr: context.devicePixelRatio(),
         centre: projection?.centreLongitude?.() || 0, maxLevel: view.resolution.tiles.max_level });
-      if (!batch) return false;
+      // A map with no size on screen yet is still being laid out, which is
+      // not the same as a map with no tiles to draw: say which.
+      if (!batch) return fitted.width > 0 && fitted.height > 0 ? false : 'unplaced';
       if (!layer) {
         layer = doc.createElement('div'); layer.className = 'map-sharp-layer';
         layer.setAttribute('aria-hidden', 'true');

@@ -432,7 +432,19 @@
         if (!options.skipTiles && tiles?.eligible(view)) {
           if (state.mapDetailPendingUrl) cancel(false);
           tiles.render(view).then(handled => {
-            if (!handled && state.activeLayer === view.id) request(view, { ...options, skipTiles: true });
+            // Opened while the page was still laying the map out, the tiles
+            // found no map to cover and the unsharpened map stayed until the
+            // author zoomed or panned. Wait for the layout (up to 5 s) first.
+            if (handled === 'unplaced' && state.activeLayer === view.id) {
+              const since = options.unplacedSince ?? Date.now();
+              if (Date.now() - since < 5000) {
+                setTimeoutFn(() => request(view, { ...options, unplacedSince: since }), 50);
+                return;
+              }
+            }
+            if (!handled || handled === 'unplaced') {
+              if (state.activeLayer === view.id) request(view, { ...options, skipTiles: true });
+            }
           }).catch(() => {
             if (state.activeLayer === view.id) request(view, { ...options, skipTiles: true });
           });
