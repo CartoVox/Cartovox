@@ -217,6 +217,21 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
             sweep.scan(f"tool-{control}")
             page.keyboard.press("Escape")
 
+    def inspector():
+        # The cell inspector names the place beside its actions (Pin, Report
+        # this place, ×); "Freshwater lake · la…" was cut there at every size.
+        # The name is shown whole, even one as long as an author can give.
+        sweep.world()
+        page.evaluate("inspectMapCell(0, -90)")
+        page.locator("#cell-inspector").wait_for(state="visible")
+        page.locator("#cell-inspector-body .cell-loading").wait_for(state="detached")
+        sweep.scan("cell-inspector")
+        page.evaluate("""() => {
+          document.getElementById('cell-inspector-title').textContent =
+            'The Long Shattered Highlands of the Western Reach · land';
+        }""")
+        sweep.scan("cell-inspector-long-name")
+
     def sculptor():
         sweep.world()
         atlas_page.open_world_tool("#btn-open-sculptor")
@@ -270,7 +285,8 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
     if everything:
         surfaces += [
             ("palette", palette), ("deep-time", deep_time),
-            ("exports", exports), ("tools", tools), ("sculptor", sculptor),
+            ("exports", exports), ("tools", tools), ("inspector", inspector),
+            ("sculptor", sculptor),
             ("render-studio", render),
             ("atlas", tab("world", "atlas")), ("travel", tab("world", "travel")),
             ("campaign", tab("world", "campaign")), ("scenes", tab("world", "scenes")),

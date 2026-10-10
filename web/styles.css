@@ -3924,23 +3924,33 @@ input[type=range]::-moz-range-thumb {
   color: var(--ink);
   cursor: default;
 }
+/* Two lines: the eyebrow shares the top one with the actions (the Pin the
+   World workspace adds, "Report this place", and the × in the corner), and
+   the place's name has the whole width under them. Squeezed beside the
+   actions in one row, the name kept about 140px and "Freshwater lake ·
+   lake" was cut to "Freshwater lake · la…" at every window size. It is
+   never shortened now; a name too long for the panel wraps. */
 .cell-inspector-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "eyebrow pin actions"
+    "title title title";
+  align-items: center;
+  column-gap: var(--space-2);
+  row-gap: 2px;
   padding: var(--space-3) 14px var(--space-3);
   border-bottom: 1px solid var(--line);
 }
-/* The title block stacks its eyebrow over its name. The actions block is
-   also a `> div` and was quietly caught by this, so "Report this place" and
-   the close button stacked too: the × ended up 107px in from the panel's
-   right edge and 43px down, under a secondary button, instead of in the
-   corner where a close control is looked for. */
-.cell-inspector-head > div:not(.cell-inspector-actions) {
-  display: grid; gap: 2px; min-width: 0;
-}
-.cell-inspector-head strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The title block lends its eyebrow and name to the grid above. The actions
+   block is also a `> div`, and was once caught by this rule and stacked
+   "Report this place" over the ×, 107px in from the panel's right edge and
+   43px down, instead of in the corner where a close control is looked for. */
+.cell-inspector-head > div:not(.cell-inspector-actions) { display: contents; }
+.cell-inspector-head .eyebrow { grid-area: eyebrow; min-width: 0; }
+.cell-inspector-head strong { grid-area: title; min-width: 0; overflow-wrap: anywhere; text-wrap: balance; }
+.cell-inspector-head > .world-tool-ledge { grid-area: pin; }
+.cell-inspector-actions { grid-area: actions; display: flex; align-items: center; gap: 6px; }
 .cell-inspector-head .icon-btn { font-size: var(--text-xl); line-height: 1; }
 .cell-inspector-body {
   max-height: calc(100vh - 260px);
@@ -8396,7 +8406,6 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
    The privacy claim is the feature, so the sharing controls are part of the
    form rather than buried in a settings page, and the sensitive ones look
    different from the rest. */
-.cell-inspector-actions { display: flex; align-items: center; gap: 6px; }
 .report-content { width: min(780px, 94vw); }
 /* Not a grid: a scrollable grid container lets its rows shrink below their
    content, which flattened every textarea in this form to six pixels. */

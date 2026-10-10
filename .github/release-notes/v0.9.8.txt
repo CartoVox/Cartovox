@@ -691,6 +691,10 @@ recorded here before Delta V7 is released.
   with a clear button. Clearing it or closing the cell inspector removes the
   temporary marker without changing map layers, moving the camera or deleting
   the saved place. This also covers points located from other world tools.
+- **The cell inspector names the whole place.** Its heading was cut short
+  beside Pin, Report this place and close ("Freshwater lake · la…") at every
+  window size. The name now has its own line under those actions and wraps
+  when it is long; close stays in the top-right corner.
 - **Map menus stay clear of the workspace rail.** Appearance, Tools and Export
   now use the available height below the rail, including short and narrow
   windows. Escape still closes the menu and returns focus to its launcher.
