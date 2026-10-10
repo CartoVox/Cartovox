@@ -1114,6 +1114,8 @@ recorded here before Delta V7 is released.
 
 ## Manuscript and Chronicle
 
+- **The plotline grid has room on phones again.** Opening Plotlines in a narrow
+  window shows the grid below its filters instead of a 24-pixel sliver.
 - **More writing space and direct panels.** Plan, Draft, World, Find, Style,
   Insights and Trash have visible tabs above a shorter toolbar. Closing a panel
   keeps its destinations available. Chapters has a labelled button and a

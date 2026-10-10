@@ -1118,8 +1118,10 @@ body.manuscript-focus #app #manuscript-main.side-open .manuscript-body { grid-te
 @media (max-width: 760px) {
 @layer workspaces {
   /* The book list scrolls within a shorter row; Chapters can return all of
-     that space to writing. Brew and Read retain their own specialised rows. */
-  #app #manuscript-layout:not(.has-collapsed-sidebar):not(.ms-brew-open):not(.ms-reading) {
+     that space to writing. Brew, Read and the plotline grid retain their own
+     specialised rows (the grid owns the page, manuscript-scenes.css). */
+  #app #manuscript-layout:not(.has-collapsed-sidebar):not(.ms-brew-open):not(.ms-reading):not(
+    :has(.manuscript-outline[data-outline-mode="plotlines"]:not(.hidden))) {
     grid-template-rows: minmax(150px, 22vh) minmax(0, 1fr);
   }
   /* An open panel uses the space below its tabs, including the toolbar's
