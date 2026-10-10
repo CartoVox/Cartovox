@@ -347,6 +347,13 @@ recorded here before Delta V7 is released.
   spherical cell areas and state their scope and missing coverage. Category IDs
   and circular bearings are no longer averaged. Receiver indices stay exact
   integers in TIFF exports; the original numerical archive remains unchanged.
+- **Island harbours get a sea lane.** Generated sea lanes joined only the
+  founding and secondary cities, so a harbour town alone on its island had
+  no recorded route anywhere. Each road network that no lane reaches now
+  gets one lane from its best harbour, within the usual lane reach and
+  respecting removed lanes and cut-off zones. On the default-size test
+  world every one of the 12 unlinked places is now connected, and 16
+  separate networks become 2.
 - **Route tools share the saved transport record.** Roads, sea lanes and railways
   remain available without an illustrated atlas. Names and endpoints agree with
   lore, GIS and market evidence; open ends stay unassigned. Older inferred

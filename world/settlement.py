@@ -1217,21 +1217,31 @@ class Settlements:
             if quays:
                 ports.append((quays, c, role))
         self.ports = [p[1] for p in ports]
-        self._place_route_changes("sea_lane", [p[2] for p in ports],
-                                  [(p[1]["row"], p[1]["col"]) for p in ports], cost.shape,
-                                  tolerance=max(1, int(cfg.road_coarsen)))
+        # Towns are harbours too: a feeder lane may end at one (below).
+        harbours = []
+        for index, c in enumerate(getattr(self.civ, "towns", None) or []):
+            if c.get("coast_distance_km", np.inf) > cfg.port_max_coast_km:
+                continue
+            quays = shore.shore_access((int(c["row"]), int(c["col"])), marine.labels,
+                                       max(float(cfg.port_max_coast_km), shore.vertical))
+            if quays:
+                harbours.append((quays, c, f"t{index + 1}"))
+        self._place_route_changes("sea_lane", [p[2] for p in ports + harbours],
+                                  [(p[1]["row"], p[1]["col"]) for p in ports + harbours],
+                                  cost.shape, tolerance=max(1, int(cfg.road_coarsen)))
 
         xyz = g.xyz
         # A zone the author set beyond reach has no lane into or out of it.
         # Its ocean is wide, but width is only a number: a lane builder asked
         # for the two nearest harbours would still find one across it from a
         # harbour with no neighbour closer.
-        zone_of = [0] * len(ports)
-        cut_off = None
-        if self.zones is not None:
-            centres, cut_off = self.zones
-            zone_of = [int(np.argmax(np.asarray(centres) @ xyz[
-                p[1]["row"], p[1]["col"]])) for p in ports]
+        def zone_of_point(c):
+            if self.zones is None:
+                return 0
+            return int(np.argmax(np.asarray(self.zones[0]) @ xyz[c["row"], c["col"]]))
+
+        zone_of = [zone_of_point(p[1]) for p in ports]
+        cut_off = self.zones[1] if self.zones is not None else None
         seen = set()
         removed_seen = set()
         for a in range(len(ports)):
@@ -1287,7 +1297,107 @@ class Settlements:
                     self.sea_lane_roles.append([ports[a][2], ports[b][2]])
                     self._record_route_edit(change)
                     self.sea_lane_ends.append((ports[a][1], ports[b][1], dist))
+        self._feeder_sea_lanes(ports + harbours, marine, cost, water, removed_seen,
+                               zone_of_point)
         return self.sea_lanes
+
+    def _feeder_sea_lanes(self, harbours, marine, cost, water, removed_seen, zone):
+        """One lane for each road network no lane reaches, from its best harbour.
+
+        The generated lanes join the founding and secondary cities. A town is
+        a harbour too, and a town alone on its island -- or an island's whole
+        road network -- otherwise has no recorded way to anywhere though the
+        map marks it a port. Each such network gets one lane: from whichever
+        of its harbours is nearest a harbour the sea network already reaches
+        (another unreached network's harbour only when none is in reach),
+        within the usual lane reach, never into a zone the author cut off or
+        along a lane the author removed. A network with no harbour in reach
+        stays apart, and the connectivity check says so.
+        """
+        from .transport_routing import path_cost
+        cfg, g = self.cfg, self.g
+        towns = list(getattr(self.civ, "towns", None) or [])
+        roles = self._place_roles(self.civ) + [f"t{i + 1}" for i in range(len(towns))]
+        parent = {role: role for role in roles}
+
+        def find(role):
+            while parent[role] != role:
+                parent[role] = parent[parent[role]]
+                role = parent[role]
+            return role
+
+        for ends in (list(getattr(self, "road_ends", []) or [])
+                     + list(getattr(self, "railway_ends", []) or [])
+                     + list(self.sea_lane_roles)):
+            if len(ends) == 2 and all(str(end) in parent for end in ends):
+                parent[find(str(ends[0]))] = find(str(ends[1]))
+        laned = {find(str(end)) for ends in self.sea_lane_roles for end in ends
+                 if str(end) in parent}
+        xyz = g.xyz
+        cut_off = self.zones[1] if self.zones is not None else None
+        order = {role: index for index, role in enumerate(roles)}
+        while True:
+            groups = {}
+            for quays, c, role in harbours:
+                groups.setdefault(find(role), []).append((quays, c, role))
+            unreached = sorted((root for root in groups if root not in laned),
+                               key=lambda root: order[root])
+            added = False
+            for root in unreached:
+                if find(root) in laned:
+                    continue
+                choices = []
+                for qa, ca, ra in groups[root]:
+                    pa = xyz[ca["row"], ca["col"]]
+                    for qb, cb, rb in harbours:
+                        if find(rb) == find(ra) or not qa.keys() & qb.keys():
+                            continue
+                        if cut_off is not None and zone(ca) != zone(cb) and (
+                                cut_off[zone(ca)] or cut_off[zone(cb)]):
+                            continue
+                        pb = xyz[cb["row"], cb["col"]]
+                        distance = float(np.arccos(np.clip(np.dot(pa, pb), -1, 1)) * g.radius_km)
+                        if distance > cfg.sea_lane_max_km:
+                            continue
+                        change = self._route_change("sea_lane", ra, rb)
+                        if change and change.get("action") == "remove":
+                            pair = tuple(sorted((ra, rb)))
+                            if pair not in removed_seen:
+                                self._record_route_edit(change)
+                                removed_seen.add(pair)
+                            continue
+                        choices.append((find(rb) not in laned, distance,
+                                        order[ra], order[rb], qa, ca, ra, qb, cb, rb))
+                for _far, distance, _oa, _ob, qa, ca, ra, qb, cb, rb in sorted(
+                        choices, key=lambda row: row[:4]):
+                    change = self._route_change("sea_lane", ra, rb)
+                    best = None
+                    for basin in sorted(qa.keys() & qb.keys()):
+                        access_a, first = qa[basin]
+                        access_b, last = qb[basin]
+                        edited_cost = self._edited_route_cost(
+                            cost, change, 1, first[-1], last[-1], water)
+                        path = marine.solve(edited_cost, first[-1], last[-1])
+                        if path is None:
+                            continue
+                        score = access_a + path_cost(path, edited_cost, marine) + access_b
+                        if best is None or score < best[0]:
+                            best = (score, first[:-1] + path + last[-2::-1],
+                                    [len(first) - 1, len(last) - 1])
+                    if best is None:
+                        continue
+                    self.sea_lanes.append(np.asarray(best[1], dtype=int))
+                    self.sea_lane_access.append(best[2])
+                    self.sea_lane_roles.append([ra, rb])
+                    self._record_route_edit(change)
+                    self.sea_lane_ends.append((ca, cb, distance))
+                    # The joined network now has a lane: a way somewhere.
+                    parent[find(ra)] = find(rb)
+                    laned.add(find(rb))
+                    added = True
+                    break
+            if not added:
+                return
 
     def _pass_flanks(self, road, k):
         """How far the ground rises above road cell ``k`` on each side across it.
