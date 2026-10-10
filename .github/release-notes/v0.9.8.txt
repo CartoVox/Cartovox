@@ -51,6 +51,12 @@ recorded here before Delta V7 is released.
   unchanged for a further year. Rebuilding a world may remove tiny lakes and
   move rivers, basins and ecology; worlds keep their previous lake checks
   until rebuilt.
+- **Shallow standing water is drawn as wetland.** Where a settled hollow's
+  water spreads over most of a map cell without the depth to draw a lake, the
+  cell is now marsh, swamp forest or bog for its climate instead of forest,
+  grassland or bare alpine ground. Desert hollows remain salt flats. On the
+  default-size test world 55 such cells change; rivers, lakes and climate do
+  not. The cell inspector says the wetland stands on a closed hollow's floor.
 - **Verified saved water observations.** The explicit finite-water API can now
   save a separate lossless observation archive and reopen it for lake display,
   relief and graph export without replaying the simulation. Bounded file checks

@@ -171,6 +171,32 @@ def test_a_lake_shore_grows_a_marsh_fringe_but_not_in_a_desert():
     assert not np.any(dry[fringe] == BIOME_INDEX["marsh"])
 
 
+def test_settled_water_over_most_of_a_cell_is_a_wetland_even_alone_on_a_slope():
+    # A closed hollow's water spreads level over most of one cell without the
+    # depth to draw as a lake (lake routing model 2). The map must not draw
+    # forest or bare rock there, and the one-cell patch must survive smoothing.
+    world = _world(t_ann=10.0, t_hot=18.0, t_cold=2.0, precip=900.0, slope=0.05)
+    share = np.zeros((H, W))
+    share[10, 20], share[10, 30], share[14, 24] = 0.89, 0.49, 0.6
+    world[4].shoreline_wet_fraction = share
+    biome, _c, _a = _classify(world)
+    wetlands = [BIOME_INDEX[k] for k in ("marsh", "swamp", "bog")]
+    assert biome[10, 20] in wetlands and biome[14, 24] in wetlands
+    assert biome[10, 30] not in wetlands               # under half wet stays dry ground
+    assert np.isin(biome, wetlands).sum() == 2
+    # A desert's shallow water is salt and bare flats, not reeds.
+    desert = _world(t_ann=24.0, t_hot=34.0, t_cold=14.0, precip=60.0, slope=0.05)
+    desert[4].shoreline_wet_fraction = share
+    dry, _c, _a = _classify(desert)
+    assert not np.isin(dry, wetlands).any()
+
+
+def test_a_wetland_on_a_hollow_floor_says_so():
+    why = biomes.explain_wetland("marsh", warmest_c=18.0, coldest_c=2.0, annual_c=10.0,
+                                 precip_mm=900.0, lake_shore=True, hollow=True)
+    assert "closed hollow's floor" in why and "lake's shore" not in why
+
+
 def test_forest_paint_turns_a_hot_marsh_to_swamp_and_a_clearing_turns_it_back():
     # Swamp is forest standing in water: the Forest brush and Clearing brush
     # move the wetland's kind the way they move the dry country's.

@@ -138,8 +138,8 @@ def _near(data: Any, name: str, row: int, col: int,
 
 
 def _wetland_reading(data: Any, row: int, col: int, shape: tuple[int, int],
-                     biome_id: int, land_field: Optional[np.ndarray]
-                     ) -> Optional[dict[str, Any]]:
+                     biome_id: int, land_field: Optional[np.ndarray],
+                     hollow: bool = False) -> Optional[dict[str, Any]]:
     """Which wetland this is and why, from the saved fields; None elsewhere."""
     from .biomes import BIOMES, explain_wetland
     if not 0 <= biome_id < len(BIOMES):
@@ -153,7 +153,8 @@ def _wetland_reading(data: Any, row: int, col: int, shape: tuple[int, int],
         precip_mm=_cell(data, "precip_annual", row, col, shape),
         river=_near(data, "is_river", row, col, shape),
         lake_shore=_near(data, "lake", row, col, shape),
-        coast=(land_field is not None and _coastal_land(land_field, row, col)))
+        coast=(land_field is not None and _coastal_land(land_field, row, col)),
+        hollow=hollow)
     if why is None:
         return None
     return {"kind": key, "why": why}
@@ -1116,8 +1117,9 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "biome": biome_name,
                 "canopy_fraction": _round(_cell(data, "canopy", row, col, shape), 3),
                 "aridity_index": _round(_cell(data, "aridity", row, col, shape), 3),
-                "wetland": _wetland_reading(data, row, col, shape, biome_id,
-                                            land_field),
+                "wetland": _wetland_reading(
+                    data, row, col, shape, biome_id, land_field,
+                    hollow=row * width + col in _saved_water_facts(world_dir)["hollows"]),
             },
             "civilization": {
                 "settlement_suitability": _round(_cell(

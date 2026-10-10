@@ -306,6 +306,11 @@ FLOODPLAIN_WETLAND_SLOPE = 0.0006
 DESERT_FLOODPLAIN_SLOPE = 0.0002
 #: A lake's flat, low shore grows a fringe of reed and sedge.
 LAKE_FRINGE_MAX_SLOPE = 0.001
+#: Settled water (lake routing model 2) that spreads level over at least this
+#: share of a cell -- a closed hollow's flat floor, or a lake's shore at
+#: exactly its level -- without the depth to draw as open water. Water
+#: standing over most of the ground is a wetland, whatever grade it sits on.
+STANDING_WATER_WETLAND_SHARE = 0.5
 #: A delta plain is wetland from its mouth inland across its fan, where it is
 #: still within a few tens of metres of the sea.
 DELTA_PLAIN_MAX_ELEVATION_M = 25.0
@@ -441,7 +446,8 @@ def wetland_classes(grid, out, land, *, elev, climate, hydro, aridity,
     Returns the class map with wetlands written in, and each driver as a mask
     (for the evidence packet and the tests): ``flood`` (a wide floodplain at
     almost no gradient), ``lakeside``, ``delta``, ``paludified`` (a rain-fed
-    surplus on ground too flat to shed it) and ``tidal``.
+    surplus on ground too flat to shed it), ``tidal`` and ``standing``
+    (settled water over most of a cell, too shallow to draw as a lake).
     """
     idx = BIOME_INDEX
     shape = np.shape(out)
@@ -474,6 +480,13 @@ def wetland_classes(grid, out, land, *, elev, climate, hydro, aridity,
     delta = _delta_plains(grid, ground, elev, slope / cover,
                           getattr(hydro, "deltas", None))
     fed = open_to_wet & (flood | lakeside | delta)
+    # Standing water the settled lakes leave too shallow to draw. Bare rock
+    # above the tree line holds a high marsh too; ice and polar desert hold
+    # it frozen, and a desert's shallow water is salt, not reeds.
+    wet_share = np.asarray(getattr(hydro, "shoreline_wet_fraction", np.zeros(shape)),
+                           dtype=float)
+    standing = (ground & (wet_share >= STANDING_WATER_WETLAND_SHARE) & (aridity >= 0.5)
+                & ~np.isin(out, [idx[k] for k in _NOT_WETLAND if k != "alpine"]))
 
     # Rain-fed: a surplus on ground too flat to shed it. Blanket bog climbs
     # twice the grade in a hyper-oceanic climate; a tropical peat swamp needs
@@ -487,7 +500,7 @@ def wetland_classes(grid, out, land, *, elev, climate, hydro, aridity,
     kind = wetland_kind(out, t_hot=t_hot, moisture=moisture)
     result = np.asarray(out, dtype=np.int16).copy()
     # River- and lake-fed ground takes whichever kind its climate grows.
-    result = np.where(fed, kind, result)
+    result = np.where(fed | standing, kind, result)
     # Rain alone makes a wetland only where it makes peat: bog in the cool
     # country, peat-swamp forest in the hot. A rain-fed surplus on open
     # tropical ground is a wet savanna, not a marsh.
@@ -511,7 +524,7 @@ def wetland_classes(grid, out, land, *, elev, climate, hydro, aridity,
         result = np.where(tidal, idx["salt_marsh"], result)
     drivers = {"flood": flood & open_to_wet, "lakeside": lakeside & open_to_wet,
                "delta": delta & open_to_wet, "paludified": rain_fed,
-               "tidal": tidal}
+               "tidal": tidal, "standing": standing & ~tidal}
     return result.astype(np.int16), drivers
 
 
@@ -680,7 +693,9 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
 
     # Preserve the simulated thresholds, but remove one-cell categorical
     # artifacts before water receives its authoritative final labels.
-    mutable_land = L & ~hydro.lake & ~hydro.salt_pan
+    # Standing-water wetlands are held like the water itself: often a single
+    # cell, they are not a categorical artifact to smooth away.
+    mutable_land = L & ~hydro.lake & ~hydro.salt_pan & ~_drivers["standing"]
     out = smooth_biome_boundaries(
         grid, out, mutable_land,
         passes=getattr(cfg, "biome_smoothing_passes", 1))
@@ -726,7 +741,7 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
 
 
 def explain_wetland(key, *, warmest_c, coldest_c, annual_c, precip_mm,
-                    river=False, lake_shore=False, coast=False):
+                    river=False, lake_shore=False, coast=False, hollow=False):
     """One sentence on why a cell is the wetland it is, or None.
 
     For the cell inspector, from what a saved world keeps: the moisture index
@@ -752,7 +767,8 @@ def explain_wetland(key, *, warmest_c, coldest_c, annual_c, precip_mm,
                 f"warmth can evaporate, and under summers peaking near "
                 f"{warmest:.0f} °C dead moss rots slower than it grows, so the "
                 "ground, too flat to shed the water, has built up peat.")
-    source = ("the river's floodplain" if river else "the lake's shore"
+    source = ("a closed hollow's floor, where its settled water stands shallow"
+              if hollow else "the river's floodplain" if river else "the lake's shore"
               if lake_shore else "the tidal shore" if coast else "flat ground")
     if key == "swamp":
         return (f"Swamp forest: trees standing in water on {source}, where "
