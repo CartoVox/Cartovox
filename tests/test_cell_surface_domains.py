@@ -206,13 +206,14 @@ def test_missing_currents_are_unknown_while_zero_is_a_calm_relative_vector(saved
     assert missing['current_speed'] is None and missing['current_units'] is None
 
 
-@pytest.mark.parametrize("regime,name", [(3, "Salt lake"), (2, "Freshwater lake"), (1, "Freshwater lake")])
+@pytest.mark.parametrize("regime,name", [(3, "Salt lake"), (2, "Freshwater lake"), (1, "Freshwater lake"),
+                                         (4, "Freshwater lake"), (0, "Lake")])
 def test_a_closed_saline_lake_is_not_read_out_as_freshwater(saved_surface_world, regime, name):
     root, fields = saved_surface_world
     fields = {**fields, "lake_regime_id": np.where(fields["lake"], regime, 0).astype(np.int8)}
     np.savez_compressed(root / "world_data.npz", **fields)
     cell = _inspect(root, 7)
-    assert cell["hydrology"]["lake_regime_id"] == regime
+    assert cell["hydrology"]["lake_regime_id"] == (regime or None)
     assert cell["ecology"]["biome"] == name
     assert cell["ecology"]["biome_id"] == BIOME_INDEX["lake"]
     # The gazetteer's sensory prompts describe the water the cell reports.

@@ -89,7 +89,7 @@ _PARCHMENT_PAINT = {
     "Bog and fen":                (168, 154, 140),
     "Salt marsh":                 (160, 178, 158),
     "Salt pan":                   (234, 228, 212),
-    "Freshwater lake":            (122, 158, 172),
+    "Lake":                       (122, 158, 172),
 }
 
 _ATLAS_PAINT = {
@@ -118,7 +118,7 @@ _ATLAS_PAINT = {
     "Boreal forest":              ( 92, 122, 106),   # 111, cool
     "Temperate rainforest":       ( 74, 116,  86),   # 100
     "Tropical rainforest":        ( 56, 106,  62),   # 86, darkest
-    "Freshwater lake":            (104, 148, 172),
+    "Lake":                       (104, 148, 172),
 }
 
 PALETTES = {

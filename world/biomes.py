@@ -17,7 +17,8 @@ BIOMES = [
     ("ocean",              "Open ocean",              (24, 52, 98)),
     ("shelf",              "Shelf sea",               (46, 96, 152)),
     ("reef",               "Warm reef shallows",      (74, 162, 174)),
-    ("lake",               "Freshwater lake",         (78, 134, 190)),
+    # Fresh or saline: the saved lake regime says which.
+    ("lake",               "Lake",                    (78, 134, 190)),
     ("salt_pan",           "Salt pan",                (214, 209, 196)),
     ("ice_cap",            "Ice cap",                 (246, 249, 252)),
     ("polar_desert",       "Polar desert",            (206, 214, 222)),

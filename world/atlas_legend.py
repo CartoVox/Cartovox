@@ -67,7 +67,7 @@ SECTIONS = (
 SEA_STOPS_M = (100, 520, 4000)
 
 #: Biomes that are water, keyed in the water section rather than as ground.
-WATER_BIOMES = ("Freshwater lake",)
+WATER_BIOMES = ("Lake",)
 
 _TREES = {
     "Boreal forest": ("conifer", (84, 114, 96)),

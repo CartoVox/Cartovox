@@ -18,7 +18,7 @@ import numpy as np
 from .lithology import cell_reading as rock_cell_reading
 
 from .cell_data import open_cell_data
-from .biomes import BIOME_NAMES
+from .biomes import BIOME_INDEX, BIOME_NAMES
 from .surface import BEDROCK_NAMES, SOIL_NAMES
 from .resources import RESOURCE_NAMES
 from .tectonics import BOUNDARY_NAMES
@@ -511,10 +511,13 @@ def inspect_world_cell(world_dir: str, latitude: float,
         lake_regime_id = int(_cell(
             data, "lake_regime_id", row, col, shape, 0))
         # Every standing-water cell carries the one lake biome; the saved
-        # regime says whether the water is fresh, so a closed saline lake
-        # is not read out as a freshwater one.
-        if lake and LAKE_REGIME_NAMES.get(lake_regime_id) == "closed_saline":
-            biome_name = "Salt lake"
+        # regime says whether the water is fresh or saline.
+        if lake and biome_id == BIOME_INDEX["lake"]:
+            regime = LAKE_REGIME_NAMES.get(lake_regime_id)
+            biome_name = ("Salt lake" if regime == "closed_saline" else
+                          "Freshwater lake" if regime in {
+                              "open", "closed_fresh", "small_or_shallow_freshwater_lake"}
+                          else biome_name)
         channel_regime_id = int(_cell(
             data, "channel_regime_id", row, col, shape, 0))
         morphology_id = int(_cell(

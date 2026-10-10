@@ -135,6 +135,7 @@ BIOME_SENSES: Dict[str, Dict[str, str]] = {
     "Shelf sea": {"sight": "green water, sails on the horizon, gulls working the shallows", "sound": "gulls, breaking water on bars", "smell": "salt, weed at low tide", "touch": "damp wind, cool water"},
     "Warm reef shallows": {"sight": "water that shows the bottom; coral heads and white sand", "sound": "surf on the reef edge", "smell": "warm brine, drying weed", "touch": "warm shallows, sharp coral"},
     "Freshwater lake": {"sight": "flat water reflecting the sky, reeds at the margin", "sound": "wavelets, waterfowl, frogs at dusk", "smell": "wet reed, mud", "touch": "cold water, soft shoreline"},
+    "Lake": {"sight": "still water reflecting the sky", "sound": "wavelets on the shore, birds over the water", "smell": "wet stone and mud", "touch": "cold water at the margin"},
     "Salt lake": {"sight": "pale still water ringed with white salt; few reeds", "sound": "wind over brine, thin bird calls", "smell": "brine and sulphurous mud", "touch": "water that stings cuts and dries to a crust on skin"},
     "Salt pan": {"sight": "white crust to the horizon, mirages by noon", "sound": "wind, nothing else", "smell": "brine and dust", "touch": "crust that cracks underfoot; glare"},
     "Ice cap": {"sight": "white to the horizon, blue in the crevasses", "sound": "wind, the groan of moving ice", "smell": "nothing; the cold takes scent", "touch": "cold that finds every gap in clothing"},
