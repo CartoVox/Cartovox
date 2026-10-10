@@ -32,6 +32,13 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **Finite lake-storage integration groundwork.** The replacement storage
+  solver now accepts actual production rain-and-snowmelt depths, native season
+  durations and runoff exclusions, with immutable source snapshots and budget
+  checks. Frozen precipitation cannot sustain a liquid pool in the analytical
+  reference. Production lakes and the public river graph still await integration;
+  bounded transient runs are not labelled permanent or equilibrated worlds.
+
 - **Lakes use rain and modeled snowmelt.** Direct lake input now follows the
   shared rain/snow partition and sums water over the actual lake footprint.
   Frozen precipitation retained as snow no longer creates direct liquid outflow.
