@@ -32,6 +32,13 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **The water-balance reading counts all water reaching the sea.** World
+  health compared land runoff with discharge at each drainage basin's single
+  mouth and converted it with an Earth year. It missed water entering the sea
+  beside those mouths, and it misread worlds whose year is not 365 days, so
+  most worlds read about 70% instead of about 98%. It now sums every sea cell
+  in the world's own year, and lake overflow is credited where it enters the
+  sea. Settled lakes and closed basins evaporate the remaining 1-4%.
 - **Lakes settle where water can stay, and rivers run downhill.** Every
   hollow now fills until evaporation and seepage balance what flows into it,
   overflows into its neighbour when full, and merges with it at their shared

@@ -66,8 +66,8 @@ REFERENCE_SOURCES = {
         "CartoVox tolerance, not an observation: the four seasons must average "
         "to the annual flow."),
     "water_balance_ratio": (
-        "CartoVox tolerance, not an observation: outlet flow against land runoff, "
-        "with room for lake storage and evaporation on the way."),
+        "CartoVox tolerance, not an observation: water entering the sea against "
+        "land runoff, with room for evaporation from lakes and closed basins."),
     "delta_coastal_share": (
         "By definition: a delta is built where a river meets standing water, so "
         "every delta's mouth should touch the sea."),
@@ -97,7 +97,7 @@ HYDROLOGY_METRIC_LABELS = {
     "hypsometric_integral_mean": "mean basin hypsometric integral",
     "reach_uphill_share": "share of reaches ending higher on displayed terrain",
     "seasonal_flow_closure": "seasonal discharge closure (relative)",
-    "water_balance_ratio": "outlet discharge / land runoff volume",
+    "water_balance_ratio": "water entering the sea / land runoff volume",
     "delta_coastal_share": "deltas whose mouth touches the sea",
     "stream_order_max": "maximum Strahler order",
 }
@@ -509,8 +509,17 @@ def seasonal_flow_closure(fields: Mapping[str, np.ndarray]) -> dict[str, Any]:
 
 
 def water_balance(fields: Mapping[str, np.ndarray], basins: Sequence[Mapping[str, Any]],
-                  *, radius_km: float = 6371.0) -> dict[str, Any]:
-    """Outlet discharge volume against land runoff volume (dimensionless)."""
+                  *, radius_km: float = 6371.0,
+                  seconds_per_year: float = 365.25 * 86400.0) -> dict[str, Any]:
+    """Water entering the sea against land runoff volume (dimensionless).
+
+    Every sea cell's discharge is the water arriving there, from both split
+    hillslope branches and lake spills. Summing only the channel tree's basin
+    terminal cells missed the share entering the sea elsewhere (about 30% on
+    compact worlds), so the ratio described the tree, not the water budget.
+    Saved discharge is per second of the world's own year, which is not
+    Earth's on most worlds; convert with that year.
+    """
 
     if "runoff_annual_mm" not in fields or "discharge_mean_m3s" not in fields:
         return {"ratio": None, "note": "runoff or discharge not saved"}
@@ -526,10 +535,15 @@ def water_balance(fields: Mapping[str, np.ndarray], basins: Sequence[Mapping[str
     outlets = [_cell_of(row.get("terminal_cell")) for row in basins
                if str(row.get("terminal_kind") or "") == "ocean"]
     outlets = [cell for cell in outlets if 0 <= cell < discharge.size]
-    outlet_m3 = float(np.sum(discharge[outlets]) * 365.25 * 86400.0)
-    return {"ratio": (outlet_m3 / runoff_m3) if runoff_m3 > 0 else None,
+    sea = ~land.reshape(-1)
+    year = float(seconds_per_year)
+    sea_m3 = float(np.sum(discharge[sea]) * year)
+    return {"ratio": (sea_m3 / runoff_m3) if runoff_m3 > 0 else None,
+            "basis": "all sea cells",
             "land_runoff_m3_per_year": runoff_m3,
-            "ocean_outlet_m3_per_year": outlet_m3,
+            "ocean_outlet_m3_per_year": sea_m3,
+            "basin_outlet_m3_per_year": float(np.sum(discharge[outlets]) * year),
+            "seconds_per_year": year,
             "outlet_count": len(outlets)}
 
 
@@ -700,7 +714,12 @@ def hydrology_metrics(world_dir: str | Path) -> dict[str, Any]:
                   else {"integrals": [], "mean": None})
     monotonic = form["monotonicity"]
     seasonal = seasonal_flow_closure(fields)
-    balance = (water_balance(fields, basins, radius_km=radius_km)
+    # The hydrology's own year, as recorded beside its lake routing.
+    year = (graph.get("lake_routing") or {}).get("seconds_per_year")
+    if not year:
+        year = (float(config.get("year_length_days") or 365.25)
+                * float(config.get("day_length_hours") or 24.0) * 3600.0)
+    balance = (water_balance(fields, basins, radius_km=radius_km, seconds_per_year=float(year))
                if "land" in fields else {"ratio": None})
     deltas = ((source.get("hydrology") or {}).get("deltas") or [])
     placement = (delta_placement(deltas, fields["land"])

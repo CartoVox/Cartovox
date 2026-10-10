@@ -72,18 +72,24 @@ def test_hypsometry_monotonicity_seasonal_closure_and_water_balance():
     assert hm.seasonal_flow_closure(fields)["closure"] == pytest.approx(0.5)
     assert hm.seasonal_flow_closure({})["closure"] is None
 
+    land = np.ones((2, 4), dtype=bool)
+    land[:, 3] = False
     balance_fields = {
-        "land": np.ones((2, 4), dtype=bool),
-        "runoff_annual_mm": np.full((2, 4), 500.0),
+        "land": land,
+        "runoff_annual_mm": np.where(land, 500.0, 0.0),
         "discharge_mean_m3s": np.zeros((2, 4)),
     }
     basins_rows = [{"terminal_kind": "ocean", "terminal_cell": 7}]
     balance = hm.water_balance(balance_fields, basins_rows, radius_km=1000.0)
     assert balance["ratio"] == 0.0 and balance["outlet_count"] == 1
-    balance_fields["discharge_mean_m3s"][1, 3] = (
-        balance["land_runoff_m3_per_year"] / (365.25 * 86400.0))
-    assert hm.water_balance(balance_fields, basins_rows,
-                            radius_km=1000.0)["ratio"] == pytest.approx(1.0)
+    # Split hillslope flow enters the sea at two cells; only one is the
+    # channel tree's basin terminal. All water entering the sea counts.
+    half = balance["land_runoff_m3_per_year"] / (365.25 * 86400.0) / 2
+    balance_fields["discharge_mean_m3s"][0, 3] = half
+    balance_fields["discharge_mean_m3s"][1, 3] = half
+    whole = hm.water_balance(balance_fields, basins_rows, radius_km=1000.0)
+    assert whole["ratio"] == pytest.approx(1.0)
+    assert whole["basin_outlet_m3_per_year"] == pytest.approx(whole["ocean_outlet_m3_per_year"] / 2)
 
 
 def test_delta_placement_and_diagnosis_name_a_stage():
@@ -242,3 +248,17 @@ def test_diagnosis_names_the_terrain_for_out_of_band_side_branching():
     assert [(row["metric"], row["stage"]) for row in scope] == [
         ("bifurcation_ratio_mean", "measurement scope")]
     assert "bifurcation_ratio_basin_median" in hm.UNBANDED
+
+
+def test_water_balance_uses_the_worlds_own_year():
+    land = np.ones((2, 4), dtype=bool)
+    land[:, 3] = False
+    fields = {"land": land, "runoff_annual_mm": np.where(land, 500.0, 0.0),
+              "discharge_mean_m3s": np.zeros((2, 4))}
+    year = 435.5 * 86400.0          # a longer year than Earth's
+    runoff = hm.water_balance(fields, [], radius_km=1000.0)["land_runoff_m3_per_year"]
+    fields["discharge_mean_m3s"][0, 3] = runoff / year
+    assert hm.water_balance(fields, [], radius_km=1000.0,
+                            seconds_per_year=year)["ratio"] == pytest.approx(1.0)
+    earth = hm.water_balance(fields, [], radius_km=1000.0)["ratio"]
+    assert earth == pytest.approx(365.25 / 435.5)

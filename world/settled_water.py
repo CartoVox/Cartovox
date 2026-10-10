@@ -317,7 +317,14 @@ def settle(hydrology):
                 catchment[transfer.receiving] += passed
             drainage[tail(transfer)] += passed
     for transfer, amount in transfer_seasonal:
-        discharge[:, tail(transfer)] += amount[:, None]
+        cells = tail(transfer)
+        discharge[:, cells] += amount[:, None]
+        if not transfer.receiving:
+            # The sea cell the spill enters holds its arrival, as runoff
+            # arriving by split flow does.
+            entry = transfer.cells[1 + cells.size] if 1 + cells.size < len(transfer.cells) else transfer.terminal
+            if not land[entry]:
+                discharge[:, entry] += amount
     lake_ids = result.pool_node.ravel()
     for node in pools:
         cells = pools[node].cells
