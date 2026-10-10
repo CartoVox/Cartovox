@@ -32,6 +32,13 @@ recorded here before Delta V7 is released.
 
 ## World measurements
 
+- **Settled lakes solved basin by basin (groundwork).** A new lake solver
+  finds where water settles in every nested hollow: each one fills until
+  evaporation and seepage balance its inflow, overflows into its neighbour
+  when full, and merges with it at their shared rim. Water that cannot cover
+  a whole map cell is no longer painted as a lake. The replacement seasonal
+  water model leaves these lakes unchanged when run for a further year.
+  World generation does not use the solver yet.
 - **Verified saved water observations.** The explicit finite-water API can now
   save a separate lossless observation archive and reopen it for lake display,
   relief and graph export without replaying the simulation. Bounded file checks
