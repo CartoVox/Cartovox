@@ -723,6 +723,18 @@ def test_a_sea_lane_end_without_a_harbour_says_where_its_ships_load(world: Path)
     assert place["To the sea"]["value"] == "79 km"
 
 
+def test_only_a_port_a_sea_lane_reaches_says_ships_call(world: Path):
+    path = world / "world_summary.json"
+    summary = json.loads(path.read_text(encoding="utf-8"))
+    summary["towns"][0].update(port=True, coast_distance_km=30.0, shore_distance_km=0.0)
+    _write(path, summary)
+    # C1 ends the Grey Passage; the town is a port no lane reaches.
+    assert _facts(build_gazetteer_entry(str(world), "cities:C1"), "place")["Harbour"]["value"] == (
+        "a working port; ships call here")
+    assert _facts(build_gazetteer_entry(str(world), "cities:t1"), "place")["Harbour"]["value"] == (
+        "a sheltered harbour, but no recorded sea lane calls here")
+
+
 def test_a_town_on_a_cell_that_touches_the_sea_is_on_the_coast(world: Path):
     """Cell centres put every port 33-69 km "to the sea"."""
     place = _facts(build_gazetteer_entry(str(world), "cities:C1"), "place")

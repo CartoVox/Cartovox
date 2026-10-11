@@ -2261,8 +2261,13 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
 
     lanes_here = [row for row in world.routes_by_endpoint.get(fid, [])
                   if row.get("kind") == "sea lane"]
-    if data.get("port"):
+    if data.get("port") and lanes_here:
         facts.append(_fact("Harbour", "a working port; ships call here", DERIVED))
+    elif data.get("port"):
+        # Every port ends a generated lane where another harbour is within
+        # reach by sea (settlement._port_sea_lanes); one that is not, or a
+        # world whose lanes are only the author's, says what it lacks.
+        facts.append(_fact("Harbour", "a sheltered harbour, but no recorded sea lane calls here", DERIVED))
     elif lanes_here:
         # A sea lane may leave a place with no sheltered harbour of its own:
         # its ships load at the nearest reachable shore.

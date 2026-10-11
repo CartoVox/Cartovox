@@ -86,7 +86,7 @@ def test_generated_native_sea_lane_stays_readable_in_travel(atlas_page, tmp_path
     assert settle.sea_lane_roles == [['C1','s1']]
     write_transport_source(world,settle,grid,summary['names'])
     source = read_transport_source(world)
-    assert source['settlement']['sea_network_model'] == 1
+    assert source['settlement']['sea_network_model'] == 2
     assert native_route_issues(source,land,lake)[0] == []
     (world / 'world_features.geojson').unlink()
 

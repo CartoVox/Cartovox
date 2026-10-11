@@ -22,7 +22,7 @@ def test_nearer_other_water_ports_do_not_hide_reachable_port(tmp_path, radius):
     assert ['C1','C4'] in settle.sea_lane_roles
     source = saved(tmp_path, settle, names)
     assert native_route_issues(source, settle.land, settle.hyd.lake)[0] == []
-    assert source['settlement']['sea_network_model'] == 1
+    assert source['settlement']['sea_network_model'] == 2
     index = settle.sea_lane_roles.index(['C1','C4'])
     path = settle.sea_lanes[index]
     a,b = settle.sea_lane_access[index]
@@ -101,7 +101,7 @@ def test_named_reference_keeps_two_distinct_reachable_waters(width,height):
     assert ['C1','C4'] in settle.sea_lane_roles
 
 
-@pytest.mark.parametrize('value', [True,False,None,0,2,1.,'1',[],{}])
+@pytest.mark.parametrize('value', [True,False,None,0,3,1.,'1',[],{}])
 def test_unknown_or_malformed_network_marker_is_rejected(tmp_path,value):
     settle,names = separated_ports()
     settle.build_sea_lanes()
@@ -109,6 +109,15 @@ def test_unknown_or_malformed_network_marker_is_rejected(tmp_path,value):
     source['settlement']['sea_network_model'] = value
     with pytest.raises(ValueError,match='sea-lane network model'):
         validate_transport_source(source)
+
+
+def test_source_saved_by_the_earlier_lane_rule_stays_readable(tmp_path):
+    # Model 1 chose its lanes by an older rule; the lanes are as legal.
+    settle,names = separated_ports()
+    settle.build_sea_lanes()
+    source = saved(tmp_path,settle,names)
+    source['settlement']['sea_network_model'] = 1
+    assert validate_transport_source(source) == source
 
 
 def test_old_source_without_network_marker_stays_readable(tmp_path):
@@ -138,10 +147,10 @@ def test_policy_identity_survives_checkpoint_attribute_selection():
     settle,_ = separated_ports()
     settle.build_sea_lanes()
     kept,dropped = _cut(settle,set())
-    assert kept['sea_network_model'] == 1 and 'sea_network_model' not in dropped
+    assert kept['sea_network_model'] == 2 and 'sea_network_model' not in dropped
     restored = _restore_stage(Settlements,dropped)
     restored.__dict__.update(kept)
-    assert restored.sea_network_model == 1
+    assert restored.sea_network_model == 2
 
 
 def test_port_can_reach_more_than_one_waterway(tmp_path):

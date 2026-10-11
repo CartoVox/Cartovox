@@ -47,9 +47,9 @@ def validate_transport_source(source):
     if not isinstance(settlement, dict):
         raise ValueError("Saved transport paths are missing")
     if "sea_network_model" in settlement:
-        from .settlement import SEA_NETWORK_MODEL_VERSION
+        from .settlement import SEA_NETWORK_MODELS
         model = settlement["sea_network_model"]
-        if type(model) is not int or model != SEA_NETWORK_MODEL_VERSION:
+        if type(model) is not int or model not in SEA_NETWORK_MODELS:
             raise ValueError("Unsupported sea-lane network model")
     names = source.get("names")
     cities = names.get("cities") if isinstance(names, dict) else None
