@@ -38,14 +38,16 @@ class WorldBriefLanguageTests(unittest.TestCase):
         self.assertEqual(brief["naming"]["family_relation"], "related_cluster")
         self.assertLess(brief["naming"]["family_count"][1], len(FAMILY_ORDER))
 
-    def test_schema_one_related_hint_migrates_without_being_retained(self):
-        related = normalize_brief({"schema_version": 1, "naming": {
-            "related_languages": True}})
-        varied = normalize_brief({"schema_version": 1, "naming": {
-            "related_languages": False}})
-        self.assertEqual(related["naming"]["family_relation"], "related_cluster")
-        self.assertEqual(varied["naming"]["family_relation"], "varied_world")
-        self.assertNotIn("related_languages", related["naming"])
+    def test_the_schema_one_related_hint_is_not_part_of_a_brief(self):
+        # No backward compatibility before 1.0: the old boolean is not read
+        # into family_relation any more. It is left out, and said to be.
+        raw = {"schema_version": 1, "naming": {"related_languages": False}}
+        brief = normalize_brief(raw)
+        self.assertEqual(brief["naming"]["family_relation"], "related_cluster")
+        self.assertNotIn("related_languages", brief["naming"])
+        self.assertEqual(brief["schema_version"], BRIEF_SCHEMA_VERSION)
+        self.assertTrue(any("naming.related_languages" in row["message"]
+                            for row in validate_brief(raw)))
 
     def test_brief_compiles_all_family_controls_and_apostrophe_policy(self):
         _archetype, overrides = brief_overrides({"naming": {

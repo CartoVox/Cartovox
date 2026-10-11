@@ -697,13 +697,17 @@ def normalise_recipe(raw: Any, *,
 
     brief = None
     if isinstance(raw.get("brief"), Mapping):
-        from .brief import normalize_brief, validate_brief
-        brief = normalize_brief(dict(raw["brief"]))
-        brief["topology"]["archetype"] = preset if brief["topology"].get(
-            "archetype") not in PRESETS else brief["topology"]["archetype"]
-        for message in validate_brief(brief):
-            if message.get("level") == "error":
-                notes.append(f"World Brief: {message.get('message')}")
+        from .brief import read_brief, validate_brief
+        # Read through the brief's schema: a field of the wrong type or a
+        # choice no menu offers falls back to its default, and each one that
+        # did is named here, with anything the build would refuse.
+        brief, unread = read_brief(raw["brief"])
+        notes.extend(f"World Brief: {message['message']}" for message in unread)
+        notes.extend(f"World Brief: {message['message']}"
+                     for message in validate_brief(brief)
+                     if message["level"] == "error")
+    elif raw.get("brief") is not None:
+        notes.append("Its World Brief could not be read, so it was left out.")
 
     nation_brief = None
     if isinstance(raw.get("nation_brief"), Mapping):
@@ -733,7 +737,10 @@ def normalise_recipe(raw: Any, *,
         notes.append("The source world came from a deep-time history that a "
                      "recipe cannot carry; this rebuild starts from the seed "
                      "and settings.")
-    for note in raw.get("notes") or []:
+    carried = raw.get("notes")
+    carried = ([carried] if isinstance(carried, str)
+               else carried if isinstance(carried, (list, tuple)) else [])
+    for note in carried:
         if isinstance(note, str) and note.strip() and len(notes) < 12:
             notes.append(note.strip()[:MAX_NOTE])
 

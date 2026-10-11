@@ -5,6 +5,8 @@ from __future__ import annotations
 import copy
 import math
 import re
+from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
 from .config import PlanetConfig, apply_dict_overrides
@@ -28,41 +30,247 @@ ARCHETYPE_NAMES = {
     "tropical": "Verdant Tropics",
 }
 
-DEFAULT_BRIEF: Dict[str, Any] = {
-    "schema_version": BRIEF_SCHEMA_VERSION,
-    "title": "Untitled World Brief",
-    "thesis": "",
-    "story_frame": "epic",
-    "topology": {
-        "archetype": "balanced",
-        "priority": "must",
-        "land_fraction": [0.26, 0.36],
-    },
-    "geology": {"age": "mature", "coasts": "varied", "mountains": "prominent"},
-    "climate": {"temperature": "temperate", "seasonality": "varied", "wetness": "varied",
-                "forests": "natural"},
-    "hydrology": {"great_rivers": "several", "lakes": "some"},
-    "civilisation": {"density": "balanced", "contact": "old_trade_web", "maritime": "mixed",
-                     "lore": "suggestions", "realms": "generated"},
-    "magic": {"prevalence": "rare", "source": "geological", "cost": "high"},
-    "naming": {
-        "readability": "novel_friendly",
-        "max_syllables": 4,
-        "apostrophes": "rare",
-        "family_count": [2, 4],
-        "family_relation": "related_cluster",
-        "allowed_families": [],
-        "forbidden_families": [],
-        "tongues": [],
-    },
-    "must_have": [],
-    "prefer": [],
-    "avoid": [],
+#: The three bands the Land coverage control offers, and two without a world
+#: ocean, as the share of the surface each asks for. The page keeps one copy
+#: of these ranges and of `_land_band`'s edges (web/world-brief.js);
+#: tests/test_brief_schema.py pins both to this one.
+LAND_BANDS = {"low": [0.18, 0.27], "balanced": [0.26, 0.36],
+              "high": [0.34, 0.45],
+              # Water only in enclosed basins: seas, never one world ocean.
+              "inland": [0.86, 0.9],
+              # No ocean at all (world/tectonics.py is_dry_world).
+              "dry": [1.0, 1.0]}
+
+
+def _land_band(land: Any) -> str:
+    """Which Land coverage band a saved land-fraction range sits in."""
+    try:
+        midpoint = (float(land[0]) + float(land[1])) / 2.0
+    except (TypeError, ValueError, IndexError):
+        return "balanced"
+    if midpoint >= 0.995:
+        return "dry"
+    if midpoint >= 0.6:
+        return "inland"
+    return "low" if midpoint < 0.28 else ("high" if midpoint > 0.33 else "balanced")
+
+
+# --- what a World Brief holds -----------------------------------------------
+#
+# One table of every field: where it lives, what kind of value it holds, the
+# choices the page offers in the page's own words, its default, and what the
+# engine receives from it. `normalize_brief` reads a brief through this table
+# and nothing else, so a key the table does not name is not part of a brief,
+# and a value outside a field's choices never reaches the engine — it used to
+# be stored as given and compile, silently, to the default (or, for the magic
+# fields, to whatever text it was: `apply_dict_overrides` does not check
+# config.py's allowed lists). tests/test_brief_schema.py pins every menu in
+# web/index.html, every starter brief and every thesis cue to these choices.
+
+@dataclass(frozen=True)
+class BriefField:
+    """One field of a World Brief."""
+
+    #: Where it lives: "story_frame", or "<section>.<key>".
+    path: str
+    #: enum, text, flag, land_range, family_count, families, rules,
+    #: tongues, zones or version.
+    kind: str
+    default: Any
+    #: What the page calls it, for messages an author reads.
+    label: str
+    #: What the engine receives from it, in one line.
+    compiles_to: str
+    #: (value, the menu's words for it), in menu order.
+    options: Tuple[Tuple[Any, str], ...] = ()
+    #: The page control that holds it, if one does.
+    control: str = ""
+
+    @property
+    def values(self) -> Tuple[Any, ...]:
+        return tuple(value for value, _label in self.options)
+
+    def option_label(self, value: Any) -> str:
+        return next((label for option, label in self.options
+                     if option == value), str(value))
+
+
+LAND_BAND_OPTIONS = (
+    ("low", "Oceanic"), ("balanced", "Balanced"), ("high", "Land-rich"),
+    ("inland", "Inland seas only"), ("dry", "No oceans: a dry world"))
+
+#: How many families the Minimum and Maximum families menus offer.
+FAMILY_COUNT_OPTIONS = tuple((count, str(count))
+                             for count in range(1, len(LANGUAGE_FAMILIES) + 1))
+
+#: The keys a Must have, Prefer or Avoid rule may carry when it is an object
+#: rather than plain text: its words, or a measured metric and its bounds.
+RULE_KEYS = ("rule", "metric", "min", "max", "unit", "label")
+
+BRIEF_SCHEMA: Tuple[BriefField, ...] = (
+    BriefField("schema_version", "version", BRIEF_SCHEMA_VERSION,
+               "Brief version", "nothing; always written as the current version"),
+    BriefField("thesis", "text", "", "Your world in a few sentences",
+               "nothing directly: the reading proposes changes to the other "
+               "controls, which the author applies", control="brief-thesis"),
+    BriefField("story_frame", "enum", "epic", "Story frame",
+               "settlement-layer settings (STORY_FRAME_OVERRIDES): realm "
+               "reach, wilderness, spacing, suitability weights",
+               (("epic", "Epic world history"),
+                ("maritime_rivalry", "Maritime rivalry"),
+                ("frontier", "Dangerous frontier"),
+                ("migration", "Migration and diaspora"),
+                ("trade_crossroads", "Trade crossroads"),
+                ("imperial_collapse", "Imperial collapse"),
+                ("exploration", "Exploration")),
+               control="brief-story-frame"),
+    BriefField("topology.archetype", "enum", "balanced", "Land shape",
+               "the preset the run starts from",
+               tuple((key, ARCHETYPE_NAMES.get(key, preset["name"]))
+                     for key, preset in PRESETS.items()),
+               control="header-preset-select"),
+    BriefField("topology.land_fraction", "land_range", list(LAND_BANDS["balanced"]),
+               "Land coverage",
+               "target_land_fraction, the midpoint of the range",
+               LAND_BAND_OPTIONS, control="brief-land"),
+    BriefField("geology.age", "enum", "mature", "Geological age",
+               "relief_scale, erosion_strength, erosion_passes, volcanism",
+               (("young", "Young and violent"), ("mature", "Mature and varied"),
+                ("old", "Old and eroded")), control="brief-geology-age"),
+    BriefField("geology.coasts", "enum", "varied", "Coasts",
+               "the coastline break and shelf settings (COAST_OVERRIDES)",
+               (("varied", "Varied"), ("broken", "Broken"), ("fjorded", "Fjorded"),
+                ("drowned", "Drowned"), ("smooth", "Broad and smooth")),
+               control="brief-coasts"),
+    BriefField("geology.mountains", "enum", "prominent", "Mountains",
+               "relief_scale; flat sets land_relief to flat",
+               (("flat", "None: flat land to sculpt"), ("subtle", "Old and subtle"),
+                ("prominent", "Prominent"), ("towering", "Towering")),
+               control="brief-mountains"),
+    BriefField("climate.temperature", "enum", "temperate", "Climate",
+               "equator_sst_c and polar_sst_c",
+               (("cold", "Cold"), ("temperate", "Temperate"), ("warm", "Warm")),
+               control="brief-temperature"),
+    BriefField("climate.wetness", "enum", "varied", "Rainfall",
+               "the water budget and the dry belts (WETNESS_OVERRIDES)",
+               (("arid", "Arid"), ("varied", "Earth-like"), ("lush", "Lush")),
+               control="brief-wetness"),
+    BriefField("climate.seasonality", "enum", "varied", "Seasons",
+               "axial_tilt_deg",
+               (("gentle", "Gentle"), ("varied", "Varied"), ("extreme", "Extreme")),
+               control="brief-seasons"),
+    BriefField("climate.forests", "enum", "natural", "Forests", "forest_cover",
+               (("open", "Open country"), ("natural", "As climate allows"),
+                ("abundant", "Heavily forested")), control="brief-forests"),
+    BriefField("hydrology.great_rivers", "enum", "several", "Great rivers",
+               "river_threshold_km2",
+               (("few", "A few dominant"), ("several", "Several"),
+                ("many", "Many river systems")), control="brief-rivers"),
+    BriefField("civilisation.density", "enum", "balanced", "Realms & settlements",
+               "the cradle and realm counts; authored and none set civilisation",
+               (("sparse", "Generated: sparse frontiers"),
+                ("balanced", "Generated realms and towns"),
+                ("dense", "Generated: dense old world"),
+                ("authored", "Only the realms and places I make"),
+                ("none", "No peoples — a physical world")),
+               control="brief-density"),
+    BriefField("civilisation.realms", "enum", "generated", "Realms & settlements",
+               "realm_source",
+               (("generated", "Generated realms"),
+                ("authored", "Only the realms I draw")), control="brief-density"),
+    BriefField("civilisation.lore", "enum", "suggestions", "Generated lore",
+               "generated_lore",
+               (("suggestions", "Suggest lore for me"),
+                ("none", "None: I bring my own")), control="brief-lore"),
+    BriefField("civilisation.maritime", "enum", "mixed", "Maritime life",
+               "build_sea_lanes, port_share, sea_lane_max_km",
+               (("inland", "Mostly inland"), ("mixed", "Mixed"),
+                ("dominant", "Sea-dominant")), control="brief-maritime"),
+    BriefField("civilisation.use_domestication_hearths", "flag", False,
+               "Let crops shape the first civilizations",
+               "nothing here: the page sends it as the use_domestication_hearths "
+               "setting with the Advanced changes; the brief keeps the choice "
+               "so it is still ticked after a reload",
+               control="brief-domestication-hearths"),
+    BriefField("magic.prevalence", "enum", "rare", "Magic",
+               "fantasy_enabled, n_themes, power_radius_km",
+               (("absent", "Absent"), ("whispered", "Whispered"),
+                ("rare", "Rare and costly"), ("regional", "Regional power"),
+                ("common", "Common"), ("world_defining", "World-defining")),
+               control="brief-magic"),
+    BriefField("magic.source", "enum", "geological", "Magic source", "magic_source",
+               (("geological", "World and geology"), ("celestial", "Celestial cycles"),
+                ("divine", "Divine beings"), ("biological", "Living systems"),
+                ("unknown", "Unknown")), control="brief-magic-source"),
+    BriefField("magic.cost", "enum", "high", "Magic cost", "magic_cost",
+               (("low", "Low"), ("moderate", "Moderate"), ("high", "High"),
+                ("catastrophic", "Catastrophic")), control="brief-magic-cost"),
+    BriefField("naming.max_syllables", "enum", 4, "Name length", "name_max_syllables",
+               ((3, "Short"), (4, "Novel-friendly"), (5, "Ceremonial")),
+               control="brief-name-length"),
+    BriefField("naming.apostrophes", "enum", "rare", "Apostrophes",
+               "name_apostrophe_policy",
+               (("forbid", "None"), ("rare", "Rare")), control="brief-apostrophes"),
+    BriefField("naming.family_relation", "enum", "related_cluster", "Relationship",
+               "name_family_relation",
+               (("one_family", "One family"), ("related_cluster", "Related cluster"),
+                ("varied_world", "Varied world")), control="brief-family-relation"),
+    # Before the family fields: an author's tongue is a family the others
+    # may name.
+    BriefField("naming.tongues", "tongues", [], "Tongues",
+               "language families of the author's own, installed for the run "
+               "(world/tongues.py)", control="brief-tongues"),
+    BriefField("naming.family_count", "family_count", [2, 4],
+               "Minimum and maximum families", "name_family_min, name_family_max",
+               FAMILY_COUNT_OPTIONS, control="brief-family-min"),
+    BriefField("naming.allowed_families", "families", [], "Families it may name in",
+               "name_allowed_families", control="brief-family-allowed"),
+    BriefField("naming.forbidden_families", "families", [],
+               "Families it may not name in", "name_forbidden_families",
+               control="brief-family-forbidden"),
+    BriefField("must_have", "rules", [], "Must have",
+               "checks every candidate must pass; a continent count also sets "
+               "continent_target, and desert or jungle words move Rainfall when "
+               "it is Earth-like", control="brief-must-have"),
+    BriefField("prefer", "rules", [], "Prefer",
+               "checks that raise a candidate's score; a continent count sets "
+               "continent_target when Must have has none"),
+    BriefField("avoid", "rules", [], "Avoid",
+               "checks every candidate must fail; desert or jungle words move "
+               "Rainfall when it is Earth-like", control="brief-avoid"),
     # Climates placed on the land: [{"climate", "where", "size"}]. See
-    # `world.climate_zones`; applied from a thesis cue or written directly.
-    "climate_zones": [],
-    "author_notes": "",
+    # `world.climate_zones`; applied from a thesis cue.
+    BriefField("climate_zones", "zones", [], "Placed climates",
+               "climates laid on the largest continent when the world is built "
+               "(world/climate_zones.py)", control="brief-climate-zones"),
+)
+
+BRIEF_FIELDS: Dict[str, BriefField] = {field.path: field for field in BRIEF_SCHEMA}
+
+#: The groups a brief's dotted fields live in, and what the page calls each.
+BRIEF_SECTIONS = {
+    "topology": "Land shape and coverage", "geology": "Land & sea",
+    "climate": "Climate", "hydrology": "Great rivers",
+    "civilisation": "Peoples", "magic": "Magic", "naming": "Languages",
 }
+
+
+def _put(out: Dict[str, Any], path: str, value: Any) -> None:
+    if "." in path:
+        section, key = path.split(".", 1)
+        out.setdefault(section, {})[key] = value
+    else:
+        out[path] = value
+
+
+def _default_brief() -> Dict[str, Any]:
+    out: Dict[str, Any] = {}
+    for field in BRIEF_SCHEMA:
+        _put(out, field.path, copy.deepcopy(field.default))
+    return out
+
+
+DEFAULT_BRIEF: Dict[str, Any] = _default_brief()
 
 
 #: One worked thesis per silhouette. Each names a landform, a climate, how
@@ -867,29 +1075,6 @@ THESIS_FIELD_CONTROLS = {
 #: What the brief's Forests control asks of `forest_cover`.
 FOREST_COVER = {"open": 0.55, "abundant": 1.7}
 
-#: The three bands the Land coverage control offers, as the client reads
-#: them back off a saved range. Kept here so the reading and the form agree
-#: on where "oceanic" stops.
-LAND_BANDS = {"low": [0.18, 0.27], "balanced": [0.26, 0.36],
-              "high": [0.34, 0.45],
-              # Water only in enclosed basins: seas, never one world ocean.
-              "inland": [0.86, 0.9],
-              # No ocean at all (world/tectonics.py is_dry_world).
-              "dry": [1.0, 1.0]}
-
-
-def _land_band(land: Any) -> str:
-    """Which Land coverage band a saved land-fraction range sits in."""
-    try:
-        midpoint = (float(land[0]) + float(land[1])) / 2.0
-    except (TypeError, ValueError, IndexError):
-        return "balanced"
-    if midpoint >= 0.995:
-        return "dry"
-    if midpoint >= 0.6:
-        return "inland"
-    return "low" if midpoint < 0.28 else ("high" if midpoint > 0.33 else "balanced")
-
 
 def _brief_value(brief: Dict[str, Any], field: str) -> Any:
     if "." not in field:
@@ -1312,7 +1497,6 @@ def _plain_value(value: Any) -> Any:
 def starter_brief(archetype: str = "balanced") -> Dict[str, Any]:
     archetype = archetype if archetype in PRESETS else "balanced"
     brief = copy.deepcopy(DEFAULT_BRIEF)
-    brief["title"] = ARCHETYPE_NAMES.get(archetype, PRESETS[archetype]["name"])
     brief["topology"]["archetype"] = archetype
     land = {
         "pangaea": [0.29, 0.38], "archipelago": [0.18, 0.28],
@@ -1340,7 +1524,9 @@ def starter_brief(archetype: str = "balanced") -> Dict[str, Any]:
         brief["hydrology"]["great_rivers"] = "many"
     if archetype == "drowned":
         brief["geology"]["coasts"] = "drowned"
-        brief["geology"]["mountains"] = "subdued"
+        # Broad, low continents. This said "subdued", which no menu offers,
+        # so it compiled to the default Prominent mountains.
+        brief["geology"]["mountains"] = "subtle"
         brief["civilisation"]["maritime"] = "dominant"
     if archetype == "fjordland":
         brief["geology"]["coasts"] = "fjorded"
@@ -1350,122 +1536,329 @@ def starter_brief(archetype: str = "balanced") -> Dict[str, Any]:
         brief["civilisation"]["maritime"] = "dominant"
     if archetype == "dim_star":
         brief["climate"]["temperature"] = "cold"
-        brief["climate"]["seasonality"] = "even"
+        # Little tilt, as the preset has (14°). This said "even", which no
+        # menu offers; Gentle is the menu's word for it.
+        brief["climate"]["seasonality"] = "gentle"
     return brief
 
 
-def normalize_brief(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """Merge a partial JSON brief with defaults while preserving author notes."""
-    out = copy.deepcopy(DEFAULT_BRIEF)
-    raw = raw or {}
-    for key, value in raw.items():
-        if isinstance(value, dict) and isinstance(out.get(key), dict):
-            out[key].update(copy.deepcopy(value))
-        else:
-            out[key] = copy.deepcopy(value)
-    archetype = out.get("topology", {}).get("archetype", "balanced")
-    if archetype not in PRESETS:
-        out["topology"]["archetype"] = "balanced"
+# --- reading a brief through the schema --------------------------------------
 
-    # Schema-1 briefs only recorded a boolean hint. Preserve its intent while
-    # filling the new bounded controls: related=True becomes the coherent
-    # cluster default; False asks for the deliberately varied assignment.
-    raw_naming = raw.get("naming") if isinstance(raw.get("naming"), dict) else {}
+def _note(field: str, message: str, level: str = "warning") -> Dict[str, str]:
+    return {"level": level, "field": field, "message": message}
+
+
+def _shown(value: Any) -> str:
+    """A value as an author would recognise it in a message."""
+    if value is None:
+        return "empty"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return f"the number {value:g}"
+    if isinstance(value, str):
+        return "“" + (value if len(value) <= 40 else value[:39] + "…") + "”"
+    if isinstance(value, Mapping):
+        return "a group of settings"
+    if isinstance(value, (list, tuple)):
+        return "a list"
+    return "an unreadable value"
+
+
+def _choices(field: BriefField) -> str:
+    labels = [label for _value, label in field.options]
+    if len(labels) > 8:
+        return ""
+    return " (" + ", ".join(labels[:-1]) + " or " + labels[-1] + ")"
+
+
+def _whole(value: Any) -> Optional[int]:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and math.isfinite(value) and value == int(value):
+        return int(value)
+    if isinstance(value, str) and value.strip().lstrip("-").isdigit():
+        return int(value.strip())
+    return None
+
+
+def _number(value: Any) -> Optional[float]:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value) if math.isfinite(value) else None
+    if isinstance(value, str):
+        try:
+            number = float(value)
+        except ValueError:
+            return None
+        return number if math.isfinite(number) else None
+    return None
+
+
+def _family_keys(out: Dict[str, Any]) -> Tuple[str, ...]:
+    from .tongues import key_for
+    tongues = (out.get("naming") or {}).get("tongues") or []
+    return tuple(LANGUAGE_FAMILIES) + tuple(key_for(tongue["id"])
+                                            for tongue in tongues)
+
+
+def _read_rules(field: BriefField, value: Any,
+                notes: List[Dict[str, str]]) -> List[Any]:
+    """Rules as text, or as objects carrying their words or a metric.
+
+    A single string is one rule: iterating it made one rule per character.
+    """
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, (list, tuple)):
+        notes.append(_note(field.path, f"{field.label} should be a list of rules, "
+                                       f"not {_shown(value)}, so it was left empty."))
+        return []
+    rules: List[Any] = []
+    unread: List[str] = []
+    for item in value:
+        if isinstance(item, str):
+            if item.strip():
+                rules.append(item)
+            continue
+        if isinstance(item, Mapping):
+            rule = {key: copy.deepcopy(item[key]) for key in RULE_KEYS if key in item}
+            words = rule.get("rule")
+            if words is not None and not isinstance(words, str):
+                unread.append(_shown(words))
+                continue
+            if isinstance(rule.get("metric"), str) or (words or "").strip():
+                rules.append(rule)
+                continue
+            if words is None:
+                unread.append(_shown(item))
+            continue
+        unread.append(_shown(item))
+    if unread:
+        one = len(unread) == 1
+        notes.append(_note(field.path, f"{field.label}: {', '.join(unread)} "
+                                       f"{'is not a rule' if one else 'are not rules'} "
+                                       "written in words, so "
+                                       f"{'it was' if one else 'they were'} left out."))
+    return rules
+
+
+def _read_field(field: BriefField, value: Any, out: Dict[str, Any],
+                notes: List[Dict[str, str]]) -> Any:
+    """`value` as `field` holds it, or the field's default with a note."""
+    kind, default = field.kind, copy.deepcopy(field.default)
+    if kind == "version":
+        return BRIEF_SCHEMA_VERSION
+    if kind == "text":
+        if isinstance(value, str):
+            return value
+        notes.append(_note(field.path, f"{field.label} should be text, not "
+                                       f"{_shown(value)}, so it was left empty."))
+        return default
+    if kind == "flag":
+        if isinstance(value, bool):
+            return value
+        notes.append(_note(field.path, f"{field.label} should be on or off, not "
+                                       f"{_shown(value)}, so it is off."))
+        return default
+    if kind == "enum":
+        number = isinstance(field.default, int)
+        candidate = _whole(value) if number else value
+        if (isinstance(candidate, int if number else str)
+                and not isinstance(candidate, bool) and candidate in field.values):
+            return candidate
+        used = field.option_label(field.default)
+        if isinstance(value, str) or (number and _number(value) is not None):
+            notes.append(_note(field.path, f"{field.label}: {_shown(value)} is not one "
+                                           f"of its choices{_choices(field)}, so {used} "
+                                           "is used."))
+        else:
+            notes.append(_note(field.path, f"{field.label} should be one of its "
+                                           f"choices{_choices(field)}, not "
+                                           f"{_shown(value)}, so {used} is used."))
+        return default
+    if kind == "land_range":
+        if isinstance(value, str) and value in LAND_BANDS:
+            return list(LAND_BANDS[value])
+        if isinstance(value, (list, tuple)) and len(value) == 2:
+            pair = [_number(item) for item in value]
+            if None not in pair:
+                return pair
+        notes.append(_note(field.path, f"{field.label} should be a minimum and a "
+                                       "maximum share of the surface, not "
+                                       f"{_shown(value)}, so Balanced is used."))
+        return default
+    if kind == "family_count":
+        if isinstance(value, (list, tuple)) and len(value) == 2:
+            pair = [_whole(item) for item in value]
+            if None not in pair:
+                return pair
+        notes.append(_note(field.path, f"{field.label} should be two whole numbers, "
+                                       f"not {_shown(value)}, so 2 to 4 is used."))
+        return default
+    if kind == "families":
+        if not isinstance(value, (list, tuple)):
+            notes.append(_note(field.path, f"{field.label} should be a list of "
+                                           f"families, not {_shown(value)}, so it was "
+                                           "left empty."))
+            return default
+        known = _family_keys(out)
+        kept = [item for item in value if isinstance(item, str) and item in known]
+        unknown = [_shown(item) for item in value
+                   if not (isinstance(item, str) and item in known)]
+        if unknown:
+            one = len(unknown) == 1
+            notes.append(_note(field.path, f"{field.label}: {', '.join(unknown)} "
+                                           f"{'is not a language family' if one else 'are not language families'}"
+                                           f" here, so {'it was' if one else 'they were'}"
+                                           " left out."))
+        return list(dict.fromkeys(kept))
+    if kind == "rules":
+        return _read_rules(field, value, notes)
+    if kind in ("tongues", "zones"):
+        if isinstance(value, (list, tuple)):
+            if kind == "tongues":
+                from .tongues import normalise_tongues
+                return normalise_tongues(value)
+            from .climate_zones import normalise_zones
+            return normalise_zones(value)
+        notes.append(_note(field.path, f"{field.label} should be a list, not "
+                                       f"{_shown(value)}, so it was left empty."))
+        return default
+    raise ValueError(f"unknown brief field kind {kind!r}")
+
+
+def _normalise(raw: Any) -> Tuple[Dict[str, Any], List[Dict[str, str]]]:
+    """A brief read through BRIEF_SCHEMA, and what could not be read.
+
+    Never raises. A field of the wrong type, or a choice no menu offers,
+    falls back to its default with a note naming it; a key the schema does
+    not have is left out, and the note names it too.
+    """
+    notes: List[Dict[str, str]] = []
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, Mapping):
+        notes.append(_note("brief", "A World Brief should be a group of settings, "
+                                    f"not {_shown(raw)}, so the default brief is used."))
+        raw = {}
+    top = {field.path for field in BRIEF_SCHEMA if "." not in field.path}
+    sections: Dict[str, Mapping] = {}
+    unknown: List[str] = []
+    for key, value in raw.items():
+        if key in top:
+            continue
+        if key in BRIEF_SECTIONS:
+            if isinstance(value, Mapping):
+                sections[key] = value
+                unknown.extend(f"{key}.{inner}" for inner in value
+                               if f"{key}.{inner}" not in BRIEF_FIELDS)
+            else:
+                notes.append(_note(key, f"{BRIEF_SECTIONS[key]} should be a group of "
+                                        f"settings, not {_shown(value)}, so its "
+                                        "defaults are used."))
+            continue
+        unknown.append(str(key))
+    out: Dict[str, Any] = {}
+    for field in BRIEF_SCHEMA:
+        if "." in field.path:
+            section, key = field.path.split(".", 1)
+            source = sections.get(section) or {}
+        else:
+            source, key = raw, field.path
+        value = (_read_field(field, source[key], out, notes) if key in source
+                 else copy.deepcopy(field.default))
+        _put(out, field.path, value)
+
+    # How many families a world names in, bounded by how many it has.
     naming = out["naming"]
-    if "family_relation" not in raw_naming and "related_languages" in raw_naming:
-        naming["family_relation"] = (
-            "related_cluster" if raw_naming.get("related_languages")
-            else "varied_world")
-    relation = str(naming.get("family_relation") or "related_cluster")
-    naming["family_relation"] = (
-        relation if relation in LANGUAGE_RELATIONS else "related_cluster")
-    count = naming.get("family_count", [2, 4])
-    try:
-        if not isinstance(count, (list, tuple)) or len(count) != 2:
-            raise ValueError
-        lo, hi = int(count[0]), int(count[1])
-    except (TypeError, ValueError):
-        lo, hi = 2, 4
-    from .tongues import key_for, normalise_tongues
-    naming["tongues"] = normalise_tongues(naming.get("tongues"))
-    tongue_keys = [key_for(tongue["id"]) for tongue in naming["tongues"]]
-    family_keys = tuple(LANGUAGE_FAMILIES) + tuple(tongue_keys)
-    lo = max(1, min(len(family_keys), lo))
-    hi = max(lo, min(len(family_keys), hi))
+    families = len(_family_keys(out))
+    lo, hi = naming["family_count"]
+    lo = max(1, min(families, lo))
+    hi = max(lo, min(families, hi))
     if naming["family_relation"] == "one_family":
         lo = hi = 1
     naming["family_count"] = [lo, hi]
-    allowed = [str(key) for key in naming.get("allowed_families") or []
-               if str(key) in family_keys]
-    forbidden = [str(key) for key in naming.get("forbidden_families") or []
-                 if str(key) in family_keys]
-    naming["allowed_families"] = list(dict.fromkeys(allowed))
-    naming["forbidden_families"] = list(dict.fromkeys(forbidden))
-    naming.pop("related_languages", None)
-    from .climate_zones import normalise_zones
-    out["climate_zones"] = normalise_zones(out.get("climate_zones"))
-    out["schema_version"] = BRIEF_SCHEMA_VERSION
-    return out
+
+    if unknown:
+        notes.append(_note(unknown[0] if len(unknown) == 1 else "brief",
+                           f"Left out {', '.join(unknown)}: "
+                           f"{'it is' if len(unknown) == 1 else 'they are'} not "
+                           "part of a World Brief."))
+    return out, notes
 
 
-def validate_brief(raw: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
-    brief = normalize_brief(raw)
-    messages: List[Dict[str, str]] = []
-    land = brief["topology"].get("land_fraction", [0.26, 0.36])
-    if not isinstance(land, (list, tuple)) or len(land) != 2:
-        messages.append({"level": "error", "field": "topology.land_fraction",
-                         "message": "Land fraction must be a minimum and maximum."})
-        land_values = None
-    else:
-        try:
-            lo, hi = float(land[0]), float(land[1])
-            land_values = (lo, hi)
-        except (TypeError, ValueError):
-            land_values = None
-            messages.append({"level": "error", "field": "topology.land_fraction",
-                             "message": "Land fraction bounds must be numbers."})
-    if land_values is not None:
-        lo, hi = land_values
-        if lo > hi:
-            messages.append({"level": "error", "field": "topology.land_fraction",
-                             "message": "Minimum land fraction cannot exceed maximum."})
-        band = _land_band(land_values)
-        if band == "dry":
-            messages.append({"level": "warning", "field": "topology.land_fraction",
-                             "message": "With no ocean there is no sea to evaporate: the "
-                                        "water is ice caps, their meltwater rivers and "
-                                        "basin lakes, and most of the land is desert. "
-                                        "Inland seas keep rain."})
-        elif (lo < 0.08 or hi > 0.65) and band != "inland":
-            messages.append({"level": "warning", "field": "topology.land_fraction",
-                             "message": "With this much or this little land, some of the other things you asked for may not fit."})
-    archetype = brief["topology"]["archetype"]
-    if archetype == "archipelago" and land_values is not None and land_values[0] > 0.4:
-        messages.append({"level": "warning", "field": "topology.land_fraction",
-                         "message": "High land coverage conflicts with a shattered archipelago."})
-    if archetype == "pangaea" and brief["civilisation"].get("maritime") == "dominant":
-        messages.append({"level": "warning", "field": "civilisation.maritime",
-                         "message": "One compact continent leaves fewer separate seas for rival sea powers."})
-    naming = brief["naming"]
-    from .tongues import key_for
-    installed = tuple(LANGUAGE_FAMILIES) + tuple(
-        key_for(tongue["id"]) for tongue in naming.get("tongues") or [])
-    available = (set(naming.get("allowed_families") or installed)
-                 - set(naming.get("forbidden_families") or []))
-    if not available:
-        messages.append({
-            "level": "error", "field": "naming.allowed_families",
-            "message": "At least one language family must remain available.",
-        })
-    family_max = int((naming.get("family_count") or [2, 4])[1])
-    if available and family_max > len(available):
-        messages.append({
-            "level": "warning", "field": "naming.family_count",
-            "message": ("The family range is wider than the allowed pool; "
-                        "CartoVox will use every available family at most."),
-        })
+def read_brief(raw: Any) -> Tuple[Dict[str, Any], List[Dict[str, str]]]:
+    """A brief read through BRIEF_SCHEMA, and a message for each field that
+    could not be read as written (it holds its default instead)."""
+    return _normalise(raw)
+
+
+def normalize_brief(raw: Any) -> Dict[str, Any]:
+    """Read a brief through BRIEF_SCHEMA: every field, and nothing else."""
+    return _normalise(raw)[0]
+
+
+def _percent(value: float) -> str:
+    return f"{value * 100:.0f}%"
+
+
+def validate_brief(raw: Any) -> List[Dict[str, str]]:
+    """What an author should know about a brief before it is built.
+
+    A value the schema could not read is a warning: it fell back to its
+    default, and the world can be built from what is left.
+    """
     from .metrics import describe_brief_contract
-    messages.extend({"level": "error", "field": "must_have", "message": message}
+    brief, messages = _normalise(raw)
+    lo, hi = brief["topology"]["land_fraction"]
+    land_ok = 0.0 <= lo <= 1.0 and 0.0 <= hi <= 1.0 and lo <= hi
+    if not (0.0 <= lo <= 1.0 and 0.0 <= hi <= 1.0):
+        messages.append(_note("topology.land_fraction",
+                              f"Land coverage asks for {_percent(lo)} to {_percent(hi)} "
+                              "of the surface; it has to stay between 0% and 100%.",
+                              "error"))
+    elif lo > hi:
+        messages.append(_note("topology.land_fraction",
+                              f"Land coverage: the least land ({_percent(lo)}) is more "
+                              f"than the most ({_percent(hi)}). Swap them, or pick "
+                              "one of the bands.", "error"))
+    else:
+        band = _land_band((lo, hi))
+        if band == "dry":
+            messages.append(_note("topology.land_fraction",
+                                  "With no ocean there is no sea to evaporate: the "
+                                  "water is ice caps, their meltwater rivers and "
+                                  "basin lakes, and most of the land is desert. "
+                                  "Inland seas keep rain."))
+        elif (lo < 0.08 or hi > 0.65) and band != "inland":
+            messages.append(_note("topology.land_fraction",
+                                  "With this much or this little land, some of the "
+                                  "other things you asked for may not fit."))
+    archetype = brief["topology"]["archetype"]
+    if archetype == "archipelago" and land_ok and lo > 0.4:
+        messages.append(_note("topology.land_fraction",
+                              "High land coverage conflicts with a shattered archipelago."))
+    if archetype == "pangaea" and brief["civilisation"]["maritime"] == "dominant":
+        messages.append(_note("civilisation.maritime",
+                              "One compact continent leaves fewer separate seas for "
+                              "rival sea powers."))
+    naming = brief["naming"]
+    installed = _family_keys(brief)
+    available = (set(naming["allowed_families"] or installed)
+                 - set(naming["forbidden_families"]))
+    if not available:
+        messages.append(_note("naming.allowed_families",
+                              "At least one language family must remain available.",
+                              "error"))
+    if available and naming["family_count"][1] > len(available):
+        messages.append(_note("naming.family_count",
+                              "The family range is wider than the allowed pool; "
+                              "CartoVox will use every available family at most."))
+    messages.extend(_note("must_have", message, "error")
                     for message in describe_brief_contract(brief)["conflicts"])
     return messages
 
@@ -1722,7 +2115,8 @@ def compile_brief(raw: Optional[Dict[str, Any]], *, seed: int,
     if height is not None:
         dimensions["height"] = int(height)
     cfg = apply_dict_overrides(cfg, dimensions)
-    return cfg, brief, validate_brief(brief)
+    # Validated as written, so a field that fell back to its default is said.
+    return cfg, brief, validate_brief(raw)
 
 
 def list_starter_briefs() -> List[Dict[str, Any]]:

@@ -1,0 +1,333 @@
+"""A World Brief is read through one schema, and every menu agrees with it.
+
+`world.brief.BRIEF_SCHEMA` is the table of every field a brief holds. These
+tests hold the rest of CartoVox to it:
+
+* the page's menus offer exactly the schema's choices, in the schema's words;
+* every starter brief, every thesis cue and every example thesis uses only
+  those choices, and none of them makes a brief that will not build;
+* a hostile brief — wrong types, unknown choices, unknown keys — never
+  raises, never reaches the engine, and is said back field by field.
+"""
+
+from __future__ import annotations
+
+from html.parser import HTMLParser
+from pathlib import Path
+
+import pytest
+
+from world import brief as B
+from world.brief import (BRIEF_FIELDS, BRIEF_SCHEMA, DEFAULT_BRIEF, LAND_BANDS,
+                         brief_overrides, normalize_brief,
+                         read_brief, starter_brief, validate_brief)
+from world.config import SETTING_CHOICES
+from world.presets import PRESETS
+
+ROOT = Path(__file__).resolve().parents[1]
+INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+
+
+class _Selects(HTMLParser):
+    """Every <select id> in the page, with its (value, words) options."""
+
+    def __init__(self):
+        super().__init__()
+        self.selects: dict[str, list[list[str]]] = {}
+        self._select = None
+        self._option = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "select" and attrs.get("id"):
+            self._select = attrs["id"]
+            self.selects[self._select] = []
+        elif tag == "option" and self._select:
+            self._option = [attrs.get("value", ""), ""]
+            self.selects[self._select].append(self._option)
+
+    def handle_endtag(self, tag):
+        if tag == "select":
+            self._select = None
+        if tag == "option":
+            self._option = None
+
+    def handle_data(self, data):
+        if self._option is not None:
+            self._option[1] += data
+
+
+_PARSER = _Selects()
+_PARSER.feed(INDEX)
+MENUS = {key: [(value, " ".join(words.split())) for value, words in rows]
+         for key, rows in _PARSER.selects.items()}
+
+
+def _options(path):
+    return [(str(value), label) for value, label in BRIEF_FIELDS[path].options]
+
+
+# --------------------------------------------------------------------------
+# The schema is the one definition
+# --------------------------------------------------------------------------
+
+def test_the_default_brief_is_the_schema_and_reads_back_unchanged():
+    assert [field.path for field in BRIEF_SCHEMA] == list(BRIEF_FIELDS)
+    for field in BRIEF_SCHEMA:
+        section, _, key = field.path.rpartition(".")
+        holder = DEFAULT_BRIEF[section] if section else DEFAULT_BRIEF
+        assert holder[key] == field.default, field.path
+        if field.kind == "enum":
+            assert field.default in field.values, field.path
+        assert field.label and field.compiles_to, field.path
+    brief, notes = read_brief(DEFAULT_BRIEF)
+    assert brief == DEFAULT_BRIEF and notes == []
+    assert validate_brief(DEFAULT_BRIEF) == []
+    # Reading is idempotent: what comes out reads back as itself.
+    assert normalize_brief(normalize_brief({"climate": {"temperature": "x"}})) \
+        == normalize_brief({"climate": {"temperature": "x"}})
+
+
+def test_the_dead_fields_are_gone():
+    for dead in ("title", "author_notes", "topology.priority", "hydrology.lakes",
+                 "civilisation.contact", "naming.readability",
+                 "naming.related_languages"):
+        assert dead not in BRIEF_FIELDS
+        section, _, key = dead.rpartition(".")
+        assert key not in (DEFAULT_BRIEF.get(section, {}) if section else DEFAULT_BRIEF)
+    # The checkbox the page keeps in the brief is declared, not smuggled.
+    assert BRIEF_FIELDS["civilisation.use_domestication_hearths"].kind == "flag"
+
+
+def test_the_brief_choices_are_the_choices_the_engine_accepts():
+    """The brief must never hand the config a value its own lists refuse.
+
+    `apply_dict_overrides` does not check config.SETTING_CHOICES, which is how
+    an unchecked magic source once reached the config as raw text.
+    """
+    pairs = {"magic.source": "magic_source", "magic.cost": "magic_cost",
+             "naming.apostrophes": "name_apostrophe_policy",
+             "naming.family_relation": "name_family_relation",
+             "civilisation.lore": "generated_lore",
+             "civilisation.realms": "realm_source"}
+    for path, setting in pairs.items():
+        assert set(BRIEF_FIELDS[path].values) == {
+            value for value, _label in SETTING_CHOICES[setting]}, path
+    assert set(BRIEF_FIELDS["story_frame"].values) == set(B.STORY_FRAME_OVERRIDES)
+    assert set(BRIEF_FIELDS["geology.coasts"].values) - {"varied"} == set(B.COAST_OVERRIDES)
+    assert set(BRIEF_FIELDS["climate.forests"].values) - {"natural"} == set(B.FOREST_COVER)
+    assert set(BRIEF_FIELDS["topology.archetype"].values) == set(PRESETS)
+    assert set(BRIEF_FIELDS["topology.land_fraction"].values) == set(LAND_BANDS)
+
+
+def test_every_brief_menu_offers_exactly_the_schema_choices():
+    special = {"header-preset-select", "brief-density", "brief-land",
+               "brief-family-min"}
+    checked = 0
+    for field in BRIEF_SCHEMA:
+        if field.kind != "enum" or field.control in special:
+            continue
+        assert field.control in MENUS, f"{field.path}: no #{field.control} menu"
+        assert MENUS[field.control] == _options(field.path), field.path
+        checked += 1
+    assert checked >= 17
+    assert MENUS["brief-land"] == _options("topology.land_fraction")
+    for control in ("brief-family-min", "brief-family-max"):
+        assert MENUS[control] == _options("naming.family_count"), control
+    # One select answers two questions: "<density>" or "<density>:authored".
+    density = {value.split(":")[0] for value, _ in MENUS["brief-density"]}
+    realms = {value.split(":")[1] if ":" in value else "generated"
+              for value, _ in MENUS["brief-density"]}
+    assert density == set(BRIEF_FIELDS["civilisation.density"].values)
+    assert realms == set(BRIEF_FIELDS["civilisation.realms"].values)
+    words = dict(MENUS["brief-density"])
+    for value, label in BRIEF_FIELDS["civilisation.density"].options:
+        assert label in words.values(), value
+    assert 'id="brief-domestication-hearths"' in INDEX
+
+
+def test_the_thesis_cues_land_on_the_controls_the_schema_names():
+    for field, control in B.THESIS_FIELD_CONTROLS.items():
+        assert BRIEF_FIELDS[field].control == control, field
+
+
+# --------------------------------------------------------------------------
+# Starters, cues and examples use only the schema's choices
+# --------------------------------------------------------------------------
+
+@pytest.mark.parametrize("archetype", list(PRESETS))
+def test_every_starter_uses_only_offered_choices_and_builds(archetype):
+    brief = starter_brief(archetype)
+    read, notes = read_brief(brief)
+    assert notes == [], f"{archetype}: {notes}"
+    assert read == brief
+    assert validate_brief(brief) == []
+
+
+def test_the_two_starters_that_used_unoffered_words_now_say_what_they_meant():
+    assert starter_brief("drowned")["geology"]["mountains"] == "subtle"
+    assert brief_overrides(starter_brief("drowned"))[1]["relief_scale"] == 0.78
+    assert starter_brief("dim_star")["climate"]["seasonality"] == "gentle"
+    # The preset's own tilt, so the planet is the one it always was.
+    assert brief_overrides(starter_brief("dim_star"))[1]["axial_tilt_deg"] \
+        == PRESETS["dim_star"]["config"]["axial_tilt_deg"]
+
+
+def test_every_thesis_cue_and_its_opposite_is_an_offered_choice():
+    for _pattern, field, value, _label in B.THESIS_CUES:
+        assert value in BRIEF_FIELDS[field].values, (field, value)
+    for (field, value), (opposite, _label) in B.THESIS_INVERSE.items():
+        assert value in BRIEF_FIELDS[field].values, (field, value)
+        assert opposite in BRIEF_FIELDS[field].values, (field, opposite)
+
+
+def _apply(brief, cue):
+    field, value = cue["field"], cue["value"]
+    if field.startswith("must_have."):
+        brief["must_have"] = [rule for rule in brief["must_have"]
+                              if rule not in cue.get("replace_rules", [])]
+        brief["must_have"].append(cue.get("rule") or cue["label"])
+    elif field.startswith("climate_zones."):
+        brief["climate_zones"].append(value)
+    elif field == "topology.land_fraction":
+        brief["topology"]["land_fraction"] = list(LAND_BANDS[value])
+    elif "." in field:
+        section, key = field.split(".", 1)
+        brief[section][key] = value
+    else:
+        brief[field] = value
+
+
+@pytest.mark.parametrize("archetype", list(PRESETS))
+def test_every_example_thesis_applied_in_full_still_builds(archetype):
+    """Apply all on the example the starter ships with, then validate."""
+    brief = starter_brief(archetype)
+    brief["thesis"] = B.EXAMPLE_THESES.get(archetype, B.EXAMPLE_THESES["balanced"])
+    reading = B.read_thesis(brief["thesis"], brief)
+    for cue in reading["cues"]:
+        if cue["kind"] == "brief" and not cue["agrees"]:
+            _apply(brief, cue)
+    _read, notes = read_brief(brief)
+    assert notes == [], f"{archetype}: {notes}"
+    errors = [m for m in validate_brief(brief) if m["level"] == "error"]
+    assert errors == [], f"{archetype}: {errors}"
+
+
+# --------------------------------------------------------------------------
+# A hostile brief loses a field, never the session
+# --------------------------------------------------------------------------
+
+HOSTILE = [
+    ({"naming": None}, "naming"),
+    ({"topology": [0.3, 0.4]}, "topology"),
+    ({"geology": None}, "geology"),
+    ({"climate": "cold"}, "climate"),
+    ({"naming": {"max_syllables": "four"}}, "naming.max_syllables"),
+    ({"climate": {"temperature": "boiling"}}, "climate.temperature"),
+    ({"story_frame": "space_opera"}, "story_frame"),
+    ({"magic": {"source": "&lt;script&gt;"}}, "magic.source"),
+    ({"magic": {"cost": ["high"]}}, "magic.cost"),
+    ({"topology": {"land_fraction": "most of it"}}, "topology.land_fraction"),
+    ({"naming": {"family_count": {"min": 2}}}, "naming.family_count"),
+    ({"naming": {"allowed_families": "motu"}}, "naming.allowed_families"),
+    ({"civilisation": {"use_domestication_hearths": "yes"}},
+     "civilisation.use_domestication_hearths"),
+    ({"thesis": 42}, "thesis"),
+    ({"must_have": 7}, "must_have"),
+    ({"climate_zones": "desert"}, "climate_zones"),
+    ("a brief", "brief"),
+]
+
+
+@pytest.mark.parametrize(("raw", "field"), HOSTILE)
+def test_a_hostile_field_falls_back_and_is_named(raw, field):
+    brief = normalize_brief(raw)
+    messages = validate_brief(raw)
+    assert any(row["field"] == field and row["level"] == "warning"
+               for row in messages), messages
+    # Whatever came in, what goes out holds only offered choices.
+    for path, spec in BRIEF_FIELDS.items():
+        if spec.kind == "enum":
+            section, _, key = path.rpartition(".")
+            value = (brief[section] if section else brief)[key]
+            assert value in spec.values, (path, value)
+    archetype, overrides = brief_overrides(raw)
+    assert archetype in PRESETS
+    assert overrides["magic_source"] in BRIEF_FIELDS["magic.source"].values
+    assert overrides["magic_cost"] in BRIEF_FIELDS["magic.cost"].values
+    B.compile_brief(raw, seed=3, width=48, height=24)
+    B.read_thesis("A cold world of rare magic.", raw if isinstance(raw, dict) else None)
+
+
+def test_unknown_choices_fall_back_to_the_default_rather_than_being_stored():
+    brief = normalize_brief({"climate": {"temperature": "boiling"},
+                             "story_frame": "space_opera",
+                             "naming": {"max_syllables": "four"}})
+    assert brief["climate"]["temperature"] == "temperate"
+    assert brief["story_frame"] == "epic"
+    assert brief["naming"]["max_syllables"] == 4
+    assert normalize_brief({"naming": {"max_syllables": "5"}})["naming"]["max_syllables"] == 5
+
+
+def test_rules_are_lists_of_words():
+    assert normalize_brief({"must_have": "deserts"})["must_have"] == ["deserts"]
+    assert B.effective_wetness(normalize_brief({"must_have": "deserts"})) == "arid"
+    raw = {"avoid": [1, None, {"rule": 5}, "  ", "polar land",
+                     {"rule": "many islands", "priority": "avoid"},
+                     {"metric": "island_count", "min": 3, "colour": "red"}]}
+    assert normalize_brief(raw)["avoid"] == [
+        "polar land", {"rule": "many islands"},
+        {"metric": "island_count", "min": 3}]
+    notes = [row for row in validate_brief(raw) if row["field"] == "avoid"]
+    assert len(notes) == 1 and "the number 1, empty, the number 5" in notes[0]["message"]
+
+
+def test_unknown_keys_are_left_out_and_named_once():
+    raw = {"title": "Old", "author_notes": "x", "topology": {"priority": "must"},
+           "hydrology": {"lakes": "some"}, "civilisation": {"contact": "old"},
+           "naming": {"readability": "novel_friendly"}, "schema_version": 1}
+    brief = normalize_brief(raw)
+    assert brief == DEFAULT_BRIEF
+    notes = [row for row in validate_brief(raw) if "not part of" in row["message"]]
+    assert len(notes) == 1
+    for key in ("title", "author_notes", "topology.priority", "hydrology.lakes",
+                "civilisation.contact", "naming.readability"):
+        assert key in notes[0]["message"]
+
+
+def test_a_land_band_name_reads_as_its_range():
+    # The reading's cue value for Land coverage is a band name, and the
+    # keyword preview builds from it.
+    assert normalize_brief({"topology": {"land_fraction": "low"}})[
+        "topology"]["land_fraction"] == LAND_BANDS["low"]
+
+
+# --------------------------------------------------------------------------
+# A recipe file can only lose a field
+# --------------------------------------------------------------------------
+
+RECIPE = {"kind": "cartovox-world-recipe", "schema_version": 1, "seed": 4,
+          "preset": "balanced", "overrides": {}, "brief": {"thesis": "x"},
+          "tier": "quick", "atlas": False, "atlas_options": {}, "notes": [],
+          "world_name": "W"}
+
+
+@pytest.mark.parametrize(("raw", "field"), [row for row in HOSTILE
+                                            if isinstance(row[0], dict)])
+def test_a_hostile_recipe_brief_loses_only_that_field(raw, field):
+    from world.world_recipe import normalise_recipe
+    result = normalise_recipe({**RECIPE, "brief": raw})
+    assert result["recipe"] is not None and result["problems"] == []
+    assert result["recipe"]["brief"] == normalize_brief(raw)
+    assert any(note.startswith("World Brief:") for note in result["notes"])
+
+
+def test_no_part_of_a_recipe_can_raise():
+    from world.world_recipe import normalise_recipe
+    hostile = [None, 5, "x", [1, 2], {"a": 1}, True, 1.5, -1, [None], {"a": None}]
+    for key in RECIPE:
+        for value in hostile:
+            normalise_recipe({**RECIPE, key: value})
+    errors = normalise_recipe({**RECIPE, "brief": {
+        "topology": {"land_fraction": [0.5, 0.3]}}})["notes"]
+    assert any("Swap them" in note for note in errors)
