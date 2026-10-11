@@ -162,6 +162,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "drainage_terrain": "hydrology",
     # Developer finite-water sessions: the hydrology's own elapsed clock.
     "finite_water_state": "hydrology",
+    # A river course's mean flow at its end is its yearly volume over the world's year.
+    "hydrology_export": "hydrology",
     # The heightfield datum and its recorded migrations belong to the import.
     "terrain_datum": "terrain_import",
     "terrain_datum_migration": "terrain_import",
