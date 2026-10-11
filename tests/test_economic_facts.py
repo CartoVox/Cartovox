@@ -99,6 +99,88 @@ def test_town_seated_realm_keeps_its_own_local_goods():
     assert rows[0]["towns"] == []
 
 
+def routed(places, realms, roads, ground=None):
+    """Markets of a small world: ``places`` id -> (lon, extra summary words),
+    every one on the equator (1 degree = 106 km), joined only by ``roads``."""
+    summary = {"cradles": [], "towns": [], "names": {"cities": {}}}
+    for key, (lon, extra) in places.items():
+        summary["cradles" if key.startswith("C") else "towns"].append({"row": 1, "col": 1, "lat": 0., "lon": lon, **extra})
+        summary["names"]["cities"][key] = key
+    lore = {"realms": [{"id": realm, "name": realm, "capital": seat} for realm, (seat, *_towns) in realms.items()]}
+    lore["markets"] = markets.generated(lore, summary, {realm: list(keys) for realm, keys in realms.items()},
+                                        summary["names"], transport=roads, ground=ground)
+    markets.apply(lore, {}, summary["names"])
+    return {row["id"]: row for row in lore["markets"]}
+
+
+def test_towns_join_the_market_their_roads_reach_and_its_goods_are_priced_from_their_makers():
+    """Towns joined their realm's nearest market by straight line and its
+    goods sold at the gate: a vineyard across a strait with no lane read
+    "cheap, local" at a market it had no way to reach."""
+    wine = {"biome": "Mediterranean woodland"}
+    by_id = routed(
+        {"C1": (0., {}), "C2": (30., {}), "t1": (3., wine), "t2": (2., {"biome": "Tundra"}),
+         "t3": (4., {"biome": "Cold desert"}), "t4": (25., {"biome": "Subtropical desert"})},
+        {"a": ("C1", "t1", "t2", "t4"), "b": ("C2",)},
+        # t1 is 320 km from its capital as the crow flies but 2,000 road-km by
+        # the hill road (C2's road to it is shorter); t2 has no road at all;
+        # t3, of no realm, has a road to C2 only; t4's own capital lies 5,100
+        # road-km off by way of C2, beyond any market's reach.
+        [edge("road_1", "C1", "t1", 2000.), edge("road_2", "C2", "t1", 1500.),
+         edge("road_3", "C2", "t3", 900.), edge("road_4", "C2", "t4", 1600.)])
+    capital, other = by_id["market_C1"], by_id["market_C2"]
+    # Its own realm's market first, by road even where the road is long.
+    assert capital["towns"] == ["t1", "t2"] and other["towns"] == ["t3", "t4"]
+    ways = {**capital["collection_paths"], **other["collection_paths"]}
+    assert ways["t1"] == {"cost_km": 2000., "distance_km": 2000., "path_ids": ["road_1"], "basis": "recorded_route"}
+    assert ways["t2"]["basis"] == "no_recorded_route" and ways["t2"]["cost_km"] is None
+    assert ways["t2"]["straight_line_km"] == pytest.approx(212.9, abs=0.1)
+    assert ways["t3"]["basis"] == "recorded_route"
+    assert ways["t4"]["basis"] == "recorded_route_other_realm" and ways["t4"]["cost_km"] == 1600.
+    # A town's good costs its road to the seat, not nothing.
+    price = capital["prices"]["wine"]
+    assert (price["word"], price["method"], price["origin"], price["cost_km"]) == ("dear", "collection_path_cost", "t1", 2000.)
+    assert price["path_ids"] == ["road_1"] and price["price"] > markets.GOODS["wine"][2]
+    # A good whose only maker came by no route is listed, but never local.
+    assert "furs" in capital["supply"]
+    furs = capital["prices"]["furs"]
+    assert (furs["word"], furs["method"], furs["price"], furs["origin"]) == ("unknown", "no_recorded_route", None, "t2")
+    assert "furs" not in other["prices"]
+    # Another market's good costs the way to its seat and on to its maker.
+    wool = capital["prices"]["wool"]
+    assert (wool["from"], wool["origin"], wool["method"], wool["word"]) == ("market_C2", "t3", "mapped_path_cost", "rare")
+    assert wool["path_ids"] == ["road_1", "road_2", "road_3"] and wool["cost_km"] == 4400.
+    # Only the seat's own goods are local.
+    assert all((price["method"] == "local") == (price["origin"] == row["settlement"])
+               for row in by_id.values() for price in row["prices"].values())
+
+
+def test_bronze_is_cast_where_copper_and_tin_workings_meet_not_where_their_markets_do():
+    """Copper and tin were tested market seat to market seat: two workings
+    600 road-km apart made no bronze because their markets lay 3,200 apart."""
+    ground = {"species_known": False, "deposits_known": True, "places": {
+        "t1": {"minerals": [{"mineral": "copper", "name": "Red Hill"}]},
+        "t2": {"minerals": [{"mineral": "tin", "name": "Grey Pit"}]}}}
+
+    def world(between):
+        return routed({"C1": (0., {}), "C2": (30., {}), "t1": (12., {}), "t2": (18., {})},
+                      {"a": ("C1", "t1"), "b": ("C2", "t2")},
+                      [edge("road_1", "C1", "t1", 1300.), edge("road_2", "t1", "t2", between),
+                       edge("road_3", "t2", "C2", 1300.)], ground)
+
+    by_id = world(600.)
+    capital, other = by_id["market_C1"], by_id["market_C2"]
+    assert capital["market_connections"]["C2"]["cost_km"] == 3200. > markets.BRONZE_REACH_KM
+    assert capital["bronze_paths"] == other["bronze_paths"] == [
+        {"copper": "t1", "tin": "t2", "cost_km": 600., "distance_km": 600., "path_ids": ["road_2"], "basis": "mapped_path_cost"}]
+    assert "bronze" in capital["supply"] and "bronze" in other["supply"]
+    # Cast at the market's own working with the other metal brought to it.
+    assert (capital["prices"]["bronze"]["cost_km"], capital["prices"]["bronze"]["path_ids"]) == (1900., ["road_1", "road_2"])
+    assert (other["prices"]["bronze"]["cost_km"], other["prices"]["bronze"]["path_ids"]) == (1900., ["road_3", "road_2"])
+    by_id = world(1600.)
+    assert not any("bronze" in row["supply"] or row["bronze_paths"] for row in by_id.values())
+
+
 def test_resource_views_and_prompts_share_market_goods_and_keep_authored_replacements():
     lore = {"markets": [market("C1", {"iron": 2}, {})],
             "realms": [{"id": "C1", "name": "Realm", "capital": "C1"}],

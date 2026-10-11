@@ -118,11 +118,24 @@ def test_the_codex_the_dossiers_and_the_map_carry_the_markets(tmp_path):
     town = build_gazetteer_entry(str(world_dir), "cities:t1")
     trades = next(part for part in town["sections"] if part["id"] == "market")["facts"][0]
     assert trades["value"] == "Westhaven" and trades["status"] == "modelled"
+    # This world saved no routes, and the town's dossier says how it was placed.
+    assert "straight line" in trades["note"] and "unverified" in trades["note"]
     realm = build_gazetteer_entry(str(world_dir), "realms:C1")
     assert any(part["id"] == "trade" for part in realm["sections"])
     overlay = build_lore_overlay(str(world_dir))
     names = {row["name"]: row for row in overlay["features"] if row["category"] == "markets"}
     assert names["Market of Westhaven"]["icon"] == "market" and "Harbour wine" in names["Market of Westhaven"]["summary"]
+
+
+@pytest.mark.parametrize("way,words", [
+    ({"basis": "recorded_route", "cost_km": 1234.4, "distance_km": 1800.0}, ("most cheaply", "1,234 road-equivalent km")),
+    ({"basis": "recorded_route_other_realm", "cost_km": 900.0, "distance_km": 900.0}, ("no market of its own realm",)),
+    ({"basis": "no_recorded_route", "cost_km": None, "straight_line_km": 2140.2}, ("no recorded route", "2,140 km", "not priced")),
+])
+def test_a_towns_dossier_says_how_its_goods_reach_its_market(way, words):
+    from world.gazetteer import _collection_note
+    note = _collection_note(way)
+    assert all(word in note for word in words), note
 
 
 def test_the_browser_knows_the_same_goods_and_keeps_only_the_authors_changes():

@@ -261,9 +261,9 @@
             <label>Add a good<select data-market-add aria-label="Add a good to ${escapeHtml(row.name)}"><option value="">Add a good</option>${picker(goods)}</select></label>
           </fieldset>
           <details class="le-market-meta"><summary>Evidence and assumptions</summary>
-            <p>Goods come from local habitats, worked deposits and settlement descriptions where available. Local collection and craft knowledge are assumed; output, labour, demand and shipments are not measured.</p>
+            <p>Goods come from local habitats, worked deposits and settlement descriptions where available. Craft knowledge is assumed; output, labour, demand and shipments are not measured.</p>
             ${row.provenance?.ground_evidence?.sampling_version >= 2 ? `<p>Habitat readings use cell centres within ${escapeHtml(String(row.provenance.ground_evidence.land_radius_km))} km on land, or ${escapeHtml(String(row.provenance.ground_evidence.sea_radius_km))} km at sea for ports. Small habitats between samples and travel access are not resolved.</p>` : ''}
-            <p>${row.market_connections != null ? 'Outside suppliers follow recorded routes. Travel costs assume sea routes cost half as much per kilometre as roads.' : 'This saved market uses straight-line access estimates; mapped connectivity is unverified.'}</p>
+            <p>${row.market_connections != null ? 'Towns bring their goods to the market they reach most cheaply along recorded routes, and every good, its own towns’ too, is priced along the route to its nearest maker; a town with no route is listed, its goods unpriced. Travel costs assume sea routes cost half as much per kilometre as roads.' : 'This saved market uses straight-line access estimates; mapped connectivity is unverified.'}</p>
             ${(row.provenance?.ground_evidence?.missing || []).length ? `<p>Missing evidence: ${escapeHtml(row.provenance.ground_evidence.missing.join(', '))}.</p>` : ''}
           </details>
           <label>Market notes<textarea rows="2" maxlength="2000" data-market-notes aria-label="Notes on ${escapeHtml(row.name)}"

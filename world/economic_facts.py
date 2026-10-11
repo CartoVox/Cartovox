@@ -20,12 +20,17 @@ def resource_views(markets):
         source = {"market_id": market["id"], "supply": market.get("supply") or {},
                   "inputs": (market.get("provenance") or {}).get("source_fingerprint"),
                   "added": market.get("added") or [], "removed": market.get("removed") or []}
+        # The row carries the seat's name, but its goods are the whole
+        # collection area's; say whose, so the seat is not read as the maker.
+        towns = len(market.get("towns") or [])
+        area = (f"{market['name']} and the {towns} {'town' if towns == 1 else 'towns'} that bring goods to its market"
+                if towns else f"{market['name']} alone")
         resources.append({
             "id": f"resource_{market['id']}", "market_id": market["id"],
             "realm_id": market.get("realm_id"), "settlement_id": market.get("settlement"),
             "name": ", ".join(row["label"] for row in goods) or "No qualifying goods recorded",
             "category": "Local potential", "location": market["name"], "goods": goods,
-            "use": "Potential goods from this market's local collection area; output quantities and demand are not measured.",
+            "use": f"Potential goods of {area}; output quantities and demand are not measured.",
             "evidence": {"version": VERSION, "method": "market_supply_view", "scope": market.get("provenance", {}).get("scope"),
                          "source_fingerprint": digest(source), "supply_units": "relative goods availability index"},
             "field_status": {"name": "mixed" if market.get("added") else "modelled", "location": "measured", "goods": "mixed" if market.get("added") else "modelled"},

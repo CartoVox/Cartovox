@@ -74,7 +74,10 @@ def check_saved_economy(world_dir):
                 issues.append("Markets disagree with their recorded realm seats and settlements")
             for row in markets:
                 fresh = fresh_by_id.get(row["id"], {})
-                for field in ("raw_supply", "goods_evidence", "realm_id", "towns", "provenance"):
+                # The ways towns and metals reach the seat price its goods,
+                # so they are checked against the saved routes like the rest.
+                for field in ("raw_supply", "goods_evidence", "realm_id", "towns", "collection_paths",
+                              "bronze_paths", "provenance"):
                     if row.get(field) != fresh.get(field):
                         issues.append(f"{row['id']}.{field} disagrees with source settlements and ground")
         elif summary is not None:

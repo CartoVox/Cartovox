@@ -111,16 +111,25 @@ def _ground(**places):
             "places": {key: {"site": _site(), **value} for key, value in places.items()}}
 
 
-def test_copper_and_tin_brought_to_one_market_are_cast_into_bronze():
+def test_copper_and_tin_workings_within_reach_of_each_other_are_cast_into_bronze():
     tin = {"minerals": [{"mineral": "tin", "grade": "rich", "name": "Varkesh Tin Mines",
                          "reason": "tin-bearing granite where two plates collided"}]}
     copper = {"minerals": [{"mineral": "copper", "grade": "workable", "name": "The Copper Hills of Brack"}]}
-    summary, lore = _marketed(_ground(t1=tin, t2=copper))
+    # Copper at the capital, tin at Brack 980 km off (this world saved no
+    # routes, so the straight line stands in for one): the bronze is cast at
+    # the capital's own copper with Brack's tin, and costs Brack's distance.
+    summary, lore = _marketed(_ground(t1=tin, C1=copper))
     markets.apply(lore, {}, summary["names"])
     by_id = {row["id"]: row for row in lore["markets"]}
     capital, east = by_id["market_C1"], by_id["market_s1"]
     assert {"tin", "copper", "bronze"} <= set(capital["supply"])
     assert "bronze" not in east["supply"]
+    assert capital["prices"]["bronze"]["word"] == "fair" and capital["prices"]["bronze"]["origin"] == "t1"
+    # Sharing a market is not enough: the two workings must meet. Brack and
+    # Cole both bring their metal to the capital but lie 1,676 km apart.
+    summary, lore = _marketed(_ground(t1=tin, t2=copper))
+    capital = lore["markets"][0]
+    assert {"tin", "copper"} <= set(capital["supply"]) and "bronze" not in capital["supply"]
     # Tin alone makes no bronze.
     summary, lore = _marketed(_ground(t1=tin))
     assert "bronze" not in lore["markets"][0]["supply"]

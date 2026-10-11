@@ -2509,6 +2509,25 @@ def _trade_section(world: _World, realm: Mapping[str, Any]) -> Optional[Dict[str
               "proposed names and descriptions based on local goods potential")])
 
 
+def _collection_note(way: Optional[Mapping[str, Any]]) -> str:
+    """How a town's goods reach its market, from the way it was assigned by
+    (world/markets.py ``collection_paths``)."""
+    from .markets import REACH_KM
+    way = way or {}
+    basis = way.get("basis")
+    if basis in ("recorded_route", "recorded_route_other_realm") and way.get("cost_km") is not None:
+        lead = ("the market it reaches most cheaply along recorded routes" if basis == "recorded_route" else
+                "no market of its own realm is within reach by recorded route; the cheapest of any realm")
+        return (f"{lead}, {way['cost_km']:,.0f} road-equivalent km ({way['distance_km']:,.0f} km of road, "
+                "sea lane or railway); collection along it is assumed, not observed")
+    if basis == "no_recorded_route":
+        return (f"no recorded route within {REACH_KM:,.0f} road-equivalent km of any market; joined the nearest "
+                f"by distance ({way.get('straight_line_km') or 0:,.0f} km), so its goods are listed there but not priced")
+    if basis == "straight_line_proxy":
+        return "nearest market of its realm by straight line; this world saved no routes, so access is unverified"
+    return "nearest market in its realm when assigned; local collection is assumed, not proven by a route"
+
+
 def _market_section(world: _World, fid: str) -> Optional[Dict[str, Any]]:
     """The market a settlement is, or trades at (world/markets.py)."""
     from .markets import market_of, specialty_line
@@ -2525,10 +2544,14 @@ def _market_section(world: _World, fid: str) -> Optional[Dict[str, Any]]:
     if market.get("settlement") != fid:
         return _section("market", "Market", [
             _fact("Local collection market", str(market.get('name')), MODELLED,
-                  "nearest market in its realm when assigned; local collection is assumed, not proven by a route")] + known)
+                  _collection_note((market.get("collection_paths") or {}).get(fid)))] + known)
     status = AUTHORED if (market.get("field_status") or {}).get("famous_for") == "author" else SUGGESTION
     others = [str(item.get("name")) for item in specialties if item is not own and item.get("name")]
-    facts = [_fact("Market", f"a {market.get('tier')} collecting from {len(market.get('towns') or [])} towns", MODELLED),
+    stranded = sum((way or {}).get("basis") == "no_recorded_route"
+                   for way in (market.get("collection_paths") or {}).values())
+    facts = [_fact("Market", f"a {market.get('tier')} collecting from {len(market.get('towns') or [])} towns", MODELLED,
+                   f"{stranded} of them {'has' if stranded == 1 else 'have'} no recorded route here; "
+                   "their goods are listed but not priced" if stranded else ""),
              *known,
              _fact("Famous for", str(market.get("famous_for") or ""), status, str(market.get("notes") or "")),
              _fact("Its towns' specialties", ", ".join(others[:6]) + (f", and {len(others) - 6} more" if len(others) > 6 else ""),
