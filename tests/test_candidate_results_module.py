@@ -160,9 +160,10 @@ def test_search_uses_the_exact_contract_and_focuses_the_measured_answer():
         return {{ok:true,status:200,async json(){{return {{results:{json.dumps(rows)},
           budget:18,pass_count:7,messages:[{{level:'note',message:'Measured'}}]}};}}}};}}
       const controller=candidateResults.create({{document,state,elements,fetch,
-        escapeHtml,collectBrief:()=>({{thesis:'A measured world'}}),
+        escapeHtml,generationInputs:()=>({{brief:{{thesis:'A measured world'}},
+          overrides:{{rain:2,orbit:3}},planet_profile:'greenhouse',
+          tectonic_intent:{{plates:[{{id:'p1',lat:1,lon:2}}]}}}}),
         generationSeedValue:()=>60613,renderCreateContract:()=>calls.contract+=1,
-        collectSettingsOverrides:()=>({{rain:2}}),
         buildTasteProfile:()=>({{influence:'balanced',liked:[],rejected:[]}}),
         saveWorkspace:()=>calls.saved+=1,renderTaste:()=>{{}},
         searchSummary:data=>`${{data.pass_count}} of ${{data.budget}} structures`,
@@ -177,6 +178,7 @@ def test_search_uses_the_exact_contract_and_focuses_the_measured_answer():
         scanHidden:elements.seedScanStatus.classList.contains('hidden'),
         scroll:elements.seedGrid.scrollCount,focus:first.focusCount}})));
     """)
+    # The build's own structural inputs, as generationInputs gives them.
     assert result["calls"]["requests"] == [["/api/search", {
         "brief": {"thesis": "A measured world"},
         "count": 12,
@@ -184,7 +186,9 @@ def test_search_uses_the_exact_contract_and_focuses_the_measured_answer():
         "search_seed": 60613,
         "width": 240,
         "height": 120,
-        "overrides": {"rain": 2},
+        "overrides": {"rain": 2, "orbit": 3},
+        "planet_profile": "greenhouse",
+        "tectonic_intent": {"plates": [{"id": "p1", "lat": 1, "lon": 2}]},
         "taste_profile": {
             "influence": "balanced", "liked": [], "rejected": []},
         "progressive": True,
@@ -216,7 +220,7 @@ def test_progressive_results_keep_an_early_choice_and_names_at_completion():
       const snapshots=[];let calls=0;
       const controller=candidateResults.create({{document,state,elements,
         fetch:async()=>({{ok:true,json:async()=>replies[calls++]}}),
-        generationSeedValue:()=>7,collectBrief:()=>({{}}),
+        generationSeedValue:()=>7,generationInputs:()=>({{}}),
         pause:async()=>{{snapshots.push({{scanning:state.isScanning,
           seeds:state.candidateWorlds.map(x=>x.seed)}});
           state.candidateSelected=11;state.compareSeeds.add(11);
@@ -249,7 +253,7 @@ def test_disposal_discards_a_late_search_result_and_pending_note():
         candidateCuration:{},compareSeeds:new Set(),candidateFilter:'all',
         candidateSort:'score',isScanning:false};
       const controller=candidateResults.create({document,state,elements,fetch,
-        generationSeedValue:()=>7,collectBrief:()=>({}),
+        generationSeedValue:()=>7,generationInputs:()=>({}),
         requestTextInput:()=>note});
       controller.init();const pendingSearch=controller.search(6);
       const pendingNote=controller.curate(5,'note');controller.dispose();
@@ -278,7 +282,7 @@ def test_waiting_view_recovers_after_failure_and_keeps_prior_results_during_resc
       elements.seedGrid.innerHTML='No worlds yet';
       const controller=candidateResults.create({document,state,elements,escapeHtml,
         fetch:()=>new Promise(resolve=>pending.push(resolve)),
-        generationSeedValue:()=>7,collectBrief:()=>({thesis:'An island world'}),
+        generationSeedValue:()=>7,generationInputs:()=>({brief:{thesis:'An island world'}}),
         renderProductState:(host,model)=>host.innerHTML=model.title});
       controller.init();
       (async()=>{

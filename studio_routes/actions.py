@@ -6,7 +6,6 @@ import base64
 import binascii
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-import dataclasses
 import math
 import os
 import re
@@ -85,6 +84,15 @@ def post_scan(body: Body, _params: Mapping[str, str],
     return JsonResponse({"results": results})
 
 
+def _search_inputs(body: Body) -> dict[str, Any]:
+    """The search's structural inputs, read the way the build reads its own."""
+    from world.generation_inputs import structural_inputs
+    inputs = structural_inputs(body)
+    return {"expert_overrides": inputs["overrides"],
+            "planet_profile": inputs["planet_profile"],
+            "tectonic_intent": inputs["tectonic_intent"]}
+
+
 def post_search(body: Body, _params: Mapping[str, str],
                 _context: Context) -> JsonResponse:
     from world.search import search_candidates
@@ -94,7 +102,7 @@ def post_search(body: Body, _params: Mapping[str, str],
         search_seed=body.get("search_seed", 60613),
         width=min(480, max(60, int(body.get("width", 240)))),
         height=min(240, max(30, int(body.get("height", 120)))),
-        expert_overrides=body.get("overrides") or {},
+        **_search_inputs(body),
         taste_profile=body.get("taste_profile") or {},
         on_progress=progress, cancelled=cancelled))
     if progressive is not None:
@@ -107,7 +115,7 @@ def post_search(body: Body, _params: Mapping[str, str],
         search_seed=body.get("search_seed", 60613),
         width=body.get("width", 240),
         height=body.get("height", 120),
-        expert_overrides=body.get("overrides") or {},
+        **_search_inputs(body),
         taste_profile=body.get("taste_profile") or {},
     ))
 
@@ -127,7 +135,7 @@ def post_variations(body: Body, _params: Mapping[str, str],
         parent_seed, body.get("brief"), count=body.get("count", 24),
         width=min(480, max(60, int(body.get("width", 240)))),
         height=min(240, max(30, int(body.get("height", 120)))),
-        expert_overrides=body.get("overrides") or {},
+        **_search_inputs(body),
         taste_profile=body.get("taste_profile") or {},
         on_progress=progress, cancelled=cancelled))
     if progressive is not None:
@@ -137,14 +145,16 @@ def post_variations(body: Body, _params: Mapping[str, str],
         count=body.get("count", 24),
         width=body.get("width", 240),
         height=body.get("height", 120),
-        expert_overrides=body.get("overrides") or {},
+        **_search_inputs(body),
         taste_profile=body.get("taste_profile") or {},
     ))
 
 
 def post_preview(body: Body, _params: Mapping[str, str],
                  _context: Context) -> JsonResponse:
-    from world.brief import compile_brief
+    from world.brief import normalize_brief, validate_brief
+    from world.generation_inputs import (compiled_overrides, inputs_hash,
+                                         intent_as_built, structural_inputs)
     from world.metrics import evaluate_brief_contract, story_affordances
     from world.preview import generate_preview
 
@@ -154,29 +164,27 @@ def post_preview(body: Body, _params: Mapping[str, str],
     preset = body.get("preset", "balanced")
     width = body.get("width", 720)
     height = body.get("height", 360)
-    overrides = body.get("overrides", None)
-    brief = body.get("brief") if isinstance(body.get("brief"), dict) else None
+    # The build's own structural inputs, read the way the search reads them:
+    # a preview of a seed is the world that seed builds, drawn smaller.
+    inputs = structural_inputs(body)
+    intent = intent_as_built(inputs["tectonic_intent"])
+    brief = inputs["brief"]
     if brief:
-        cfg, resolved, messages = compile_brief(
-            brief, seed=seed, width=width, height=height,
-            expert_overrides=overrides or {})
-        preset = resolved["topology"]["archetype"]
-        # ``generate_preview`` owns grid replacement; pass every other
-        # resolved value so the preview matches the committed recipe.
-        resolved_values = {field.name: getattr(cfg, field.name)
-                           for field in dataclasses.fields(cfg)
-                           if field.name not in (
-                               "seed", "width", "height", "out_dir")}
+        preset, overrides = compiled_overrides(inputs)
         preview = generate_preview(seed, preset=preset, width=width,
-                                   height=height, overrides=resolved_values)
+                                   height=height, overrides=overrides,
+                                   tectonic_intent=intent)
+        normalised = normalize_brief(brief)
         preview["contract"] = evaluate_brief_contract(
-            brief, preview["metrics"])
+            normalised, preview["metrics"])
         preview["story_affordances"] = story_affordances(
-            preview["metrics"], preset, brief.get("avoid"))
-        preview["brief_messages"] = messages
+            preview["metrics"], preset, normalised.get("avoid"))
+        preview["brief_messages"] = validate_brief(brief)
     else:
         preview = generate_preview(seed, preset=preset, width=width,
-                                   height=height, overrides=overrides)
+                                   height=height, overrides=body.get("overrides", None),
+                                   tectonic_intent=intent)
+    preview["inputs_hash"] = inputs_hash(inputs)
     return JsonResponse(preview)
 
 

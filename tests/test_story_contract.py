@@ -154,7 +154,8 @@ def test_a_scarce_hard_match_precedes_better_scoring_alternatives():
     brief['prefer'] = ['many islands', 'broken coast', 'inner sea']
     worlds = {}
 
-    def preview(seed, archetype, width, height, overrides, include_image):
+    def preview(seed, archetype, width, height, overrides, include_image,
+                tectonic_intent=None):
         if seed not in worlds:
             # One continent off, so the near misses still outscore the match
             # on everything else: a miss is ranked by how far it misses, and

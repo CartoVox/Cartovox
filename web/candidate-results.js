@@ -15,11 +15,12 @@
       const request = context.fetch;
       const escapeHtml = context.escapeHtml || (value => String(value));
       const renderProductState = context.renderProductState || (() => {});
-      const collectBrief = context.collectBrief || (() => null);
+      // The structural inputs every search is drawn from, the build's own
+      // (AtlasCreateWorkflow.generationInputs): brief, planet + Advanced
+      // overrides, planet and tectonic drawing.
+      const generationInputs = context.generationInputs || (() => ({}));
       const generationSeedValue = context.generationSeedValue || (() => null);
       const renderCreateContract = context.renderCreateContract || (() => {});
-      const collectSettingsOverrides = context.collectSettingsOverrides
-        || (() => ({}));
       const buildTasteProfile = context.buildTasteProfile || (() => ({}));
       const saveWorkspace = context.saveWorkspace || (() => true);
       const renderTaste = context.renderTaste || (() => {});
@@ -204,7 +205,7 @@
         if (elements.seedScanStatus?.dataset) {
           elements.seedScanStatus.dataset.interactionState = 'loading';
         }
-        const brief = collectBrief();
+        const inputs = generationInputs();
         const budget = parseInt(
           doc.getElementById?.('brief-budget')?.value || '36', 10);
         if (elements.scanStatusText) {
@@ -278,15 +279,13 @@
           const endpoint = baseSeed === null ? '/api/search' : '/api/variations';
           const payload = baseSeed === null
             ? {
-              brief, count, budget, search_seed: contractSeed,
+              ...inputs, count, budget, search_seed: contractSeed,
               width: 240, height: 120,
-              overrides: collectSettingsOverrides(),
               taste_profile: buildTasteProfile(),
               progressive: true,
             }
             : {
-              brief, count, parent_seed: baseSeed, width: 240, height: 120,
-              overrides: collectSettingsOverrides(),
+              ...inputs, count, parent_seed: baseSeed, width: 240, height: 120,
               taste_profile: buildTasteProfile(),
               progressive: true,
             };

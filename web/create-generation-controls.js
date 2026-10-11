@@ -89,14 +89,22 @@
           ?? null;
       }
 
+      /* Everything a search is drawn from, as one string: the brief as it
+         was last collected, the planet's settings, the Advanced changes, the
+         planet and the tectonic drawing (AtlasCreateWorkflow.generationInputs).
+         A shortlist, a sharp map or a previewed seed made from other inputs
+         is stale, so changing the planet or a setting stales it as surely as
+         editing the brief. */
       function briefSignature() {
         const brief = state.activeBrief || {
           thesis: node('brief-thesis')?.value || '',
           must_have: node('brief-must-have')?.value || '',
           avoid: node('brief-avoid')?.value || '',
         };
+        const inputs = context.generationInputs?.({ brief }) || { brief };
+        if (workflow?.inputsSignature) return workflow.inputsSignature(inputs);
         try {
-          return JSON.stringify(brief);
+          return JSON.stringify(inputs);
         } catch (_error) {
           return '';
         }

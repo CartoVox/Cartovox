@@ -112,14 +112,29 @@ def image_to_base64(img: Image.Image, format: str = "JPEG", quality: int = 85) -
 # Core Preview Generator
 # ---------------------------------------------------------------------------
 
-def structure_for_config(cfg: PlanetConfig, seed: int):
-    """The tectonic stage alone, recentred the way a build recentres it."""
+def structure_for_config(cfg: PlanetConfig, seed: int,
+                         tectonic_intent: Optional[Dict[str, Any]] = None):
+    """The tectonic stage alone, as a build leaves it before the climate.
+
+    In the build's order (``override._simulate_terrain``): the plates, with
+    the author's tectonic drawing if there is one (the build reads it from
+    the file it writes; ``generation_inputs.intent_as_built`` is that same
+    reading); land levelled to a plain when Mountains is "None: flat"; and
+    the seam moved into open ocean unless a drawing holds the frame.
+    """
+    from .flat_land import apply_land_relief
+    from .frame import frame_is_held
     grid = Grid(cfg.width, cfg.height, cfg.radius_km)
     rng = np.random.default_rng(seed)
     tec = Tectonics(grid, cfg, rng)
+    if tectonic_intent is not None:
+        tec.intent = tectonic_intent
     elev = tec.run()
     land = tec.land
-    if cfg.center_continents:
+    elev, levelled = apply_land_relief(cfg, grid, elev)
+    if levelled:
+        tec.elevation = elev
+    if cfg.center_continents and not frame_is_held(tec.intent):
         shift = best_seam_shift(grid, land, cfg.seam_window_km)
         if shift:
             recenter_fields(tec, shift, grid.h, grid.w)
@@ -133,11 +148,15 @@ def generate_preview(
     width: int = 360,
     height: int = 180,
     overrides: Optional[Dict[str, Any]] = None,
-    include_image: bool = True
+    include_image: bool = True,
+    tectonic_intent: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Generate a fast preview of a world in ~0.3-0.6 seconds.
-    
+
+    ``tectonic_intent`` is the author's tectonic drawing as the build will
+    read it (``generation_inputs.intent_as_built``), or None.
+
     Returns:
         dict with metadata, geographical statistics, and base64 thumbnail image.
     """
@@ -153,7 +172,7 @@ def generate_preview(
     cfg = apply_dict_overrides(cfg, overrides)
 
 
-    grid, tec, elev, land = structure_for_config(cfg, seed)
+    grid, tec, elev, land = structure_for_config(cfg, seed, tectonic_intent)
 
     # Measure geography
     area = grid.cell_area_km2

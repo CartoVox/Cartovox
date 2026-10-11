@@ -22,9 +22,9 @@
       const renderWorldDashboard = context.renderWorldDashboard || (() => {});
       const renderStatsStrip = context.renderStatsStrip || (() => {});
       const renderActiveCodexView = context.renderActiveCodexView || (() => {});
-      const collectBrief = context.collectBrief || (() => null);
-      const collectSettingsOverrides = context.collectSettingsOverrides
-        || (() => ({}));
+      // The build's structural inputs (AtlasCreateWorkflow.generationInputs),
+      // so the preview of a seed is the world that seed builds.
+      const generationInputs = context.generationInputs || (() => ({}));
       const generationAction = context.generationAction
         || (() => ({ label: 'Generate this world' }));
       const syncPresetUI = context.syncPresetUI || (() => {});
@@ -168,8 +168,7 @@
               preset,
               width: 720,
               height: 360,
-              brief: collectBrief(),
-              overrides: collectSettingsOverrides(),
+              ...generationInputs(),
             }),
           });
           if (!isCurrent(version)) return null;

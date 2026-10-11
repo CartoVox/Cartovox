@@ -44,8 +44,9 @@
       const ImageConstructor = context.Image;
       const Globe = context.Globe || null;
       const select = context.select || (() => false);
-      const collectBrief = context.collectBrief || (() => null);
-      const collectSettingsOverrides = context.collectSettingsOverrides || (() => ({}));
+      // The build's structural inputs (AtlasCreateWorkflow.generationInputs):
+      // Choose's sharp map, and its checks, are the world the build makes.
+      const generationInputs = context.generationInputs || (() => ({}));
       const briefSignature = context.briefSignature || (() => '');
       const seedValue = context.seedValue || (() => null);
       const onSharp = context.onSharp || (() => {});
@@ -535,8 +536,7 @@
             preset: subject.preset,
             width: pass.width,
             height: pass.height,
-            brief: collectBrief(),
-            overrides: collectSettingsOverrides(),
+            ...generationInputs(),
           }),
         });
         const data = await response.json();

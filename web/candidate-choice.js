@@ -24,7 +24,7 @@
     'use strict';
 
     const NOT_CHOSEN = 'Pick a candidate first';
-    const STALE = 'The brief changed since this search';
+    const STALE = 'The brief or its settings changed since this search';
     const TOO_FEW = 'Pick two to six with Compare';
 
     function create(context = {}) {

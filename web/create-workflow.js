@@ -216,6 +216,43 @@
     };
   }
 
+  /* What a world is built from, structurally. The candidate search, its
+     progressive job, the 24 variations, every preview and the build all
+     send exactly these four fields, made here, so a card is drawn from the
+     inputs its build will be given (world/generation_inputs.py reads them).
+     The planet's settings go down first and the author's Advanced changes
+     on top, as the build has always composed them. */
+  function generationInputs(parts = {}) {
+    const object = value => (value && typeof value === 'object' && !Array.isArray(value)
+      ? value : null);
+    const profile = parts.planetProfile;
+    return {
+      brief: object(parts.brief),
+      overrides: { ...(object(parts.planetOverrides) || {}),
+        ...(object(parts.settingsOverrides) || {}) },
+      planet_profile: typeof profile === 'string' && profile ? profile : null,
+      tectonic_intent: object(parts.tectonicIntent),
+    };
+  }
+
+  /* One set of inputs as text, the same whatever order its keys were set
+     in: a search remembers it, and a card is stale once it differs. */
+  function inputsSignature(inputs) {
+    const canonical = value => {
+      if (Array.isArray(value)) return value.map(canonical);
+      if (value && typeof value === 'object') {
+        return Object.fromEntries(Object.keys(value).sort()
+          .map(key => [key, canonical(value[key])]));
+      }
+      return value;
+    };
+    try {
+      return JSON.stringify(canonical(inputs ?? null));
+    } catch (_error) {
+      return '';
+    }
+  }
+
   return {
     SKIPPED,
     initialRouteState,
@@ -230,5 +267,7 @@
     seedValue,
     defaultsForPurpose,
     resolvedControls,
+    generationInputs,
+    inputsSignature,
   };
 }));

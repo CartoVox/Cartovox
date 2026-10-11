@@ -853,9 +853,12 @@ def post_generate(body: Body, context: Context,
     if not isinstance(world_name, str) or len(world_name) > 120:
         return JsonResponse({"error": "World name must be text of at most 120 characters"}, 400)
     world_name = " ".join(world_name.split())
-    user_overrides = body.get("overrides") or {}
-    world_brief = (body.get("brief")
-                   if isinstance(body.get("brief"), dict) else None)
+    # The structural inputs, read by the same function the candidate search
+    # and every preview read theirs with (world/generation_inputs.py).
+    from world.generation_inputs import structural_inputs
+    inputs = structural_inputs(body)
+    user_overrides = inputs["overrides"]
+    world_brief = inputs["brief"]
     if world_brief:
         # A brief that contradicts itself is refused here, with the reasons,
         # the way every other request this route cannot run is refused.
@@ -915,12 +918,8 @@ def post_generate(body: Body, context: Context,
 
     # An intent may arrive inline, so a client never has to write a file to
     # place a plate seed or a shield.
-    tectonic_intent = None
-    if isinstance(body.get("tectonic_intent"), dict):
-        from world.tectonic_intent import is_empty, normalise
-        candidate = normalise(body["tectonic_intent"])
-        if not is_empty(candidate):
-            tectonic_intent = candidate
+    from world.generation_inputs import tectonic_intent as accepted_intent
+    tectonic_intent = accepted_intent(inputs["tectonic_intent"])
 
     foundation_path = ""
     if foundation_history_id:

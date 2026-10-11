@@ -738,6 +738,44 @@ def test_a_chosen_candidate_holds_the_seed_until_a_seed_is_entered_on_purpose():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_shortlist_goes_stale_when_the_planet_a_setting_or_the_drawing_changes():
+    """The search was drawn from the brief, the planet's settings, the
+    Advanced changes, the planet and the tectonic drawing; the build of its
+    candidate is given all five, so changing any of them stales the
+    shortlist, as editing the brief always did."""
+    result = _run("""
+      const state={activePreset:'balanced',candidateWorlds:[{seed:41}],
+        candidateSelected:41,settingsValues:{},settingsBaseline:{},
+        activeBrief:{thesis:'An inner sea'}};
+      let planet={polar_sst_c:-30};let profile='thin_cold';let settings={};let intent=null;
+      controls['brief-thesis'].value='An inner sea';
+      elements.headerSeedInput.value='41';
+      const controller=createControls.create({document,state,elements,storage,
+        workflow:createWorkflow,previewSeed:()=>{},rollBatch:()=>{},
+        generationInputs:(options={})=>createWorkflow.generationInputs({
+          brief:'brief' in options?options.brief:state.activeBrief,
+          planetOverrides:planet,settingsOverrides:settings,planetProfile:profile,
+          tectonicIntent:intent})});
+      controller.init();
+      state.createCandidateBrief=controller.briefSignature();
+      const rows={fresh:controller.chosenSeed()};
+      for (const [name,change,undo] of [
+          ['planet',()=>{planet={polar_sst_c:-12};},()=>{planet={polar_sst_c:-30};}],
+          ['profile',()=>{profile='glaciated';},()=>{profile='thin_cold';}],
+          ['setting',()=>{settings={n_plates:9};},()=>{settings={};}],
+          ['drawing',()=>{intent={plates:[{id:'p',lat:0,lon:0}]};},()=>{intent=null;}],
+          ['brief',()=>{state.activeBrief={thesis:'A dry world'};},
+            ()=>{state.activeBrief={thesis:'An inner sea'};}]]) {
+        change();rows[name]=controller.chosenSeed();undo();
+      }
+      rows.back=controller.chosenSeed();
+      process.stdout.write(JSON.stringify(rows));
+    """)
+    assert result == {"fresh": 41, "planet": None, "profile": None, "setting": None,
+                      "drawing": None, "brief": None, "back": 41}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_what_to_make_is_one_choice_written_through_the_tier_and_the_atlas():
     """The four choices on the Build sheet are a view of the two saved
     controls: choosing one writes the tier radios and the atlas switch (with

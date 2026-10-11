@@ -40,8 +40,11 @@
       const ImageConstructor = context.Image || null;
       const settings = context.settings || {};
       const escapeHtml = context.escapeHtml || (value => String(value));
-      const collectBrief = context.collectBrief || (() => null);
       const collectSettingsOverrides = context.collectSettingsOverrides || (() => ({}));
+      // The build's structural inputs (AtlasCreateWorkflow.generationInputs)
+      // with this side's settings in place of the Advanced changes: both maps
+      // stand on the planet and the tectonic drawing the build will use.
+      const generationInputs = context.generationInputs || (() => ({}));
       const refreshCost = context.refreshCost || (() => {});
       const schedule = context.setTimeout || ((callback, delay) => setTimeout(callback, delay));
       const cancel = context.clearTimeout || (timer => clearTimeout(timer));
@@ -115,8 +118,7 @@
           preset: state.settingsPreset || state.activePreset || 'balanced',
           width: SIZE.width,
           height: SIZE.height,
-          brief: collectBrief(),
-          overrides: overridesFor(which),
+          ...generationInputs({ settingsOverrides: overridesFor(which) }),
         };
         return { key: JSON.stringify(body), body };
       }

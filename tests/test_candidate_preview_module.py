@@ -76,8 +76,8 @@ def test_candidate_selection_builds_an_explicit_unsaved_preview():
         renderWorldDashboard:value=>calls.dashboards.push(value),
         renderStatsStrip:value=>calls.stats.push(value),
         renderActiveCodexView:()=>calls.codex+=1,
-        collectBrief:()=>({thesis:'Inner sea'}),
-        collectSettingsOverrides:()=>({rainfall:2}),
+        generationInputs:()=>({brief:{thesis:'Inner sea'},overrides:{rainfall:2},
+          planet_profile:'thin_cold',tectonic_intent:null}),
         generationAction:()=>({label:'Create Quick world'}),
         syncPresetUI:value=>calls.presets.push(value),
         switchTab:value=>calls.tabs.push(value),
@@ -102,6 +102,8 @@ def test_candidate_selection_builds_an_explicit_unsaved_preview():
         "height": 360,
         "brief": {"thesis": "Inner sea"},
         "overrides": {"rainfall": 2},
+        "planet_profile": "thin_cold",
+        "tectonic_intent": None,
     }, None]]
     assert result["state"]["activeWorldId"] is None
     assert result["state"]["previewReturnWorldId"] == "saved-1"

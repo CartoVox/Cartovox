@@ -511,7 +511,7 @@ class TasteGuidanceTests(unittest.TestCase):
             {"rule": "many islands", "priority": "must"}]
 
         def fake_preview(seed, archetype, width, height, overrides,
-                         include_image):
+                         include_image, tectonic_intent=None):
             passes = int(seed) % 2 == 1
             metrics = {
                 "shape_signature": ([12] if not passes else [2]) * 288,
@@ -559,7 +559,7 @@ class TasteGuidanceTests(unittest.TestCase):
 class CandidateVisibilityTests(unittest.TestCase):
     def test_controlled_variations_return_all_24_evaluated_structures(self):
         def fake_preview(seed, archetype, width, height, overrides,
-                         include_image):
+                         include_image, tectonic_intent=None):
             return {
                 "seed": int(seed),
                 "preset": archetype,

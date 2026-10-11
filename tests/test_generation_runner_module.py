@@ -16,8 +16,10 @@ NODE = shutil.which("node")
 
 def _run(script):
     module = (WEB / "generation-runner.js").as_posix()
+    workflow = (WEB / "create-workflow.js").as_posix()
     source = textwrap.dedent(f"""
         const generationRunner = require({json.dumps(module)});
+        const workflow = require({json.dumps(workflow)});
         function node(id) {{
           const classes=new Set();const attributes=new Map();
           return {{id,value:'',checked:false,disabled:false,hidden:false,
@@ -84,14 +86,13 @@ def test_start_preserves_recipe_before_exact_request_and_hands_off_to_poller():
         formatDuration:value=>`${value}s`,setInterval,clearInterval,
         seedValue:value=>/^\\d+$/.test(String(value))?Number(value):null,
         syncPresetUI:value=>order.push(`preset:${value}`),
-        planetOverrides:()=>({rain:1,orbit:3}),
-        collectSettingsOverrides:()=>({rain:2}),
+        generationInputs:()=>workflow.generationInputs({brief:{thesis:'A divided sea'},
+          planetOverrides:{rain:1,orbit:3},settingsOverrides:{rain:2},
+          planetProfile:'glaciated',tectonicIntent:{mode:'guided'}}),
         rememberGenerationRecipe:preset=>{order.push(`remember:${preset}`);
           return {id:'auto'};},setGenerationRecipeNote:value=>notes.push(value),
         collectAtlasOptions:()=>({quality:'publication',include_world:true}),
-        collectBrief:()=>({thesis:'A divided sea'}),
         nationBriefPayload:()=>({realms:[{name:'North'}]}),
-        directorPayload:()=>({mode:'guided'}),
         resetDockDismissal:()=>order.push('reset-dock')});
       controller.init();
       controller.start('0','archipelago',{foundationHistoryId:'era-2'}).then(value=>{
@@ -112,6 +113,7 @@ def test_start_preserves_recipe_before_exact_request_and_hands_off_to_poller():
         "tier": "quick", "overrides": {"rain": 2, "orbit": 3},
         "memory_profile": "standard",
         "brief": {"thesis": "A divided sea"},
+        "planet_profile": "glaciated",
         "foundation_history_id": "era-2", "terrain_import": None,
         "nation_brief": {"realms": [{"name": "North"}]},
         "tectonic_intent": {"mode": "guided"},

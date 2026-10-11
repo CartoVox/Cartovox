@@ -83,6 +83,8 @@
             fetch: (...args) => window.fetch(...args),
             // The other half of the world shape, for the contract line.
             planetProfileName: () => services.planetClassificationDomain.profileName(),
+            // The inputs a search was made from, signed to tell when it is stale.
+            generationInputs: options => generationInputs(options),
             previewSeed: actions.previewSeed,
             switchTab: actions.switchTab,
             openWorld: worldId => actions.loadWorldIntoStudio(worldId, { fresh: true }),
@@ -124,14 +126,11 @@
           seedValue: value => window.AtlasCreateWorkflow.seedValue(value),
           switchTab: actions.switchTab,
           syncPresetUI: actions.syncPresetUI,
-          planetOverrides: actions.planetOverrides,
-          collectSettingsOverrides: actions.collectSettingsOverrides,
+          generationInputs: () => generationInputs(),
           rememberGenerationRecipe: actions.rememberGenerationRecipe,
           setGenerationRecipeNote: actions.setGenerationRecipeNote,
           collectAtlasOptions,
-          collectBrief: actions.collectBrief,
           nationBriefPayload: actions.nationBriefPayload,
-          directorPayload: actions.directorPayload,
           resetDockDismissal: () => services.generationJobsDomain.resetDismissal(),
           showDock: job => services.generationJobsDomain.render(job),
           // A run blocked by an unchecked foundation map offers to drop it rather
@@ -160,6 +159,23 @@
 
       function generationSeedValue() {
         return services.createGenerationControlsDomain.seedValue();
+      }
+
+      /* The structural inputs of a world, from the page: the one place the
+         search, the variations, every preview and the build get them.
+         `brief` stands in for the collected brief (the staleness signature
+         reads the brief as it was last collected, without collecting), and
+         `settingsOverrides` for the Advanced changes (the Advanced preview
+         draws the preset's side without them). */
+      function generationInputs(options = {}) {
+        return window.AtlasCreateWorkflow.generationInputs({
+          brief: 'brief' in options ? options.brief : actions.collectBrief(),
+          planetOverrides: actions.planetOverrides(),
+          settingsOverrides: 'settingsOverrides' in options
+            ? options.settingsOverrides : actions.collectSettingsOverrides(),
+          planetProfile: services.planetClassificationDomain?.currentProfile?.() || null,
+          tectonicIntent: actions.directorPayload(),
+        });
       }
 
       function renderCreateContractInputs() {
@@ -321,6 +337,7 @@
         currentGenerationActionModel,
         syncGenerationAction,
         generationSeedValue,
+        generationInputs,
         renderCreateContractInputs,
         focusInvalidGenerationSeed,
         saveGenerationPreferences,

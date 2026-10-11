@@ -379,10 +379,12 @@
         }
         context.syncPresetUI?.(preset);
 
-        const overrides = {
-          ...(context.planetOverrides?.() || {}),
-          ...(context.collectSettingsOverrides?.() || {}),
-        };
+        // The brief, the planet's settings with the Advanced changes on top,
+        // the planet and the tectonic drawing: the same inputs, from the same
+        // function, that the candidate search and every preview are drawn
+        // from, so the world built is the one its card showed.
+        const inputs = context.generationInputs?.() || {};
+        const overrides = inputs.overrides || {};
         const overrideCount = Object.keys(overrides).length;
         state.rememberedRecipe = context.rememberGenerationRecipe?.(preset)
           || null;
@@ -396,7 +398,6 @@
           return ['sketch', 'quick', 'full'].includes(chosen?.value)
             ? chosen.value : 'full';
         })();
-        const brief = context.collectBrief?.() || {};
 
         hideLivePreview();
         elements.generationModal?.classList?.remove('hidden');
@@ -447,13 +448,14 @@
               atlas_options: atlasOptions,
               tier,
               memory_profile: node('header-memory-profile')?.value || 'standard',
+              brief: inputs.brief ?? null,
               overrides,
-              brief,
+              planet_profile: inputs.planet_profile ?? null,
+              tectonic_intent: inputs.tectonic_intent ?? null,
               foundation_history_id: options.foundationHistoryId || null,
               terrain_import: state.terrainImportUpload,
               ...(imported?.world_name ? { name: imported.world_name } : {}),
               nation_brief: context.nationBriefPayload?.(),
-              tectonic_intent: context.directorPayload?.(),
             }),
           });
           const data = await response.json();

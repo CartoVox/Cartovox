@@ -1619,7 +1619,8 @@ def test_a_stale_shortlist_says_why_it_cannot_go_on(browser):
         page.evaluate("() => { window.candidateState.createCandidateBrief = 'the brief searched';"
                       " window.briefNow = 'a different brief'; window.choice.sync(); }")
         assert onward.is_disabled()
-        assert onward.get_attribute("data-reason") == "The brief changed since this search"
+        assert onward.get_attribute("data-reason") == (
+            "The brief or its settings changed since this search")
         page.evaluate("() => { window.candidateState.candidateSelected = null;"
                       " window.briefNow = 'the brief searched'; window.choice.sync(); }")
         assert onward.get_attribute("data-reason") == "Pick a candidate first"

@@ -22,8 +22,10 @@ NODE = shutil.which("node")
 
 def _run(script):
     module = (WEB / "advanced-preview.js").as_posix()
+    workflow = (WEB / "create-workflow.js").as_posix()
     source = textwrap.dedent(f"""
       const previewModule=require({json.dumps(module)});
+      const workflow=require({json.dumps(workflow)});
       function node(id){{return {{id,hidden:true,textContent:'',innerHTML:'',value:'',
         dataset:{{}},attrs:{{}},setAttribute(name,value){{this.attrs[name]=String(value);}},
         getAttribute(name){{return this.attrs[name]??null;}},addEventListener(){{}},
@@ -49,7 +51,9 @@ def _run(script):
         createPreflight:{{time:{{range_text:'60 sec–2 min'}},memory:{{estimate_text:'about 1.8 GiB'}}}}}};
       let overrides={{}};let changes=[];const reverted=[];let costs=0;
       const controller=previewModule.create({{document,state,fetch,
-        escapeHtml:value=>String(value),collectBrief:()=>({{thesis:'x'}}),
+        escapeHtml:value=>String(value),
+        generationInputs:options=>workflow.generationInputs({{brief:{{thesis:'x'}},
+          settingsOverrides:options.settingsOverrides}}),
         collectSettingsOverrides:()=>overrides,refreshCost:()=>{{costs+=1;}},
         settings:{{changes:()=>changes,revertSetting:name=>reverted.push(name)}},
         setTimeout:(callback,delay)=>{{const id=timers.length+1;timers.push({{id,callback,delay}});return id;}},
