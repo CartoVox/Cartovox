@@ -43,14 +43,9 @@
           readRecipes: actions.readRecipes,
           loadPlanetTaxonomy,
           geographyIds: () => services.planetClassificationDomain.geographyIds(),
-          // Both halves of the composed world-shape name, and the way to set the
-          // planet half from a legacy preset id.
+          // Both halves of the composed world-shape name.
           currentPlanetProfile: () => services.planetClassificationDomain.currentProfile(),
           planetProfileName: profileId => services.planetClassificationDomain.profileName(profileId),
-          planetProfileForPreset: presetId =>
-            services.planetClassificationDomain.profileForPreset(presetId),
-          selectPlanetProfile: profileId =>
-            services.planetClassificationDomain.select(profileId),
           switchTab: actions.switchTab,
           confirmPresetChange: actions.confirmPresetChange,
           applyStarterBrief,

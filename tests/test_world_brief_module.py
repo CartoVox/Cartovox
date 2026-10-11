@@ -92,11 +92,11 @@ def test_saved_brief_round_trips_and_a_new_shape_preserves_creative_work():
         {{id:'balanced',brief:{{topology:{{archetype:'balanced'}},
           thesis:'starter',story_frame:'epic',geology:{{age:'mature'}},
           climate:{{}},hydrology:{{}},civilisation:{{}},magic:{{}},naming:{{}},
-          must_have:[],avoid:[],author_notes:''}}}},
+          must_have:[],avoid:[]}}}},
         {{id:'pangaea',brief:{{topology:{{archetype:'pangaea',land_fraction:[.4,.5]}},
           thesis:'replacement',story_frame:'epic',geology:{{age:'young'}},
           climate:{{temperature:'hot'}},hydrology:{{}},civilisation:{{}},
-          magic:{{}},naming:{{}},must_have:[],avoid:[],author_notes:''}}}},
+          magic:{{}},naming:{{}},must_have:[],avoid:[]}}}},
       ];
       async function fetch(){{return {{ok:true,async json(){{return {{briefs:starters}};}}}};}}
       const calls={{contract:0,reconcile:0,override:0,checklist:0,tabs:[],adjust:0}};
@@ -137,7 +137,17 @@ def test_saved_brief_round_trips_and_a_new_shape_preserves_creative_work():
     assert switched["story_frame"] == "mystery"
     assert switched["must_have"][0]["rule"] == "ringed harbour"
     assert switched["avoid"][0]["rule"] == "single empire"
-    assert switched["author_notes"] == "keep me"
+    # The autosave predates the schema: its dead fields do not survive the
+    # first collect, and the rules lose the priority nobody read.
+    collected = result["writes"][0]
+    for dead in ("author_notes", "title"):
+        assert dead not in collected and dead not in switched
+    assert collected["must_have"] == [{"rule": "ringed harbour"}]
+    assert collected["avoid"] == [{"rule": "single empire"}]
+    assert set(collected) == {
+        "schema_version", "thesis", "story_frame", "topology", "geology",
+        "climate", "hydrology", "civilisation", "magic", "naming",
+        "must_have", "prefer", "avoid", "climate_zones"}
     assert switched["naming"]["family_count"] == [1, 1]
     assert switched["civilisation"]["use_domestication_hearths"] is False
     assert result["familyMin"] == result["familyMax"] == "1"
@@ -206,3 +216,33 @@ def test_custom_options_are_populated_before_saved_selections_are_restored():
     """)
     assert result["allowed_families"] == ["tongue:valric", "tongue:skeldic"]
     assert result["forbidden_families"] == ["qadir"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_briefs_own_messages_are_shown_while_it_is_written():
+    """Warnings and errors used to appear only after a candidate search."""
+    result = _run("""
+      controls['brief-thesis-reading']=node('brief-thesis-reading');
+      controls['brief-messages']=node('brief-messages');
+      const replies=[
+        {strength:'empty',cues:[],search_contract:{checks:[]},messages:[
+          {level:'error',field:'topology.land_fraction',message:'Swap <them>.'},
+          {level:'warning',field:'climate.temperature',message:'Temperate is used.'}]},
+        {strength:'empty',cues:[],search_contract:{checks:[]},messages:[]}];
+      const state={activePreset:'balanced',activeBrief:{thesis:''} };
+      const controller=worldBrief.create({document,state,
+        escapeHtml:value=>String(value).replace(/</g,'&lt;').replace(/>/g,'&gt;'),
+        fetch:async()=>({ok:true,json:async()=>replies.shift()})});
+      controller.init();
+      (async()=>{
+        await controller.readThesis();
+        const shown=controls['brief-messages'].innerHTML;
+        await controller.readThesis();
+        const cleared=controls['brief-messages'].innerHTML;
+        controller.dispose();
+        process.stdout.write(JSON.stringify({shown,cleared}));
+      })();
+    """)
+    assert '<p class="brief-message error">Swap &lt;them&gt;.</p>' in result["shown"]
+    assert '<p class="brief-message warning">Temperate is used.</p>' in result["shown"]
+    assert result["cleared"] == "", "a brief that is fixed clears its messages"

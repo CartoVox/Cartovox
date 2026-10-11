@@ -240,22 +240,6 @@
         return true;
       }
 
-      /* A saved world, a shared link or an older recipe may still name a
-         planetary preset where a geography is expected. It means a planet
-         profile on the default geography, which is what the studio has always
-         resolved it to — so say that, instead of leaving an id the resolver
-         refuses sitting in state.activePreset. */
-      async function adoptLegacyPreset(presetId) {
-        const known = context.geographyIds?.();
-        if (!presetId || !known || known.has(presetId)) return false;
-        const profile = context.planetProfileForPreset?.(presetId);
-        if (!profile) return false;
-        sync('balanced');
-        await context.selectPlanetProfile?.(profile.profile_id);
-        renderComposedName();
-        return true;
-      }
-
       /* The world shape's name opens the brief's Land section, where the
          shape is chosen, rather than being another place to choose it. */
       function openPlanetAndGeography() {
@@ -297,7 +281,6 @@
         restoreSelection,
         choosePill,
         chooseSelect,
-        adoptLegacyPreset,
         openPlanetAndGeography,
         isInitialized: () => initialized,
         listenerCount: () => listeners.length,

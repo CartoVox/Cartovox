@@ -135,9 +135,11 @@ class StudioQualityGuardTests(unittest.TestCase):
         start = javascript.index("function applyStarter")
         end = javascript.index("function collect", start)
         switcher = javascript[start:end]
-        for field in ("thesis", "story_frame", "must_have", "avoid",
-                      "author_notes"):
+        for field in ("thesis", "story_frame", "must_have", "avoid", "prefer",
+                      "climate_zones"):
             self.assertIn(f"next.{field} = state.activeBrief.{field}", switcher)
+        # author_notes was never read by anything and is no longer a field.
+        self.assertNotIn("author_notes", switcher)
         with open(os.path.join(root, "web", "create-presets.js"),
                   encoding="utf-8") as handle:
             presets = handle.read()

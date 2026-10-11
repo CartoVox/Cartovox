@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from world.brief import list_starter_briefs, read_thesis, vocabulary
+from world.brief import list_starter_briefs, read_thesis, validate_brief, vocabulary
 from world.celestial import describe as describe_celestial
 from world.config import CONFIG, apply_dict_overrides
 from world.planet_classes import (
@@ -96,8 +96,12 @@ def post_brief_reading(body: Mapping[str, Any]) -> JsonResponse:
     settings = body.get("settings") if isinstance(body.get("settings"), dict) else None
     profile = body.get("planet_profile")
     profile = str(profile) if isinstance(profile, str) else None
-    return JsonResponse(read_thesis(thesis or "", brief, settings=settings,
-                                    planet_profile=profile))
+    reading = read_thesis(thesis or "", brief, settings=settings,
+                          planet_profile=profile)
+    # What the brief itself asks the author to settle, said while they write
+    # it: these used to appear only once a candidate search had run.
+    reading["messages"] = validate_brief(brief)
+    return JsonResponse(reading)
 
 
 def get_brief_vocabulary() -> JsonResponse:

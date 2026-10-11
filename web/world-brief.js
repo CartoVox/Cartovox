@@ -26,26 +26,26 @@
     const READING_DELAY_MS = 450;
     /* How many cues of one kind stand open before the rest fold away. */
     const VISIBLE_CUES = 4;
-    /* Which control a thesis cue lands in. The archetype is the header
-       silhouette, not a brief select, so it goes through the preset path.
-       The reading also sends each cue's own control id; this is the
-       fallback for a reply that predates it. */
-    const CUE_CONTROLS = Object.freeze({
-      'climate.temperature': 'brief-temperature',
-      'climate.wetness': 'brief-wetness',
-      'climate.seasonality': 'brief-seasons',
-      'climate.forests': 'brief-forests',
-      'geology.age': 'brief-geology-age',
-      'geology.mountains': 'brief-mountains',
-      'geology.coasts': 'brief-coasts',
-      'civilisation.maritime': 'brief-maritime',
-      'civilisation.density': 'brief-density',
-      'civilisation.lore': 'brief-lore',
-      'hydrology.great_rivers': 'brief-rivers',
-      'magic.prevalence': 'brief-magic',
-      'topology.land_fraction': 'brief-land',
-      'story_frame': 'brief-story-frame',
+    /* The Land coverage bands as shares of the surface, and the edges that
+       read a saved range back into one. world/brief.py (LAND_BANDS,
+       _land_band) is the definition; tests/test_brief_schema.py pins this
+       copy to it. */
+    const LAND_BANDS = Object.freeze({
+      low: Object.freeze([0.18, 0.27]),
+      balanced: Object.freeze([0.26, 0.36]),
+      high: Object.freeze([0.34, 0.45]),
+      // No world ocean: seas in enclosed basins, or no water at all.
+      inland: Object.freeze([0.86, 0.9]),
+      dry: Object.freeze([1, 1]),
     });
+
+    function landBand(range) {
+      const middle = (Number(range?.[0]) + Number(range?.[1])) / 2;
+      if (!Number.isFinite(middle)) return 'balanced';
+      if (middle >= 0.995) return 'dry';
+      if (middle >= 0.6) return 'inland';
+      return middle < 0.28 ? 'low' : (middle > 0.33 ? 'high' : 'balanced');
+    }
     /* How each kind of cue is introduced, so a suggestion that moves the
        planet or the Advanced sheet says so before it is applied. */
     const CUE_GROUPS = Object.freeze([
@@ -257,10 +257,8 @@
         set('brief-story-frame', brief.story_frame || 'epic');
         set('brief-geology-age', brief.geology?.age || 'mature');
         set('brief-coasts', brief.geology?.coasts || 'varied');
-        const land = brief.topology?.land_fraction || [.26, .36];
-        const landMid = (Number(land[0]) + Number(land[1])) / 2;
-        set('brief-land', landMid >= .995 ? 'dry' : landMid >= .6 ? 'inland'
-          : landMid < .28 ? 'low' : (landMid > .33 ? 'high' : 'balanced'));
+        set('brief-land', landBand(brief.topology?.land_fraction
+          || LAND_BANDS.balanced));
         set('brief-mountains', brief.geology?.mountains || 'prominent');
         set('brief-temperature', brief.climate?.temperature || 'temperate');
         set('brief-wetness', brief.climate?.wetness || 'varied');
@@ -279,7 +277,8 @@
         const domestication = doc.getElementById?.(
           'brief-domestication-hearths');
         if (domestication) {
-          // Missing in old briefs means off. Never infer consent in migration.
+          // Only an explicit yes ticks it. The brief keeps this choice so it
+          // survives a reload; the build receives it as a setting.
           domestication.checked =
             brief.civilisation?.use_domestication_hearths === true;
           reconcileDomestication();
@@ -291,8 +290,7 @@
         set('brief-apostrophes', brief.naming?.apostrophes || 'rare');
         const familyCount = brief.naming?.family_count || [2, 4];
         set('brief-family-relation', brief.naming?.family_relation
-          || (brief.naming?.related_languages === false
-            ? 'varied_world' : 'related_cluster'));
+          || 'related_cluster');
         set('brief-family-min', String(familyCount[0] || 2));
         set('brief-family-max', String(familyCount[1] || 4));
         setMany('brief-family-allowed', brief.naming?.allowed_families || []);
@@ -336,8 +334,8 @@
             });
           next.must_have = state.activeBrief.must_have || [];
           next.avoid = state.activeBrief.avoid || [];
+          next.prefer = state.activeBrief.prefer || [];
           next.climate_zones = state.activeBrief.climate_zones || [];
-          next.author_notes = state.activeBrief.author_notes || '';
           state.activeBrief = next;
         }
         fill(state.activeBrief);
@@ -354,62 +352,62 @@
           doc.getElementById?.(id)?.selectedOptions || [],
           option => option.value).filter(Boolean);
         const base = state.activeBrief || {};
-        const landRanges = {
-          low: [.18, .27], balanced: [.26, .36], high: [.34, .45],
-          // No world ocean: seas in enclosed basins, or no water at all.
-          inland: [.86, .9], dry: [1, 1],
-        };
-        state.activeBrief = Object.assign({}, base, {
+        /* Exactly the fields world/brief.py's schema declares: the controls
+           on this page, and the three that other parts of Create keep in the
+           brief (Prefer, the tongues and the placed climates). Anything else
+           an older brief carried is not part of one any more. */
+        state.activeBrief = {
           schema_version: 2,
           thesis: val('brief-thesis'),
           story_frame: val('brief-story-frame') || 'epic',
-          topology: Object.assign({}, base.topology || {}, {
+          topology: {
             archetype: state.activePreset,
-            land_fraction: landRanges[val('brief-land')] || [.26, .36],
-          }),
-          geology: Object.assign({}, base.geology || {}, {
+            land_fraction: [...(LAND_BANDS[val('brief-land')] || LAND_BANDS.balanced)],
+          },
+          geology: {
             age: val('brief-geology-age'),
             coasts: val('brief-coasts'),
             mountains: val('brief-mountains'),
-          }),
-          climate: Object.assign({}, base.climate || {}, {
+          },
+          climate: {
             temperature: val('brief-temperature'),
             wetness: val('brief-wetness'),
             seasonality: val('brief-seasons'),
             forests: val('brief-forests') || 'natural',
-          }),
-          hydrology: Object.assign({}, base.hydrology || {}, {
+          },
+          hydrology: {
             great_rivers: val('brief-rivers'),
-          }),
-          civilisation: Object.assign({}, base.civilisation || {}, {
+          },
+          civilisation: {
             density: val('brief-density').split(':')[0],
             realms: val('brief-density').split(':')[1] === 'authored' ? 'authored' : 'generated',
             lore: val('brief-lore') || 'suggestions',
             maritime: val('brief-maritime'),
             use_domestication_hearths:
               !!doc.getElementById?.('brief-domestication-hearths')?.checked,
-          }),
-          magic: Object.assign({}, base.magic || {}, {
+          },
+          magic: {
             prevalence: val('brief-magic'),
             source: val('brief-magic-source'),
             cost: val('brief-magic-cost'),
-          }),
-          naming: Object.assign({}, base.naming || {}, {
+          },
+          naming: {
             max_syllables: parseInt(val('brief-name-length') || '4', 10),
             apostrophes: val('brief-apostrophes'),
             family_relation: val('brief-family-relation') || 'related_cluster',
+            tongues: base.naming?.tongues || [],
             family_count: val('brief-family-relation') === 'one_family'
               ? [1, 1]
               : [parseInt(val('brief-family-min') || '2', 10),
                  parseInt(val('brief-family-max') || '4', 10)],
             allowed_families: selected('brief-family-allowed'),
             forbidden_families: selected('brief-family-forbidden'),
-          }),
-          must_have: list('brief-must-have')
-            .map(rule => ({ rule, priority: 'must' })),
-          avoid: list('brief-avoid')
-            .map(rule => ({ rule, priority: 'avoid' })),
-        });
+          },
+          must_have: list('brief-must-have').map(rule => ({ rule })),
+          prefer: base.prefer || [],
+          avoid: list('brief-avoid').map(rule => ({ rule })),
+          climate_zones: base.climate_zones || [],
+        };
         save();
         renderGroupSummaries();
         renderContract();
@@ -650,6 +648,18 @@
               </details>` : ''}`);
       }
 
+      /* What the brief itself asks the author to settle — a choice that
+         could not be read, two rules that disagree, a land range that runs
+         backwards — said as they write, not only after a search. An error
+         here also stops a build, in the same words. */
+      function renderMessages(messages) {
+        const host = doc.getElementById?.('brief-messages');
+        if (!host) return;
+        const markup = messages.map(item => `<p class="brief-message ${
+          escapeHtml(item.level)}">${escapeHtml(item.message)}</p>`).join('');
+        if (host.innerHTML !== markup) host.innerHTML = markup;
+      }
+
       /* The vocabulary, printed from the tables that implement it, so it
          cannot drift from what the reading actually knows. Fetched once and
          kept, because it only changes when the build does. */
@@ -856,6 +866,7 @@
           lastReading = data;
           state.briefReading = data;
           renderReading(host, data);
+          renderMessages(data.messages || []);
           return data;
         } catch (error) {
           if (initialized && version === readingVersion) {
@@ -923,8 +934,7 @@
         } else if (String(field).startsWith('climate_zones.')) {
           if (!addZone(cue.value)) return false;
         } else {
-          const control = doc.getElementById?.(
-            cue.control || CUE_CONTROLS[field] || '');
+          const control = doc.getElementById?.(cue.control || '');
           if (!control) return false;
           control.value = cue.value;
         }
@@ -1088,5 +1098,5 @@
       return controller;
     }
 
-    return { create };
+    return { create, LAND_BANDS, landBand };
   }));

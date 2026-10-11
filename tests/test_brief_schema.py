@@ -3,7 +3,8 @@
 `world.brief.BRIEF_SCHEMA` is the table of every field a brief holds. These
 tests hold the rest of CartoVox to it:
 
-* the page's menus offer exactly the schema's choices, in the schema's words;
+* the page's menus offer exactly the schema's choices, in the schema's words,
+  and the page's one copy of the Land coverage bands is the schema's;
 * every starter brief, every thesis cue and every example thesis uses only
   those choices, and none of them makes a brief that will not build;
 * a hostile brief — wrong types, unknown choices, unknown keys — never
@@ -14,6 +15,10 @@ tests hold the rest of CartoVox to it:
 
 from __future__ import annotations
 
+import dataclasses
+import json
+import shutil
+import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
 from unittest.mock import patch
@@ -30,6 +35,7 @@ from world.presets import PRESETS
 
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+NODE = shutil.which("node")
 
 
 class _Selects(HTMLParser):
@@ -153,6 +159,27 @@ def test_every_brief_menu_offers_exactly_the_schema_choices():
 def test_the_thesis_cues_land_on_the_controls_the_schema_names():
     for field, control in B.THESIS_FIELD_CONTROLS.items():
         assert BRIEF_FIELDS[field].control == control, field
+
+
+def test_the_pages_land_bands_are_the_schemas():
+    if not NODE:
+        pytest.skip("node is required to read the browser module")
+    probes = [[0.18, 0.27], [0.26, 0.36], [0.34, 0.45], [0.86, 0.9], [1, 1],
+              [0.2, 0.35], [0.27, 0.29], [0.32, 0.34], [0.5, 0.7], [0.99, 1],
+              [0.0, 0.0], ["a", 1], None]
+    module = (ROOT / "web" / "world-brief.js").as_posix()
+    script = (f"const m=require({json.dumps(module)});"
+              f"const probes={json.dumps(probes)};"
+              "process.stdout.write(JSON.stringify({bands:m.LAND_BANDS,"
+              "read:probes.map(p=>m.landBand(p))}));")
+    result = subprocess.run([NODE, "-e", script], capture_output=True,
+                            text=True, timeout=60, check=True)
+    page = json.loads(result.stdout)
+    assert page["bands"] == LAND_BANDS
+    assert page["read"] == [B._land_band(probe) for probe in probes]
+    source = (ROOT / "web" / "world-brief.js").read_text(encoding="utf-8")
+    # One copy: fill and collect both read it; no second table of ranges.
+    assert source.count("[0.34, 0.45]") == 1 and ".34, .45" not in source
 
 
 # --------------------------------------------------------------------------
@@ -397,6 +424,17 @@ def test_the_runner_refuses_one_that_reaches_it_another_way(tmp_path):
     with pytest.raises(ValueError, match="Fix the World Brief before building"):
         run_generation(object(), spec)
     assert not (tmp_path / "w").exists()
+
+
+def test_the_reading_says_the_briefs_messages_while_it_is_written():
+    from studio_routes.create import post_brief_reading
+    response = post_brief_reading({"thesis": "", "brief": {
+        "climate": {"temperature": "boiling"}, **BROKEN}})
+    levels = {row["field"]: row["level"] for row in response.body["messages"]}
+    assert levels == {"climate.temperature": "warning",
+                      "topology.land_fraction": "error"}
+    assert post_brief_reading({"thesis": "", "brief": starter_brief()}).body[
+        "messages"] == []
 
 
 # --------------------------------------------------------------------------

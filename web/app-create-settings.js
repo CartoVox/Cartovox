@@ -226,7 +226,8 @@
           if (String(v) !== String(state.settingsBaseline[k])) out[k] = v;
         }
         // This causal choice deliberately stays out of the 288-field settings
-        // sheet. Absence—not false—is the compatibility contract for old worlds.
+        // sheet. Only a tick is sent: off is the preset's own value, and an
+        // override equal to it would count as one more custom setting.
         if (document.getElementById('brief-domestication-hearths')?.checked) {
           out.use_domestication_hearths = true;
         }
