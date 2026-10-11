@@ -825,7 +825,9 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | N
                       "This model assumes local collection and craft knowledge; it does not measure output, demand or shipments. "
                       "Prices are relative cost indices along the recorded route to the nearest town that makes each good "
                       "(for a craft, the working its dearest input comes from; for bronze, the working it is cast at); "
-                      "an outside supplier is named by that town, then the market it trades at. "
+                      "an outside supplier is named by that town, then the market it trades at (for a sea good "
+                      "of a coastal town whose own market is inland, the coastal market it lands its catch at). "
+                      "An inland market collects nothing from the sea. "
                       "Legacy worlds may use a straight-line proxy.", ""])
         for market in markets:
             sells = goods_line(market) or "little of its own"

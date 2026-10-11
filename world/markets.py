@@ -7,6 +7,10 @@ has a market, including town seats. Other towns bring their goods to the market
 they reach most cheaply along recorded roads, sea lanes and railways, their own
 realm's first; a town no recorded route brings within ``REACH_KM`` of any market
 joins its realm's nearest by straight line, and says so (``collection_paths``).
+What the sea gives (``sea_catch``) is landed on the coast: a coastal town that
+trades at an inland market lands its catch at the coastal market it reaches
+most cheaply by recorded route, its own realm's first (``landing_paths``), and
+an inland market only ever buys sea goods, from a coastal one.
 
 Every good is priced along the same routes: a market's own towns' goods by the
 way from its seat to the nearest town that makes them (only the seat's own are
@@ -42,8 +46,10 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 #: (``maker_paths``), furs need a freezing winter, and wood pulp a pulping
 #: chemical as well as timber. 5: another market's crafts and bronze are
 #: priced along the seat's own routes to the workings that make them, not by
-#: way of that market's seat.
-MARKET_RULES_VERSION = 5
+#: way of that market's seat. 6: an inland market collects nothing from the
+#: sea; a coastal town of one lands its catch at a coastal market
+#: (``landing_paths``), where the inland market buys it.
+MARKET_RULES_VERSION = 6
 
 #: The goods' groups, in the order the market editor's picker shows them.
 CATEGORIES: Tuple[Tuple[str, str], ...] = (
@@ -377,6 +383,26 @@ def _rock_goods(place: Mapping[str, Any]) -> List[str]:
         return []
     from .resources import RESOURCE_NAMES
     return list(_ROCK.get(RESOURCE_NAMES[rock] if 0 <= rock < len(RESOURCE_NAMES) else "", ()))
+
+
+def coastal(place: Mapping[str, Any]) -> bool:
+    """A market seat or town on the coast: a port, or within
+    civilization.COASTAL_KM of the sea's edge (``lives_by_the_sea``)."""
+    from .civilization import lives_by_the_sea
+    return lives_by_the_sea(place)
+
+
+def sea_catch(good: str, place: Mapping[str, Any], basis: Optional[Mapping[str, Any]] = None) -> bool:
+    """Whether a settlement's good comes out of the sea: a sea good its boats
+    bring in, or salt boiled from sea water. Only a town on the coast catches
+    anything; fish of a river or marsh (``freshwater_habitat_proxy``) and salt
+    dug from a deposit or a salt basin are the land's."""
+    if not coastal(place):
+        return False
+    basis = basis or {}
+    if good == "salt":
+        return not basis.get("deposit") and "salt" not in _rock_goods(place)
+    return GOODS.get(good, ("", ""))[1] == "sea" and basis.get("method") != "freshwater_habitat_proxy"
 
 
 def _unique(goods: Iterable[str]) -> List[str]:
@@ -836,10 +862,12 @@ def _sources(row: Mapping[str, Any], good: str) -> List[Tuple[str, int]]:
 
 def _leg(row: Mapping[str, Any], key: str) -> Optional[Dict[str, Any]]:
     """The way from a market's seat to one of its towns, as it was assigned
-    (``collection_paths``); None for a town that came by none."""
+    (``collection_paths``), or to a coastal town of an inland market that
+    lands its catch here (``landing_paths``); None for a town that came by
+    none."""
     if key == row.get("settlement"):
         return dict(_LOCAL, origin=key)
-    path = (row.get("collection_paths") or {}).get(key)
+    path = (row.get("collection_paths") or {}).get(key) or (row.get("landing_paths") or {}).get(key)
     if not path:
         return None
     return dict(path, origin=key)
@@ -1102,10 +1130,48 @@ def _catchments(places: Mapping[str, Mapping[str, Any]], markets: List[Mapping[s
     return catchment, collection
 
 
+def _landings(catches: Mapping[str, Iterable[str]], places: Mapping[str, Mapping[str, Any]],
+              markets: List[Mapping[str, Any]], realm_of: Mapping[str, str],
+              routes: Optional[Mapping[str, Mapping[str, Any]]], radius_km: float
+              ) -> Dict[str, Dict[str, Dict[str, Any]]]:
+    """Where a coastal town of an inland market lands its sea catch: the
+    coastal market it reaches most cheaply along recorded routes, its own
+    realm's first, within ``REACH_KM`` -- the rule a town joins its market
+    by, among the markets on the coast. A town no recorded route brings to
+    one lands its catch nowhere: an inland market cannot collect it. A
+    legacy world, saved without routes, lands it at the nearest coastal
+    market by straight line, at an explicit straight-line cost.
+
+    ``catches``: each such town's id (the goods are the caller's). Returns
+    {market id: {town id: way}}.
+    """
+    landed: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    for key in sorted(catches):
+        realm = realm_of.get(key)
+        own = [market for market in markets if realm and realm_of.get(market["id"]) == realm]
+        chosen, way = None, None
+        for pool, basis in ((own, "recorded_route"), (markets, "recorded_route_other_realm" if own else "recorded_route")):
+            reached = [market for market in pool if key in ((routes or {}).get(market["id"]) or {})]
+            if reached:
+                chosen = min(reached, key=lambda market: (routes[market["id"]][key]["cost_km"], market["id"]))
+                way = dict(routes[chosen["id"]][key], basis=basis)
+                break
+        if chosen is None and routes is None and markets:
+            place = places[key]
+            chosen = min(own or markets, key=lambda market: (_km(place, market, radius_km), market["id"]))
+            length = round(_km(place, chosen, radius_km), 3)
+            way = {"cost_km": round(length * (SEA if place["port"] and chosen["port"] else 1.0), 3),
+                   "distance_km": length, "path_ids": [], "basis": "straight_line_proxy"}
+        if chosen is not None:
+            landed.setdefault(chosen["id"], {})[key] = way
+    return landed
+
+
 def _outside(routes: Optional[Mapping[str, Mapping[str, Any]]], seat: str,
              members: Iterable[str]) -> Optional[Dict[str, Dict[str, Any]]]:
     """The seat's cheapest recorded route to every settlement within reach
-    that trades at another market; None for a world saved without routes."""
+    but ``members`` (the towns whose every good it collects); None for a
+    world saved without routes."""
     if routes is None:
         return None
     own = set(members)
@@ -1203,6 +1269,24 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
     for made, _why in made_by.values():
         for good in made:
             makers[good] = makers.get(good, 0) + 1
+    # What the sea gives is landed on the coast: an inland market collects
+    # none of it (17 inland seats of the compact test world listed pearls,
+    # coral or murex their ports brought), and a coastal town trading there
+    # lands its catch at the coastal market it reaches most cheaply, where
+    # the inland market buys it like any other market's good.
+    shore = {market["id"]: coastal(rows.get(market["id"]) or market) for market in markets}
+    catches: Dict[str, List[str]] = {}
+    for market in markets:
+        if shore[market["id"]]:
+            continue
+        for key in catchment[market["id"]]:
+            made, why = made_by[key]
+            caught = [good for good in made if sea_catch(good, rows.get(key) or places[key], why.get(good))]
+            if caught:
+                catches[key] = caught
+    landed = _landings(catches, places, [market for market in markets if shore[market["id"]]],
+                       realm_of, routes, radius_km)
+    landed_anywhere = {key for towns in landed.values() for key in towns}
     supplies: Dict[str, Dict[str, int]] = {}
     raw_supplies, evidence_by_market = {}, {}
     specialties: Dict[str, List[Dict[str, Any]]] = {}
@@ -1210,20 +1294,30 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
         supply: Dict[str, int] = {}
         found: List[Dict[str, Any]] = []
         contributors = {}
+
+        def bring(key: str, good: str, why: Mapping[str, Any]) -> None:
+            row = rows.get(key) or {}
+            supply[good] = supply.get(good, 0) + TIER_WEIGHT[places[key]["tier"]]
+            contributors.setdefault(good, []).append({"settlement": key,
+                "weight": TIER_WEIGHT[places[key]["tier"]],
+                "basis": copy.deepcopy(why.get(good)) or {
+                    "method": "settlement_description", "biome": row.get("biome"),
+                    "kind": row.get("kind"), "port": bool(row.get("port"))}})
         for key in catchment[market["id"]]:
             row = rows.get(key) or {}
             made, why = made_by[key]
+            caught = set(catches.get(key) or ())
             for good in made:
-                supply[good] = supply.get(good, 0) + TIER_WEIGHT[places[key]["tier"]]
-                contributors.setdefault(good, []).append({"settlement": key,
-                    "weight": TIER_WEIGHT[places[key]["tier"]],
-                    "basis": copy.deepcopy(why.get(good)) or {
-                        "method": "settlement_description", "biome": row.get("biome"),
-                        "kind": row.get("kind"), "port": bool(row.get("port"))}})
+                if good not in caught:
+                    bring(key, good, why)
             family = namer.family(capital.get(realm_of.get(key, ""))) if namer is not None else None
             record = _specialty(key, row, made, why, reading.get(key) or {}, namer, family, makers)
             if record:
                 found.append(record)
+        # The catch of coastal towns whose own market is inland.
+        for key in sorted(landed.get(market["id"]) or {}):
+            for good in catches[key]:
+                bring(key, good, made_by[key][1])
         raw_supplies[market["id"]] = dict(supply)
         evidence_by_market[market["id"]] = contributors
         supplies[market["id"]] = supply
@@ -1234,25 +1328,30 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
         limits = ("Potential goods, not measured output. Towns bring goods to the market they reach most cheaply "
                   "along recorded routes, their own realm's first; a town with no recorded route within "
                   f"{REACH_KM:,.0f} road-km of any market joins the nearest by distance and its goods are not "
-                  "priced. Each good is priced along the cheapest recorded route from the seat to the nearest town "
-                  "that makes it, whichever market that town trades at; a craft by the dearest of its inputs, "
-                  "gathered from the nearest workings that supply them, and bronze along the route to the working "
-                  "it is cast at, then the other metal's way to it. Craft knowledge is assumed; labour, yield and "
-                  "demand are not solved.")
+                  "priced. A market inland collects nothing from the sea: a coastal town trading there lands its "
+                  "catch at the coastal market it reaches most cheaply, where the inland market may buy it. Each "
+                  "good is priced along the cheapest recorded route from the seat to the nearest town that makes "
+                  "it, whichever market that town trades at or lands its catch at; a craft by the dearest of its "
+                  "inputs, gathered from the nearest workings that supply them, and bronze along the route to the "
+                  "working it is cast at, then the other metal's way to it. Craft knowledge is assumed; labour, "
+                  "yield and demand are not solved.")
     else:
         limits = ("Potential goods, not measured output. Towns join their realm's nearest market by straight line "
                   "and goods are priced by straight-line distance to their nearest maker; mapped connectivity is "
-                  "unverified. Craft knowledge is assumed; labour, yield and demand are not solved.")
+                  "unverified. A market inland collects nothing from the sea: a coastal town trading there lands "
+                  "its catch at the nearest coastal market. Craft knowledge is assumed; labour, yield and demand "
+                  "are not solved.")
     out = []
     for market in ordered:
         supply = supplies[market["id"]]
         from .freshness import digest
         members = catchment[market["id"]]
+        landing = dict(sorted((landed.get(market["id"]) or {}).items()))
         inputs = {key: {"summary": rows.get(key) or {}, "ground": reading.get(key) or {}}
-                  for key in members}
+                  for key in [*members, *landing]}
         provenance = {"version": MARKET_RULES_VERSION,
                       "source_fingerprint": digest(inputs, default=str),
-                      "scope": {"settlements": members},
+                      "scope": {"settlements": members, **({"landed": list(landing)} if landing else {})},
                       "method": "habitat_and_deposit_potential" if ground and ground.get("species_known") and ground.get("deposits_known")
                           else "partial_ground_potential" if ground and (ground.get("species_known") or ground.get("deposits_known"))
                           else "summary_suggestions",
@@ -1275,11 +1374,17 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
                     # How each town's goods come to the seat: the recorded
                     # route it was assigned by, or why it has none.
                     "collection_paths": collection[market["id"]],
+                    # A coastal market: the way to each coastal town of an
+                    # inland market that lands its sea catch here.
+                    "landing_paths": landing,
                     # The seat's own way to every other market's town within
-                    # reach: a good bought from another market is priced
-                    # straight to the town that makes it, not by way of that
-                    # market's seat (``reckon``). None for a legacy world.
-                    "maker_paths": _outside(routes, market["id"], members),
+                    # reach, and to its own towns that land their catch at
+                    # another market: a good bought from another market is
+                    # priced straight to the town that makes it, not by way
+                    # of that market's seat (``reckon``). None for a legacy
+                    # world.
+                    "maker_paths": _outside(routes, market["id"],
+                                            [key for key in members if key not in landed_anywhere]),
                     "bronze_paths": [pair for pair in bronze if pair["copper"] in members or pair["tin"] in members],
                     "supply": dict(sorted(supply.items(), key=lambda item: (-item[1], item[0]))),
                     "specialties": specialties[market["id"]],
@@ -1366,6 +1471,10 @@ def reckon(rows: List[Dict[str, Any]], radius_km: float = 6100.0) -> None:
                             "cost_km": round(cost, 1), "cost_units": "road-equivalent km",
                             "price_units": "relative price index", "path_ids": list(best.get("path_ids") or []),
                             "method": method}
+            if best.get("origin") in (source.get("landing_paths") or {}):
+                # A coastal town of an inland market, whose catch is landed
+                # at the market it is bought from (``supplier`` says so).
+                prices[good]["landed"] = True
         row["prices"] = dict(sorted(prices.items()))
         supply = row.get("supply") or {}
         wanted = sorted((good for good in prices if good not in supply and prices[good]["word"] in ("dear", "rare")),
@@ -1374,9 +1483,13 @@ def reckon(rows: List[Dict[str, Any]], radius_km: float = 6100.0) -> None:
                         "from": prices[good]["from"], "from_name": prices[good]["from_name"],
                         "origin": prices[good]["origin"],
                         "distance_km": prices[good]["distance_km"], "cost_km": prices[good]["cost_km"],
-                        "method": prices[good]["method"], "path_ids": prices[good]["path_ids"]} for good in wanted[:MAX_LIST]]
+                        "method": prices[good]["method"], "path_ids": prices[good]["path_ids"],
+                        **({"landed": True} if prices[good].get("landed") else {})} for good in wanted[:MAX_LIST]]
         valued = sorted(supply, key=lambda good: (-GOODS.get(good, ("", "", 0))[2], -supply[good], good))
-        known = row.get("specialties") or []
+        # Famous for a specialty it holds: a coastal town of an inland
+        # market keeps its pearls among the market's towns' specialties,
+        # but they are landed and sold at a coastal market, not here.
+        known = [item for item in row.get("specialties") or [] if item.get("good") in supply]
         own = next((item for item in known if item.get("settlement") == row.get("settlement")), None)
         best = own or (known[0] if known else None)
         row["generated_famous_for"] = (best["name"] if best else label(valued[0]) if valued else "")
@@ -1478,19 +1591,31 @@ def apply(lore: Dict[str, Any], overrides: Any, names: Optional[Mapping[str, Any
         row["added"] = list(edit.get("added") or [])
         row["removed"] = list(edit.get("removed") or [])
     _craft_markets(rows, radius_km)
+    # The market that collects each town's good: its own, or for the sea
+    # catch of a coastal town of an inland market, the coastal market it is
+    # landed at. A specialty stands while that market holds its good; a
+    # catch no coastal market is within reach to land is collected by none,
+    # and its town keeps its name for it.
+    collects = {(str(item.get("settlement")), good): row for row in rows
+                for good, items in (row.get("goods_evidence") or {}).items()
+                for item in items or [] if isinstance(item, Mapping)}
     for row in rows:
         edit = edits.get(row["id"]) or {}
         supply = row["supply"]
         row["name"] = str(cities.get(row.get("settlement")) or row.get("name") or row.get("settlement"))
         # The towns' specialties, named from the towns' names as they stand;
-        # a good the author struck from the market takes its specialties.
+        # a good the author struck from the market that collects it takes
+        # its specialties.
         raw = row["generated_specialties"] if "generated_specialties" in row else row.get("specialties") or []
         raw = [{key: item[key] for key in item if key not in ("name", "settlement_name")}
                for item in raw if isinstance(item, Mapping)]
         row["generated_specialties"] = raw
         named = []
         for item in raw:
-            if item.get("good") not in supply:
+            # A legacy market keeps no makers: its own goods are the test.
+            holder = collects.get((str(item.get("settlement")), item.get("good"))) or (
+                None if row.get("goods_evidence") is not None else row)
+            if holder is not None and item.get("good") not in holder["supply"]:
                 continue
             town = str(cities.get(item.get("settlement")) or item.get("settlement_name")
                        or (row["name"] if item.get("settlement") == row.get("settlement") else item.get("settlement")))
@@ -1521,6 +1646,15 @@ def market_of(lore: Mapping[str, Any], settlement_id: str) -> Optional[Mapping[s
     return None
 
 
+def landing_of(lore: Mapping[str, Any], settlement_id: str) -> Optional[Tuple[Mapping[str, Any], Mapping[str, Any]]]:
+    """The coastal market a coastal town of an inland market lands its sea
+    catch at, and the way there (``landing_paths``); None for any other."""
+    for row in lore.get("markets") or []:
+        if isinstance(row, Mapping) and settlement_id in (row.get("landing_paths") or {}):
+            return row, row["landing_paths"][settlement_id]
+    return None
+
+
 def specialty_of(lore: Mapping[str, Any], settlement_id: str) -> Optional[Mapping[str, Any]]:
     """What a settlement is known for, by name, if anything."""
     market = market_of(lore, settlement_id)
@@ -1547,13 +1681,16 @@ def supplier(item: Mapping[str, Any], cities: Optional[Mapping[str, Any]] = None
     Bababad" -- the town its price runs to (its maker; for a craft, the
     working its dearest input comes from; for bronze, the working it is cast
     at), then the market that town trades at -- or "from Bababad" where the
-    market's seat is the maker. The seat dossier and the codex say it alike;
-    ``link`` wraps the market's name (the codex links its page)."""
+    market's seat is the maker. A sea good of a coastal town whose own
+    market is inland names the coastal market it lands its catch at ("from
+    Gulloy, which lands its catch at Bababad"). The seat dossier and the
+    codex say it alike; ``link`` wraps the market's name (the codex links
+    its page)."""
     market = str(item.get("from_name") or item.get("from") or "")
     origin = item.get("origin")
     town = str((cities or {}).get(origin) or "") if origin else ""
     if item.get("method") == "maker_path_cost" and town and town != market:
-        return f"from {town}, which trades at {link(market)}"
+        return f"from {town}, which {'lands its catch' if item.get('landed') else 'trades'} at {link(market)}"
     return f"from {link(market)}"
 
 
@@ -1602,12 +1739,20 @@ def realm_trade(lore: Mapping[str, Any], realm_id: str) -> Dict[str, Any]:
     towns. A realm's market also collects from towns of no realm and of other
     realms beyond the reach of their own markets; what comes only from them
     is ``passed_on``, with where it comes from (``passed_on_from``), not
-    called the realm's export. Its suggested specialties are its own towns'.
+    called the realm's export. The sea catch its coastal towns land at a
+    coastal market of another realm, their own being inland, is its own
+    ground's too. Its suggested specialties are its own towns'.
     """
     mine = [row for row in lore.get("markets") or [] if isinstance(row, Mapping) and row.get("realm_id") == realm_id]
     others = [row for row in lore.get("markets") or [] if isinstance(row, Mapping) and row.get("realm_id") != realm_id]
     members = realm_members(lore, realm_id)
     made, through = set(), {}
+    for row in others if members is not None else ():
+        landing = row.get("landing_paths") or {}
+        for good in row.get("supply") or {}:
+            if any(isinstance(item, Mapping) and item.get("settlement") in landing and item.get("settlement") in members
+                   for item in (row.get("goods_evidence") or {}).get(good) or []):
+                made.add(good)
     for row in mine:
         evidence = row.get("goods_evidence") or {}
         own = set(made_by_seat(row)) | set(market_crafts(row))

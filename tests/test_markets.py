@@ -177,6 +177,50 @@ def test_a_towns_dossier_says_how_its_goods_reach_its_market(way, words):
     assert all(word in note for word in words), note
 
 
+def test_a_coastal_towns_dossier_says_where_its_catch_is_landed_when_its_market_lies_inland():
+    """An inland market collects nothing from the sea: the dossiers say
+    where its coastal towns' catch goes, and the coastal market's says whose
+    catch it lands."""
+    from types import SimpleNamespace
+    from tests.test_economic_facts import edge, routed
+    from world.gazetteer import _market_section
+    ground = {"species_known": True, "sea_known": True, "deposits_known": False, "places": {
+        "t1": {"sea": {"pearl_oyster": 0.9}}, "t2": {"sea": {"murex": 0.9}}}}
+    port = {"port": True, "kind": "maritime / archipelagic"}
+    by_id = routed({"C1": (0., {}), "C2": (30., {"port": True}), "t1": (12., port), "t2": (-25., port)},
+                   {"a": ("C1", "t1", "t2"), "b": ("C2",)},
+                   [edge("road_1", "C1", "t1", 2000.), edge("sea_lane_1", "t1", "C2", 1000., "sea_lane"),
+                    edge("road_2", "C1", "t2", 3000.)], ground)
+    world = SimpleNamespace(lore={"markets": list(by_id.values())},
+                            names={"cities": {"C1": "Inholm", "C2": "Seagate", "t1": "Pearlhithe", "t2": "Murexby"}})
+
+    def facts(fid):
+        return {row["label"]: row for row in _market_section(world, fid)["facts"]}
+    landed = facts("t1")
+    assert landed["Local collection market"]["value"] == "C1"
+    assert landed["Sea catch landed at"]["value"] == "C2"
+    note = landed["Sea catch landed at"]["note"]
+    assert "C1, its own market, lies inland and collects nothing from the sea" in note and "500 road-equivalent km" in note
+    assert "from the market of C2, where it is landed" in landed["Suggested specialty"]["note"]
+    stranded = facts("t2")
+    assert stranded["Sea catch landed at"]["value"] == "no market" and "not traded" in stranded["Sea catch landed at"]["note"]
+    seat = facts("C1")
+    assert "2 are sea catches of its coastal towns" in seat["Its towns' specialties"]["note"]
+    assert "lands its catch at C2" in seat["Possible outside suppliers"]["value"]
+    assert "lands the sea catch of 1 coastal town" in facts("C2")["Market"]["note"]
+
+
+@pytest.mark.parametrize("way,words", [
+    ({"basis": "recorded_route", "cost_km": 500.0, "distance_km": 1000.0}, ("most cheaply", "500 road-equivalent km")),
+    ({"basis": "recorded_route_other_realm", "cost_km": 900.0, "distance_km": 900.0}, ("no coastal market of its own realm",)),
+    ({"basis": "straight_line_proxy", "cost_km": 300.0, "distance_km": 600.0}, ("straight line", "unverified")),
+])
+def test_a_coastal_towns_dossier_says_how_its_catch_reaches_the_coast(way, words):
+    from world.gazetteer import _landing_note
+    note = _landing_note(way, "Inholm")
+    assert note.startswith("Inholm, its own market, lies inland") and all(word in note for word in words), note
+
+
 def test_the_browser_knows_the_same_goods_and_keeps_only_the_authors_changes():
     node = shutil.which("node")
     if not node:

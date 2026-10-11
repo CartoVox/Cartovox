@@ -14,7 +14,7 @@ from .freshness import file_hash
 from .species_ranges import saved_radius_km
 from .lore_status import field_status
 from .market_transport import connections, saved_records
-from .markets import REACH_KM, MARKET_RULES_VERSION, _craft_markets, reckon
+from .markets import GOODS, REACH_KM, MARKET_RULES_VERSION, _craft_markets, reckon
 
 
 def check_saved_economy(world_dir):
@@ -78,7 +78,7 @@ def check_saved_economy(world_dir):
                 # ways to other markets' makers, price its goods, so they are
                 # checked against the saved routes like the rest.
                 for field in ("raw_supply", "goods_evidence", "realm_id", "towns", "collection_paths",
-                              "maker_paths", "bronze_paths", "provenance"):
+                              "landing_paths", "maker_paths", "bronze_paths", "provenance"):
                     if row.get(field) != fresh.get(field):
                         issues.append(f"{row['id']}.{field} disagrees with source settlements and ground")
         elif summary is not None:
@@ -101,8 +101,13 @@ def check_saved_economy(world_dir):
                 total = {good: sum(item["weight"] for item in contributors) for good, contributors in evidence.items()}
                 if raw != total:
                     issues.append(f"{fid} raw supply differs from its weighted contributors")
+                # Its towns, and the coastal towns of inland markets that
+                # land only their sea catch here.
                 members = {row["settlement"], *(row.get("towns") or [])}
-                if any(item["settlement"] not in members for values in evidence.values() for item in values):
+                landing = set(row.get("landing_paths") or {})
+                if any(item["settlement"] not in members
+                       and not (item["settlement"] in landing and (good == "salt" or GOODS.get(good, ("", ""))[1] == "sea"))
+                       for good, values in evidence.items() for item in values):
                     issues.append(f"{fid} includes goods outside its local collection area")
             ground = (row.get("provenance") or {}).get("ground_evidence") or {}
             missing.extend(ground.get("missing") or [])

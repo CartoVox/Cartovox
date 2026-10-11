@@ -186,7 +186,7 @@ def test_a_markets_rows_say_what_its_seat_makes_and_its_realm_exports_only_its_o
     listed as its "Possible exports" pearls and murex that only a port of no
     realm on another landmass brought to its market."""
     places = {"C1": (0., {"biome": "Cold desert"}), "C2": (30., {}),
-              "t1": (3., {"kind": "maritime / archipelagic", "port": True}),
+              "t1": (3., {"kind": "maritime / archipelagic", "port": True, "biome": "Cold steppe"}),
               "t2": (2., {"biome": "Mediterranean woodland"})}
     summary = {"cradles": [], "towns": [], "names": {"cities": {}}}
     for key, (lon, extra) in places.items():
@@ -200,23 +200,89 @@ def test_a_markets_rows_say_what_its_seat_makes_and_its_realm_exports_only_its_o
         edge("road_1", "C1", "t1", 300.), edge("road_2", "C1", "t2", 200.), edge("road_3", "C1", "C2", 3000.)])
     markets.apply(lore, {}, summary["names"])
     capital = lore["markets"][0]
-    assert capital["towns"] == ["t1", "t2"] and {"fish", "shells", "wine"} <= capital["supply"].keys()
+    assert capital["towns"] == ["t1", "t2"] and {"horses", "wine"} <= capital["supply"].keys()
+    # An inland market collects nothing from the sea, and C2, no port, can
+    # land none of it: the shore town's catch is in no market's goods.
+    assert not {"fish", "shells", "salt"} & capital["supply"].keys()
+    assert not any("fish" in row["supply"] or row["landing_paths"] for row in lore["markets"])
     row = next(item for item in lore["trade"]["resources"] if item["market_id"] == "market_C1")
     assert row["category"] == "Market goods" and row["location"] == "C1"
     assert row["seat_goods"] == ["wool"] and row["crafts"] == ["textiles"]
     assert row["scope"] == {"seat": "C1", "towns": 2, "outside_realm": ["t1"]}
     made_by = {good["id"]: good["made_by"] for good in row["goods"]}
-    assert (made_by["wool"], made_by["textiles"], made_by["fish"]) == ("seat", "craft", "towns")
+    assert (made_by["wool"], made_by["textiles"], made_by["horses"]) == ("seat", "craft", "towns")
     assert row["use"].startswith("Goods collected at the market of C1, from C1 itself and the 2 towns that bring "
                                  "their goods to it, 1 of them outside its realm. C1 itself makes wool; made at "
                                  "the market from what is brought: woven cloth.")
     trade = markets.realm_trade(lore, "a")
     # Its own ground: the seat's wool and cloth, its own town's wine.
     assert {"wool", "woven cloth", "wine"} <= set(trade["exports"])
-    assert not {"salt fish", "shells and shell goods", "salt"} & set(trade["exports"])
+    assert not {"salt fish", "shells and shell goods", "salt", "horses"} & set(trade["exports"])
     # What only the port of no realm brings is passed on, and says from where.
-    assert {"salt fish", "shells and shell goods"} <= set(trade["passed_on"]) and trade["passed_on_from"] == ["t1"]
+    assert {"horses", "hides and leather"} <= set(trade["passed_on"]) and trade["passed_on_from"] == ["t1"]
     assert markets.realm_trade(lore, "b")["passed_on"] == []
+
+
+def test_an_inland_market_collects_nothing_from_the_sea_and_buys_its_ports_catch_where_it_is_landed():
+    """Inland seats listed pearls, coral and murex as goods collected at
+    their market (17 of 29 on the compact test world), brought by their
+    ports. A coastal town of an inland market now lands its catch at the
+    coastal market it reaches most cheaply, and the inland market buys it
+    there, priced along its own route to the town that catches it."""
+    ground = {"species_known": True, "sea_known": True, "deposits_known": False, "places": {
+        "t1": {"sea": {"pearl_oyster": 0.9}}, "t2": {"sea": {"murex": 0.9}}}}
+    port = {"port": True, "kind": "maritime / archipelagic"}
+    places = {"C1": (0., {}), "C2": (30., {"port": True}), "t1": (12., port), "t2": (-25., port)}
+    realms = {"a": ("C1", "t1", "t2"), "b": ("C2",)}
+    # t1 is 2,000 road-km from its own seat and half that by sea lane (500)
+    # from C2's harbour; t2's only road is to its seat, and no coastal
+    # market lies within reach of it (5,500 road-equivalent km to C2).
+    roads = [edge("road_1", "C1", "t1", 2000.), edge("sea_lane_1", "t1", "C2", 1000., "sea_lane"),
+             edge("road_2", "C1", "t2", 3000.)]
+    by_id = routed(places, realms, roads, ground)
+    inland, harbour = by_id["market_C1"], by_id["market_C2"]
+    assert inland["towns"] == ["t1", "t2"] and harbour["towns"] == []
+    sea = {good for good, value in markets.GOODS.items() if value[1] == "sea"}
+    assert not sea & inland["supply"].keys() and not sea & inland["goods_evidence"].keys()
+    # t1's catch is landed at C2, the coastal market its own sea lane reaches.
+    assert harbour["landing_paths"] == {"t1": {"cost_km": 500., "distance_km": 1000., "path_ids": ["sea_lane_1"],
+                                               "basis": "recorded_route"}}
+    assert {"pearls", "shells"} <= harbour["supply"].keys()
+    assert [item["settlement"] for item in harbour["goods_evidence"]["pearls"]] == ["t1"]
+    assert harbour["provenance"]["scope"] == {"settlements": ["C2"], "landed": ["t1"]}
+    # Bought there, along the inland seat's own road to the town that dives
+    # for them, and named so: the maker, then the market it lands them at.
+    pearls = inland["prices"]["pearls"]
+    assert (pearls["from"], pearls["origin"], pearls["method"], pearls["landed"]) == ("market_C2", "t1", "maker_path_cost", True)
+    assert (pearls["cost_km"], pearls["path_ids"], pearls["word"]) == (2000., ["road_1"], "dear")
+    assert "t1" in inland["maker_paths"] and "t2" not in inland["maker_paths"]
+    item = next(item for item in inland["buys"] if item["good"] == "pearls")
+    assert markets.supplier(item, {"t1": "Pearlhithe", "C2": "Harbour"}) == "from Pearlhithe, which lands its catch at C2"
+    # t2's murex reaches no coastal market: no market holds or prices it,
+    # but the town keeps its name for it, among its own market's towns'.
+    assert not any("purple_dye" in row["supply"] or "purple_dye" in row["prices"] for row in by_id.values())
+    assert {item["settlement"] for item in inland["specialties"]} == {"t1", "t2"}
+    assert inland["famous_for"] == "" and harbour["famous_for"] != ""
+    # Striking the pearls from the market that lands them takes t1's specialty.
+    lore = {"markets": list(by_id.values())}
+    markets.apply(lore, {"edits": {"market_C2": {"removed": ["pearls"]}}})
+    assert {item["settlement"] for item in lore["markets"][0]["specialties"]} == {"t2"}
+    from world.economic_facts import resource_views
+    use = next(row["use"] for row in resource_views(lore["markets"]) if row["market_id"] == "market_C2")
+    assert use.startswith("Goods collected at the market of C2, from C2 alone, and the sea catch of 1 coastal town "
+                          "whose own market is inland.")
+    # A world saved without routes lands it at the nearest coastal market
+    # by straight line, and says so.
+    summary = {"cradles": [], "towns": [], "names": {"cities": {}}}
+    for key, (lon, extra) in places.items():
+        summary["cradles" if key.startswith("C") else "towns"].append({"row": 1, "col": 1, "lat": 0., "lon": lon, **extra})
+        summary["names"]["cities"][key] = key
+    legacy = markets.generated({"realms": [{"id": realm, "name": realm, "capital": seat}
+                                           for realm, (seat, *_towns) in realms.items()]},
+                               summary, {realm: list(keys) for realm, keys in realms.items()}, summary["names"],
+                               ground=ground)
+    landed = next(row for row in legacy if row["id"] == "market_C2")["landing_paths"]
+    assert sorted(landed) == ["t1", "t2"] and {way["basis"] for way in landed.values()} == {"straight_line_proxy"}
 
 
 def test_bronze_is_cast_where_copper_and_tin_workings_meet_not_where_their_markets_do():

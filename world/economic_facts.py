@@ -20,11 +20,12 @@ def resource_views(markets, lore=None):
     """One row per market: the goods it collects, and whose they are.
 
     A row carries the seat's name, but its goods are the whole collection
-    area's: the seat named a median 42% of what it listed, inland seats
-    listed pearls and coral. Each row says which goods the seat itself makes
-    (``seat_goods``), which are crafts of the market (``crafts``), and how many
-    of its towns lie outside the realm (``scope``), so no reader takes the
-    seat for the maker.
+    area's: the seat named a median 42% of what it listed. Each row says
+    which goods the seat itself makes (``seat_goods``), which are crafts of
+    the market (``crafts``), how many of its towns lie outside the realm and
+    which coastal towns of inland markets land their sea catch here
+    (``scope``), so no reader takes the seat for the maker. An inland
+    market's row holds no sea goods: it collects none (world/markets.py).
     """
     from .markets import made_by_seat, market_crafts, realm_members
     resources = []
@@ -46,6 +47,12 @@ def resource_views(markets, lore=None):
                 f"goods to it" + (f", {len(beyond)} of them outside its realm" if beyond and not one
                                   else ", which lies outside its realm" if beyond else "")
                 if towns else f"from {name} alone")
+        # Coastal towns of inland markets land their sea catch here
+        # (world/markets.py ``landing_paths``).
+        landed = sorted(market.get("landing_paths") or {})
+        if landed:
+            area += (", and the sea catch of " + ("1 coastal town whose own market is inland" if len(landed) == 1
+                                                  else f"{len(landed)} coastal towns whose own markets are inland"))
         seat_line = (f"{name} itself makes {_listed(own)}" if own else f"{name} itself makes none of them")
         craft_line = f"; made at the market from what is brought: {_listed(crafts)}" if crafts else ""
         resources.append({
@@ -54,7 +61,8 @@ def resource_views(markets, lore=None):
             "name": ", ".join(row["label"] for row in goods) or "No qualifying goods recorded",
             "category": CATEGORY, "location": name, "goods": goods,
             "seat_goods": own, "crafts": crafts,
-            "scope": {"seat": market.get("settlement"), "towns": len(towns), "outside_realm": beyond},
+            "scope": {"seat": market.get("settlement"), "towns": len(towns), "outside_realm": beyond,
+                      **({"landed_from": landed} if landed else {})},
             "use": (f"Goods collected at the market of {name}, {area}. {seat_line}{craft_line}. "
                     "Output quantities and demand are not measured."),
             "evidence": {"version": VERSION, "method": "market_supply_view", "scope": market.get("provenance", {}).get("scope"),
@@ -102,8 +110,11 @@ def sync(lore):
             # the capital itself makes, so it is not read as the maker of all.
             scope = resource.get("scope") or {}
             own = [_label(good) for good in resource.get("seat_goods") or []]
+            landed = len(scope.get("landed_from") or [])
+            catch = (f" and the sea catch of {landed} coastal town{'' if landed == 1 else 's'} whose own "
+                     f"market{' is' if landed == 1 else 's are'} inland" if landed else "")
             why = (f"The market model indicates potential for {name}, collected at {resource.get('location')}'s "
-                   f"market from it and {scope.get('towns', 0)} towns; "
+                   f"market from it and {scope.get('towns', 0)} town{'' if scope.get('towns') == 1 else 's'}{catch}; "
                    + (f"{resource.get('location')} itself makes {', '.join(own)}." if own
                       else f"{resource.get('location')} itself makes none of them."))
         question.update(
