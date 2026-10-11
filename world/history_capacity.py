@@ -10,7 +10,8 @@ from .decision_maps import SEASONS, GROWING_WINDOW_THRESHOLD, growing_conditions
 
 #: 3: no crop where the land is too cold to ripen one (no month reaches 10 °C,
 #: or tundra, polar desert or ice), as the Agricultural calendar now reads it.
-VERSION = 3
+#: 4: no crop in a season below 10 °C, as the calendar now reads it.
+VERSION = 4
 PEAK_FOOD_DENSITY = 30.0  # person-years of food / km2 / reference year
 FOOD_FIELDS = (
     'land', 'lake', 'elevation', 'is_river', 'precip_annual',
@@ -21,8 +22,9 @@ FOOD_FIELDS = (
 
 BASIS = (
     "Local agrarian food ceiling is cell area in km² × 30 × best seasonal growing score^1.6, "
-    "only where a saved seasonal sample reaches the Agricultural calendar's 0.55 threshold, "
-    "and none where no month reaches 10 °C or the map draws tundra, polar desert or ice. "
+    "only where a saved seasonal sample reaches the Agricultural calendar's 0.55 threshold "
+    "in a season warm enough to grow in (10 °C, or the warmest season where a month reaches "
+    "10 °C), and none where no month reaches 10 °C or the map draws tundra, polar desert or ice. "
     "It uses the same temperature, soil and water evidence as that map. Settlement appeal, "
     "harbours and mineral prospects do not increase crop supply. This generic annual-crop "
     "scenario does not model crop adoption, foraging, fisheries, livestock, technology, "

@@ -25,9 +25,16 @@ def agrarian_world(*, crossing=None):
     return state
 
 
+def freeze(data, cols=slice(None)):
+    """A year frozen through: every season at -20 °C and its warmest month
+    with them, so no month reaches the 10 °C the farming line needs."""
+    for season in SEASONS:data[f'season_{season}_temperature'][:,cols]=-20.
+    data['temp_warmest'][:,cols]=-14.
+
+
 def test_frozen_port_cannot_grow_food_but_can_hold_people_and_stored_imports():
     state=agrarian_world()
-    for season in SEASONS:state['arrays'][f'season_{season}_temperature'][:]=-20.
+    freeze(state['arrays'])
     ground=build_ground(state,state['seed'])
     model=Engine(ground,state['seed'],RunParams(span=100))
     assert ground.capacity.sum()>0
@@ -72,7 +79,7 @@ def test_saved_soil_changes_food_potential_independently_of_settlement_appeal():
 def test_food_map_and_history_agree_about_available_growing_windows():
     from world.decision_maps import agricultural_calendar_fields
     state=agrarian_world();data=state['arrays']
-    for season in SEASONS:data[f'season_{season}_temperature'][:,:75]=-20.
+    freeze(data,slice(None,75))
     ground=build_ground(state,state['seed'])
     calendar=agricultural_calendar_fields(data,radius_km=ground.radius_km)
     supported=calendar['growing_window_count']>0
@@ -109,8 +116,7 @@ def test_frozen_port_can_eat_imports_only_over_its_realms_recorded_crossing(cros
     data = state['arrays']
     data['realm'][data['land']] = 0
     state['lore']['realms'] = state['lore']['realms'][:1]
-    for season in SEASONS:
-        data[f'season_{season}_temperature'][:, :75] = -20.
+    freeze(data, slice(None, 75))
     ground = build_ground(state, state['seed'])
     model = Engine(ground, state['seed'], RunParams(span=100))
     cold = ground.food_capacity == 0
@@ -126,8 +132,7 @@ def test_frozen_port_can_eat_imports_only_over_its_realms_recorded_crossing(cros
 
 def test_full_frozen_century_remains_finite_and_conserves_its_initial_stock():
     state = agrarian_world()
-    for season in SEASONS:
-        state['arrays'][f'season_{season}_temperature'][:] = -20.
+    freeze(state['arrays'])
     model = Engine(build_ground(state, state['seed']), state['seed'], RunParams(span=100))
     model.pop[:] = 100.
     model.food_store[:] = 25.
@@ -221,8 +226,7 @@ def test_accepted_crop_basis_survives_a_new_run_on_changed_growing_inputs(tmp_pa
     basis = run['model']['ground']['food_capacity']
     assert basis['method'] == 'shared_growing_window_ceiling'
     assert proof['model']['ground']['food_capacity'] == basis
-    for season in SEASONS:
-        state['arrays'][f'season_{season}_temperature'][:] = -20.
+    freeze(state['arrays'])
     np.savez_compressed(archive, **state['arrays'])
     living_history.run_history(str(tmp_path), {'span': 100}, write_chronicle=False)
     current = json.loads((tmp_path/living_history.RUN_FILE).read_text())

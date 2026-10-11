@@ -157,7 +157,8 @@ def test_no_growing_window_where_it_is_too_cold_to_farm():
     month under 10 °C) scored one to three viable windows, while its
     settlement was a cold margin whose market grows no crop. Below the polar
     line, or on ground the map draws as tundra, polar desert or ice, no
-    season is a window; above it a 7 °C spring still can be."""
+    season is a window; just above it the warmest season is, read a few
+    tenths under 10 °C or not, and the 7.5 °C spring and autumn are not."""
     shape = (6, 12)
     fields = _fields(shape)
     fields.update({
@@ -180,10 +181,44 @@ def test_no_growing_window_where_it_is_too_cold_to_farm():
     result = agricultural_calendar_fields(fields, radius_km=1000.0)
     windows = result["growing_window_count"]
     assert (windows[:, :4] == 0).all() and (windows[:, 8:] == 0).all()
-    assert (windows[:, 4:8] >= 2).all()
+    assert (windows[:, 4:8] == 1).all()
+    assert (result["growing_midsummer"][:, 4:8] >= 0.55).all()
     assert (result["cold_constraint"][:, :4] == 1.0).all()
     for season in ("midwinter", "spring", "midsummer", "autumn"):
         assert np.nanmax(result[f"growing_{season}"][:, :4]) == 0.0
+
+
+def test_a_cool_shoulder_season_is_not_a_growing_window():
+    """The soft 2-10 °C cold ramp let a 7 °C spring or autumn on good,
+    well-watered farmland score a viable window (0.69 of full support), so
+    a farming town's calendar counted three seasons where crops grow in one.
+    A season is warm enough at the 10 °C the farming line reads; a 10 °C
+    spring still is."""
+    shape = (6, 12)
+    fields = _fields(shape)
+    fields.update({
+        "elevation": np.full(shape, 40.0),
+        "soil_fertility": np.full(shape, 0.95),
+        "soil_depth_m": np.full(shape, 2.0),
+        "soil_drainage": np.full(shape, 0.65),
+        "soil_rockiness": np.zeros(shape),
+        "farming_potential": np.full(shape, 0.5),
+        "wild_crop_count": np.full(shape, 2),
+        "precip_annual": np.full(shape, 1200.0),
+        "groundwater_storage_mm": np.full(shape, 2500.0),
+    })
+    for season, temperature in (("midwinter", 2.0), ("spring", 7.0),
+                                ("midsummer", 22.0), ("autumn", 7.0)):
+        fields[f"season_{season}_temperature"] = np.full(shape, temperature)
+    fields["season_spring_temperature"][:, 6:] = 10.0
+    result = agricultural_calendar_fields(fields, radius_km=1000.0)
+    windows = result["growing_window_count"]
+    assert (windows[:, :6] == 1).all()
+    assert (windows[:, 6:] == 2).all()
+    assert np.nanmax(result["growing_autumn"]) == 0.0
+    assert np.nanmax(result["growing_spring"][:, :6]) == 0.0
+    assert (result["growing_spring"][:, 6:] >= 0.55).all()
+    assert (result["cold_constraint"] == 0.0).all()
 
 
 def test_agricultural_recipe_is_explicitly_four_sample_not_monthly():

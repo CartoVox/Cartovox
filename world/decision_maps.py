@@ -15,7 +15,7 @@ from typing import Mapping
 import numpy as np
 from PIL import Image
 
-from .biomes import too_cold_to_farm_cells
+from .biomes import POLAR_WARMEST_C, too_cold_to_farm_cells
 from .sphere import Grid, jump_flood_distance
 from .decision_routing import (land_access_days as _multi_source_land_days,
     sailing_cost_surface as _sailing_cost_surface, marine_access, spread_proxy)
@@ -157,9 +157,9 @@ AGRICULTURAL_CALENDAR_RECIPE = MappingProxyType({
     "question": "Which of the four solved seasonal samples can support crops, and what limits the best window?",
     "inputs": [
         {"field": "four seasonal temperatures", "units": "deg C",
-         "role": "cold and heat constraints", "normalization": "soft 2 to 10 C cold ramp and 30 to 42 C heat ramp"},
+         "role": "cold and heat constraints", "normalization": "a season below 10 C is fully cold-limited (the polar line, as the farming line reads it); 30 to 42 C heat ramp"},
         {"field": "warmest month and biome", "units": "deg C and class",
-         "role": "farming line", "normalization": "no growing window where no month reaches 10 C or the map draws tundra, polar desert or ice (the line settlement kinds and goods read)"},
+         "role": "farming line", "normalization": "no growing window where no month reaches 10 C or the map draws tundra, polar desert or ice (the line settlement kinds and goods read); where a month does, the warmest season is warm enough"},
         {"field": "four seasonal rainfall samples and annual precipitation", "units": "relative samples rescaled to mm/year rates",
          "role": "seasonal moisture", "normalization": "each sample x annual precipitation / its season-weighted mean (as Koppen reads them); 0 to 600 mm/year-rate availability with excess-rain drainage penalty"},
         {"field": "river/lake distance and shallow groundwater", "units": "km and mm",
@@ -191,7 +191,7 @@ AGRICULTURAL_CALENDAR_RECIPE = MappingProxyType({
     "limitations": [
         "Four seasonal samples are not a monthly planting calendar.",
         "Scores are comparative growing-condition proxies, not crop yields.",
-        "Below the 10 C polar line no season is a window, however mild; above it a cool shoulder season can still be one.",
+        "A season below 10 C is not a window, however good its soil and water (except the warmest season where a month reaches 10 C), and where no month reaches 10 C no season is.",
         "The generic thermal envelope does not replace crop-specific phenology.",
         "Surface-water distance and shallow groundwater do not prove irrigation access.",
         "Domestication context describes local potential and wild ancestors, not present-day adoption.",
@@ -566,7 +566,8 @@ def growing_season_scores(
         *, temperatures: np.ndarray, precipitation: np.ndarray,
         fertility: np.ndarray, depth_m: np.ndarray, drainage: np.ndarray,
         rockiness: np.ndarray, slope: np.ndarray, groundwater_mm: np.ndarray,
-        surface_access: np.ndarray, too_cold: np.ndarray) -> dict[str, np.ndarray]:
+        surface_access: np.ndarray, too_cold: np.ndarray,
+        season_peak: np.ndarray | None = None) -> dict[str, np.ndarray]:
     """Score the four seasonal samples of any set of cells.
 
     The seasonal inputs carry the season on their first axis; everything
@@ -574,12 +575,18 @@ def growing_season_scores(
     map and a handful of named places, so a place's window count is the
     count the map draws there.
 
-    ``too_cold`` marks the cells too cold to ripen a crop
-    (biomes.too_cold_to_farm_cells: no month reaches 10 °C, or tundra, polar
-    desert or ice): every season there is fully cold-limited. The soft cold
-    ramp alone let a mild 7 °C summer on the tundra's edge score a viable
-    window, where the settlement kind, its goods and its city plan say
-    nothing ripens.
+    A season is warm enough to grow in at ``POLAR_WARMEST_C`` (10 °C), the
+    line below which no crop ripens (biomes.too_cold_to_farm_cells, which
+    the settlement kind, its goods and its city plan read); below it the
+    season is fully cold-limited. A soft 2-10 °C ramp let a cool 7 °C
+    spring or autumn score a viable window. ``too_cold`` marks the cells
+    too cold to ripen a crop (no month reaches 10 °C, or tundra, polar
+    desert or ice): no season there is warm enough, however mild. Where a
+    month does reach 10 °C the warmest season is warm enough, read or not
+    a few tenths under it: the four samples are moments of the year and
+    the warmest month the peak of twelve, so the calendar and the farming
+    line agree at every cell. ``season_peak`` is the warmest of the four
+    season temperatures, given when ``temperatures`` holds fewer than four.
     """
     slope_support = 1.0 - np.clip(slope / 0.12, 0.0, 1.0)
     fertility = np.clip(fertility, 0.0, 1.0)
@@ -596,8 +603,12 @@ def growing_season_scores(
     groundwater_support = np.clip(
         np.log1p(groundwater) / np.log1p(2500.0), 0.0, 1.0)
 
-    cold_support = np.clip((temperatures - 2.0) / 8.0, 0.0, 1.0)
-    cold_support = np.where(np.asarray(too_cold, dtype=bool)[None, ...], 0.0, cold_support)
+    temperatures = np.asarray(temperatures, dtype=float)
+    too_cold = np.asarray(too_cold, dtype=bool)[None, ...]
+    peak = (temperatures.max(axis=0) if season_peak is None
+            else np.asarray(season_peak, dtype=float))[None, ...]
+    warm_enough = (temperatures >= POLAR_WARMEST_C) | (temperatures >= peak)
+    cold_support = np.where(warm_enough & ~too_cold, 1.0, 0.0)
     heat_support = np.clip((42.0 - temperatures) / 12.0, 0.0, 1.0)
     temperature_support = np.minimum(cold_support, heat_support)
     rain_support = np.clip(precipitation / 600.0, 0.0, 1.0)
@@ -698,19 +709,19 @@ def growing_conditions(
         slope=slope, groundwater_mm=field("groundwater_storage_mm"),
         surface_access=surface_access,
         too_cold=too_cold_to_farm_cells(field("temp_warmest"), field("biome_id")))
+    temperatures = [field(f"season_{season}_temperature") for season in SEASONS]
     if best_only:
         best = np.zeros(shape)
+        peak = np.maximum.reduce(temperatures)
         for index, season in enumerate(SEASONS):
             scores = growing_season_scores(
-                temperatures=field(f"season_{season}_temperature")[None, ...],
-                precipitation=precipitation[index:index+1], **common)
+                temperatures=temperatures[index][None, ...],
+                precipitation=precipitation[index:index+1], season_peak=peak, **common)
             np.maximum(best, scores['scores'][0], out=best)
             del scores
         return {'best': best}
-    temperatures = np.stack([
-        field(f"season_{season}_temperature") for season in SEASONS
-    ])
-    return growing_season_scores(temperatures=temperatures, precipitation=precipitation, **common)
+    return growing_season_scores(temperatures=np.stack(temperatures),
+                                 precipitation=precipitation, **common)
 
 
 def agricultural_calendar_fields(

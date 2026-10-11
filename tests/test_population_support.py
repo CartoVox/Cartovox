@@ -2,8 +2,7 @@
 import numpy as np
 import pytest
 
-from tests.test_history_capacity import agrarian_world
-from world.decision_maps import SEASONS
+from tests.test_history_capacity import agrarian_world, freeze
 from world.history_engine import Engine, RunParams
 from world.history_food import balance, regions
 from world.history_ground import build_ground
@@ -16,9 +15,8 @@ def model(*, crossing=None, one_owner=True, frozen='west', params=None):
     if one_owner:
         fields['realm'][fields['land']] = 0
         state['lore']['realms'] = state['lore']['realms'][:1]
-    for season in SEASONS:
-        if frozen == 'all': fields[f'season_{season}_temperature'][:] = -20.
-        elif frozen == 'west': fields[f'season_{season}_temperature'][:, :75] = -20.
+    if frozen == 'all': freeze(fields)
+    elif frozen == 'west': freeze(fields, slice(None, 75))
     ground = build_ground(state, state['seed'])
     return Engine(ground, state['seed'], params or RunParams(span=100))
 

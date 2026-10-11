@@ -321,7 +321,9 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         # 3: bounded input/drawing interpolation preserves native missing cells.
         # 4: shared scale-invariant rainfall and periodic sampling at every grid ratio.
         # 5: no window where it is too cold to farm (warmest month, polar biomes).
-        "recipe_version": 5,
+        # 6: no window in a season below 10 C (the polar line), but the warmest
+        #    season of ground where a month reaches it.
+        "recipe_version": 6,
         "variants": (
             {
                 "key": "windows", "label": "Viable growing windows",
