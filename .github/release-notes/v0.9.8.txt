@@ -32,7 +32,10 @@ recorded here before Delta V7 is released.
 - **Travel and Campaign controls closer to their work.** Journey map layers
   sit beside map viewing controls. Campaign's sidebar has direct links to
   Profile, Reveals and At the table, while Player exports groups the handout,
-  vault, atlas and token-sheet actions beside Present player view.
+  vault, atlas and token-sheet actions beside Present player view. The row of
+  links sits above the campaign form, which scrolls beneath it on its own,
+  so no control is ever half-covered by the row. The journey map's "Map"
+  label uses the map bar's own ink, readable in the light themes too.
 - **Give scene and tabletop maps more space.** Inspector and GM controls can
   collapse to widen the canvas, then reopen with current fields and selections
   intact. Choosing a Scene Studio task reveals its controls again. The player

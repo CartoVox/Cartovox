@@ -71,6 +71,13 @@ def test_critical_control_contract_is_complete_and_reachable(atlas_page):
             tools = page.locator("#map-tools-menu")
             if tools.count():
                 tools.evaluate("details => { details.open = true; }")
+        if not control.is_visible():
+            # A control kept in a disclosure menu (Campaign's Player exports)
+            # is reached by opening that menu, as a person would.
+            control.evaluate(
+                "element => { for (let menu = element.closest('details'); menu;"
+                " menu = menu.parentElement && menu.parentElement.closest('details'))"
+                " menu.open = true; }")
         control.scroll_into_view_if_needed()
         if not control.is_visible():
             problems.append(f"{contract.selector}: not visible on {contract.surface}")

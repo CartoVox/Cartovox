@@ -11,11 +11,17 @@
 #app .campaign-map-canvas > :is(#campaign-table-layer, #campaign-fog-layer) { pointer-events: none; }
 #app .campaign-map-canvas > #campaign-table-layer:is(.is-armed, .is-dragging) { pointer-events: all; }
 
-/* The long profile and session forms share a short, sticky section row. */
-.campaign-section-nav { position: sticky; top: 0; z-index: 2; display: flex; gap: var(--space-2); padding-block: var(--space-2); background: var(--bg-panel); border-bottom: 1px solid var(--line); }
+/* The long profile and session forms share a short section row that stays
+   in view. It sits above the form's own scroll, not over it: a row that stuck
+   over scrolling content half-covered whichever control met its edge. The
+   panel's heading, campaign choice, Open tabletop and status keep their
+   places while the form scrolls. */
+.campaign-author-tools:has(> .campaign-editor:not(.hidden)) { overflow: hidden; }
+.campaign-author-tools > .campaign-editor:not(.hidden) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.campaign-editor-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.campaign-section-nav { flex: none; display: flex; gap: var(--space-2); padding-block: var(--space-2); background: var(--bg-panel); border-bottom: 1px solid var(--line); }
 .campaign-section-nav a { flex: 1; padding: var(--space-1); text-align: center; color: var(--ink-2); font-size: var(--text-sm); text-decoration: none; }
 .campaign-section-nav a:hover, .campaign-section-nav a:focus-visible { background: var(--bg-active); color: var(--accent-hi); }
-.campaign-editor :is(#campaign-name, #campaign-map-views, #campaign-table-panel) { scroll-margin-top: 3.5rem; }
 .campaign-export-menu { position: relative; }
 .campaign-export-menu > summary { list-style: none; cursor: pointer; }
 .campaign-export-menu > summary::-webkit-details-marker { display: none; }
