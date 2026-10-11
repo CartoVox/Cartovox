@@ -396,8 +396,8 @@ def test_the_step_bar_opens_a_step_once_the_work_reaches_it():
       process.stdout.write(JSON.stringify(rows));
     """)
     assert result == {
-        "empty": "describe",
-        "described": "describe",
+        "empty": "describe candidates",
+        "described": "describe candidates",
         "results": "describe candidates",
         "chosen": "describe candidates build",
         "changed": "describe candidates",

@@ -69,7 +69,8 @@ def test_thesis_check_survives_reload_and_is_measured_in_the_real_shortlist(atla
     atlas_page.reload()
     atlas_page.open_workspace('create', 'explorer')
     assert page.locator('#brief-must-have').input_value() == 'exactly 3 major continents'
-    page.locator('#brief-budget').select_option('24')
+    page.locator('#create-step-candidates').click()
+    page.locator('#candidate-search-depth').select_option('24')
     with page.expect_response(lambda response: response.url.endswith('/api/search')
                               and response.json().get('status') == 'completed', timeout=90_000) as pending:
         page.locator('#btn-roll-batch').click()
@@ -99,6 +100,7 @@ def test_conflicting_checks_stop_search_and_return_focus_to_the_brief(atlas_page
     control = page.locator('#brief-must-have')
     control.fill('three continents, four continents')
     page.locator('.thesis-search-contract [role="alert"]').wait_for()
+    page.locator('#create-step-candidates').click()
     with page.expect_response(lambda response: response.url.endswith('/api/search')
                               and response.json().get('status') == 'completed') as pending:
         page.locator('#btn-roll-batch').click()

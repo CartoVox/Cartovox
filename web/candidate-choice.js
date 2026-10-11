@@ -49,10 +49,22 @@
       const view = context.view || null;
       // The action bar's line (create-workspace.js setStepStatus).
       const setStepStatus = context.setStepStatus || (() => false);
+      const history = context.history;
       const listeners = [];
       let initialized = false;
       let syncing = false;
       let copyTimer = null;
+      let compactPanels = null;
+
+      function syncResponsivePanels() {
+        const compact = Boolean(win.matchMedia?.('(max-width: 620px)')?.matches);
+        if (compact === compactPanels) return;
+        compactPanels = compact;
+        for (const id of ['candidate-view-options', 'candidate-history-panel']) {
+          const panel = node(id);
+          if (panel) panel.open = !compact;
+        }
+      }
 
       function node(id) {
         return doc.getElementById?.(id) || null;
@@ -245,11 +257,12 @@
             ? { ...state.variationResult, result_count: state.candidateVariations.length }
             : state.searchResult;
           summary.textContent = result ? searchSummary(result) : '';
+          if (summary.dataset) summary.dataset.tip = summary.textContent;
         }
         const variations = node('btn-roll-similar');
         const label = node('candidate-variations-label');
         if (label) label.textContent = world ? `Show 24 variations of ${name}` : 'Show 24 variations';
-        setDisabled(variations, !world, NOT_CHOSEN);
+        setDisabled(variations, state.isScanning || !world || stale(), stale() ? STALE : NOT_CHOSEN);
         const compare = node('btn-open-compare');
         const count = state.compareSeeds?.size || 0;
         const counter = node('compare-count');
@@ -260,6 +273,22 @@
         const depth = node('candidate-search-depth');
         const budget = node('brief-budget');
         if (depth && budget && depth.value !== budget.value) depth.value = budget.value;
+        if (depth) depth.disabled = Boolean(state.isScanning);
+        const search = node('btn-roll-batch');
+        setDisabled(search, state.isScanning || state.isGenerating, 'Wait for the current search or build to finish.');
+        const searchLabel = node('candidate-search-label');
+        if (searchLabel) searchLabel.textContent = state.isScanning ? 'Searching…'
+          : state.searchResult || state.candidateWorlds?.length ? 'Search again' : 'Find 12 strong matches';
+        search?.classList?.add?.('btn-primary');
+        search?.classList?.remove?.('btn-ghost');
+        const status = node('candidate-input-status');
+        if (status) {
+          const text = stale()
+            ? 'Your settings have changed since this search. Search again to find matching worlds.' : '';
+          if (status.textContent !== text) status.textContent = text;
+          status.hidden = !stale();
+        }
+        history?.renderHistory();
         const button = continueButton();
         const blocked = !world ? NOT_CHOSEN : stale() ? STALE : '';
         if (button) {
@@ -417,6 +446,8 @@
       function init() {
         if (initialized) return controller;
         initialized = true;
+        syncResponsivePanels();
+        listen(win, 'resize', () => { syncResponsivePanels(); sync(); });
         listen(elements.seedGrid, 'keydown', onGridKey);
         // A card, or a column of the comparison, is the choosing gesture.
         const onPick = event => {
@@ -428,7 +459,6 @@
         listen(node('btn-candidates-back'), 'click', back);
         listen(node('btn-open-compare'), 'click', () =>
           (state.candidateCompareOpen ? closeCompare() : openCompare()));
-        listen(node('btn-search-again'), 'click', () => node('btn-roll-batch')?.click?.());
         // The way on chooses again first, so a seed field that drifted (a
         // saved world opened meanwhile) is the chosen world's before Choose.
         listen(continueButton(), 'click', () => {

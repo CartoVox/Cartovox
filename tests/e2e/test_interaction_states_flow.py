@@ -16,14 +16,10 @@ def test_empty_states_disabled_reasons_and_notices_are_actionable(atlas_page):
     page.get_by_role("button", name="Generate a new world").click()
     page.get_by_role(
         "button", name="Writing and world building").click()
-    # Before a search the Candidates step is inert and says why on hover,
-    # and the search that opens it is on screen (Delta V5 step bar). The
-    # stage's own empty state waits behind it, without an action of its own.
+    # Candidates owns the search controls, even before the first result.
     step = page.locator("#create-step-candidates")
-    assert step.get_attribute("aria-disabled") == "true"
-    assert step.get_attribute("data-tip") == "Find matches first"
-    step.hover()
-    page.locator("#ui-tip.is-visible").filter(has_text="Find matches first").wait_for()
+    assert step.get_attribute("aria-disabled") == "false"
+    step.click()
     assert page.locator("#btn-roll-batch").is_visible()
     empty = page.locator('#seed-grid [data-interaction-state="empty"]')
     empty.wait_for(state="attached")

@@ -406,7 +406,7 @@
         }
         const family = path === 'own' ? 'own' : 'search';
         const reachable = new Set([STEPS[family][0], ...published]);
-        if (family === 'search' && searching) reachable.add('candidates');
+        if (family === 'search') reachable.add('candidates');
         return {
           path, family, reachable,
           ready: Boolean(host?.dataset?.createReachable),
@@ -499,6 +499,8 @@
          from the brief opened off the Import/Draw path, back to that path. */
       function backTarget(family, current, reachable) {
         if (detour) return views.own;
+        if (family === 'search' && current === 'build'
+            && stepBar?.dataset?.createPath === 'seed') return 'describe';
         const list = STEPS[family];
         for (let index = list.indexOf(current) - 1; index >= 0; index -= 1) {
           if (reachable.has(list[index])) return list[index];
@@ -518,11 +520,6 @@
           const target = button.dataset.createGo;
           button.hidden = detour || !STEPS[family].includes(target) || !reachable.has(target);
         }
-        // One left-hand action: search before results exist, then open them.
-        // Searching again belongs on Candidates.
-        const search = doc.querySelector?.('.create-describe-foot .create-search-submit');
-        const candidates = node('btn-create-to-candidates');
-        if (search) search.hidden = Boolean(candidates && !candidates.hidden);
       }
 
       function renderSteps() {
@@ -1244,53 +1241,6 @@
         }
       }
 
-      /* Search depth as three choices, each with its measured time (the
-         options carry it; create-generation-controls.js holds the
-         measurement). The select stays the brief's field and the source of
-         truth; the choices follow it. */
-      function buildDepthChoices() {
-        const host = node('brief-budget-choices');
-        const select = node('brief-budget');
-        if (!host || !select || host.childElementCount) return;
-        for (const option of select.options) {
-          const button = element('button', 'search-depth-choice');
-          button.type = 'button';
-          button.setAttribute('role', 'radio');
-          button.dataset.depth = option.value;
-          button.append(element('span', 'search-depth-name', option.textContent.trim()),
-            element('span', 'search-depth-time', option.dataset.time || ''));
-          listen(button, 'click', () => {
-            if (select.value !== option.value) {
-              select.value = option.value;
-              select.dispatchEvent(new win.Event('change', { bubbles: true }));
-            }
-            syncDepthChoices();
-          });
-          host.appendChild(button);
-        }
-        listen(host, 'keydown', event => {
-          const choices = [...host.querySelectorAll('[role="radio"]')];
-          const index = choices.indexOf(event.target?.closest?.('[role="radio"]'));
-          const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-          if (index < 0 || !step) return;
-          event.preventDefault?.();
-          const next = choices[(index + step + choices.length) % choices.length];
-          next.click();
-          next.focus();
-        });
-        listen(select, 'change', syncDepthChoices);
-        syncDepthChoices();
-      }
-
-      function syncDepthChoices() {
-        const value = node('brief-budget')?.value;
-        for (const button of node('brief-budget-choices')?.querySelectorAll?.('[role="radio"]') || []) {
-          const checked = button.dataset.depth === value;
-          button.setAttribute('aria-checked', String(checked));
-          button.tabIndex = checked ? 0 : -1;
-        }
-      }
-
       function syncBrief() {
         const states = briefStates();
         for (const [name, text] of Object.entries(states)) {
@@ -1300,9 +1250,7 @@
           if (button) button.dataset.tip = `${button.querySelector('.brief-index-name')?.textContent.trim() || name}: ${text}`;
         }
         syncWorldSoFar(states);
-        syncDepthChoices();
-        // The brief reading already carries search guidance; keep its
-        // action bar for search depth and actions.
+        // The brief reading already carries search guidance.
         setStepStatus('describe', '');
       }
 
@@ -1351,7 +1299,6 @@
           const go = event.target?.closest?.('[data-brief-go]');
           if (go) showBriefSection(go.dataset.briefGo, { focus: true, reveal: true });
         });
-        buildDepthChoices();
         const panel = doc.querySelector?.('#tab-explorer .brief-panel');
         /* Inside a section a group is a headed column, not a fold: the
            section is what opens and closes. Its summary stays as the

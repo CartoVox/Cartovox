@@ -50,10 +50,11 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
     page = _brief(atlas_page)
     # Quick searches 24 seeds; every one is drawn on the way, so twelve
     # matches cost nothing more than six did.
-    page.locator("#brief-budget").select_option("24")
-    assert page.locator('#brief-budget-choices [aria-checked="true"]').inner_text().split() == ["Quick", "20", "s"]
+    page.locator("#create-step-candidates").click()
+    page.locator("#candidate-search-depth").select_option("24")
+    assert page.locator('#candidate-search-depth').input_value() == '24'
     assert page.locator("#candidate-search-cost").count() == 0
-    assert page.locator("#btn-roll-batch").inner_text().strip() == "Find 12 strong matches"
+    assert page.locator("#candidate-search-label").inner_text().strip() == "Find 12 strong matches"
     # The search starts with one request and then polls its job.
     sent = []
     page.on("request", lambda request: sent.append(request.post_data_json)

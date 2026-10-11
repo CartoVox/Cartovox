@@ -601,8 +601,11 @@ def test_the_ask_lives_on_the_edge_and_the_answer_owns_the_canvas():
     assert 'id="create-tuning"' not in answer
     for control in ('planet-pills', 'preset-pills', 'planet-class-card'):
         assert control in ask, f"{control} must travel with the query"
-    # The search is how the ask is sent, so it ends the Describe stage.
-    assert 'id="btn-roll-batch"' in ask
+    # Describe opens Candidates; depth and search live with the results.
+    assert 'id="btn-create-to-candidates"' in ask
+    assert 'id="btn-roll-batch"' not in ask
+    assert 'id="brief-budget"' not in ask
+    assert 'id="btn-roll-batch"' in answer
 
     # And the answer's stage keeps what is genuinely about the results.
     for control in ('seed-grid', 'candidate-filter', 'candidate-sort',
@@ -670,7 +673,8 @@ def test_the_shortlist_stands_in_the_rail_beside_the_grid():
     head = head[:head.index("</header>")]
     for control in ("candidate-search-summary", "candidate-filter", "candidate-sort",
                     "candidate-taste-influence", "candidate-search-depth",
-                    "btn-search-again"):
+                    "btn-roll-batch", "candidate-search-history",
+                    "btn-candidate-search-previous", "btn-candidate-search-next"):
         assert f'id="{control}"' in head, control
     rail = stage[stage.index('<aside class="candidate-rail'):]
     rail = rail[:rail.index("</aside>")]

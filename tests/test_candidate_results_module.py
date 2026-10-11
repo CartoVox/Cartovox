@@ -475,3 +475,62 @@ def test_polls_carry_only_what_changed_and_keep_each_picture():
     assert result['worlds'] == [[22, b['thumbnail'], 90], [11, a['thumbnail'], 85]]
     # The search's messages join the brief's own; they do not replace them.
     assert 'Fell back' in result['messages'] and 'Measured' in result['messages']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_repeat_search_preserves_the_previous_set_and_failed_search_keeps_its_signature():
+    workspace_module = (WEB / 'candidate-workspace.js').as_posix()
+    result = _run(f"""
+      (async()=>{{
+      const workspace=require({json.dumps(workspace_module)});
+      const state={{candidateWorlds:[{{seed:1,label:'World A'}}],candidateCuration:{{}},
+        compareSeeds:new Set([1]),candidateSelected:1,candidateFilter:'all',candidateSort:'score',
+        createCandidateBrief:'first inputs',searchResult:{{budget:24,brief:{{thesis:'Original'}}}}}};
+      const history=workspace.create({{document,state}});history.save();
+      let signature='second inputs';let failing=false;
+      const controller=candidateResults.create({{document,state,elements,history,
+        briefSignature:()=>signature,generationSeedValue:()=>60613,
+        saveWorkspace:()=>history.save(),
+        fetch:async()=>{{if(failing)throw Error('offline');return {{ok:true,json:async()=>({{
+          results:[{{seed:2,label:'World B'}}],budget:24,status:'completed'}})}};}}}});
+      controller.init();await controller.search();
+      const newest=state.candidateSearchId;
+      signature='third inputs';failing=true;await controller.search();
+      const failed={{id:state.candidateSearchId,signature:state.createCandidateBrief,
+        seeds:state.candidateWorlds.map(row=>row.seed),count:state.candidateSearchHistory.length}};
+      history.restoreSearch('1');
+      process.stdout.write(JSON.stringify({{newest,failed,previous:{{seed:state.candidateWorlds[0].seed,
+        selected:state.candidateSelected,compare:[...state.compareSeeds],signature:state.createCandidateBrief}}}}));
+      }})().catch(error=>{{process.stderr.write(error.stack);process.exitCode=1;}});
+    """)
+    assert result['newest'] == '2'
+    assert result['failed'] == {'id': '2', 'signature': 'second inputs', 'seeds': [2], 'count': 2}
+    assert result['previous'] == {'seed': 1, 'selected': 1, 'compare': [1], 'signature': 'first inputs'}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_failed_progressive_repeat_keeps_the_complete_previous_set():
+    workspace_module = (WEB / 'candidate-workspace.js').as_posix()
+    result = _run(f"""
+      (async()=>{{
+        const workspace=require({json.dumps(workspace_module)});
+        const state={{candidateWorlds:[{{seed:1}}],candidateCuration:{{}},compareSeeds:new Set([1]),
+          candidateSelected:1,candidateFilter:'all',candidateSort:'score',
+          createCandidateBrief:'original',searchResult:{{budget:24,status:'completed'}}}};
+        const history=workspace.create({{document,state}});history.save();let calls=0;
+        const controller=candidateResults.create({{document,state,elements,history,
+          generationSeedValue:()=>17,briefSignature:()=> 'changed',pause:async()=>{{}},
+          saveWorkspace:()=>history.save(),fetch:async()=>({{ok:true,json:async()=>++calls===1
+            ? {{job_id:'repeat',status:'running',completed:1,budget:24,results:[{{seed:2}}]}}
+            : {{job_id:'repeat',status:'failed',error:'offline',results:[]}}}})}});
+        controller.init();await controller.search();
+        const partial={{seed:state.candidateWorlds[0].seed,status:state.searchResult.status}};
+        history.restoreSearch('1');
+        process.stdout.write(JSON.stringify({{partial,previous:state.candidateWorlds[0].seed,
+          selected:state.candidateSelected,signature:state.createCandidateBrief,
+          count:state.candidateSearchHistory.length}}));
+      }})().catch(error=>{{process.stderr.write(error.stack);process.exitCode=1;}});
+    """)
+    assert result['partial'] == {'seed': 2, 'status': 'failed'}
+    assert result['previous'] == result['selected'] == 1
+    assert result['signature'] == 'original' and result['count'] == 2

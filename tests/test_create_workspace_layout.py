@@ -2,8 +2,8 @@
 
 One header -- the route segments, the step bar and the route's name -- over
 one stage per step: Describe (the brief at full width with its reading and
-the search beneath), Candidates (with the Import/Draw doors at its head),
-Choose and Build. Only the current step's stage is shown; a step ahead of
+the way to Candidates beneath), Candidates (search and its saved results),
+Build. Only the current step's stage is shown; a step ahead of
 the work is inert and says why. The route chooser is a card over the stage.
 Every control is the original one, moved.
 """
@@ -212,8 +212,7 @@ def test_the_step_bar_names_three_steps_and_marks_the_current_one(page):
 
 
 def test_a_step_ahead_of_the_work_is_inert_and_says_why(page):
-    for step, reason in (("candidates", "Find matches first"),
-                         ("build", "Pick a candidate or enter a seed first")):
+    for step, reason in (("build", "Pick a candidate or enter a seed first"),):
         button = page.locator(f"#create-step-{step}")
         assert button.get_attribute("aria-disabled") == "true", step
         assert button.get_attribute("data-tip") == reason, step
@@ -297,7 +296,7 @@ def test_the_step_survives_a_reload(browser):
 
 def test_the_searches_and_the_starts_open_their_steps(page):
     # The search opens its stage at once; the scan shows there.
-    page.locator("#btn-roll-batch").click()
+    page.locator("#btn-create-to-candidates").click()
     assert _shown_stage(page) == ["candidates"]
     page.locator("#create-step-describe").click()
     # "I have a seed" opens Choose as soon as the controls take the seed path.
@@ -388,66 +387,25 @@ def test_describe_is_an_index_a_section_and_your_world_so_far(page):
     (1440, 900, '1'), (1280, 720, '1'),
     (1440, 900, '1.25'), (1280, 720, '1.25'),
 ])
-def test_the_search_and_candidates_share_the_left_footer(page, width, height, text_scale):
-    """Depth, a known seed and Find share the bottom action panel.
-    The preview remains a reading area. All controls stay on screen."""
+def test_describe_opens_candidates_where_search_depth_lives(page, width, height, text_scale):
     page.set_viewport_size({"width": width, "height": height})
     page.evaluate("scale => document.documentElement.dataset.textScale = scale", text_scale)
-    reading = page.locator("#brief-reading")
-    foot = page.locator("#create-stage-describe > .create-stage-foot")
-    for control in ("brief-budget", "brief-budget-choices", "btn-create-seed-shortcut"):
-        assert reading.locator(f"#{control}").count() == 0, control
-        assert foot.locator(f"#{control}").count() == 1, control
-    for control in ("btn-roll-batch",):
-        assert foot.locator(f"#{control}").count() == 1, control
-    assert foot.locator('#candidate-search-consequence, #candidate-search-cost').count() == 0
-    stage = _rect(page, "#create-stage-describe")
-    for control in ("btn-roll-batch", "brief-budget-choices", "btn-create-seed-shortcut"):
-        box = _rect(page, f"#{control}")
-        assert box["y"] >= stage["y"] and box["y"] + box["height"] <= stage["y"] + stage["height"] + 1, control
-    find = _rect(page, "#btn-roll-batch")
-    seed = _rect(page, "#btn-create-seed-shortcut")
-    depth = _rect(page, "#brief-budget-choices")
-    assert 0 <= find["x"] - (seed["x"] + seed["width"]) <= 12
-    assert depth["x"] >= find["x"] + find["width"]
-    assert foot.locator(':scope > .create-search-submit').count() == 0
-    # The three choices follow the select, which stays the brief's field.
-    choices = page.locator("#brief-budget-choices [role='radio']")
-    assert choices.count() == 3
-    for choice in choices.all():
-        geometry = choice.evaluate("""el => {
-          const name = el.querySelector('.search-depth-name').getBoundingClientRect();
-          const time = el.querySelector('.search-depth-time').getBoundingClientRect();
-          const button = el.getBoundingClientRect();
-          return { nameY: name.y + name.height / 2, timeY: time.y + time.height / 2,
-            fits: time.right <= button.right && name.left >= button.left,
-            height: button.height };
-        }""")
-        assert abs(geometry['nameY'] - geometry['timeY']) < 2, 'name and time share one line'
-        assert geometry['fits'], 'every label fits without clipping'
-        assert geometry['height'] <= find['height'] + 2, 'depth choices do not dominate Find'
-    assert [text.split() for text in choices.all_inner_texts()] == [
-        ["Quick", "20", "s"], ["Thorough", "25", "s"], ["Deep", "50", "s"]]
-    checked = page.locator("#brief-budget-choices [aria-checked='true']")
-    assert checked.inner_text().startswith("Thorough")
-    choices.nth(0).click()
-    assert page.locator("#brief-budget").input_value() == "24"
-    assert checked.inner_text().startswith("Quick")
-    checked.press("ArrowRight")
-    assert page.locator("#brief-budget").input_value() == "36"
-    page.locator("#brief-budget").select_option("72")
-    assert checked.inner_text().startswith("Deep")
-    # An empty description does not add a redundant instruction to the bar.
-    status = "#create-stage-describe .create-actionbar-status"
-    assert page.locator(status).text_content() == ""
-    page.locator("#brief-thesis").fill("A warm inner sea.")
-    assert page.locator(status).text_content() == ""
-    _publish(page, "describe candidates", progress="choose")
-    assert not page.locator("#btn-roll-batch").is_visible()
-    candidates = _rect(page, "#btn-create-to-candidates")
-    assert abs(candidates["x"] - find["x"]) <= 1
-    page.locator("#btn-create-to-candidates").click()
-    assert _shown_stage(page) == ["candidates"]
+    foot = page.locator(".create-describe-foot")
+    assert foot.locator('#btn-roll-batch, #brief-budget, #brief-budget-choices').count() == 0
+    for control in ('btn-create-seed-shortcut', 'btn-create-to-candidates'):
+        assert foot.locator(f'#{control}').is_visible()
+        box = _rect(page, f'#{control}')
+        assert box['x'] + box['width'] <= width
+    page.locator('#btn-create-to-candidates').click()
+    assert _shown_stage(page) == ['candidates']
+    for control in ('candidate-search-depth', 'btn-roll-batch', 'candidate-search-history',
+                    'btn-candidate-search-previous', 'btn-candidate-search-next'):
+        assert page.locator(f'#{control}').is_visible()
+        box = _rect(page, f'#{control}')
+        assert box['x'] >= 0 and box['x'] + box['width'] <= width
+    assert page.locator('#candidate-search-depth option').all_text_contents() == [
+        'Quick · about 20 s', 'Thorough · about 25 s', 'Deep · about 50 s']
+    assert not page.locator('#brief-budget').is_visible()
 
 
 @pytest.mark.parametrize('width,height,theme,scale', [
@@ -536,9 +494,9 @@ def test_the_ways_around_the_brief_are_one_quiet_line_at_its_head(page):
     (a tester could not tell bare words were clickable). Advanced settings
     is not among them: it is the brief's own section, under Limits."""
     reset = _rect(page, "#btn-reset-create-defaults")
-    search = _rect(page, "#btn-roll-batch")
+    search = _rect(page, "#btn-create-to-candidates")
     assert reset["y"] < search["y"]
-    assert reset["height"] <= search["height"], "secondary actions do not dominate the compact search control"
+    assert reset["height"] <= 44, "Reset remains compact"
     brass = page.locator("#btn-roll-batch").evaluate("el => getComputedStyle(el).backgroundColor")
     for control in ("btn-reset-create-defaults",):
         fill = page.locator(f"#{control}").evaluate("el => getComputedStyle(el).backgroundColor")
@@ -713,7 +671,7 @@ def test_a_segment_switch_never_flashes_the_chooser(page):
     _frames(page)
     assert page.locator("#tab-explorer").get_attribute("data-create-route-state") == "asking"
     assert not page.locator("#create-start").is_visible()
-    assert page.locator("#tab-explorer .create-describe-foot #btn-roll-batch").evaluate(
+    assert page.locator("#tab-explorer .create-describe-foot #btn-create-to-candidates").evaluate(
         "el => getComputedStyle(el).opacity") == "1"
     page.evaluate("document.getElementById('tab-explorer').classList.remove('create-route-switching')")
     assert page.locator("#create-start").is_visible()
@@ -760,7 +718,7 @@ def test_compact_create_stacks_the_header_and_keeps_the_page_scrolling(browser):
           .map(name => name.getBoundingClientRect().width > 2)""")
         assert shown == [True, False, False]
         for control in ("btn-reset-create-defaults",
-                        "btn-roll-batch", "btn-create-seed-shortcut"):
+                        "btn-create-to-candidates", "btn-create-seed-shortcut"):
             box = _rect(page, f"#{control}")
             assert box["x"] >= 0 and box["x"] + box["width"] <= 390, control
         stage = _rect(page, "#create-stage-describe")
@@ -865,7 +823,8 @@ def test_advanced_turns_the_summary_into_what_the_settings_do(browser):
             assert page.locator("#advanced-consequence").is_visible()
             for hidden in ("#brief-reading-title", ".brief-reading-pictures"):
                 assert page.locator(f"#brief-reading {hidden}").is_hidden(), hidden
-            assert page.locator('.create-describe-foot #brief-budget-choices').is_visible()
+            assert page.locator('.create-describe-foot #brief-budget-choices').count() == 0
+            assert page.locator('#btn-create-to-candidates').is_visible()
             preview = _rect(page, ".advanced-preview-map")
             assert abs(preview["width"] / preview["height"] - 2) < 0.05, "a reserved 2:1 box"
             side, main = _rect(page, "#brief-reading"), _rect(page, "#brief-section-advanced")
@@ -1264,7 +1223,7 @@ def test_the_step_is_one_frame_head_main_side_and_bar(browser):
         head = page.locator(".candidate-stage > .create-stage-head")
         for control in ("candidate-search-summary", "candidate-filter", "candidate-sort",
                         "candidate-taste-influence", "candidate-search-depth",
-                        "btn-search-again"):
+                        "btn-roll-batch", "candidate-search-history"):
             assert head.locator(f"#{control}").count() == 1, control
         rail = page.locator(".candidate-rail")
         for control in ("candidate-spread", "candidate-detail", "btn-roll-similar",
@@ -1850,7 +1809,7 @@ def test_arriving_on_candidates_focuses_the_chosen_card(browser):
 
 def test_route_chooser_removes_unavailable_actions_from_keyboard_focus(page):
     foot = page.locator('#tab-explorer .create-describe-foot')
-    action = page.locator('#btn-roll-batch')
+    action = page.locator('#btn-create-to-candidates')
     assert not foot.evaluate('el=>el.inert')
     page.locator('#create-route-change').click()
     _frames(page, 2)

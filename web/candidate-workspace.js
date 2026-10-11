@@ -12,6 +12,14 @@
     const FILTERS = new Set(['all', 'favorites', 'kept', 'rejected']);
     const SORTS = new Set(['score', 'diversity', 'land', 'seed']);
     const TASTE_INFLUENCES = new Set(['off', 'gentle', 'balanced', 'strong']);
+    const SEARCH_HISTORY_LIMIT = 10;
+
+    const copy = value => JSON.parse(JSON.stringify(value));
+    function searchRecord(result) {
+      if (!result) return null;
+      const { results, ...metadata } = result;
+      return copy(metadata);
+    }
 
     /* Results saved before candidates had names get them by position. */
     function named(results, nameOf) {
@@ -32,14 +40,157 @@
         removeItem: () => {},
       };
       const compareCount = context.compareCount || null;
-      const escapeHtml = context.escapeHtml || (value => String(value));
+      const escapeHtml = context.escapeHtml || (value => String(value ?? '')
+        .replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;',
+          '"': '&quot;', "'": '&#039;' }[char])));
       const requestConfirmation = context.requestConfirmation ||
         (async () => false);
       const renderCandidates = context.renderCandidates || (() => {});
       const renderComparison = context.renderComparison || (() => {});
+      const onRestore = context.onRestore || (() => {});
       const listeners = [];
       let initialized = false;
       let actionVersion = 0;
+
+      function disable(control, disabled, reason) {
+        if (!control) return;
+        if (context.interactionState?.setDisabled) {
+          context.interactionState.setDisabled(control, disabled, reason);
+        } else {
+          control.disabled = Boolean(disabled);
+          if (control.dataset) control.dataset.disabledReason = disabled ? reason : '';
+        }
+      }
+
+      function closeCompactPanel(id) {
+        if (id === 'candidate-history-panel' && state.candidateStorageFailed) return;
+        if (!doc.defaultView?.matchMedia?.('(max-width: 620px)')?.matches) return;
+        const panel = doc.getElementById?.(id);
+        if (panel) panel.open = false;
+      }
+
+      function history() {
+        if (!Array.isArray(state.candidateSearchHistory)) state.candidateSearchHistory = [];
+        return state.candidateSearchHistory;
+      }
+
+      // Store each set independently, including its selection and variations.
+      // Browsing it never changes the author's current generation settings.
+      function checkpoint() {
+        let record = history().find(row => row.id === state.candidateSearchId);
+        if (!record) {
+          if (!state.candidateWorlds?.length && !state.searchResult) return;
+          state.candidateSearchSerial = (Number(state.candidateSearchSerial) || 0) + 1;
+          state.candidateSearchId = String(state.candidateSearchSerial);
+          record = { id: state.candidateSearchId, searchedAt: '', kind: 'matches' };
+          history().push(record);
+        }
+        Object.assign(record, copy({
+          results: state.candidateWorlds || [],
+          searchResult: searchRecord(state.searchResult),
+          variations: state.candidateVariations || [],
+          variationResult: state.variationResult || null,
+          variationParent: state.candidateVariationParent ?? null,
+          view: state.candidateView || 'matches',
+          selected: state.candidateSelected ?? null,
+          compareSeeds: Array.from(state.compareSeeds || []),
+          filter: state.candidateFilter || 'all',
+          sort: state.candidateSort || 'score',
+          submittedBrief: state.createCandidateBrief || '',
+        }));
+        state.candidateSearchHistory = history().slice(-SEARCH_HISTORY_LIMIT);
+      }
+
+      function beginSearch(metadata) {
+        checkpoint();
+        state.candidateSearchSerial = (Number(state.candidateSearchSerial) || 0) + 1;
+        state.candidateSearchId = String(state.candidateSearchSerial);
+        history().push({ id: state.candidateSearchId,
+          searchedAt: new Date().toISOString(), ...metadata });
+        state.candidateSearchHistory = history().slice(-SEARCH_HISTORY_LIMIT);
+      }
+
+      function renderHistory() {
+        const menu = doc.getElementById?.('candidate-search-history');
+        const records = history();
+        const index = records.findIndex(row => row.id === state.candidateSearchId);
+        if (menu) {
+          const markup = records.length ? records.map(row => {
+            const count = row.kind === 'variations' ? row.variations?.length : row.results?.length;
+            const depth = { 24: 'Quick', 36: 'Thorough', 72: 'Deep' }[row.searchResult?.budget] || '';
+            const brief = String(row.searchResult?.brief?.thesis || '').slice(0, 65);
+            const label = [`Search ${row.id}`, row.kind === 'variations' ? 'Variations' : depth,
+              `${count || 0} worlds`, brief].filter(Boolean).join(' · ');
+            return `<option value="${escapeHtml(row.id)}">${escapeHtml(label)}</option>`;
+          }).join('') : '<option value="">No searches yet</option>';
+          if (menu.innerHTML !== markup) menu.innerHTML = markup;
+          menu.value = state.candidateSearchId || '';
+          disable(menu, Boolean(state.isScanning) || records.length < 2,
+            state.isScanning ? 'Finish the current search before switching sets.'
+              : 'Search again to keep another candidate set.');
+        }
+        const previous = doc.getElementById?.('btn-candidate-search-previous');
+        const next = doc.getElementById?.('btn-candidate-search-next');
+        disable(previous, Boolean(state.isScanning) || index <= 0,
+          state.isScanning ? 'Finish the current search before switching sets.' : 'This is the earliest saved search.');
+        disable(next, Boolean(state.isScanning) || index < 0 || index >= records.length - 1,
+          state.isScanning ? 'Finish the current search before switching sets.' : 'This is the latest saved search.');
+        const count = doc.getElementById?.('candidate-history-count');
+        if (count) count.textContent = records.length ? `(${records.length})` : '';
+        const panel = doc.getElementById?.('candidate-history-panel');
+        if (panel && state.candidateStorageFailed) panel.open = true;
+        const note = doc.getElementById?.('candidate-history-status');
+        if (note) {
+          const text = state.candidateStorageFailed
+            ? 'Recent searches are available for this session, but could not be saved in this browser.'
+            : records.length ? `Search ${state.candidateSearchId} · ${records.length} recent search${records.length === 1 ? '' : 'es'} saved in this browser (up to ${SEARCH_HISTORY_LIMIT}).`
+              : 'Your recent searches will be kept here.';
+          if (note.textContent !== text) note.textContent = text;
+        }
+      }
+
+      function restoreSearch(id) {
+        if (state.isScanning) return false;
+        const record = history().find(row => row.id === String(id));
+        if (!record || record.id === state.candidateSearchId) return false;
+        checkpoint();
+        const saved = copy(record);
+        state.candidateSearchId = saved.id;
+        state.candidateWorlds = saved.results || [];
+        state.searchResult = saved.searchResult || null;
+        state.candidateVariations = saved.variations || [];
+        state.variationResult = saved.variationResult || null;
+        state.candidateVariationParent = saved.variationParent ?? null;
+        state.candidateView = saved.view === 'variations' && state.candidateVariations.length
+          ? 'variations' : 'matches';
+        const seeds = new Set([...state.candidateWorlds, ...state.candidateVariations].map(row => Number(row.seed)));
+        state.candidateSelected = saved.selected !== null && seeds.has(Number(saved.selected))
+          ? Number(saved.selected) : null;
+        state.compareSeeds = new Set((saved.compareSeeds || []).map(Number).filter(seed => seeds.has(seed)));
+        state.candidateFilter = supported(saved.filter, FILTERS, 'all');
+        state.candidateSort = supported(saved.sort, SORTS, 'score');
+        state.createCandidateBrief = saved.submittedBrief || '';
+        state.candidateCompareOpen = false;
+        state.createSeedShortcut = false;
+        const filter = doc.getElementById?.('candidate-filter');
+        const sort = doc.getElementById?.('candidate-sort');
+        if (filter) filter.value = state.candidateFilter;
+        if (sort) sort.value = state.candidateSort;
+        if (compareCount) compareCount.textContent = state.compareSeeds.size;
+        save();
+        renderCandidates();
+        renderComparison();
+        renderTaste();
+        onRestore();
+        closeCompactPanel('candidate-history-panel');
+        return true;
+      }
+
+      function adjacentSearch(direction) {
+        const index = history().findIndex(row => row.id === state.candidateSearchId);
+        const target = history()[index + direction];
+        return target ? restoreSearch(target.id) : false;
+      }
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
@@ -106,21 +257,15 @@
       }
 
       function save() {
+        checkpoint();
         const payload = {
           results: state.candidateWorlds || [],
-          searchResult: state.searchResult ? {
-            brief: state.searchResult.brief,
-            archetype: state.searchResult.archetype,
-            search_seed: state.searchResult.search_seed,
-            search_contract: state.searchResult.search_contract,
-            budget: state.searchResult.budget,
-            pass_count: state.searchResult.pass_count,
-            result_count: state.candidateWorlds?.length || 0,
-            parent_seed: state.searchResult.parent_seed,
-            messages: state.searchResult.messages,
-            status: state.searchResult.status,
-            completed: state.searchResult.completed,
-          } : null,
+          searchResult: state.searchResult ? { ...searchRecord(state.searchResult),
+            result_count: state.candidateWorlds?.length || 0 } : null,
+          submittedBrief: state.createCandidateBrief || '',
+          history: copy(history()),
+          searchId: state.candidateSearchId || '',
+          searchSerial: Number(state.candidateSearchSerial) || 0,
           // The 24 variations of one world, which world, and which set the
           // grid shows; the chosen world, so a reload lands on it again.
           variations: state.candidateVariations || [],
@@ -136,6 +281,8 @@
         };
         try {
           storage.setItem(CANDIDATE_WORKSPACE_STORE, JSON.stringify(payload));
+          state.candidateStorageFailed = false;
+          renderHistory();
           return true;
         } catch (error) {
           // Embedded previews may exceed private-storage quotas. Authored
@@ -144,11 +291,19 @@
             Object.assign({}, item, { thumbnail: null }));
           payload.variations = payload.variations.map(item =>
             Object.assign({}, item, { thumbnail: null }));
+          payload.history.forEach(record => {
+            record.results = (record.results || []).map(item => ({ ...item, thumbnail: null }));
+            record.variations = (record.variations || []).map(item => ({ ...item, thumbnail: null }));
+          });
           try {
             storage.setItem(
               CANDIDATE_WORKSPACE_STORE, JSON.stringify(payload));
+            state.candidateStorageFailed = false;
+            renderHistory();
             return true;
           } catch (fallbackError) {
+            state.candidateStorageFailed = true;
+            renderHistory();
             return false;
           }
         }
@@ -161,6 +316,14 @@
           state.candidateWorlds = named(Array.isArray(saved.results)
             ? saved.results : [], index => `World ${String.fromCharCode(65 + (index % 26))}`);
           state.searchResult = saved.searchResult || null;
+          state.createCandidateBrief = typeof saved.submittedBrief === 'string' ? saved.submittedBrief : '';
+          state.candidateSearchHistory = (Array.isArray(saved.history) ? saved.history : [])
+            .filter(row => row && typeof row.id === 'string' && Array.isArray(row.results))
+            .slice(-SEARCH_HISTORY_LIMIT);
+          state.candidateSearchSerial = Math.max(Number(saved.searchSerial) || 0,
+            ...state.candidateSearchHistory.map(row => Number(row.id) || 0));
+          state.candidateSearchId = state.candidateSearchHistory.some(row => row.id === saved.searchId)
+            ? saved.searchId : '';
           state.candidateVariations = named(Array.isArray(saved.variations)
             ? saved.variations : [], index => `Variation ${index + 1}`);
           state.variationResult = saved.variationResult || null;
@@ -198,6 +361,10 @@
           state.candidateView = 'matches';
           state.candidateSelected = null;
           state.searchResult = null;
+          state.createCandidateBrief = '';
+          state.candidateSearchHistory = [];
+          state.candidateSearchId = '';
+          state.candidateSearchSerial = 0;
           state.candidateCuration = {};
           state.compareSeeds = new Set();
           state.candidateFilter = 'all';
@@ -219,6 +386,8 @@
           summary.textContent = searchSummary(state.searchResult);
         }
         renderTaste();
+        checkpoint();
+        renderHistory();
         return state.candidateWorlds;
       }
 
@@ -226,12 +395,14 @@
         state.candidateFilter = supported(event.target.value, FILTERS, 'all');
         save();
         renderCandidates(state.candidateWorlds);
+        closeCompactPanel('candidate-view-options');
       }
 
       function onSort(event) {
         state.candidateSort = supported(event.target.value, SORTS, 'score');
         save();
         renderCandidates(state.candidateWorlds);
+        closeCompactPanel('candidate-view-options');
       }
 
       function onTaste(event) {
@@ -239,6 +410,7 @@
           event.target.value, TASTE_INFLUENCES, 'balanced');
         save();
         renderTaste();
+        closeCompactPanel('candidate-view-options');
       }
 
       async function clearCuration() {
@@ -271,6 +443,10 @@
           onTaste);
         listen(doc.getElementById?.('btn-clear-curation'), 'click',
           clearCuration);
+        listen(doc.getElementById?.('candidate-search-history'), 'change', event => restoreSearch(event.target.value));
+        listen(doc.getElementById?.('btn-candidate-search-previous'), 'click', () => adjacentSearch(-1));
+        listen(doc.getElementById?.('btn-candidate-search-next'), 'click', () => adjacentSearch(1));
+        renderHistory();
         return controller;
       }
 
@@ -290,6 +466,10 @@
         dispose,
         save,
         restore,
+        checkpoint,
+        beginSearch,
+        restoreSearch,
+        renderHistory,
         searchSummary,
         tasteExample,
         tasteProfile,

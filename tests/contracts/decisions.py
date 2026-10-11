@@ -332,7 +332,7 @@ CREATE = {
         # The step bar opens each step's stage; a step ahead of the work is
         # inert until the work reaches it (create-workspace.js).
         "MODE:brief": "create-step-describe",
-        "MODE:candidates": "btn-roll-batch",
+        "MODE:candidates": "create-step-candidates",
         "MODE:build": "create-step-build",
         "MODE:mask": "history-mask-canvas",
         "MODE:playback": "btn-run-history",
@@ -528,6 +528,8 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    "btn-search-again": "Candidates now owns btn-roll-batch for both first and repeat searches.",
+    "id:btn-search-again": "Candidates now owns btn-roll-batch for both first and repeat searches.",
     **{name: (
         "User-requested V7 Create consolidation: settings remain in "
         "Describe/Advanced, output choices and review are in Build, "

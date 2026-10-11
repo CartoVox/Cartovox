@@ -327,10 +327,9 @@
           if (!map) return ['map'];
           return map.confirmed ? ['map', 'review', 'build'] : ['map', 'review'];
         }
-        const steps = ['describe'];
-        if (Array.isArray(state.candidateWorlds) && state.candidateWorlds.length) {
-          steps.push('candidates');
-        }
+        // Candidates owns depth and search, including before the first run
+        // and after the current settings stop matching an earlier set.
+        const steps = ['describe', 'candidates'];
         const chosen = Boolean(state.createSeedShortcut) || chosenCandidate();
         // An invalid seed blocks the search too, so the field that holds it
         // stays reachable until it is fixed.
@@ -639,6 +638,7 @@
         }
         renderSteps(model);
         renderBuildDetails(model);
+        context.onSync?.();
         return model;
       }
 

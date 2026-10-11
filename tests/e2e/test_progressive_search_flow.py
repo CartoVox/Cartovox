@@ -14,7 +14,8 @@ def test_early_candidate_can_be_kept_compared_and_carried_through_completion(atl
     # Deep: with Quick's 24 seeds the first passing world could arrive in the
     # search's last poll, and the journey then saw a finished grid, not a
     # search still running beside the card it chose.
-    page.locator('#brief-budget').select_option('72')
+    page.locator('#create-step-candidates').click()
+    page.locator('#candidate-search-depth').select_option('72')
     # A first search, not a repeat: the server keeps the structures it has
     # solved, and a repeat of an earlier viewport's search ends before its
     # first poll -- there is no search running beside the card to choose.

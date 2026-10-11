@@ -20,6 +20,8 @@
       // overrides, planet and tectonic drawing.
       const generationInputs = context.generationInputs || (() => ({}));
       const generationSeedValue = context.generationSeedValue || (() => null);
+      const briefSignature = context.briefSignature || (() => '');
+      const history = context.history;
       const renderCreateContract = context.renderCreateContract || (() => {});
       const buildTasteProfile = context.buildTasteProfile || (() => ({}));
       const saveWorkspace = context.saveWorkspace || (() => true);
@@ -200,7 +202,14 @@
           return null;
         }
         const version = ++searchVersion;
+        const submittedBrief = briefSignature();
+        if (history) {
+          history.checkpoint();
+          saveWorkspace();
+        }
         state.isScanning = true;
+        history?.renderHistory();
+        onChange();
         elements.seedScanStatus?.classList?.remove('hidden');
         if (elements.seedScanStatus?.dataset) {
           elements.seedScanStatus.dataset.interactionState = 'loading';
@@ -219,7 +228,13 @@
         const parentName = parent ? candidateName(parent) : 'Variation';
         let receivedProgress = false;
         let firstProgress = true;
+        let startedSet = false;
         function publish(data, progressing = false) {
+          if (!startedSet) {
+            history?.beginSearch({ kind: baseSeed === null ? 'matches' : 'variations' });
+            startedSet = true;
+          }
+          state.createCandidateBrief = submittedBrief;
           let rows = data.results || [];
           if (progressing || receivedProgress) {
             const seeds = new Set(rows.map(row => Number(row.seed)));
@@ -247,7 +262,8 @@
             state.candidateView = 'matches';
           } else {
             state.variationResult = { budget: data.budget,
-              pass_count: data.pass_count, parent_seed: data.parent_seed ?? baseSeed };
+              pass_count: data.pass_count, parent_seed: data.parent_seed ?? baseSeed,
+              status: data.status, completed: data.completed };
             state.candidateVariations = rows;
             state.candidateVariationParent = Number(baseSeed);
             state.candidateView = 'variations';
@@ -397,8 +413,9 @@
           if (!initialized || version !== searchVersion) return null;
           logError('Batch scan failed:', error);
           if (currentWorlds().length) {
-            if (baseSeed === null && state.searchResult?.status === 'running') {
-              state.searchResult.status = 'failed';
+            const partial = baseSeed === null ? state.searchResult : state.variationResult;
+            if (['queued', 'running'].includes(partial?.status)) {
+              partial.status = 'failed';
               saveWorkspace();
             }
             announce('warning', 'Candidate search did not finish', error.message,
@@ -424,6 +441,8 @@
             state.isScanning = false;
             elements.seedScanStatus?.classList?.add('hidden');
             elements.seedGrid?.setAttribute?.('aria-busy', 'false');
+            history?.renderHistory();
+            onChange();
           }
         }
       }
@@ -790,9 +809,11 @@
           const conflicts = state.searchResult?.search_contract?.conflicts || [];
           renderProductState(elements.seedGrid, {
             kind: 'empty',
-            title: conflicts.length ? 'Two of your checks disagree' : 'No world met every must-have',
+            title: conflicts.length ? 'Two of your checks disagree'
+              : !state.searchResult ? 'Find worlds for your story' : 'No world met every must-have',
             detail: conflicts.length ? conflicts.join(' ')
-              : 'Loosen one must-have or search deeper.',
+              : !state.searchResult ? 'Choose a search depth above, then find 12 matches. Earlier searches stay available here.'
+                : 'Loosen one must-have or search deeper.',
             recovery: conflicts.length ? 'Keep one exact count in Must have and remove any Avoid rule that forbids it.'
               : '',
             action: {

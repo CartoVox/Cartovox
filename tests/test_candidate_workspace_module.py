@@ -38,7 +38,8 @@ def _run(script):
         }}
         const ids=['candidate-filter','candidate-sort','candidate-taste-influence',
           'btn-clear-curation','candidate-taste-summary',
-          'candidate-search-summary','compare-count'];
+          'candidate-search-summary','compare-count','candidate-search-history',
+          'btn-candidate-search-previous','btn-candidate-search-next','candidate-history-status'];
         const controls=Object.fromEntries(ids.map(id=>[id,node(id)]));
         const document={{getElementById:id=>controls[id]||null}};
         {script}
@@ -92,8 +93,8 @@ def test_restore_migrates_old_decisions_and_controls_are_owned_once():
               html:value.innerHTML}]))}));
       });
     """)
-    assert result["firstListeners"] == result["secondListeners"] == 4
-    assert result["removed"] == 4
+    assert result["firstListeners"] == result["secondListeners"] == 7
+    assert result["removed"] == 7
     assert result["calls"] == {"candidate": 3, "comparison": 1, "confirm": 1}
     assert result["state"]["candidateFilter"] == "kept"
     assert result["state"]["candidateSort"] == "seed"
@@ -228,3 +229,93 @@ def test_the_chosen_world_and_the_variations_survive_a_reload():
         "staleSelected": None,
         "named": ["World A", "World B"],
     }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_history_restores_sets_and_choices_without_changing_current_settings():
+    result = _run("""
+      let stored='';const storage={getItem:()=>stored,setItem:(key,value)=>stored=value};
+      const state={candidateWorlds:[{seed:11,label:'World A',thumbnail:'first',metrics:{land:1}}],
+        candidateVariations:[{seed:12,label:'World A·1'}],candidateVariationParent:11,
+        variationResult:{parent_seed:11},candidateView:'variations',candidateSelected:12,
+        compareSeeds:new Set([11,12]),candidateCuration:{'11':{favorite:true,note:'Keep'}},
+        candidateFilter:'all',candidateSort:'score',createCandidateBrief:'original inputs',
+        searchResult:{brief:{thesis:'First coast'},budget:24,pass_count:1},
+        settingsValues:{rain:2}};
+      const controller=candidates.create({document,state,storage});controller.init();
+      controller.save();const first=state.candidateSearchId;
+      controller.beginSearch({kind:'matches'});
+      state.candidateWorlds[0].metrics.land=99;
+      state.candidateWorlds=[{seed:21,label:'World B',thumbnail:'second'}];
+      state.candidateVariations=[];state.candidateVariationParent=null;
+      state.variationResult=null;state.candidateView='matches';state.candidateSelected=21;
+      state.compareSeeds=new Set([21]);state.createCandidateBrief='new inputs';
+      state.searchResult={brief:{thesis:'Second coast'},budget:72,pass_count:1};
+      state.settingsValues.rain=7;controller.save();const second=state.candidateSearchId;
+      const restored=controller.restoreSearch(first);
+      const previous={seeds:state.candidateWorlds.map(row=>row.seed),
+        variation:state.candidateVariations[0].seed,selected:state.candidateSelected,
+        compare:[...state.compareSeeds],signature:state.createCandidateBrief,
+        land:state.candidateWorlds[0].metrics.land,rain:state.settingsValues.rain};
+      const restoredState={};const reopened=candidates.create({document,state:restoredState,storage});
+      reopened.restore();
+      const forward=controller.restoreSearch(second);
+      process.stdout.write(JSON.stringify({restored,previous,forward,
+        current:state.candidateWorlds.map(row=>row.seed),curation:state.candidateCuration,
+        reopened:{history:restoredState.candidateSearchHistory.length,
+          selected:restoredState.candidateSelected,signature:restoredState.createCandidateBrief},
+        menu:controls['candidate-search-history'].innerHTML}));
+    """)
+    assert result['restored'] and result['forward']
+    assert result['previous'] == {'seeds': [11], 'variation': 12, 'selected': 12,
+                                  'compare': [11, 12], 'signature': 'original inputs', 'land': 1, 'rain': 7}
+    assert result['current'] == [21]
+    assert result['curation']['11'] == {'favorite': True, 'note': 'Keep'}
+    assert result['reopened'] == {'history': 2, 'selected': 12, 'signature': 'original inputs'}
+    assert 'First coast' in result['menu'] and 'Second coast' in result['menu']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_history_is_bounded_and_cannot_switch_during_a_search():
+    result = _run("""
+      const state={candidateWorlds:[],compareSeeds:new Set(),candidateCuration:{}};
+      const controller=candidates.create({document,state});
+      for(let index=0;index<14;index++){
+        controller.beginSearch({kind:'matches'});
+        state.candidateWorlds=[{seed:index+1}];
+        state.searchResult={budget:24};controller.save();
+      }
+      state.isScanning=true;
+      const refused=controller.restoreSearch(state.candidateSearchHistory[0].id);
+      controller.renderHistory();
+      process.stdout.write(JSON.stringify({refused,count:state.candidateSearchHistory.length,
+        ids:state.candidateSearchHistory.map(row=>row.id),selected:state.candidateSearchId,
+        menuDisabled:controls['candidate-search-history'].disabled,
+        previousDisabled:controls['btn-candidate-search-previous'].disabled}));
+    """)
+    assert result['refused'] is False and result['count'] == 10
+    assert result['ids'] == [str(number) for number in range(5, 15)]
+    assert result['selected'] == '14'
+    assert result['menuDisabled'] and result['previousDisabled']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_history_quota_fallback_preserves_inputs_choices_and_reports_unsaved_state():
+    result = _run("""
+      let attempts=0;let stored=null;
+      const state={candidateWorlds:[{seed:5,thumbnail:'large',metrics:{land:2}}],
+        candidateSelected:5,compareSeeds:new Set([5]),candidateCuration:{'5':{note:'Keep coast'}},
+        searchResult:{budget:24},createCandidateBrief:'original'};
+      const storage={setItem:(key,value)=>{if(++attempts===1)throw Error('quota');stored=JSON.parse(value);}};
+      const controller=candidates.create({document,state,storage});const saved=controller.save();
+      const failed=candidates.create({document,state,storage:{setItem:()=>{throw Error('quota');}}}).save();
+      process.stdout.write(JSON.stringify({saved,failed,stored,live:state.candidateWorlds[0].thumbnail,
+        notice:controls['candidate-history-status'].textContent}));
+    """)
+    assert result['saved'] and not result['failed']
+    record = result['stored']['history'][0]
+    assert record['results'][0]['thumbnail'] is None
+    assert record['results'][0]['metrics'] == {'land': 2}
+    assert record['submittedBrief'] == 'original' and record['selected'] == 5
+    assert result['live'] == 'large'
+    assert 'could not be saved' in result['notice']

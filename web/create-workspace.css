@@ -1585,9 +1585,7 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   display: none;
 }
 
-:where(body.create-workspace-ready) #tab-explorer:not([data-create-results="true"]) .candidate-head-tools {
-  display: none;
-}
+
 
 /* The Import/Draw doors share this stage; while they hold it, it keeps
    its margins and scrolls as it did before the frame. */
@@ -4474,4 +4472,123 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     grid-column: 1;
   }
 }
+}
+
+@layer workspaces {
+  /* Candidates owns every search control; the grid controls remain separate. */
+  :where(body.create-workspace-ready) #tab-explorer .candidate-stage-head {
+    row-gap: var(--space-2);
+  }
+  :where(body.create-workspace-ready) #tab-explorer :is(.candidate-search-toolbar, .candidate-history-toolbar) {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    min-width: 0;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .candidate-search-toolbar {
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--rule);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .candidate-search-toolbar #btn-roll-batch {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    min-height: var(--control-h);
+  }
+  :where(body.create-workspace-ready) #tab-explorer #candidate-rail-cost {
+    font-size: var(--text-xs);
+    font-weight: 400;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .candidate-history-field {
+    flex: 1 1 320px;
+    min-width: 0;
+    max-width: 640px;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .candidate-history-field select {
+    flex: 1;
+    width: 0;
+    min-width: 0;
+    text-overflow: ellipsis;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .candidate-history-toolbar > button {
+    min-height: var(--control-h-sm);
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r);
+    background: var(--bg-panel);
+    text-decoration: none;
+    font-size: var(--text-sm);
+  }
+  :where(body.create-workspace-ready) #tab-explorer :is(.candidate-history-status, .candidate-input-status) {
+    flex: 1 1 100%;
+    margin: 0;
+    white-space: normal;
+    font-size: var(--text-xs);
+    line-height: 1.4;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .candidate-input-status { color: var(--accent-hi); }
+  @media (max-width: 620px) {
+    :where(body.create-workspace-ready) #tab-explorer .candidate-stage-head .candidate-head-field {
+      flex: 1 1 100%;
+      min-width: 0;
+    }
+    :where(body.create-workspace-ready) #tab-explorer .candidate-search-toolbar .candidate-head-field select {
+      flex: 1;
+      width: 0;
+      min-width: 0;
+    }
+    :where(body.create-workspace-ready) #tab-explorer :is(.candidate-search-toolbar, .candidate-history-toolbar) :is(button, select) {
+      min-height: 44px;
+    }
+  }
+}
+
+@layer workspaces {
+  :where(body.create-workspace-ready) #tab-explorer .candidate-view-options {
+    min-width: 0;
+    margin-left: auto;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .candidate-history-panel {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  :where(body.create-workspace-ready) #tab-explorer :is(.candidate-view-options, .candidate-history-panel) > summary {
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+  }
+  @media (min-width: 621px) {
+    :where(body.create-workspace-ready) #tab-explorer :is(.candidate-view-options, .candidate-history-panel) > summary {
+      display: none;
+    }
+  }
+  @media (max-width: 620px) {
+    :where(body.create-workspace-ready) #tab-explorer .candidate-stage-head > .candidate-rail-count {
+      order: 1;
+      flex: 1 1 100%;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    :where(body.create-workspace-ready) #tab-explorer .candidate-search-toolbar { order: 2; }
+    :where(body.create-workspace-ready) #tab-explorer .candidate-history-panel { order: 3; }
+    :where(body.create-workspace-ready) #tab-explorer .candidate-input-status { order: 4; }
+    :where(body.create-workspace-ready) #tab-explorer :is(.candidate-view-options, .candidate-history-panel) > summary {
+      display: list-item;
+      min-height: 44px;
+      padding: var(--space-2);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--r);
+      background: var(--bg-panel);
+      cursor: pointer;
+    }
+    :where(body.create-workspace-ready) #tab-explorer .candidate-view-options[open] { flex: 1 1 100%; }
+    :where(body.create-workspace-ready) #tab-explorer .candidate-head-tools,
+    :where(body.create-workspace-ready) #tab-explorer .candidate-history-toolbar {
+      margin-top: var(--space-2);
+    }
+    :where(body.create-workspace-ready) #tab-explorer .candidate-history-status { margin-top: var(--space-2); }
+  }
 }

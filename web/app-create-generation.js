@@ -89,6 +89,7 @@
             switchTab: actions.switchTab,
             openWorld: worldId => actions.loadWorldIntoStudio(worldId, { fresh: true }),
             rollBatch: actions.rollBatch,
+            onSync: () => services.candidateChoiceDomain?.sync(),
             triggerFullGeneration,
             // The foundation map row beside Generate: where it goes, and how it is
             // dropped without leaving Create.

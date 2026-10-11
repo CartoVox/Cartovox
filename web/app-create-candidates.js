@@ -16,9 +16,14 @@
           storage: localStorage,
           compareCount: elements.compareCount,
           escapeHtml: actions.escapeHtml,
+          interactionState: InteractionState,
           requestConfirmation: actions.requestConfirmation,
           renderCandidates: worlds => renderSeedGrid(worlds),
           renderComparison: () => renderCompareGrid(),
+          onRestore: () => {
+            actions.syncGenerationAction();
+            services.candidateChoiceDomain.sync();
+          },
         });
       }
 
@@ -37,6 +42,8 @@
           escapeHtml: actions.escapeHtml,
           renderProductState: actions.renderProductState,
           generationInputs: () => actions.generationInputs(),
+          briefSignature: () => services.createGenerationControlsDomain.briefSignature(),
+          history: services.candidateWorkspaceDomain,
           generationSeedValue: actions.generationSeedValue,
           renderCreateContract: actions.renderCreateContractInputs,
           buildTasteProfile: actions.buildTasteProfile,
@@ -98,6 +105,7 @@
           view: services.candidateViewDomain,
           setStepStatus: (step, text) =>
             window.AtlasCreateWorkspaceController?.setStepStatus?.(step, text),
+          history: services.candidateWorkspaceDomain,
         });
       }
 
@@ -138,15 +146,11 @@
       }
 
       async function rollBatch(count = 12, baseSeed = null) {
-        // Sign the brief exactly as the search will read it. Signed before the
-        // search's own collect, a brief the sheet had not collected yet differed
-        // from the one searched, and Continue said "The brief changed since this
-        // search" straight after a search with no edits.
+        // Collect before the search signs its submitted inputs. The results
+        // domain replaces that signature only when new candidates arrive;
+        // a failed request must leave the previous set's signature intact.
         actions.collectBrief();
-        const submittedBrief = services.createGenerationControlsDomain.briefSignature();
-        state.createCandidateBrief = submittedBrief;
         const result = await services.candidateResultsDomain.search(count, baseSeed);
-        if (result) state.createCandidateBrief = submittedBrief;
         actions.syncGenerationAction();
         return result;
       }

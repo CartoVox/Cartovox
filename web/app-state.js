@@ -40,6 +40,9 @@
       // open over the grid.
       candidateSelected: null,
       candidateCompareOpen: false,
+      candidateSearchHistory: [],
+      candidateSearchId: '',
+      candidateSearchSerial: 0,
       // The last approximate preview, which Choose shows for a typed seed.
       lastPreview: null,
       compareSeeds: new Set(),

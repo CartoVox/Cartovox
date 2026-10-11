@@ -81,7 +81,7 @@ def test_brief_sections_and_alternate_starts_stay_direct(atlas_page, tmp_path, t
           const panel = document.querySelector('.brief-panel').getBoundingClientRect();
           return {allSectionsFit: index.scrollHeight <= index.clientHeight + 1,
             editorHeight: panel.height,
-            find: document.querySelector('#btn-roll-batch').getBoundingClientRect().bottom <= innerHeight};
+            find: document.querySelector('#btn-create-to-candidates').getBoundingClientRect().bottom <= innerHeight};
         }""")
         assert geometry['allSectionsFit'] and geometry['find'], geometry
         assert geometry['editorHeight'] >= 280, geometry
@@ -165,7 +165,7 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
 
     # Before the brief: Describe is the step, and nothing is brass.
     assert current() == "Describe"
-    for step in ("candidates", "build"):
+    for step in ("build",):
         assert page.locator(f"#create-step-{step}").get_attribute(
             "aria-disabled") == "true", step
     # Depth choices carry their times without repeating the chosen estimate.
@@ -173,16 +173,10 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     assert page.locator('#brief-budget option[data-time]').count() == 3
     assert page.locator("#btn-roll-batch").get_attribute("aria-describedby") is None
     assert page.locator("#btn-create-deep-time").count() == 0
-    # Depth is three choices with their times in the bottom action panel;
-    # the search is the bar's one action. Both inside the screen.
-    geometry = page.evaluate("""() => {
-      const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
-      return {search: rect('#btn-roll-batch'), depth: rect('#brief-budget-choices'),
-              width: document.documentElement.clientWidth};
-    }""")
-    assert geometry["search"]["right"] <= geometry["width"]
-    assert geometry["depth"]["right"] <= geometry["width"]
-    assert page.locator("#brief-budget-choices [role='radio']").count() == 3
+    # Candidates can open before the first search, and owns all depth choices.
+    assert page.locator('#create-step-candidates').get_attribute('aria-disabled') == 'false'
+    assert page.locator('.create-describe-foot #brief-budget-choices').count() == 0
+    assert page.locator('#candidate-search-depth option').count() == 3
     # Results-only controls wait for results, on their own stage.
     assert not page.locator("#btn-roll-similar").is_visible()
     assert not page.locator("#btn-toggle-shortlist-filters").is_visible()
@@ -259,8 +253,7 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
         "#btn-generate-full").get_attribute("class") or "")
     assert "btn-primary" not in (page.locator(
         "#btn-quick-preview").get_attribute("class") or "")
-    assert "btn-primary" not in (page.locator(
-        "#btn-roll-batch").get_attribute("class") or "")
+    assert not page.locator("#btn-roll-batch").is_visible()
     stage("build").wait_for(state="visible")
     assert current() == "Build"
     assert page.locator("#create-build-details").is_visible()

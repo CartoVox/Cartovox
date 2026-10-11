@@ -1804,26 +1804,13 @@
             <button type="button" id="btn-create-back-describe" class="text-btn create-stage-back"
                     data-create-back hidden>← Back</button>
             <div class="brief-reading-search create-search-options">
-              <div class="search-budget">
-                <span class="field-label" id="brief-budget-label">Search depth</span>
-                <!-- The three depths as one choice, each with its measured
-                     time; the select stays the brief's field. -->
-                <div id="brief-budget-choices" class="search-depth-choices" role="radiogroup"
-                     aria-labelledby="brief-budget-label"></div>
-                <select id="brief-budget" class="search-depth-native" aria-labelledby="brief-budget-label" aria-hidden="true" tabindex="-1"><option value="24" data-time="20 s">Quick</option><option value="36" data-time="25 s" selected>Thorough</option><option value="72" data-time="50 s">Deep</option></select>
-              </div>
-              <!-- The left action searches first, then opens saved candidates.
-                   A known seed opens Build; Deep Time is in the tab bar. -->
+              <!-- Candidates owns search and its depth. A known seed
+                   opens Build; Deep Time is in the tab bar. -->
               <div class="candidate-search-commit">
                 <button type="button" id="btn-create-seed-shortcut"
                         class="text-btn create-seed-shortcut"><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg>I have a seed</button>
-                <div class="create-search-submit">
-                  <button id="btn-roll-batch" class="btn btn-ghost">
-                    <svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg> Find 12 strong matches
-                  </button>
-                </div>
                 <button type="button" id="btn-create-to-candidates" class="text-btn create-stage-next"
-                        data-create-go="candidates" hidden>Candidates →</button>
+                        data-create-go="candidates">Candidates →</button>
               </div>
             </div>
           </div>
@@ -1890,6 +1877,8 @@
               <p id="candidate-search-summary" class="candidate-rail-count" role="status"></p>
               <button type="button" id="btn-candidates-back" class="text-btn candidate-view-back"
                       hidden>← Back to the 12</button>
+              <details id="candidate-view-options" class="candidate-view-options" open>
+                <summary>View options</summary>
               <div class="create-stage-tools candidate-head-tools" role="group" aria-label="Grid and search">
                 <label class="candidate-head-field"><span>Show</span>
                   <select id="candidate-filter">
@@ -1915,17 +1904,33 @@
                     <option value="strong">Strong</option>
                   </select>
                 </label>
-                <label class="candidate-head-field" for="candidate-search-depth"><span data-i18n="Depth">Depth</span>
-                  <select id="candidate-search-depth"><option value="24">Quick</option><option value="36" selected>Thorough</option><option value="72">Deep</option></select>
-                </label>
-                <button type="button" id="btn-search-again" class="text-btn candidate-rail-action">Search again <small id="candidate-rail-cost">about 25 s</small></button>
               </div>
+              </details>
+              <div class="candidate-search-toolbar" role="group" aria-label="Search controls">
+                <label class="candidate-head-field" for="candidate-search-depth"><span>Search depth</span>
+                  <select id="candidate-search-depth"><option value="24">Quick · about 20 s</option><option value="36" selected>Thorough · about 25 s</option><option value="72">Deep · about 50 s</option></select>
+                </label>
+                <!-- Retain the brief's stored field for existing search and
+                     autosave readers; Candidates is its only visible editor. -->
+                <select id="brief-budget" hidden aria-hidden="true" tabindex="-1"><option value="24" data-time="20 s">Quick</option><option value="36" data-time="25 s" selected>Thorough</option><option value="72" data-time="50 s">Deep</option></select>
+                <button type="button" id="btn-roll-batch" class="btn btn-primary"><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg><span id="candidate-search-label">Find 12 strong matches</span><small id="candidate-rail-cost" hidden>about 25 s</small></button>
+              </div>
+              <details id="candidate-history-panel" class="candidate-history-panel" open>
+                <summary>Recent searches <span id="candidate-history-count"></span></summary>
+              <div class="candidate-history-toolbar" role="group" aria-label="Recent searches">
+                <label class="candidate-head-field candidate-history-field" for="candidate-search-history"><span>Recent searches</span><select id="candidate-search-history" disabled><option value="">No searches yet</option></select></label>
+                <button type="button" id="btn-candidate-search-previous" class="text-btn" disabled>← Previous search</button>
+                <button type="button" id="btn-candidate-search-next" class="text-btn" disabled>Next search →</button>
+              </div>
+              <p id="candidate-history-status" class="candidate-history-status" role="status">Your recent searches will be kept here.</p>
+              </details>
+              <p id="candidate-input-status" class="candidate-input-status" role="status" hidden></p>
             </header>
             <div class="candidate-board create-frame">
               <div class="candidate-main create-frame-main create-frame-pane">
                 <div id="seed-scan-status" class="scan-status hidden" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span><span id="scan-status-text">Looking for worlds that fit…</span></div>
                 <div id="seed-grid" class="card-grid candidate-grid"
-                     aria-labelledby="create-candidates-title"></div>
+                     aria-labelledby="create-candidates-title"><div class="empty-state"><h3>Find worlds for your story</h3><p>Choose a search depth above, then find 12 matches. Your recent searches will stay available here.</p></div></div>
                 <!-- Compare: two to six candidates side by side, the same
                      facts in rows. A view of this step, not a tab. -->
                 <section id="candidate-compare" class="candidate-compare" hidden
