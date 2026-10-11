@@ -194,7 +194,19 @@ def classify_arrays(*, land, elevation, biome_id, temp_coldest, temp_warmest, pr
 
 
 def _load(world_dir: str) -> dict:
-    from .koppen import _resize_continuous
+    """The saved fields the classes read.
+
+    The temperatures are the coldest and warmest month, saved on the land
+    grid at each cell's own height; no season's temperature is read. The
+    four seasonal rainfall samples are saved at half resolution and grown to
+    the land grid as the Agricultural calendar, Köppen and the storm map grow
+    them (grid_sampling.linear_grid, convex). A bicubic grew them before:
+    beside a wet cell it overshot into negative rain (172-394 season samples
+    on the land of the compact 576601 and 60613 and Dim Star 576601 worlds),
+    a rainless season that took broadleaf forest off the evergreen side of
+    the rain-evenness line.
+    """
+    from .grid_sampling import linear_grid
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         missing = sorted(REQUIRED_FIELDS - set(data.files))
         if missing:
@@ -207,7 +219,7 @@ def _load(world_dir: str) -> dict:
             from .seasonal_inputs import validate_seasonal_fields
             validate_seasonal_fields(data, SEASONAL_FIELDS)
             fields["seasonal_precip"] = np.stack([
-                _resize_continuous(np.asarray(data[name], dtype=float), shape)
+                linear_grid(np.asarray(data[name], dtype=float), shape)
                 for name in SEASONAL_FIELDS])
         else:
             fields["seasonal_precip"] = None

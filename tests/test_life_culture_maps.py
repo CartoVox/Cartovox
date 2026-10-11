@@ -236,3 +236,42 @@ def test_vegetation_and_uv_draw_on_a_saved_world(tmp_path):
     assert render_dynamic_map(str(world), "vegetation_types").startswith(b"\x89PNG")
     for variant in ("open", "canopy"):
         assert render_dynamic_map(str(world), "uv_exposure", variant=variant).startswith(b"\x89PNG")
+
+
+def test_a_saved_world_grows_its_seasonal_rain_as_the_calendar_does(tmp_path):
+    """The four rainfall samples are saved at half resolution. Grown with a
+    bicubic, a step from a dry box to a wet one overshot below the dry box's
+    own rain (into negative rain beside a wet cell on real worlds): a season
+    drier than any saved sample, which put an evergreen laurel forest on the
+    deciduous side of the rain-evenness line. They are grown as the
+    Agricultural calendar, Köppen and the storm map grow them (linear_grid,
+    convex). No season's temperature is read: the classes read the coldest
+    and warmest month, saved on the land grid."""
+    from world.grid_sampling import linear_grid
+    from world.koppen import _resize_continuous
+    shape, frames = (12, 24), (6, 12)
+    fields = {"land": np.ones(shape, bool), "elevation": np.full(shape, 100.0, np.float32),
+              "biome_id": np.full(shape, BIOME_INDEX["temperate_forest"], np.int16),
+              "temp_coldest": np.full(shape, 8.0, np.float32),
+              "temp_warmest": np.full(shape, 24.0, np.float32),
+              "precip_annual": np.full(shape, 1600.0, np.float32),
+              "canopy": np.full(shape, 0.8, np.float32)}
+    for name in vt.SEASONAL_FIELDS:
+        fields[name] = np.full(frames, 2.0, np.float32)
+    summer = fields["season_midsummer_precip_raw"]
+    summer[:, :6], summer[:, 6:] = 1.0, 8.0     # a dry half and a wet half
+    np.savez_compressed(tmp_path / "world_data.npz", **fields)
+    # Read between the saved samples, the driest season is everywhere at
+    # least 0.57 of the mean: rain all year, evergreen leaves.
+    grown = np.stack([linear_grid(fields[name], shape) for name in vt.SEASONAL_FIELDS])
+    assert vt.rain_evenness(grown, shape).min() >= vt.EVENNESS_EVERGREEN
+    values = vt.classify_saved_world(str(tmp_path))
+    assert {vt.class_row(v)[0] for v in values.ravel()} == {"broadleaf_evergreen_temperate"}
+    # The bicubic it replaces read a summer drier than any saved sample, and
+    # called part of the same forest deciduous.
+    bicubic = np.stack([_resize_continuous(fields[name], shape) for name in vt.SEASONAL_FIELDS])
+    assert bicubic[2].min() < 0.9
+    common = {key: fields[key] for key in ("land", "elevation", "biome_id", "temp_coldest",
+                                           "temp_warmest", "precip_annual", "canopy")}
+    deciduous = vt.VEGETATION_BY_KEY["broadleaf_deciduous"][3]
+    assert (vt.classify_arrays(**common, seasonal_precip=bicubic) == deciduous).any()

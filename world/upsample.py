@@ -994,7 +994,9 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "elevation", "land", "biome_id", "temp_coldest", "temp_warmest",
             "precip_annual"),
         "primary_field": "vegetation_class", "dynamic_filter": True,
-        "computed": "vegetation_types", "recipe_version": 1,
+        # 2: the seasonal rain grown as the Agricultural calendar, Köppen and
+        #    the storm map grow it (convex, never below zero).
+        "computed": "vegetation_types", "recipe_version": 2,
     },
     # Habitat richness and island endemism (world/biodiversity.py).
     "biodiversity": {
