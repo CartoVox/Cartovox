@@ -1026,6 +1026,26 @@ recorded here before Delta V7 is released.
 
 ## Create
 
+- **A brief that contradicts itself says so while you write it.** Warnings and
+  errors appear under the brief on Describe as you type, not only after a
+  search: land coverage that runs backwards, high mountains on flat land,
+  several continents on One Great Continent, No peoples with only the realms
+  you draw. A brief with an error is no longer built; Build says what to fix.
+- **The World Brief accepts only choices its menus offer.** A saved brief or
+  recipe with a value no menu has (a misspelt climate, an unknown magic
+  source) uses that control's default and names the field, instead of being
+  stored and quietly built as the default. A recipe with a damaged brief
+  opens and loses only the broken field, and the brief no longer carries
+  fields nothing read.
+- **A smooth coast is left to you rather than failing every candidate.** The
+  search cannot measure a smooth coastline at its preview size, so a Must
+  have of one marked every candidate a miss; it is now listed as yours to
+  judge.
+- **Drowned Interior and Dim Star start from choices the menus offer.**
+  Drowned Interior asks for old, subtle mountains (it asked for a value no
+  menu had and got prominent ones); Dim Star asks for gentle seasons. The
+  land-coverage phrase previews ("Oceanic", "Land-rich", "Inland seas only",
+  "No oceans") now build the coverage they describe.
 - **Icons bring the Describe sections to life.** Story, Planet, Land, Peoples,
   Tongues, Tectonics, Limits and Advanced each have a distinct line icon beside
   their label. The selected icon follows the theme accent; on narrow screens,
