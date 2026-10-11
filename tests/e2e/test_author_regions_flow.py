@@ -140,7 +140,13 @@ def test_drawn_regions_keep_their_borders_names_capitals_and_plates(atlas_page):
     # Whole regions, outlined, unless the author turns either off.
     assert page.locator("#deferred-atlas-region-frame").input_value() == "whole"
     assert page.locator("#deferred-atlas-region-outline").input_value() == "drawn"
-    page.locator("#btn-render-deferred-atlas-draft").click()
+    # A click made while the finished build is still opening its world (the
+    # app is busy until then) waits for it instead of doing nothing at all.
+    page.evaluate("state.isGenerating = true")
+    with page.expect_request("**/atlas/render-deferred", timeout=60_000):
+        page.locator("#btn-render-deferred-atlas-draft").click()
+        page.wait_for_timeout(800)
+        page.evaluate("state.isGenerating = false")
     page.locator('.atlas-thumb[data-kind="region"]').first.wait_for(
         state="attached", timeout=300_000)
     # Each thumb also carries its review badge in a span of its own.

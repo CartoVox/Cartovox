@@ -1230,6 +1230,10 @@ recorded here before Delta V7 is released.
 
 ## Atlas
 
+- **Atlas actions wait for a build that is still opening.** Create draft
+  plates, Render the publication atlas and Draw city plans did nothing at all
+  when clicked while a just-finished build was still opening its world. They
+  now wait for it, showing so on the button, and then start.
 - **Choose the world-sheet format.** Draw projected world sheets, full-pole
   rectangular sheets, or both, alongside selected continent and regional
   sheets. Named and unlabelled variants remain available. Existing worlds can

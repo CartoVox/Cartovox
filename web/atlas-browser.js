@@ -613,8 +613,28 @@
       }
     }
 
+    /* A build that has just finished keeps the app busy while it opens its
+       world, and an atlas action clicked then did nothing at all: no plates,
+       no word why. It waits (up to two minutes), saying so on the button,
+       and goes on with the world that was open when it was asked. */
+    async function afterCurrentJob(control) {
+      const worldId = state.activeWorldId;
+      if (state.isGenerating) {
+        const deadline = Date.now() + 120000;
+        const wait = win.setTimeout ? (ms => new Promise(resolve => win.setTimeout(resolve, ms)))
+          : (ms => new Promise(resolve => setTimeout(resolve, ms)));
+        await trackWork(async () => {
+          while (state.isGenerating && Date.now() < deadline) await wait(250);
+        }, { control, working: 'Waiting…', notice: {
+          title: 'Waiting for the current job',
+          detail: 'This starts when the world that is being built has finished opening.' } });
+      }
+      return !state.isGenerating && Boolean(worldId) && state.activeWorldId === worldId;
+    }
+
     async function resumeDeferredAtlas(quality = '') {
-      if (!state.activeWorldId || state.isGenerating) return;
+      if (!(await afterCurrentJob(doc.getElementById(
+        quality === 'draft' ? 'btn-render-deferred-atlas-draft' : 'btn-render-deferred-atlas')))) return;
       const labelOutput = doc.getElementById(
         'deferred-atlas-label-output')?.value || 'both';
       const lettering = {
@@ -670,7 +690,7 @@
     }
 
     async function renderCityPlans() {
-      if (!state.activeWorldId || state.isGenerating) return;
+      if (!(await afterCurrentJob(doc.getElementById('btn-render-city-plans')))) return;
       state.isGenerating = true;
       presentJob({ kind: 'city_plans', status: 'running' });
       elements.generationModal.classList.remove('hidden');
