@@ -189,7 +189,7 @@
           captureLandmarks: () => ({enabled: Boolean(services.worldExplorationDomain.overlayEnabled()),
             categories: [...services.worldExplorationDomain.overlayCategories()], realm: state.relationsRealm || ''}),
           applyLandmarks: value => {
-            state[currentMapView()?.id === 'realms' ? 'realmOverlayCategories' : 'loreOverlayCategories'] = new Set(value.categories);
+            services.worldExplorationDomain.setOverlayCategories(value.categories);
             state.relationsRealm = value.realm;
             services.worldExplorationDomain.setLoreEnabled(value.enabled);
             services.worldExplorationDomain.render();

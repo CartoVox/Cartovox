@@ -252,6 +252,14 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
             habitats_saved_world(world_dir), scale)
     elif computed == "fisheries":
         fields["marine_productivity"] = scalar_drawing(_fisheries_native(data))
+    elif computed == "political_divisions":
+        if not world_dir:
+            raise ValueError("a saved world path is required for political divisions")
+        from .political_maps import regions
+        political = regions(world_dir, view_id, native_land)
+        if not political:
+            raise ValueError("Create these divisions in Political hierarchy before opening this map")
+        fields["political_division"] = upsample_categorical(political["grid"], scale)
     elif computed in {"vegetation_types", "faiths", "languages"}:
         if not world_dir:
             raise ValueError(f"a saved world path is required for {view_id}")

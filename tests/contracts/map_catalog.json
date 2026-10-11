@@ -11,7 +11,7 @@
     "simulated_field": "Simulation output"
   },
   "schema_versions": {
-    "catalog": 35,
+    "catalog": 36,
     "contract": 2
   },
   "static_views": {
@@ -31,6 +31,7 @@
     "bronze_age": {"evidence": "scenario", "group": "life_society"},
     "civilization": {"evidence": "heuristic", "group": "life_society"},
     "coastal_landforms": {"evidence": "heuristic", "group": "terrain"},
+    "counties": {"evidence": "heuristic", "group": "life_society"},
     "crust_history": {"evidence": "simulated_field", "group": "terrain"},
     "currents": {"evidence": "simulated_field", "group": "water_air"},
     "doldrums": {"evidence": "proxy", "group": "water_air"},
@@ -85,6 +86,7 @@
     "soils": {"evidence": "deterministic_derivative", "group": "terrain"},
     "species_ranges": {"evidence": "proxy", "group": "life_society"},
     "spheres_of_influence": {"evidence": "scenario", "group": "life_society"},
+    "states": {"evidence": "heuristic", "group": "life_society"},
     "stone_age": {"evidence": "scenario", "group": "life_society"},
     "storm_climate": {"evidence": "heuristic", "group": "water_air"},
     "stream_order": {"evidence": "deterministic_derivative", "group": "water_air"},

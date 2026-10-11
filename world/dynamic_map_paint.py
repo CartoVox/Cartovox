@@ -46,6 +46,19 @@ def _paint_categories(rgb: np.ndarray, shade: np.ndarray,
                       values: np.ndarray, categories: list[dict],
                       selected: set[str], land: np.ndarray,
                       view_id: str) -> np.ndarray:
+    if view_id in {"states", "counties"}:
+        # A county sheet can contain hundreds of territories. Look up each
+        # cell's colour once instead of repainting the whole world per county.
+        indices = np.asarray(values, dtype=np.int32) + 1  # -1 is undivided
+        palette = np.zeros((int(indices.max()) + 1, 3), dtype=float)
+        enabled = np.zeros(len(palette), dtype=bool)
+        for row in categories:
+            index = int(row["value"]) + 1
+            if row["key"] in selected:
+                palette[index] = ImageColor_getrgb(row["color"])
+                enabled[index] = True
+        lit = palette[indices] * (0.76 + 0.31 * shade[..., None])
+        return np.where((land & enabled[indices])[..., None], lit, rgb)
     for row in categories:
         if row["key"] not in selected:
             continue

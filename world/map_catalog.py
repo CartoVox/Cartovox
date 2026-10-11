@@ -30,6 +30,7 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
                        scaled_view_required_files)
 
 
+# Schema 36 adds discoverable saved state and county territory maps.
 # Schema 28 adds saved map palettes and coordinated legend colors.
 # Schema 27 adds inspectable coordinate targets for numbered map markers.
 # Schema 26 identifies the projection/frame of every map view. Schema 25 adds a reversible sea-level scenario view and its governed
@@ -64,7 +65,7 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # Schema 33 adds environmental readings and named landmark candidates.
 # Schema 34 adds evaporation diagnostics, scenario controls and migration views.
 # Schema 35 exposes first-use style rendering and cached/deferred state.
-MAP_CATALOG_SCHEMA_VERSION = 35
+MAP_CATALOG_SCHEMA_VERSION = 36
 MAP_CONTRACT_SCHEMA_VERSION = 2
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
@@ -238,6 +239,8 @@ MAP_EVIDENCE_CLASS_BY_ID = {
     "wind_autumn": "simulated_field",
     "biomes": "deterministic_derivative",
     "realms": "heuristic",
+    "states": "heuristic",
+    "counties": "heuristic",
     "border_trade": "proxy",
     "biome_key": "render_only_detail",
     "civilization": "heuristic",
@@ -303,6 +306,8 @@ MAP_SPECIFIC_LIMITATIONS = {
     "tides": "Comparative tidal range is not a harbor prediction or navigation table.",
     "maritime_accessibility": "Sailing catchments are not nautical charts, vessel forecasts, cargo, or port throughput.",
     "realms": "Territory growth does not imply hostility, legitimacy, governance quality, or fixed borders.",
+    "states": "Saved first-level political divisions within realms; their titles and names follow the author's Political hierarchy settings.",
+    "counties": "Saved second-level political divisions within states or provinces; undivided land does not imply a county government.",
     "border_trade": "The proxy does not predict conflict, trade volume, prosperity, prices, or state behavior.",
     "civilization": "Settlement suitability and generated centres are not population or prosperity estimates.",
     "landmarks_routes": "Generated routes and author landmarks do not imply observed traffic or historical fact.",
@@ -634,6 +639,16 @@ STATIC_MAP_VIEWS = (
         "id": "realms", "group": "life_society", "title": "Realm territories",
         "filename": "styles/style_realms.png", "inspectable": True,
         "description": "Filter simulated territories by named realm or unclaimed wilderness.",
+    },
+    {
+        "id": "states", "group": "life_society", "title": "States",
+        "filename": "__dynamic_states.png", "inspectable": True,
+        "description": "First-level territories within each realm: states, provinces or your own titles. Create them in Political hierarchy under Realms & settlements, or Map appearance's Borders and places.",
+    },
+    {
+        "id": "counties", "group": "life_society", "title": "Counties",
+        "filename": "__dynamic_counties.png", "inspectable": True,
+        "description": "Second-level territories within states or provinces: counties, districts or your own titles. Set Political hierarchy to at least two subdivision levels to create them.",
     },
     {
         "id": "border_trade", "group": "life_society",
@@ -977,6 +992,8 @@ VIEW_INVALIDATION_STAGES = {
     "wind_autumn": ("climate", "render"),
     "biomes": ("biomes", "render"),
     "realms": ("settlement", "render"),
+    "states": ("settlement", "lore", "render"),
+    "counties": ("settlement", "lore", "render"),
     "biome_key": ("biomes", "render"),
     "civilization": ("civilization", "render"),
     "landmarks_routes": ("civilization", "settlement", "fantasy", "render"),
@@ -1957,7 +1974,7 @@ def _evidence_classes_for_view(view: dict) -> tuple[str, ...]:
     if primary is None:
         raise KeyError(f"map has no evidence classification: {view_id}")
     classes = [primary]
-    if (view_id in {"realms", "civilization", "landmarks_routes"}
+    if (view_id in {"realms", "states", "counties", "civilization", "landmarks_routes"}
             or view_id == "style_realms"
             or (view_id.startswith("atlas_")
                 and view.get("variant") != "unlabelled")):

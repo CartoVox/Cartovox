@@ -83,12 +83,18 @@
       return `cartovox.loreOverlay.${state.activeWorldId || 'none'}`;
     }
 
-    const politicalDefaults = new Set(['realm_borders', 'provinces', 'divisions_2',
+    const politicalKeys = {realms: 'realm', states: 'states', counties: 'counties'};
+    const politicalViews = Object.keys(politicalKeys);
+    const politicalKey = () => politicalKeys[currentMapView()?.id];
+    const isPoliticalMap = () => Boolean(politicalKey());
+    const politicalDefaults = view => new Set(['realm_borders', 'provinces',
+      ...(view === 'states' ? [] : ['divisions_2']),
       'capitals', 'settlements', 'ports', 'roads', 'sea_lanes', 'railways', 'drawn_realms', 'drawn_cities']);
-    const isRealmMap = () => currentMapView()?.id === 'realms';
-    const overlayEnabled = () => isRealmMap() ? state.realmOverlayEnabled !== false : state.loreOverlayEnabled;
-    const overlayCategories = () => isRealmMap()
-      ? (state.realmOverlayCategories || politicalDefaults) : (state.loreOverlayCategories || new Set());
+    const overlayEnabled = () => isPoliticalMap()
+      ? state[`${politicalKey()}OverlayEnabled`] !== false : state.loreOverlayEnabled;
+    const overlayCategories = () => isPoliticalMap()
+      ? (state[`${politicalKey()}OverlayCategories`] || politicalDefaults(currentMapView()?.id))
+      : (state.loreOverlayCategories || new Set());
     let renderedMapView = null;
 
     function saveLoreOverlayChoices() {
@@ -102,7 +108,11 @@
           known: Array.from(state.loreOverlayKnown || []),
           sculpt: state.sculptLandmarks !== false,
           realm_enabled: state.realmOverlayEnabled !== false,
-          realm_categories: Array.from(state.realmOverlayCategories || politicalDefaults),
+          realm_categories: Array.from(state.realmOverlayCategories || politicalDefaults('realms')),
+          political: Object.fromEntries(['states', 'counties'].map(view => [view, {
+            enabled: state[`${view}OverlayEnabled`] !== false,
+            categories: Array.from(state[`${view}OverlayCategories`] || politicalDefaults(view)),
+          }])),
         }));
       } catch (_) { /* local persistence may be unavailable */ }
     }
@@ -127,16 +137,24 @@
       state.loreOverlayKnown = new Set(
         [...valid, ...(Array.isArray(saved?.known) ? saved.known : [])]);
       state.loreOverlayEnabled = Boolean(saved?.enabled);
-      state.realmOverlayEnabled = saved?.realm_enabled !== false;
-      state.realmOverlayPanelOpen = false;
-      state.realmOverlayCategories = new Set(Array.isArray(saved?.realm_categories)
-        ? saved.realm_categories.filter(value => valid.has(value))
-        : [...politicalDefaults].filter(value => valid.has(value)));
-      // New subdivisions arrive on the political sheet, while known layers
-      // that the author switched off keep their choice.
-      if (Array.isArray(saved?.realm_categories) && Array.isArray(saved?.known)) {
-        const known = new Set(saved.known);
-        for (const id of politicalDefaults) if (valid.has(id) && !known.has(id)) state.realmOverlayCategories.add(id);
+      for (const view of politicalViews) {
+        const key = view === 'realms' ? 'realm' : view;
+        const choice = view === 'realms'
+          ? {enabled: saved?.realm_enabled, categories: saved?.realm_categories}
+          : saved?.political?.[view];
+        const defaults = politicalDefaults(view);
+        state[`${key}OverlayEnabled`] = choice?.enabled !== false;
+        state[`${key}OverlayPanelOpen`] = false;
+        const categories = new Set(Array.isArray(choice?.categories)
+          ? choice.categories.filter(value => valid.has(value))
+          : [...defaults].filter(value => valid.has(value)));
+        // New subdivisions arrive with the map's defaults. Known layers
+        // that the author switched off keep their choice.
+        if (Array.isArray(choice?.categories) && Array.isArray(saved?.known)) {
+          const known = new Set(saved.known);
+          for (const id of defaults) if (valid.has(id) && !known.has(id)) categories.add(id);
+        }
+        state[`${key}OverlayCategories`] = categories;
       }
       state.sculptLandmarks = saved?.sculpt !== false;
     }
@@ -157,7 +175,7 @@
       elements.loreMapOverlay?.classList.toggle('is-placing', Boolean(context.hotspotPlacing?.()));
       elements.loreMapOverlay?.classList.toggle('hidden', !visible);
       elements.loreOverlayPanel?.classList.toggle(
-        'hidden', !enabled || (isRealmMap() && !state.realmOverlayPanelOpen));
+        'hidden', !enabled || (isPoliticalMap() && !state[`${politicalKey()}OverlayPanelOpen`]));
       const button = doc.getElementById('btn-lore-overlay');
       button?.setAttribute('aria-pressed', String(Boolean(enabled)));
       if (button) {
@@ -270,7 +288,7 @@
                   style="--marker-colour:${escapeHtml(colour.get(feature.category) || '#e4b85f')}">
                   <circle class="lore-marker-ring" r="${radius}"></circle>
                   <g class="lore-marker-glyph">${markerGlyph(feature.icon)}</g>
-                  ${isRealmMap() && ['capitals', 'settlements', 'ports'].includes(feature.category)
+                  ${isPoliticalMap() && ['capitals', 'settlements', 'ports'].includes(feature.category)
                     ? `<text class="lore-label-text lore-place-name" data-rank="${feature.category === 'capitals' ? 1e10 : 0}" x="10" dy="4">${escapeHtml(feature.name)}</text>` : ''}
                   <title>${escapeHtml(feature.name)}</title>
                 </g>`;
@@ -493,8 +511,8 @@
     }
 
     function setLoreOverlayEnabled(enabled) {
-      if (isRealmMap()) state.realmOverlayPanelOpen = Boolean(enabled);
-      state[isRealmMap() ? 'realmOverlayEnabled' : 'loreOverlayEnabled'] = Boolean(enabled && state.activeWorldId);
+      if (isPoliticalMap()) state[`${politicalKey()}OverlayPanelOpen`] = Boolean(enabled);
+      state[isPoliticalMap() ? `${politicalKey()}OverlayEnabled` : 'loreOverlayEnabled'] = Boolean(enabled && state.activeWorldId);
       if (overlayEnabled() && !state.loreMapData) {
         loadWorldExploration().then(renderLoreOverlay);
       }
@@ -502,9 +520,13 @@
       saveLoreOverlayChoices();
     }
 
+    function setOverlayCategories(categories) {
+      state[isPoliticalMap() ? `${politicalKey()}OverlayCategories` : 'loreOverlayCategories'] = new Set(categories);
+    }
+
     function setOverlayCategory(id, on) {
-      if (isRealmMap() && !state.realmOverlayCategories) state.realmOverlayCategories = new Set(politicalDefaults);
-      if (!isRealmMap() && !state.loreOverlayCategories) state.loreOverlayCategories = new Set();
+      if (isPoliticalMap() && !state[`${politicalKey()}OverlayCategories`]) setOverlayCategories(politicalDefaults(currentMapView()?.id));
+      if (!isPoliticalMap() && !state.loreOverlayCategories) setOverlayCategories([]);
       const selected = overlayCategories();
       if (on) selected.add(id); else selected.delete(id);
       if (on && !overlayEnabled()) setLoreOverlayEnabled(true);
@@ -855,7 +877,7 @@
       closeFeature: closeLoreFeature,
       openFeature: openLoreFeature,
       setLoreEnabled: setLoreOverlayEnabled,
-      overlayEnabled, overlayCategories, setCategory: setOverlayCategory,
+      overlayEnabled, overlayCategories, setCategory: setOverlayCategory, setOverlayCategories,
       setRegionArmed: setRegionLensArmed,
       setClimateArmed: setClimateExplainArmed,
       regionImageUrl,

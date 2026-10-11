@@ -119,6 +119,10 @@ def test_overlay_preferences_are_world_scoped_and_drop_unknown_categories():
             "enabled": True, "categories": ["capitals"], "sculpt": True,
             "known": ["capitals", "wonders"],
             "realm_enabled": True, "realm_categories": ["capitals"],
+            "political": {
+                "states": {"enabled": True, "categories": ["capitals"]},
+                "counties": {"enabled": True, "categories": ["capitals"]},
+            },
         }]],
     }
 
@@ -180,6 +184,34 @@ def test_landmark_symbols_are_semantic_vector_shapes():
     glyphs = dict(result)
     assert all(value.startswith("<path") for value in glyphs.values())
     assert len(set(glyphs.values())) == len(glyphs)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_states_and_counties_keep_their_own_levels_and_saved_view_choices():
+    result = _run("""
+      let view='states', saved=null;
+      const state={activeWorldId:'world_political'};
+      const controller=exploration.create({document:{}, state,
+        currentMapView:()=>({id:view}), storage:{getItem:()=>saved,
+          setItem:(_,value)=>{saved=value;}}});
+      const data={categories:['realm_borders','provinces','divisions_2','capitals','settlements']
+        .map(id=>({id,default:false}))};
+      controller.restoreChoices(data);
+      const states=[...controller.overlayCategories()];
+      view='counties'; const counties=[...controller.overlayCategories()];
+      // Saved views replace the current map's overlay choices only.
+      controller.setOverlayCategories(['divisions_2']);
+      controller.saveChoices(); controller.restoreChoices(data);
+      const restored=[...controller.overlayCategories()];
+      view='states'; const keptStates=[...controller.overlayCategories()];
+      view='realms'; const keptRealms=[...controller.overlayCategories()];
+      return {states,counties,restored,keptStates,keptRealms};
+    """)
+    assert "provinces" in result["states"] and "divisions_2" not in result["states"]
+    assert "divisions_2" in result["counties"]
+    assert result["restored"] == ["divisions_2"]
+    assert result["keptStates"] == result["states"]
+    assert result["keptRealms"] == result["counties"]
 
 
 def test_landmark_overlay_draws_solved_routes_before_interactive_symbols():

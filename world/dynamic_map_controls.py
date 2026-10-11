@@ -318,6 +318,9 @@ def _view_categories(world_dir: str, view_id: str,
                    else faith_regions(world_dir))
         return [_category(row["key"], row["label"], row["color"], row["value"])
                 for row in (regions or {}).get("categories") or []]
+    if view_id in {"states", "counties"}:
+        from .political_maps import regions
+        return (regions(world_dir, view_id, data["land"]) or {}).get("categories") or []
     if view_id in {"volcanoes", "coastal_landforms", "landmark_sites"}:
         from .geosite_maps import categories as geosite_categories
         return geosite_categories(world_dir, view_id)
@@ -519,7 +522,7 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
             categories = _view_categories(world_dir, view_id, data)
             # A world with no realms (or no faiths in its lore) has nothing
             # to draw on these, and says so by not offering them.
-            if view_id in {"languages", "faiths"} and not categories:
+            if view_id in {"languages", "faiths", "states", "counties"} and not categories:
                 return None
             fields = set(data.files)
             from .atlas_scenarios import SCENARIO_VIEWS, parameters as scenario_parameters

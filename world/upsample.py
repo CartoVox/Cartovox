@@ -877,6 +877,22 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": ("elevation", "land", "realm"),
         "primary_field": "realm", "dynamic_filter": True,
     },
+    "states": {
+        "output": "__scaled_states.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land"),
+        "required_files": ("provinces.json", "provinces.npz"),
+        "cache_dependencies": ("world_lore.json", "lore_overrides.json"),
+        "primary_field": "political_division", "dynamic_filter": True,
+        "computed": "political_divisions", "recipe_version": 1,
+    },
+    "counties": {
+        "output": "__scaled_counties.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land"),
+        "required_files": ("provinces.json", "provinces.npz", "divisions.json", "divisions.npz"),
+        "cache_dependencies": ("world_lore.json", "lore_overrides.json"),
+        "primary_field": "political_division", "dynamic_filter": True,
+        "computed": "political_divisions", "recipe_version": 1,
+    },
     "river_regimes": {
         "output": "__scaled_river_regimes.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land", "channel_regime_id"),
