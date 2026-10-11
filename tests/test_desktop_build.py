@@ -55,7 +55,7 @@ def test_icon_renderer_produces_scalable_rgba_artwork():
     assert icon.mode == "RGBA"
     assert icon.size == (128, 128)
     assert icon.getbbox() is not None
-    # The mark is a disc: the corners stay clear, the centre is painted.
+    # The rounded icon plate leaves clear corners and a painted centre.
     assert icon.getpixel((2, 2))[3] == 0
     assert icon.getpixel((64, 64))[3] == 255
 
@@ -67,7 +67,7 @@ def test_desktop_icons_come_from_the_same_artwork_as_the_web_shell():
     assert render_icon(1024).tobytes() == master.tobytes()
     logo = Image.open(root / "web" / "brand-logo.png").convert("RGBA")
     assert logo.size == (512, 512)
-    assert logo.getpixel((2, 2))[3] == 0, "the wordmark logo is a disc on a clear surround"
+    assert logo.getpixel((2, 2))[3] == 0, "the welcome lockup has a clear surround"
     for size in (180, 192, 512):
         shipped = Image.open(root / "web" / f"app-icon-{size}.png").convert("RGBA")
         assert shipped.size == (size, size)

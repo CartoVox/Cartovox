@@ -154,6 +154,8 @@ node_modules/
 !assets/app-icon/*.ico
 !assets/app-icon/*.icns
 !assets/app-icon/README.md
+!assets/app-icon/source/CartoVox-Welcome-Primary.png
+!assets/app-icon/source/CartoVox-Welcome-Reverse.png
 !web/app-icon-180.png
 !web/app-icon-192.png
 !web/app-icon-512.png

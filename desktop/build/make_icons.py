@@ -1,11 +1,11 @@
 """Generate platform icon files from CartoVox's shared mark.
 
-The mark is artwork, not code: a gold ``C`` monogram wrapped around a compass
-rose inside a graticule ring, kept once as
+The compact Atlas Compass mark combines a cartographic ``C``, a folded gold
+atlas and a compass star on a rounded teal plate, kept once as
 ``assets/app-icon/CartoVox-1024.png``. The web shell, the PWA manifest and
 every platform icon are resized from that one file, so the dock, the taskbar,
 the browser tab and the header all show the same thing. ``tools/brand_assets``
-cuts the master from the supplied lockups; this module only resizes it.
+exports the app assets from the approved PNG masters; this module only resizes it.
 """
 
 from __future__ import annotations
