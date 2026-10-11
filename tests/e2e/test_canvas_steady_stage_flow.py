@@ -24,6 +24,12 @@ brush's settings. Where some tools wrapped and others did not, a change of
 tool moved the stage by up to 51 px and the drawing followed it half way
 (25.5 px at 1024 x 768). Both bars keep two rows there whatever is in hand,
 so the drawing holds still at 1024 x 768, 900 x 700 and 820 x 1000 too.
+
+From 1100 px both bars are one row again, and every group's tools fit it but
+Relief's: up to 1122 px its tools beside history and Close wrapped Weather to
+a second row, so fronting Relief moved the drawing 14.5 px. The strip's
+buttons are a little narrower up to 1200 px, so Relief fits one row there and
+the drawing holds still at 1100, 1110 and 1122 px too.
 """
 
 import pytest
@@ -37,6 +43,11 @@ pytestmark = pytest.mark.e2e
 #: held upright (the phone layout starts at 760 px).
 NARROW_DESKS = {"desktop": (1024, 768), "laptop": (900, 700),
                 "compact": (820, 1000)}
+
+#: Just wide enough for one row of each bar: the first width of it, and two
+#: inside the band where Relief's tools used to wrap (1100-1122 px).
+ONE_ROW_DESKS = {"desktop": (1100, 768), "laptop": (1110, 720),
+                 "compact": (1122, 800)}
 
 GROUPS = ("navigate", "land", "relief", "cover", "water", "territory",
           "annotate", "world", "reference")
@@ -140,17 +151,18 @@ def test_changing_tools_leaves_the_drawing_where_it_was(atlas_page):
     assert not clipped, "clipped canvas controls:\n" + format_rows(clipped)
 
 
-def test_a_narrow_desk_holds_the_drawing_still_too(atlas_page):
-    width, height = NARROW_DESKS[atlas_page.viewport["name"]]
+def _resize(atlas_page, sizes):
+    width, height = sizes[atlas_page.viewport["name"]]
     atlas_page.page.set_viewport_size({"width": width, "height": height})
     atlas_page.viewport = {**atlas_page.viewport, "name": f"{width}x{height}",
                            "width": width, "height": height}
-    page = _open_canvas(atlas_page)
+    return width, height
+
+
+def _assert_held_still(atlas_page, page, width, height):
+    """Walk every tool; neither bar changes height and the drawing stays put."""
     first = page.evaluate(PLACEMENT)
     rows, clipped = _walk_and_read(atlas_page, page)
-
-    # Relief's tools need two rows here and Land's one; a relief brush's
-    # settings need two and a pen's line one. Each bar keeps the taller.
     heights = {bar: sorted({round(where["bars"][bar], 1) for _step, where in rows})
                for bar in ("strip", "options")}
     assert all(len(seen) == 1 for seen in heights.values()), \
@@ -158,6 +170,14 @@ def test_a_narrow_desk_holds_the_drawing_still_too(atlas_page):
     moved = _moves(first, rows)
     assert not moved, f"the drawing moved when the tool changed at {width}x{height}: {moved}"
     assert not clipped, "clipped canvas controls:\n" + format_rows(clipped)
+
+
+def test_a_narrow_desk_holds_the_drawing_still_too(atlas_page):
+    width, height = _resize(atlas_page, NARROW_DESKS)
+    page = _open_canvas(atlas_page)
+    # Relief's tools need two rows here and Land's one; a relief brush's
+    # settings need two and a pen's line one. Each bar keeps the taller.
+    _assert_held_still(atlas_page, page, width, height)
 
     # Every brush lays its settings out the same way: sliders on the first
     # row, switches on the second, so a brush with fewer of them leaves the
@@ -177,6 +197,20 @@ def test_a_narrow_desk_holds_the_drawing_still_too(atlas_page):
     _settled(page)
     assert abs(page.locator("label:has(#world-canvas-radius)").bounding_box()["y"] - size["y"]) < 0.5
     assert abs(page.locator("label:has(#world-canvas-wrap)").bounding_box()["y"] - wrap["y"]) < 0.5
+
+
+def test_a_desk_just_wide_enough_for_one_row_holds_the_drawing_still_too(atlas_page):
+    width, height = _resize(atlas_page, ONE_ROW_DESKS)
+    page = _open_canvas(atlas_page)
+    _assert_held_still(atlas_page, page, width, height)
+
+    # Relief's row is the longest; its last button shares the first's line.
+    page.locator("#world-canvas-rail-relief").click()
+    _settled(page)
+    first = page.locator("#world-canvas-tool-raise").bounding_box()
+    last = page.locator("#world-canvas-weather").bounding_box()
+    assert abs(last["y"] - first["y"]) < 0.5, \
+        f"Relief's tools wrapped at {width}x{height}: Raise at {first}, Weather at {last}"
 
 
 def test_the_options_bar_offers_what_the_tool_in_hand_needs(atlas_page):
