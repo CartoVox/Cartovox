@@ -246,7 +246,9 @@ def _river_candidates(summary: dict[str, Any], graph: dict[str, Any],
                       features: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Each named river's name along its own course, as generation traced it
     (the graph's ``river_courses``): along its lowest traced river, from that
-    river's farthest headwater to where it ends."""
+    river's farthest headwater to where it ends. A river that runs through
+    lakes is offered again on each stretch above a lake, after every river's
+    first offer."""
     from .hydrology_export import saved_course_reaches
     geometry = {}
     for feature in features:
@@ -258,7 +260,7 @@ def _river_candidates(summary: dict[str, Any], graph: dict[str, Any],
     courses = saved_course_reaches(graph if isinstance(graph, dict) else {})
     order = ((summary.get("names") or {}).get("feature_order") or {}).get("rivers") \
         if isinstance(summary.get("names"), dict) else None
-    result = []
+    result, above = [], []
     named = _names(summary, "rivers")
     for index, record in enumerate(summary.get("rivers", []) if isinstance(summary.get("rivers"), list) else [], 1):
         if len(result) >= MAX_RIVERS:
@@ -271,13 +273,23 @@ def _river_candidates(summary: dict[str, Any], graph: dict[str, Any],
         members = courses.get(measured) or []
         if not name or not members:
             continue
-        points = _join_reaches(members[0], geometry)
         length = float(record.get("length_km", 0) or 0)
         discharge = float(record.get("discharge_m3s", 0) or 0)
         row = _path_candidate(
-            f"river:R{number}", "rivers", "river", name, points,
+            f"river:R{number}", "rivers", "river", name, _join_reaches(members[0], geometry),
             f"Saved major river · {length:,.0f} km · {discharge:,.0f} m³/s",
             size=.78, spacing=.035, shift=-.7)
+        if row:
+            result.append(row)
+            above.extend(
+                (f"river:R{number}:{stretch}", name, members[stretch - 1],
+                 f"Saved major river, above a lake it runs through · {length:,.0f} km")
+                for stretch in range(2, len(members) + 1))
+    for identifier, name, chain, description in above:
+        if len(result) >= MAX_RIVERS:
+            break
+        row = _path_candidate(identifier, "rivers", "river", name, _join_reaches(chain, geometry),
+                              description, size=.78, spacing=.035, shift=-.7)
         if row:
             result.append(row)
     return result

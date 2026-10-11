@@ -319,6 +319,14 @@ def _extend_ends(points, by):
     return out
 
 
+def _midway(points):
+    """The point halfway along a polyline, where a centred name sits."""
+    from .labels import _arclength
+    cum = _arclength(points)
+    middle = min(int(np.searchsorted(cum, cum[-1] / 2.0)), len(points) - 1)
+    return float(points[middle][0]), float(points[middle][1])
+
+
 def _crosses_seam(points, width):
     return any(abs(a[0] - b[0]) > width * 0.5 for a, b in zip(points, points[1:]))
 
@@ -329,21 +337,29 @@ def _path_d(points):
 
 
 def _river_polylines(hydro: Any, sx: float, sy: float, limit: int = 30):
-    """The trunk of each major river as a screen polyline, in its rank.
+    """The trunk of each major river as a screen polyline, in its rank:
+    ``(kind, trunk, above)``, where ``above`` holds the stretches above the
+    lakes a river runs through, going up (world/river_courses), in the same
+    form as the trunk.
 
     A live simulation carries whole channels, ranked as river numbers are
-    drawn (world/river_courses.ranked); a traced river that is the upper
-    course of a river running through a lake has no name of its own, and
-    the river it joins is named on its lowest stretch. A saved world carries
-    the reaches of each named river, by rank (``saved_river_courses``, from
-    the graph's ``river_courses``). Only a saved world without those has its
-    trunks walked upstream from each mouth along the predecessor carrying
-    the most water, a stand-in that need not rank them as the names do.
+    drawn; a traced river that is the upper course of a river running
+    through a lake has no name of its own, and the river it joins is named
+    on its lowest stretch. A saved world carries the reaches of each named
+    river, by rank (``saved_river_courses``, from the graph's
+    ``river_courses``). Only a saved world without those has its trunks
+    walked upstream from each mouth along the predecessor carrying the most
+    water, a stand-in that need not rank them as the names do.
     """
     traced = list(getattr(hydro, "rivers", None) or [])
     if traced:
-        from .river_courses import ranked
-        return [("live", traced[index]) for index in ranked(traced)[:limit]]
+        from .river_courses import course_stretches, ranked, river_courses
+        lowest = {course["members"][-1]: course for course in river_courses(hydro)
+                  if course.get("members")}
+        return [("live", traced[index],
+                 [{"path": path} for path in course_stretches(hydro, lowest[index])[1:]]
+                 if index in lowest else [])
+                for index in ranked(traced)[:limit]]
     reaches = [r for r in getattr(hydro, "river_reaches", []) or []
                if len(r.get("geometry_xy", [])) >= 2]
     if not reaches:
@@ -351,15 +367,19 @@ def _river_polylines(hydro: Any, sx: float, sy: float, limit: int = 30):
     by_id = {int(r.get("id", -1)): r for r in reaches}
     saved = getattr(hydro, "saved_river_courses", None)
     if saved:
-        out = []
-        for rank in range(min(limit, max(saved) + 1)):
+        def points_of(chain):
             points = []
-            for reach_id in (saved.get(rank) or [[]])[0]:
+            for reach_id in chain:
                 for x, y in (by_id[reach_id]["geometry_xy"] if reach_id in by_id else []):
                     point = (float(x) * sx, float(y) * sy)
                     if not points or points[-1] != point:
                         points.append(point)
-            out.append(("saved", points))
+            return points
+
+        out = []
+        for rank in range(min(limit, max(saved) + 1)):
+            chains = saved.get(rank) or [[]]
+            out.append(("saved", points_of(chains[0]), [points_of(chain) for chain in chains[1:]]))
         return out
     if all("upstream_reaches" in r for r in reaches):
         # The saved graph names each reach's upstream reaches; follow the
@@ -396,7 +416,7 @@ def _river_polylines(hydro: Any, sx: float, sy: float, limit: int = 30):
             length = sum(float(r.get("length_km", 0.0)) for r in chain)
             chains.append((length, float(mouth.get("mean_discharge_m3s", 0.0)), points))
         chains.sort(key=lambda row: (-row[1], -row[0]))
-        return [("saved", points) for _length, _flow, points in chains[:limit]]
+        return [("saved", points, []) for _length, _flow, points in chains[:limit]]
     by_end = {}
     starts = set()
     for reach in reaches:
@@ -428,7 +448,7 @@ def _river_polylines(hydro: Any, sx: float, sy: float, limit: int = 30):
         chains.append((length, float(mouth.get("mean_discharge_m3s", 0.0)),
                        [(float(x) * sx, float(y) * sy) for x, y in points]))
     chains.sort(key=lambda row: (-row[1], -row[0]))
-    return [("saved", points) for _length, _flow, points in chains[:limit]]
+    return [("saved", points, []) for _length, _flow, points in chains[:limit]]
 
 
 def _feature_name_paths(grid: Grid, land: np.ndarray, elevation, hydro: Any,
@@ -464,38 +484,55 @@ def _feature_name_paths(grid: Grid, land: np.ndarray, elevation, hydro: Any,
                          f'startOffset="50%" text-anchor="middle">{_svg_escape(name)}</textPath></text>')
     river_names = named.get("rivers") if isinstance(named.get("rivers"), dict) else {}
     if river_names:
-        for i, (kind, river) in numbered(list(_river_polylines(hydro, sx, sy)), order.get("rivers")):
+        from .labels import _smooth_polyline, clear_run
+
+        def along(points):
+            return sum(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
+                       for a, b in zip(points, points[1:]))
+
+        def screen(kind, river):
+            if kind != "live":
+                return river
+            path = np.asarray(river.get("path", []), dtype=np.int64)
+            return [((int(idx) % grid.w + 0.5) * sx, (int(idx) // grid.w + 0.5) * sy) for idx in path]
+
+        for i, (kind, river, above) in numbered(list(_river_polylines(hydro, sx, sy)), order.get("rivers")):
             name = river_names.get(f"R{i}")
             if not name:
                 continue
-            if kind == "live":
-                path = np.asarray(river.get("path", []), dtype=np.int64)
-                points = [((int(idx) % grid.w + 0.5) * sx, (int(idx) // grid.w + 0.5) * sy)
-                          for idx in path]
-            else:
-                points = river
-            if len(points) < 3 or _crosses_seam(points, width):
-                continue
-            # A name needs a channel at least as long as itself. A river a
-            # little short of that has its name path carried straight on
-            # past source and mouth, as an atlas lets a name overhang a
-            # short river; one much shorter keeps its name for the
-            # gazetteer rather than a clipped fragment on the sheet.
-            # Letters should not wobble on a D8 channel: the name follows
-            # the river's course, not every cell of it.
-            from .labels import _smooth_polyline
-            points = _reading_direction(_smooth_polyline(points, window=7))
-            run = sum(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
-                      for a, b in zip(points, points[1:]))
             need = len(name) * 5.3 + 8.0
-            if run < need * 0.45:
-                continue
-            if run < need:
-                points = _extend_ends(points, (need - run) / 2.0 + 4.0)
-            ident = f"name-river-{i}"
-            lines.append(f'    <path id="{ident}" class="name-path" d="{_path_d(points)}"/>')
-            lines.append(f'    <text class="river-label" dy="-3"><textPath xlink:href="#{ident}" href="#{ident}" '
-                         f'startOffset="50%" text-anchor="middle">{_svg_escape(name)}</textPath></text>')
+            # A river that runs through lakes is named on its lowest stretch,
+            # or the stretch above its lake where that one cannot hold the
+            # name, and again on each other stretch that holds the whole name
+            # clear of where it is already set (world/river_courses).
+            set_at = []
+            for stretch in [river, *above]:
+                points = screen(kind, stretch)
+                if len(points) < 3 or _crosses_seam(points, width):
+                    continue
+                # A name needs a channel at least as long as itself. A river a
+                # little short of that has its name path carried straight on
+                # past source and mouth, as an atlas lets a name overhang a
+                # short river; one much shorter keeps its name for the
+                # gazetteer rather than a clipped fragment on the sheet.
+                # Letters should not wobble on a D8 channel: the name follows
+                # the river's course, not every cell of it.
+                points = _reading_direction(_smooth_polyline(points, window=7))
+                if set_at:
+                    points = clear_run(points, set_at, 2.0 * need)
+                    if len(points) < 3 or along(points) < need:
+                        continue
+                else:
+                    run = along(points)
+                    if run < need * 0.45:
+                        continue
+                    if run < need:
+                        points = _extend_ends(points, (need - run) / 2.0 + 4.0)
+                ident = f"name-river-{i}" + (f"-{len(set_at) + 1}" if set_at else "")
+                lines.append(f'    <path id="{ident}" class="name-path" d="{_path_d(points)}"/>')
+                lines.append(f'    <text class="river-label" dy="-3"><textPath xlink:href="#{ident}" href="#{ident}" '
+                             f'startOffset="50%" text-anchor="middle">{_svg_escape(name)}</textPath></text>')
+                set_at.append(_midway(points))
     return lines
 
 

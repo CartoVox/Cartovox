@@ -93,6 +93,35 @@ def test_catalog_uses_saved_footprints_names_and_connected_river_courses(tmp_pat
                for name, digest in before.items())
 
 
+def test_a_river_through_a_lake_is_offered_above_the_lake_too(tmp_path):
+    """The river leaving a lake and the stretch above it are one river: its
+    name is offered on its lowest stretch first and again above the lake."""
+    world = lettering_world(tmp_path)
+    graph = json.loads((world / "hydrology_graph.json").read_text())
+    graph["river_reaches"].append(
+        {"id": 2, "start": {"longitude": -12, "latitude": 14}, "end": {"longitude": -8, "latitude": 10},
+         "upstream_reaches": [], "downstream_reach": -1, "mean_discharge_m3s": 180,
+         "stream_order": 2, "length_km": 300, "cells": [60, 61, 62]})
+    graph["main_rivers"].append({"head": 60, "mouth": 62, "drainage_km2": 6.0e5})
+    graph["river_courses"] = [{"rank": 1, "main_rivers": [1, 0], "through_lakes": [3], "length_km": 1400}]
+    _write(world / "hydrology_graph.json", graph)
+    features = json.loads((world / "world_features.geojson").read_text())
+    features["features"].append(
+        {"type": "Feature", "properties": {"id": "river_reach_2", "type": "River Reach"},
+         "geometry": {"type": "LineString", "coordinates": [[-12, 14], [-10, 12], [-8, 10]]}})
+    _write(world / "world_features.geojson", features)
+
+    data = feature_lettering.catalog(world)
+    rivers = [row for row in data["candidates"] if row["group"] == "rivers"]
+    assert [row["id"] for row in rivers] == ["river:R1", "river:R1:2"]
+    assert all(row["caption"]["text"] == "River Lume" for row in rivers)
+    assert len(rivers[0]["caption"]["path"]) == 5 and len(rivers[1]["caption"]["path"]) == 3
+    assert rivers[1]["caption"]["x"] < rivers[0]["caption"]["x"]
+    assert {row["id"]: row["count"] for row in data["groups"]}["rivers"] == 2
+    for row in rivers:
+        assert map_lettering.clean_captions([row["caption"]])[0] == row["caption"]
+
+
 def test_feature_lettering_route_is_read_only_and_maps_errors(tmp_path, monkeypatch):
     world = lettering_world(tmp_path)
     response = get_render_feature_labels("world_feature_labels", str(world), {}, {})

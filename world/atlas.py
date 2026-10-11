@@ -1640,7 +1640,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
     runs out of room it is always the least important name that goes. Returns
     the placer's audit so the caller can print what it dropped.
     """
-    from .labels import (LabelBudgetLedger, LabelPlacer, dilate,
+    from .labels import (LabelBudgetLedger, LabelPlacer, clear_run, dilate,
                          interior_points, label_budget_contract, spine)
 
     ppc = W / ncol                      # output pixels per grid cell
@@ -1887,8 +1887,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
 
     # --- 5. rivers: italic, set along the channel ----------------------
     riv_names = names.get("rivers", {})
-    from .river_courses import numbered_courses
-    traced = list(getattr(hydro, "rivers", None) or [])
+    from .river_courses import course_stretches, numbered_courses
     # Nor across built ground, where the river runs under the streets.
     culvert = getattr(hydro, "channel_exclusion_mask", None)
 
@@ -1907,36 +1906,46 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             runs.append(cur)
         return max(runs, key=len) if runs else []
 
+    def legible(run):
+        # A channel that crosses less than a fourteenth of the sheet cannot
+        # carry legible type. Attempting it produces a drop report per river
+        # and no map, so it is skipped rather than tried.
+        return not (len(run) < 10 or (len(run) * ppc) < W * 0.07)
+
+    # A river that runs through lakes is one river under one name, lettered
+    # on its lowest stretch in the frame (or the stretch above its lake where
+    # that one cannot hold the name) and again on each other stretch, above
+    # and below its lakes, that can hold it clear of where it is already set.
+    # Those are set after every other name on the sheet (section 8), from what
+    # is left of the rivers' share of it, so a repeat never costs another
+    # name its place.
+    again = []
     for i, riv in numbered_courses(hydro, order.get("rivers")):
         nm = riv_names.get(f"R{i}") if i <= 60 else None
         if not nm:
             continue
-        # A river that runs through a lake is named on its lowest stretch
-        # in the frame, or on the stretch above the lake where that one
-        # cannot hold the name: it is one river under one name.
-        paths = [riv["path"]] + [traced[m]["path"] for m in (riv.get("members") or [])[-2::-1]
-                                 if 0 <= m < len(traced)]
-        run = []
-        for path in paths:
-            run = longest_run(path)
-            # A channel that crosses less than a fourteenth of the sheet cannot
-            # carry legible type. Attempting it produces a drop report per river
-            # and no map, so it is skipped rather than tried.
-            if not (len(run) < 10 or (len(run) * ppc) < W * 0.07):
-                break
-        else:
+        runs = [run for run in (longest_run(path) for path in course_stretches(hydro, riv))
+                if legible(run)]
+        if not runs:
             continue
         # Name the lower river, where it is widest and the eye follows it down
         # to the sea, rather than the headwaters.
-        run = run[len(run) // 4:]
+        run = runs[0][len(runs[0]) // 4:]
         # A frontier river carries a name on each bank. Both are set only where
         # there is room to read them.
         far = (names.get("rivers_far", {}) or {}).get(f"R{i}")
         label = f"{nm} / {far}" if (far and mode == "region") else nm
         key = "river " + nm
-        set_label("river", key, lambda run=run, label=label, key=key: lp.curve(
-            run, label, L_RIVER, fill=INK_WATER, halo=HALO_WATER,
-            pad=4, key=key))
+        set_at = []
+
+        def draw_river(run=run, label=label, key=key, set_at=set_at):
+            box = lp.curve(run, label, L_RIVER, fill=INK_WATER, halo=HALO_WATER, pad=4, key=key)
+            if box:
+                set_at.append(box)
+            return box
+
+        if set_label("river", key, draw_river) and len(runs) > 1:
+            again.append((label, key, runs[1:], set_at))
 
     # --- 5b. places of power -------------------------------------------
     # These are the most evocative names the world owns. They rank after the
@@ -2045,6 +2054,24 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                       lambda run=run, label=label, key=key: lp.curve(
                           run, label, L_LANE, fill=(96, 78, 46),
                           halo=(238, 240, 232), pad=5, key=key))
+
+    # --- 8. a river through lakes, again on its other stretches ---------
+    # Last of all, so a second setting of a name never takes the place of
+    # any name set the first time.
+    for label, key, runs, set_at in again:
+        for run in runs:
+            # Clear of the name's other settings by twice the length of the
+            # longest of them, and never closer than a twelfth of the sheet.
+            apart = max(W / 12.0, 2.0 * max(max(b[2] - b[0], b[3] - b[1]) for b in set_at))
+            piece = clear_run(run, [((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0) for b in set_at], apart)
+            if not legible(piece) or not ledger.room("river"):
+                continue
+            box = lp.curve(piece[len(piece) // 4:], label, L_RIVER, fill=INK_WATER,
+                           halo=HALO_WATER, pad=4, key=f"{key} ({len(set_at) + 1})")
+            if box:
+                set_at.append(box)
+                ledger.offer("river")
+                ledger.record("river", True)
 
     lp.flush()
     audit = lp.audit()

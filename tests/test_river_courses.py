@@ -238,6 +238,27 @@ def test_a_river_is_named_on_each_bank_by_the_realms_along_its_whole_course():
     assert joined["rivers"]["R1"] == alone["rivers"]["R1"]
 
 
+def test_the_svg_names_a_river_through_a_lake_above_and_below_it():
+    """The SVG export names the river on its lowest stretch and again on the
+    stretch above its lake; the upper stretch has no name of its own."""
+    import re
+    from world.export import _feature_name_paths
+    model = valley()
+    lines = _feature_name_paths(model.g, model.land, None, model, {"rivers": {"R1": "Long Water"}},
+                                10.0, 10.0, W * 10)
+    paths = {match.group(1): match.group(2) for match in
+             (re.search(r'<path id="([^"]+)" class="name-path" d="([^"]+)"', line) for line in lines)
+             if match}
+    assert sorted(paths) == ["name-river-1", "name-river-1-2"]
+    assert sum("Long Water" in line for line in lines) == 2
+
+    def xs(d):
+        return [float(value) for value in re.findall(r"[ML] ([\d.]+) ", d)]
+
+    lake_west = 10.0 * min(int(cell) % W for cell in np.flatnonzero(model.lake_id.reshape(-1) >= 0))
+    assert max(xs(paths["name-river-1"])) <= lake_west + 10.0 < min(xs(paths["name-river-1-2"]))
+
+
 def test_a_stand_in_hydrology_reads_each_traced_river_as_its_own_course():
     path = np.arange(10, dtype=np.int64)
     other = np.arange(20, 28, dtype=np.int64)

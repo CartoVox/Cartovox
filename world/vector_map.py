@@ -1594,27 +1594,41 @@ class _Builder:
         return "#f2f6f7" if luminance < 0.6 else "#16324a"
 
     def _path_label(self, target: Layer, name: str, degrees: np.ndarray, size: float, fill: str,
-                    *, italic: bool = False, caps: bool = False, spacing: float = 0.0) -> None:
+                    *, italic: bool = False, caps: bool = False, spacing: float = 0.0,
+                    clear_of: Sequence[Tuple[float, float]] = ()) -> Optional[Tuple[float, float]]:
+        """Set a name along a line; where it was set on the sheet, or None.
+
+        ``clear_of`` holds where the same name is already set: the name is set
+        again only on a stretch of the line that holds all of it at least
+        twice its length from each of those, never overhanging the line.
+        """
         pieces = self.lens.cut_line(degrees)
         if len(pieces) != 1:
-            return      # a name does not jump the seam
+            return None      # a name does not jump the seam
         sheet = self.lens.to_sheet(pieces[0])
         if len(sheet) < 2:
-            return
+            return None
         if sheet[-1, 0] < sheet[0, 0]:
             sheet = sheet[::-1]
         text = name.upper() if caps else name
         need = self._text_width(text, size, spacing, caps)
+        if clear_of:
+            from .labels import clear_run
+            sheet = np.asarray(clear_run(sheet, clear_of, 2.0 * need), dtype=float).reshape(-1, 2)
+            if len(sheet) < 2 or _length(sheet) < need * 1.05:
+                return None
         run = _length(sheet)
         if run < need * 0.5:
-            return
+            return None
         if run < need * 1.05:
             sheet = _extend(sheet, (need * 1.05 - run) / 2.0 + size)
         sheet = simplify(sheet, self.tolerance, False)
+        where = (float(sheet[len(sheet) // 2, 0]), float(sheet[len(sheet) // 2, 1]))
         target.items.append(Label(self.ids(f"{'range' if caps else 'river'} name {name}"), text,
-                                  float(sheet[len(sheet) // 2, 0]), float(sheet[len(sheet) // 2, 1]),
+                                  where[0], where[1],
                                   size, fill, anchor="middle", italic=italic, spacing=spacing,
                                   path=sheet))
+        return where
 
     def _range_labels(self, target: Layer) -> None:
         from .analysis import label_components, numbered
@@ -1665,16 +1679,25 @@ class _Builder:
         graph = read_json(os.path.join(self.world_dir, "hydrology_graph.json"), {}) or {}
         hydro = SimpleNamespace(rivers=[], river_reaches=[dict(r) for r in reaches],
                                 saved_river_courses=saved_course_reaches(graph))
-        for number, (_kind, points) in numbered(list(_river_polylines(hydro, 1.0, 1.0)),
-                                                order.get("rivers")):
+        for number, (_kind, points, above) in numbered(list(_river_polylines(hydro, 1.0, 1.0)),
+                                                       order.get("rivers")):
             name = names.get(f"R{number}")
-            if not name or len(points) < 3:
+            if not name:
                 continue
-            points = unwrap_longitudes(cell_degrees(
-                np.asarray(points)[:, 0], np.asarray(points)[:, 1], self.shape, centred=False))
-            points = np.asarray(_smooth_polyline([tuple(p) for p in points], window=7))
-            self._path_label(target, str(name), points, self.size(5.0), self.inks["river"],
-                             italic=True)
+            # A river that runs through lakes is named on its lowest stretch,
+            # and again on each stretch above a lake that holds the whole
+            # name clear of where it is already set (world/river_courses).
+            set_at = []
+            for stretch in [points, *above]:
+                if len(stretch) < 3:
+                    continue
+                stretch = unwrap_longitudes(cell_degrees(
+                    np.asarray(stretch)[:, 0], np.asarray(stretch)[:, 1], self.shape, centred=False))
+                stretch = np.asarray(_smooth_polyline([tuple(p) for p in stretch], window=7))
+                where = self._path_label(target, str(name), stretch, self.size(5.0), self.inks["river"],
+                                         italic=True, clear_of=set_at)
+                if where is not None:
+                    set_at.append(where)
 
     def frame(self) -> Layer:
         layer = Layer(self.ids("Frame"), "Frame")

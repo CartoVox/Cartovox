@@ -357,3 +357,53 @@ def test_railways_are_their_own_layer_with_ties_and_a_kind_has_its_own_symbol(wo
 def test_a_world_without_railways_has_no_railway_layer(world):
     document, _text, _root = _svg(world)
     assert "Railways" not in [layer.label for layer in document.layers]
+
+
+def _river_world(directory, through_lake=True):
+    """A world with one named river along row 36: a lower stretch west of a
+    lake, and the stretch above the lake east of it."""
+    directory.mkdir()
+    fields = _fields()
+    fields["elevation"][20:52, :] = 400.0
+    fields["lake"] = np.zeros_like(fields["lake"])
+    fields["lake"][34:39, 44:56] = True
+    np.savez_compressed(os.path.join(str(directory), "world_data.npz"), **fields)
+    (directory / "world_config.json").write_text(json.dumps({"seed": 5, "radius_km": 6100.0}))
+    (directory / "presentation.json").write_text(json.dumps(
+        {"schema_version": 2, "projection": "equirectangular", "map_style": "natural"}))
+    (directory / "world_summary.json").write_text(json.dumps(
+        {"names": {"world": "River World", "rivers": {"R1": "Long Water"}}}))
+
+    def reach(identifier, first, last):
+        return {"id": identifier, "start": {"column": first, "row": 36},
+                "end": {"column": last, "row": 36}, "upstream_reaches": [], "downstream_reach": -1,
+                "stream_order": 3, "length_km": 900.0, "mean_discharge_m3s": 400.0,
+                "cells": [36 * COLUMNS + col for col in range(first, last - 1, -1)]}
+
+    reaches = [reach(0, 43, 4), reach(1, 120, 57)]
+    mains = [{"head": 36 * COLUMNS + 43, "mouth": 36 * COLUMNS + 4, "drainage_km2": 9e5},
+             {"head": 36 * COLUMNS + 120, "mouth": 36 * COLUMNS + 57, "drainage_km2": 6e5}]
+    courses = ([{"rank": 1, "main_rivers": [1, 0]}] if through_lake else
+               [{"rank": 1, "main_rivers": [0]}, {"rank": 2, "main_rivers": [1]}])
+    (directory / "hydrology_graph.json").write_text(json.dumps(
+        {"river_reaches": reaches, "main_rivers": mains, "river_courses": courses}))
+    return str(directory)
+
+
+def _river_labels(world):
+    builder = vm._Builder(world, vm.clean_options(projection="equirectangular"))
+    layer = vm.Layer("river-names", "River names")
+    builder._river_labels(layer)
+    return builder, [item for item in layer.items if isinstance(item, vm.Label)]
+
+
+def test_a_river_through_a_lake_is_named_above_and_below_it(tmp_path):
+    joined = _river_world(tmp_path / "joined", through_lake=True)
+    builder, labels = _river_labels(joined)
+    assert [label.text for label in labels] == ["Long Water", "Long Water"]
+    lake_x = builder.lens.point(-180.0 + 50.5 * 360.0 / COLUMNS, 0.0)[0]
+    assert labels[0].x < lake_x < labels[1].x
+    assert len({label.id for label in labels}) == 2
+    # The stretch above the lake, a river of its own, is not named for it.
+    _builder, labels = _river_labels(_river_world(tmp_path / "apart", through_lake=False))
+    assert [label.text for label in labels] == ["Long Water"]

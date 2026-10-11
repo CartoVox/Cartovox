@@ -9,6 +9,7 @@ import unittest
 import numpy as np
 
 from world import atlas
+from world import labels as atlas_labels
 from world.config import CONFIG
 from world.labels import (
     LABEL_CLASSES,
@@ -164,6 +165,80 @@ class LabelBudgetAuditTests(unittest.TestCase):
         self.assertEqual(
             audit["placed"],
             sum(row["placed"] for row in audit["by_class"].values()))
+
+    def _river_plate(self, *, through_lake, limit=None):
+        """A continent plate with one named river, running through a lake
+        when ``through_lake`` (its stretch above the lake its upper course)."""
+        height, width = 48, 96
+        grid = Grid(width, height, 6371.0)
+        land = np.zeros((height, width), dtype=bool)
+        land[10:38, 6:90] = True
+        elevation = np.where(land, 450.0, -2200.0)
+        lake = np.zeros_like(land)
+        lake[22:27, 42:51] = True
+        row = 24
+        lower = np.array([row * width + col for col in range(41, 5, -1)], dtype=np.int64)
+        upper = np.array([row * width + col for col in range(88, 51, -1)], dtype=np.int64)
+        rivers = [{"path": lower, "drainage_km2": 9.0e5}, {"path": upper, "drainage_km2": 6.0e5}]
+        courses = ([{"members": [1, 0], "path": lower, "drainage_km2": 9.0e5}] if through_lake else
+                   [{"members": [0], "path": lower, "drainage_km2": 9.0e5},
+                    {"members": [1], "path": upper, "drainage_km2": 6.0e5}])
+        hydrology = SimpleNamespace(
+            is_river=np.zeros_like(land), drainage_km2=np.zeros_like(elevation),
+            lake=lake, salt_pan=np.zeros_like(land), rivers=rivers,
+            river_courses=courses, river_reaches=[], deltas=[])
+        names = {"world": "River World", "continents": {}, "realms": {}, "cities": {},
+                 "ocean_sites": [], "water_sites": [], "lake_sites": [], "ranges": {},
+                 "rivers": {"R1": "Long Water"}, "powers": {}}
+        cfg = dataclasses.replace(CONFIG, atlas_supersample=1, atlas_memory_guard=False,
+                                  atlas_label_profile="balanced", atlas_margin=False)
+        placed = []
+        curve = atlas_labels.LabelPlacer.curve
+
+        def recording(placer, pts, text, *args, **kwargs):
+            box = curve(placer, pts, text, *args, **kwargs)
+            if box:
+                placed.append((kwargs.get("key"), np.mean(np.asarray(pts, float)[:, 0])))
+            return box
+
+        import tempfile
+        from unittest import mock
+        contract = atlas_labels.label_budget_contract
+
+        def budget(*args, **kwargs):
+            resolved = contract(*args, **kwargs)
+            if limit is not None:
+                resolved["limits"] = dict(resolved["limits"], river=limit)
+            return resolved
+
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(atlas_labels.LabelPlacer, "curve", recording), \
+                mock.patch.object(atlas_labels, "label_budget_contract", budget):
+            output = Path(folder) / "river.png"
+            atlas.render_atlas(grid, cfg, elevation, land, hydrology,
+                               np.zeros((height, width), dtype=np.int16), np.zeros_like(elevation),
+                               str(output), names=names, width_px=1600, title="River World",
+                               mode="continent", seed=7)
+            audit = atlas.PLATE_AUDITS[str(output)]
+        return placed, audit
+
+    def test_a_river_through_a_lake_is_lettered_above_and_below_it(self):
+        placed, audit = self._river_plate(through_lake=True)
+        self.assertEqual([key for key, _x in placed], ["river Long Water", "river Long Water (2)"])
+        below, above = (x for _key, x in placed)
+        self.assertLess(below, 41 * 1600 / 96)
+        self.assertGreater(above, 52 * 1600 / 96)
+        river = audit["by_class"]["river"]
+        self.assertEqual((river["candidates"], river["offered"], river["placed"]), (2, 2, 2))
+        # Its upper stretch is not a river of its own: alone, it is lettered once.
+        placed, _audit = self._river_plate(through_lake=False)
+        self.assertEqual([key for key, _x in placed], ["river Long Water"])
+
+    def test_a_second_setting_of_a_river_name_only_uses_the_rivers_share_left(self):
+        placed, audit = self._river_plate(through_lake=True, limit=1)
+        self.assertEqual([key for key, _x in placed], ["river Long Water"])
+        river = audit["by_class"]["river"]
+        self.assertEqual((river["candidates"], river["placed"], river["dropped"]), (1, 1, 0))
 
 
 if __name__ == "__main__":

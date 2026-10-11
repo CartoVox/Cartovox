@@ -208,6 +208,13 @@ class LabelBudgetLedger:
         row["offered"] += 1
         return True
 
+    def room(self, label_class):
+        """Whether the class has budget left, without offering a name: for a
+        name set a second time (a river through a lake, lettered again
+        above it), which is offered and counted only once it is placed."""
+        row = self.by_class[label_class]
+        return row["offered"] < row["limit"]
+
     def record(self, label_class, placed):
         """Record the placer's verdict for one name admitted by ``offer``."""
         row = self.by_class[label_class]
@@ -416,6 +423,29 @@ def _arclength(pts):
     a = np.asarray(pts, float)
     seg = np.hypot(*(a[1:] - a[:-1]).T)
     return np.concatenate([[0.0], np.cumsum(seg)])
+
+
+def clear_run(pts, centres, apart):
+    """The longest stretch of a polyline, by length along it, whose every
+    point lies at least ``apart`` from each of ``centres``: where a name set
+    nearby leaves room to set it again. Empty where none does."""
+    if not len(pts):
+        return []
+    a = np.asarray(pts, float).reshape(-1, 2)
+    clear = np.ones(len(a), dtype=bool)
+    for x, y in centres:
+        clear &= np.hypot(a[:, 0] - x, a[:, 1] - y) >= apart
+    best, best_length, start = [], -1.0, None
+    for index in range(len(a) + 1):
+        if index < len(a) and clear[index]:
+            start = index if start is None else start
+            continue
+        if start is not None:
+            length = float(_arclength(a[start:index])[-1]) if index - start > 1 else 0.0
+            if length > best_length:
+                best, best_length = list(pts[start:index]), length
+            start = None
+    return best
 
 
 def _sample(pts, cum, s):
