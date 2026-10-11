@@ -729,13 +729,18 @@ def _specialty(key: str, place: Mapping[str, Any], goods: List[str], why: Mappin
 
 
 def specialty_name(record: Mapping[str, Any], town: str) -> str:
-    """A specialty's name, from the town's name as it stands."""
+    """A specialty's name, from the town's name as it stands.
+
+    A name in the town's own tongue keeps what it is in brackets,
+    "Skjoldeford (the cacao of Skjoldanes)": with a comma ("Skjoldeford, the
+    cacao of Skjoldanes") every list of specialties, joined by commas, read
+    it as two, "Skjoldeford," naming nothing and "the cacao of Skjoldanes"."""
     noun = str(record.get("noun") or label(str(record.get("good") or "")))
     native = record.get("native") or {}
     if native.get("word"):
         if record.get("good") == "wine":
             noun = f"{noun} wine"
-        return f"{native['word']}, the {noun} of {town}"
+        return f"{native['word']} (the {noun} of {town})"
     form = record.get("form")
     if form == "of_hills":
         return f"the {noun} of the {town} hills"

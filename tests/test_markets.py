@@ -75,6 +75,20 @@ def test_a_specialty_line_says_only_what_its_site_is(site, port, expect):
     assert ("highlands" in coffee) == (site["elevation"] >= 700)
 
 
+def test_a_specialty_named_in_the_towns_tongue_reads_as_one_name_in_a_list():
+    """"Skjoldeford, the cacao of Skjoldanes": joined into the dossier's
+    comma-separated lists of specialties, it read as "Skjoldeford," naming
+    nothing and "the cacao of Skjoldanes" apart."""
+    native = {"good": "cacao", "noun": "cacao", "form": "town", "native": {"word": "Skjoldeford", "meaning": "x"}}
+    assert markets.specialty_name(native, "Skjoldanes") == "Skjoldeford (the cacao of Skjoldanes)"
+    wine = dict(native, good="wine", noun="white", native={"word": "Seshenimurr"})
+    assert markets.specialty_name(wine, "Darid") == "Seshenimurr (the white wine of Darid)"
+    for form, name in ((None, "Darid white"), ("of_town", "the white of Darid"), ("of_hills", "the white of the Darid hills")):
+        assert markets.specialty_name(dict(wine, native=None, form=form), "Darid") == name
+    listed = ", ".join(markets.specialty_name(item, "Skjoldanes") for item in (native, dict(native, native=None)))
+    assert [part.strip() for part in listed.split(",")] == ["Skjoldeford (the cacao of Skjoldanes)", "Skjoldanes cacao"]
+
+
 def test_towns_bring_their_goods_to_their_own_realms_market_and_distance_sets_the_price():
     summary, lore = marketed()
     markets.apply(lore, {}, summary["names"])
