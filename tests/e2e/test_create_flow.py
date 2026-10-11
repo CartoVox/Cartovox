@@ -59,11 +59,21 @@ def test_brief_sections_and_alternate_starts_stay_direct(atlas_page, tmp_path, t
     story = page.locator('#brief-tab-story')
     story.hover()
     page.locator('.ui-tip').filter(has_text='Story:').wait_for(state='visible')
+    # Each section is an icon and its name (3ba9ff7f), both inside the tab:
+    # side by side and level, or (in the phone's strip) the icon centred
+    # above the name.
     for button in page.locator('.brief-index-tab').all():
         assert button.evaluate('''el => {
           const box = el.getBoundingClientRect();
+          const icon = el.querySelector('.brief-index-icon').getBoundingClientRect();
           const text = el.querySelector('.brief-index-name').getBoundingClientRect();
-          return Math.abs((box.left + box.right) - (text.left + text.right)) < 2;
+          const inside = r => r.left >= box.left - 1 && r.right <= box.right + 1
+            && r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+          const beside = icon.right <= text.left + 1
+            && Math.abs((icon.top + icon.bottom) - (text.top + text.bottom)) < 6;
+          const above = icon.bottom <= text.top + 1
+            && Math.abs((icon.left + icon.right) - (text.left + text.right)) < 4;
+          return inside(icon) && inside(text) && (beside || above);
         }''')
     if page.viewport_size['width'] >= 1100:
         geometry = page.evaluate("""() => {
@@ -290,12 +300,22 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     assert page.locator("#btn-generate-full").inner_text().strip() == "Create Quick world"
     # Atlas settings remain reachable in the merged options pane, and
     # switching output leaves the world preview where it was.
-    picture = page.locator('.create-choose-map').bounding_box()
+    # Where the preview sits in the page, not on screen: on a phone the click
+    # and the scroll to the atlas options move the view, not the preview.
+    placed = '''el => {
+      const box = el.getBoundingClientRect();
+      let x = box.left + scrollX, y = box.top + scrollY;
+      for (let node = el.parentElement; node; node = node.parentElement) {
+        x += node.scrollLeft; y += node.scrollTop;
+      }
+      return {x, y, width: box.width, height: box.height};
+    }'''
+    picture = page.locator('.create-choose-map').evaluate(placed)
     page.locator('.create-make-option:has(#create-make-atlas)').click()
     assert page.locator('#header-atlas-options').is_visible()
     page.locator('#header-atlas-edition').scroll_into_view_if_needed()
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-    assert page.locator('.create-choose-map').bounding_box() == picture
+    assert page.locator('.create-choose-map').evaluate(placed) == picture
     page.locator('.create-make-option:has(#create-make-quick)').click()
     assert not page.locator('#header-atlas-options').is_visible()
     typography = page.evaluate("""() => Object.fromEntries(Object.entries({
