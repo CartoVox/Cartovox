@@ -683,6 +683,16 @@ recorded here before Delta V7 is released.
   dearer and many along the coast get cheaper. A port on a pocket of sea no
   other harbour shares reads "a sheltered harbour, but no recorded sea lane
   calls here" instead of "a working port; ships call here".
+- **Sea lanes no longer sail round a continent to reach a neighbour.** Every
+  generated lane, between founding cities, island feeders or ports, sails at
+  most twice the straight distance between its quays, or goes to the next
+  nearest harbour instead: the longest default-world lane falls from 10,229 km
+  to 4,664 km. A port whose only nearby sea is shared with shore towns gets a
+  lane to one of them.
+- **A town on a scrap of sea cut off from the ocean is no longer a port.** It
+  stays a shore town, without pearls, a fleet station or a harbour line in its
+  dossier (15 and 20 such ports on the two test worlds), so every remaining
+  port ends a sea lane.
 - **Inland markets no longer sell what the sea gives.** An inland market
   counted pearls, coral, whale oil and salt fish among the goods it collects
   (17 of 29 inland markets on the compact test world). A coastal town's catch
