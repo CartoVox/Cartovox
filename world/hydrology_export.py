@@ -100,6 +100,8 @@ def build_hydrology_graph(hydrology: Any) -> dict:
             **({"routing": dict(lake.routing)} if getattr(lake, "routing", None) else {}),
         })
 
+    _index_of, course_rank = _course_ranks(getattr(hydrology, "rivers", None) or [],
+                                           getattr(hydrology, "river_courses", None) or [])
     reaches = []
     for reach in getattr(hydrology, "river_reaches", []):
         record = {
@@ -148,6 +150,10 @@ def build_hydrology_graph(hydrology: Any) -> dict:
             record["lake_inflow_reaches"] = [
                 int(value) for value in reach["lake_inflow_reaches"]]
             record["source_lakes"] = [int(value) for value in reach["source_lakes"]]
+        if "course" in reach:
+            # The named river this reach's water runs in (its river_courses
+            # rank); 0 for a channel too short to be one.
+            record["river_course"] = course_rank.get(int(reach["course"]), 0)
         reaches.append(record)
 
     # The named main stems, one per mouth, in the order the simulation ranked
@@ -158,6 +164,9 @@ def build_hydrology_graph(hydrology: Any) -> dict:
     # saved world draws the same rivers as the one drawn at generation.
     graph_extra = {}
     main = getattr(hydrology, "rivers", None)
+    courses = getattr(hydrology, "river_courses", None)
+    if main is not None and courses is not None:
+        graph_extra.update(_course_records(hydrology, main, courses))
     if main is not None:
         graph_extra["main_rivers"] = [{
             "head": int(np.asarray(river["path"]).reshape(-1)[0]),
@@ -218,6 +227,99 @@ def build_hydrology_graph(hydrology: Any) -> dict:
         "river_reaches": reaches,
         **graph_extra,
     }
+
+
+def _seconds_per_year(hydrology: Any) -> float | None:
+    cfg = getattr(hydrology, "cfg", None)
+    try:
+        return float(cfg.year_length_days) * float(cfg.day_length_hours) * 3600.0
+    except (AttributeError, TypeError, ValueError):
+        seconds = (getattr(hydrology, "lake_routing", None) or {}).get("seconds_per_year")
+        return float(seconds) if seconds else None
+
+
+def _course_ranks(rivers: list, courses: list) -> tuple:
+    """Each traced river's index in ``main_rivers``, and each course's rank:
+    its lowest traced river's place there, from 1."""
+    index_of, kept = {}, 0
+    for index, river in enumerate(rivers):
+        if len(np.asarray(river["path"]).reshape(-1)):
+            index_of[index] = kept
+            kept += 1
+    rank_of = {number: index_of[course["members"][-1]] + 1
+               for number, course in enumerate(courses)
+               if course.get("members") and course["members"][-1] in index_of}
+    return index_of, rank_of
+
+
+def _course_records(hydrology: Any, rivers: list, courses: list) -> dict:
+    """The named rivers as generation traced them (world/river_courses).
+
+    Each lists its traced rivers by their index in ``main_rivers`` (upper
+    course first), the lakes it runs through, where it rises and ends, and
+    its length from its farthest source; readers name and measure a river
+    from these, never by chaining reaches again. ``rank`` is its lowest
+    traced river's place in ``main_rivers`` from 1, the rank its ``R<n>``
+    number is drawn from (with the names' ``feature_order``); rows run in
+    that order, and ``flows_into`` and each reach's ``river_course`` use it.
+    """
+    from .river_courses import COURSE_BASIS, COURSE_MODEL_VERSION, ends_in
+    index_of, rank_of = _course_ranks(rivers, courses)
+    seconds = _seconds_per_year(hydrology)
+    rows = []
+    for number, course in sorted(enumerate(courses), key=lambda item: rank_of.get(item[0], 1 << 30)):
+        if number not in rank_of:
+            continue
+        end, lake = ends_in(course)
+        flows = int(course.get("flows_into", -1))
+        row = {
+            "rank": rank_of[number],
+            "main_rivers": [index_of[m] for m in course["members"] if m in index_of],
+            "through_lakes": [int(value) for value in course.get("through_lakes") or []],
+            "length_km": round(float(course["length_km"]), 4),
+            "drainage_km2": round(float(course["drainage_km2"]), 3),
+            "source": _location(hydrology, course.get("source_cell")),
+            "end": _location(hydrology, course["mouth"]),
+            "ends_in": end,
+            "end_lake_id": lake,
+            "flows_into": rank_of.get(flows) if flows >= 0 else None,
+        }
+        if seconds:
+            row["end_mean_discharge_m3s"] = round(float(course["discharge_m3yr"]) / seconds, 6)
+        rows.append(row)
+    return {"river_course_model": {"model_version": COURSE_MODEL_VERSION, "basis": COURSE_BASIS},
+            "river_courses": rows}
+
+
+def saved_course_reaches(graph: dict | None) -> dict[int, list[list[int]]]:
+    """Each named river's reaches as generation traced them, by its rank.
+
+    For each ``river_courses`` row, under its ``rank`` less one (the 0-based
+    rank its number is drawn from): the reach ids of each of its traced
+    rivers, lowest first, each from its farthest headwater to where it
+    ends. A graph without courses gives nothing.
+    """
+    graph = graph or {}
+    rows = graph.get("river_courses")
+    ranked = graph.get("main_rivers")
+    if not isinstance(rows, list) or not isinstance(ranked, list):
+        return {}
+    reaches = {int(row["id"]): row for row in graph.get("river_reaches") or []
+               if row.get("cells")}
+    heads = {int(row["cells"][0]): row for row in reaches.values()
+             if not row.get("upstream_reaches")}
+
+    def chain(index: int) -> list[int]:
+        if not 0 <= index < len(ranked):
+            return []
+        reach, out = heads.get(int(ranked[index].get("head", -1))), []
+        while reach is not None and int(reach["id"]) not in out:
+            out.append(int(reach["id"]))
+            reach = reaches.get(int(reach.get("downstream_reach", -1)))
+        return out
+
+    return {int(row["rank"]) - 1: [chain(int(index)) for index in reversed(row.get("main_rivers") or [])]
+            for row in rows if isinstance(row, dict) and isinstance(row.get("rank"), int)}
 
 
 def saved_main_rivers(world_dir: str, graph: dict | None = None) -> list[dict]:

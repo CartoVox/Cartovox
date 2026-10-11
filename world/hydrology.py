@@ -702,6 +702,10 @@ class Hydrology:
 
         rivers.sort(key=lambda r: -r["drainage_km2"])
         self.rivers = rivers
+        # The named rivers: traced rivers joined through the lakes they run
+        # through, each measured from its farthest source to its end.
+        from .river_courses import diagnostics as course_diagnostics, trace_courses
+        self.river_courses = trace_courses(self)
         self.is_river = is_river
         self.is_major_river = is_river & (drain >= effective_major_threshold)
         self._label_drainage_basins()
@@ -753,7 +757,7 @@ class Hydrology:
         self.river_diagnostics = {
             "routed_river_cells": int(is_river.sum()),
             "headwater_branches": len(self.river_branches),
-            "river_systems": len(rivers),
+            **course_diagnostics(self.river_courses, rivers),
             "major_river_cells": int(self.is_major_river.sum()),
             "longest_channel_km": round(max(branch_lengths, default=0.0), 1),
             "median_channel_km": round(float(np.median(branch_lengths)), 1)

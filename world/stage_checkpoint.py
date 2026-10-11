@@ -104,7 +104,7 @@ READ: Dict[str, frozenset] = {
     "Hydrology": frozenset({
         "channel_regime_id", "drainage_basins", "drainage_km2", "flow_angle_rad",
         "is_major_river", "is_river", "lake", "lake_depth", "lake_id",
-        "lake_nodes", "lake_outlet", "lake_regime_id", "river_reaches", "rivers",
+        "lake_nodes", "lake_outlet", "lake_regime_id", "river_courses", "river_reaches", "rivers",
         "salt_pan", "depression_basins", "deltas", "tides", "groundwater_storage_mm",
         'groundwater_recharge_mm_yr', 'groundwater_baseflow_mm_yr',
         'surface_liquid_season_names', 'surface_liquid_seasonal_mm', 'surface_liquid_annual_mm',
@@ -162,7 +162,7 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
         "lake_outlet", "lake_regime_id", "max_slope", "permafrost_fraction",
         "terrain_slope_m_m", "terrain_slope_model_version",
         "permanence_index", "river_branches", "river_diagnostics",
-        "river_geometry_diagnostics", "river_nodes", "river_reaches", "rivers",
+        "river_courses", "river_geometry_diagnostics", "river_nodes", "river_reaches", "rivers",
         "routing_elevation", "runoff_annual_mm", "runoff_seasonal_mm", "salt_pan",
         "land", "sealed", "lake_routing", "terrain_repair_delta_m", "terrain_repair_before_m", "terrain_repair_protected",
         "snowmelt_fraction", "snowpack_mm", "snowpack_initial_mm", "snow_accumulation_mm_yr",
