@@ -245,6 +245,49 @@ def test_bronze_is_cast_where_copper_and_tin_workings_meet_not_where_their_marke
     assert not any("bronze" in row["supply"] or row["bronze_paths"] for row in by_id.values())
 
 
+def test_a_craft_or_bronze_of_another_market_is_priced_straight_to_the_workings_that_make_it():
+    """A craft or bronze bought from another market went to that market's
+    seat and back out to the workings: sawn lumber from a forest town on the
+    road between two seats cost the whole road to the far seat and back
+    (4,000 road-km, "rare") for a town 2,000 off; bronze went by way of the
+    seat that casts it."""
+    forest = {"biome": "Temperate rainforest"}
+    by_id = routed({"C1": (0., {}), "C2": (30., {}), "t1": (20., forest)},
+                   {"a": ("C1",), "b": ("C2", "t1")},
+                   [edge("road_1", "C1", "t1", 2000.), edge("road_2", "t1", "C2", 1000.)])
+    capital, other = by_id["market_C1"], by_id["market_C2"]
+    assert "lumber" in other["supply"] and "timber" not in capital["supply"]
+    lumber = capital["prices"]["lumber"]
+    # Along the road to the forest it is sawn from, not to C2 and back.
+    assert (lumber["from"], lumber["origin"], lumber["method"]) == ("market_C2", "t1", "maker_path_cost")
+    assert (lumber["cost_km"], lumber["path_ids"], lumber["word"]) == (2000., ["road_1"], "dear")
+    via = capital["market_connections"]["C2"]["cost_km"] + other["collection_paths"]["t1"]["cost_km"]
+    assert lumber["cost_km"] < via == 4000.
+    # A world saved without routes still goes by way of the seat.
+    capital["maker_paths"] = None
+    markets.reckon(list(by_id.values()), 6100.)
+    assert capital["prices"]["lumber"]["method"] == "mapped_path_cost"
+    assert capital["prices"]["lumber"]["path_ids"] == ["road_1", "road_2", "road_2"]
+
+    # Bronze: C3, a seat 500 road-km from C2's tin working, buys the bronze
+    # cast there with C1's copper hauled 600 road-km to it.
+    ground = {"species_known": False, "deposits_known": True, "places": {
+        "t1": {"minerals": [{"mineral": "copper", "name": "Red Hill"}]},
+        "t2": {"minerals": [{"mineral": "tin", "name": "Grey Pit"}]}}}
+    by_id = routed({"C1": (0., {}), "C2": (30., {}), "C3": (60., {}), "t1": (12., {}), "t2": (18., {})},
+                   {"a": ("C1", "t1"), "b": ("C2", "t2"), "c": ("C3",)},
+                   [edge("road_1", "C1", "t1", 1300.), edge("road_2", "t1", "t2", 600.),
+                    edge("road_3", "t2", "C2", 1300.), edge("road_4", "C3", "t2", 500.)], ground)
+    assert "bronze" not in by_id["market_C3"]["supply"]
+    bronze = by_id["market_C3"]["prices"]["bronze"]
+    assert (bronze["from"], bronze["origin"], bronze["method"]) == ("market_C2", "t2", "maker_path_cost")
+    assert (bronze["cost_km"], bronze["path_ids"], bronze["word"]) == (1100., ["road_4", "road_2"], "fair")
+    # By way of C2's seat it was 1,800 road-km there and 1,900 on.
+    assert by_id["market_C3"]["market_connections"]["C2"]["cost_km"] == 1800.
+    # The markets that cast it keep their own way to it.
+    assert by_id["market_C1"]["prices"]["bronze"]["path_ids"] == ["road_1", "road_2"]
+
+
 def test_resource_views_and_prompts_share_market_goods_and_keep_authored_replacements():
     lore = {"markets": [market("C1", {"iron": 2}, {})],
             "realms": [{"id": "C1", "name": "Realm", "capital": "C1"}],

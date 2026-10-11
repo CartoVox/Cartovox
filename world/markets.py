@@ -11,10 +11,11 @@ joins its realm's nearest by straight line, and says so (``collection_paths``).
 Every good is priced along the same routes: a market's own towns' goods by the
 way from its seat to the nearest town that makes them (only the seat's own are
 free of carriage), another market's by the seat's own route straight to the
-nearest town of that market that makes it, a craft by its dearest input (and,
-from another market, by way of that market's seat, where it is made), and
-bronze where copper and tin workings meet within ``BRONZE_REACH_KM`` of one
-another. Bidirectional edge costs are path kilometres times an explicit factor
+nearest town of that market that makes it, a craft by its dearest input (from
+another market, along the seat's own routes to that market's workings that
+supply it), and bronze where copper and tin workings meet within
+``BRONZE_REACH_KM`` of one another (from another market, along the seat's own
+route to the working it is cast at). Bidirectional edge costs are path kilometres times an explicit factor
 (road/rail 1, sea 0.5). Physical path length is kept separately. No cargo,
 demand, capacity, tariffs, border restrictions or actual shipments are
 inferred. Legacy worlds without a transport source retain an explicitly
@@ -31,16 +32,18 @@ from __future__ import annotations
 import copy
 import math
 import zlib
-from functools import lru_cache
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
+from functools import lru_cache, partial
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 
 #: 2: habitat-backed staples and dependent charcoal. 3: towns join markets by
 #: recorded route, every good is priced from its nearest maker, and bronze
 #: needs copper and tin workings within reach of each other, not their seats.
 #: 4: another market's good is priced straight to the town that makes it
 #: (``maker_paths``), furs need a freezing winter, and wood pulp a pulping
-#: chemical as well as timber.
-MARKET_RULES_VERSION = 4
+#: chemical as well as timber. 5: another market's crafts and bronze are
+#: priced along the seat's own routes to the workings that make them, not by
+#: way of that market's seat.
+MARKET_RULES_VERSION = 5
 
 #: The goods' groups, in the order the market editor's picker shows them.
 CATEGORIES: Tuple[Tuple[str, str], ...] = (
@@ -869,8 +872,19 @@ def _cheapest(ways: Iterable[Optional[Mapping[str, Any]]]) -> Optional[Dict[str,
     return min(known, key=lambda way: (way["cost_km"], way["distance_km"], str(way.get("origin")))) if known else None
 
 
-def _bronze_way(row: Mapping[str, Any], rows: List[Mapping[str, Any]],
-                radius_km: float) -> Optional[Dict[str, Any]]:
+def _maker_leg(row: Mapping[str, Any]) -> Callable[[str], Optional[Dict[str, Any]]]:
+    """The way from this market's seat to a settlement of another market:
+    the seat's own recorded route to it (``maker_paths``), None beyond reach."""
+    paths = row.get("maker_paths") or {}
+
+    def leg(key: str) -> Optional[Dict[str, Any]]:
+        path = paths.get(key)
+        return dict(path, basis="maker_path_cost", origin=key) if path else None
+    return leg
+
+
+def _bronze_way(row: Mapping[str, Any], rows: List[Mapping[str, Any]], radius_km: float,
+                leg: Optional[Callable[[str], Optional[Dict[str, Any]]]] = None) -> Optional[Dict[str, Any]]:
     """Where this market's copper (or tin) meets the other metal within
     ``BRONZE_REACH_KM``, priced from the seat; None if they never meet.
 
@@ -883,9 +897,19 @@ def _bronze_way(row: Mapping[str, Any], rows: List[Mapping[str, Any]],
     the other metal's way on from it. A metal the author put at a seat has no
     working: it goes by the seats' own way, the bronze is cast at this seat,
     and its way is the dearer of the two metals' ways to it.
+
+    ``leg`` prices it for another market's seat (``_maker_leg``): along that
+    seat's own route to the working the bronze is cast at (or to this seat,
+    for an author's metal), then the other metal's way to it, not by way of
+    this market's seat. That way's origin is where the bronze is cast.
     """
     supply = row.get("supply") or {}
+    seat = row.get("settlement")
     pairs = {(item["copper"], item["tin"]): item for item in row.get("bronze_paths") or []}
+
+    def bought(way: Optional[Dict[str, Any]], cast: Any) -> Optional[Dict[str, Any]]:
+        return way if leg is None or way is None else dict(way, origin=cast)
+
     ways = []
     for have, want in (("copper", "tin"), ("tin", "copper")):
         if not supply.get(have):
@@ -894,6 +918,7 @@ def _bronze_way(row: Mapping[str, Any], rows: List[Mapping[str, Any]],
             inward = _leg(row, near)
             if inward is None or inward.get("cost_km") is None:
                 continue
+            reach = inward if leg is None else leg(near)
             for other in rows:
                 for far, _weight in _sources(other, want):
                     direct = pairs.get((near, far) if have == "copper" else (far, near))
@@ -903,21 +928,25 @@ def _bronze_way(row: Mapping[str, Any], rows: List[Mapping[str, Any]],
                         meet = dict(direct, origin=far,
                                     path_ids=edges if have == "copper" else edges[::-1])
                         if meet["cost_km"] <= BRONZE_REACH_KM:
-                            ways.append(_join(inward, meet))
-                    elif near == row.get("settlement") or far == other.get("settlement"):
+                            ways.append(bought(_join(reach, meet), near))
+                    elif near == seat or far == other.get("settlement"):
                         outward = _join(_between(row, other, radius_km), _leg(other, far))
                         if outward is not None and inward["cost_km"] + outward["cost_km"] <= BRONZE_REACH_KM:
-                            ways.append(max((inward, outward), key=lambda way: way["cost_km"]))
+                            dearer = max((inward, outward), key=lambda way: way["cost_km"])
+                            ways.append(dearer if leg is None else bought(_join(leg(seat), dearer), seat))
                     # Otherwise two workings with no saved way within reach.
     return _cheapest(ways)
 
 
 def _gather(row: Mapping[str, Any], goods: Iterable[str], need: int,
-            ways: Mapping[str, Mapping[str, Any]]) -> Optional[Dict[str, Any]]:
+            ways: Mapping[str, Mapping[str, Any]],
+            leg: Optional[Callable[[str], Optional[Dict[str, Any]]]] = None) -> Optional[Dict[str, Any]]:
     """The way to the farthest supplier this market must reach, nearest first,
     to gather ``need`` of any of ``goods``; None if the suppliers it can reach
     by a known way do not hold that much. A craft among ``goods`` is gathered
-    where it is made, as its own way says."""
+    where it is made, as its own way says. ``leg`` is the way to each
+    supplier (the seat's collection paths by default)."""
+    leg = leg or (lambda key: _leg(row, key))
     supply = row.get("supply") or {}
     found = []
     for good in goods:
@@ -926,7 +955,7 @@ def _gather(row: Mapping[str, Any], goods: Iterable[str], need: int,
         if good in _CRAFTS:
             found.append((ways.get(good), int(supply[good])))
         else:
-            found.extend((_leg(row, key), weight) for key, weight in _sources(row, good))
+            found.extend((leg(key), weight) for key, weight in _sources(row, good))
     held = 0
     for way, weight in sorted(((way, weight) for way, weight in found
                                if way is not None and way.get("cost_km") is not None),
@@ -938,8 +967,8 @@ def _gather(row: Mapping[str, Any], goods: Iterable[str], need: int,
     return None
 
 
-def _local_ways(row: Mapping[str, Any], rows: List[Mapping[str, Any]],
-                radius_km: float) -> Dict[str, Dict[str, Any]]:
+def _local_ways(row: Mapping[str, Any], rows: List[Mapping[str, Any]], radius_km: float,
+                leg: Optional[Callable[[str], Optional[Dict[str, Any]]]] = None) -> Dict[str, Dict[str, Any]]:
     """What each good in this market's own supply costs to bring to its seat.
 
     A good its towns make comes from the nearest of them, along the way each
@@ -948,52 +977,62 @@ def _local_ways(row: Mapping[str, Any], rows: List[Mapping[str, Any]],
     the nearest flocks first); bronze is cast where ``_bronze_way`` finds the
     two metals meet. A good whose every maker came by no recorded route has a
     way with no cost, which ``reckon`` prices as unknown, never as local.
+
+    With ``leg`` (``_maker_leg``) the same goods are priced for another
+    market's seat, along that seat's own routes to this market's towns: a
+    craft costs its dearest input gathered from the workings that supply it,
+    bronze the way to the working it is cast at.
     """
+    own = leg is None
+    leg = leg or (lambda key: _leg(row, key))
     supply = row.get("supply") or {}
     ways: Dict[str, Dict[str, Any]] = {}
     for good in supply:
-        legs = [_leg(row, key) for key, _weight in _sources(row, good)]
+        legs = [leg(key) for key, _weight in _sources(row, good)]
         way = _cheapest(legs)
         if way is None and legs:
-            stranded = next((leg for leg in legs if leg is not None), {})
+            stranded = next((item for item in legs if item is not None), {})
             way = {"cost_km": None, "basis": "no_recorded_route", "origin": stranded.get("origin")}
         if way is not None:
             ways[good] = way
     for craft, groups in _CRAFT_INPUTS:
         if craft not in supply or craft in (row.get("added") or []):
             continue
-        inputs = [_gather(row, goods, need, ways) for goods, need in groups]
+        inputs = [_gather(row, goods, need, ways, leg) for goods, need in groups]
         made = None if None in inputs else max(inputs, key=lambda way: way["cost_km"])
         ways[craft] = (_cheapest([ways.get(craft), made])
                        or {"cost_km": None, "basis": "no_recorded_route", "origin": None})
     if "bronze" in supply and "bronze" not in (row.get("added") or []):
-        ways["bronze"] = (_cheapest([ways.get("bronze"), _bronze_way(row, rows, radius_km)])
+        cast = _bronze_way(row, rows, radius_km, None if own else leg)
+        ways["bronze"] = (_cheapest([ways.get("bronze"), cast])
                           or {"cost_km": None, "basis": "no_recorded_route", "origin": None})
     return ways
 
 
 def _bought(row: Mapping[str, Any], other: Mapping[str, Any], good: str,
-            link: Optional[Mapping[str, Any]], leg: Optional[Mapping[str, Any]]) -> Optional[Dict[str, Any]]:
+            link: Optional[Mapping[str, Any]], leg: Optional[Mapping[str, Any]],
+            made: Optional[Callable[[], Mapping[str, Mapping[str, Any]]]] = None) -> Optional[Dict[str, Any]]:
     """The cheapest way from this market's seat to a good another market holds.
 
     A good the other market's towns make, or its author put at its seat,
     comes straight along this seat's recorded route to the nearest of them
     (``maker_paths``), the path a buyer would walk: going by way of the
     other seat is never cheaper and was often dearer, doubling back on the
-    road it came by. A craft is made at the other market's seat and comes by
-    way of it (``link``, then the craft's own ``leg``), as does every good of
-    a world saved without routes.
+    road it came by. A craft or bronze comes the same way to the workings
+    that make it (``made``: the other market's goods priced along this
+    seat's routes, ``_local_ways``). A world saved without routes goes by
+    way of the other seat (``link``, then the good's own ``leg`` there).
     """
     if not (other.get("supply") or {}).get(good):
         return None
     paths = row.get("maker_paths")
-    ways: List[Optional[Dict[str, Any]]] = []
-    if paths is not None:
-        ways.extend(dict(paths[key], basis="maker_path_cost", origin=key)
-                    for key, _weight in _sources(other, good) if key in paths)
-    if (paths is None or good in _CRAFTS) and link is not None and leg is not None:
-        ways.append(_join(link, leg))
-    return _cheapest(ways)
+    if paths is None:
+        return _join(link, leg) if link is not None and leg is not None else None
+    if good in _CRAFTS:
+        way = (made() if made is not None else {}).get(good)
+        return dict(way, basis="maker_path_cost") if way and way.get("cost_km") is not None else None
+    return _cheapest(dict(paths[key], basis="maker_path_cost", origin=key)
+                     for key, _weight in _sources(other, good) if key in paths)
 
 
 def _craft_markets(rows, radius_km):
@@ -1191,9 +1230,10 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
                   "along recorded routes, their own realm's first; a town with no recorded route within "
                   f"{REACH_KM:,.0f} road-km of any market joins the nearest by distance and its goods are not "
                   "priced. Each good is priced along the cheapest recorded route from the seat to the nearest town "
-                  "that makes it, whichever market that town trades at; a craft of another market by way of that "
-                  "market's seat, where it is made. Craft knowledge is assumed; labour, yield and demand are not "
-                  "solved.")
+                  "that makes it, whichever market that town trades at; a craft by the dearest of its inputs, "
+                  "gathered from the nearest workings that supply them, and bronze along the route to the working "
+                  "it is cast at, then the other metal's way to it. Craft knowledge is assumed; labour, yield and "
+                  "demand are not solved.")
     else:
         limits = ("Potential goods, not measured output. Towns join their realm's nearest market by straight line "
                   "and goods are priced by straight-line distance to their nearest maker; mapped connectivity is "
@@ -1266,11 +1306,13 @@ def reckon(rows: List[Dict[str, Any]], radius_km: float = 6100.0) -> None:
     A good costs the cheapest way from this market's seat to where it is made,
     within ``REACH_KM``: through its own towns (``_local_ways``), or straight
     along the seat's recorded route to the nearest town of another market
-    that makes it (``maker_paths``), whichever is cheaper. A craft of another
-    market is made at that market's seat and comes by way of it, as does
-    every good of a legacy world, which saved no routes. A good the market
-    holds but cannot reach by any known way is priced unknown, so a town
-    across the sea never sells at the gate.
+    that makes it (``maker_paths``), whichever is cheaper. Another market's
+    craft costs its dearest input gathered along the seat's own routes to the
+    workings that supply it, and its bronze the route to the working it is
+    cast at, then the other metal's way there (``_bought``). Every good of a
+    legacy world, which saved no routes, comes by way of the other market's
+    seat. A good the market holds but cannot reach by any known way is priced
+    unknown, so a town across the sea never sells at the gate.
     """
     local = [_local_ways(row, rows, radius_km) for row in rows]
     goods = sorted({good for ways in local for good in ways})
@@ -1278,13 +1320,22 @@ def reckon(rows: List[Dict[str, Any]], radius_km: float = 6100.0) -> None:
     for index, row in enumerate(rows):
         prices: Dict[str, Dict[str, Any]] = {}
         links = [None if other is row else _between(row, other, radius_km) for other in rows]
+        # Another market's goods as this seat would reach them, worked out
+        # only for a market whose craft or bronze it prices.
+        seen: Dict[int, Dict[str, Dict[str, Any]]] = {}
+        reach = _maker_leg(row)
+
+        def made(other: int) -> Dict[str, Dict[str, Any]]:
+            if other not in seen:
+                seen[other] = _local_ways(rows[other], rows, radius_km, reach)
+            return seen[other]
         # Its own goods first: on an equal cost the market's own maker stands.
         order = [index] + [other for other in range(len(rows)) if other != index]
         for good in goods:
             best, source = None, None
             for other in order:
-                way = local[index].get(good) if other == index else _bought(row, rows[other], good,
-                                                                             links[other], local[other].get(good))
+                way = local[index].get(good) if other == index else _bought(
+                    row, rows[other], good, links[other], local[other].get(good), partial(made, other))
                 if way is None or way.get("cost_km") is None:
                     continue
                 if float(way["cost_km"]) <= REACH_KM and (best is None or float(way["cost_km"]) < best["cost_km"]):

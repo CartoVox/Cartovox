@@ -2635,8 +2635,8 @@ def _market_section(world: _World, fid: str) -> Optional[Dict[str, Any]]:
                    "are not measured"),
              _fact("Possible outside suppliers", "; ".join(f"{item['label']} ({item['word']}, {_supplier(world, item)})"
                                     for item in market.get("buys") or []), MODELLED,
-                   "relative cost estimates along the recorded route to the nearest town that makes each good; "
-                   "a craft comes by way of the market that makes it"
+                   "relative cost estimates along the recorded route to the nearest town that makes each good: "
+                   "for a craft, the working its dearest input comes from; for bronze, the working it is cast at"
                    if market.get("market_connections") is not None else
                    "legacy straight-line access estimates; mapped connectivity is unverified")]
     from .markets import label
