@@ -7,6 +7,9 @@ recorded here before Delta V7 is released.
 
 ## Interface and navigation
 
+- **Create's route summary sits at the right edge.** The selected starting
+  path and purpose, route help and Change button align with the toolbar's
+  right margin. Narrow windows keep the text and controls in view.
 - **A new Atlas Compass identity.** CartoVox's logo combines a cartographic C,
   a folded gold atlas V and a compass star, with custom serif lettering.
   The welcome screen uses the full emblem and wordmark; the header, browser
