@@ -7,6 +7,12 @@ recorded here before Delta V7 is released.
 
 ## Interface and navigation
 
+- **A new Atlas Compass identity.** CartoVox's logo combines a cartographic C,
+  a folded gold atlas V and a compass star, with custom serif lettering.
+  The welcome screen uses the full emblem and wordmark; the header, browser
+  tab, installable web app and desktop icons use a simplified mark that
+  stays clear at small sizes. Light and dark welcome variants match the
+  app's themes.
 - **A steady map readout.** The coordinate and terrain-reading box keeps its
   width and reserved rows as the pointer moves, readings load or the pointer
   leaves the map. Long descriptions use an ellipsis, with the full reading
