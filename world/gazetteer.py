@@ -2248,7 +2248,10 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
     from .provinces import of_settlement
     province = of_settlement(world.lore, fid)
     if province:
-        facts.append(_fact("Province", str(province.get("name")) + (", its seat" if province.get("seat_id") == fid else ""),
+        from .provinces import custom_terms
+        from .divisions import term_word
+        word = term_word(province.get("term")) if custom_terms([province]) else "Province"
+        facts.append(_fact(word, str(province.get("name")) + (", its seat" if province.get("seat_id") == fid else ""),
                            AUTHORED if province.get("authored") else DERIVED))
     # In a world divided deeper than its provinces, the county, barony and so
     # on the town sits in, one fact per level in the realm's own words.
@@ -2432,7 +2435,7 @@ def _relations_section(lore: Mapping[str, Any]) -> Dict[str, Any]:
 
 def _provinces_section(world: _World, realm: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     """The realm's provinces (world/provinces.py), the capital's first."""
-    from .provinces import of_realm
+    from .provinces import of_realm, level_label
     rows = sorted(of_realm(world.lore, str(realm.get("id") or "")),
                   key=lambda row: (not row.get("capital"), -(_num(row.get("share_pct")) or 0.0)))
     facts = []
@@ -2444,7 +2447,7 @@ def _provinces_section(world: _World, realm: Mapping[str, Any]) -> Optional[Dict
         # leaves out: a province's lord and its trouble are the GM's.
         facts.append(_fact(str(row.get("name")), value, AUTHORED if row.get("authored") else DERIVED,
                            str(row.get("description") or "")))
-    return _section("provinces", "Provinces", facts)
+    return _section("provinces", level_label(rows), facts)
 
 
 def _divisions(world: _World) -> List[Dict[str, Any]]:
@@ -2486,7 +2489,7 @@ def _division_dossier(world: _World, fid: str) -> Dict[str, Any]:
     within = row.get("parent_name") if level > 1 else row.get("realm_name")
     count = len(row.get("settlements") or [])
     facts = [
-        _fact("Kind", f"{word}, {('a province' if level == 1 else f'level {level} below the realm')}", DERIVED),
+        _fact("Kind", f"{word}, level {level} below the realm", DERIVED),
         _fact("Realm", str(row.get("realm_name") or ""), DERIVED),
         _fact("Part of", str(row.get("parent_name") or ""), DERIVED) if level > 1 else None,
         _fact("Seat", seat, DERIVED),

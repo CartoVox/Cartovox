@@ -175,6 +175,8 @@
       const followJob = context.followJob || (() => {});
       const announce = context.announce || (() => {});
       const reveal = context.reveal || (() => {});
+      const hierarchyButton = () => context.openDivisions
+        ? '<button type="button" class="btn btn-ghost btn-sm" data-realms-action="divisions">Political hierarchy</button>' : '';
       const state = {
         world: null, applied: null, draft: null, price: null, priceKey: '',
         pending: false, open: false, status: '', statusWorld: null,
@@ -256,6 +258,7 @@
           </div>
           <div class="realms-actions">
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="change" aria-expanded="${state.open}">Change</button>
+            ${hierarchyButton()}
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="clear"${cleared || busy || setting.civilisation === 'none' ? ' disabled' : ''}
               title="Towns, roads and ports stay; only your own realms are founded">Clear generated realms</button>
           </div>
@@ -279,6 +282,7 @@
         return `
           <p class="realms-line" data-realms-line>${escape(summary(setting, { rebuilding: setting.rebuilding }))}</p>
           <div class="realms-actions">
+            ${hierarchyButton()}
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="clear"${cleared || busy || setting.civilisation === 'none' ? ' disabled' : ''}
               title="Start from an empty map: every town stays, and only the realms you draw are founded.">Clear generated realms</button>
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="keep"${!cleared || busy ? ' disabled' : ''}
@@ -292,6 +296,7 @@
         return `
           <p class="realms-line" data-realms-line>${escape(summary(setting, { rebuilding: setting.rebuilding }))}</p>
           <div class="le-row">
+            ${hierarchyButton()}
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="reveal">Change on the world dashboard</button>
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="clear"${cleared || busy || setting.civilisation === 'none' ? ' disabled' : ''}>Clear generated realms</button>
           </div>`;
@@ -441,6 +446,7 @@
         else if (action === 'apply') applyDraft();
         else if (action === 'apply-roads') applyRoads();
         else if (action === 'reveal') reveal();
+        else if (action === 'divisions') context.openDivisions?.();
       }
 
       function onChange(event) {

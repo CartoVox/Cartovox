@@ -269,6 +269,8 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
         raise FileNotFoundError("This world has no saved summary")
     lore = _json(os.path.join(world_dir, "world_lore.json"), {})
     lore_index = _lore_indexes(lore if isinstance(lore, Mapping) else {})
+    from .provinces import capitals
+    capital_ids = capitals(lore if isinstance(lore, Mapping) else {}, summary)
     geojson = _json(os.path.join(world_dir, "world_features.geojson"), {})
     features = []
     routes = []
@@ -321,9 +323,10 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
         except (TypeError, ValueError):
             continue
         name = str(properties.get("name") or properties.get("id") or f"Feature {index}")
+        feature_id = str(properties.get("id") or f"geo_{index}")
+        category = "capitals" if feature_id in capital_ids else _category(properties)
         add(_feature(
-            properties.get("id") or f"geo_{index}", name,
-            _category(properties), lat, lon, source="world_features",
+            feature_id, name, category, lat, lon, source="world_features",
             properties=properties, lore=lore_index.get(name.lower())))
 
     # These summaries let old worlds participate even when their GeoJSON was
@@ -367,8 +370,9 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
         rows = [(index, item) for index, item in enumerate(summary.get(group) or [], 1)
                 if isinstance(item, Mapping)]
         if limit is not None:
-            rows = sorted(rows, key=lambda pair: float(pair[1].get("suitability") or 0.0),
-                          reverse=True)[:limit]
+            ranked = sorted(rows, key=lambda pair: float(pair[1].get("suitability") or 0.0), reverse=True)
+            rows = [pair for index, pair in enumerate(ranked)
+                    if index < limit or f"{prefix}{pair[0]}" in capital_ids]
         for index, item in rows:
             point = _point(item)
             if not point:
@@ -376,8 +380,8 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
             feature_id = f"{prefix}{index}"
             name = str(city_names.get(feature_id) or item.get("name") or feature_id)
             properties = {**item, "id": feature_id, "type": tier}
-            category = "ports" if item.get("port") else (
-                "capitals" if prefix == "C" else "settlements")
+            category = ("capitals" if feature_id in capital_ids or (not capital_ids and prefix == "C")
+                        else "ports" if item.get("port") else "settlements")
             add(_feature(feature_id, name, category, *point,
                          source="world_summary", properties=properties,
                          lore=lore_index.get(name.lower())))
@@ -623,14 +627,16 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
                 "segments": segments, "source": "provinces",
             })
     for row in province_rows.values():
+        from .divisions import term_word
+        kind = term_word(row.get("term")).lower()
         point = row.get("label") or {}
         if not isinstance(point.get("lat"), (int, float)) or not isinstance(point.get("lon"), (int, float)):
             continue
         count = len(row.get("settlements") or [])
         label = _feature(
             str(row["id"]), str(row.get("name")), "provinces", float(point["lat"]), float(point["lon"]),
-            source="provinces", properties={"kind": "province", "realm": row.get("realm_name")},
-            lore={"summary": (f"A province of {row.get('realm_name') or 'its realm'}, seated at {row.get('seat')}: "
+            source="provinces", properties={"kind": kind, "realm": row.get("realm_name")},
+            lore={"summary": (f"{kind.capitalize()} of {row.get('realm_name') or 'its realm'}, seated at {row.get('seat')}: "
                               f"{count} settlement{'' if count == 1 else 's'}, {int(row.get('area_km2') or 0):,} km²."
                               + (f" {row['description']}" if row.get("description") else "")),
                   "canon_status": "author_canon" if row.get("authored") else "generated",
@@ -757,6 +763,16 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
     # Railways are offered only by a world that has one.
     categories = [{**row, "count": counts.get(row["id"], 0)} for row in CATEGORIES
                   if row["id"] != "railways" or counts.get("railways")]
+    from .provinces import hierarchy_names
+    from .divisions import _level_words
+    lore_overrides = _json(os.path.join(world_dir, "lore_overrides.json"), {})
+    hierarchy = hierarchy_names((lore_overrides or {}).get("provinces"))
+    if hierarchy:
+        for category in categories:
+            if category["id"] == "provinces" and province_rows:
+                category["label"] = f"Level 1: {_level_words(list(province_rows.values())).lower()}"
+            elif category["id"] == "realm_borders":
+                category["label"] = "Country / realm borders"
     # Filled areas are offered only by a world that has them: an imported
     # map's religions and cultures.
     for row in AREA_CATEGORIES:

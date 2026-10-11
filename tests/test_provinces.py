@@ -230,3 +230,22 @@ def test_a_realm_seated_in_a_centre_or_a_town_has_that_place_for_its_capital():
     assert provinces.capitals(renamed, summary) == {"t1": "realm_2"}
     # An import that never listed its realms' towns is read by name alone.
     assert provinces.capitals({"realms": [{"id": "realm_9", "capital": "Coldhill"}]}, summary) == {"t1": "realm_9"}
+
+
+def test_territory_overlay_keeps_a_minor_town_capital_above_the_sampling_limit(tmp_path):
+    from tests.professionalization_world import build_professionalization_world
+    from world.lore_map import build_lore_overlay
+    world_dir = build_professionalization_world(tmp_path)
+    summary = json.loads((world_dir / "world_summary.json").read_text())
+    summary["towns"] = [{"row": 8, "col": 8, "lat": 30, "lon": -120,
+                         "suitability": 1 if index < 120 else 0, "port": True}
+                        for index in range(121)]
+    summary["names"]["cities"]["t121"] = "New Capital"
+    (world_dir / "world_summary.json").write_text(json.dumps(summary))
+    lore = json.loads((world_dir / "world_lore.json").read_text())
+    lore["realms"][0]["capital"] = "New Capital"
+    lore["realm_settlements"] = {lore["realms"][0]["id"]: ["t121"]}
+    (world_dir / "world_lore.json").write_text(json.dumps(lore))
+    overlay = build_lore_overlay(str(world_dir))
+    capital = next(row for row in overlay["features"] if row["id"] == "t121")
+    assert capital["category"] == "capitals" and capital["icon"] == "capital"

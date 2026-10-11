@@ -52,6 +52,50 @@ SEAT_WEIGHT = (0.8, 0.9, 1.0)
 NAME_LIMIT = 120
 DESCRIPTION_LIMIT = 2000
 MAX_EDITS = 2000
+LEVEL_NAME_LIMIT = 40
+
+
+def clean_level_names(value: Any) -> Dict[str, str]:
+    """Optional words for the country/realm and four nested divisions."""
+    if not isinstance(value, Mapping):
+        return {}
+    out = {}
+    for level in range(5):
+        word = value.get(str(level), value.get(level))
+        if not isinstance(word, str):
+            continue
+        word = " ".join(word.replace("{", "").replace("}", "").split())[:LEVEL_NAME_LIMIT]
+        if word:
+            out[str(level)] = word
+    return out
+
+
+def hierarchy_names(overrides: Any) -> Dict[str, Any]:
+    value = overrides if isinstance(overrides, Mapping) else {}
+    names = clean_level_names(value.get("level_names"))
+    own = value.get("realm_level_names")
+    realms = {str(key): cleaned for key, words in list(own.items())[:512]
+              if str(key) and (cleaned := clean_level_names(words))} if isinstance(own, Mapping) else {}
+    return {**({"level_names": names} if names else {}),
+            **({"realm_level_names": realms} if realms else {})}
+
+
+def term_for(overrides: Any, realm_id: str, level: int, fallback: str) -> str:
+    value = overrides if isinstance(overrides, Mapping) else {}
+    own = value.get("realm_level_names")
+    own = own.get(str(realm_id)) if isinstance(own, Mapping) else None
+    word = (clean_level_names(own).get(str(level))
+            or clean_level_names(value.get("level_names")).get(str(level)))
+    return f"{word} of {{}}" if word else fallback
+
+
+def custom_terms(rows: Sequence[Mapping[str, Any]]) -> bool:
+    return any(row.get("generated_term") and row.get("term") != row["generated_term"] for row in rows)
+
+
+def level_label(rows: Sequence[Mapping[str, Any]]) -> str:
+    from .divisions import _level_words
+    return _level_words(list(rows)) if custom_terms(rows) else "Provinces"
 
 #: A realm's word for a province, by language family (or a tongue's
 #: dominant flavour). ``{}`` is the seat's name.
@@ -94,7 +138,7 @@ def clean_overrides(value: Any) -> Dict[str, Any]:
         description = str(edit.get("description") or "").strip()[:DESCRIPTION_LIMIT]
         if name or description:
             edits[str(key)] = {key_: text for key_, text in (("name", name), ("description", description)) if text}
-    return {"size": size, "edits": edits}
+    return {"size": size, "edits": edits, **hierarchy_names(value)}
 
 
 def name_for(term: Any, seat: str) -> str:
@@ -115,6 +159,8 @@ def apply(lore: Dict[str, Any], overrides: Any, names: Optional[Mapping[str, Any
     for row in rows:
         seat = str(cities.get(row.get("seat_id")) or row.get("seat") or row.get("seat_id") or "")
         row["seat"] = seat
+        row["generated_term"] = row.get("generated_term") or row.get("term") or "Province of {}"
+        row["term"] = term_for(overrides, str(row.get("realm_id")), 1, row["generated_term"])
         row["generated_name"] = name_for(row.get("term"), seat)
         edit = edits.get(row["id"]) or {}
         # A province brought in with the author's own map keeps the name it

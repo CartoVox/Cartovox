@@ -17,7 +17,7 @@
   'use strict';
 
   const LAYERS = Object.freeze(['realm_borders', 'provinces', 'divisions_2', 'divisions_3', 'divisions_4',
-    'languages', 'religions', 'cultures', 'capitals', 'settlements']);
+    'languages', 'religions', 'cultures', 'capitals', 'settlements', 'ports', 'roads']);
 
   /* The layers this world has, in the order a map reader wants them. */
   function layersOf(data) {
@@ -26,7 +26,8 @@
   }
 
   function create({ document: doc, state, escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])),
-    load = async () => {}, setLayer = () => {} }) {
+    load = async () => {}, setLayer = () => {}, openHierarchy = null,
+    enabled = () => state.loreOverlayEnabled, categories = () => state.loreOverlayCategories }) {
     let host = null;
     // Folded by default: the boxes are a choice made now and then, not
     // something to look at every time the menu opens (a tester). The
@@ -37,7 +38,7 @@
       host = host || doc.getElementById('map-political-layers');
       if (!host) return;
       const rows = layersOf(state.loreMapData);
-      const on = id => Boolean(state.loreOverlayEnabled && state.loreOverlayCategories?.has?.(id));
+      const on = id => Boolean(enabled() && categories()?.has?.(id));
       const shown = rows.filter(row => row.count && on(row.id)).length;
       host.innerHTML = `<details class="map-political-fold"${foldOpen ? ' open' : ''}>
         <summary><strong class="map-political-title">Borders and places</strong>${shown ? `<span class="map-political-count">${shown} shown</span>` : ''}</summary>
@@ -48,6 +49,7 @@
             <span>${escapeHtml(row.label)}</span>
           </label>`).join('')}</div>`
           : `<p class="side-note">${state.activeWorldId ? 'Reading the world’s borders…' : 'Open a world to lay its borders and settlements over the map.'}</p>`}
+        ${openHierarchy && state.activeWorldId ? '<button type="button" class="btn btn-ghost btn-sm" data-political-edit>Political hierarchy…</button>' : ''}
         </details>`;
     }
 
@@ -56,6 +58,16 @@
         render();
         await load();
       }
+      render();
+    }
+
+    async function showHierarchy() {
+      await refresh();
+      for (const row of layersOf(state.loreMapData)) {
+        if (row.count && ['realm_borders', 'provinces', 'divisions_2', 'divisions_3', 'divisions_4',
+          'capitals', 'settlements', 'ports'].includes(row.id)) setLayer(row.id, true);
+      }
+      foldOpen = true;
       render();
     }
 
@@ -71,6 +83,9 @@
         setLayer(input.dataset.politicalLayer, input.checked);
         render();
       });
+      host.addEventListener('click', event => {
+        if (event.target.closest?.('[data-political-edit]')) openHierarchy?.();
+      });
       // The View menu is built by the dock after this runs; its opening is
       // when the choices are read again.
       doc.addEventListener('toggle', event => {
@@ -79,7 +94,7 @@
       render();
     }
 
-    return Object.freeze({ init, render, refresh });
+    return Object.freeze({ init, render, refresh, showHierarchy });
   }
 
   return { create, layersOf, LAYERS };

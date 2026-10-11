@@ -7,7 +7,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   function create({state, catalog, interactions, projection, image, extras,
-    loadLandmarks, applyLandmarks, pauseDrawing, setTimeout, clearTimeout}) {
+    loadLandmarks, applyLandmarks, captureLandmarks = null, pauseDrawing, setTimeout, clearTimeout}) {
     function capture() {
       const transient = extras().transientView?.();
       if (transient) throw new Error(`Close ${transient} before saving the main map view.`);
@@ -24,7 +24,8 @@
         turn: projection.centreLongitude(),
         filters: filter ? {selected: [...filter.selected], overlays: {...filter.overlays},
           variant: filter.variant, parameters: {...filter.parameters}} : null,
-        landmarks: {enabled: Boolean(state.loreOverlayEnabled), categories: [...state.loreOverlayCategories],
+        landmarks: captureLandmarks ? captureLandmarks() : {
+          enabled: Boolean(state.loreOverlayEnabled), categories: [...state.loreOverlayCategories],
           realm: state.relationsRealm || ''},
         grid: extras().captureGrid(),
       };

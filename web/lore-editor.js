@@ -204,9 +204,12 @@ function populateLoreEditor() {
     }).catch(() => {});
   }
 
-  document.getElementById('le-realm-select').innerHTML =
+  const realmSelect = document.getElementById('le-realm-select');
+  const previousRealm = realmSelect.value;
+  realmSelect.innerHTML =
     lore.realms.map(r => option(r.id || r.name,
       `${r.name} · ${r.presentation_tier === 'secondary' ? 'other polity' : 'full detail'}`)).join('');
+  if (lore.realms.some(r => (r.id || r.name) === previousRealm)) realmSelect.value = previousRealm;
 
   const politicalDetail = document.getElementById('le-political-detail');
   if (politicalDetail) {
@@ -458,6 +461,7 @@ async function stepHistory(direction) {
   }
   to.push(current);
   renderHistory();
+  await context.refreshLoreMap?.();
   const status = document.getElementById('lore-editor-status');
   if (status) status.textContent = `${direction === 'undo' ? 'undid' : 'redid'} ${entry.label}`;
   return true;

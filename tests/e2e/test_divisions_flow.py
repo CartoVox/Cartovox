@@ -110,6 +110,68 @@ def test_counties_nest_in_their_duchies_and_open_as_child_maps(province_page, tm
     assert page.evaluate("state.regionalProjectData.projects.length") == projects
 
 
+def test_political_hierarchy_is_reachable_from_the_territory_map(province_page, tmp_path):
+    import json
+    from test_provinces_flow import WORLD_ID
+    page = province_page.page
+    open_and_divide(province_page)
+    province_page.open_workspace("world", "studio")
+    page.evaluate("selectMapView('realms')")
+    page.locator('.lore-label.is-realm').first.wait_for(state="visible")
+    page.locator('.lore-marker[data-lore-feature="C1"]').wait_for(state="visible")
+    page.locator('.lore-marker[data-lore-feature="t1"]').wait_for(state="visible")
+    expect(page.locator("#lore-overlay-panel")).not_to_be_visible()
+    open_view_menu(page)
+    page.locator('[data-political-edit]').click()
+    expect(page.locator('#le-provinces')).to_be_visible()
+    expect(page.locator('#le-provinces-realm')).to_have_value('realm_0')
+    page.locator('#le-hierarchy-preset').select_option('modern')
+    expect(page.locator('#le-hierarchy-preview')).to_have_text('Country → State → County')
+    page.locator('#le-provinces-keep').click()
+    page.locator('#le-provinces-status').filter(has_text='2 levels deep').wait_for()
+    expect(page.locator('[data-province-name="province_C1"]')).to_have_value('State of Westhaven')
+    page.locator('[data-province-open]').first.click()
+    expect(page.locator('[data-province-name="d2_C1"]')).to_have_value('County of Westhaven')
+    page.locator('[data-province-name="d2_C1"]').fill('Old Harbour County')
+    page.locator('#le-provinces-keep').click()
+    page.locator('#le-provinces-status').filter(has_text='Kept as the parts').wait_for()
+    page.locator('#le-undo').click()
+    expect(page.locator('[data-province-name="d2_C1"]')).to_have_value('County of Westhaven')
+    page.locator('#le-redo').click()
+    expect(page.locator('[data-province-name="d2_C1"]')).to_have_value('Old Harbour County')
+    expect(page.locator('#le-provinces-realm')).to_have_value('realm_0')
+    page.locator('#le-provinces').screenshot(path=str(tmp_path / 'political-hierarchy.png'))
+    page.locator('#le-hierarchy-map').click()
+    open_view_menu(page)
+    expect(page.locator('[data-political-layer="provinces"]').locator('xpath=..')).to_contain_text('Level 1: states')
+    expect(page.locator('[data-political-layer="divisions_2"]')).to_be_checked()
+    page.locator('.lore-label.is-division[aria-label="Old Harbour County"]').wait_for(state='attached')
+    geometry = ready_route_geometry(page, 'divisions_2')
+    assert geometry['points'] and not geometry['outside'] and not geometry['leaps'], geometry
+    page.locator('[data-political-layer="divisions_2"]').uncheck()
+    page.keyboard.press('Escape')
+    page.locator('#map-container').screenshot(path=str(tmp_path / 'realm-territories.png'))
+    world = province_page.server.data_root / 'worlds' / WORLD_ID
+    settings = json.loads((world / 'lore_overrides.json').read_text())['provinces']
+    assert settings['realm_depths'] == {'realm_0': 2}
+    assert settings['realm_level_names']['realm_0'] == {'0': 'Country', '1': 'State', '2': 'County'}
+    assert settings['edits']['d2_C1']['name'] == 'Old Harbour County'
+    province_page.failures.ignore_navigation_aborts = True
+    try:
+        page.reload(wait_until='domcontentloaded')
+    finally:
+        province_page.failures.ignore_navigation_aborts = False
+    province_page.open_workspace('home', 'archive')
+    page.locator(f'.card-media-open[data-world-id="{WORLD_ID}"]').click()
+    page.locator('#active-world-badge').wait_for(state='hidden')
+    province_page.open_workspace('world', 'studio')
+    page.evaluate("selectMapView('realms')")
+    page.locator('.lore-label.is-realm').first.wait_for(state='visible')
+    open_view_menu(page)
+    expect(page.locator('[data-political-layer="divisions_2"]')).not_to_be_checked()
+    expect(page.locator('[data-political-layer="capitals"]')).to_be_checked()
+
+
 def test_realm_borders_lie_over_the_biomes_in_any_projection(province_page, tmp_path):
     page = province_page.page
     open_and_divide(province_page)

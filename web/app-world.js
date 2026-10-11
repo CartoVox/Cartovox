@@ -82,6 +82,7 @@
           followJob: worldId => actions.pollGenerationLogs(worldId, { kind: 'civilisation' }),
           announce: actions.announceInteraction,
           reveal: () => revealRealmsControl(),
+          openDivisions: () => actions.openPoliticalDivisions(),
         }).init();
       }
 

@@ -349,3 +349,8 @@
   .lore-desk #le-lineages .lineage-preview { position: sticky; top: var(--lore-desk-head-h); }
 }
 }
+/* Political titles fit beside the existing compact Lore fields. */
+.le-hierarchy-settings, .le-hierarchy-names { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 10px; }
+.le-hierarchy-settings label, .le-hierarchy-names label { display: grid; gap: 4px; font-size: var(--text-xs); color: var(--ink-2); }
+.le-hierarchy-names [hidden] { display: none; }
+.le-hierarchy-preview { color: var(--gold); font-size: var(--text-sm); margin: 6px 0 12px; overflow-wrap: anywhere; }

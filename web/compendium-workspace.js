@@ -149,7 +149,7 @@
         ['World', 'Realms & settlements', 'le-peoples'],
         ['Realm', 'Realm details', 'le-realm-select'],
         ['Realm', 'Arms', 'le-arms'], ['Realm', 'Flags', 'le-flags'],
-        ['Realm', 'Diplomacy', 'le-diplomacy'], ['Realm', 'Provinces', 'le-provinces'],
+        ['Realm', 'Diplomacy', 'le-diplomacy'], ['Realm', 'Political hierarchy', 'le-provinces'],
         ['Realm', 'Armies & fleets', 'le-regiments'], ['Realm', 'Markets', 'le-markets'],
         ['Realm', 'Political detail', 'le-political-detail'],
         ['Records', 'Timeline events', 'le-era-select'],

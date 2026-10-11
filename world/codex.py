@@ -1094,7 +1094,8 @@ def _province_lines(lore: dict, realm: dict) -> list[str]:
             if isinstance(row, dict) and row.get("realm_id") == realm.get("id")]
     if not rows:
         return []
-    lines = ["", "## Provinces", ""]
+    from .provinces import level_label
+    lines = ["", f"## {level_label(rows)}", ""]
     for row in sorted(rows, key=lambda item: (not item.get("capital"), -float(item.get("share_pct") or 0))):
         seat = str(row.get("seat") or "")
         # Capitals and regional centres have pages of their own; a town has

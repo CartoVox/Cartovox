@@ -16,6 +16,11 @@
   // How many levels below each realm: the provinces, then their parts, and
   // so on. The words each realm uses for them are its own.
   const DEPTHS = [[1, 'Provinces only'], [2, 'Two levels deep'], [3, 'Three levels deep'], [4, 'Four levels deep']];
+  const PRESETS = {modern: ['Country', 'State', 'County'], feudal: ['Kingdom', 'Duchy', 'County']};
+  function hierarchyNames(current) {
+    return {...(current?.level_names ? {level_names: {...current.level_names}} : {}),
+      ...(current?.realm_level_names ? {realm_level_names: {...current.realm_level_names}} : {})};
+  }
 
   /* The author's provinces once these rows are kept as shown: a name that is
      the world's own is not an edit, and a row with nothing of the author's
@@ -36,7 +41,7 @@
     const levels = Number(depth ?? current?.depth ?? 1) || 1;
     const realms = ownDepths({...(current?.realm_depths || {}), ...(realmDepths || {})}, levels);
     return {size: size || current?.size || 'balanced', ...(levels > 1 ? {depth: levels} : {}),
-      ...(Object.keys(realms).length ? {realm_depths: realms} : {}), edits};
+      ...(Object.keys(realms).length ? {realm_depths: realms} : {}), ...hierarchyNames(current), edits};
   }
 
   /* The realms whose depth is their own: none at the world's depth. */
@@ -54,6 +59,7 @@
     const realms = ownDepths(current?.realm_depths, levels);
     return {size: current?.size || 'balanced', ...(levels > 1 ? {depth: levels} : {}),
       ...(Object.keys(realms).length ? {realm_depths: realms} : {}),
+      ...hierarchyNames(current),
       edits: Object.fromEntries(Object.entries(current?.edits || {}).filter(([id]) => !drop.has(id)))};
   }
 
@@ -64,7 +70,7 @@
   }
 
   function create({document: doc, state, escapeHtml, save, changed: onChanged = () => {},
-    fetch: request = null, openChildMap = null}) {
+    fetch: request = null, openChildMap = null, showBorders = null}) {
     const node = id => doc.getElementById(id);
     let mounted = false;
     // The division whose parts are shown, from the realm down: [{id, name}].
@@ -87,8 +93,16 @@
       group.className = 'le-group le-provinces';
       group.id = 'le-provinces';
       group.innerHTML = `
-        <label>Provinces of the chosen realm</label>
-        <p class="side-note">Each realm's land divided among its towns; your names survive rebuilds.</p>
+        <label>Political hierarchy</label>
+        <p class="side-note">Build countries, states and counties, or use your world's own titles. Each border stays inside its parent territory.</p>
+        <div class="le-hierarchy-settings">
+          <label>Country / realm <select id="le-provinces-realm" aria-label="Country or realm to divide"></select></label>
+          <label>Apply titles to <select id="le-hierarchy-scope"><option value="realm">This realm</option><option value="world">World default</option></select></label>
+          <label>Hierarchy <select id="le-hierarchy-preset"><option value="culture">Culture's own titles</option><option value="modern">Country → State → County</option><option value="feudal">Kingdom → Duchy → County</option><option value="custom">Custom titles</option></select></label>
+        </div>
+        <div id="le-hierarchy-names" class="le-hierarchy-names">${Array.from({length: 5}, (_, level) =>
+          `<label data-hierarchy-level="${level}">${level ? `Level ${level}` : 'Top level'}<input id="le-hierarchy-name-${level}" maxlength="40" placeholder="Culture's title" aria-label="${level ? `Title for political level ${level}` : 'Title for the country or realm'}"></label>`).join('')}</div>
+        <p id="le-hierarchy-preview" class="le-hierarchy-preview" aria-live="polite"></p>
         <nav id="le-provinces-path" class="le-provinces-path hidden" aria-label="Which division's parts are shown"></nav>
         <div id="le-provinces-rows" class="le-provinces-rows"></div>
         <label class="le-provinces-size">Every realm <select id="le-provinces-size" aria-label="How finely every realm is divided">${SIZES.map(([id, label]) =>
@@ -97,15 +111,19 @@
           `<option value="${id}">${label}</option>`).join('')}</select></label>
         <label class="le-provinces-size">This realm <select id="le-provinces-realm-depth" aria-label="How many levels below the chosen realm"><option value="">As every realm</option>${DEPTHS.map(([id, label]) =>
           `<option value="${id}">${label}</option>`).join('')}</select></label>
-        <p class="side-note">Deeper levels divide each province again: duchy, county, barony, domain.</p>
+        <p class="side-note">Levels count below the country / realm. Two levels give states and their counties. Smaller divisions may use a manor as their seat.</p>
         <div class="btn-row">
           <button type="button" id="le-provinces-keep" class="btn btn-primary btn-sm" disabled>Keep these provinces</button>
           <button type="button" id="le-provinces-world" class="btn btn-ghost btn-sm">Use the world's names</button>
+          ${showBorders ? '<button type="button" id="le-hierarchy-map" class="btn btn-ghost btn-sm">Show borders on map</button>' : ''}
         </div>
         <p id="le-provinces-status" class="side-note" role="status"></p>`;
       anchor.after(group);
       const changed = event => {
         if (event?.target?.closest?.('[data-province-open], [data-province-map], [data-province-up]')) return;
+        if (event?.target?.id === 'le-provinces-realm' || event?.target?.id === 'le-hierarchy-scope') return;
+        if (event?.target?.id?.startsWith('le-hierarchy-name-')) node('le-hierarchy-preset').value = 'custom';
+        preview();
         node('le-provinces-keep').disabled = false; status('Not kept yet.');
       };
       group.addEventListener('input', changed);
@@ -114,6 +132,18 @@
       node('le-realm-select').addEventListener('change', () => { path = []; parts = null; render(); });
       node('le-provinces-keep').addEventListener('click', keep);
       node('le-provinces-world').addEventListener('click', useWorlds);
+      node('le-provinces-realm').addEventListener('change', () => {
+        node('le-realm-select').value = node('le-provinces-realm').value;
+        node('le-realm-select').dispatchEvent(new Event('change', {bubbles: true}));
+      });
+      node('le-hierarchy-scope').addEventListener('change', renderTitles);
+      node('le-hierarchy-preset').addEventListener('change', () => {
+        const preset = PRESETS[node('le-hierarchy-preset').value];
+        for (let level = 0; level <= 4; level++) node(`le-hierarchy-name-${level}`).value = preset?.[level] || '';
+        if (preset) node(node('le-hierarchy-scope').value === 'world' ? 'le-provinces-depth' : 'le-provinces-realm-depth').value = '2';
+        preview();
+      });
+      node('le-hierarchy-map')?.addEventListener('click', showBorders);
       new MutationObserver(render).observe(node('le-realm-select'), {childList: true});
       return true;
     }
@@ -128,17 +158,46 @@
     // A world saved before provinces existed has none until it is divided.
     const undivided = () => Boolean(lore()) && !Array.isArray(lore().provinces);
 
+    function titleWords() {
+      return Object.fromEntries(Array.from({length: 5}, (_, level) => [String(level),
+        node(`le-hierarchy-name-${level}`).value.replace(/[{}]/g, '').trim()]).filter(([, word]) => word));
+    }
+
+    function renderTitles() {
+      const current = state.loreOverrides?.provinces || {};
+      const words = node('le-hierarchy-scope').value === 'world' ? current.level_names
+        : current.realm_level_names?.[chosen()?.id];
+      for (let level = 0; level <= 4; level++) node(`le-hierarchy-name-${level}`).value = words?.[level] || '';
+      node('le-hierarchy-preset').value = Object.keys(PRESETS).find(key =>
+        PRESETS[key].every((word, level) => words?.[level] === word) && Object.keys(words || {}).length === 3)
+        || (Object.keys(words || {}).length ? 'custom' : 'culture');
+      preview();
+    }
+
+    function preview() {
+      const world = Number(node('le-provinces-depth').value) || 1;
+      const levels = node('le-hierarchy-scope').value === 'world' ? world
+        : Number(node('le-provinces-realm-depth').value) || world;
+      const words = titleWords(), defaults = state.loreOverrides?.provinces?.level_names || {};
+      const labels = ['Realm', 'Province', 'County', 'Barony', 'Domain'];
+      node('le-hierarchy-preview').textContent = Array.from({length: levels + 1}, (_, level) =>
+        words[level] || (node('le-hierarchy-scope').value === 'realm' && defaults[level]) || labels[level]).join(' → ');
+      for (const item of node('le-hierarchy-names').querySelectorAll('[data-hierarchy-level]')) {
+        item.hidden = Number(item.dataset.hierarchyLevel) > levels;
+      }
+    }
+
     /* The parts of the division at the end of the path, read from the world
        (they are written beside it, not into its lore); the realm's own
        provinces come from the lore, with how many parts each has. */
     async function loadParts() {
+      const mine = ++turn;
       const realm = chosen();
       const parent = path.length ? path[path.length - 1].id : realm?.id;
       if (!parent || !request || !state.activeWorldId || (!path.length && realmDepth(realm) < 2)) {
         parts = null;
         return;
       }
-      const mine = ++turn;
       try {
         const response = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/divisions?parent=${encodeURIComponent(parent)}`);
         const body = await response.json();
@@ -200,6 +259,10 @@
       const own = state.loreOverrides?.provinces?.realm_depths?.[realm?.id];
       node('le-provinces-realm-depth').value = own ? String(own) : '';
       node('le-provinces-realm-depth').disabled = !realm;
+      node('le-provinces-realm').innerHTML = (lore()?.realms || []).map(row =>
+        `<option value="${escapeHtml(row.id)}">${escapeHtml(row.name)}</option>`).join('');
+      node('le-provinces-realm').value = realm?.id || '';
+      renderTitles();
       if (path.length && realmDepth(realm) <= path.length) path = path.slice(0, Math.max(0, realmDepth(realm) - 1));
       const provinces = provincesOf(realm);
       node('le-provinces-world').disabled = !provinces.some(row => row.authored) && !path.length;
@@ -261,6 +324,14 @@
       state.loreOverrides = state.loreOverrides || {};
       state.loreOverrides.provinces = nextOverrides(state.loreOverrides.provinces, rows, size, depth,
         realm ? {[realm.id]: ownChoice} : null);
+      const settings = state.loreOverrides.provinces, words = titleWords();
+      if (node('le-hierarchy-scope').value === 'world') {
+        if (Object.keys(words).length) settings.level_names = words; else delete settings.level_names;
+      } else if (realm) {
+        const own = {...(settings.realm_level_names || {})};
+        if (Object.keys(words).length) own[realm.id] = words; else delete own[realm.id];
+        if (Object.keys(own).length) settings.realm_level_names = own; else delete settings.realm_level_names;
+      }
       node('le-provinces-keep').disabled = true;
       const name = path.length ? path[path.length - 1].name : realm?.name || '';
       const levels = realmDepth(realm);

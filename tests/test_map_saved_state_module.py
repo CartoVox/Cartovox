@@ -27,7 +27,9 @@ def run(body):
       const calls = [];
       let loading = async()=>{};
       let restoreCamera = value=>{calls.push(['camera',value]);return true;};
-      const controller=create({state,
+      let captureLandmarks;
+      const controller=create({state, captureLandmarks:()=>captureLandmarks ? captureLandmarks() : {
+        enabled:state.loreOverlayEnabled,categories:[...state.loreOverlayCategories],realm:state.relationsRealm},
         catalog:{dynamicMapFilter:()=>filter, selectMapView:id=>calls.push(['layer',id]),
           changePresentation: async value=>{calls.push(['presentation',value]);Object.assign(state.mapPresentation,value);return true;}},
         interactions:{captureCamera:()=>({x:.7,y:.3,zoom:2}),restoreCamera:value=>restoreCamera(value),turnTo:value=>calls.push(['turn',value])},
@@ -55,6 +57,16 @@ def test_snapshot_copies_filters_and_restores_existing_owners():
       assert.equal(filter.parameters.season,'winter');
       assert.deepEqual(calls.map(row=>row[0]),['pause','presentation','layer','turn','camera','landmarks','grid','release']);
       assert.deepEqual(calls.find(row=>row[0]==='landmarks')[1],saved.landmarks);
+    ''')
+
+
+def test_snapshot_uses_the_visible_maps_landmark_choices():
+    run('''
+      captureLandmarks=()=>({enabled:true,categories:['realm_borders','provinces','settlements'],realm:''});
+      state.loreOverlayEnabled=false;
+      const saved=controller.capture();
+      assert.deepEqual(saved.landmarks,{enabled:true,categories:['realm_borders','provinces','settlements'],realm:''});
+      assert.equal(state.loreOverlayEnabled,false);
     ''')
 
 

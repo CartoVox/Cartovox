@@ -335,6 +335,52 @@ def test_a_realms_own_depth_divides_the_saved_world_again(tmp_path):
     assert not (world_dir / divisions.FILE).exists()
 
 
+def test_custom_political_titles_follow_names_through_maps_dossiers_and_exports(tmp_path):
+    from world.lore_override import reapply_to_world, save_lore_overrides
+    from world.lore_map import build_lore_overlay
+    from world.gazetteer import build_gazetteer_entry
+    world_dir = _saved_world(tmp_path)
+    settings = {"size": "balanced", "realm_depths": {"realm_0": 2},
+                "realm_level_names": {"realm_0": {"0": "Country", "1": "State", "2": "County"}},
+                "edits": {"province_C1": {"name": "Harbour State"}}}
+    save_lore_overrides(str(world_dir), {"provinces": settings})
+    reapply_to_world(str(world_dir))
+    lore = json.loads((world_dir / "world_lore.json").read_text())
+    assert all(row["term"] == "State of {}" for row in lore["provinces"])
+    assert lore["provinces"][0]["name"] == "Harbour State"
+    rows = divisions.named_rows(str(world_dir))
+    assert rows and all(row["term"] == "County of {}" for row in rows)
+    assert any(row["parent_name"] == "Harbour State" for row in rows)
+    overlay = build_lore_overlay(str(world_dir))
+    assert next(row for row in overlay["categories"] if row["id"] == "provinces")["label"] == "Level 1: states"
+    assert any(row.get("kind") == "state" for row in overlay["features"])
+    dossier = build_gazetteer_entry(str(world_dir), "realms:C1")
+    assert next(row for row in dossier["sections"] if row["id"] == "provinces")["title"] == "States"
+    assert "## States" in next((world_dir / "codex" / "_generated" / "realms").glob("Westreach*.md")).read_text()
+    # Removing custom vocabulary restores the original culture, keeping canon.
+    del settings["realm_level_names"]
+    save_lore_overrides(str(world_dir), {"provinces": settings})
+    reapply_to_world(str(world_dir))
+    lore = json.loads((world_dir / "world_lore.json").read_text())
+    assert lore["provinces"][0]["name"] == "Harbour State"
+    assert all(row["term"] == row["generated_term"] for row in lore["provinces"])
+
+
+def test_custom_titles_can_mix_realms_and_world_defaults_without_repartitioning():
+    geometry, _raster, deeper, _rasters = divided(depth=2)
+    lore = {"realms": world()[3]["realms"], "provinces": json.loads(json.dumps(geometry["provinces"]))}
+    settings = {"level_names": {"1": "Region", "2": "District"},
+                "realm_level_names": {"realm_a": {"1": " State {} ", "2": "County"}}}
+    provinces.apply(lore, settings, world()[2]["names"])
+    assert {row["term"] for row in lore["provinces"] if row["realm_id"] == "realm_a"} == {"State of {}"}
+    assert {row["term"] for row in lore["provinces"] if row["realm_id"] == "realm_b"} == {"Region of {}"}
+    rows = divisions.apply(divisions.rows_of(deeper), settings, world()[2]["names"], lore)
+    assert {row["term"] for row in rows if row["realm_id"] == "realm_a"} == {"County of {}"}
+    assert {row["term"] for row in rows if row["realm_id"] == "realm_b"} == {"District of {}"}
+    assert all(row["term"] != "State of {}" for row in geometry["provinces"])
+    assert all(row["term"] != "District of {}" for row in divisions.rows_of(deeper))
+
+
 def test_a_crowded_level_names_its_largest_divisions(tmp_path, monkeypatch):
     from world.lore_map import build_lore_overlay
     from world.lore_override import reapply_to_world, save_lore_overrides

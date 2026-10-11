@@ -1227,6 +1227,17 @@ recorded here before Delta V7 is released.
 
 ## World exploration
 
+- **Countries, states and counties on the map.** Political hierarchy is
+  accessible from Realms & settlements and Map appearance's Borders and
+  places. Choose country → state → county, kingdom → duchy → county, or
+  custom titles for one realm or the world's defaults, with up to four
+  subdivision levels below a realm. Each division stays inside its parent;
+  names, descriptions, child maps, dossiers and exported notes agree.
+- **Realm territories shows the people and borders.** The Life & settlement
+  map opens with realm names, distinct capitals, towns, ports, routes and
+  the first two subdivision levels when available. Crowded labels wait for
+  a closer view. Toggle individual levels in Borders and places; political
+  map choices are remembered separately from other maps and in saved views.
 - **Maps sharpen when opened at a busy moment.** A world opened while the page
   was still laying out its map could keep the blurred overview until you
   zoomed or panned. Sharpening now waits for the map to take its place (up to

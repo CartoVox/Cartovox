@@ -82,12 +82,10 @@
           state,
           escapeHtml: actions.escapeHtml,
           load: () => loadWorldExploration(),
-          setLayer: (id, on) => {
-            if (!state.loreOverlayCategories) state.loreOverlayCategories = new Set();
-            if (on) state.loreOverlayCategories.add(id); else state.loreOverlayCategories.delete(id);
-            if (on && !state.loreOverlayEnabled) setLoreOverlayEnabled(true);
-            else { renderLoreOverlay(); saveLoreOverlayChoices(); }
-          },
+          enabled: () => services.worldExplorationDomain.overlayEnabled(),
+          categories: () => services.worldExplorationDomain.overlayCategories(),
+          setLayer: (id, on) => services.worldExplorationDomain.setCategory(id, on),
+          openHierarchy: () => actions.openPoliticalDivisions(),
         });
       }
 
@@ -157,7 +155,9 @@
       }
 
       function refreshLoreOverlayVisibility() {
-        return services.worldExplorationDomain.refreshVisibility();
+        const result = services.worldExplorationDomain.refreshVisibility();
+        services.politicalLayersDomain?.render?.();
+        return result;
       }
 
       function renderLoreOverlay() {

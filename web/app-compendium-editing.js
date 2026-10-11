@@ -20,6 +20,7 @@
           renderActiveCodexView: actions.renderActiveCodexView,
           renderWorldDashboard: actions.renderWorldDashboard,
           loadMapCatalog: () => actions.loadMapCatalog(),
+          refreshLoreMap: async () => { state.loreMapData = null; await actions.loadWorldExploration({force: true}); },
           pauseMapDrawing: () => services.mapDetailDomain.pause(),
           announceInteraction: actions.announceInteraction,
           followJob: () => actions.restoreGenerationState(),
@@ -88,6 +89,13 @@
           save: label => services.loreEditorDomain.save(label),
           fetch: (...args) => window.fetch(...args),
           openChildMap: (id, name, control) => services.regionalProjectsDomain.openRegion(id, name, control),
+          showBorders: async () => {
+            await actions.switchTab('studio');
+            actions.selectMapView('realms');
+            await services.politicalLayersDomain.showHierarchy();
+            const menu = document.getElementById('map-view-menu');
+            if (menu) menu.open = true;
+          },
           changed: () => { state.loreMapData = null; actions.renderLoreOverlay(); actions.loadWorldExploration({ force: true }); },
         });
       }
@@ -245,6 +253,19 @@
         field?.focus();
       }
 
+      async function openPoliticalDivisions() {
+        await actions.switchTab('dossier');
+        await services.loreEditorDomain.load();
+        await services.provinceEditorDomain.render();
+        // Allow the Lore desk to register the mounted section.
+        await new Promise(resolve => window.requestAnimationFrame(resolve));
+        const editor = document.getElementById('lore-editor');
+        if (editor) editor.open = true;
+        const jump = document.querySelector('[aria-label="Jump to a Lore editor section"]');
+        if (jump) { jump.value = 'le-provinces'; jump.dispatchEvent(new Event('change', {bubbles: true})); }
+        document.getElementById('le-provinces-realm')?.focus();
+      }
+
       async function loadLoreOverrides() {
         return services.loreEditorDomain.load();
       }
@@ -277,6 +298,7 @@
         composeCodexEditDomain,
         openDescribeSheet,
         openLoreEditorAt,
+        openPoliticalDivisions,
         loadLoreOverrides,
         refreshWorldData,
         setupLoreEditor,

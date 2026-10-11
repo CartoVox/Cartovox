@@ -186,8 +186,10 @@
           projection: window.AtlasMapProjection, image: () => elements.activeMapImg,
           extras: () => window.AtlasMapExtras.instance,
           loadLandmarks: () => services.worldExplorationDomain.load(),
+          captureLandmarks: () => ({enabled: Boolean(services.worldExplorationDomain.overlayEnabled()),
+            categories: [...services.worldExplorationDomain.overlayCategories()], realm: state.relationsRealm || ''}),
           applyLandmarks: value => {
-            state.loreOverlayCategories = new Set(value.categories);
+            state[currentMapView()?.id === 'realms' ? 'realmOverlayCategories' : 'loreOverlayCategories'] = new Set(value.categories);
             state.relationsRealm = value.realm;
             services.worldExplorationDomain.setLoreEnabled(value.enabled);
             services.worldExplorationDomain.render();

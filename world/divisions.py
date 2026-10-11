@@ -564,6 +564,9 @@ def apply(rows: Sequence[Mapping[str, Any]], overrides: Any, names: Optional[Map
         seat = str(row.get("seat") or "") if row.get("manor") else str(
             cities.get(row.get("seat_id")) or row.get("seat") or row.get("seat_id") or "")
         row["seat"] = seat
+        row["generated_term"] = row.get("generated_term") or row.get("term") or "Division of {}"
+        row["term"] = provinces.term_for(overrides, str(row.get("realm_id")),
+                                          int(row.get("level") or 2), row["generated_term"])
         row["generated_name"] = provinces.name_for(row.get("term"), seat)
         edit = edits.get(str(row.get("id"))) or {}
         row["name"] = edit.get("name") or row["generated_name"]
@@ -972,13 +975,15 @@ def overlay_layers(world_dir: str, lore: Mapping[str, Any], segments_of, feature
     config = provinces._read(os.path.join(world_dir, "world_config.json"), {}) or {}
     radius = float(config.get("radius_km") or 6100.0)
     step = max(1, w // 1440) if w else 1
+    settings = (provinces._read(os.path.join(world_dir, "lore_overrides.json"), {}) or {}).get("provinces")
     for value, point in (drawn.get("labels") or {}).items():
         row = realm_rows.get(int(value))
         if row is None:
             continue
+        title = term_word(provinces.term_for(settings, str(row["id"]), 0, "Realm of {}"))
         label = feature(f"realm_label_{row['id']}", names[int(value)], "realm_borders",
                         point["lat"], point["lon"], source="realms",
-                        properties={"kind": "realm", "realm": names[int(value)]},
+                        properties={"kind": title.lower(), "realm": names[int(value)]},
                         lore={"summary": str(row.get("government_type") or "A realm")
                               + (f", its capital {row['capital']}." if row.get("capital") else "."),
                               "codex_view": "realms"})

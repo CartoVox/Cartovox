@@ -83,6 +83,14 @@
       return `cartovox.loreOverlay.${state.activeWorldId || 'none'}`;
     }
 
+    const politicalDefaults = new Set(['realm_borders', 'provinces', 'divisions_2',
+      'capitals', 'settlements', 'ports', 'roads', 'sea_lanes', 'railways', 'drawn_realms', 'drawn_cities']);
+    const isRealmMap = () => currentMapView()?.id === 'realms';
+    const overlayEnabled = () => isRealmMap() ? state.realmOverlayEnabled !== false : state.loreOverlayEnabled;
+    const overlayCategories = () => isRealmMap()
+      ? (state.realmOverlayCategories || politicalDefaults) : (state.loreOverlayCategories || new Set());
+    let renderedMapView = null;
+
     function saveLoreOverlayChoices() {
       if (!state.activeWorldId) return;
       try {
@@ -93,6 +101,8 @@
           // arrives with its own default rather than unticked.
           known: Array.from(state.loreOverlayKnown || []),
           sculpt: state.sculptLandmarks !== false,
+          realm_enabled: state.realmOverlayEnabled !== false,
+          realm_categories: Array.from(state.realmOverlayCategories || politicalDefaults),
         }));
       } catch (_) { /* local persistence may be unavailable */ }
     }
@@ -117,31 +127,44 @@
       state.loreOverlayKnown = new Set(
         [...valid, ...(Array.isArray(saved?.known) ? saved.known : [])]);
       state.loreOverlayEnabled = Boolean(saved?.enabled);
+      state.realmOverlayEnabled = saved?.realm_enabled !== false;
+      state.realmOverlayPanelOpen = false;
+      state.realmOverlayCategories = new Set(Array.isArray(saved?.realm_categories)
+        ? saved.realm_categories.filter(value => valid.has(value))
+        : [...politicalDefaults].filter(value => valid.has(value)));
+      // New subdivisions arrive on the political sheet, while known layers
+      // that the author switched off keep their choice.
+      if (Array.isArray(saved?.realm_categories) && Array.isArray(saved?.known)) {
+        const known = new Set(saved.known);
+        for (const id of politicalDefaults) if (valid.has(id) && !known.has(id)) state.realmOverlayCategories.add(id);
+      }
       state.sculptLandmarks = saved?.sculpt !== false;
     }
 
     function refreshLoreOverlayVisibility() {
       const view = currentMapView();
+      if (renderedMapView !== view?.id && state.loreMapData) { renderLoreOverlay(); return; }
       syncLoreOverlay();
       const canPlace = Boolean(
         view && view.layout === 'world-map' && view.inspectable !== false);
       const hotspots = (state.loreMapData?.features || []).some(row => row.category === 'hotspots')
         || Boolean(state.hotspotAreaDraft && !state.hotspotAreaDraft.map);
       const editing = sculpting();
-      const visible = (state.loreOverlayEnabled || hotspots || editing) && canPlace && state.loreMapData;
+      const enabled = overlayEnabled();
+      const visible = (enabled || hotspots || editing) && canPlace && state.loreMapData;
       elements.loreMapOverlay?.classList.toggle('is-sculpting', editing);
       // While a hotspot is being placed, a click inside an area places, not opens.
       elements.loreMapOverlay?.classList.toggle('is-placing', Boolean(context.hotspotPlacing?.()));
       elements.loreMapOverlay?.classList.toggle('hidden', !visible);
       elements.loreOverlayPanel?.classList.toggle(
-        'hidden', !state.loreOverlayEnabled);
+        'hidden', !enabled || (isRealmMap() && !state.realmOverlayPanelOpen));
       const button = doc.getElementById('btn-lore-overlay');
-      button?.setAttribute('aria-pressed', String(state.loreOverlayEnabled));
+      button?.setAttribute('aria-pressed', String(Boolean(enabled)));
       if (button) {
-        button.textContent = state.loreOverlayEnabled
+        button.textContent = enabled
           ? 'Landmarks on' : 'Landmarks';
       }
-      if (state.loreOverlayEnabled && !canPlace) {
+      if (enabled && !canPlace) {
         const note = doc.getElementById('lore-overlay-note');
         if (note) {
           note.textContent =
@@ -157,7 +180,7 @@
     function declutterProvinceNames() {
       const labels = [...(elements.loreMapOverlay?.querySelectorAll(
         '.lore-label.is-province, .lore-label.is-division, .lore-label.is-realm, '
-        + '.lore-label.is-religion, .lore-label.is-culture') || [])];
+        + '.lore-label.is-religion, .lore-label.is-culture, .lore-place-name') || [])];
       labels.forEach(label => label.classList.remove('is-crowded'));
       const kept = [];
       const crowded = [];
@@ -176,13 +199,15 @@
       const svg = elements.loreMapOverlay;
       const choices = elements.loreOverlayCategories;
       if (!data || !svg || !choices) return;
+      renderedMapView = currentMapView()?.id;
+      const selected = overlayCategories();
       const colour = new Map(
         (data.categories || []).map(row => [row.id, row.colour]));
       const always = new Set((data.categories || []).filter(row => row.always).map(row => row.id));
       choices.innerHTML = (data.categories || []).filter(category => !category.always).map(category => `
         <label>
           <input type="checkbox" data-lore-category="${escapeHtml(category.id)}"
-                 ${state.loreOverlayCategories.has(category.id) ? 'checked' : ''}
+                 ${selected.has(category.id) ? 'checked' : ''}
                  ${category.count ? '' : `disabled data-disabled-reason="No ${escapeHtml(category.label).toLowerCase()} are available in this world."`}>
           <i class="${category.geometry === 'line' ? 'is-route' : ''}"
              style="--marker-colour:${escapeHtml(category.colour)}"></i>
@@ -191,11 +216,11 @@
         </label>`).join('');
       // Hotspots are the author's navigation and show with or without the
       // Landmarks overlay; everything else follows it and its filters.
-      const drawn = state.loreOverlayEnabled || sculpting();
+      const drawn = overlayEnabled() || sculpting();
       const visible = (data.features || []).filter(feature => always.has(feature.category)
-        || (drawn && state.loreOverlayCategories.has(feature.category)));
+        || (drawn && selected.has(feature.category)));
       const visibleRoutes = drawn ? (data.routes || []).filter(route =>
-        state.loreOverlayCategories.has(route.category)) : [];
+        selected.has(route.category)) : [];
       renderRelationsChoice();
       // Every realm tinted by its stance toward the chosen one, under the
       // routes and marks (world/realm_shapes.py, world/diplomacy.py).
@@ -217,7 +242,7 @@
       // Where an imported map's faiths and peoples are held, filled under
       // the routes; each area in its own colour when the file gave one.
       const areaFills = drawn ? (data.areas || []).filter(area =>
-        state.loreOverlayCategories.has(area.category)).map(area =>
+        selected.has(area.category)).map(area =>
         `<path class="lore-area is-${escapeHtml(area.category)}" data-lore-area="${escapeHtml(area.id)}"
                fill-rule="evenodd" style="--tint:${escapeHtml(area.colour || colour.get(area.category) || '#b69ae0')}"><title>${escapeHtml(area.name)}</title></path>`).join('') : '';
       const markerMarkup = visible.map(feature => {
@@ -227,7 +252,7 @@
           // so is a realm's or a province's name, set where its land is.
           const centred = named;
           return `<g class="lore-marker lore-label is-${escapeHtml(feature.label_kind || 'place')}"
-                     data-rank="${Number(feature.area_km2) || 0}"
+                     data-rank="${(feature.label_kind === 'realm' ? 1e12 : 0) + (Number(feature.area_km2) || 0)}"
                      tabindex="0" role="button"
                      aria-label="${escapeHtml(feature.name)}" data-lore-feature="${escapeHtml(feature.id)}"
                      data-lat="${Number(feature.lat)}" data-lon="${Number(feature.lon)}"
@@ -245,6 +270,8 @@
                   style="--marker-colour:${escapeHtml(colour.get(feature.category) || '#e4b85f')}">
                   <circle class="lore-marker-ring" r="${radius}"></circle>
                   <g class="lore-marker-glyph">${markerGlyph(feature.icon)}</g>
+                  ${isRealmMap() && ['capitals', 'settlements', 'ports'].includes(feature.category)
+                    ? `<text class="lore-label-text lore-place-name" data-rank="${feature.category === 'capitals' ? 1e10 : 0}" x="10" dy="4">${escapeHtml(feature.name)}</text>` : ''}
                   <title>${escapeHtml(feature.name)}</title>
                 </g>`;
       }).join('');
@@ -290,7 +317,7 @@
     }
 
     function relationTints() {
-      if (!state.loreOverlayEnabled || !state.relationsRealm) return [];
+      if (!overlayEnabled() || !state.relationsRealm) return [];
       const shapes = state.realmShapes;
       if (!shapes || shapes.worldId !== state.activeWorldId) { loadRealmShapes(); return []; }
       const lore = state.activeWorldData?.lore || {};
@@ -466,12 +493,22 @@
     }
 
     function setLoreOverlayEnabled(enabled) {
-      state.loreOverlayEnabled = Boolean(enabled && state.activeWorldId);
-      if (state.loreOverlayEnabled && !state.loreMapData) {
+      if (isRealmMap()) state.realmOverlayPanelOpen = Boolean(enabled);
+      state[isRealmMap() ? 'realmOverlayEnabled' : 'loreOverlayEnabled'] = Boolean(enabled && state.activeWorldId);
+      if (overlayEnabled() && !state.loreMapData) {
         loadWorldExploration().then(renderLoreOverlay);
       }
       renderLoreOverlay();
       saveLoreOverlayChoices();
+    }
+
+    function setOverlayCategory(id, on) {
+      if (isRealmMap() && !state.realmOverlayCategories) state.realmOverlayCategories = new Set(politicalDefaults);
+      if (!isRealmMap() && !state.loreOverlayCategories) state.loreOverlayCategories = new Set();
+      const selected = overlayCategories();
+      if (on) selected.add(id); else selected.delete(id);
+      if (on && !overlayEnabled()) setLoreOverlayEnabled(true);
+      else { renderLoreOverlay(); saveLoreOverlayChoices(); }
     }
 
     function setRegionLensArmed(armed) {
@@ -694,7 +731,7 @@
       }
       initialized = true;
       listen(loreButton, 'click', () =>
-        setLoreOverlayEnabled(!state.loreOverlayEnabled));
+        setLoreOverlayEnabled(!overlayEnabled()));
       listen(doc.getElementById('btn-close-lore-overlay'), 'click', () =>
         setLoreOverlayEnabled(false));
       listen(regionButton, 'click', () =>
@@ -712,13 +749,7 @@
       listen(elements.loreOverlayCategories, 'change', event => {
         const input = event.target.closest('[data-lore-category]');
         if (!input) return;
-        if (input.checked) {
-          state.loreOverlayCategories.add(input.dataset.loreCategory);
-        } else {
-          state.loreOverlayCategories.delete(input.dataset.loreCategory);
-        }
-        renderLoreOverlay();
-        saveLoreOverlayChoices();
+        setOverlayCategory(input.dataset.loreCategory, input.checked);
       });
       listen(elements.loreMapOverlay, 'pointerdown',
         event => event.stopPropagation());
@@ -824,6 +855,7 @@
       closeFeature: closeLoreFeature,
       openFeature: openLoreFeature,
       setLoreEnabled: setLoreOverlayEnabled,
+      overlayEnabled, overlayCategories, setCategory: setOverlayCategory,
       setRegionArmed: setRegionLensArmed,
       setClimateArmed: setClimateExplainArmed,
       regionImageUrl,

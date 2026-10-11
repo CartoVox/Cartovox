@@ -118,6 +118,7 @@ def test_overlay_preferences_are_world_scoped_and_drop_unknown_categories():
         "writes": [["cartovox.loreOverlay.world_7", {
             "enabled": True, "categories": ["capitals"], "sculpt": True,
             "known": ["capitals", "wonders"],
+            "realm_enabled": True, "realm_categories": ["capitals"],
         }]],
     }
 
@@ -143,6 +144,29 @@ def test_a_category_added_since_the_last_save_arrives_with_its_default():
     # Ports were offered and turned off: they stay off. Active volcanoes are
     # new since the save and on by default; sea-floor vents are new but off.
     assert result == ["capitals", "active_volcanoes"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_realm_map_preferences_are_separate_and_new_subdivisions_arrive_visible():
+    result = _run("""
+      let saved = {enabled:false, categories:['wonders'], known:['capitals','settlements','realm_borders','provinces'],
+        realm_enabled:true, realm_categories:['capitals','realm_borders']};
+      let view = 'realms';
+      const state = {activeWorldId:'w'};
+      const controller = exploration.create({document:{}, state, currentMapView:()=>({id:view}),
+        storage:{getItem:()=>JSON.stringify(saved), setItem:(_,value)=>{saved=JSON.parse(value);}}});
+      const data = {categories:['capitals','settlements','realm_borders','provinces','divisions_2','wonders']
+        .map(id=>({id,default:id==='wonders'}))};
+      controller.restoreChoices(data);
+      const political = [...controller.overlayCategories()];
+      controller.overlayCategories().delete('divisions_2');
+      controller.saveChoices(); controller.restoreChoices(data);
+      const kept = [...controller.overlayCategories()];
+      view='relief';
+      return {political,kept,relief:[...controller.overlayCategories()],enabled:controller.overlayEnabled()};
+    """)
+    assert result == {"political": ["capitals", "realm_borders", "divisions_2"],
+                      "kept": ["capitals", "realm_borders"], "relief": ["wonders"], "enabled": False}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
