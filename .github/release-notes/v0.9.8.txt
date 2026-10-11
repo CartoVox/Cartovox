@@ -1101,7 +1101,9 @@ recorded here before Delta V7 is released.
 - **Maps sharpen when opened at a busy moment.** A world opened while the page
   was still laying out its map could keep the blurred overview until you
   zoomed or panned. Sharpening now waits for the map to take its place (up to
-  five seconds) before settling for the overview.
+  five seconds) before settling for the overview, including when the map
+  picture itself has not been laid out yet (on a busy machine about 1 opening
+  in 30 still stayed blurred that way; now none in 90).
 - **Planet card buttons are easy to tap on phones.** Fold and Close each keep a
   full 24-pixel target when the card's header closes up, instead of a 22-pixel
   Fold squeezed beside Close.

@@ -156,6 +156,33 @@ def test_visible_tiles_cover_retina_demand_and_wrap_the_seam():
     assert 0 in xs and 2 ** (data['seam']['level'] + 1) - 1 in xs
 
 
+def test_a_map_not_yet_laid_out_is_unplaced_not_finished():
+    """The first request of a busy page can come before the image has a box.
+
+    The plate cannot be placed then, and the answer must be 'unplaced' so the
+    caller waits for the layout (map-detail retries up to 5 s). It answered
+    false, which fell back to the plain map for good: 3 of 90 loaded openings
+    never sharpened, and the visual baselines timed out waiting for them.
+    """
+    module = Path(__file__).parents[1] / "web/map-tiles.js"
+    result = subprocess.run(["node", "-e", f"""
+      const m = require({json.dumps(str(module))});
+      const view = {{id:'relief', layout:'world-map', geo_frame:null,
+        resolution:{{tiles:{{revision:'r', max_level:4, endpoint:'/t'}},
+                     source_dimensions:{{width:96, height:48}}}}}};
+      const image = {{offsetLeft:0, offsetTop:0, offsetWidth:0, offsetHeight:0,
+        complete:false, naturalWidth:0, getBoundingClientRect:() => ({{left:0, top:0, width:0, height:0}})}};
+      const viewport = {{getBoundingClientRect:() => ({{left:0, top:0, width:1280, height:720}})}};
+      const tiles = m.create({{document:{{getElementById:id => id === 'map-viewport' ? viewport : null}},
+        state:{{mapZoom:1}}, elements:{{activeMapImg:image}},
+        mapGeometry:{{geoRect:box => box.width > 0 && box.height > 0 ? box : null}},
+        projection:null, selection:() => 'auto', currentMapView:() => view,
+        devicePixelRatio:() => 1}});
+      tiles.render(view).then(answer => process.stdout.write(JSON.stringify(answer)));
+    """], capture_output=True, text=True, check=True)
+    assert json.loads(result.stdout) == "unplaced"
+
+
 @pytest.mark.parametrize('projection', ['equal-earth', 'mollweide', 'robinson',
                                        'mercator', 'gott', 'cahill', 'waterman'])
 def test_presentation_tiles_have_coherent_terrain_and_transparent_frames(world, projection):

@@ -146,7 +146,11 @@
       if (disposed || !eligible(view)) { clear(); return false; }
       const image = elements.activeMapImg, viewport = node('map-viewport');
       const rect = layout();
-      if (!rect || !viewport) return false;
+      // An image the page has not laid out yet has no box to place the
+      // plate in. That is a map still being placed, not one with nothing to
+      // draw: answering false here let the first request of a busy page
+      // fall back to the plain map for good, never sharpened.
+      if (!rect || !viewport) return 'unplaced';
       const imageBox = image.getBoundingClientRect();
       const source = view.resolution.source_dimensions;
       const dimensions = image.complete && image.naturalWidth
