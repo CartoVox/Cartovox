@@ -15,7 +15,7 @@ import {pick, gauss} from './cartovox-settlement-rng.js';
 import {dist, unit, sub, add, scale as vscale} from './cartovox-settlement-geom.js';
 import {roadWidth} from './cartovox-settlement-transport.js';
 
-export const ARCHETYPES=['linear','green','crossroads','radial','organic','harbour','hilltop','twin'];
+export const ARCHETYPES=['linear','green','crossroads','radial','organic','harbour','hilltop','twin','boroughs'];
 
 const TAU=Math.PI*2;
 const rot=(p,a)=>[p[0]*Math.cos(a)-p[1]*Math.sin(a),p[0]*Math.sin(a)+p[1]*Math.cos(a)];
@@ -57,6 +57,7 @@ export function chooseArchetype(recipe,rng){
  const bearings=(Array.isArray(b.roadBearings)?b.roadBearings:[]).map(r=>typeof r==='number'?r:r?.bearing_deg).filter(Number.isFinite);
  if(b.port||water==='coast')return 'harbour';
  if(relief>220)return 'hilltop';
+ if(b.population>=12000)return 'boroughs';
  if(bearings.length>=4)return 'radial';
  if(bearings.length>=2){
   // two roads meeting at a sharp angle make a crossroads; opposed ones make a street
@@ -84,7 +85,31 @@ export function planSeed(archetype,radius,rng,context={}){
 
  const main=Math.max(6,Math.round(radius*2/block));
 
- if(archetype==='linear'){
+ if(archetype==='boroughs'){
+  // Three centres that grew together. Their streets share one planar graph: the
+  // connections and intersections are real streets, not overlapping town drawings.
+  const centres=[[-radius*.38,-radius*.2],[radius*.38,-radius*.16],[0,radius*.43]];
+  const names=['Old quarter','Chartered quarter','Garden quarter'];
+  const R=radius*.55;
+  centres.forEach(([cx,cy],k)=>{
+   const local=p=>[p[0]+cx,p[1]+cy];
+   if(k===1){
+    const turn=.18+rng()*.22,step=Math.max(block*1.3,R/3.5);
+    for(let t=-R;t<=R;t+=step){
+     add2([local(rot([-R,t],turn)),local(rot([R,t],turn))],3,5,'borough-lane');
+     add2([local(rot([t,-R],turn)),local(rot([t,R],turn))],3,5,'borough-lane');
+    }
+   }else{
+    for(const fraction of [.4,.72,1])add2(ringPath(R*fraction,rng,10+k*2,k?.21:.1).map(local),3,5,'borough-loop');
+    for(let i=0;i<5;i++){
+     const a=(i+.3)/5*TAU;
+     add2([local([0,0]),local([Math.cos(a)*R*1.15,Math.sin(a)*R*1.15])],i===0?4:3,i===0?7:5,'borough-lane');
+    }
+   }
+   anchors.push({kind:'market',pt:place([cx,cy]),importance:k?.8:1,label:names[k]});
+  });
+  for(let i=0;i<3;i++)add2(wander(centres[i],centres[(i+1)%3],rng,5,radius*.035),5,9,'main');
+ }else if(archetype==='linear'){
   // A street village: one through road with back lanes and cross connectors. The
   // ladder is what encloses blocks; a lone street would enclose nothing.
   //
@@ -156,9 +181,20 @@ export function planSeed(archetype,radius,rng,context={}){
   // 45-70 m deep and 35-60 m wide without being told to.
   const shore=radius*.85,L=radius*2.05;
   add2(wander([-L/2,shore],[L/2,shore],rng,main,radius*.05),4,8,'quay');
-  // Rows of burgage plots run back from the quay; a bigger port has more of them
-  // rather than a longer waterfront.
-  const backs=Math.max(2,Math.min(7,2+Math.round(Math.sqrt((context.lots??60)/70))));
+  // A large port has neighbourhoods inland of its waterfront, rather than endlessly
+  // repeating quay rows. They all feed the same graph and the same water fitting.
+  const large=(context.lots??60)>1500;
+  if(large){
+   const quarters=planSeed('boroughs',radius*.86,rng,{...context,axis:0,stretch:[1,1]});
+   const shift=shore-radius*.95;
+   for(const line of quarters.lines)add2(line.pts.map(([x,y])=>[x,y+shift]),line.cls,line.width,line.role);
+   for(const anchor of quarters.anchors){
+    const pt=[anchor.pt[0],anchor.pt[1]+shift];
+    anchors.push({...anchor,pt:place(pt)});
+    add2([pt,[pt[0],shore+block*.2]],4,7,'main');
+   }
+  }
+  const backs=large?3:Math.max(2,Math.min(7,2+Math.round(Math.sqrt((context.lots??60)/70))));
   for(let k=1;k<=backs;k++){
    const y=shore-k*block*(1.05+rng()*.3);
    add2(wander([-L/2*(1-k*.06),y],[L/2*(1-k*.06),y],rng,main,radius*.05),k===1?5:3,k===1?8:5,'back');
@@ -168,7 +204,7 @@ export function planSeed(archetype,radius,rng,context={}){
    const x=-L/2+i*L/lanes;
    add2([[x*.95,shore+block*.3],[x*.9,shore-(backs+.6)*block*1.5]],3,4.5,'lane');
   }
-  anchors.push({kind:'quay',pt:place([0,shore]),importance:1},{kind:'market',pt:place([0,shore-block]),importance:.9});
+  anchors.push({kind:'quay',pt:place([0,shore]),importance:1},{kind:'market',pt:place([0,shore-block]),importance:.9,...(large?{label:'Harbour quarter'}:{})});
  }else if(archetype==='twin'){
   // Two neighbourhoods that grew together: each has its own loop and centre, joined by
   // a single link road. The join is usually the narrowest part of the built-up area.

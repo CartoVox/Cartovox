@@ -193,10 +193,12 @@ export function assignWards(blocks,context={}){
  const areas=blocks.map(b=>b.area).sort((a,b)=>a-b);
  const median=areas[Math.floor(areas.length/2)]||1;
  const centre=anchors.find(a=>a.kind==='market'||a.kind==='green')?.pt||[0,0];
+ const centres=anchors.filter(a=>a.label&&a.kind==='market');
  const far=Math.max(...blocks.map(b=>dist(b.centroid,centre)))||1;
 
  for(const b of blocks){
-  b.dCore=dist(b.centroid,centre)/far;
+  b.dCore=(centres.length?Math.min(...centres.map(a=>dist(b.centroid,a.pt))):dist(b.centroid,centre))/far;
+  if(centres.length)b.district=centres.reduce((a,c)=>dist(b.centroid,a.pt)<=dist(b.centroid,c.pt)?a:c).label;
   b.access=Math.max(...b.streets.map(s=>s.cls),1);
   b.dWater=water.length?Math.min(...water.map(w=>dist(b.centroid,w))):Infinity;
   b.ward='residential';
@@ -206,6 +208,10 @@ export function assignWards(blocks,context={}){
  // open ground at the centre: a market for a town, a green for a village
  const openCount=Math.max(1,Math.round(1+population/15000));
  let opened=0;
+ for(const anchor of centres){
+  const nearest=byCore.filter(b=>b.ward==='residential'&&b.area>=120).sort((a,b)=>dist(a.centroid,anchor.pt)-dist(b.centroid,anchor.pt)||a.id-b.id)[0];
+  if(nearest){nearest.ward='market';opened++;}
+ }
  for(const b of byCore){
   if(opened>=openCount)break;
   if(b.area<120)continue;

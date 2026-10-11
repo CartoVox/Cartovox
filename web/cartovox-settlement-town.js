@@ -19,7 +19,7 @@ import {siteTerrain,conformStreets,markSteppedLanes,STEEP_GROUND} from './cartov
 
 /* Plans with a main axis. On a regional slope of 1 in 20 or more that axis is laid
    along the contour, so the main street runs across the slope rather than up it. */
-const AXIAL=new Set(['linear','crossroads','organic','twin']);
+const AXIAL=new Set(['linear','crossroads','organic','twin','boroughs']);
 function contourAxis(axis,uphill){
  const along=Math.atan2(uphill[1],uphill[0])+Math.PI/2;
  // Of the two ways along the contour, the one nearer the seeded axis, so the plan's
@@ -99,7 +99,7 @@ function attempt(archetype,radius,seed,context){
  const lots=blocks.flatMap(b=>subdivideBlock(b,s,{wards,dense}));
  // A church's length from the place it serves: a chapel of twenty metres in a hamlet, a
  // parish church of forty in a market town, a great church of a hundred in a capital.
- const buildings=buildingsFor(lots,s,{wards,churchLength:Math.max(18,Math.min(105,12+.85*Math.sqrt(context.population||400)))});
+ const buildings=buildingsFor(lots,s,{wards,maxAspect:archetype==='boroughs'?3.1:undefined,churchLength:Math.max(18,Math.min(105,12+.85*Math.sqrt(context.population||400)))});
  return {graph,blocks,lots,buildings,spurs:pruned.spurs,bridges,shore:fitted?.shore||[],site,anchors,axis,faces,diagnostics};
 }
 
@@ -286,6 +286,7 @@ export function townReport(town){
  const buildable=town.blocks.filter(x=>!WARDS[x.ward]?.open);
  return {
   archetype:town.archetype,
+  centres:town.anchors.filter(a=>a.label).map(a=>({name:a.label,point:a.pt})),
   detail_band:town.band,
   blocks:town.blocks.length,
   lots:town.lots.length,

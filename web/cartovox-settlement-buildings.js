@@ -263,7 +263,7 @@ export function buildingsFor(lots,streams,options={}){
   // Cap the proportion. A narrow street frontage running deep is the correct burgage
   // form, but past about 3:1 a dwelling stops reading as one and becomes a wall.
   // A terraced row in the core runs deeper: front and back ranges on a narrow burgage plot.
-  const CAP=3.2+(row?Math.max(0,core-.5)*2.4:0),span=fit.hi-fit.lo;
+  const CAP=options.maxAspect??(3.2+(row?Math.max(0,core-.5)*2.4:0)),span=fit.hi-fit.lo;
   if(d>w*CAP){
    const widened=Math.min(span,d/CAP);
    if(widened>w){const grow=widened-w;fit.lo-=grow/2;fit.hi+=grow/2;w=widened;}

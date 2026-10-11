@@ -261,6 +261,7 @@ class Fabric:
     buildings: List[Building] = field(default_factory=list)
     streets: List[List[Point]] = field(default_factory=list)
     ward_centres: Dict[str, Point] = field(default_factory=dict)
+    districts: List[dict] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -668,10 +669,51 @@ def build_fabric(*, outline: Sequence[Point], centre: Point, radius: float,
                  orient: float = 0.0, axis: float = 0.0, stretch: float = 1.0,
                  keep_out: Optional[Callable[[float, float], bool]] = None,
                  water: Optional[Sequence[Point]] = None,
-                 has_docks: bool = False, has_temple: bool = True) -> Fabric:
+                 has_docks: bool = False, has_temple: bool = True,
+                 districts: bool = False) -> Fabric:
     """Plan one town: streets, then blocks, then lots, then buildings."""
     area = polygon_area(outline) or (math.pi * radius * radius)
     nominal_block = area * 0.016 * max(0.25, block_scale)
+
+    if districts and archetype != "strip":
+        # Voronoi half-planes partition the ground exactly. Each quarter has its
+        # own street family, but no pair of quarters can claim the same building
+        # plot. Local detail is an authored design inference, not surveyed history.
+        cx, cy = centre
+        seeds = [(cx-radius*.32, cy-radius*.18),
+                 (cx+radius*.34, cy-radius*.14), (cx, cy+radius*.36)]
+        families = [archetype, "organic", "grid" if archetype != "grid" else "rings"]
+        result = Fabric()
+        labels = ["Old quarter", "Merchant quarter", "New quarter"]
+        for index, point in enumerate(seeds):
+            cell = list(outline)
+            for other in seeds:
+                if other == point:
+                    continue
+                nx, ny = other[0]-point[0], other[1]-point[1]
+                offset = (other[0]**2+other[1]**2-point[0]**2-point[1]**2)/2
+                cell = clip_halfplane(cell, nx, ny, offset)
+            if len(cell) < 3:
+                continue
+            middle = polygon_centroid(cell)
+            reach = max(math.hypot(x-middle[0], y-middle[1]) for x,y in cell)
+            local = build_fabric(outline=cell, centre=middle, radius=reach,
+                archetype=families[index], rng=rng, block_scale=block_scale*1.7,
+                lot_scale=lot_scale, irregularity=irregularity,
+                slum_share=slum_share, orient=orient+index*.18, axis=axis,
+                keep_out=keep_out, water=water, has_docks=has_docks,
+                has_temple=has_temple)
+            result.blocks.extend(local.blocks)
+            result.buildings.extend(local.buildings)
+            result.streets.extend(local.streets)
+            result.districts.append({"name":labels[index], "centre":middle,
+                "pattern":families[index], "polygon":cell, "streets":local.streets})
+        for key in WARDS:
+            members = [polygon_centroid(b.polygon) for b in result.blocks if b.ward == key]
+            if members:
+                result.ward_centres[key] = (sum(p[0] for p in members)/len(members),
+                                           sum(p[1] for p in members)/len(members))
+        return result
 
     if archetype == "grid":
         blocks, streets = grid_blocks(

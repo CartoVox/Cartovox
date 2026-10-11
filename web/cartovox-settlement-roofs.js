@@ -135,6 +135,18 @@ export function buildingArtwork(footprint,roof,angle,p,options={}){
  // A single ground shape under everything keeps the silhouette clean where ranges meet.
  out.push(poly(footprint,paint.wall,paint.ink,.8));
  const ordered=[...ranges].sort((x,y)=>y.w*y.d-x.w*x.d);
+ const lift=Math.max(0,Math.min(5,options.lift??2));
+ // Decorative bird's-eye elevation; the editable ground footprint stays put.
+ for(const r of ordered){
+  const at=(x,y)=>[r.cx+u[0]*x+v[0]*y,r.cy+u[1]*x+v[1]*y];
+  const corners=[at(-r.w/2,-r.d/2),at(r.w/2,-r.d/2),at(r.w/2,r.d/2),at(-r.w/2,r.d/2)];
+  if(lift)for(let i=0;i<4;i++){
+   const a=corners[i],b=corners[(i+1)%4];
+   if(b[0]-a[0]>0)continue;
+   out.push(poly([a,b,[b[0],b[1]-lift],[a[0],a[1]-lift]],paint.wall,paint.eave,.35));
+  }
+ }
+ out.push(`<g data-roof-elevation="${n(lift)}" transform="translate(0 ${n(-lift)})">`);
  for(const r of ordered)out.push(range(r,u,v,paint,['adobe','pavilion','technological','crystal'].includes(options.style)?options.style:roof.form||'gable',detail));
  if(detail&&options.chimney){
   const main=ordered[0],hw=main.w/2,hd=main.d/2;
@@ -147,5 +159,14 @@ export function buildingArtwork(footprint,roof,angle,p,options={}){
    [cx+u[0]*s+v[0]*s,cy+u[1]*s+v[1]*s],[cx-u[0]*s+v[0]*s,cy-u[1]*s+v[1]*s],
   ],paint.ridge,paint.ink,.5));
  }
+ if(options.landmark&&['medieval','pavilion'].includes(options.style||'medieval')){
+  const main=ordered[0],x=main.cx,y=main.cy,r=Math.max(.8,Math.min(4,Math.min(main.w,main.d)*.23));
+  const metal=mix(p.road,p.roof,.2),sun=mix(metal,p.paper,.45);
+  out.push(`<g data-civic-crown="${options.landmark}"><ellipse cx="${n(x)}" cy="${n(y-r*.6)}" rx="${n(r)}" ry="${n(r*.58)}" fill="${paint.wall}" stroke="${paint.ink}" stroke-width=".5"/>`
+   +`<path d="M${n(x-r)} ${n(y-r*.6)}Q${n(x-r*.9)} ${n(y-r*2.5)} ${n(x)} ${n(y-r*2.5)}Q${n(x+r*.9)} ${n(y-r*2.5)} ${n(x+r)} ${n(y-r*.6)}Z" fill="${metal}" stroke="${paint.ink}" stroke-width=".5"/>`
+   +`<path d="M${n(x-r*.65)} ${n(y-r*.65)}Q${n(x-r*.6)} ${n(y-r*2)} ${n(x)} ${n(y-r*2.2)}" fill="none" stroke="${sun}" stroke-width="${n(r*.3)}"/>`
+   +`<path d="M${n(x)} ${n(y-r*2.5)}v${n(-r*.5)}" stroke="${paint.ink}" stroke-width=".6"/></g>`);
+ }
+ out.push('</g>');
  return out.join('');
 }

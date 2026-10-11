@@ -32,6 +32,10 @@ export function validateEditableScene(scene){
 export function featurePoints(f){return f.geometry.type==='Polygon'?f.geometry.coordinates[0].slice(0,-1):f.geometry.coordinates;}
 export function featureCentre(f){const pts=featurePoints(f),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);return [(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...ys)+Math.max(...ys))/2];}
 function withPoints(f,pts){f.geometry.coordinates=f.geometry.type==='Polygon'?[[...pts,[...pts[0]]]]:pts;return f;}
+function transformRoof(feature,transform,scale=1){
+ const ranges=feature.properties.roof?.ranges;if(!Array.isArray(ranges))return;
+ for(const range of ranges){const [x,y]=transform([range.cx,range.cy]);range.cx=x;range.cy=y;range.w*=scale;range.d*=scale;}
+}
 export class SettlementEdits{
  constructor(scene){this.scene=clone(validateEditableScene(scene));this.past=[];this.future=[];}
  propose(command){
@@ -60,7 +64,8 @@ export class SettlementEdits{
    Object.assign(after.properties,clone(command.properties));
   }else if(command.action==='transform'){
    const [cx,cy]=featureCentre(after),dx=finite(command.dx??0,-1e6,1e6,'Horizontal movement'),dy=finite(command.dy??0,-1e6,1e6,'Vertical movement'),scale=finite(command.scale??1,.02,50,'Scale'),angle=finite(command.angle??0,-3600,3600,'Rotation')*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
-   withPoints(after,featurePoints(after).map(([x,y])=>[cx+(x-cx)*scale*c-(y-cy)*scale*s+dx,cy+(x-cx)*scale*s+(y-cy)*scale*c+dy]));after.properties.angle=(after.properties.angle||0)+angle;
+   const transform=([x,y])=>[cx+(x-cx)*scale*c-(y-cy)*scale*s+dx,cy+(x-cx)*scale*s+(y-cy)*scale*c+dy];
+   withPoints(after,featurePoints(after).map(transform));transformRoof(after,transform,scale);after.properties.angle=(after.properties.angle||0)+angle;
   }else if(command.action==='points'){
    withPoints(after,clone(command.points));after.properties.freeform=true;
   }else throw Error('Unknown edit.');
@@ -84,7 +89,7 @@ export class SettlementEdits{
    if(command.action==='transform-many'){
     after=clone(before);
     const dx=finite(command.dx??0,-1e6,1e6,'Horizontal movement'),dy=finite(command.dy??0,-1e6,1e6,'Vertical movement');
-    withPoints(after,featurePoints(after).map(([x,y])=>[x+dx,y+dy]));
+    const transform=([x,y])=>[x+dx,y+dy];withPoints(after,featurePoints(after).map(transform));transformRoof(after,transform);
    }else if(command.action==='properties-many'){
     after=clone(before);Object.assign(after.properties,clone(command.properties||{}));
    }

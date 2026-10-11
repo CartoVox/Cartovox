@@ -196,7 +196,9 @@ def test_a_grid_town_and_a_ring_town_are_built_of_different_blocks():
     # around the square. Blocks at the wall are cut by it and may be any shape,
     # so it is the streets that carry the difference.
     assert max(len(line) for line in rings["streets"]) > 4, "ring streets are arcs"
-    assert max(len(line) for line in grid["streets"]) == 2, "grid streets are straight"
+    assert grid["districts"][0]["pattern"] == "grid"
+    assert max(len(line) for line in grid["districts"][0]["streets"]) == 2, "the chartered quarter has straight streets"
+    assert len({quarter["pattern"] for quarter in grid["districts"]}) == 3
     assert city_plans.STREET_DESCRIPTIONS["grid"] != city_plans.STREET_DESCRIPTIONS["rings"]
 
 

@@ -9,6 +9,7 @@ import {validateWaterSystem,waterGeometry,waterReport} from './cartovox-settleme
 import {chooseSettlementShape,settlementBoundary} from './cartovox-settlement-shape.js';
 import {planTown,townReport} from './cartovox-settlement-town.js';
 import {buildingArtwork} from './cartovox-settlement-roofs.js';
+import {illustrationDefinitions,wallArtwork,precinctArtwork} from './cartovox-settlement-illustration.js';
 import {WARDS} from './cartovox-settlement-blocks.js';
 import {convexHull as hullOf,simplify as simplifyRing} from './cartovox-settlement-geom.js';
 import {builtOutline,surveyedWall,wallCircuit,floodplainRings} from './cartovox-settlement-outline.js';
@@ -21,7 +22,7 @@ import {siteTerrain,gradedWay,MAX_ROAD_GRADE,STEEP_GROUND} from './cartovox-sett
 import {terracePlots,terraceReport} from './cartovox-settlement-terraces.js';
 import {ROAD_KINDS,RAIL_KINDS,isRail,roadWidth,clippedLines,railSvg} from './cartovox-settlement-transport.js';
 export {waterReport} from './cartovox-settlement-water.js';
-export const VERSION='4.1.0';
+export const VERSION='4.2.0';
 export const PALETTES={
  // Aligned with the app's own art directions in world/cartography.py, so a settlement
  // drawn beside an Illustrated adventure world map belongs to the same atlas.
@@ -129,7 +130,7 @@ export function validateRecipe(input){
   }
  }
  const blockPlanner=(r.planner??'blocks')==='blocks';
- const layouts=blockPlanner?['auto','linear','green','crossroads','radial','organic','harbour','hilltop','twin']:['auto','organic','grid','radial','roadside'];
+ const layouts=blockPlanner?['auto','linear','green','crossroads','radial','organic','harbour','hilltop','twin','boroughs']:['auto','organic','grid','radial','roadside'];
  if(r.layout&&!layouts.includes(r.layout))throw Error('Choose a supported street pattern.');
  if(r.shape&&!['auto','organic','clustered','rectangular','elongated','waterside','hillside','twin','round'].includes(r.shape))throw Error('Choose a supported settlement shape.');
  const village=r.engine==='village'||r.engine==='auto'&&b.population<=1000;
@@ -665,6 +666,8 @@ export function generate(input){
  }
  let placed=0;const onLot=new Map();
  if(town){
+  const districtOf=new Map(town.blocks.filter(x=>x.district).map(x=>[x.id,x.district]));
+  const lotOf=new Map(town.lots.map(x=>[x.id,x]));
   // Lots do not overlap by construction, so there is no rejection sampling here. The
   // old loop ran up to 240,000 candidates against an unindexed occupancy test.
   const wardAsset={craft:'workshop',townhouse:'townhouse',gentry:'courtyard',manor:'courtyard',temple:'temple',docks:'longhouse',slum:'cottage',toft:'longhouse',residential:'cottage'};
@@ -684,13 +687,18 @@ export function generate(input){
    // Properties outweigh geometry in a big city's export, so defaults are omitted
    // rather than repeated on every one of twenty-five thousand buildings.
    const landmark=kind!=='house'&&kind!=='shanty';
-   area(kind,poly,{
+   const feature=area(kind,poly,{
     angle:Math.round(built.angle*1e4)/1e4,variant,ward:built.ward,
     asset:kind==='house'||kind==='shanty'?(wardAsset[built.ward]||'cottage'):kind,
     roof:{form:built.roof,ranges:built.ranges.map(r=>({cx:round(r.cx),cy:round(r.cy),w:round(r.w),d:round(r.d)}))},
     ...(built.frontage?{}:{frontage:false}),
     ...(landmark?{landmark:true}:{}),
+    ...(districtOf.has(lotOf.get(built.lot)?.block)?{district:districtOf.get(lotOf.get(built.lot).block)}:{}),
    });
+   const lot=lotOf.get(built.lot);
+   if(landmark&&lot&&['citadel','hall','temple'].includes(kind)&&dry(lot.ring)){
+    area('yard',lot.ring.map(p=>p.map(round)),{role:'civic-precinct',name:kind==='citadel'?'Citadel gardens':kind==='hall'?'Civic court':'Temple gardens',precinct_for:feature.id});
+   }
    placed++;
   }
   for(const block of town.blocks){
@@ -854,7 +862,7 @@ export function generate(input){
  const props=['cart','barrels','crates','bench','haystack','rock','garden','shrub',
   'woodpile','fence','pen','beehives','signpost','shrine','grindstone','midden','stocks'];
  const homes=objects.filter(f=>['house','shanty'].includes(f.properties.kind)),farms=objects.filter(f=>f.properties.kind==='field'),civic=objects.filter(f=>['market','hall','temple'].includes(f.properties.kind));
- const propTarget=village?36:60;let scenery=0;
+ const propTarget=village?36:Math.min(360,60+Math.round(Math.sqrt(b.population)*.9));let scenery=0;
  for(let i=0;i<propTarget*24&&scenery<propTarget;i++){
   const kind=props[scenery%props.length],pool=kind==='haystack'?farms:kind==='bench'?civic:homes;
   if(!pool.length){scenery++;continue;}
@@ -1085,7 +1093,7 @@ export function generate(input){
  if(water.status==='groundwater-capacity-gap')warnings.push('Estimated groundwater capacity is below the settlement water-demand assumption.');
  if(water.groundwater.renewable===false)warnings.push('The saved aquifer is fossil or weakly recharged; long-term extraction is at risk.');
  const foodSupply=foodReport(recipe,objects);
- const metadata={schema_version:1,generator:{id:'cartovox-native',version:VERSION},coordinate_system:'local_metres_y_down',coordinate_units:'metres',generated_at:recipe.geojson?.generatedAt||new Date().toISOString(),layout_shape:shape,boundary_model:town?'emergent-block-hull':(shape==='rectangular'?'planned-perimeter':'district-growth-front'),street_pattern:layout,town:town?townReport(town):null,farming,agriculture,food:foodSupply,water,water_network:waterNetworkReport(recipe,objects,{village}),landscape:{biome,woodland_parcels:woodlands,individual_trees:trees,regional_canopy:land.forest},urban_bounds:town?{x:-town.builtRadius*1.12,y:-town.builtRadius*1.12,width:town.builtRadius*2.24,height:town.builtRadius*2.24}:{x:-radius*1.65,y:-radius*1.65,width:radius*3.3,height:radius*3.3},building_capacity:{target,placed,shortfall:target-placed},diagnostics:warnings,cartovox_generator:{version:1,engine_version:VERSION,engine_id:'cartovox-native',recipe}};
+ const metadata={schema_version:1,generator:{id:'cartovox-native',version:VERSION},coordinate_system:'local_metres_y_down',coordinate_units:'metres',generated_at:recipe.geojson?.generatedAt||new Date().toISOString(),layout_shape:shape,boundary_model:town?'emergent-block-hull':(shape==='rectangular'?'planned-perimeter':'district-growth-front'),street_pattern:layout,town:town?townReport(town):null,farming,agriculture,food:foodSupply,water,water_network:waterNetworkReport(recipe,objects,{village}),landscape:{biome,woodland_parcels:woodlands,individual_trees:trees,regional_canopy:land.forest},urban_bounds:town?{x:-town.builtRadius*1.12,y:-town.builtRadius*1.12,width:town.builtRadius*2.24,height:town.builtRadius*2.24}:{x:-radius*1.65,y:-radius*1.65,width:radius*3.3,height:radius*3.3},building_capacity:{target,placed,shortfall:Math.max(0,target-placed)},diagnostics:warnings,cartovox_generator:{version:1,engine_version:VERSION,engine_id:'cartovox-native',recipe}};
  // Steep ground in figures (cartovox-settlement-terraces.js); level ground says nothing.
  const steepGround=terraceReport(objects);if(steepGround)metadata.terraces=steepGround;
  const scene={format:'cartovox-settlement-scene',version:1,name:b.name,seed:recipe.seed,population:b.population,bounds:{x:-half,y:-half,width:half*2,height:half*2},features:objects,recipe};
@@ -1127,6 +1135,15 @@ export function renderScene(scene,overrides={}){
  // source cap on shingle courses nobody can see at that zoom.
  const roofCount=scene.features.filter(f=>f.properties&&f.properties.roof).length;
  const roofDetail=roofCount<=2500,roofChimneys=roofCount<=1200,roofSimple=roofCount>9000;
+ const detailViewport=overrides.detailViewport;
+ if(detailViewport&&(!Array.isArray(detailViewport)||detailViewport.length!==4||!detailViewport.every(Number.isFinite)||detailViewport[2]<=0||detailViewport[3]<=0))throw Error('Detail viewport must be a finite positive rectangle.');
+ const inDetail=g=>{
+  if(!detailViewport)return false;
+  const pts=g.type==='Polygon'?g.coordinates[0]:g.coordinates,xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1]);
+  const [x,y,w,h]=detailViewport;
+  return Math.max(...xs)>=x-8&&Math.min(...xs)<=x+w+8&&Math.max(...ys)>=y-8&&Math.min(...ys)<=y+h+8;
+ };
+ const detailBudget=detailViewport?scene.features.filter(f=>f.properties.roof&&inDetail(f.geometry)).length<=2500:false;
  const fieldCount=scene.features.filter(f=>f.properties?.kind==='field').length;
  const pieces=[];const assetIds=new Set(ASSETS.map(a=>a.id));const order=['woodland','meadow','field','channel','aquifer','road','water','railway','bar','plaza','quay','yard','terrace-wall','market','garden','haystack','rock','shrub','midden','pen','fence','woodpile','beehives','tree','conduit','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','grindstone','stocks','signpost','shrine','boat','jetty','house','shanty','temple','hall','citadel','windmill','watermill','granary','forge','chapel','dock','breakwater','bridge','wall','tower','gatehouse','gate'];
  for(const kind of order){
@@ -1158,6 +1175,7 @@ export function renderScene(scene,overrides={}){
     pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${mix(p.paper,p.ink,.62)}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`);
     if(ticks)pieces.push(`<path d="${ticks}" fill="none" stroke="${mix(p.paper,p.ink,.5)}" stroke-width="${round(w*.55)}"/>`);
     continue;}
+   if(kind==='wall'&&symbols&&!(symbols&&glyph)){pieces.push(wallArtwork(pts,number(props.width||4,.1,100,'Line width'),p));continue;}
    // A bridge deck: stone parapets either side of a paved way, with the cutwaters of
    // its piers standing out into the stream, rather than one flat coloured line.
    if(kind==='bridge'&&props.role!=='causeway'&&!(symbols&&glyph)){
@@ -1212,11 +1230,17 @@ pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${kind==='roa
   if(kind==='aquifer'){pieces.push(`<g data-water-kind="aquifer">${polygon(poly,'url(#cartovox-aquifer-pattern)',mix(p.water,p.ink,.25),.7).replace('/>',' stroke-dasharray="5 4"/>')}</g>`);continue;}
   if(kind==='meadow'&&props.role==='water-meadow'){pieces.push(polygon(poly,mix(p.land,p.water,.13),'none',0));continue;}
   if(kind==='meadow'){pieces.push(polygon(poly,mix(p.land,p.road,.25),mix(p.land,p.ink,.12),.5));continue;}
+  if(kind==='yard'&&props.role==='civic-precinct'){
+   pieces.push(polygon(poly,mix(p.road,p.paper,.45),mix(p.paper,p.ink,.28),1));
+   if(symbols){const id='cartovox-precinct-'+customDefinitions.length;customDefinitions.push(`<clipPath id="${id}">${polygon(poly,'white','none',0)}</clipPath>`);pieces.push(`<g clip-path="url(#${id})">${precinctArtwork(poly,p,r.worldContext?.design?.farm_fraction!==0)}</g>`);}
+   continue;
+  }
   // A bar in a braided river: bare gravel, or grown over as an island.
   if(kind==='bar'){pieces.push(polygon(poly,props.bar_kind==='island'?mix(p.land,p.ink,.1):mix(p.road,p.paper,.4),mix(p.water,p.ink,.35),.7));continue;}
   if(kind==='water'){
    const waterKind=String(props.water_kind||'water'),shore=mix(p.water,p.ink,.32),fill=waterKind==='reservoir'?mix(p.water,p.paper,.12):p.water;
    pieces.push(`<g data-water-kind="${escape(waterKind)}">`,polygon(poly,fill,shore,waterKind==='river'?1.1:1.5));
+   if(symbols)pieces.push(polygon(poly,'url(#cartovox-water-tooth)','none',0));
    // Ripples on a pond or a lake the sheet shows whole; a lake shore running off the sheet
    // had them drawn about its far-off middle, as broad pale bands across the town.
    if(['lake','pond','reservoir'].includes(waterKind)&&Math.min(...xs)>=bounds.x&&Math.max(...xs)<=bounds.x+bounds.width&&Math.min(...ys)>=bounds.y&&Math.max(...ys)<=bounds.y+bounds.height){const span=Math.min(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys));for(const offset of [-.18,.08,.32])pieces.push(`<path d="M${round(cx-span*.2)} ${round(cy+span*offset)} Q${round(cx)} ${round(cy+span*(offset-.08))} ${round(cx+span*.2)} ${round(cy+span*offset)}" fill="none" stroke="${mix(p.water,p.paper,.4)}" stroke-width="${round(Math.max(.5,span/70))}" opacity=".65"/>`);}
@@ -1246,7 +1270,8 @@ pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${kind==='roa
     // A per-feature colour override recolours the roof directly; there is no symbol
     // to redefine, because the artwork is constructed rather than stamped.
     const roofPalette=Object.keys(props.colors||{}).length?{...p,...props.colors}:p;
-    const drawn=buildingArtwork(poly,props.roof,props.angle,roofPalette,{style:props.artworkStyle||style,detail:roofDetail,simple:roofSimple,chimney:roofChimneys&&(Math.trunc(props.variant||0)%3)===0});
+    const close=detailBudget&&inDetail(g),lift=props.landmark?4:['townhouse','craft'].includes(props.ward)?3:1.8;
+    const drawn=buildingArtwork(poly,props.roof,props.angle,roofPalette,{style:props.artworkStyle||style,landmark:props.landmark?kind:undefined,detail:roofDetail||close||props.landmark,simple:roofSimple&&!close&&!props.landmark,lift,chimney:(roofChimneys||close)&&(Math.trunc(props.variant||0)%3)===0});
     if(drawn){pieces.push(drawn,'</g>');continue;}
    }
    let prefix='cartovox-art';
@@ -1303,5 +1328,5 @@ pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${kind==='roa
   washes.push(polygon(patch,i%3?p.land:p.road,'none',0).replace('fill="','opacity=".08" fill="'));
  }
 
- return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}" width="${round(bounds.width*scale)}" height="${round(bounds.height*scale)}" data-px-per-metre="${scale}"><title>${escape(scene.name)}</title>${symbols?artworkDefinitions(p,style,r.assetSet==='refined'?1.5:1):''}<defs><clipPath id="cartovox-ground-clip"><rect x="${bounds.x}" y="${bounds.y}" width="${bounds.width}" height="${bounds.height}"/></clipPath><pattern id="cartovox-aquifer-pattern" patternUnits="userSpaceOnUse" width="12" height="12"><rect width="12" height="12" fill="${mix(p.land,p.water,.18)}" fill-opacity=".28"/><path d="M-3 12 L12 -3 M3 15 L15 3" stroke="${p.water}" stroke-width="1" stroke-opacity=".48"/></pattern>${woodlandDefinitions(p,symbols)}${customDefinitions.join('')}</defs><rect data-bg="paper" x="${bounds.x}" y="${bounds.y}" width="${bounds.width}" height="${bounds.height}" fill="${ground}"/><g data-ground-washes="true" clip-path="url(#cartovox-ground-clip)">${washes.join('')}</g><g${r.svg?.clipId?' id="'+escape(r.svg.clipId)+'"':''}>${pieces.join('')}</g></svg>`;
+ return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}" width="${round(bounds.width*scale)}" height="${round(bounds.height*scale)}" data-px-per-metre="${scale}"><title>${escape(scene.name)}</title>${symbols?artworkDefinitions(p,style,r.assetSet==='refined'?1.5:1):''}<defs><clipPath id="cartovox-ground-clip"><rect x="${bounds.x}" y="${bounds.y}" width="${bounds.width}" height="${bounds.height}"/></clipPath><pattern id="cartovox-aquifer-pattern" patternUnits="userSpaceOnUse" width="12" height="12"><rect width="12" height="12" fill="${mix(p.land,p.water,.18)}" fill-opacity=".28"/><path d="M-3 12 L12 -3 M3 15 L15 3" stroke="${p.water}" stroke-width="1" stroke-opacity=".48"/></pattern>${illustrationDefinitions(p)}${woodlandDefinitions(p,symbols)}${customDefinitions.join('')}</defs><rect data-bg="paper" x="${bounds.x}" y="${bounds.y}" width="${bounds.width}" height="${bounds.height}" fill="${ground}"/><g data-ground-washes="true" clip-path="url(#cartovox-ground-clip)">${washes.join('')}</g><g${r.svg?.clipId?' id="'+escape(r.svg.clipId)+'"':''}>${pieces.join('')}</g></svg>`;
 }

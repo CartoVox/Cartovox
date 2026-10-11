@@ -31,9 +31,9 @@ self.onmessage=async event=>{
    case 'catalog':response={catalog:CATALOG};break;
    case 'url':response={recipe:await readRecipeUrl(request.url)};break;
    case 'url-export':response={url:await recipeUrl(request.recipe,request.base)};break;
-   case 'render-scene':response={svg:renderScene(request.scene,{palette:request.palette,skin:request.skin})};break;
-   case 'tile':if(!completed)throw Error('Generate a settlement first.');response=tile(completed.source,request.z,request.x,request.y);break;
-   case 'tile-pack':if(!completed)throw Error('Generate a settlement first.');response=await pyramid(completed.source,request.z);break;
+   case 'render-scene':response={svg:renderScene(request.scene,{palette:request.palette,skin:request.skin,detailViewport:request.detailViewport})};break;
+   case 'tile':if(!completed)throw Error('Generate a settlement first.');response=tile(completed.source,request.z,request.x,request.y,completed.semantic);break;
+   case 'tile-pack':if(!completed)throw Error('Generate a settlement first.');response=await pyramid(completed.source,request.z,completed.semantic);break;
    default:throw Error('Unknown settlement operation.');
   }
   self.postMessage({id:request.id,action:request.action,...response},response.archive?[response.archive]:[]);

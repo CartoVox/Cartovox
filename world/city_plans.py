@@ -39,11 +39,12 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from . import city_fabric
+from . import city_illustration
 from .civilization import settlement_too_cold, settlement_too_dry
 from .manifest import atomic_write_json, read_json
 
 CITY_PLANS_DIR = "city_plans"
-CITY_PLANS_SCHEMA_VERSION = 3
+CITY_PLANS_SCHEMA_VERSION = 4
 DEFAULT_WIDTH_PX = 1400
 MAX_PLANS = 24
 
@@ -674,7 +675,7 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
         slum_share=(0.18 if site.get("role") == "capital" else 0.10),
         orient=orient, axis=orient, stretch=stretch, keep_out=keep_out,
         water=shore if shore_angle is not None else river,
-        has_docks=port, has_temple=True)
+        has_docks=port, has_temple=True, districts=site.get("role") == "capital")
     # Outside the walls: fields along the roads (none where it is too cold
     # or too dry to farm), woods where the canopy is.
     fields = []
@@ -724,6 +725,7 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
         "buildings": [{"polygon": [tuple(p) for p in b.polygon],
                        "ward": b.ward, "roof": b.roof, "storeys": b.storeys}
                       for b in fabric.buildings],
+        "districts": fabric.districts,
         # Named in the order a reader meets them, from the square outward.
         "wards": [(COLD_OUTER_WARD if no_crop and key == "toft"
                    else city_fabric.WARDS[key].label)
@@ -814,6 +816,8 @@ def _side_of_shore(x: float, y: float, plan: dict) -> bool:
 def sheet_facts(plan: dict) -> List[str]:
     """The lines the sheet's cartouche prints under the town's name."""
     facts = [f"Streets: {STREET_DESCRIPTIONS.get(plan.get('archetype'), STREET_DESCRIPTIONS['organic'])}"]
+    if plan.get("districts"):
+        facts[0] += "; neighbouring quarters have their own street patterns"
     facts.append("Walled circuit with gates" if plan.get("walled", True)
                  else "An open town: no wall, and it spreads along its roads")
     if plan.get("government"):
@@ -864,7 +868,7 @@ def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX
     # spill into the lettering.
     field = int(Hp * 0.94)
     ox, oy = int(Hp * 0.03), int(Hp * 0.03)
-    img = Image.new("RGB", (field, field), PAPER)
+    img = Image.new("RGB", (field, field), (193, 207, 159) if not plan.get("arid") and not plan.get("cold") else PAPER)
 
     def P(point: tuple) -> tuple:
         return (point[0] * field, point[1] * field)
@@ -931,7 +935,7 @@ def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX
                 continue
             r = unit(0.006 + rng.random() * 0.004)
             x, y = P((tx, ty))
-            d.ellipse([x - r, y - r, x + r, y + r], fill=FOREST, outline=(70, 90, 56))
+            city_illustration.tree(d,x,y,r,INK)
 
     # ---- roads beyond the gates ---------------------------------------
     for road in plan.get("roads", []):
@@ -973,7 +977,7 @@ def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX
     # A house at this scale is a few pixels across, so an ink outline on every
     # one is most of its area and a dense quarter reads as a black smear. The
     # outline is drawn only where there is a roof big enough to carry it.
-    for building in plan.get("buildings", []):
+    for building in sorted(plan.get("buildings", []), key=lambda b:max(p[1] for p in b["polygon"])):
         polygon = building.get("polygon") or []
         if len(polygon) < 3:
             continue
@@ -988,10 +992,8 @@ def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX
         xs = [p[0] for p in pixels]
         ys = [p[1] for p in pixels]
         span = min(max(xs) - min(xs), max(ys) - min(ys))
-        if span >= 5 * SS:
-            d.polygon(pixels, fill=roof, outline=INK_SOFT)
-        else:
-            d.polygon(pixels, fill=roof)
+        city_illustration.house(d,pixels,roof,INK_SOFT,
+            storeys=building.get("storeys",1),scale=SS,chimney=shade%4==0)
 
     # The square, and the landmarks in their quarters.
     pr = unit(plan["plaza_radius"])
@@ -1003,13 +1005,9 @@ def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX
         x, y = P((mx, my))
         s = unit(0.026 if mark["kind"] == "keep" else 0.02)
         if mark["kind"] == "keep":
-            d.rectangle([x - s, y - s * 0.8, x + s, y + s * 0.8], fill=KEEP, outline=INK, width=SS)
-            for tx in (x - s, x + s):
-                d.rectangle([tx - s * 0.32, y - s * 1.15, tx + s * 0.32, y + s * 0.8],
-                            fill=KEEP, outline=INK, width=SS)
+            city_illustration.compound(d,x,y,unit(radius*.14),"keep",INK,SS,garden=not (plan.get("too_cold_to_farm") or plan.get("too_dry_to_farm")))
         elif mark["kind"] == "temple":
-            d.ellipse([x - s, y - s, x + s, y + s], fill=TEMPLE, outline=INK, width=SS)
-            d.line([(x, y - s * 1.6), (x, y - s)], fill=INK, width=SS)
+            city_illustration.compound(d,x,y,unit(radius*.11),"temple",INK,SS,garden=not (plan.get("too_cold_to_farm") or plan.get("too_dry_to_farm")))
         elif mark["kind"] == "docks":
             angle = plan["shore_angle"]
             tx_, ty_ = -math.sin(angle), math.cos(angle)
@@ -1029,7 +1027,7 @@ def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX
     # beside walled ones is half of what stops a realm's plans reading alike.
     if plan.get("walled", True):
         wall_w = max(3, int(unit(0.011)))
-        d.line([P(p) for p in walls + walls[:1]], fill=WALL, width=wall_w, joint="curve")
+        city_illustration.city_wall(d,[P(p) for p in walls + walls[:1]],INK,SS,wall_w)
         for gate in plan.get("gates", []):
             x, y = P(gate)
             g = unit(0.012)
