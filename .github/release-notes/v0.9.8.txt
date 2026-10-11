@@ -581,7 +581,9 @@ recorded here before Delta V7 is released.
   default test world, wars owed to famines fall from about 90 to 28. A famine
   that killed under 0.1% of the realm in its worst year no longer opens it at
   all, and no war names it: over ten runs, wars naming a famine fall from
-  about 99 to 52 per run, with no other cause invented in its place.
+  about 99 to 52 per run, with no other cause invented in its place. Such a
+  famine costs the realm no stability either and is no longer listed among
+  the shocks behind a collapse or breakaway; its entry says stability held.
 - **Unclaimed land starts with food in store.** Unclaimed provinces began
   Living History with empty granaries and starved in the first lean year
   (99.8% of year 0's hunger on the default test world). Every province now
