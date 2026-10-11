@@ -324,8 +324,7 @@
         if (stepBar) strip.appendChild(stepBar);
 
         const routeCell = element('div', 'create-strip-route');
-        for (const id of ['create-route-title', 'create-route-why',
-          'create-route-detail', 'create-route-change']) {
+        for (const id of ['create-route-title', 'create-route-change']) {
           const item = node(id);
           if (item) routeCell.appendChild(item);
         }
