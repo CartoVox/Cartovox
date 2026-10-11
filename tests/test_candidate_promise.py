@@ -1,0 +1,144 @@
+"""A world built from a chosen candidate keeps the card's promise, and says which held.
+
+The build records the candidate's seed, the search that found it, the hash
+of the inputs its card was drawn from and the card's contract; the saved
+world is then measured the way the search measured the card, the whole
+contract rather than only its continent count (world/candidate_promise.py).
+"""
+import dataclasses
+import json
+from unittest.mock import patch
+
+import numpy as np
+
+from world.brief import starter_brief
+from world.candidate_promise import (PROMISE_FILE, card_contract, promise_record,
+                                     saved_checks)
+from world.generation_inputs import inputs_hash, structural_inputs
+from world.presets import get_preset_config
+
+CARD = {
+    "passed": True, "status": "match", "score": 100.0, "unapplied_cue_count": 0,
+    "secret": "dropped",
+    "checks": [
+        {"label": "three continents", "metric": "major_continent_count", "value": 3,
+         "actual": "3 major continents", "target": "exactly 3 major continents",
+         "passed": True, "hard": True, "scored": True, "count_band": [3, 3],
+         "source": "author", "mode": "must", "html": "<b>dropped</b>"},
+        {"label": "No overwhelming landmass", "metric": "largest_land_share",
+         "value": 48.0, "unit": "%", "target": "≤ 82%", "passed": True,
+         "hard": False, "scored": True, "source": "topology", "mode": "prefer"},
+        "not a check",
+    ],
+}
+
+
+def _brief():
+    brief = starter_brief("balanced")
+    brief["must_have"] = [{"rule": "three continents"}]
+    return brief
+
+
+def test_the_record_keeps_only_the_cards_own_plain_account():
+    record = promise_record({"seed": 222, "search_seed": "60613", "parent_seed": None,
+                             "inputs_hash": "abc", "resolution": [240, 120],
+                             "contract": CARD}, seed=222, build_inputs_hash="abc")
+    assert record["inputs_match"] is True and record["search_seed"] == 60613
+    assert record["resolution"] == [240, 120]
+    assert "secret" not in record["contract"]
+    assert [check["label"] for check in record["contract"]["checks"]] == [
+        "three continents", "No overwhelming landmass"]
+    assert "html" not in record["contract"]["checks"][0]
+    assert promise_record({"seed": 7, "contract": CARD}, seed=222,
+                          build_inputs_hash="abc") is None, "another seed's card"
+    assert promise_record({"seed": 222, "inputs_hash": "old"}, seed=222,
+                          build_inputs_hash="abc")["inputs_match"] is False
+    assert card_contract({"checks": [{"label": "x", "value": float("nan")}]})[
+        "checks"][0]["value"] is None
+
+
+def test_the_generate_route_writes_the_promise_beside_the_world(tmp_path):
+    from studio_routes import jobs
+    body = {"brief": _brief(), "overrides": {"n_plates": 12}, "planet_profile": "earthlike",
+            "tectonic_intent": None}
+    stamp = inputs_hash(structural_inputs(body))
+    worlds = []
+
+    def launch(_context, job):
+        with patch.object(jobs.job_runners, "run_generation"):
+            job.runner(None)
+        worlds.append(tmp_path / job.world_id)
+        return jobs.JsonResponse({"world_id": job.world_id}, 200)
+
+    with patch.object(jobs, "_launch", side_effect=launch):
+        for candidate in ({"seed": 222, "search_seed": 60613, "inputs_hash": stamp,
+                           "resolution": [240, 120], "contract": CARD},
+                          {"seed": 9, "inputs_hash": stamp, "contract": CARD}, None):
+            response = jobs.post_generate(
+                {"seed": 222, "atlas": False, "tier": "quick", **body,
+                 **({"candidate": candidate} if candidate else {})},
+                {"worlds_root": lambda: str(tmp_path)})
+            assert response.status == 200
+    record = json.loads((worlds[0] / PROMISE_FILE).read_text())
+    assert record["seed"] == 222 and record["search_seed"] == 60613
+    assert record["inputs_hash"] == record["build_inputs_hash"] == stamp
+    assert record["inputs_match"] is True
+    assert record["contract"]["checks"][0]["actual"] == "3 major continents"
+    # A card of another seed, or none, leaves no promise behind.
+    assert not (worlds[1] / PROMISE_FILE).exists()
+    assert not (worlds[2] / PROMISE_FILE).exists()
+
+
+def _saved_world(folder, *, landmasses=2, imported=False, promise=None):
+    cfg = dataclasses.replace(get_preset_config("balanced"), width=120, height=60)
+    config = {field.name: getattr(cfg, field.name) for field in dataclasses.fields(cfg)}
+    if imported:
+        config["terrain_heightmap_path"] = "terrain.png"
+    folder.mkdir()
+    (folder / "world_config.json").write_text(json.dumps(config, default=list))
+    land = np.zeros((60, 120), dtype=bool)
+    land[15:30, 10:30] = True
+    if landmasses > 1:
+        land[32:47, 60:80] = True
+    elevation = np.where(land, 1200.0, -3000.0).astype(np.float32)
+    elevation[20, 20] = 6100.0
+    np.savez_compressed(folder / "world_data.npz", elevation=elevation, land=land)
+    (folder / "world.json").write_text(json.dumps({"name": folder.name}))
+    (folder / "world_brief.json").write_text(json.dumps(_brief()))
+    (folder / "world_summary.json").write_text(json.dumps({
+        "landmasses": [{"area_km2": 9_000_000}] * landmasses}))
+    if promise is not None:
+        (folder / PROMISE_FILE).write_text(json.dumps(promise))
+
+
+def test_a_saved_world_rechecks_the_whole_contract_and_says_which_promises_held(tmp_path):
+    from world.manager import get_world
+    record = promise_record({"seed": 222, "search_seed": 60613, "inputs_hash": "h",
+                             "contract": CARD}, seed=222, build_inputs_hash="h")
+    _saved_world(tmp_path / "world_promise", promise=record)
+    with patch("world.paths.worlds_root", return_value=tmp_path):
+        world = get_world("world_promise")
+    checks = {check["label"]: check for check in world["story_checks"]}
+    # The whole contract, measured on the saved land and heights.
+    assert set(checks) == {"three continents", "No overwhelming landmass"}
+    assert checks["three continents"]["actual"] == "2 major continents"
+    assert checks["three continents"]["passed"] is False
+    assert checks["No overwhelming landmass"]["passed"] is True
+    # Two equal blocks at different latitudes: the nearer the equator is larger.
+    assert checks["No overwhelming landmass"]["actual"] == "51%"
+    promise = world["candidate_promise"]
+    assert promise["search_seed"] == 60613 and promise["inputs_match"] is True
+    assert (promise["promised"], promise["held"], promise["changed"]) == (2, 1, 1)
+    row = next(row for row in promise["checks"] if row["label"] == "three continents")
+    assert (row["on_card"], row["saved"], row["changed"]) == (
+        "3 major continents", "2 major continents", True)
+
+
+def test_land_the_brief_did_not_shape_is_checked_for_its_count_alone(tmp_path):
+    from world.manager import get_world
+    _saved_world(tmp_path / "imported", imported=True)
+    with patch("world.paths.worlds_root", return_value=tmp_path):
+        world = get_world("imported")
+    assert [check["label"] for check in world["story_checks"]] == ["three continents"]
+    assert world["candidate_promise"] is None
+    assert saved_checks(str(tmp_path / "imported"), _brief(), 2) is None

@@ -113,8 +113,9 @@ def test_search_variations_previews_and_the_build_send_the_same_inputs():
         sharp.sharpen({seed:5,preset:'balanced',candidate:true});
         await new Promise(resolve=>setTimeout(resolve,20));
         await runner.create({...common,seedValue:value=>Number(value),
-          interactionState:{setDisabled(){}},setInterval:()=>0,clearInterval(){}})
-          .init().start(5,'balanced');
+          interactionState:{setDisabled(){}},setInterval:()=>0,clearInterval(){},
+          chosenCandidate:seed=>seed===5?{seed:5,search_seed:60613,inputs_hash:'h',
+            contract:{passed:true}}:null}).init().start(5,'balanced');
         process.stdout.write(JSON.stringify({requests,inputs:inputs()}));
       })().catch(error=>{console.error(error);process.exitCode=1;});
     """)
@@ -129,3 +130,6 @@ def test_search_variations_previews_and_the_build_send_the_same_inputs():
     for url, bodies in by_url.items():
         for body in bodies:
             assert {field: body.get(field) for field in FIELDS} == expected, url
+    # The build of a chosen candidate carries its card's promise.
+    assert by_url["/api/generate"][0]["candidate"] == {
+        "seed": 5, "search_seed": 60613, "inputs_hash": "h", "contract": {"passed": True}}

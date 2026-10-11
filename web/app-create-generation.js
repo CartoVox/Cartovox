@@ -127,6 +127,7 @@
           switchTab: actions.switchTab,
           syncPresetUI: actions.syncPresetUI,
           generationInputs: () => generationInputs(),
+          chosenCandidate,
           rememberGenerationRecipe: actions.rememberGenerationRecipe,
           setGenerationRecipeNote: actions.setGenerationRecipeNote,
           collectAtlasOptions,
@@ -176,6 +177,24 @@
           planetProfile: services.planetClassificationDomain?.currentProfile?.() || null,
           tectonicIntent: actions.directorPayload(),
         });
+      }
+
+      /* The candidate the run builds, if the author chose one: its seed, the
+         search that found it, the inputs it was drawn from and what its card
+         promised. The world keeps it (world/candidate_promise.py). */
+      function chosenCandidate(seed) {
+        const chosen = services.createGenerationControlsDomain.chosenSeed();
+        if (chosen === null || Number(chosen) !== Number(seed)) return null;
+        const world = services.candidateResultsDomain.findCandidate(chosen);
+        if (!world) return null;
+        return {
+          seed: Number(world.seed),
+          search_seed: world.search_seed ?? null,
+          parent_seed: world.parent_seed ?? null,
+          inputs_hash: world.inputs_hash || null,
+          resolution: world.preview?.resolution || null,
+          contract: world.contract || null,
+        };
       }
 
       function renderCreateContractInputs() {

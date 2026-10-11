@@ -333,11 +333,22 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
     cached = next((item for item in get_index().get("worlds", [])
                    if item.get("id") == world_id), None)
     world = _entry_from_dir(world_id, cached, include_summary=True)
+    from .candidate_promise import promise_report, read as read_promise, saved_checks
     from .metrics import saved_continent_checks
     count = (world.get("stats") or {}).get("continent_count")
-    world["story_checks"] = (saved_continent_checks(world.get("brief") or {}, count)
-                             if count is not None and "landmasses" in
-                             (world.get("summary") or {}) else [])
+    if count is None or "landmasses" not in (world.get("summary") or {}):
+        count = None
+    # The whole contract on the saved world's own land and heights, measured
+    # the way the search measured its card; without the archive, only the
+    # continent count the summary can answer.
+    checks = saved_checks(world_dir, world.get("brief"), count)
+    if checks is None:
+        checks = (saved_continent_checks(world.get("brief") or {}, count)
+                  if count is not None else [])
+    world["story_checks"] = checks
+    # A world built from a chosen candidate says which of the card's
+    # promises the saved world kept.
+    world["candidate_promise"] = promise_report(read_promise(world_dir), checks)
     # Distance tools need the radius of this exact saved planet. Keep the
     # browser contract narrow rather than sending the whole resolved recipe,
     # and cover legacy worlds whose manifest predates resolved_config.

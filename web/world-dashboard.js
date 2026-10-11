@@ -380,9 +380,15 @@
           <span class="eyebrow">${world.active_revision ? `Active ${escapeHtml(world.active_revision)}` : 'Active world'}</span>
           <h2>${escapeHtml(world.name || `World #${world.seed}`)}</h2>
           <p>${escapeHtml(thesis || 'No description of this world yet. Add a few sentences in Create to guide future variations.')}</p>
-          ${(world.story_checks || []).length ? `<ul class="saved-story-checks">${world.story_checks.map(check =>
-            `<li class="${check.passed ? 'pass' : 'miss'}"><strong>${check.passed ? 'Saved-world check' : 'Saved-world mismatch'}:</strong>
-              ${escapeHtml(check.actual)}; wanted ${escapeHtml(check.target)}.</li>`).join('')}</ul>` : ''}
+          ${(world.story_checks || []).length ? `<ul class="saved-story-checks">${renderPromise(world.candidate_promise)}${world.story_checks.map(check => {
+            // The card this world was chosen from, where it answered otherwise.
+            const card = (world.candidate_promise?.checks || []).find(row => row.label === check.label);
+            const label = check.label && !String(check.actual || '').includes(check.label)
+              ? `${escapeHtml(check.label)} — ` : '';
+            return `<li class="${check.passed ? 'pass' : 'miss'}"><strong>${check.passed ? 'Saved-world check' : 'Saved-world mismatch'}:</strong>
+              ${label}${escapeHtml(check.actual)}; wanted ${escapeHtml(check.target)}.${
+              card?.changed ? ` On the card: ${escapeHtml(card.on_card)}.` : ''}</li>`;
+          }).join('')}</ul>` : ''}
           <ul class="dashboard-facts">${facts.slice(0, 3).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
           ${renderVersionUpdate(versionUpdate)}
           ${state.activeWorldId ? '<section id="world-meaning" class="world-meaning" aria-labelledby="world-meaning-title" hidden></section>' : ''}
@@ -430,6 +436,19 @@
            same control answers here, in the Sculptor and in the Lore editor. */
         context.renderRealms?.();
         loadMeaning(world);
+      }
+
+      /* A world built from a chosen candidate: how many of its card's
+         promises the saved world kept (world/candidate_promise.py). */
+      function renderPromise(promise) {
+        const rows = (promise?.checks || []).filter(row =>
+          row.card_passed && row.saved_passed !== null && row.saved_passed !== undefined);
+        if (!rows.length) return '';
+        const held = rows.filter(row => row.held).length;
+        const inputs = promise.inputs_match ? ''
+          : ' It was built from different settings than the card.';
+        return `<li class="${held === rows.length ? 'pass' : 'miss'}"><strong>Chosen card:</strong>
+          ${held} of ${rows.length} of its promises held in the saved world.${inputs}</li>`;
       }
 
       /* Update to this version (world/version_update.py): the offer on a

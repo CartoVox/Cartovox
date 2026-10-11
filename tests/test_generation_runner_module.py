@@ -89,6 +89,7 @@ def test_start_preserves_recipe_before_exact_request_and_hands_off_to_poller():
         generationInputs:()=>workflow.generationInputs({brief:{thesis:'A divided sea'},
           planetOverrides:{rain:1,orbit:3},settingsOverrides:{rain:2},
           planetProfile:'glaciated',tectonicIntent:{mode:'guided'}}),
+        chosenCandidate:seed=>null,
         rememberGenerationRecipe:preset=>{order.push(`remember:${preset}`);
           return {id:'auto'};},setGenerationRecipeNote:value=>notes.push(value),
         collectAtlasOptions:()=>({quality:'publication',include_world:true}),

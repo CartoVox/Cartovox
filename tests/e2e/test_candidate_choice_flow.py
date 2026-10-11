@@ -43,12 +43,24 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
     assert page.locator('#brief-budget-choices [aria-checked="true"]').inner_text().split() == ["Quick", "20", "s"]
     assert page.locator("#candidate-search-cost").count() == 0
     assert page.locator("#btn-roll-batch").inner_text().strip() == "Find 12 strong matches"
+    # The search starts with one request and then polls its job.
+    sent = []
+    page.on("request", lambda request: sent.append(request.post_data_json)
+            if request.url.endswith("/api/search") and request.method == "POST" else None)
     with page.expect_response(lambda response: response.url.endswith("/api/search")
                               and response.json().get('status') == 'completed',
                               timeout=SEARCH_TIMEOUT) as pending:
         page.locator("#btn-roll-batch").click()
     data = pending.value.json()
     assert data["budget"] == 24 and len(data["results"]) == 12
+    # The search is drawn from the build's own structural inputs, and every
+    # card says which ones (world/generation_inputs.py).
+    searched = next(body for body in sent if body and "brief" in body)
+    structural = ("brief", "overrides", "planet_profile", "tectonic_intent")
+    assert all(field in searched for field in structural)
+    assert searched["planet_profile"] == "earthlike"
+    assert {row["inputs_hash"] for row in data["results"]} == {data["inputs_hash"]}
+    assert {row["search_seed"] for row in data["results"]} == {data["search_seed"]}
     page.locator("#seed-grid .candidate-card").nth(11).wait_for()
     assert _current(page) == "Candidates"
     assert page.locator("#create-candidates-title").inner_text() == "12 matches"
@@ -205,6 +217,11 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
     # Build names the chosen world and seed beside its preview.
     assert page.locator("#create-build-lead").inner_text() == name
     assert page.locator("#create-chosen-seed").inner_text() == seed
+    # Its checks are measured again at the grid a Quick build simulates.
+    page.wait_for_function(
+        "document.getElementById('create-choose').dataset.checks === 'detail'",
+        timeout=SEARCH_TIMEOUT)
+    assert page.locator("#create-choose-checks li").count() >= 1
 
     # A real Quick world, end to end. What to make is one choice with its
     # own time and memory; Generate is the one brass button, at the foot.
@@ -219,6 +236,13 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
     payload = started.value.request.post_data_json
     assert payload["seed"] == int(seed)
     assert (payload["tier"], payload["atlas"]) == ("quick", False)
+    # The build is given exactly the inputs the card was drawn from, and
+    # carries the card's promise to keep with the world.
+    assert {field: payload[field] for field in structural} == {
+        field: searched[field] for field in structural}
+    assert payload["candidate"]["seed"] == int(seed)
+    assert payload["candidate"]["search_seed"] == data["search_seed"]
+    assert payload["candidate"]["inputs_hash"] == data["inputs_hash"]
     world_id = started.value.json()["world_id"]
     # Set the progress window aside: the sheet shows the run in its place
     # of the dock, and Generate waits for it.
@@ -235,3 +259,10 @@ def test_twelve_candidates_one_choice_compare_variations_choose_and_build(atlas_
     page.locator("#tab-studio.active").wait_for(state="visible", timeout=60_000)
     page.wait_for_function("id => state.activeWorldId === id", arg=world_id,
                            timeout=60_000)
+    # The saved world kept the card's promise and says which of it held.
+    promise = page.evaluate(
+        "id => fetch(`/api/worlds/${id}`).then(response => response.json())"
+        ".then(world => world.candidate_promise)", world_id)
+    assert promise["seed"] == int(seed) and promise["search_seed"] == data["search_seed"]
+    assert promise["inputs_match"] is True
+    assert promise["checks"] and all(row["saved"] is not None for row in promise["checks"])

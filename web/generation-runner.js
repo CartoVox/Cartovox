@@ -386,6 +386,7 @@
         const inputs = context.generationInputs?.() || {};
         const overrides = inputs.overrides || {};
         const overrideCount = Object.keys(overrides).length;
+        const candidate = context.chosenCandidate?.(seed) || null;
         state.rememberedRecipe = context.rememberGenerationRecipe?.(preset)
           || null;
         context.setGenerationRecipeNote?.(null);
@@ -456,6 +457,7 @@
               terrain_import: state.terrainImportUpload,
               ...(imported?.world_name ? { name: imported.world_name } : {}),
               nation_brief: context.nationBriefPayload?.(),
+              ...(candidate ? { candidate } : {}),
             }),
           });
           const data = await response.json();

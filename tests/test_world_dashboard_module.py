@@ -89,6 +89,30 @@ def test_saved_story_mismatch_is_visible_beside_the_thesis():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_world_built_from_a_card_says_which_of_its_promises_held():
+    result = _run("""
+      const controller=worldDashboard.create({document,state:{activeWorldId:'world_1'},escapeHtml});
+      controller.init();controller.render({name:'A world',brief:{thesis:'Three continents.'},
+        manifest:{},summary:{},preview:{},stats:{},story_checks:[
+          {label:'three continents',passed:false,actual:'2 major continents',
+           target:'exactly 3 major continents'},
+          {label:'No overwhelming landmass',passed:true,actual:'51%',target:'≤ 82%'}],
+        candidate_promise:{inputs_match:true,checks:[
+          {label:'three continents',card_passed:true,saved_passed:false,held:false,
+           changed:true,on_card:'3 major continents'},
+          {label:'No overwhelming landmass',card_passed:true,saved_passed:true,held:true,
+           changed:false,on_card:'48%'}]}});
+      process.stdout.write(JSON.stringify({html:dashboard.innerHTML}));
+    """)
+    html = result['html']
+    assert 'Chosen card:' in html and '1 of 2 of its promises held' in html
+    assert ('three continents — 2 major continents; wanted exactly 3 major continents.'
+            ' On the card: 3 major continents.') in html
+    assert 'No overwhelming landmass — 51%; wanted ≤ 82%.</li>' in html
+    assert 'different settings' not in html
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_raw_revision_is_presented_only_once_in_world_panel_content():
     result = _run("""
       const controller=worldDashboard.create({document,state:{activeWorldId:'world_1'},

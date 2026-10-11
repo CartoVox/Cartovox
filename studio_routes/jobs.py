@@ -821,6 +821,14 @@ def _drawn_cover(cover: Any, preparation: dict) -> dict:
             "classes": {k: v for k, v in shares.items() if v > 0}}
 
 
+def _run_generation(handle, spec, promise: Mapping[str, Any] | None) -> None:
+    """Generate, with the chosen candidate's promise written beside the world first."""
+    if promise is not None:
+        from world.candidate_promise import write as write_promise
+        write_promise(spec.out_dir, promise)
+    job_runners.run_generation(handle, spec)
+
+
 def post_generate(body: Body, context: Context,
                   manifest_extras: Mapping[str, Any] | None = None,
                   ) -> JsonResponse:
@@ -855,7 +863,7 @@ def post_generate(body: Body, context: Context,
     world_name = " ".join(world_name.split())
     # The structural inputs, read by the same function the candidate search
     # and every preview read theirs with (world/generation_inputs.py).
-    from world.generation_inputs import structural_inputs
+    from world.generation_inputs import inputs_hash, structural_inputs
     inputs = structural_inputs(body)
     user_overrides = inputs["overrides"]
     world_brief = inputs["brief"]
@@ -920,6 +928,11 @@ def post_generate(body: Body, context: Context,
     # place a plate seed or a shield.
     from world.generation_inputs import tectonic_intent as accepted_intent
     tectonic_intent = accepted_intent(inputs["tectonic_intent"])
+    # Built from a chosen candidate: the card's promise is kept with the
+    # world, beside whether this build was given the inputs it was drawn from.
+    from world.candidate_promise import promise_record
+    promise = promise_record(body.get("candidate"), seed=seed,
+                             build_inputs_hash=inputs_hash(inputs))
 
     foundation_path = ""
     if foundation_history_id:
@@ -965,7 +978,7 @@ def post_generate(body: Body, context: Context,
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset, first_line=opening,
         first_step="Preparing the simulation…",
-        runner=lambda handle: job_runners.run_generation(handle, spec),
+        runner=lambda handle: _run_generation(handle, spec, promise),
         kind="generation", cancellable=True, world_dir=out_dir,
         exclusive=True, exclusive_conflict=_generation_conflict,
         memory_estimate_bytes=(estimate_bytes() if memory_profile == 'low_memory' else None),
