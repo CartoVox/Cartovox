@@ -226,3 +226,40 @@ def test_a_spill_arriving_across_a_full_lakes_level_neck_leaves_the_neck_to_the_
     assert any(t["receiving_lake"] == merged.id for t in model.lake_routing["transfers"])
     report = audit(model, land, cfg)
     assert report.status == "pass", report
+
+
+def test_a_lake_spilling_into_a_neighbour_at_its_own_level_leaves_over_its_crest():
+    # Two hollows and the outside meet at one two-cell saddle at 300 m. The
+    # lower hollow fills first and spills into its neighbour while that one
+    # is still filling; then both brim at the saddle, an equal head. The
+    # arriving spill stops at the receiving level, which is the source's own
+    # crest, so its outlet was never claimed and the source's surface folded
+    # its crest back into itself (thin_cold quick builds failed with "Channel
+    # routing contains a cycle").
+    z = np.full((12, 20), 1000.)
+    z[:, 0] = z[:, -1] = -10.
+    z[8, 11] = 100.                      # the lower hollow, filled first
+    z[5, 10] = 200.                      # its neighbour across the saddle
+    z[7, 10] = z[6, 9] = 300.            # the crest; only (6, 9) meets the outside
+    for col in range(1, 9):
+        z[6, col] = 300. - 10. * (9 - col)
+    cfg = replace(CONFIG, width=20, height=12, radius_km=20., erosion_passes=0,
+                  lake_evaporation_scale=0., lake_seepage_mm_yr=0.)
+    land = z > 0
+    model = Hydrology(Grid(20, 12, 20.), cfg, z, land, np.full(land.shape, 1000.),
+                      np.full(land.shape, 20.)).run()
+    source, receiver = (model.lake_id[8, 11], model.lake_id[5, 10])
+    lakes = model.lake_nodes
+    assert lakes[source].level_m == lakes[receiver].level_m == 300.
+    (transfer,) = [t for t in model.lake_routing['transfers'] if t['source_lake'] == source]
+    assert transfer['receiving_lake'] == receiver
+    down = model.channel_downstream
+    assert np.sort(model.channel_order).tolist() == list(range(z.size))
+    # Out over the crest and on with the neighbour's outflow to the sea.
+    cell, course = 8 * 20 + 11, []
+    while down[cell] >= 0:
+        cell = int(down[cell])
+        course.append(cell)
+    assert course[:3] == [7 * 20 + 10, 6 * 20 + 9, 6 * 20 + 8] and not land.reshape(-1)[cell]
+    report = audit(model, land, cfg)
+    assert report.status == 'pass', report

@@ -119,6 +119,13 @@ recorded here before Delta V7 is released.
   lake's overflow arrived across that join. It happened on a default-size
   small planet. The arriving overflow now ends at the lake's level; rivers
   and lakes elsewhere are unchanged.
+- **Worlds with neighbouring lakes brimming at one saddle build again.** When
+  a lake overflowed into its neighbour while the neighbour was still filling,
+  and both then filled to the same saddle, world generation could stop
+  ("Channel routing contains a cycle"): the first lake's outflow was routed
+  back into itself. It now crosses the saddle and leaves with its
+  neighbour's outflow. It happened on Quick builds of the Thin air, cold
+  desert planet; worlds that built before are unchanged.
 - **Shallow standing water is drawn as wetland.** Where a settled hollow's
   water spreads over most of a map cell without the depth to draw a lake, the
   cell is now marsh, swamp forest or bog for its climate instead of forest,

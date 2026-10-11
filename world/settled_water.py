@@ -392,6 +392,20 @@ def settle(hydrology):
             raise ValueError("A full lake's spill must start at its standing water")
         down[root] = transfer.cells[1]
         surface_claimed[root] = True
+        # A lake spilling into a neighbour that brims at the same saddle (an
+        # equal head, sent there while the neighbour was still filling) has
+        # arrived on its own crest, so no claim above took its outlet. The
+        # crest is still its way out: it follows the spill path to water or a
+        # course already drawn, never folded back into this lake's surface.
+        path = transfer.cells
+        for index in range(1, len(path) - 1):
+            cell, nxt = path[index], path[index + 1]
+            if painted[cell] or not land[cell] or cell in claimed or surface_claimed[cell]:
+                break
+            surface_claimed[cell] = True
+            if down[cell] != nxt:
+                down[cell] = nxt
+                overrides += 1
         queue = [root]
         reached = int(member[root])
         for cell in queue:
