@@ -1189,7 +1189,8 @@ def _cards(page, count=12, selected=None, compare=()):
           return { ok: true, json: async () => ({ seed: body.seed, thumbnail: pixel,
             stats: { continent_count: 4, land_fraction_pct: 30 },
             metrics: { island_count: 9, largest_land_share: .5, major_continent_count: 4 },
-            contract: { checks: [] }, story_affordances: ['Four rival shores'] }) };
+            contract: { checks: [{ scored: true, passed: true, label: 'Major continent variety' }] },
+            story_affordances: ['Four rival shores'], ...(window.previewReply?.(body) || {}) }) };
         } });
       window.view.init();
       window.choice = AtlasCandidateChoice.create({ document, window, state, elements,
@@ -1741,6 +1742,48 @@ def test_choose_draws_the_world_sharp_in_the_soft_ones_place(browser):
         assert len(seeds) <= 4, "one at a time: the first in flight, then the last"
         # The preview offers one view (relief), so there are no view tabs.
         assert page.locator("#create-choose [role=tablist]").count() == 0
+        assert page.script_errors == []
+    finally:
+        page.close()
+
+
+def test_choose_shows_the_checks_at_the_size_a_quick_build_simulates(browser):
+    """The card measured its world at 240 x 120; Choose draws it again at
+    720 x 360, the grid a Quick build simulates, and shows that map's own
+    checks, with a plain line for each one that changed since the card."""
+    page = _open(browser, width=390, height=844)
+    try:
+        _cards(page, selected=1002)
+        page.evaluate("""() => {
+          const card = window.candidateState.candidateWorlds.find(world => world.seed === 1002);
+          card.contract = { score: 100, passed: true, checks: [
+            { scored: true, passed: true, label: 'Major continent variety',
+              metric: 'major_continent_count', value: 3, target: '≥ 3 and ≤ 7' },
+            { scored: true, passed: true, label: 'No overwhelming landmass',
+              metric: 'largest_land_share', value: 48, unit: '%', target: '≤ 82%' }] };
+          window.previewReply = body => body.width === 720 ? { contract: { score: 50,
+            passed: true, checks: [
+              { scored: true, passed: false, label: 'Major continent variety',
+                metric: 'major_continent_count', value: 2, target: '≥ 3 and ≤ 7' },
+              { scored: true, passed: true, label: 'No overwhelming landmass',
+                metric: 'largest_land_share', value: 51, unit: '%', target: '≤ 82%' }] },
+            metrics: { island_count: 7, largest_land_share: .51, major_continent_count: 2 },
+            stats: { continent_count: 2, land_fraction_pct: 29 } } : {};
+        }""")
+        _publish(page, "describe candidates build", progress="build")
+        page.locator("#create-step-build").click()
+        host = page.locator("#create-choose")
+        # A narrow box still asks for the second pass: its checks are the build's.
+        page.wait_for_function("document.getElementById('create-choose').dataset.checks === 'detail'")
+        widths = [call["width"] for call in page.evaluate("window.previewCalls")]
+        assert widths == [480, 720]
+        assert host.get_attribute("data-checks") == "detail"
+        assert page.locator("#create-choose-checks li.miss").count() == 1
+        changed = page.locator("#create-choose-checks li.changed")
+        assert changed.count() == 1, "a share that moved but still passes is no change"
+        assert changed.text_content() == (
+            "≠Major continent variety — on the card: 3; at this detail: 2")
+        assert "2" in page.locator("#create-choose-figures").inner_text()
         assert page.script_errors == []
     finally:
         page.close()

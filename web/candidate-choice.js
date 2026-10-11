@@ -332,16 +332,24 @@
         if (chosenRow) chosenRow.hidden = kind !== 'candidate';
         const seedOut = node('create-chosen-seed');
         if (seedOut) seedOut.textContent = world ? String(world.seed) : '';
+        // A chosen candidate's sharper map, once drawn at the size a Quick
+        // build simulates, answers for it here: its own figures and checks,
+        // with a line for each check that changed since the card.
+        const detail = kind === 'candidate' ? view?.detailFor?.(world) || null : null;
+        const shown = detail || subject;
+        if (host.dataset) host.dataset.checks = detail ? 'detail' : 'card';
         const figures = node('create-choose-figures');
-        if (figures) figures.innerHTML = subject ? figureRows(subject) : '';
+        if (figures) figures.innerHTML = shown ? figureRows(shown) : '';
         const checks = node('create-choose-checks');
         if (checks) {
-          checks.innerHTML = (subject?.contract?.checks || [])
-            .map(check => results.checkRow?.(check) || '').join('');
+          checks.innerHTML = (shown?.contract?.checks || [])
+            .map(check => results.checkRow?.(check) || '').join('')
+            + (detail ? view?.changedChecks?.(world.contract, detail.contract) || [] : [])
+              .map(line => `<li class="changed"><span>≠</span>${escapeHtml(line)}</li>`).join('');
         }
         const stories = node('create-choose-stories');
         if (stories) {
-          stories.innerHTML = (subject?.story_affordances || []).map(story =>
+          stories.innerHTML = (shown?.story_affordances || []).map(story =>
             `<li>${escapeHtml(story)}</li>`).join('');
         }
         const note = node('create-choose-note');

@@ -454,10 +454,49 @@
         return first ? entry[first.width] : null;
       }
 
+      /* A chosen candidate measured at the size a Quick build simulates
+         (720 x 360), once that pass has landed: its checks are the ones the
+         Quick build will measure, so Choose shows them rather than the
+         card's 240 x 120 ones. Null before it lands. */
+      function detailFor(world) {
+        if (!world) return null;
+        const key = sharpKeyFor({ seed: Number(world.seed),
+          preset: world.preset || state.activePreset || 'balanced' });
+        return sharpCache.get(key)?.[SHARP_PASSES[SHARP_PASSES.length - 1].width] || null;
+      }
+
+      function checkText(check) {
+        if (check?.actual) return String(check.actual);
+        const value = Number(check?.value);
+        if (check?.value === null || check?.value === undefined || !Number.isFinite(value)) return '—';
+        const text = Math.abs(value) >= 10 || Number.isInteger(value)
+          ? String(Math.round(value)) : value.toFixed(1);
+        return `${text}${check.unit || ''}`;
+      }
+
+      /* One plain line for each check the sharper map answers differently
+         from the card: one that passed there and fails here or the other
+         way, and a continent count that moved. */
+      function changedChecks(cardContract, detailContract) {
+        const card = new Map((cardContract?.checks || [])
+          .filter(check => check?.scored !== false).map(check => [check.label, check]));
+        return (detailContract?.checks || []).flatMap(check => {
+          const before = check?.scored === false ? null : card.get(check?.label);
+          if (!before) return [];
+          const flipped = Boolean(before.passed) !== Boolean(check.passed);
+          const recounted = check.metric === 'major_continent_count'
+            && Number(before.value) !== Number(check.value);
+          return flipped || recounted ? [`${check.label} — on the card: ${checkText(before)}; `
+            + `at this detail: ${checkText(check)}`] : [];
+        });
+      }
+
       /* The first pass in about three seconds; the second, the size the World
-         map's own preview draws, only when the box is wide enough to show
-         the difference. */
-      function passesFor() {
+         map's own preview and a Quick build draw. A chosen candidate always
+         gets the second, for its checks (detailFor); a typed seed only when
+         the box is wide enough to show the difference. */
+      function passesFor(subject) {
+        if (subject?.candidate) return SHARP_PASSES;
         const box = node('create-choose-image')?.parentElement?.clientWidth || 0;
         return box * (win.devicePixelRatio || 1) > SHARP_PASSES[0].width * 1.2
           ? SHARP_PASSES : SHARP_PASSES.slice(0, 1);
@@ -568,8 +607,8 @@
             queued = null;
             const key = sharpKeyFor(subject);
             const current = () => initialized && sharpKeyFor(chooseSubject) === key;
-            const passes = passesFor();
-            for (const [index, pass] of passes.entries()) {
+            const passes = passesFor(subject);
+            for (const pass of passes) {
               if (queued && sharpKeyFor(queued) !== key) break;
               let data = sharpCache.get(key)?.[pass.width] || null;
               if (!data) {
@@ -587,7 +626,9 @@
               }
               if (!current()) break;
               showSharp(data, key, pass.width);
-              if (index === 0) onSharp({ seed: Number(subject.seed), preset: subject.preset, data });
+              // Every pass: the first gives a typed seed its numbers, the
+              // last gives a chosen candidate the checks its build will have.
+              onSharp({ seed: Number(subject.seed), preset: subject.preset, data });
             }
           }
         } finally {
@@ -712,7 +753,8 @@
       function syncChoose(kind, world) {
         let subject = null;
         if (kind === 'candidate' && world) {
-          subject = { seed: Number(world.seed), preset: world.preset || state.activePreset || 'balanced' };
+          subject = { seed: Number(world.seed), preset: world.preset || state.activePreset || 'balanced',
+            candidate: true };
         } else if (kind === 'seed') {
           const seed = seedValue();
           if (seed !== null && seed !== undefined && Number.isFinite(Number(seed))) {
@@ -852,6 +894,8 @@
         hidePeek,
         sharpen,
         sharpFor,
+        detailFor,
+        changedChecks,
         spreadAxes,
         isInitialized: () => initialized,
       });
