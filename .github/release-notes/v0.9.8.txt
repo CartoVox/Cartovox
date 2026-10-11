@@ -983,7 +983,10 @@ recorded here before Delta V7 is released.
   switches, and the drawing stays put. Just above that, from 1100 to 1122 px,
   opening the Relief tools pushed Weather onto a second line and moved the
   drawing about 15 px; the strip's buttons are a little narrower up to 1200 px
-  so every group fits on one line.
+  so every group fits on one line. With text at 110% or 125% the drawing
+  moved up to 26 px on desks from 761 to 1520 px wide; where the larger words
+  need it the tool strip and options bar now keep two rows (three for the
+  strip at 761-820 px at 125%), and the drawing holds still.
 - Numeric heightfields can declare their source waterline with
   `terrain_source_sea_level_m`. Heights are converted to metres above world
   sea level before simulation, so a file's vertical offset no longer changes
