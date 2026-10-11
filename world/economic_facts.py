@@ -25,10 +25,13 @@ def resource_views(markets, lore=None):
     the market (``crafts``), how many of its towns lie outside the realm and
     which coastal towns of inland markets land their sea catch here
     (``scope``), so no reader takes the seat for the maker. An inland
-    market's row holds no sea goods: it collects none (world/markets.py).
+    market's row holds no sea goods: it collects none (world/markets.py),
+    and says where its coastal towns' catch goes instead -- landed at a
+    coastal market, or at none and not traded.
     """
     from .markets import made_by_seat, market_crafts, realm_members
     resources = []
+    landing_towns = {key for market in markets for key in market.get("landing_paths") or {}}
     for market in markets:
         own, crafts = made_by_seat(market), market_crafts(market)
         made = lambda good: "seat" if good in own else "craft" if good in crafts else "towns"  # noqa: E731
@@ -55,6 +58,18 @@ def resource_views(markets, lore=None):
                                                   else f"{len(landed)} coastal towns whose own markets are inland"))
         seat_line = (f"{name} itself makes {_listed(own)}" if own else f"{name} itself makes none of them")
         craft_line = f"; made at the market from what is brought: {_listed(crafts)}" if crafts else ""
+        # An inland market's coastal towns: their catch is landed at a
+        # coastal market, or at none and not traded (``unlanded_catch``).
+        elsewhere = sorted(key for key in towns if key in landing_towns)
+        unlanded = sorted(market.get("unlanded_catch") or {})
+        total = len(elsewhere) + len(unlanded)
+        catch_line = (f" The sea catch of {total} of its coastal towns is not collected here"
+                      + (f": {len(elsewhere)} land{'s' if len(elsewhere) == 1 else ''} it at a coastal market; "
+                         "no coastal market is within reach of the "
+                         f"other {len(unlanded)}, whose catch is not traded." if elsewhere and unlanded
+                         else " but landed at a coastal market." if elsewhere
+                         else ", and no coastal market is within reach to land it, so it is not traded.")
+                      if total else "")
         resources.append({
             "id": f"resource_{market['id']}", "market_id": market["id"],
             "realm_id": market.get("realm_id"), "settlement_id": market.get("settlement"),
@@ -62,8 +77,10 @@ def resource_views(markets, lore=None):
             "category": CATEGORY, "location": name, "goods": goods,
             "seat_goods": own, "crafts": crafts,
             "scope": {"seat": market.get("settlement"), "towns": len(towns), "outside_realm": beyond,
-                      **({"landed_from": landed} if landed else {})},
-            "use": (f"Goods collected at the market of {name}, {area}. {seat_line}{craft_line}. "
+                      **({"landed_from": landed} if landed else {}),
+                      **({"catch_landed_elsewhere": elsewhere} if elsewhere else {}),
+                      **({"catch_unlanded": unlanded} if unlanded else {})},
+            "use": (f"Goods collected at the market of {name}, {area}. {seat_line}{craft_line}.{catch_line} "
                     "Output quantities and demand are not measured."),
             "evidence": {"version": VERSION, "method": "market_supply_view", "scope": market.get("provenance", {}).get("scope"),
                          "source_fingerprint": digest(source), "supply_units": "relative goods availability index"},

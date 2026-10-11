@@ -148,6 +148,22 @@
     return {edits: Object.fromEntries(Object.entries(current?.edits || {}).filter(([id]) => !drop.has(id)))};
   }
 
+  /* world/markets.py NOT_TRADED and catch_note, in the same words: where a
+     town's specialty that comes out of the sea is traded when its own
+     market lies inland -- landed at a coastal market (landing_paths), or
+     at none (unlanded_catch) -- and '' for any other specialty. */
+  const NOT_TRADED = 'not traded: no coastal market is within reach to land it';
+  function catchNote(item, markets) {
+    const town = String(item?.settlement || ''), good = item?.good;
+    const rows = markets || [];
+    const holds = (row, field) => Object.prototype.hasOwnProperty.call(row?.[field] || {}, town);
+    const unlanded = rows.find(row => holds(row, 'unlanded_catch'));
+    if ((unlanded?.unlanded_catch[town] || []).includes(good)) return NOT_TRADED;
+    const landing = rows.find(row => holds(row, 'landing_paths'));
+    const caught = ((landing?.goods_evidence || {})[good] || []).some(entry => entry?.settlement === town);
+    return landing && caught ? `landed at ${landing.name}` : '';
+  }
+
   function create({document: doc, state, escapeHtml, save, changed: onChanged = () => {}}) {
     const node = id => doc.getElementById(id);
     let mounted = false;
@@ -218,13 +234,20 @@
     }).join('');
     /* What the market's towns are known for, by name (world/markets.py
        specialties): read-only, drawn from the ground; striking the good
-       above takes its specialties with it when the edit is kept. */
+       above takes its specialties with it when the edit is kept. A sea
+       catch of a coastal town is held where it is landed, or nowhere, and
+       says so (catchNote). */
     const known = row => {
       const items = (row.specialties || []).slice(0, 6);
       if (!items.length) return '';
+      const markets = lore()?.markets || [];
       return `<ul class="le-market-known" aria-label="What the towns of ${escapeHtml(row.name)} are known for">${items
-        .map(item => `<li data-specialty="${escapeHtml(item.good)}"><strong>${escapeHtml(item.name || '')}</strong>${item.description
-          ? ` <span class="le-market-meta">— ${escapeHtml(item.description)}</span>` : ''}</li>`).join('')}${
+        .map(item => {
+          const caught = catchNote(item, markets);
+          return `<li data-specialty="${escapeHtml(item.good)}"><strong>${escapeHtml(item.name || '')}</strong>${caught
+            ? ` <span class="le-market-meta" data-specialty-catch>(${escapeHtml(caught)})</span>` : ''}${item.description
+            ? ` <span class="le-market-meta">— ${escapeHtml(item.description)}</span>` : ''}</li>`;
+        }).join('')}${
         (row.specialties || []).length > items.length
           ? `<li class="le-market-meta">and ${(row.specialties || []).length - items.length} more</li>` : ''}</ul>`;
     };
@@ -306,5 +329,5 @@
     return Object.freeze({mount, render});
   }
 
-  return {create, nextOverrides, withoutMarkets, GOODS, CATEGORIES};
+  return {create, nextOverrides, withoutMarkets, catchNote, NOT_TRADED, GOODS, CATEGORIES};
 }));

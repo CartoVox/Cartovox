@@ -10,7 +10,10 @@ joins its realm's nearest by straight line, and says so (``collection_paths``).
 What the sea gives (``sea_catch``) is landed on the coast: a coastal town that
 trades at an inland market lands its catch at the coastal market it reaches
 most cheaply by recorded route, its own realm's first (``landing_paths``), and
-an inland market only ever buys sea goods, from a coastal one.
+an inland market only ever buys sea goods, from a coastal one. A catch no
+coastal market is within reach to land is traded nowhere; the inland market
+records it (``unlanded_catch``) and its town keeps its specialty, which every
+output names as not traded (``catch_note``).
 
 Every good is priced along the same routes: a market's own towns' goods by the
 way from its seat to the nearest town that makes them (only the seat's own are
@@ -48,8 +51,11 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 #: priced along the seat's own routes to the workings that make them, not by
 #: way of that market's seat. 6: an inland market collects nothing from the
 #: sea; a coastal town of one lands its catch at a coastal market
-#: (``landing_paths``), where the inland market buys it.
-MARKET_RULES_VERSION = 6
+#: (``landing_paths``), where the inland market buys it. 7: an inland market
+#: records the catch of its coastal towns that no coastal market is within
+#: reach to land (``unlanded_catch``), so every output can say it is not
+#: traded.
+MARKET_RULES_VERSION = 7
 
 #: The goods' groups, in the order the market editor's picker shows them.
 CATEGORIES: Tuple[Tuple[str, str], ...] = (
@@ -1287,6 +1293,11 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
     landed = _landings(catches, places, [market for market in markets if shore[market["id"]]],
                        realm_of, routes, radius_km)
     landed_anywhere = {key for towns in landed.values() for key in towns}
+    # A catch no coastal market is within reach to land (16 ports of the
+    # compact test world, 13 of the default one, every one off the recorded
+    # sea lanes and 5,300 to 12,600 road-equivalent km from a coastal
+    # market): traded nowhere, and said so wherever the town's specialty is.
+    unlanded = {key: goods for key, goods in catches.items() if key not in landed_anywhere}
     supplies: Dict[str, Dict[str, int]] = {}
     raw_supplies, evidence_by_market = {}, {}
     specialties: Dict[str, List[Dict[str, Any]]] = {}
@@ -1329,7 +1340,8 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
                   "along recorded routes, their own realm's first; a town with no recorded route within "
                   f"{REACH_KM:,.0f} road-km of any market joins the nearest by distance and its goods are not "
                   "priced. A market inland collects nothing from the sea: a coastal town trading there lands its "
-                  "catch at the coastal market it reaches most cheaply, where the inland market may buy it. Each "
+                  "catch at the coastal market it reaches most cheaply, where the inland market may buy it, and a "
+                  f"catch no coastal market within {REACH_KM:,.0f} road-km can land is not traded. Each "
                   "good is priced along the cheapest recorded route from the seat to the nearest town that makes "
                   "it, whichever market that town trades at or lands its catch at; a craft by the dearest of its "
                   "inputs, gathered from the nearest workings that supply them, and bronze along the route to the "
@@ -1377,6 +1389,10 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
                     # A coastal market: the way to each coastal town of an
                     # inland market that lands its sea catch here.
                     "landing_paths": landing,
+                    # An inland market: the sea catch of its coastal towns
+                    # that no coastal market is within reach to land, which
+                    # is traded nowhere (``catch_note``).
+                    "unlanded_catch": {key: list(unlanded[key]) for key in sorted(members) if key in unlanded},
                     # The seat's own way to every other market's town within
                     # reach, and to its own towns that land their catch at
                     # another market: a good bought from another market is
@@ -1655,6 +1671,37 @@ def landing_of(lore: Mapping[str, Any], settlement_id: str) -> Optional[Tuple[Ma
     return None
 
 
+def unlanded_catch(lore: Mapping[str, Any], settlement_id: str) -> List[str]:
+    """The sea catch of a coastal town of an inland market that no coastal
+    market is within reach to land (``unlanded_catch``): traded nowhere in
+    this model. [] for any other town."""
+    for row in lore.get("markets") or []:
+        if isinstance(row, Mapping) and settlement_id in (row.get("unlanded_catch") or {}):
+            return list(row["unlanded_catch"][settlement_id] or [])
+    return []
+
+
+#: How every output names a specialty that is a sea catch landed at no
+#: market (the market editor says it in the same words).
+NOT_TRADED = "not traded: no coastal market is within reach to land it"
+
+
+def catch_note(lore: Mapping[str, Any], item: Mapping[str, Any], link: Callable[[str], str] = str) -> str:
+    """Where a town's specialty that comes out of the sea is traded when its
+    own market lies inland, in the words the dossiers, the codex and the
+    market editor share: "landed at Seagate" (``landing_paths``), or
+    ``NOT_TRADED`` (``unlanded_catch``); "" for any other specialty, which
+    its own market holds. ``link`` wraps the market's name."""
+    town, good = str(item.get("settlement") or ""), item.get("good")
+    if good in unlanded_catch(lore, town):
+        return NOT_TRADED
+    landing = landing_of(lore, town)
+    if landing and any(isinstance(row, Mapping) and row.get("settlement") == town
+                       for row in (landing[0].get("goods_evidence") or {}).get(good) or []):
+        return f"landed at {link(str(landing[0].get('name')))}"
+    return ""
+
+
 def specialty_of(lore: Mapping[str, Any], settlement_id: str) -> Optional[Mapping[str, Any]]:
     """What a settlement is known for, by name, if anything."""
     market = market_of(lore, settlement_id)
@@ -1741,7 +1788,9 @@ def realm_trade(lore: Mapping[str, Any], realm_id: str) -> Dict[str, Any]:
     is ``passed_on``, with where it comes from (``passed_on_from``), not
     called the realm's export. The sea catch its coastal towns land at a
     coastal market of another realm, their own being inland, is its own
-    ground's too. Its suggested specialties are its own towns'.
+    ground's too. Its suggested specialties are its own towns'; those that
+    are a sea catch no coastal market is within reach to land are also
+    named in ``untraded_specialties``.
     """
     mine = [row for row in lore.get("markets") or [] if isinstance(row, Mapping) and row.get("realm_id") == realm_id]
     others = [row for row in lore.get("markets") or [] if isinstance(row, Mapping) and row.get("realm_id") != realm_id]
@@ -1769,12 +1818,17 @@ def realm_trade(lore: Mapping[str, Any], realm_id: str) -> Dict[str, Any]:
     exports = sorted((good for good in made if dear(good)), key=order)
     passed = sorted((good for good in through if dear(good)), key=order)[:MAX_LIST]
     imports = sorted({item["good"] for row in mine for item in row.get("buys") or []} - made - set(through), key=order)
+    suggested = [item for row in mine for item in row.get("specialties") or []
+                 if item.get("name") and (members is None or item.get("settlement") in members)][:MAX_LIST]
     return {"exports": [label(good) for good in exports[:MAX_LIST]],
             "passed_on": [label(good) for good in passed],
             "passed_on_from": sorted({key for good in passed for key in through[good]}),
             "imports": [label(good) for good in imports[:MAX_LIST]],
-            "specialties": [str(item.get("name")) for row in mine for item in row.get("specialties") or []
-                            if item.get("name") and (members is None or item.get("settlement") in members)][:MAX_LIST]}
+            "specialties": [str(item.get("name")) for item in suggested],
+            # Of those, the sea catches no coastal market is within reach to
+            # land: suggested, and not traded (``catch_note``).
+            "untraded_specialties": [str(item.get("name")) for item in suggested
+                                     if catch_note(lore, item) == NOT_TRADED]}
 
 
 def options() -> List[Dict[str, str]]:

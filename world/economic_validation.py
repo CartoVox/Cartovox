@@ -78,7 +78,7 @@ def check_saved_economy(world_dir):
                 # ways to other markets' makers, price its goods, so they are
                 # checked against the saved routes like the rest.
                 for field in ("raw_supply", "goods_evidence", "realm_id", "towns", "collection_paths",
-                              "landing_paths", "maker_paths", "bronze_paths", "provenance"):
+                              "landing_paths", "unlanded_catch", "maker_paths", "bronze_paths", "provenance"):
                     if row.get(field) != fresh.get(field):
                         issues.append(f"{row['id']}.{field} disagrees with source settlements and ground")
         elif summary is not None:

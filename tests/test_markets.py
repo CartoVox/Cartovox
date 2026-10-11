@@ -203,11 +203,60 @@ def test_a_coastal_towns_dossier_says_where_its_catch_is_landed_when_its_market_
     assert "C1, its own market, lies inland and collects nothing from the sea" in note and "500 road-equivalent km" in note
     assert "from the market of C2, where it is landed" in landed["Suggested specialty"]["note"]
     stranded = facts("t2")
-    assert stranded["Sea catch landed at"]["value"] == "no market" and "not traded" in stranded["Sea catch landed at"]["note"]
+    assert stranded["Sea catch landed at"]["value"] == "no market"
+    assert "murex purple and shells and shell goods are not traded" in stranded["Sea catch landed at"]["note"]
+    # Its specialty is that catch: no market holds it to strike it from.
+    note = stranded["Suggested specialty"]["note"]
+    assert "landed at no market, so it is not traded" in note and "remove its good" not in note
     seat = facts("C1")
-    assert "2 are sea catches of its coastal towns" in seat["Its towns' specialties"]["note"]
+    assert seat["Its towns' specialties"]["note"] == (
+        "proposed drinks or luxuries, not established production; 1 is a sea catch landed at a coastal market, "
+        "not collected here; 1 is a sea catch no coastal market is within reach to land, not traded")
     assert "lands its catch at C2" in seat["Possible outside suppliers"]["value"]
     assert "lands the sea catch of 1 coastal town" in facts("C2")["Market"]["note"]
+    # A town whose catch reaches no market says so whatever its specialty.
+    inland = dict(by_id["market_C1"], specialties=[item for item in by_id["market_C1"]["specialties"]
+                                                   if item["settlement"] != "t2"])
+    world.lore = {"markets": [inland, by_id["market_C2"]]}
+    assert facts("t2")["Sea catch landed at"]["value"] == "no market" and "Suggested specialty" not in facts("t2")
+
+
+def test_every_output_says_whether_a_coastal_towns_catch_is_traded(tmp_path):
+    """A catch no coastal market is within reach to land is traded nowhere,
+    and its town keeps its specialty (16 ports of the compact test world,
+    13 of the default one): the codex, the realm's trade, the market editor
+    and the dossiers say it is not traded, and a catch landed at another
+    market says where."""
+    from types import SimpleNamespace
+    from tests.test_economic_facts import edge, routed
+    from world.codex import _write_trade
+    from world.gazetteer import _trade_section
+    ground = {"species_known": True, "sea_known": True, "deposits_known": False, "places": {
+        "t1": {"sea": {"pearl_oyster": 0.9}}, "t2": {"sea": {"murex": 0.9}}}}
+    port = {"port": True, "kind": "maritime / archipelagic"}
+    by_id = routed({"C1": (0., {}), "C2": (30., {"port": True}), "t1": (12., port), "t2": (-25., port)},
+                   {"a": ("C1", "t1", "t2"), "b": ("C2",)},
+                   [edge("road_1", "C1", "t1", 2000.), edge("sea_lane_1", "t1", "C2", 1000., "sea_lane"),
+                    edge("road_2", "C1", "t2", 3000.)], ground)
+    rows = list(by_id.values())
+    names = {item["settlement"]: item["name"] for item in by_id["market_C1"]["specialties"]}
+    _write_trade(str(tmp_path), "W", {}, rows, {"C1": "C1", "C2": "C2", "t1": "t1", "t2": "t2"})
+    page = (tmp_path / "Trade_and_Economy.md").read_text(encoding="utf-8")
+    assert f"  - Suggested: **{names['t1']}** (t1; landed at [[C2]])" in page
+    assert f"  - Suggested: **{names['t2']}** (t2; {markets.NOT_TRADED})" in page
+    world = SimpleNamespace(lore={"markets": rows, "realms": [{"id": "a", "name": "a"}]}, names={"cities": {}})
+    note = next(row["note"] for row in _trade_section(world, {"id": "a"})["facts"] if row["label"] == "Suggested specialties")
+    assert note.endswith(f"; {names['t2']} is a sea catch no coastal market is within reach to land, so it is not traded")
+    # The market editor names them in the same words.
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    module = Path(__file__).resolve().parents[1] / "web" / "market-editor.js"
+    script = (f"const m=require({json.dumps(str(module))});const rows={json.dumps(rows)};"
+              "process.stdout.write(JSON.stringify(rows[0].specialties.map(item => m.catchNote(item, rows))));")
+    shown = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
+    assert shown == [markets.catch_note({"markets": rows}, item) for item in by_id["market_C1"]["specialties"]]
+    assert sorted(shown) == sorted(["landed at C2", markets.NOT_TRADED])
 
 
 @pytest.mark.parametrize("way,words", [

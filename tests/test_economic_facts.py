@@ -208,12 +208,17 @@ def test_a_markets_rows_say_what_its_seat_makes_and_its_realm_exports_only_its_o
     row = next(item for item in lore["trade"]["resources"] if item["market_id"] == "market_C1")
     assert row["category"] == "Market goods" and row["location"] == "C1"
     assert row["seat_goods"] == ["wool"] and row["crafts"] == ["textiles"]
-    assert row["scope"] == {"seat": "C1", "towns": 2, "outside_realm": ["t1"]}
+    # The market records the catch no coastal market lands, and its row
+    # says it is not traded.
+    assert capital["unlanded_catch"] == {"t1": ["fish", "salt", "shells"]}
+    assert row["scope"] == {"seat": "C1", "towns": 2, "outside_realm": ["t1"], "catch_unlanded": ["t1"]}
     made_by = {good["id"]: good["made_by"] for good in row["goods"]}
     assert (made_by["wool"], made_by["textiles"], made_by["horses"]) == ("seat", "craft", "towns")
     assert row["use"].startswith("Goods collected at the market of C1, from C1 itself and the 2 towns that bring "
                                  "their goods to it, 1 of them outside its realm. C1 itself makes wool; made at "
-                                 "the market from what is brought: woven cloth.")
+                                 "the market from what is brought: woven cloth. The sea catch of 1 of its coastal "
+                                 "towns is not collected here, and no coastal market is within reach to land it, "
+                                 "so it is not traded.")
     trade = markets.realm_trade(lore, "a")
     # Its own ground: the seat's wool and cloth, its own town's wine.
     assert {"wool", "woven cloth", "wine"} <= set(trade["exports"])
@@ -263,11 +268,22 @@ def test_an_inland_market_collects_nothing_from_the_sea_and_buys_its_ports_catch
     assert not any("purple_dye" in row["supply"] or "purple_dye" in row["prices"] for row in by_id.values())
     assert {item["settlement"] for item in inland["specialties"]} == {"t1", "t2"}
     assert inland["famous_for"] == "" and harbour["famous_for"] != ""
-    # Striking the pearls from the market that lands them takes t1's specialty.
+    # Its own market records the catch no coastal market lands, and every
+    # output names each specialty alike: landed at C2, or not traded.
+    assert list(inland["unlanded_catch"]) == ["t2"] and "purple_dye" in inland["unlanded_catch"]["t2"]
+    assert harbour["unlanded_catch"] == {}
     lore = {"markets": list(by_id.values())}
+    notes = {item["settlement"]: markets.catch_note(lore, item) for item in inland["specialties"]}
+    assert notes == {"t1": "landed at C2", "t2": markets.NOT_TRADED}
+    assert markets.realm_trade(lore, "a")["untraded_specialties"] == [
+        item["name"] for item in inland["specialties"] if item["settlement"] == "t2"]
+    from world.economic_facts import resource_views
+    use = next(row["use"] for row in resource_views(lore["markets"]) if row["market_id"] == "market_C1")
+    assert ("The sea catch of 2 of its coastal towns is not collected here: 1 lands it at a coastal market; no "
+            "coastal market is within reach of the other 1, whose catch is not traded.") in use
+    # Striking the pearls from the market that lands them takes t1's specialty.
     markets.apply(lore, {"edits": {"market_C2": {"removed": ["pearls"]}}})
     assert {item["settlement"] for item in lore["markets"][0]["specialties"]} == {"t2"}
-    from world.economic_facts import resource_views
     use = next(row["use"] for row in resource_views(lore["markets"]) if row["market_id"] == "market_C2")
     assert use.startswith("Goods collected at the market of C2, from C2 alone, and the sea catch of 1 coastal town "
                           "whose own market is inland.")

@@ -818,7 +818,7 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | N
     # Every market's goods (world/markets.py): reckoned from what the land
     # around it makes and how far the rest must come.
     if markets:
-        from .markets import goods_line, supplier
+        from .markets import catch_note, goods_line, supplier
         lines.extend(["", "## Markets", "",
                       "> Potential goods (what each market is famous for, then what fewest markets hold, "
                       "with the staples most markets share summarised), suggested specialties and possible outside suppliers. "
@@ -827,7 +827,8 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | N
                       "(for a craft, the working its dearest input comes from; for bronze, the working it is cast at); "
                       "an outside supplier is named by that town, then the market it trades at (for a sea good "
                       "of a coastal town whose own market is inland, the coastal market it lands its catch at). "
-                      "An inland market collects nothing from the sea. "
+                      "An inland market collects nothing from the sea; a specialty that is a sea catch says where "
+                      "it is landed, or that no coastal market is within reach to land it and it is not traded. "
                       "Legacy worlds may use a straight-line proxy.", ""])
         for market in markets:
             sells = goods_line(market) or "little of its own"
@@ -844,10 +845,14 @@ def _write_trade(codex_dir: str, world_name: str, trade: dict, markets: list | N
             if market.get("notes"):
                 lines.append(f"  - {market['notes']}")
             # What its towns are known for, by name. Only markets have pages
-            # of their own, so a town is named, not linked.
+            # of their own, so a town is named, not linked; a sea catch of
+            # a coastal town says where it is landed and sold, or that no
+            # coastal market is within reach to land it.
             for item in market.get("specialties") or []:
                 town = str(item.get("settlement_name") or "")
                 where = f"[[{town}]]" if item.get("settlement") == market.get("settlement") else town
+                catch = catch_note({"markets": markets}, item, lambda name: f"[[{name}]]")
+                where += f"; {catch}" if catch else ""
                 lines.append(f"  - Suggested: **{item.get('name')}** ({where}) — {item.get('description') or ''}".rstrip(" —"))
 
     with open(os.path.join(codex_dir, "Trade_and_Economy.md"), "w", encoding="utf-8") as f:
@@ -1380,9 +1385,14 @@ def _authored_settlement_block(lore: dict, fid: str) -> list:
 
 def _known_for_lines(lore: dict, fid: str) -> list:
     """What a settlement is known for by name (world/markets.py), if anything."""
-    from .markets import specialty_line, specialty_of
+    from .markets import catch_note, specialty_line, specialty_of
     item = specialty_of(lore, fid)
-    return [f"**Known for**: {specialty_line(item)}"] if item else []
+    if not item:
+        return []
+    # A sea catch of a coastal town whose own market lies inland: where it
+    # is landed and sold, or that it is not traded.
+    catch = catch_note(lore, item, lambda name: f"[[{name}]]")
+    return [f"**Known for**: {specialty_line(item)}" + (f" ({catch})" if catch else "")]
 
 
 def _write_city_files(cities_dir: str, lore: dict, stats: dict,
