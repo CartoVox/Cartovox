@@ -200,18 +200,14 @@ def test_coordinates_and_hover_share_one_stable_readout(page):
           };
         }""")
         assert result["sameParent"]
-        # A real reading is shown whole: it was cut to "Sub…" when the line
-        # was a fixed 430px with the scale bar at its end (Delta V3 tester).
+        # Typical readings fit; oversized text cannot resize the frame or
+        # shift the coordinates. The phone layout still hides this readout.
         assert not result["clipped"], result
-        # The line grows from a fixed corner -- its left and bottom edges and
-        # the coordinates' column stay put as the reading changes -- and a
-        # reading too long for the room wraps rather than being cut off (no
-        # text is cut off anywhere, 2026-10-02), so a long one may lift the
-        # coordinates by the rows it needs.
-        assert result["coordinateBefore"]["x"] == result["coordinateAfter"]["x"]
-        assert result["before"]["x"] == result["after"]["x"]
-        assert result["before"]["bottom"] == result["after"]["bottom"]
-        assert not result["longClipped"], result
+        assert result["coordinateBefore"] == result["coordinateAfter"]
+        assert result["before"] == result["after"]
+        if width > 620:
+            assert result["longClipped"], result
+            assert result["whiteSpace"] == "nowrap"
         assert "click to inspect" not in result["coordinate"].lower()
 
 

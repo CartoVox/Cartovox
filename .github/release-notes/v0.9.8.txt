@@ -7,6 +7,10 @@ recorded here before Delta V7 is released.
 
 ## Interface and navigation
 
+- **A steady map readout.** The coordinate and terrain-reading box keeps its
+  width and reserved rows as the pointer moves, readings load or the pointer
+  leaves the map. Long descriptions use an ellipsis, with the full reading
+  available on hover. Narrow windows and enlarged text keep a stable layout.
 - **A cleaner World map workspace, with familiar controls.** Map panels use
   solid, consistent surfaces and quieter borders. The Tools menu has less
   visual clutter, active tools and fullscreen have clearer highlights, and
@@ -1588,6 +1592,12 @@ recorded here before Delta V7 is released.
 
 ## Development validation
 
+- The map readout fix is covered by missing, loading, short, oversized and
+  cleared-reading layout checks, plus real cursor and full-text tooltip
+  journeys at normal and enlarged text sizes. Checks verify the readout frame,
+  map viewport, toolbar and corner controls stay steady, and the distance
+  ruler keeps its measured width. The full release and packaging gates were
+  not rerun for this fix.
 - The World surface polish retained the same control positions and sizes in
   117 before/after comparisons across map, Tools and inspector states in
   dark, parchment and abyssal themes. Focused layout, theme and browser

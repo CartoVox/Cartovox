@@ -193,6 +193,61 @@ def test_map_library_and_hover_reading_survive_class_legend_changes(atlas_page):
         "document.getElementById('map-hover-reading').hidden")
 
 
+@pytest.mark.parametrize("text_scale", [1, 1.25])
+def test_readout_frame_stays_fixed_as_pointer_readings_load_and_clear(atlas_page, text_scale):
+    if atlas_page.viewport["width"] < 900:
+        pytest.skip("phone layout does not show a hover readout")
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.evaluate("scale => atlasAppSettings.set({appearance:{textScale:scale}})", text_scale)
+    page.mouse.move(0, 0)
+    page.wait_for_function("""() => {
+      const ruler = document.getElementById('map-distance-scale');
+      return ruler && !ruler.hidden;
+    }""")
+
+    def frames():
+        page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+        return {selector: page.locator(selector).bounding_box() for selector in (
+            '#world-readout-line', '#map-viewport', '#map-dock', '#map-dock-corner')}
+
+    baseline = frames()
+
+    def assert_stable():
+        current = frames()
+        for selector, expected in baseline.items():
+            assert all(abs(current[selector][key] - expected[key]) <= 1 for key in expected), (selector, expected, current[selector])
+
+    pending = []
+    page.route('**/api/worlds/*/reading?*', lambda route: pending.append(route))
+    map_box = page.locator('#active-map-img').bounding_box()
+    reading = page.locator('#map-hover-reading')
+    for fraction, description in [
+        (0.56, 'Open ocean'),
+        (0.64, 'Wetland / marsh with an unusually long saved biome description ' * 12),
+    ]:
+        page.mouse.move(map_box['x'] + map_box['width'] * fraction,
+                        map_box['y'] + map_box['height'] * 0.45)
+        page.wait_for_function("document.getElementById('map-hover-reading')?.textContent === '…'")
+        assert_stable()
+        assert pending, "moving to another map cell requests its saved reading"
+        pending.pop(0).fulfill(json={"land": False, "elevation_m": -3777,
+                                   "biome": {"name": description}})
+        expected = 'sea floor -3777 m · ' + description
+        page.wait_for_function("text => document.getElementById('map-hover-reading').textContent === text", arg=expected)
+        assert_stable()
+        page.wait_for_function("text => document.getElementById('map-hover-reading').dataset.tip === text", arg=expected)
+        # The full-text tooltip can be reached without clearing the reading.
+        reading.hover()
+        page.get_by_role('tooltip', name=expected, exact=True).wait_for(state='visible')
+        assert reading.is_visible()
+        assert reading.text_content() == expected
+        assert_stable()
+        page.mouse.move(0, 0)
+        page.wait_for_function("document.getElementById('map-hover-reading').hidden && !document.getElementById('map-hover-reading').dataset.tip")
+        assert_stable()
+
+
 def test_distance_scale_follows_zoom_on_this_worlds_radius(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()

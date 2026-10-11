@@ -176,7 +176,7 @@
       const reading = readingChip();
       if (!reading) return;
       reading.textContent = text || '';
-      /* The dock keeps a stable two-line reading slot so moving between an
+      /* The dock keeps a stable reading slot so moving between an
          ellipsis and a long saved value cannot resize the World panel. Keep
          the unclipped value available to pointer and assistive-tech users. */
       reading.title = text || '';
@@ -191,7 +191,7 @@
       if (!reading) return;
       reading.hidden = true;
       reading.textContent = '';
-      reading.removeAttribute('title');
+      reading.title = ''; // Also clears the shared tooltip converted from title.
     }
 
     async function fetchReading(worldId, key, lat, lon, season, layer) {

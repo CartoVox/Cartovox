@@ -1063,8 +1063,8 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 /* The readout stack: the map's key as its own card, then the line for
    the distance scale, the coordinates and the hover reading. The key may
    grow with a class list and scrolls inside itself. The stack spans the
-   room left of the dock; the key keeps a 430px card, and the line is as
-   wide as what it says (see .world-readout-line). */
+   room left of the dock; the key keeps a 430px card, and the reading
+   reserves a stable frame in the remaining room (see .world-readout-line). */
 :where(body.world-workspace-ready) #tab-studio .map-dock-readout {
   display: flex;
   flex-direction: column;
@@ -1253,24 +1253,18 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 :where(body.world-workspace-ready) #tab-studio .map-dock-readout
   :is(.map-filter-head, .map-filter-actions) { flex-wrap: wrap; }
 
-/* The line was a fixed 430px with the scale bar at its end, so the reading
-   had what the coordinates and the bar left -- about 110px -- at every
-   window size, and "212 m · Subtropical desert" came out "212 m · Sub…".
-   Now the bar leads, the reading ends the line, and the line is as wide as
-   what it says: never narrower than the key above it, never wider than the
-   room left of the dock. Only where even that is too narrow does the
-   reading drop to a second row rather than be cut. The bar and the
-   coordinates never move as the reading changes; only the end does. */
+/* Keep both rows even before a reading arrives or after the pointer leaves.
+   Only the available map width and text size set this frame, never its text. */
 :where(body.world-workspace-ready) #tab-studio .world-readout-line {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 21ch;
+  grid-template-rows: repeat(2, calc(var(--text-xs) * 1.35));
+  font: 400 var(--text-xs)/1.35 var(--mono);
   align-items: center;
-  align-content: center;
   order: 1;
   gap: 2px 0;
-  width: max-content;
-  min-width: min(430px, 100%);
+  width: 100%;
+  min-width: 0;
   max-width: 100%;
   height: auto;
   min-height: 28px;
@@ -1291,81 +1285,39 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   width: auto;
   min-width: 0;
   max-width: none;
+  height: auto;
+  min-height: 0;
+  max-height: none;
   margin: 0;
   padding: 0;
   box-sizing: border-box;
   border: 0;
   background: transparent;
   box-shadow: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--text-xs);
+  line-height: 1.35;
   pointer-events: none;
 }
 
 :where(body.world-workspace-ready) #tab-studio .world-readout-line > #map-hover-reading {
-  order: 2;
-  flex: 0 1 auto;
-  max-width: 100%;
-  height: auto;
-  min-height: 0;
-  max-height: none;
+  grid-area: 2 / 1 / 3 / -1;
   display: block;
-  /* A long reading wraps; its end is never cut off. */
-  overflow-wrap: break-word;
-  font-size: var(--text-xs);
-  line-height: 1.35;
+  /* The controller preserves the full reading in the shared tooltip. */
+  pointer-events: auto;
 }
-
-/* The separator belongs to the coordinates, so a reading that drops to a
-   second row starts with its own words, not a dot. */
-:where(body.world-workspace-ready) #tab-studio
-  .world-readout-line > #map-mouse-coords:has(~ #map-hover-reading:not([hidden]))::after {
-  content: '·';
-  margin: 0 var(--space-2);
-  color: var(--dock-ink-3);
-}
-
-/* Where the room left of the dock is narrow (a laptop window), most
-   readings would not fit beside the bar and the coordinates, and a line
-   that wrapped only for the long ones would hop up and down under the
-   pointer. So there the reading always takes its own row while it shows,
-   and moving from cell to cell never moves the coordinates. */
-:where(body.world-workspace-ready) #tab-studio .map-dock-readout {
-  container: world-readout / inline-size;
-}
-}
-
-@container world-readout (max-width: 639px) {
-@layer workspaces {
-
-  :where(body.world-workspace-ready) #tab-studio .world-readout-line > #map-hover-reading {
-    flex-basis: 100%;
-  }
-  :where(body.world-workspace-ready) #tab-studio
-    .world-readout-line > #map-mouse-coords:has(~ #map-hover-reading:not([hidden]))::after {
-    content: none;
-  }
-}
-
-}
-@layer workspaces {
-
 
 :where(body.world-workspace-ready) #tab-studio .world-readout-line > #map-mouse-coords {
-  order: 1;
-  flex: 0 1 auto;
-  min-width: 0;
-  height: auto;
-  min-height: 0;
-  max-height: none;
-  overflow-wrap: break-word;
-  font-size: var(--text-xs);
-  line-height: 1.35;
+  grid-area: 1 / 2;
 }
 
-/* The distance scale leads the line, where it stays put: the reading
-   grows away from it at the far end instead of pushing it along. */
+/* The measured ruler must not shrink; only its optional location caption
+   can truncate when the window or enlarged text leaves less room. */
 :where(body.world-workspace-ready) #tab-studio .world-readout-line > #map-distance-scale {
-  order: 0;
-  flex: 0 0 auto;
+  grid-area: 1 / 1;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1377,6 +1329,44 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+:where(body.world-workspace-ready) #tab-studio .map-distance-bar,
+:where(body.world-workspace-ready) #tab-studio .map-distance-label {
+  flex: none;
+}
+:where(body.world-workspace-ready) #tab-studio .map-distance-at {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:where(body.world-workspace-ready) #tab-studio .map-dock-readout {
+  container: world-readout / inline-size;
+}
+}
+
+/* Narrow readouts reserve three rows, regardless of whether hover text is
+   present. The breakpoint follows interface text scaling as well as width. */
+@container world-readout (max-width: 30em) {
+@layer workspaces {
+  :where(body.world-workspace-ready) #tab-studio .world-readout-line {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(3, calc(var(--text-xs) * 1.35));
+  }
+  :where(body.world-workspace-ready) #tab-studio .world-readout-line > #map-distance-scale {
+    grid-area: 1 / 1;
+    margin-right: 0;
+    padding-right: 0;
+    border-right: 0;
+  }
+  :where(body.world-workspace-ready) #tab-studio .world-readout-line > #map-mouse-coords {
+    grid-area: 2 / 1;
+  }
+  :where(body.world-workspace-ready) #tab-studio .world-readout-line > #map-hover-reading {
+    grid-area: 3 / 1;
+  }
+}
+}
+@layer workspaces {
+
 :where(body.world-workspace-ready) #tab-studio .map-distance-bar {
   display: inline-flex;
   height: 6px;

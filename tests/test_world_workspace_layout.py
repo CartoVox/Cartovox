@@ -407,17 +407,69 @@ def test_hover_and_class_content_never_change_the_canvas_and_stay_clear_of_the_d
     assert legend["y"] + legend["height"] <= line["y"]
     assert abs(legend["x"] - line["x"]) <= 1
     assert library["y"] + library["height"] <= legend["y"]
-    # A reading too long for the room left of the dock drops to a row of its
-    # own rather than being cut to "Sub…", and wraps there: no reading is cut
-    # off, however long (it was one 28px row, which clipped every reading at
-    # every window size: Delta V3 tester feedback; and a two-row cap with an
-    # ellipsis until the no-cut-text round, 2026-10-02).
+    # Unbounded descriptions stay in the DOM, but cannot grow the HUD.
     assert page.locator("#map-hover-reading").evaluate(
-        "el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1"
-        " && getComputedStyle(el).textOverflow !== 'ellipsis'")
+        "el => el.scrollWidth > el.clientWidth"
+        " && getComputedStyle(el).textOverflow === 'ellipsis'")
     reading = _rect(page, "#map-hover-reading")
     assert reading["width"] <= line["width"]
-    assert reading["y"] > line["y"] + 12, "the long reading has a row of its own"
+    assert reading["y"] > line["y"] + 12, "the reading has a reserved row"
+
+
+@pytest.mark.parametrize("width", [1440, 1280, 820])
+@pytest.mark.parametrize("text_scale", [1, 1.25])
+def test_hover_readout_keeps_its_frame_for_missing_loading_and_long_text(page, width, text_scale):
+    page.set_viewport_size({"width": width, "height": 900})
+    page.evaluate("""scale => {
+      document.documentElement.dataset.textScale = String(scale);
+      document.getElementById('map-hover-reading').remove();
+      const ruler = document.createElement('div');
+      ruler.id = 'map-distance-scale';
+      ruler.innerHTML = '<span class="map-distance-bar" style="width:120px"><i></i><i></i></span>'
+        + '<span class="map-distance-label">2,000 km</span>'
+        + '<span class="map-distance-at">at the equator</span>';
+      document.getElementById('world-readout-line').appendChild(ruler);
+      AtlasMapDock.instance.resize();
+    }""", text_scale)
+
+    def settle():
+        page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+
+    settle()
+    selectors = ['#world-readout-line', '#map-viewport', '#map-dock', '#map-dock-corner']
+    before = {selector: _rect(page, selector) for selector in selectors}
+    for text, coords in [
+        ('…', '0.0°N 0.0°E'),
+        ('sea floor -3777 m · Open ocean', '15.8°S 13.3°E'),
+        ('Wetland / marsh · Monsoon-influenced humid subtropical · ' * 12, '90.0°S 180.0°W'),
+        ('LongUnbrokenReading' * 30, '0.0°N 0.0°E'),
+        ('', 'Hover for coordinates'),
+    ]:
+        page.evaluate("""({text, coords}) => {
+          let reading = document.getElementById('map-hover-reading');
+          if (!reading) {
+            reading = document.createElement('div');
+            reading.id = 'map-hover-reading';
+            document.getElementById('map-dock-readout').prepend(reading);
+          }
+          reading.textContent = text;
+          reading.title = text;
+          reading.hidden = !text;
+          document.getElementById('map-mouse-coords').textContent = coords;
+        }""", {"text": text, "coords": coords})
+        settle()
+        for selector in selectors:
+            assert _approximately_equal(_rect(page, selector), before[selector]), (selector, width, text_scale, text)
+        assert abs(_rect(page, '.map-distance-bar')['width'] - 120) <= 1
+        assert page.locator('#map-mouse-coords').evaluate(
+            'el => el.scrollWidth <= el.clientWidth + 1')
+        if text:
+            assert page.locator('#map-hover-reading').get_attribute('title') == text
+            assert page.locator('#map-hover-reading').evaluate(
+                "el => getComputedStyle(el).pointerEvents === 'auto'")
+            line = _rect(page, '#world-readout-line')
+            reading = _rect(page, '#map-hover-reading')
+            assert reading['y'] + reading['height'] <= line['y'] + line['height']
 
 
 def test_the_key_and_the_planet_keep_their_corners(page):
@@ -429,8 +481,7 @@ def test_the_key_and_the_planet_keep_their_corners(page):
         <div class="map-property-scale"><span>-7,953</span>
           <i style="--map-property-gradient:linear-gradient(90deg,#152e42,#c5c7be)"></i>
           <span>4,223 m</span></div>`;
-      // The pointer is off the map: beside the floating bar the room is
-      // under 640px, where a reading takes a row of its own while it shows.
+      // The pointer is off the map; the reading's empty row stays reserved.
       document.getElementById('map-hover-reading').hidden = true;
       AtlasMapDock.instance.resize();
     }""")
@@ -447,10 +498,9 @@ def test_the_key_and_the_planet_keep_their_corners(page):
     assert viewport["x"] + viewport["width"] - (corner["x"] + corner["width"]) <= 9
     assert corner["y"] + corner["height"] >= viewport["y"] + viewport["height"] - 9
     assert corner["x"] >= line["x"] + line["width"]
-    # A colour scale is one line, the same size as the coordinate line, and
-    # the sentence explaining it is gone.
-    assert abs(legend["height"] - line["height"]) <= 1
-    assert abs(legend["width"] - line["width"]) <= 1
+    # The colour scale stays compact above the reserved readout rows.
+    assert legend["height"] < line["height"]
+    assert legend["width"] <= line["width"]
     assert not page.locator("#map-layer-legend .map-property-head > span").is_visible()
     assert page.locator("#map-layer-legend .map-property-scale > i").is_visible()
     assert page.locator("#generated-map-library #map-layer-legend").count() == 0
