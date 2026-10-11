@@ -11,6 +11,10 @@ recorded here before Delta V7 is released.
   width and reserved rows as the pointer moves, readings load or the pointer
   leaves the map. Long descriptions use an ellipsis, with the full reading
   available on hover. Narrow windows and enlarged text keep a stable layout.
+  The distance bar has the first row to itself, and the coordinates or a
+  tool's instruction ("Click the map where the hotspot goes · Escape
+  cancels") start the second row whole, before the reading; in a fixed
+  coordinate column those instructions were cut off.
 - **A cleaner World map workspace, with familiar controls.** Map panels use
   solid, consistent surfaces and quieter borders. The Tools menu has less
   visual clutter, active tools and fullscreen have clearer highlights, and
