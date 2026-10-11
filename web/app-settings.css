@@ -436,12 +436,12 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
 
 }
 
-@media (max-width: 560px) {
+@media (max-width: 620px) {
 @layer components {
   /* Keep the full theme name and preview together on narrow settings sheets.
      The optional palette description need not make every choice taller. */
   .theme-choices { --theme-swatch-size: 20px; }
-  .theme-choice { column-gap: 4px; }
+  .theme-choice { column-gap: var(--space-1); }
   .theme-choice-copy small { display: none; }
 }
 }
