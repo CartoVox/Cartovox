@@ -46,6 +46,30 @@ def test_suggested_personnel_never_exceed_population_budget(residents):
                 assert row['total'] == sum(row['units'].values())
 
 
+def test_a_sea_realm_too_small_to_crew_a_squadron_says_why_it_has_no_fleet():
+    """Three small sea governments (a 76,000-resident Thalassocratic Court
+    among them) kept no fleet, and nothing said why."""
+    summary, lore, geometry = divided(ports=[('towns', 2)])
+    lore['realms'][0]['government_type'] = 'Thalassocratic Court'
+    for residents, fleet in ((76025., False), (266700., True)):
+        reference = {'method': 'shared_history_reference', 'realms': {'realm_a': residents, 'realm_b': residents}}
+        evidence = {}
+        rows = regiments.generated(lore, summary, geometry['realms'], population=reference, evidence=evidence)
+        lore['regiments'] = rows
+        lore['military_reference'] = {'realms': evidence, 'population': reference}
+        assert any(row['kind'] == 'fleet' and row['realm_id'] == 'realm_a' for row in rows) == fleet
+        assert evidence['realm_a']['ports'] == 1 and evidence['realm_a']['squadrons'] == int(fleet)
+        text = regiments.evidence_text(lore, 'realm_a')
+        if fleet:
+            assert 'no suggested fleet' not in text
+            continue
+        assert ('It has 1 port but no suggested fleet: the 15% sea share of this budget, 114 people, '
+                'cannot crew one 400-person squadron.') in text
+        assert 'Its government, a Thalassocratic Court, rests on ships' in text
+    # A realm with no port is not told about ships.
+    assert 'no suggested fleet' not in regiments.evidence_text(lore, 'realm_b')
+
+
 def test_exact_apportionment_at_small_numbers_and_ties():
     for budget in range(251):
         parts = regiments._split(budget, {'a': 1., 'b': 1., 'c': 1.})

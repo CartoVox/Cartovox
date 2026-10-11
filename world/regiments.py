@@ -6,7 +6,8 @@ The one-percent mobilisation rate and government modifiers are scenario choices,
 not empirical estimates. Old worlds without numerical evidence use an explicit
 town-count fallback. Crews and troops share one integer personnel budget.
 Regiments stand at the capital and at every provincial seat; a realm with
-ports keeps a fleet at its greatest one (two, with many ports). What an army
+ports keeps a fleet at its greatest one (two, with many ports) when its sea
+share can crew a whole squadron, and its military text says so when not. What an army
 is made of follows its realm's ground: open grassland and desert breed
 horsemen, forest and mountain bowmen and foot. Words in its culture's
 military ("horse archers", "pikes", "siege engines") tip the balance.
@@ -166,6 +167,8 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
         # remains with the army rather than inventing minimum-sized fleets.
         squadrons = math.floor(under_arms * FLEET_SHARE / SQUADRON_PEOPLE) if harbours else 0
         at_sea = squadrons * SQUADRON_PEOPLE
+        # A realm with ports too small to crew a squadron says so (evidence_text).
+        realm_evidence.update(ports=len(harbours), squadrons=squadrons)
         owner = (realm.get("provenance") or {}).get("realm_owner_id")
         key = f"C{owner + 1}" if isinstance(owner, int) and not isinstance(owner, bool) else ""
         mix = composition((geography.get(key) or {}).get("biomes") or [],
@@ -281,7 +284,34 @@ def evidence_text(lore, realm_id):
             f"Suggested personnel budget: {row['personnel_budget']:,} "
             f"({100 * row['mobilisation_share']:.2g}%); {row['allocated_personnel']:,} allocated, including crew. "
             'A suggested squadron uses two warships, one transport, 230 crew and 170 marines. ')
-    return text + LIMITS
+    return text + _no_fleet(lore, realm_id, row) + LIMITS
+
+
+def _no_fleet(lore, realm_id, row):
+    """Why a realm with ports keeps no fleet: its sea share cannot crew one
+    squadron. A government that rests on ships says so too, rather than
+    leave a Thalassocratic Court of 76,000 people with no ship in the
+    record and no word why."""
+    ports = int(row.get('ports') or 0)
+    if not ports or row.get('squadrons'):
+        return ''
+    sea = math.floor(int(row.get('personnel_budget') or 0) * FLEET_SHARE)
+    text = (f"It has {ports:,} port{'s' if ports != 1 else ''} but no suggested fleet: the {FLEET_SHARE:.0%} sea "
+            f"share of this budget, {sea:,} people, cannot crew one {SQUADRON_PEOPLE}-person squadron. ")
+    realm = next((item for item in lore.get('realms') or [] if isinstance(item, Mapping)
+                  and str(item.get('id')) == str(realm_id)), {})
+    government = str(realm.get('government_type') or '')
+    if government in _sea_governments():
+        article = "an" if government[:1].upper() in "AEIOU" else "a"
+        text += (f"Its government, {article} {government}, rests on ships: at this size they are merchant, hired "
+                 "or allied hulls this suggestion does not count, or a fleet the author raises beyond the budget. ")
+    return text
+
+
+def _sea_governments():
+    """The governments the lore offers a maritime people (world/lore.py)."""
+    from .lore import GOVERNMENT_ALTERNATIVES
+    return {option[0] for option in GOVERNMENT_ALTERNATIVES.get('maritime / archipelagic') or ()}
 
 
 def personnel_complete(rows):
