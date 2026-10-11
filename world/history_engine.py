@@ -55,7 +55,7 @@ from .measurements import LAND_BASIS as MEASURED_LAND_BASIS
 from .population import LABOUR_YIELD, reference_population
 from .history_reach import ROAD_DISCOUNT, graph as reach_graph, shortest_paths, distance_text as reach_text
 
-ENGINE_VERSION = 9
+ENGINE_VERSION = 10
 TEMPOS = {"calm": 0.6, "steady": 1.0, "turbulent": 1.6}
 TEMPO_LABELS = {"calm": "Calm", "steady": "Steady", "turbulent": "Turbulent"}
 SPAN_MIN, SPAN_MAX = 100, 600
@@ -93,8 +93,16 @@ OPENING_YEARS = 4
 #: A famine opens a realm to its neighbours in proportion to its toll: one
 #: that killed this share of the realm's people in a year gives the full
 #: opening (war on the realm 2.5 times as likely), one that killed a tenth
-#: of it a tenth of that. One province's famine in a large realm barely counts.
+#: of it a tenth of that, and one under FAMINE_OPENING_FLOOR none.
 FAMINE_OPENING_SHARE = 0.01
+#: A famine that killed less than this share of the realm's people in its
+#: worst year leaves no opening at all, and no war names it. Famine years are
+#: bimodal -- one hungry province of a large realm (a thousandth of a percent
+#: of it, or less) or the realm's own harvest failing (3% and more) -- and
+#: below 0.1% a famine gave under a tenth of a war's chance while a quarter
+#: to a half of the wars that named a famine named one of these (cross-output
+#: audit 3, finding 13; probes/history3_famine_floor.py).
+FAMINE_OPENING_FLOOR = 0.001
 #: The war hazard's multiplier is 1 + this times the famine's opening.
 FAMINE_OPENING_WEIGHT = 1.5
 #: Ground and shares of it are the history parcels', which leave lakes out,
@@ -1371,14 +1379,19 @@ class Engine:
 
         The worst year of famine in the last :data:`OPENING_YEARS`, as a share
         of the realm's people, against :data:`FAMINE_OPENING_SHARE`: 0 for no
-        famine, 1 for one that killed that share or more. Returns the opening
-        and that year's toll, ``[year, share of the realm, famine event id]``.
+        famine, or for one whose worst year killed under
+        :data:`FAMINE_OPENING_FLOOR` of the realm, 1 for one that killed
+        :data:`FAMINE_OPENING_SHARE` or more. Returns the opening and that
+        year's toll, ``[year, share of the realm, famine event id]``, or
+        ``None`` when no famine opens the realm.
         """
         tolls = [row for row in self.realms[r].get("famine_tolls") or []
                  if self.year - row[0] <= OPENING_YEARS]
         if not tolls:
             return 0.0, None
         worst = max(tolls, key=lambda row: (row[1], row[0]))
+        if float(worst[1]) < FAMINE_OPENING_FLOOR:
+            return 0.0, None
         return min(1.0, float(worst[1]) / FAMINE_OPENING_SHARE), worst
 
     def _recent_famine(self, r: int) -> Optional[str]:
@@ -1386,7 +1399,9 @@ class Engine:
 
         A famine of the last :data:`OPENING_YEARS` makes war on a realm more
         likely in proportion to its worst year's toll, so the war says which
-        famine, how many it killed and how much of an opening it made.
+        famine, how many it killed and how much of an opening it made. One
+        that killed under :data:`FAMINE_OPENING_FLOOR` of the realm made none,
+        and is not named.
         """
         realm = self.realms[r]
         opening, toll = self._famine_opening(r)
@@ -1399,11 +1414,10 @@ class Engine:
         when = f"{first}" if end - first <= 1 else f"{first}–{end - 1}"
         return (f"{realm['name']} had suffered the famine of {when}, which killed "
                 f"{ev.people(event.get('deaths', 0.0))} (at worst {ev.share_text(event.get('deaths_share', 0.0))} "
-                f"of its people in a year). A famine of the last {OPENING_YEARS} years opens a realm to its "
-                f"neighbours in proportion to its toll, fully at {ev.share_text(FAMINE_OPENING_SHARE)} of its "
-                f"people in a year: this one made "
-                + ("the full opening." if opening >= 1.0 else
-                   f"{'under 1%' if opening < 0.01 else ev.pct(opening)} of a full opening."))
+                f"of its people in a year). A famine of the last {OPENING_YEARS} years that killed at least "
+                f"{ev.share_text(FAMINE_OPENING_FLOOR)} of a realm's people in a year opens it to its neighbours "
+                f"in proportion to its toll, fully at {ev.share_text(FAMINE_OPENING_SHARE)}: this one made "
+                + ("the full opening." if opening >= 1.0 else f"{ev.pct(opening)} of a full opening."))
 
     def _war_causes(self, a: int, b: int, attack: float, defence: float, front_a: float,
                     front_b: float, sums: Mapping[str, np.ndarray]) -> List[Dict[str, str]]:
