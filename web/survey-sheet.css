@@ -2644,6 +2644,32 @@ body.cmdk-open .ui-tip { display: none; }
   flex-wrap: wrap; flex: 0 0 auto; max-height: 26dvh; overflow-y: auto;
 }
 #app #world-canvas-save-format { width: auto; max-width: 180px; min-height: 30px; }
+}
+
+/* A narrow desk holds still too. Between a phone and 1100 px some tools wrap
+   a bar to a second row and others do not -- Relief's eleven tools beside
+   history and Close, a relief brush's seven settings -- so a change of tool
+   moved the stage by up to 51 px, and the drawing followed it half way.
+   Here both bars keep two rows whatever is in hand. The strip's floor is a
+   second row of its tallest control (a select) under the one-row floor; a
+   short group sits centred in it, and history and Close stay put. In the
+   options bar every brush lays out the same two rows, sliders over switches,
+   and a switch row is as tall as the Affect select whether or not the brush
+   has one. The bar's floor is those two rows: the slider names' line, the
+   select, the bar's padding, the gaps either side of the break and the rule
+   beneath. A pen's line sits in the same height. Both bars still wrap
+   further, rather than cut anything short, if the words ever need it. */
+@media (min-width: 761px) and (max-width: 1099px) {
+@layer components {
+
+  #app .wc-strip { min-height: calc(48px + 30px + var(--space-1)); }
+  #app .wc-options { min-height: calc(1.5 * var(--text-xs) + 30px + 4 * var(--space-1) + 1px); }
+  #app .wc-brush.is-active::before { content: ''; order: 1; flex: 0 0 100%; height: 0; }
+  #app .wc-brush.is-active > :is(.wc-relief-only, .world-canvas-keep-coast) { order: 2; min-height: 30px; }
+}
+
+}
+@layer components {
 
 /* Keep replacement available inside the imported map's review. It sits in
    the head's own row now rather than a band beneath it: the title, the file

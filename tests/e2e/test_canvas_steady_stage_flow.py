@@ -17,6 +17,13 @@ On a phone (390 x 844) the bars still wrap to as many rows as their controls
 need, because nothing may be cut short or scrolled out of sight, so the stage
 does move there; the drawing has to stay on it. No control in either bar may
 be clipped at any of the three sizes.
+
+A narrow desk, between a phone and 1100 px, fits neither bar on one row for
+every tool: Relief's tools beside history and Close wrap, and so do a relief
+brush's settings. Where some tools wrapped and others did not, a change of
+tool moved the stage by up to 51 px and the drawing followed it half way
+(25.5 px at 1024 x 768). Both bars keep two rows there whatever is in hand,
+so the drawing holds still at 1024 x 768, 900 x 700 and 820 x 1000 too.
 """
 
 import pytest
@@ -24,6 +31,12 @@ import pytest
 from clipped_text import CANDIDATES, SCAN, format_rows
 
 pytestmark = pytest.mark.e2e
+
+#: One narrow desk per run of the suite's three sizes, so each is walked
+#: once: widths a desktop window is commonly dragged down to, and a tablet
+#: held upright (the phone layout starts at 760 px).
+NARROW_DESKS = {"desktop": (1024, 768), "laptop": (900, 700),
+                "compact": (820, 1000)}
 
 GROUPS = ("navigate", "land", "relief", "cover", "water", "territory",
           "annotate", "world", "reference")
@@ -44,6 +57,10 @@ PLACEMENT = """() => {
     stage: {top: box.top, bottom: box.bottom, left: box.left, right: box.right},
     drawing: {top: box.top + y0, bottom: box.top + y1,
               left: box.left + x0, right: box.left + x1},
+    bars: {
+      strip: document.querySelector('#world-canvas .wc-strip').getBoundingClientRect().height,
+      options: document.getElementById('world-canvas-options').getBoundingClientRect().height,
+    },
   };
 }"""
 
@@ -81,19 +98,35 @@ def _walk(page):
             yield f"tool {tool}"
 
 
-def test_changing_tools_leaves_the_drawing_where_it_was(atlas_page):
-    page = _open_canvas(atlas_page)
-    compact = atlas_page.viewport["name"] == "compact"
-    first = page.evaluate(PLACEMENT)
+def _walk_and_read(atlas_page, page):
+    """Where the drawing is after every step of the walk, and every canvas
+    control along the way whose words do not all show."""
     rows, clipped = [], []
     for step in _walk(page):
-        where = page.evaluate(PLACEMENT)
-        rows.append((step, where))
+        rows.append((step, page.evaluate(PLACEMENT)))
         for row in page.evaluate(SCAN, {"candidates": CANVAS_CANDIDATES, "userText": []}):
             row.update(viewport=atlas_page.viewport["name"], surface=step)
             clipped.append(row)
     walked = {step for step, _where in rows}
     assert {"tool raise", "tool realm", "tool forest", "tool pan"} <= walked
+    return rows, clipped
+
+
+def _moves(first, rows):
+    """Every step at which the stage's top edge, or the drawing, moved."""
+    return [(step, {edge: round(where["drawing"][edge] - first["drawing"][edge], 1)
+                    for edge in first["drawing"]})
+            for step, where in rows
+            if any(abs(where["drawing"][edge] - first["drawing"][edge]) > 0.5
+                   for edge in first["drawing"])
+            or abs(where["stage"]["top"] - first["stage"]["top"]) > 0.5]
+
+
+def test_changing_tools_leaves_the_drawing_where_it_was(atlas_page):
+    page = _open_canvas(atlas_page)
+    compact = atlas_page.viewport["name"] == "compact"
+    first = page.evaluate(PLACEMENT)
+    rows, clipped = _walk_and_read(atlas_page, page)
 
     if compact:
         # The bars wrap and the stage moves; the drawing stays on the stage.
@@ -102,14 +135,48 @@ def test_changing_tools_leaves_the_drawing_where_it_was(atlas_page):
             assert drawing["top"] >= stage["top"] - 1 and drawing["bottom"] <= stage["bottom"] + 1, \
                 f"{step}: the drawing ({drawing}) left the stage ({stage})"
     else:
-        moved = [(step, {edge: round(where["drawing"][edge] - first["drawing"][edge], 1)
-                         for edge in first["drawing"]})
-                 for step, where in rows
-                 if any(abs(where["drawing"][edge] - first["drawing"][edge]) > 0.5
-                        for edge in first["drawing"])
-                 or abs(where["stage"]["top"] - first["stage"]["top"]) > 0.5]
+        moved = _moves(first, rows)
         assert not moved, f"the drawing moved when the tool changed: {moved}"
     assert not clipped, "clipped canvas controls:\n" + format_rows(clipped)
+
+
+def test_a_narrow_desk_holds_the_drawing_still_too(atlas_page):
+    width, height = NARROW_DESKS[atlas_page.viewport["name"]]
+    atlas_page.page.set_viewport_size({"width": width, "height": height})
+    atlas_page.viewport = {**atlas_page.viewport, "name": f"{width}x{height}",
+                           "width": width, "height": height}
+    page = _open_canvas(atlas_page)
+    first = page.evaluate(PLACEMENT)
+    rows, clipped = _walk_and_read(atlas_page, page)
+
+    # Relief's tools need two rows here and Land's one; a relief brush's
+    # settings need two and a pen's line one. Each bar keeps the taller.
+    heights = {bar: sorted({round(where["bars"][bar], 1) for _step, where in rows})
+               for bar in ("strip", "options")}
+    assert all(len(seen) == 1 for seen in heights.values()), \
+        f"the bars changed height with the tool at {width}x{height}: {heights}"
+    moved = _moves(first, rows)
+    assert not moved, f"the drawing moved when the tool changed at {width}x{height}: {moved}"
+    assert not clipped, "clipped canvas controls:\n" + format_rows(clipped)
+
+    # Every brush lays its settings out the same way: sliders on the first
+    # row, switches on the second, so a brush with fewer of them leaves the
+    # rest where they were.
+    page.locator("#world-canvas-rail-relief").click()
+    page.locator("#world-canvas-tool-raise").click()
+    _settled(page)
+    size = page.locator("label:has(#world-canvas-radius)").bounding_box()
+    rough = page.locator("label:has(#world-canvas-rough)").bounding_box()
+    affect = page.locator("label:has(#world-canvas-affect)").bounding_box()
+    wrap = page.locator("label:has(#world-canvas-wrap)").bounding_box()
+    assert abs(rough["y"] - size["y"]) < 0.5, "a relief brush's sliders share the first row"
+    assert affect["y"] >= size["y"] + size["height"], "its switches take the second"
+    assert abs(wrap["y"] - affect["y"]) < 0.5
+    page.locator("#world-canvas-rail-cover").click()
+    page.locator("#world-canvas-tool-forest").click()
+    _settled(page)
+    assert abs(page.locator("label:has(#world-canvas-radius)").bounding_box()["y"] - size["y"]) < 0.5
+    assert abs(page.locator("label:has(#world-canvas-wrap)").bounding_box()["y"] - wrap["y"]) < 0.5
 
 
 def test_the_options_bar_offers_what_the_tool_in_hand_needs(atlas_page):
