@@ -38,7 +38,8 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 #: recorded route, every good is priced from its nearest maker, and bronze
 #: needs copper and tin workings within reach of each other, not their seats.
 #: 4: another market's good is priced straight to the town that makes it
-#: (``maker_paths``).
+#: (``maker_paths``), furs need a freezing winter, and wood pulp a pulping
+#: chemical as well as timber.
 MARKET_RULES_VERSION = 4
 
 #: The goods' groups, in the order the market editor's picker shows them.
@@ -295,6 +296,15 @@ _DEPOSITS_DECIDE = frozenset({"iron", "copper", "bullion", "salt", "coal", "sulp
 DEPOSIT_GOODS = {"petroleum": "pitch", "natural_gas": None}
 _FIBRES = ("wool", "cotton", "linen", "flax", "silk")
 _DYES = ("dyes", "purple_dye", "saffron")
+#: What wood is cooked to cellulose pulp with: sulphur for a sulphite liquor,
+#: burnt lime to carry it, or potash lye. Timber alone gives charcoal and
+#: lumber; pulp, and paper from it, need one of these as well.
+_PULPING = ("sulphur", "lime", "potash")
+#: Furs come where the winter freezes: a pelt is thick and worth trading only
+#: in snow country, the coldest month at or below 0 C (the line koppen.py
+#: draws between temperate and snow climates). Wolves and great cats range
+#: far warmer, and credited furs to nearly every town of a warm world.
+FUR_COLDEST_C = 0.0
 
 #: Goods a town is known for by name: drinks first, then luxuries of the
 #: ground and sea, then the stones and metals of a worked deposit.
@@ -396,8 +406,10 @@ def goods_at(place: Mapping[str, Any], evidence: Mapping[str, Any], *, species_k
     grows = lambda species: suit.get(species, 0.0) >= GROWS  # noqa: E731
 
     if species_known:
+        coldest = site.get("coldest")
+        snow_winter = coldest is None or float(coldest) <= FUR_COLDEST_C
         for species, good in _staple_sources():
-            if grows(species):
+            if grows(species) and (good != "furs" or snow_winter):
                 goods.append(good)
                 why.setdefault(good, {"species": species, "suitability": round(suit[species], 3),
                                       "method": "habitat_potential"})
@@ -727,14 +739,16 @@ def manufacture(supply: Dict[str, int], blocked=()) -> None:
     if supply.get("timber", 0) > 0:
         add("charcoal", min(supply["timber"], TIER_WEIGHT[0]))
         add("lumber", min(supply["timber"], TIER_WEIGHT[0]))
-        add("cellulose", min(supply["timber"], TIER_WEIGHT[0]))
     fuel = any(supply.get(key, 0) > 0 for key in ("charcoal", "coal"))
+    if supply.get("limestone", 0) > 0 and fuel:
+        add("lime")
+    # Wood is cooked to pulp with a chemical, not merely felled.
+    if supply.get("timber", 0) > 0 and any(supply.get(key, 0) > 0 for key in _PULPING):
+        add("cellulose", min(supply["timber"], TIER_WEIGHT[0]))
     if any(supply.get(key, 0) > 0 for key in ("cellulose", "linen", "flax", "hemp_rope")) and fuel:
         add("paper")
     if supply.get("iron", 0) > 0 and fuel:
         add("steel")
-    if supply.get("limestone", 0) > 0 and fuel:
-        add("lime")
     if supply.get("marble", 0) > 0:
         add("dressed_marble")
     if any(supply.get(key, 0) > 0 for key in ("garnet", "diamond", "ruby", "sapphire")):
@@ -752,10 +766,10 @@ _CRAFT_INPUTS = (
     ("dyed_cloth", ((("textiles",), 1), (_DYES, 1))),
     ("charcoal", ((("timber",), 1),)),
     ("lumber", ((("timber",), 1),)),
-    ("cellulose", ((("timber",), 1),)),
+    ("lime", ((("limestone",), 1), (_FUEL, 1))),
+    ("cellulose", ((("timber",), 1), (_PULPING, 1))),
     ("paper", ((("cellulose", "linen", "flax", "hemp_rope"), 1), (_FUEL, 1))),
     ("steel", ((("iron",), 1), (_FUEL, 1))),
-    ("lime", ((("limestone",), 1), (_FUEL, 1))),
     ("dressed_marble", ((("marble",), 1),)),
     ("abrasives", ((("garnet", "diamond", "ruby", "sapphire"), 1),)),
 )

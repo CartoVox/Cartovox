@@ -206,9 +206,9 @@ def test_staple_and_mineral_words_cannot_override_available_evidence():
 
 def test_timber_supports_charcoal_and_removing_it_recalculates_the_chain():
     from tests.test_economic_facts import market
-    lore = {"markets": [market("C1", {"timber": 3, "iron": 1}, {})]}
+    lore = {"markets": [market("C1", {"timber": 3, "iron": 1, "potash": 1}, {})]}
     markets.apply(lore, {})
-    assert {"charcoal", "steel", "paper"} <= lore["markets"][0]["supply"].keys()
+    assert {"charcoal", "steel", "cellulose", "paper"} <= lore["markets"][0]["supply"].keys()
     markets.apply(lore, {"edits": {"market_C1": {"removed": ["timber"]}}})
     assert not {"charcoal", "steel", "paper", "cellulose"} & lore["markets"][0]["supply"].keys()
 

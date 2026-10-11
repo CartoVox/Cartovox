@@ -76,6 +76,34 @@ def test_sugar_is_distilled_into_rum_and_a_port_brings_in_what_lives_off_it():
     assert "pearls" not in made
 
 
+def test_furs_come_from_snow_country_not_from_every_wolf_and_great_cat():
+    """Wolves and great cats range far into warm country, so furs were
+    credited to 437 of 441 settlements of a warm world."""
+    place = {"biome": "Tropical savanna", "kind": "rain-fed agrarian heartland"}
+    warm = {"species": {"wolf": 0.9, "great_cat": 0.8}, "site": _site(temp=24.0, coldest=16.0)}
+    made, why = markets.goods_at(place, warm)
+    assert "furs" not in made and "furs" not in why
+    mild = {"species": {"wolf": 0.9, "bear": 0.7}, "site": _site(temp=10.0, coldest=2.0)}
+    assert "furs" not in markets.goods_at(place, mild)[0]
+    snow = {"species": {"wolf": 0.9, "beaver": 0.7}, "site": _site(temp=3.0, coldest=-8.0)}
+    made, why = markets.goods_at({"biome": "Boreal forest", "kind": "highland basin"}, snow)
+    assert "furs" in made and why["furs"]["species"] == "wolf"
+
+
+def test_wood_is_pulped_with_a_chemical_and_paper_needs_pulp_or_rags():
+    """Any timber made both cellulose pulp and paper: 42 of 42 markets."""
+    timber = {"timber": 3}
+    markets.manufacture(timber)
+    assert {"charcoal", "lumber"} <= timber.keys() and not {"cellulose", "paper"} & timber.keys()
+    for chemical in ({"sulphur": 1}, {"potash": 1}, {"limestone": 1}):
+        supply = {"timber": 3, **chemical}
+        markets.manufacture(supply)
+        assert {"cellulose", "paper"} <= supply.keys(), chemical
+    rags = {"timber": 1, "linen": 1}
+    markets.manufacture(rags)
+    assert "paper" in rags and "cellulose" not in rags
+
+
 def test_silk_needs_the_silkworm_and_the_silkworm_needs_the_mulberry():
     rows, cols = 18, 36
     lat = np.linspace(85, -85, rows)[:, None] * np.ones((1, cols))
