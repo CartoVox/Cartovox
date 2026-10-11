@@ -769,11 +769,15 @@ recorded here before Delta V7 is released.
   temperature, as the snow map did: about twice as close to what the climate
   solved (season samples on the wrong side of 10 °C fall from about 200 to
   about 100 per test world), and quicker to read.
-- **Desert towns on great rivers farm their banks.** Within 35 km of a river
-  that flows all year and drains over 50,000 km², or of a fresh lake, the
-  Agricultural calendar waters any season short of rain: a Nile-like valley
-  gets growing windows, Living History feeds it, and its market keeps the rice
-  and dates the river grows (about 100 towns per test world gain windows).
+- **Desert towns on reliable rivers farm their banks.** Within 35 km of a river
+  that flows all year and still carries at least 10 m³/s in its driest season
+  (enough for a town's fields, however small its catchment), or of a fresh
+  lake, the Agricultural calendar waters any season short of rain: a
+  Nile-like valley gets growing windows, Living History feeds it, and its
+  market keeps the rice and dates the river grows. The calendar, a town's
+  "too dry to farm" verdict and the crops its market sells read this one test,
+  so big rivers that run dry in a season no longer water fields, and paddy,
+  cane, cotton and dates no longer grow beside seasonal rivers or salt lakes.
 - **A town too dry to farm says so everywhere.** Where no season can ripen a
   crop and no river or lake is near enough to water fields, the town is a
   herding town: its market lists no crops, its plan and town builder draw no
