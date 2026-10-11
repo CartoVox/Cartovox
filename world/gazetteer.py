@@ -757,22 +757,18 @@ class _World:
 
                 raw = {season: at(f"season_{season}_precip_raw") for season in SEASONS}
                 total = sum(value for value in raw.values() if value)
-                # Temperature at the place's own height, not its frame box's.
-                from .seasonal_temperature import lapse_rate, season_temperature_at
-                native = data["elevation"].shape if "elevation" in files else None
-                lapse = lapse_rate(self.config)
-                heights = None
+                # The seasons' one shared reading at the place's cell (the
+                # frame with the annual mean's fine detail), not its frame box's.
+                from .seasonal_temperature import season_temperature_grids
+                grids = season_temperature_grids(data)
                 for season in SEASONS:
                     share = (raw[season] / total) if raw[season] and total else None
                     temperature = None
-                    if native is not None:
+                    if season in grids:
+                        native = grids[season].shape
                         nr = min(native[0] - 1, max(0, int((90.0 - la) / 180.0 * native[0])))
                         nc = min(native[1] - 1, max(0, int((lo + 180.0) / 360.0 * native[1])))
-                        if heights is None:
-                            from .seasonal_temperature import _smoothed_heights
-                            heights = _smoothed_heights(np.asarray(data["elevation"]), self.radius_km)
-                        temperature = _num(season_temperature_at(
-                            data, season, nr, nc, lapse, self.radius_km, heights))
+                        temperature = _num(grids[season][nr, nc])
                     out[season] = {
                         "temperature_c": temperature if temperature is not None
                         else at(f"season_{season}_temperature"),

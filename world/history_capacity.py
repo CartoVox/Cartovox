@@ -15,7 +15,9 @@ from .decision_maps import (SEASONS, GROWING_OPTIONAL_FIELDS, GROWING_WINDOW_THR
 #: 5: the seasons at each cell's own height, as the calendar now reads them.
 #: 6: fields within reach of a reliable river or fresh lake are watered in a
 #: season short of rain, as the calendar now reads them.
-VERSION = 6
+#: 7: the seasons' one shared reading (the frame with the annual mean's fine
+#: detail), as the calendar now reads them.
+VERSION = 7
 PEAK_FOOD_DENSITY = 30.0  # person-years of food / km2 / reference year
 FOOD_FIELDS = (
     'land', 'lake', 'elevation', 'is_river', 'precip_annual',
@@ -23,8 +25,10 @@ FOOD_FIELDS = (
     'soil_drainage', 'soil_rockiness', 'temp_warmest', 'biome_id',
 ) + tuple(f'season_{season}_{kind}' for season in SEASONS
           for kind in ('temperature', 'precip_raw'))
-#: Read when the world saved them: which rivers and lakes water fields.
-FOOD_OPTIONAL_FIELDS = GROWING_OPTIONAL_FIELDS
+#: Read when the world saved them: which rivers and lakes water fields, and
+#: the annual mean whose fine detail half-resolution seasons are grown with
+#: (needed only then; decision_maps.growing_season_temperatures).
+FOOD_OPTIONAL_FIELDS = (*GROWING_OPTIONAL_FIELDS, 'temp_annual')
 
 BASIS = (
     "Local agrarian food ceiling is cell area in km² × 30 × best seasonal growing score^1.6, "
@@ -40,11 +44,11 @@ BASIS = (
 )
 
 
-def food_density(arrays, radius_km, *, season_weights=None, lapse_c_per_km=None):
+def food_density(arrays, radius_km, *, season_weights=None):
     """Return density and evidence; None explicitly requests the legacy fallback.
 
-    ``lapse_c_per_km`` is the world's: the seasons are read at each cell's
-    height, as the Agricultural calendar reads them."""
+    The seasons are read as the Agricultural calendar reads them, with the
+    annual mean's fine detail (decision_maps.growing_season_temperatures)."""
     shape = np.asarray(arrays['land']).shape
     missing = [name for name in FOOD_FIELDS if name not in arrays]
     seasonal_shapes = set()
@@ -60,6 +64,11 @@ def food_density(arrays, radius_km, *, season_weights=None, lapse_c_per_km=None)
             raise ValueError(f'History food input {name} must share the native ground grid.')
     if len(seasonal_shapes) > 1:
         raise ValueError('History food seasonal samples must have matching grids.')
+    if seasonal_shapes and seasonal_shapes != {shape}:
+        if 'temp_annual' not in arrays:
+            missing.append('temp_annual')
+        elif np.asarray(arrays['temp_annual']).shape != shape:
+            raise ValueError('History food input temp_annual must share the native ground grid.')
     evidence = {'version': VERSION, 'units': 'person-years of food per reference year',
                 'basis': BASIS, 'missing_fields': missing}
     if missing:
@@ -67,8 +76,7 @@ def food_density(arrays, radius_km, *, season_weights=None, lapse_c_per_km=None)
             basis='Insufficient saved growing evidence: local food ceiling falls back to the legacy settlement-suitability capacity. Crop support is unverified.')
         return None, evidence
     best = growing_conditions(arrays, radius_km=radius_km,
-        season_weights=season_weights, best_only=True,
-        lapse_c_per_km=lapse_c_per_km)['best']
+        season_weights=season_weights, best_only=True)['best']
     land = np.asarray(arrays['land'], bool) & ~np.asarray(arrays['lake'], bool)
     viable = land & (best >= GROWING_WINDOW_THRESHOLD)
     density = np.where(viable, PEAK_FOOD_DENSITY * best**1.6, 0.)

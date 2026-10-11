@@ -1,39 +1,43 @@
-"""Seasonal temperatures at a place's own height.
+"""Seasonal temperatures on the land grid: the one reading every reader makes.
 
 The archive keeps each season's temperature at half resolution, the mean of
 each 2x2 box of cells (climate.seasonal_frames). A box that holds a valley
 town and a mountain is the temperature of their average height, so a season
 read from it could sit degrees outside the town's own coldest and warmest
-months. Each reading here is the frame interpolated to the cell (as
-``grid_sampling.linear_grid`` grows every half-resolution field) and moved by
-the world's lapse rate from the interpolated box height to the cell's own.
+months. The annual mean is saved on the land grid and carries every ridge,
+coast and valley the climate solved. Each season here keeps its own
+departure from the annual mean at the frame's scale and takes the fine
+detail from the annual mean: the frame grown to the grid, plus the annual
+mean, less the annual mean's own box means grown the same way (the snow
+map's reading since it was written). The frames grow as the snow map grew
+them (koppen._resize_continuous: bicubic, longitude wrapping); the box
+means are the ones the frames were made with (grid_sampling.box_grid).
 
-The climate lapses temperature on each cell's height and then smooths the
-field (two passes at weight 0.4, as it smooths its monthly extremes), so the
-height that matters is the same smoothed height, not the raw cell's.
+Against the full-resolution seasons a build solves (compact 576601, compact
+60613 and Dim Star 576601, land cells, all four seasons):
 
-Against the full-resolution seasons a build solves (compact 576601 and Dim
-Star 576601, land cells): the frame grown without the lapse is 0.72-0.83 °C
-off (RMSE, up to 9.7 °C), the nearest box moved by the lapse 0.21-0.41 °C
-(up to 4.5 °C), the interpolated reading 0.08-0.31 °C (up to 3.3 °C).
-A place and the grid read the same value at its cell.
+==========================  =========================  ============================
+reading                     RMSE (max) °C              land cells across 10 °C
+==========================  =========================  ============================
+frame alone                 0.78, 0.52, 0.74 (9.7)     1,446, 1,673, 1,401
+lapse rate to the cell      0.24, 0.11, 0.10 (3.3)     220, 212, 186
+annual mean's detail        0.18, 0.08, 0.04 (2.8)     101, 113, 69
+==========================  =========================  ============================
+
+and at the 441 places of each world 0.031, 0.023 and 0.013 °C (lapse
+rate: 0.058, 0.046, 0.044), with a season outside the place's own coldest
+or warmest month at 2, 2 and 0 places (19, 19, 24). The Agricultural
+calendar, Living History's food, the settlement verdicts, Köppen, the
+storm and snow maps, a town's season table and the travel planner all read
+it, and a place reads exactly what the grid draws at its cell.
 """
 from __future__ import annotations
 
-from typing import Any, Mapping, Optional
+from typing import Any, Dict, Iterable, Optional
 
 import numpy as np
 
-#: The smoothing the climate applies to every temperature field it saves
-#: (climate.Climate: seasons and the twelve phases behind coldest/warmest).
-SMOOTH_PASSES, SMOOTH_WEIGHT = 2, 0.4
-
-
-def _smoothed_heights(elevation: np.ndarray, radius_km: float) -> np.ndarray:
-    from .sphere import Grid
-    height, width = elevation.shape
-    ground = np.maximum(np.asarray(elevation, dtype=np.float64), 0.0)
-    return Grid(width, height, radius_km).smooth(ground, passes=SMOOTH_PASSES, weight=SMOOTH_WEIGHT)
+SEASONS = ("midwinter", "spring", "midsummer", "autumn")
 
 
 def _array(data: Any, name: str) -> np.ndarray:
@@ -42,55 +46,53 @@ def _array(data: Any, name: str) -> np.ndarray:
     return np.asarray(saved[name] if saved is not None else data[name])
 
 
-def _frame(data: Any, season: str) -> Optional[np.ndarray]:
-    name = f"season_{season}_temperature"
-    files = set(getattr(data, "files", data))
-    if name not in files or "elevation" not in files:
+def _files(data: Any) -> set:
+    return set(getattr(data, "files", data))
+
+
+def _grow(values: np.ndarray, shape: tuple) -> np.ndarray:
+    from .koppen import _resize_continuous
+    return _resize_continuous(np.asarray(values, dtype=float), shape)
+
+
+def season_temperature_grids(data: Any, seasons: Iterable[str] = SEASONS
+                             ) -> Dict[str, np.ndarray]:
+    """Each season's temperature on the land grid (the grid of
+    ``temp_annual``), by season; a season the archive does not keep is left
+    out. Frames already on the land grid are read as they are."""
+    files = _files(data)
+    if "temp_annual" not in files:
+        return {}
+    annual = _array(data, "temp_annual").astype(np.float64)
+    shape = annual.shape
+    out: Dict[str, np.ndarray] = {}
+    detail: Dict[tuple, np.ndarray] = {}
+    for season in seasons:
+        name = f"season_{season}_temperature"
+        if name not in files:
+            continue
+        frame = _array(data, name)
+        if frame.ndim != 2:
+            continue
+        if frame.shape == shape:
+            out[season] = frame.astype(np.float64)
+            continue
+        if frame.shape not in detail:
+            from .grid_sampling import box_grid
+            detail[frame.shape] = annual - _grow(box_grid(annual, frame.shape), shape)
+        out[season] = _grow(frame, shape) + detail[frame.shape]
+    return out
+
+
+def season_temperature_grid(data: Any, season: str) -> Optional[np.ndarray]:
+    """One season's temperature on the land grid (``season_temperature_grids``)."""
+    return season_temperature_grids(data, (season,)).get(season)
+
+
+def season_temperature_at(data: Any, season: str, row: int, col: int) -> Optional[float]:
+    """One season's temperature at native cell (row, col): the grid's
+    reading at that cell, to the bit."""
+    grid = season_temperature_grid(data, season)
+    if grid is None:
         return None
-    frame = _array(data, name).astype(np.float32)
-    return frame if frame.ndim == 2 else None
-
-
-def season_temperature_at(data: Any, season: str, row: int, col: int,
-                          lapse_c_per_km: float, radius_km: float = 6371.0,
-                          heights: Optional[np.ndarray] = None) -> Optional[float]:
-    """One season's temperature at native cell (row, col), at its height:
-    ``season_temperature_grid`` at that cell, without the whole grid."""
-    from .grid_sampling import box_grid, linear_at
-    frame = _frame(data, season)
-    if frame is None:
-        return None
-    elevation = _array(data, "elevation")
-    shape = elevation.shape
-    row, col = int(row), int(col) % shape[1]
-    smoothed = _smoothed_heights(elevation, radius_km) if heights is None else heights
-    boxes = box_grid(smoothed, frame.shape)
-    return (float(linear_at(frame, shape, row, col))
-            + float(lapse_c_per_km) * (float(linear_at(boxes, shape, row, col))
-                                       - float(smoothed[row, col])) / 1000.0)
-
-
-def season_temperature_grid(data: Any, season: str, lapse_c_per_km: float,
-                            radius_km: float = 6371.0,
-                            heights: Optional[np.ndarray] = None) -> Optional[np.ndarray]:
-    """One season's temperature on the native grid, each cell at its height.
-
-    ``heights`` is ``_smoothed_heights`` of the saved elevation, given when
-    several seasons are read at once."""
-    from .grid_sampling import box_grid, linear_grid
-    frame = _frame(data, season)
-    if frame is None:
-        return None
-    elevation = _array(data, "elevation")
-    smoothed = _smoothed_heights(elevation, radius_km) if heights is None else heights
-    boxes = box_grid(smoothed, frame.shape)
-    return (linear_grid(frame, elevation.shape).astype(np.float64)
-            + float(lapse_c_per_km) * (linear_grid(boxes, elevation.shape) - smoothed) / 1000.0)
-
-
-def lapse_rate(config: Mapping[str, Any]) -> float:
-    """The world's lapse rate (C per km), as its climate used it."""
-    try:
-        return float(config.get("lapse_rate_c_per_km") or 6.2)
-    except (TypeError, ValueError):
-        return 6.2
+    return float(grid[int(row), int(col) % grid.shape[1]])

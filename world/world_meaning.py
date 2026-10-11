@@ -40,7 +40,7 @@ from .biomes import too_cold_to_farm_cells
 from .decision_maps import (
     GROWING_WINDOW_THRESHOLD, SEASONS, _resize, drought_components,
     growing_season_scores, growing_season_temperatures, growing_slope_at,
-    irrigated_cells, lapse_rate_for, moisture_provenance_fields, physical_barrier_fields,
+    irrigated_cells, moisture_provenance_fields, physical_barrier_fields,
     season_weights_for, seasonal_precip_rates,
 )
 from .manifest import read_json
@@ -101,7 +101,7 @@ _FIELDS = {
     "growing_window": (
         "land", "elevation", "is_river", "lake", "groundwater_storage_mm",
         "soil_fertility", "soil_depth_m", "soil_drainage", "soil_rockiness",
-        "precip_annual", "temp_warmest", "biome_id",
+        "precip_annual", "temp_annual", "temp_warmest", "biome_id",
         *(f"season_{season}_temperature" for season in SEASONS),
         *(f"season_{season}_precip_raw" for season in SEASONS)),
     "border_friction": (
@@ -393,9 +393,8 @@ def _growing_window(ctx: "_Reading") -> dict[str, Any]:
     water = (np.asarray(fields["is_river"], dtype=bool)
              | np.asarray(fields["lake"], dtype=bool))
     distance_km = distance_to_mask_km(water, rows, cols, ctx.radius_km)
-    # The seasons at each town's own height, as the map and its dossier read them.
-    temperatures = growing_season_temperatures(
-        ctx.saved_fields, shape, radius_km=ctx.radius_km, lapse_c_per_km=ctx.lapse_c_per_km)
+    # The seasons' one shared reading, as the map and its dossier read them.
+    temperatures = growing_season_temperatures(ctx.saved_fields, shape)
     scores = growing_season_scores(
         temperatures=np.stack([values[rows, cols] for values in temperatures]),
         precipitation=seasonal_precip_rates(
@@ -733,8 +732,7 @@ class _Reading:
 
     def __init__(self, fields: Mapping[str, np.ndarray],
                  summary: Mapping[str, Any], regions: Sequence[Any],
-                 radius_km: float, season_weights: np.ndarray | None = None,
-                 lapse_c_per_km: float | None = None):
+                 radius_km: float, season_weights: np.ndarray | None = None):
         land = np.asarray(fields["land"], dtype=bool)
         if land.ndim != 2 or min(land.shape) < 1:
             raise ValueError("the land field must be two-dimensional")
@@ -746,7 +744,6 @@ class _Reading:
         self.weights = _area_weights(self.shape)
         self.radius_km = float(radius_km)
         self.season_weights = season_weights
-        self.lapse_c_per_km = lapse_c_per_km
         self.regions = list(regions or [])
         grid = fields.get("physiographic_region")
         self.region_grid = (np.asarray(grid) if grid is not None and self.regions
@@ -799,12 +796,11 @@ def rank_findings(candidates: Sequence[Mapping[str, Any]], *,
 def measure_world(fields: Mapping[str, np.ndarray],
                   summary: Mapping[str, Any], regions: Sequence[Any], *,
                   radius_km: float = 6371.0,
-                  season_weights: np.ndarray | None = None,
-                  lapse_c_per_km: float | None = None) -> dict[str, Any]:
+                  season_weights: np.ndarray | None = None) -> dict[str, Any]:
     """Every finding this world's saved data supports, measured and ranked."""
     from concurrent.futures import ThreadPoolExecutor
 
-    reading = _Reading(fields, summary, regions, radius_km, season_weights, lapse_c_per_km)
+    reading = _Reading(fields, summary, regions, radius_km, season_weights)
     reading.fields.prepare(needed_fields())
     candidates: list[dict[str, Any]] = []
     considered: list[dict[str, Any]] = []
@@ -934,8 +930,7 @@ def world_meaning(world_dir: str) -> dict[str, Any]:
         radius_km = 6371.0
     result = measure_world(fields, summary, physiography.get("regions") or [],
                            radius_km=radius_km,
-                           season_weights=season_weights_for(world_dir),
-                           lapse_c_per_km=lapse_rate_for(world_dir))
+                           season_weights=season_weights_for(world_dir))
     result["elapsed_ms"] = round((time.perf_counter() - started) * 1000.0, 1)
     with _CACHE_LOCK:
         _CACHE[key] = result

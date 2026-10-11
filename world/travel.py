@@ -114,9 +114,9 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         wind_u, wind_v = field("wind_u", 0., np.float32), field("wind_v", 0., np.float32)
         # The chosen season is a date on the calendar, as its runoff and mud
         # are: north and south of the equator get that date's temperature,
-        # at each cell's own height (world/seasonal_temperature.py).
-        from .seasonal_temperature import lapse_rate, season_temperature_grid
-        temperature = season_temperature_grid(data, season, lapse_rate(config), radius)
+        # the seasons' one shared reading (world/seasonal_temperature.py).
+        from .seasonal_temperature import season_temperature_grid
+        temperature = season_temperature_grid(data, season)
         if temperature is None:
             temp_key = ("temp_coldest" if season == "midwinter" else
                         "temp_warmest" if season == "midsummer" else "temp_annual")

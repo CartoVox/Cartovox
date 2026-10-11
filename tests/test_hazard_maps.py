@@ -190,22 +190,30 @@ class HazardMapTests(unittest.TestCase):
         self.assertGreater(float(data["dust"][180, 600]),
                            float(data["dust"][180, 400]))
 
-    def test_storms_read_each_season_at_the_cells_own_height(self):
-        """The storm map grew the half-resolution seasons back to the land
-        grid as they were, so a valley read its box's average height; it
-        reads them as the Agricultural calendar and Köppen do. The snow map
-        keeps its own fine detail from the annual field, and the monsoon
+    def test_storms_and_snow_read_the_seasons_one_shared_reading(self):
+        """The storm map read the half-resolution seasons at each cell's
+        height by the lapse rate, as the calendar and Köppen did, and the
+        snow map took the annual mean's fine detail instead, which is closer
+        to the seasons a build solves (land RMSE 0.18, 0.08 and 0.04 °C
+        against 0.24, 0.11 and 0.10 on the compact 576601 and 60613 and Dim
+        Star 576601 worlds). Both read the snow map's reading now, the one
+        every season reader makes (seasonal_temperature), and the monsoon
         reads the frames on their own grid."""
-        from world.decision_maps import growing_season_temperatures, lapse_rate_for
+        from world.grid_sampling import box_grid
+        from world.koppen import _resize_continuous
+        from world.seasonal_temperature import season_temperature_grids
         fields = hm._fields(self.world)
         shape = fields["land"].shape
         temperature, _rain, _weights = hm._season_rates(fields, self.world, shape)
-        expected = growing_season_temperatures(
-            fields, shape, radius_km=6371.0, lapse_c_per_km=lapse_rate_for(self.world))
-        np.testing.assert_array_equal(temperature, np.stack(expected))
-        frame_only, _rain, _weights = hm._season_rates(fields, self.world, shape, at_height=False)
-        self.assertGreater(float(np.abs(frame_only - temperature)[:, fields["land"]].max()), 0.05)
+        grids = season_temperature_grids(fields)
+        np.testing.assert_array_equal(temperature, np.stack([grids[s] for s in hm.SEASONS]))
+        # The snow map's own arithmetic, as it was written.
+        annual = np.asarray(fields["temp_annual"], dtype=float)
         frames = fields["season_midwinter_temperature"].shape
+        coarse = _resize_continuous(box_grid(annual, frames).astype(float), shape)
+        snow = np.stack([_resize_continuous(np.asarray(fields[f"season_{s}_temperature"], float), shape)
+                         for s in hm.SEASONS]) + (annual - coarse)[None]
+        np.testing.assert_array_equal(temperature, snow)
         native, _rain, _weights = hm._season_rates(fields, self.world, frames)
         np.testing.assert_array_equal(native[0], np.asarray(fields["season_midwinter_temperature"], float))
 

@@ -116,6 +116,7 @@ def _world(*, dry_west: bool = True, cold: bool = False,
             (rain[0][index], rain[1][index]))
         fields[f"season_{season}_temperature"] = np.full(
             (height // 2, width // 2), temperature[index])
+    fields["temp_annual"] = full(np.mean(temperature))
 
     capitals = [_cell(18, 20), _cell(18, 38), _cell(18, 54)]
     towns = [_cell(row, col) for row in (9, 14, 22, 27)

@@ -584,6 +584,7 @@ class FeedbackImprovementTests(unittest.TestCase):
             civ.hydro.lake = np.zeros(shape, dtype=bool)
             civ.hydro.groundwater_storage_mm = np.full(shape, 2500.0)
             civ.climate.precip_annual = np.full(shape, 900.0)
+            civ.climate.temp_annual = np.full(shape, 8.0)
             civ.climate.season_weights = np.full(4, 0.25)
             civ.climate.seasons = {
                 season: {"temperature": np.full(shape, temperature), "precip_raw": np.full(shape, rain)}
@@ -631,6 +632,7 @@ class FeedbackImprovementTests(unittest.TestCase):
             civ.hydro.lake_regime_id = np.zeros(shape, dtype=np.int8)
             civ.hydro.groundwater_storage_mm = np.full(shape, 20.0)
             civ.climate.precip_annual = np.full(shape, 20.0)
+            civ.climate.temp_annual = np.full(shape, 21.75)
             civ.climate.season_weights = np.full(4, 0.25)
             civ.climate.seasons = {
                 season: {"temperature": np.full(shape, temperature), "precip_raw": np.ones(shape)}

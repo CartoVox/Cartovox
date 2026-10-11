@@ -794,9 +794,10 @@ class Civilization:
     def _seasons_limits(self):
         """``decision_maps.seasons_farming_limits`` over the whole grid, read
         as the saved world reads it: the archive's half-resolution seasons
-        (climate.seasonal_frames) at each cell's own height, with the soil,
-        water and slope evidence at the archive's precision, so a town's
-        verdict is the calendar's at its cell. Computed once; None where the
+        (climate.seasonal_frames) with the annual mean's fine detail (the
+        seasons' one shared reading), with the soil, water and slope evidence
+        at the archive's precision, so a town's verdict is the calendar's at
+        its cell. Computed once; None where the
         simulation has no seasons, soils or groundwater (a bare test world).
         """
         if hasattr(self, "_season_limits"):
@@ -805,6 +806,7 @@ class Civilization:
         surface = getattr(self, "surface", None)
         hydro, climate = getattr(self, "hydro", None), getattr(self, "climate", None)
         needed = ((climate, "seasons"), (climate, "precip_annual"), (climate, "temp_warmest"),
+                  (climate, "temp_annual"),
                   (hydro, "is_river"), (hydro, "lake"), (hydro, "groundwater_storage_mm"),
                   (hydro, "drainage_km2"),
                   (surface, "fertility"), (surface, "soil_depth_m"), (surface, "drainage"),
@@ -826,6 +828,8 @@ class Civilization:
             "soil_rockiness": surface.rockiness,
             "groundwater_storage_mm": hydro.groundwater_storage_mm,
             "temp_warmest": climate.temp_warmest, "biome_id": self.biome, **frames,
+            # As the archive keeps it, so a town's verdict is the saved world's.
+            "temp_annual": np.asarray(climate.temp_annual, dtype=np.float32),
         }
         for name in ("channel_regime_id", "lake_regime_id"):
             if getattr(hydro, name, None) is not None:
@@ -833,8 +837,7 @@ class Civilization:
         weights = getattr(climate, "season_weights", None)
         self._season_limits = seasons_farming_limits(
             fields, radius_km=float(self.g.radius_km),
-            season_weights=None if weights is None else np.asarray(weights, dtype=float),
-            lapse_c_per_km=float(getattr(getattr(self, "cfg", None), "lapse_rate_c_per_km", 6.2)))
+            season_weights=None if weights is None else np.asarray(weights, dtype=float))
         return self._season_limits
 
     def _describe(self, idx, primary):

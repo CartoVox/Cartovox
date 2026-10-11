@@ -110,8 +110,8 @@ def test_rainfall_sampling_cannot_invent_zero_seasons_between_positive_samples(m
     monkeypatch.setattr(koppen, "_season_weights", lambda _: np.full(4, .25))
     raw = np.tile([1., 1., 100., 1.], (4, 1))
     assert (koppen._resize_continuous(raw, (8, 8)) < 0).any()
-    # Flat ground: the seasons' temperatures are read at each cell's height.
-    fields = {"precip_annual": np.full((8, 8), 1000.), "elevation": np.zeros((8, 8))}
+    # An even year: the seasons' temperatures take the annual mean's detail.
+    fields = {"precip_annual": np.full((8, 8), 1000.), "temp_annual": np.full((8, 8), 20.)}
     for s in SEASONS:
         fields[f"season_{s}_temperature"] = np.full((4, 4), 20.)
         fields[f"season_{s}_precip_raw"] = raw

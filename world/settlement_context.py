@@ -447,11 +447,12 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
         seasonal_key = 'temp_annual' if season == 'annual' else f'season_{season}_temperature'
         evidence['season_temperature_c'] = sample(seasonal_key)
         if season != 'annual' and evidence['season_temperature_c'] is not None:
-            # The season at the town's own height, not its frame box's mean.
-            from .seasonal_temperature import lapse_rate, season_temperature_at
-            at_height = season_temperature_at(data, season, row, col, lapse_rate(config), radius)
-            if at_height is not None:
-                evidence['season_temperature_c'] = round(float(at_height), 2)
+            # The seasons' one shared reading at the town's cell, not its
+            # frame box's mean.
+            from .seasonal_temperature import season_temperature_at
+            at_cell = season_temperature_at(data, season, row, col)
+            if at_cell is not None:
+                evidence['season_temperature_c'] = round(float(at_cell), 2)
         if evidence['season_temperature_c'] is None and seasonal_key not in missing:missing.append(seasonal_key)
         evidence['season_temperature_field'] = seasonal_key if evidence['season_temperature_c'] is not None else None
         discharge_key = f'discharge_{season}_m3s' if season != 'annual' else 'discharge_mean_m3s'
@@ -470,11 +471,10 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
         if all(key in data.files for key in GROWING_FIELDS) and evidence['land']:
             # Whole fields from the pinned archive: the seasons are grown to the grid
             # the way the map grows them, which a single tile cannot do.
-            from .seasonal_temperature import lapse_rate
             grown = growing_scores_at({key: data.saved[key] for key in GROWING_FIELDS + GROWING_OPTIONAL_FIELDS
                                        if key in data.files}, [row], [col],
                                       radius_km=radius, season_weights=season_weights_for(folder),
-                                      lapse_c_per_km=lapse_rate(config), if_watered=True)
+                                      if_watered=True)
             scores = grown['scores'][:, 0]
             evidence['growing_season_scores'] = {name: round(float(value), 3) for name, value in zip(SEASONS[1:], scores)}
             evidence['growing_best'] = round(float(scores.max()), 3)

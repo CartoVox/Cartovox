@@ -1961,8 +1961,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     from .regiments import stations as regiment_stations
     from .population import simulation_reference
     stats['population_reference'] = simulation_reference(
-        sim, stats, lore_data, seed, grid, provinces=(province_raster, province_geometry["provinces"]),
-        lapse_c_per_km=float(cfg.lapse_rate_c_per_km))
+        sim, stats, lore_data, seed, grid, provinces=(province_raster, province_geometry["provinces"]))
     lore_data["realm_settlements"] = regiment_stations(province_geometry["realms"], stats, named)
     from .markets import generated as generated_markets
     from .transport_facts import transport_records

@@ -164,7 +164,7 @@ def read_world(world_dir: str, *, fingerprint_only=False) -> Dict[str, Any]:
     lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
     from .manager import saved_world_seed
     from .tongues import specs_from_world_dir
-    from .decision_maps import lapse_rate_for, season_weights_for
+    from .decision_maps import season_weights_for
     seed = saved_world_seed(world_dir)
     if seed is None:
         seed = (summary.get("planet") or {}).get("seed")
@@ -172,8 +172,7 @@ def read_world(world_dir: str, *, fingerprint_only=False) -> Dict[str, Any]:
             "seed": seed, "routes": history_routes(world_dir, summary=summary,
                 shape=arrays["land"].shape, radius_km=(summary.get("planet") or {}).get("radius_km") or 6371.0),
             "tongue_specs": specs_from_world_dir(world_dir),
-            "growing_season_weights": season_weights_for(world_dir).tolist(),
-            "lapse_rate_c_per_km": lapse_rate_for(world_dir)}
+            "growing_season_weights": season_weights_for(world_dir).tolist()}
 
 
 def history_routes(world_dir, **kwargs):
@@ -347,7 +346,6 @@ def fingerprint(world: Mapping[str, Any]) -> str:
               "seed": world.get("seed", planet.get("seed")),
               "radius_km": planet.get("radius_km") or 6371.0,
               "growing_season_weights": world.get("growing_season_weights"),
-              "lapse_rate_c_per_km": world.get("lapse_rate_c_per_km"),
               "routes": world.get("routes") or [],
               "tongues": dict(specs), "lexicon": getattr(specs, "lexicon", None)}
     digest.update(json.dumps(inputs, sort_keys=True, separators=(",", ":"), default=str).encode())
@@ -513,8 +511,7 @@ def build_ground(world: Mapping[str, Any], seed: int) -> Ground:
     suitability = np.bincount(idx, weights=area_f * suit.ravel()[on], minlength=P) / np.maximum(p_area, 1e-9)
     from .history_capacity import food_density
     crop_density, food_evidence = food_density(arrays, radius,
-        season_weights=world.get("growing_season_weights"),
-        lapse_c_per_km=world.get("lapse_rate_c_per_km"))
+        season_weights=world.get("growing_season_weights"))
     food_capacity = capacity if crop_density is None else np.bincount(
         idx, weights=area_f * crop_density.ravel()[on], minlength=P)
     food_evidence['total_person_years'] = float(food_capacity.sum())

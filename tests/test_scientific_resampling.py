@@ -203,16 +203,3 @@ def test_unknown_aquifer_measurements_keep_base_geography(monkeypatch):
     assert np.isfinite(result).all()
     np.testing.assert_array_equal(result[:, :2], base[:, :2])
     assert not np.array_equal(result[:, 2], base[:, 2])
-
-
-@pytest.mark.parametrize('source,target', [((3, 7), (8, 15)), ((6, 12), (12, 24)),
-                                           ((5, 9), (5, 9)), ((4, 8), (11, 23))])
-def test_a_place_reads_exactly_what_the_linear_grid_draws(source, target):
-    """A town's season table reads one cell; the Agricultural calendar the
-    whole grid. Both must be the same number, not nearly the same."""
-    from world.grid_sampling import linear_at, linear_grid
-    field = np.random.default_rng(11).normal(5.0, 40.0, source)
-    rows, cols = np.indices(target).reshape(2, -1)
-    np.testing.assert_array_equal(linear_at(field, target, rows, cols),
-                                  linear_grid(field, target)[rows, cols])
-    assert linear_at(field, target, 0, target[1] + 2) == linear_grid(field, target)[0, 2]

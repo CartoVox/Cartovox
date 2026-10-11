@@ -308,7 +308,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "elevation", "land", "groundwater_storage_mm", "is_river", "lake",
             "soil_fertility", "soil_depth_m", "soil_drainage",
             "soil_rockiness", "farming_potential", "wild_crop_count",
-            "temp_warmest", "biome_id",
+            "temp_annual", "temp_warmest", "biome_id",
             "season_midwinter_temperature", "season_spring_temperature",
             "season_midsummer_temperature", "season_autumn_temperature",
             "season_midwinter_precip_raw", "season_spring_precip_raw",
@@ -326,7 +326,9 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         # 7: the seasons at each cell's own height (seasonal_temperature).
         # 8: fields within reach of a reliable river or a fresh lake are
         #    watered in a season short of rain (decision_maps.irrigated_cells).
-        "recipe_version": 8,
+        # 9: the seasons' one shared reading, the frame with the annual
+        #    mean's fine detail (seasonal_temperature.py).
+        "recipe_version": 9,
         "optional_fields": ("drainage_km2", "channel_regime_id", "lake_regime_id"),
         "variants": (
             {
@@ -745,7 +747,9 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "primary_field": "koppen_class", "dynamic_filter": True,
         # 2: each season at the cell's own height, as the Agricultural
         #    calendar reads it (koppen.py).
-        "computed": "koppen", "recipe_version": 2,
+        # 3: the seasons' one shared reading, the frame with the annual
+        #    mean's fine detail (seasonal_temperature.py).
+        "computed": "koppen", "recipe_version": 3,
     },
     "sea_ice": {
         "output": "__scaled_sea_ice.png", "renderer": "dynamic",
@@ -959,7 +963,9 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "dynamic_mode": "variants", "computed": "hazard",
         # 3: each season at the cell's own height, as the Agricultural
         #    calendar reads it (hazard_maps._season_rates).
-        "recipe_version": 3,
+        # 4: the seasons' one shared reading, the frame with the annual
+        #    mean's fine detail (seasonal_temperature.py).
+        "recipe_version": 4,
         "variants": tuple(
             {
                 "key": key, "label": label, "field": f"storm_{key}",
