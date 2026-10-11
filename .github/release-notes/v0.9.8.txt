@@ -389,6 +389,21 @@ recorded here before Delta V7 is released.
   count those passes instead of guessing from distance or assuming "a small
   number". Realm prose no longer calls unmapped wells strategic, and the
   Worldbook measures each climb from the road's lower approach.
+- **Held passes say whether they can be gone round.** Each pass is closed, with
+  the ground across its road for 120 km either side, and the cheapest overland
+  route between the road's approaches is found on the same terrain the roads
+  follow. A pass is the only practical crossing when no way round costs less
+  than twice as much, easily bypassed when one costs at most a quarter more,
+  and otherwise has a dearer alternative. On the default test world 1 of 18
+  passes is the only practical crossing, 6 have a dearer alternative (32–95%
+  more) and 11 are easily bypassed (5–24% more). The Worldbook's pass table
+  gains an "if it is closed" column; generation takes about 0.1 s longer.
+- **Realm prose calls a pass a chokepoint only when it is one.** Realms cited
+  every nearby held pass as a weakness. A pass is now named the only practical
+  crossing only where that was measured, a dearer way round is given with its
+  cost, and passes that are easily bypassed are said to be. Range dossiers and
+  the map inspector show each pass's crossing; worlds saved before this read
+  "not measured".
 - **Scientific downloads explain their measurements.** Global summaries use
   spherical cell areas and state their scope and missing coverage. Category IDs
   and circular bearings are no longer averaged. Receiver indices stay exact
