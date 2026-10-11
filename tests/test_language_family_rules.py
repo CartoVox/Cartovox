@@ -64,10 +64,25 @@ def test_the_naming_settings_and_the_briefs_naming_are_not_in_the_simulations_ke
                                   name_max_syllables=3)
     assert checkpoint._key(checkpoint.head_inputs(_ctx(tmp_path, changed))) == checkpoint._key(before)
     assert checkpoint._key(checkpoint.terrain_inputs(_ctx(tmp_path, changed))) == checkpoint._key(ground)
-    # The rest of the brief is still the simulation's.
+    # Of the rest of the brief, only its climate zones are the simulation's:
+    # the climate section was compiled into the settings when the world was made.
     brief["climate"] = {"temperature": "cold"}
     (tmp_path / "world_brief.json").write_text(json.dumps(brief))
+    assert checkpoint._key(checkpoint.head_inputs(_ctx(tmp_path, changed))) == checkpoint._key(before)
+    brief["climate_zones"] = [{"climate": "cold", "where": "north", "size": "small"}]
+    (tmp_path / "world_brief.json").write_text(json.dumps(brief))
     assert checkpoint._key(checkpoint.head_inputs(_ctx(tmp_path, changed))) != checkpoint._key(before)
+
+
+def test_a_families_change_lands_in_the_one_saved_brief(tmp_path):
+    from world.manifest import ensure_manifest, load_manifest, load_world_brief, save_world_brief
+    from world.world_update_job_runners import _update_brief
+    ensure_manifest(str(tmp_path), world_id="w", seed=1)
+    save_world_brief(str(tmp_path), {"thesis": "Salt.", "naming": {"max_syllables": 3}})
+    _update_brief(str(tmp_path), {"naming": {"allowed_families": ["motu"]}})
+    assert load_world_brief(str(tmp_path))["naming"] == {
+        "max_syllables": 3, "allowed_families": ["motu"]}
+    assert "brief" not in load_manifest(str(tmp_path))
 
 
 def test_every_naming_field_is_a_real_setting():

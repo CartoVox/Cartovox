@@ -29,11 +29,12 @@ later redraw from the archive sees.
 
 **When it is used.** Only when everything the simulation reads is what it
 was: the code, the seed, the resolved settings, every edit but the story pins,
-the preserved terrain, the world brief and nation brief, the import recipe,
-the files the settings point at (a deep-time foundation, a tectonic intent, an
-imported heightfield), and the parts of the world's last output the
-simulation reads back — where each town stood (for their numbers) and the
-seam of the map. The saved key is taken when the rebuild that wrote the
+the preserved terrain, the climate zones of the world brief (the only part
+of it the simulation reads once a world is built), the nation brief, the
+import recipe, the files the settings point at (a deep-time foundation, a
+tectonic intent, an imported heightfield), and the parts of the world's last
+output the simulation reads back — where each town stood (for their numbers)
+and the seam of the map. The saved key is taken when the rebuild that wrote the
 checkpoint finished, and only after checking that reading those outputs back
 would lead to the same simulation (:func:`_fixed_point`); otherwise nothing is
 saved and the next rebuild runs in full. The files that describe only the
@@ -392,24 +393,26 @@ def _referenced_files(cfg: Any) -> Dict[str, Optional[str]]:
 #: Author files the simulation reads, beside the settings and the edits.
 AUTHOR_FILES = ("world_brief.json", "nation_brief.json", "terrain_import_recipe.json")
 
-#: The part of the World Brief only the names read: its tongues and which
-#: families the world may name in (world/names.NameForge, in the publishing
-#: half). Changing them keeps the simulated world.
-BRIEF_NAMES_ONLY = ("naming",)
+
+def brief_simulation_inputs(out_dir: str) -> Dict[str, Any]:
+    """The part of the World Brief the simulation reads, as it reads it.
+
+    Once a world is built that is only the climates it places on the land
+    (world/climate_zones.load_zones, in the climate phase). The rest of the
+    brief was compiled into ``world_config.json`` when the world was made,
+    and a rebuild reads none of it but the tongues, which the names read
+    afresh in the publishing half a resumed rebuild runs anyway; the thesis
+    and the rules are the library's, the search's and the atlas's. Measured
+    by recording every read of the saved brief, phase by phase, in a full
+    rebuild (tests/test_stage_checkpoint.py), so rewording a thesis keeps the
+    simulated world.
+    """
+    from .climate_zones import load_zones
+    return {"climate_zones": load_zones(out_dir)}
 
 
-def _brief_digest(out_dir: str) -> Optional[str]:
-    """The World Brief as the simulation reads it: everything but its naming."""
-    path = os.path.join(out_dir, "world_brief.json")
-    try:
-        with open(path, encoding="utf-8") as handle:
-            brief = json.load(handle)
-    except (OSError, ValueError):
-        return _file_digest(path)
-    if not isinstance(brief, dict):
-        return _file_digest(path)
-    kept = {key: value for key, value in brief.items() if key not in BRIEF_NAMES_ONLY}
-    return _digest_bytes(_canonical(kept).encode())
+def _brief_digest(out_dir: str) -> str:
+    return _digest_bytes(_canonical(brief_simulation_inputs(out_dir)).encode())
 
 
 def _author_digest(out_dir: str, name: str) -> Optional[str]:
@@ -1063,7 +1066,8 @@ _REASONS = {
     "code": "CartoVox itself changed", "seed": "the seed changed",
     "name_continuity": "this rebuild keeps names differently",
     "config": "a setting changed", "edits": "an edit other than a story pin changed",
-    "protection": "the preserved terrain changed", "files": "the world or nation brief changed",
+    "protection": "the preserved terrain changed",
+    "files": "the world brief's climate zones or the nation brief changed",
     "referenced": "a file the settings name changed",
     "continuity": "towns moved since the last rebuild",
     "frame": "the map seam changed", "schema": "the saved simulation is from an older CartoVox",
@@ -1422,7 +1426,7 @@ def terrain_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = No
 _TERRAIN_REASONS = dict(
     _REASONS, edits="a terrain, river, lake or biome edit changed",
     config="a setting the ground reads changed",
-    files="the world brief or the import recipe changed")
+    files="the world brief's climate zones or the import recipe changed")
 
 
 def capture_terrain(ctx: SimpleNamespace, terrain: SimpleNamespace) -> Capture:

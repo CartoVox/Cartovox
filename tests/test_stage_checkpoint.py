@@ -121,6 +121,29 @@ PIN_B = {"custom_pois": [{"id": "pin_bell", "name": "Bell of Tollmere", "kind": 
                           "lat": -20.0, "lon": -60.0, "description": "It rings at low tide."}]}
 TIMINGS = {"build_timings", "seconds"}
 
+#: A saved World Brief with every section an author can fill.
+BRIEF = {
+    "schema_version": 2, "title": "The Inner Sea",
+    "thesis": "A warm inner sea binds rival shores; the north is glaciated and difficult.",
+    "story_frame": "maritime_rivalry",
+    "topology": {"archetype": "inland_sea", "priority": "must", "land_fraction": [0.28, 0.38]},
+    "geology": {"age": "young", "coasts": "broken", "mountains": "towering"},
+    "climate": {"temperature": "warm", "seasonality": "varied", "wetness": "wet",
+                "forests": "natural"},
+    "hydrology": {"great_rivers": "several", "lakes": "many"},
+    "civilisation": {"density": "dense", "contact": "old_trade_web", "maritime": "seafaring",
+                     "lore": "suggestions", "realms": "generated"},
+    "magic": {"prevalence": "rare", "source": "geological", "cost": "high"},
+    "naming": {"max_syllables": 3, "allowed_families": ["tongue:valoric", "vahlen"],
+               "tongues": [{"id": "valoric", "name": "Valoric",
+                            "flavours": {"french": 2, "russian": 1, "latin": 1}}]},
+    "must_have": [{"rule": "exactly 3 major continents", "priority": "must"}],
+    "prefer": [{"rule": "a long coastline", "priority": "prefer"}],
+    "avoid": [{"rule": "polar continents", "priority": "avoid"}],
+    "climate_zones": [{"climate": "desert", "where": "centre", "size": "large"}],
+    "author_notes": "Sea charts first.",
+}
+
 
 def _strip(value):
     if isinstance(value, dict):
@@ -259,9 +282,12 @@ def test_what_the_simulation_reads_sends_the_rebuild_back_to_tectonics(library, 
                                    "mode": "delta", "delta_m": 400}]}
     assert answer(world, nudge) == (False, "an edit other than a story pin changed")
 
+    # Of the World Brief, the simulation reads only the climates it places.
     brief = world / "world_brief.json"
-    brief.write_text(json.dumps({"climate_zones": []}), encoding="utf-8")
-    assert answer(world) == (False, "the world or nation brief changed")
+    brief.write_text(json.dumps(dict(BRIEF, climate_zones=[])), encoding="utf-8")
+    assert answer(world) == (True, "")
+    brief.write_text(json.dumps(BRIEF), encoding="utf-8")
+    assert answer(world) == (False, "the world brief's climate zones or the nation brief changed")
     brief.unlink()
 
     config = json.loads((world / "world_config.json").read_text(encoding="utf-8"))
@@ -280,6 +306,118 @@ def test_what_the_simulation_reads_sends_the_rebuild_back_to_tectonics(library, 
     world = library.place(library.first)
     monkeypatch.setattr(checkpoint, "_code_fingerprint", lambda: "another build")
     assert answer(world) == (False, "CartoVox itself changed")
+
+
+# ---------------------------------------------------------------------------
+# The World Brief: only its climate zones reach the simulation
+# ---------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def briefed(library):
+    """The world rebuilt in full under a brief, with every read of the saved
+    brief recorded by the phase that made it, and every use of the tongues."""
+    import collections
+    from world import names, override
+
+    phase = ["setup"]
+    reads = collections.defaultdict(set)
+    tongues = collections.Counter()
+
+    class Recorded(dict):
+        def _note(self, key):
+            reads[phase[0]].add(key)
+
+        def __getitem__(self, key):
+            self._note(key)
+            return super().__getitem__(key)
+
+        def get(self, key, default=None):
+            self._note(key)
+            return super().get(key, default)
+
+        def __contains__(self, key):
+            self._note(key)
+            return super().__contains__(key)
+
+        def __iter__(self):
+            self._note("*")
+            return super().__iter__()
+
+        def keys(self):
+            self._note("*")
+            return super().keys()
+
+        def items(self):
+            self._note("*")
+            return super().items()
+
+        def values(self):
+            self._note("*")
+            return super().values()
+
+    real_load = json.load
+
+    def load(handle, *args, **kwargs):
+        value = real_load(handle, *args, **kwargs)
+        if str(getattr(handle, "name", "")).endswith("world_brief.json") and isinstance(value, dict):
+            return Recorded(value)
+        return value
+
+    def in_phase(original, label):
+        def run(*args, **kwargs):
+            before, phase[0] = phase[0], label
+            try:
+                return original(*args, **kwargs)
+            finally:
+                phase[0] = before
+        return run
+
+    def counted(original, name):
+        def run(*args, **kwargs):
+            tongues[(phase[0], name)] += 1
+            return original(*args, **kwargs)
+        return run
+
+    source = library.root / "briefed-source"
+    shutil.rmtree(source, ignore_errors=True)
+    shutil.copytree(library.first, source)
+    (source / "world_brief.json").write_text(json.dumps(BRIEF), encoding="utf-8")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(json, "load", load)
+        for name, label in (("_simulate_terrain", "ground"), ("_simulate_peoples", "peoples"),
+                            ("_publish_world", "publishing")):
+            patch.setattr(override, name, in_phase(getattr(override, name), label))
+        for name in ("installed_specs", "family_specs", "family_order"):
+            patch.setattr(names, name, counted(getattr(names, name), name))
+        world, log = library.rebuild(source, {}, "briefed")
+    assert "simulating the whole world" in log
+    return SimpleNamespace(world=world, log=log, reads=reads, tongues=tongues)
+
+
+def test_the_simulation_reads_only_the_climate_zones_of_the_brief(briefed):
+    """The proof behind the brief's part of the key, read by read."""
+    simulated = briefed.reads["ground"] | briefed.reads["peoples"]
+    assert simulated == set(checkpoint.brief_simulation_inputs(str(briefed.world))), dict(briefed.reads)
+    assert "climate placed by the author" in briefed.log
+    # The tongues are read before the simulation and used only by the names.
+    assert briefed.reads["setup"] >= {"naming"}
+    assert not [use for use in briefed.tongues if use[0] in ("ground", "peoples")], briefed.tongues
+    assert any(use[0] == "publishing" for use in briefed.tongues)
+
+
+def test_a_thesis_edit_starts_at_the_names_and_draws_what_a_full_rebuild_draws(briefed, library):
+    source = library.root / "rewritten-source"
+    shutil.rmtree(source, ignore_errors=True)
+    shutil.copytree(briefed.world, source)
+    (source / "world_brief.json").write_text(json.dumps(dict(
+        BRIEF, thesis="A cold inner sea divides rival shores.", title="The Cold Sea",
+        must_have=[{"rule": "exactly 1 major continent", "priority": "must"}],
+        magic={"prevalence": "absent"})), encoding="utf-8")
+    resumed, resumed_log = library.rebuild(source, {}, "rewritten-resumed")
+    full, full_log = library.rebuild(source, {}, "rewritten-full", keep=False)
+    assert "starts at the names" in resumed_log
+    assert "simulating the whole world" in full_log
+    assert _differences(full, resumed) == []
 
 
 # ---------------------------------------------------------------------------
