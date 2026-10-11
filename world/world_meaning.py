@@ -36,6 +36,7 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 
+from .biomes import too_cold_to_farm_cells
 from .decision_maps import (
     GROWING_WINDOW_THRESHOLD, SEASONS, _resize, drought_components,
     growing_season_scores, growing_slope_at, moisture_provenance_fields,
@@ -99,7 +100,7 @@ _FIELDS = {
     "growing_window": (
         "land", "elevation", "is_river", "lake", "groundwater_storage_mm",
         "soil_fertility", "soil_depth_m", "soil_drainage", "soil_rockiness",
-        "precip_annual",
+        "precip_annual", "temp_warmest", "biome_id",
         *(f"season_{season}_temperature" for season in SEASONS),
         *(f"season_{season}_precip_raw" for season in SEASONS)),
     "border_friction": (
@@ -400,7 +401,8 @@ def _growing_window(ctx: "_Reading") -> dict[str, Any]:
         drainage=at("soil_drainage"), rockiness=at("soil_rockiness"),
         slope=growing_slope_at(fields["elevation"], rows, cols, ctx.radius_km),
         groundwater_mm=at("groundwater_storage_mm"),
-        surface_access=np.exp(-distance_km / 250.0))["scores"]
+        surface_access=np.exp(-distance_km / 250.0),
+        too_cold=too_cold_to_farm_cells(at("temp_warmest"), at("biome_id")))["scores"]
     windows = np.sum(scores >= GROWING_WINDOW_THRESHOLD, axis=0).astype(int)
     shortest = int(windows.min())
     short = int(np.sum(windows <= SHORT_WINDOW))
@@ -667,7 +669,7 @@ FINDERS = {
 # --------------------------------------------------------------------------
 
 #: Saved fields that are classes or masks: never interpolated.
-_CATEGORICAL = {"land", "realm", "physiographic_region", "is_river", "lake"}
+_CATEGORICAL = {"land", "realm", "physiographic_region", "is_river", "lake", "biome_id"}
 
 
 class _Fields(Mapping):

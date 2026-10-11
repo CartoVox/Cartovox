@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 
 from world import world_meaning as wm
+from world.biomes import BIOME_INDEX
 from world.decision_maps import (
     agricultural_calendar_fields, growing_slope, growing_slope_at,
     water_security_fields,
@@ -41,8 +42,9 @@ def _world(*, dry_west: bool = True, cold: bool = False,
     plus towns in every region.
 
     ``dry_west`` makes the Ashen Plain a desert; ``cold`` puts the whole
-    continent in a short-summer climate; ``mountain_border`` raises a range
-    along the realms' border.
+    continent in a short-summer climate, with the Cold March past the polar
+    line (no month reaches 10 °C: tundra); ``mountain_border`` raises a
+    range along the realms' border.
     """
     height, width = SHAPE
     land = np.zeros(SHAPE, dtype=bool)
@@ -88,7 +90,13 @@ def _world(*, dry_west: bool = True, cold: bool = False,
         "floodplain_width_km": np.zeros(SHAPE),
         "temp_coldest": full(-25.0 if cold else 8.0),
         "temp_warmest": full(12.0 if cold else 28.0),
+        "biome_id": np.where(land, BIOME_INDEX["taiga" if cold else "temperate_forest"],
+                             BIOME_INDEX["ocean"]).astype(np.int16),
     }
+    if cold:
+        march = land & (columns >= 46)
+        fields["temp_warmest"][march] = 9.0
+        fields["biome_id"][march] = BIOME_INDEX["tundra"]
     # Rain by source, summing to the annual rain: Kernwood recycles 45% of
     # its rain from the land, everywhere else a fifth.
     recycled = np.where((columns >= 30) & (columns < 46), 0.45, 0.2)
@@ -230,6 +238,9 @@ def test_growing_window_at_a_place_is_the_count_the_map_draws():
     assert windows[place["row"], place["col"]] == evidence["shortest_window"]
     # A capital before a town when both are as short.
     assert place["name"] in {"Dulgund", "Kernholt", "Ashur"}
+    # In the Cold March no month reaches 10 °C: no season is a window there.
+    march = [count for place, count in zip(towns, at_towns) if place["col"] >= 46]
+    assert march and max(march) == 0 and evidence["shortest_window"] == 0
 
 
 def test_growing_finding_matches_map_on_irregular_tiny_rain_samples():

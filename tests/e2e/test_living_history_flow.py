@@ -82,6 +82,7 @@ def _wait_for_the_run(page):
 
 
 def test_saved_growing_evidence_is_visible_in_history_conditions(history_page, tmp_path):
+    from world.biomes import BIOME_INDEX
     from world.decision_maps import SEASONS
     world = history_page.server.data_root / 'worlds' / WORLD_ID
     path = world / 'world_data.npz'
@@ -89,8 +90,11 @@ def test_saved_growing_evidence_is_visible_in_history_conditions(history_page, t
         fields = dict(data)
     shape = fields['land'].shape
     for key, value in {'soil_fertility': .8, 'soil_depth_m': 1.5, 'soil_drainage': .65,
-                       'soil_rockiness': .1, 'groundwater_storage_mm': 1500.}.items():
+                       'soil_rockiness': .1, 'groundwater_storage_mm': 1500.,
+                       # Warm enough to farm: the food ceiling reads the polar line.
+                       'temp_warmest': 24.}.items():
         fields[key] = np.full(shape, value, np.float32)
+    fields['biome_id'] = np.full(shape, BIOME_INDEX['temperate_forest'], np.int16)
     fields['is_river'] = fields['drainage_km2'] > 80000.
     for season in SEASONS:
         fields[f'season_{season}_temperature'] = np.full(shape, 20., np.float32)

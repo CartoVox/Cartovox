@@ -15,6 +15,7 @@ from typing import Mapping
 import numpy as np
 from PIL import Image
 
+from .biomes import too_cold_to_farm_cells
 from .sphere import Grid, jump_flood_distance
 from .decision_routing import (land_access_days as _multi_source_land_days,
     sailing_cost_surface as _sailing_cost_surface, marine_access, spread_proxy)
@@ -157,6 +158,8 @@ AGRICULTURAL_CALENDAR_RECIPE = MappingProxyType({
     "inputs": [
         {"field": "four seasonal temperatures", "units": "deg C",
          "role": "cold and heat constraints", "normalization": "soft 2 to 10 C cold ramp and 30 to 42 C heat ramp"},
+        {"field": "warmest month and biome", "units": "deg C and class",
+         "role": "farming line", "normalization": "no growing window where no month reaches 10 C or the map draws tundra, polar desert or ice (the line settlement kinds and goods read)"},
         {"field": "four seasonal rainfall samples and annual precipitation", "units": "relative samples rescaled to mm/year rates",
          "role": "seasonal moisture", "normalization": "each sample x annual precipitation / its season-weighted mean (as Koppen reads them); 0 to 600 mm/year-rate availability with excess-rain drainage penalty"},
         {"field": "river/lake distance and shallow groundwater", "units": "km and mm",
@@ -188,6 +191,7 @@ AGRICULTURAL_CALENDAR_RECIPE = MappingProxyType({
     "limitations": [
         "Four seasonal samples are not a monthly planting calendar.",
         "Scores are comparative growing-condition proxies, not crop yields.",
+        "Below the 10 C polar line no season is a window, however mild; above it a cool shoulder season can still be one.",
         "The generic thermal envelope does not replace crop-specific phenology.",
         "Surface-water distance and shallow groundwater do not prove irrigation access.",
         "Domestication context describes local potential and wild ancestors, not present-day adoption.",
@@ -562,13 +566,20 @@ def growing_season_scores(
         *, temperatures: np.ndarray, precipitation: np.ndarray,
         fertility: np.ndarray, depth_m: np.ndarray, drainage: np.ndarray,
         rockiness: np.ndarray, slope: np.ndarray, groundwater_mm: np.ndarray,
-        surface_access: np.ndarray) -> dict[str, np.ndarray]:
+        surface_access: np.ndarray, too_cold: np.ndarray) -> dict[str, np.ndarray]:
     """Score the four seasonal samples of any set of cells.
 
     The seasonal inputs carry the season on their first axis; everything
     else has the shape of the cells. The same arithmetic serves the whole
     map and a handful of named places, so a place's window count is the
     count the map draws there.
+
+    ``too_cold`` marks the cells too cold to ripen a crop
+    (biomes.too_cold_to_farm_cells: no month reaches 10 °C, or tundra, polar
+    desert or ice): every season there is fully cold-limited. The soft cold
+    ramp alone let a mild 7 °C summer on the tundra's edge score a viable
+    window, where the settlement kind, its goods and its city plan say
+    nothing ripens.
     """
     slope_support = 1.0 - np.clip(slope / 0.12, 0.0, 1.0)
     fertility = np.clip(fertility, 0.0, 1.0)
@@ -586,6 +597,7 @@ def growing_season_scores(
         np.log1p(groundwater) / np.log1p(2500.0), 0.0, 1.0)
 
     cold_support = np.clip((temperatures - 2.0) / 8.0, 0.0, 1.0)
+    cold_support = np.where(np.asarray(too_cold, dtype=bool)[None, ...], 0.0, cold_support)
     heat_support = np.clip((42.0 - temperatures) / 12.0, 0.0, 1.0)
     temperature_support = np.minimum(cold_support, heat_support)
     rain_support = np.clip(precipitation / 600.0, 0.0, 1.0)
@@ -612,6 +624,7 @@ def growing_season_scores(
 GROWING_FIELDS = (
     "land", "elevation", "precip_annual", "is_river", "lake", "soil_fertility",
     "soil_depth_m", "soil_drainage", "soil_rockiness", "groundwater_storage_mm",
+    "temp_warmest", "biome_id",
     *(f"season_{season}_temperature" for season in SEASONS),
     *(f"season_{season}_precip_raw" for season in SEASONS))
 
@@ -648,7 +661,8 @@ def growing_scores_at(fields: Mapping[str, np.ndarray], rows, cols, *,
         drainage=at("soil_drainage"), rockiness=at("soil_rockiness"),
         slope=growing_slope_at(fields["elevation"], rows, cols, radius_km),
         groundwater_mm=at("groundwater_storage_mm"),
-        surface_access=np.exp(-distance_km / 250.0))["scores"]
+        surface_access=np.exp(-distance_km / 250.0),
+        too_cold=too_cold_to_farm_cells(at("temp_warmest"), at("biome_id")))["scores"]
 
 
 def growing_conditions(
@@ -682,7 +696,8 @@ def growing_conditions(
         fertility=field("soil_fertility"), depth_m=field("soil_depth_m"),
         drainage=field("soil_drainage"), rockiness=field("soil_rockiness"),
         slope=slope, groundwater_mm=field("groundwater_storage_mm"),
-        surface_access=surface_access)
+        surface_access=surface_access,
+        too_cold=too_cold_to_farm_cells(field("temp_warmest"), field("biome_id")))
     if best_only:
         best = np.zeros(shape)
         for index, season in enumerate(SEASONS):

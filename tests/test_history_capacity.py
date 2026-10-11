@@ -5,6 +5,7 @@ import pytest
 from tests.test_history_transport import islands
 from world.history_ground import build_ground
 from world.history_engine import Engine, RunParams
+from world.biomes import BIOME_INDEX
 from world.decision_maps import SEASONS
 
 
@@ -16,6 +17,8 @@ def agrarian_world(*, crossing=None):
         'groundwater_storage_mm':2500.,'farming_potential':.8,'wild_crop_count':5.}.items():
         data[key]=np.full(shape,value)
     data['is_river']=np.zeros(shape,bool);data['lake']=np.zeros(shape,bool)
+    data['temp_warmest']=np.full(shape,20.,np.float32)
+    data['biome_id']=np.full(shape,BIOME_INDEX['temperate_forest'],np.int16)
     for season in SEASONS:
         data[f'season_{season}_temperature']=np.full(shape,20.)
         data[f'season_{season}_precip_raw']=np.ones(shape)
@@ -36,6 +39,24 @@ def test_frozen_port_cannot_grow_food_but_can_hold_people_and_stored_imports():
     model._food(0,np.ones(model.P))
     assert model.last_food['production'].sum()==0.
     assert model.last_food['consumed'].sum()>0
+
+
+def test_no_food_grows_where_it_is_too_cold_to_farm():
+    """Mild 8 °C seasons scored a crop on ground whose warmest month never
+    reaches 10 °C, or that the map draws as tundra, where the settlement kind
+    and its market say nothing ripens."""
+    from world.history_capacity import food_density
+    state=agrarian_world();data=state['arrays']
+    for season in SEASONS:data[f'season_{season}_temperature'][:]=9.
+    warm,_=food_density(data,3200.)
+    land=np.asarray(data['land'],bool)
+    assert warm[land].min()>0.
+    data['temp_warmest'][:,:50]=9.5
+    data['biome_id'][:,75:]=BIOME_INDEX['tundra']
+    cold,evidence=food_density(data,3200.)
+    assert evidence['method']=='shared_growing_window_ceiling'
+    assert (cold[:,:50]==0.).all() and (cold[:,75:]==0.).all()
+    np.testing.assert_array_equal(cold[:,50:75],warm[:,50:75])
 
 
 def test_saved_soil_changes_food_potential_independently_of_settlement_appeal():

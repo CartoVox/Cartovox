@@ -308,6 +308,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
             "elevation", "land", "groundwater_storage_mm", "is_river", "lake",
             "soil_fertility", "soil_depth_m", "soil_drainage",
             "soil_rockiness", "farming_potential", "wild_crop_count",
+            "temp_warmest", "biome_id",
             "season_midwinter_temperature", "season_spring_temperature",
             "season_midsummer_temperature", "season_autumn_temperature",
             "season_midwinter_precip_raw", "season_spring_precip_raw",
@@ -319,7 +320,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         # precipitation before they are scored (they are relative units).
         # 3: bounded input/drawing interpolation preserves native missing cells.
         # 4: shared scale-invariant rainfall and periodic sampling at every grid ratio.
-        "recipe_version": 4,
+        # 5: no window where it is too cold to farm (warmest month, polar biomes).
+        "recipe_version": 5,
         "variants": (
             {
                 "key": "windows", "label": "Viable growing windows",

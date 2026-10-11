@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from world.biomes import BIOME_INDEX
 from world.decision_maps import (agricultural_calendar_fields,
                                  border_trade_fields,
                                  derived_map_recipe,
@@ -25,6 +26,9 @@ def _fields(shape=(6, 12)):
         "suitability": columns,
         "is_river": river,
         "lake": lake,
+        # A month reaches 25 °C, on broadleaf forest: warm enough to farm.
+        "temp_warmest": np.full(shape, 25.0, dtype=np.float32),
+        "biome_id": np.full(shape, BIOME_INDEX["temperate_forest"], dtype=np.int16),
     }
     for index, season in enumerate(
             ("midwinter", "spring", "midsummer", "autumn"), 1):
@@ -146,6 +150,40 @@ def test_growing_windows_read_the_relative_rainfall_samples_as_mm_per_year():
         np.array([1.0, 3.0, 1.0, 3.0])[:, None], np.array([800.0]),
         np.array([2.0, 1.0, 1.0, 1.0]))
     assert abs(float(np.dot([0.4, 0.2, 0.2, 0.2], weighted[:, 0])) - 800.0) < 1e-9
+
+
+def test_no_growing_window_where_it_is_too_cold_to_farm():
+    """A mild maritime fringe of the tundra (seasons 5-8 °C, the warmest
+    month under 10 °C) scored one to three viable windows, while its
+    settlement was a cold margin whose market grows no crop. Below the polar
+    line, or on ground the map draws as tundra, polar desert or ice, no
+    season is a window; above it a 7 °C spring still can be."""
+    shape = (6, 12)
+    fields = _fields(shape)
+    fields.update({
+        "elevation": np.full(shape, 40.0),
+        "soil_fertility": np.full(shape, 0.95),
+        "soil_depth_m": np.full(shape, 2.0),
+        "soil_drainage": np.full(shape, 0.65),
+        "soil_rockiness": np.zeros(shape),
+        "farming_potential": np.full(shape, 0.5),
+        "wild_crop_count": np.full(shape, 2),
+        "precip_annual": np.full(shape, 1200.0),
+        "groundwater_storage_mm": np.full(shape, 2500.0),
+    })
+    for season, temperature in (("midwinter", 5.0), ("spring", 7.5),
+                                ("midsummer", 9.8), ("autumn", 7.5)):
+        fields[f"season_{season}_temperature"] = np.full((3, 6), temperature)
+    fields["temp_warmest"][:, :4] = 9.9          # no month reaches 10 °C
+    fields["temp_warmest"][:, 4:8] = 10.4        # just warm enough
+    fields["biome_id"][:, 8:] = BIOME_INDEX["tundra"]   # drawn as tundra
+    result = agricultural_calendar_fields(fields, radius_km=1000.0)
+    windows = result["growing_window_count"]
+    assert (windows[:, :4] == 0).all() and (windows[:, 8:] == 0).all()
+    assert (windows[:, 4:8] >= 2).all()
+    assert (result["cold_constraint"][:, :4] == 1.0).all()
+    for season in ("midwinter", "spring", "midsummer", "autumn"):
+        assert np.nanmax(result[f"growing_{season}"][:, :4]) == 0.0
 
 
 def test_agricultural_recipe_is_explicitly_four_sample_not_monthly():

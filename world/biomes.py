@@ -70,6 +70,17 @@ _POLAR_CLASS_IDS = frozenset(BIOME_INDEX[key] for key in POLAR_CLASSES)
 _EITHER_SIDE_IDS = frozenset(BIOME_INDEX[key] for key in EITHER_SIDE_CLASSES)
 
 
+def too_cold_to_farm_cells(warmest, biome_id=None):
+    """Cells too cold to ripen a crop: no month reaches ``POLAR_WARMEST_C``,
+    or the map draws tundra, polar desert or ice there. The cell-by-cell
+    form of civilization.too_cold_to_farm, which the settlement kind, its
+    goods and its city plan read; the Agricultural calendar reads this."""
+    cold = np.asarray(warmest, dtype=float) < POLAR_WARMEST_C
+    if biome_id is not None:
+        cold = cold | np.isin(np.asarray(biome_id), list(_POLAR_CLASS_IDS))
+    return cold
+
+
 def _on_side(biome_ids, polar):
     """Whether each class is one the classification draws on the polar
     (``polar`` true) or the warm side of the polar line."""

@@ -123,6 +123,7 @@ def simulation_reference(sim, summary, lore, seed, grid):
         'soil_drainage': sim.surface.drainage, 'soil_rockiness': sim.surface.rockiness,
         'drainage_km2': sim.hyd.drainage_km2, 'lake': sim.hyd.lake,
         'is_river': sim.hyd.is_river, 'groundwater_storage_mm': sim.hyd.groundwater_storage_mm,
+        'temp_warmest': sim.clim.temp_warmest, 'biome_id': sim.biome_id,
         **sim.clim.population_frames,
     }
     arrays = {key: np.asarray(value, np.float32) if np.asarray(value).dtype.kind == 'f' and not key.startswith('season_')
