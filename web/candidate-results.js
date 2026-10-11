@@ -117,6 +117,54 @@
         return at < 26 ? matchName(at) : `World ${at + 1}`;
       }
 
+      /* Which seed a search's stream is drawn from (world/search.py
+         search_candidates). The first search of a brief starts from the
+         seed field, so that search can be repeated from the brief and the
+         seed. Searching a brief that already has a set is a new search: a fresh
+         seed, kept with the set (search_seed, on the result and on each
+         card) so that set can be reproduced. The seed field follows the
+         chosen card for Build (candidate-choice.js select), so while it
+         holds a card's seed it is not one the author gave the search: the
+         seed the current set started from stands in, and choosing a card
+         never changes what the next search finds. Recent searches
+         (candidate-workspace.js) is the way back to an earlier set. */
+      function sets() {
+        const records = Array.isArray(state.candidateSearchHistory)
+          ? state.candidateSearchHistory : [];
+        return [...records, { kind: 'matches', submittedBrief: state.createCandidateBrief || '',
+          searchResult: state.searchResult, results: state.candidateWorlds,
+          variations: state.candidateVariations }];
+      }
+
+      // The seed field a set's search started from (field_seed); for a set
+      // kept from before that was recorded, the seed it was searched with.
+      function startedFrom(result) {
+        const value = result?.field_seed ?? result?.search_seed;
+        if (value === null || value === undefined || value === '') return null;
+        const seed = Number(value);
+        return Number.isFinite(seed) ? seed : null;
+      }
+
+      function cardSeed(seed) {
+        return sets().some(record => [...(record.results || []), ...(record.variations || [])]
+          .some(row => Number(row?.seed) === seed));
+      }
+
+      function freshSeed() {
+        if (context.freshSeed) return Number(context.freshSeed());
+        const values = new Uint32Array(1);
+        globalThis.crypto.getRandomValues(values);
+        return (values[0] % 2147483647) + 1;
+      }
+
+      function searchSeedFor(field, signature) {
+        const author = cardSeed(field) ? startedFrom(state.searchResult) ?? field : field;
+        const searched = sets().some(record => record.kind !== 'variations'
+          && record.submittedBrief === signature && record.searchResult
+          && startedFrom(record.searchResult) === author);
+        return { seed: searched ? freshSeed() : author, fieldSeed: author };
+      }
+
       function candidateName(world) {
         if (world?.label) return String(world.label);
         const index = (state.candidateWorlds || []).indexOf(world);
@@ -216,6 +264,7 @@
           history.checkpoint();
           saveWorkspace();
         }
+        const seeding = baseSeed === null ? searchSeedFor(contractSeed, submittedBrief) : null;
         state.isScanning = true;
         history?.renderHistory();
         onChange();
@@ -238,7 +287,8 @@
         let startedSet = false;
         function publish(data, progressing = false) {
           if (!startedSet) {
-            history?.beginSearch({ kind: baseSeed === null ? 'matches' : 'variations' });
+            history?.beginSearch({ kind: baseSeed === null ? 'matches' : 'variations',
+              searchSeed: baseSeed === null ? seeding.seed : data.search_seed ?? null });
             startedSet = true;
           }
           state.createCandidateBrief = submittedBrief;
@@ -261,7 +311,9 @@
             });
           } else rows = nameResults(rows, baseSeed === null ? matchName : moreName);
           if (baseSeed === null) {
-            state.searchResult = data;
+            // Which seed field the search started from, beside the seed it
+            // was searched with (search_seed): the next search reads both.
+            state.searchResult = { ...data, field_seed: seeding.fieldSeed };
             state.candidateWorlds = rows;
             state.candidateVariations = [];
             state.candidateVariationParent = null;
@@ -269,6 +321,7 @@
           } else {
             state.variationResult = { budget: data.budget,
               pass_count: data.pass_count, parent_seed: data.parent_seed ?? baseSeed,
+              search_seed: data.search_seed ?? null,
               status: data.status, completed: data.completed };
             state.candidateVariations = rows;
             state.candidateVariationParent = Number(baseSeed);
@@ -307,7 +360,7 @@
           const endpoint = baseSeed === null ? '/api/search' : '/api/variations';
           const payload = baseSeed === null
             ? {
-              ...inputs, count, budget, search_seed: contractSeed,
+              ...inputs, count, budget, search_seed: seeding.seed,
               width: 240, height: 120,
               taste_profile: buildTasteProfile(),
               progressive: true,
@@ -431,7 +484,7 @@
               saveWorkspace();
             }
             announce('warning', 'Candidate search did not finish', error.message,
-              'The matches already found are saved. Search again to finish the shortlist.');
+              'The matches already found are kept in Recent searches. Search again starts a new search.');
           } else renderProductState(elements.seedGrid, {
             kind: 'failed',
             title: 'Candidate search did not finish',

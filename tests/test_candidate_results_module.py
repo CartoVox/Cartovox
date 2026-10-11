@@ -537,6 +537,51 @@ def test_failed_progressive_repeat_keeps_the_complete_previous_set():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_search_again_is_a_new_search_and_a_chosen_card_does_not_steer_the_next():
+    """The first search of a brief starts from the seed field, so a brief and
+    a seed find the same twelve. Searching that brief again is a new search,
+    from a fresh seed kept with its set. The seed field follows a chosen
+    card for Build; that never becomes the next search's seed."""
+    workspace_module = (WEB / 'candidate-workspace.js').as_posix()
+    result = _run(f"""
+      (async()=>{{
+      const workspace=require({json.dumps(workspace_module)});
+      const state={{candidateWorlds:[],candidateCuration:{{}},compareSeeds:new Set(),
+        candidateFilter:'all',candidateSort:'score'}};
+      const history=workspace.create({{document,state}});
+      let field=60613;let signature='brief A';let fresh=900000;let calls=0;const sent=[];
+      const controller=candidateResults.create({{document,state,elements,history,
+        briefSignature:()=>signature,generationSeedValue:()=>field,
+        freshSeed:()=>++fresh,saveWorkspace:()=>history.save(),
+        fetch:async(url,options)=>{{const body=JSON.parse(options.body);
+          sent.push(body.search_seed);calls+=1;
+          return {{ok:true,json:async()=>({{status:'completed',budget:24,pass_count:2,
+            search_seed:body.search_seed,
+            results:[{{seed:calls*10+1}},{{seed:calls*10+2}}]}})}};}}}});
+      controller.init();
+      await controller.search();                       // brief A, seed 60613
+      await controller.search();                       // again: fresh
+      field=22;state.candidateSelected=22;             // a card chosen
+      await controller.search();                       // again: fresh, not 22
+      signature='brief B';                             // a new brief, card seed still in the field
+      await controller.search();                       // first of B: 60613, not 22
+      field=777;state.candidateSelected=null;          // a seed the author typed
+      await controller.search();                       // first of (B, 777)
+      await controller.search();                       // again: fresh
+      process.stdout.write(JSON.stringify({{sent,
+        kept:state.candidateSearchHistory.map(row=>[row.searchSeed,
+          row.searchResult.search_seed,row.searchResult.field_seed])}}));
+      }})().catch(error=>{{process.stderr.write(error.stack);process.exitCode=1;}});
+    """)
+    assert result['sent'] == [60613, 900001, 900002, 60613, 777, 900003]
+    # Each set keeps the seed it was searched with and the seed field it
+    # started from, so it can be searched again exactly.
+    assert result['kept'] == [[60613, 60613, 60613], [900001, 900001, 60613],
+                              [900002, 900002, 60613], [60613, 60613, 60613],
+                              [777, 777, 777], [900003, 900003, 777]]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_24_more_are_named_on_from_the_twelve_not_after_the_chosen_card():
     result = _run("""
       const twelve=Array.from({length:12},(_,i)=>({seed:100+i,label:`World ${String.fromCharCode(65+i)}`}));
@@ -559,3 +604,4 @@ def test_the_24_more_are_named_on_from_the_twelve_not_after_the_chosen_card():
     assert result['labels'][14:16] == ['World 27', 'World 28']
     assert not any('World B' in label for label in result['labels'])
     assert result['status'] == 'Trying 24 more seeds…'
+    assert result['record']['search_seed'] == 5
