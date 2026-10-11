@@ -8,8 +8,9 @@ town-count fallback. Crews and troops share one integer personnel budget.
 Regiments stand at the capital and at every provincial seat, in proportion to
 each province's reference residents (the same reference, split by province);
 a realm with ports keeps a fleet at its greatest one (two, with many ports)
-when its sea share can crew a whole squadron, and its military text says so
-when not. What an army
+when its sea share can crew a whole squadron, a government that rests on
+ships one squadron whenever its whole budget can crew it, and its military
+text says why when it keeps none. What an army
 is made of follows its realm's ground: open grassland and desert breed
 horsemen, forest and mountain bowmen and foot. Words in its culture's
 military ("horse archers", "pikes", "siege engines") tip the balance.
@@ -32,7 +33,8 @@ UNITS = {"army": ARMS, "fleet": NAVAL}
 WORDS = {"infantry": "foot", "archers": "archers", "cavalry": "horse", "siege": "siege crews",
          "warships": "warships", "transports": "transports", "crew": "crew", "marines": "marines"}
 #: 3: armies stand at provincial seats by each province's reference
-#: residents, not its area.
+#: residents, not its area; a government that rests on ships keeps one
+#: squadron when its budget can crew one.
 MODEL_VERSION = 3
 WARSHIP_CREW = 100
 TRANSPORT_CREW = 30
@@ -141,6 +143,7 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
     # reference kept without its archive has none, and the seats then go by
     # each province's area, as they did before residents were split.
     residents_of = (population or {}).get("provinces") if population is not None else None
+    sea_governments = _sea_governments()
     out: List[Dict[str, Any]] = []
     for realm in lore.get("realms") or []:
         if not isinstance(realm, Mapping) or not realm.get("id"):
@@ -174,9 +177,15 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
         # Only complete, crewed squadrons are suggested. Unused allowance
         # remains with the army rather than inventing minimum-sized fleets.
         squadrons = math.floor(under_arms * FLEET_SHARE / SQUADRON_PEOPLE) if harbours else 0
+        # A government that rests on ships (a Thalassocratic Court of 76,000
+        # people) kept none when its sea share fell short of one squadron;
+        # it keeps one whenever its whole budget can crew it.
+        least = (bool(harbours) and not squadrons and under_arms >= SQUADRON_PEOPLE
+                 and str(realm.get("government_type") or "") in sea_governments)
+        squadrons = 1 if least else squadrons
         at_sea = squadrons * SQUADRON_PEOPLE
         # A realm with ports too small to crew a squadron says so (evidence_text).
-        realm_evidence.update(ports=len(harbours), squadrons=squadrons)
+        realm_evidence.update(ports=len(harbours), squadrons=squadrons, least_squadron=least)
         owner = (realm.get("provenance") or {}).get("realm_owner_id")
         key = f"C{owner + 1}" if isinstance(owner, int) and not isinstance(owner, bool) else ""
         mix = composition((geography.get(key) or {}).get("biomes") or [],
@@ -303,7 +312,7 @@ def evidence_text(lore, realm_id):
             f"Suggested personnel budget: {row['personnel_budget']:,} "
             f"({100 * row['mobilisation_share']:.2g}%); {row['allocated_personnel']:,} allocated, including crew. "
             'A suggested squadron uses two warships, one transport, 230 crew and 170 marines. ')
-    return text + _stations_text(row) + _no_fleet(lore, realm_id, row) + LIMITS
+    return text + _stations_text(row) + _fleet_text(lore, realm_id, row) + LIMITS
 
 
 def _stations_text(row):
@@ -317,25 +326,36 @@ def _stations_text(row):
     return ''
 
 
-def _no_fleet(lore, realm_id, row):
+def _fleet_text(lore, realm_id, row):
     """Why a realm with ports keeps no fleet: its sea share cannot crew one
-    squadron. A government that rests on ships says so too, rather than
-    leave a Thalassocratic Court of 76,000 people with no ship in the
-    record and no word why."""
+    squadron. A government that rests on ships keeps one squadron whenever
+    its whole budget can crew it, and says so; one too small even for that
+    says what its ships are instead, rather than leave a Thalassocratic
+    Court with no ship in the record and no word why."""
     ports = int(row.get('ports') or 0)
-    if not ports or row.get('squadrons'):
+    if not ports or (row.get('squadrons') and not row.get('least_squadron')):
         return ''
-    sea = math.floor(int(row.get('personnel_budget') or 0) * FLEET_SHARE)
-    text = (f"It has {ports:,} port{'s' if ports != 1 else ''} but no suggested fleet: the {FLEET_SHARE:.0%} sea "
-            f"share of this budget, {sea:,} people, cannot crew one {SQUADRON_PEOPLE}-person squadron. ")
+    budget = int(row.get('personnel_budget') or 0)
+    sea = math.floor(budget * FLEET_SHARE)
     realm = next((item for item in lore.get('realms') or [] if isinstance(item, Mapping)
                   and str(item.get('id')) == str(realm_id)), {})
     government = str(realm.get('government_type') or '')
-    if government in _sea_governments():
-        article = "an" if government[:1].upper() in "AEIOU" else "a"
-        text += (f"Its government, {article} {government}, rests on ships: at this size they are merchant, hired "
-                 "or allied hulls this suggestion does not count, or a fleet the author raises beyond the budget. ")
-    return text
+    article = "an" if government[:1].upper() in "AEIOU" else "a"
+    if row.get('least_squadron'):
+        return (f"Its government, {article} {government}, rests on ships, so it keeps one {SQUADRON_PEOPLE}-person "
+                f"squadron though the {FLEET_SHARE:.0%} sea share of this budget is {sea:,} people; the rest serve "
+                "on land. ")
+    ports_text = f"It has {ports:,} port{'s' if ports != 1 else ''} but no suggested fleet: "
+    if government not in _sea_governments():
+        return (ports_text + f"the {FLEET_SHARE:.0%} sea share of this budget, {sea:,} people, cannot crew one "
+                f"{SQUADRON_PEOPLE}-person squadron. ")
+    short = (f"its whole budget, {budget:,} people, cannot crew one {SQUADRON_PEOPLE}-person squadron. "
+             if budget < SQUADRON_PEOPLE else
+             f"the {FLEET_SHARE:.0%} sea share of this budget, {sea:,} people, cannot crew one "
+             f"{SQUADRON_PEOPLE}-person squadron. ")
+    return (ports_text + short + f"Its government, {article} {government}, rests on ships: at this size they are "
+            "merchant, hired or allied hulls this suggestion does not count, or a fleet the author raises beyond "
+            "the budget. ")
 
 
 def _sea_governments():
