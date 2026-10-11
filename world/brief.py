@@ -1806,11 +1806,62 @@ def _percent(value: float) -> str:
     return f"{value * 100:.0f}%"
 
 
+def _contradictions(brief: Dict[str, Any]) -> List[Dict[str, str]]:
+    """Where the brief's rules ask for what its own controls rule out, or
+    for what the search cannot measure, in words an author reads."""
+    from .metrics import author_rule_spec
+    from .story_contract import continent_band, rule_text
+    messages: List[Dict[str, str]] = []
+    archetype = brief["topology"]["archetype"]
+    lists = (("must_have", "Must have", "must"), ("prefer", "Prefer", "prefer"),
+             ("avoid", "Avoid", "avoid"))
+    # One Great Continent is a promise about continents too.
+    if archetype == "pangaea":
+        for key, word, _mode in lists[:2]:
+            for rule in brief[key]:
+                band = continent_band(rule)
+                if band is not None and band[0] > 1:
+                    messages.append(_note(
+                        key, f"One Great Continent puts nearly all the land in one "
+                             f"mass, but {word} asks for “{rule_text(rule)}”. The land "
+                             "is laid down as that many continents, and the "
+                             "one-continent check (85% of the land in one mass) "
+                             "will fail on most candidates. Pick another land shape, "
+                             "or take the count out."))
+    # Flat land has no peaks to find.
+    if brief["geology"]["mountains"] == "flat":
+        for key, word, _mode in lists[:2]:
+            for rule in brief[key]:
+                spec = author_rule_spec(rule, "must")
+                if spec.get("metric") == "highest_peak_m" and spec.get("low") is not None:
+                    messages.append(_note(
+                        key, "Mountains is set to None: flat land to sculpt, so "
+                             f"there are no high peaks for “{rule_text(rule) or spec['label']}” "
+                             "to find. Choose another Mountains setting, or take it "
+                             f"out of {word}.",
+                        "error" if key == "must_have" else "warning"))
+    # What the search reads but cannot measure at the size it searches at.
+    for key, word, mode in lists:
+        for rule in brief[key]:
+            reason = author_rule_spec(rule, mode).get("unmeasured")
+            if reason:
+                messages.append(_note(
+                    key, f"{word}: “{rule_text(rule)}” is left to you rather than "
+                         f"counted. {reason} Judge it on the finished world."))
+    civilisation = brief["civilisation"]
+    if civilisation["density"] == "none" and civilisation["realms"] == "authored":
+        messages.append(_note("civilisation.realms",
+                              "Realms & settlements: No peoples builds no realms at "
+                              "all, so “Only the realms I draw” has nothing to keep."))
+    return messages
+
+
 def validate_brief(raw: Any) -> List[Dict[str, str]]:
     """What an author should know about a brief before it is built.
 
-    A value the schema could not read is a warning: it fell back to its
-    default, and the world can be built from what is left.
+    An error stops a build (``build_refusal``); a warning is said and the
+    build goes ahead. A value the schema could not read is a warning: it fell
+    back to its default, and the world can be built from what is left.
     """
     from .metrics import describe_brief_contract
     brief, messages = _normalise(raw)
@@ -1846,6 +1897,7 @@ def validate_brief(raw: Any) -> List[Dict[str, str]]:
         messages.append(_note("civilisation.maritime",
                               "One compact continent leaves fewer separate seas for "
                               "rival sea powers."))
+    messages.extend(_contradictions(brief))
     naming = brief["naming"]
     installed = _family_keys(brief)
     available = (set(naming["allowed_families"] or installed)
@@ -1861,6 +1913,25 @@ def validate_brief(raw: Any) -> List[Dict[str, str]]:
     messages.extend(_note("must_have", message, "error")
                     for message in describe_brief_contract(brief)["conflicts"])
     return messages
+
+
+def build_refusal(raw: Any) -> Optional[str]:
+    """Why a brief cannot be built, or None when it can.
+
+    A brief with an error used to be built anyway, with the error printed in
+    the log nobody reads; the generate route answers with this instead, the
+    way it refuses any other request it cannot run.
+    """
+    return refusal_for(validate_brief(raw))
+
+
+def refusal_for(messages: List[Dict[str, str]]) -> Optional[str]:
+    """The refusal ``validate_brief``'s messages add up to, if any."""
+    errors = [message["message"] for message in messages
+              if message["level"] == "error"]
+    if not errors:
+        return None
+    return "Fix the World Brief before building: " + " ".join(errors)
 
 
 #: What the Rainfall control does to the engine. Raising the planetary water
@@ -2248,7 +2319,7 @@ def vocabulary() -> Dict[str, Any]:
     control; setting cues propose Advanced fields; unsupported phrases are
     recognised precisely so CartoVox can say it will not model them.
     """
-    from .metrics import RULE_PHRASES
+    from .metrics import RULE_PHRASES, UNMEASURED_RULES
 
     brief_rows = [{
         "phrases": _readable(pattern),
@@ -2287,7 +2358,11 @@ def vocabulary() -> Dict[str, Any]:
         "sets": spec[0],
         "control": "brief-must-have",
         "value": {"minimum": spec[1], "maximum": spec[2], "unit": spec[3]},
-        "reads_as": ("already a complaint, so Avoid leaves it alone"
+        "reads_as": ("left to you, not counted: "
+                     + UNMEASURED_RULES[phrases][0].lower()
+                     + UNMEASURED_RULES[phrases][1:]
+                     if phrases in UNMEASURED_RULES
+                     else "already a complaint, so Avoid leaves it alone"
                      if is_remedy else "flips to its complement under Avoid"),
     } for phrases, spec, is_remedy in RULE_PHRASES]
     # Counts are a grammar, not a phrase list, so the row shows examples.

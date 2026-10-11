@@ -856,6 +856,13 @@ def post_generate(body: Body, context: Context,
     user_overrides = body.get("overrides") or {}
     world_brief = (body.get("brief")
                    if isinstance(body.get("brief"), dict) else None)
+    if world_brief:
+        # A brief that contradicts itself is refused here, with the reasons,
+        # the way every other request this route cannot run is refused.
+        from world.brief import build_refusal
+        refusal = build_refusal(world_brief)
+        if refusal:
+            return JsonResponse({"error": refusal}, 400)
     foundation_history_id = str(body.get("foundation_history_id") or "")
     terrain = None
     if body.get("terrain_import"):

@@ -192,6 +192,21 @@ def evaluate_topology(archetype: str, metrics: Dict[str, Any]) -> Dict[str, Any]
     }
 
 
+#: A smooth coast is a coast_complexity of at most 18. The search measures
+#: candidates at 240×120, and there every coastline is a staircase of grid
+#: cells: eight seeds of a One Great Continent with Broad and smooth coasts
+#: read 21 to 50 (2026-10-11), so a Must have of one failed every candidate.
+#: The words are still read, so the vocabulary knows them and a broken coast
+#: is not mistaken for one, but the check is left to the author rather than
+#: counted.
+SMOOTH_COAST = ("smooth coast", "simple coast", "few harbours", "few harbors",
+                "unbroken coast")
+UNMEASURED_RULES = {
+    SMOOTH_COAST: ("The candidate search can't measure a smooth coast at its "
+                   "preview size, where every coastline is a staircase of "
+                   "cells."),
+}
+
 #: What a Must-have or Avoid line can say that the seed search can actually
 #: measure. Each row is (phrases, (metric, minimum, maximum, unit), remedy).
 #:
@@ -212,9 +227,7 @@ RULE_PHRASES = (
      ("island_count", 12, None, ""), False),
     (("few islands", "no islands", "without islands"),
      ("island_count", None, 4, ""), False),
-    (("smooth coast", "simple coast", "few harbours", "few harbors",
-      "unbroken coast"),
-     ("coast_complexity", None, 18, ""), False),
+    (SMOOTH_COAST, ("coast_complexity", None, 18, ""), False),
     (("broken coast", "complex coast", "many harbours", "many harbors",
       "fjord", "ragged coast", "indented coast"),
      ("coast_complexity", 30, None, ""), False),
@@ -301,6 +314,10 @@ def author_rule_spec(rule: Any, mode: str) -> Dict[str, Any]:
     else:
         for terms, spec, is_remedy in RULE_PHRASES:
             if any(term in lowered for term in terms):
+                if terms in UNMEASURED_RULES:
+                    return {**base, "target": "author review", "scored": False,
+                            "requires_author_review": True,
+                            "unmeasured": UNMEASURED_RULES[terms]}
                 specs, remedy = [spec], is_remedy
                 break
 

@@ -51,7 +51,7 @@ class GenerationSpec:
 
 def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     from generate import build_world
-    from .brief import compile_brief
+    from .brief import compile_brief, refusal_for
     from .config import apply_dict_overrides, clamp_field
     from .generation_quality import enforce_studio_quality
     from .manager import delete_world, rebuild_index, register_world
@@ -75,6 +75,11 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     elif spec.world_brief:
         cfg, resolved_brief, brief_messages = compile_brief(
             spec.world_brief, seed=seed, expert_overrides=user_overrides)
+        # The generate route refuses these before a job exists; this is
+        # for any other way in. An error is not built around and logged.
+        refusal = refusal_for(brief_messages)
+        if refusal:
+            raise ValueError(refusal)
         preset_name = resolved_brief["topology"]["archetype"]
     else:
         cfg = get_preset_config(spec.preset)

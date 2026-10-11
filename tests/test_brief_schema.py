@@ -7,21 +7,25 @@ tests hold the rest of CartoVox to it:
 * every starter brief, every thesis cue and every example thesis uses only
   those choices, and none of them makes a brief that will not build;
 * a hostile brief — wrong types, unknown choices, unknown keys — never
-  raises, never reaches the engine, and is said back field by field.
+  raises, never reaches the engine, and is said back field by field;
+* a brief that contradicts itself is said back in words an author reads, and
+  one with an error is refused a build rather than built and logged.
 """
 
 from __future__ import annotations
 
 from html.parser import HTMLParser
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
 from world import brief as B
 from world.brief import (BRIEF_FIELDS, BRIEF_SCHEMA, DEFAULT_BRIEF, LAND_BANDS,
-                         brief_overrides, normalize_brief,
+                         brief_overrides, build_refusal, normalize_brief,
                          read_brief, starter_brief, validate_brief)
 from world.config import SETTING_CHOICES
+from world.metrics import author_rule_spec, evaluate_brief_contract
 from world.presets import PRESETS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -162,6 +166,7 @@ def test_every_starter_uses_only_offered_choices_and_builds(archetype):
     assert notes == [], f"{archetype}: {notes}"
     assert read == brief
     assert validate_brief(brief) == []
+    assert build_refusal(brief) is None
 
 
 def test_the_two_starters_that_used_unoffered_words_now_say_what_they_meant():
@@ -303,6 +308,98 @@ def test_a_land_band_name_reads_as_its_range():
 
 
 # --------------------------------------------------------------------------
+# Briefs that contradict themselves
+# --------------------------------------------------------------------------
+
+def _messages(raw, field=None):
+    return [row for row in validate_brief(raw)
+            if field is None or row["field"] == field]
+
+
+def test_land_coverage_that_runs_backwards_or_off_the_planet_is_an_error():
+    for land in ([0.5, 0.3], [1.2, 1.5], [-0.1, 0.3]):
+        rows = _messages({"topology": {"land_fraction": land}}, "topology.land_fraction")
+        assert [row["level"] for row in rows] == ["error"], land
+        assert build_refusal({"topology": {"land_fraction": land}})
+
+
+def test_one_great_continent_with_a_count_of_several_is_said():
+    raw = {"topology": {"archetype": "pangaea"},
+           "must_have": ["exactly 3 major continents"]}
+    rows = _messages(raw, "must_have")
+    assert rows and rows[0]["level"] == "warning"
+    assert "One Great Continent" in rows[0]["message"]
+    assert not _messages({"topology": {"archetype": "pangaea"},
+                          "must_have": ["exactly 1 major continent"]}, "must_have")
+
+
+def test_flat_land_with_high_mountains_cannot_be_built():
+    raw = {"geology": {"mountains": "flat"}, "must_have": ["high mountains"],
+           "prefer": ["towering peaks"]}
+    assert [row["level"] for row in _messages(raw, "must_have")] == ["error"]
+    assert [row["level"] for row in _messages(raw, "prefer")] == ["warning"]
+    assert "None: flat land to sculpt" in build_refusal(raw)
+    assert build_refusal({"geology": {"mountains": "flat"},
+                          "avoid": ["high mountains"]}) is None
+
+
+def test_a_smooth_coast_is_left_to_the_author_and_said_to_be():
+    raw = {"must_have": ["a smooth coast"]}
+    rows = _messages(raw, "must_have")
+    assert rows and rows[0]["level"] == "warning"
+    assert "left to you" in rows[0]["message"]
+    spec = author_rule_spec("a smooth coast", "must")
+    assert spec["scored"] is False and spec["requires_author_review"]
+    check = evaluate_brief_contract(normalize_brief(raw), {
+        "coast_complexity": 40.0, "major_continent_count": 3,
+        "largest_land_share": 0.5})["checks"][-1]
+    assert check["scored"] is False and check["passed"] is None
+    # A broken coast is still counted.
+    assert author_rule_spec("a broken coast", "must")["scored"] is True
+
+
+def test_no_peoples_with_drawn_realms_is_said():
+    rows = _messages({"civilisation": {"density": "none", "realms": "authored"}},
+                     "civilisation.realms")
+    assert rows and rows[0]["level"] == "warning"
+    assert not _messages({"civilisation": {"density": "none"}}, "civilisation.realms")
+
+
+# --------------------------------------------------------------------------
+# An error stops a build
+# --------------------------------------------------------------------------
+
+BROKEN = {"topology": {"land_fraction": [0.5, 0.3]}}
+
+
+def test_the_generate_route_refuses_a_brief_with_an_error(tmp_path):
+    from studio_routes import jobs
+    with patch.object(jobs, "_launch") as launch:
+        response = jobs.post_generate(
+            {"seed": 5, "atlas": False, "brief": BROKEN},
+            {"worlds_root": lambda: str(tmp_path)})
+    assert response.status == 400
+    assert response.body["error"].startswith("Fix the World Brief before building:")
+    assert "Swap them" in response.body["error"]
+    launch.assert_not_called()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_runner_refuses_one_that_reaches_it_another_way(tmp_path):
+    from world.job_runners import GenerationSpec, run_generation
+    spec = GenerationSpec(
+        world_id="w", out_dir=str(tmp_path / "w"), seed=5, preset="balanced",
+        atlas=False, atlas_options={}, tier="sketch", world_name="",
+        user_overrides={}, world_brief=BROKEN, foundation_history_id="",
+        foundation_path="", terrain_bytes=None, terrain_filename="",
+        terrain_source_bytes=None, terrain_source_filename="",
+        terrain_preparation=None, nation_brief=None, tectonic_intent=None)
+    with pytest.raises(ValueError, match="Fix the World Brief before building"):
+        run_generation(object(), spec)
+    assert not (tmp_path / "w").exists()
+
+
+# --------------------------------------------------------------------------
 # A recipe file can only lose a field
 # --------------------------------------------------------------------------
 
@@ -328,6 +425,5 @@ def test_no_part_of_a_recipe_can_raise():
     for key in RECIPE:
         for value in hostile:
             normalise_recipe({**RECIPE, key: value})
-    errors = normalise_recipe({**RECIPE, "brief": {
-        "topology": {"land_fraction": [0.5, 0.3]}}})["notes"]
+    errors = normalise_recipe({**RECIPE, "brief": BROKEN})["notes"]
     assert any("Swap them" in note for note in errors)
