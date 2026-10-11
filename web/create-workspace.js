@@ -1057,12 +1057,14 @@
           const pane = doc.querySelector?.('#tab-explorer .brief-panel');
           if (pane) pane.scrollTop = 0;
           // On a phone the whole Create page scrolls, not the brief's pane:
-          // a section the author chooses starts with the section tabs at the
-          // top, not wherever the route questions left the page, where its
-          // first settings sat behind the search footer.
-          const strip = doc.getElementById?.('brief-index');
-          if (options.reveal && host && strip && host.scrollHeight > host.clientHeight + 1) {
-            host.scrollTop += strip.getBoundingClientRect().top - host.getBoundingClientRect().top;
+          // a section the author chooses starts at the top of the page, not
+          // wherever the route questions left it, where its first settings
+          // sat behind the search footer. The section itself goes to the
+          // top: with an icon on every tab the tabs alone fill a third of a
+          // phone, and they are one scroll up.
+          const section = briefSectionNamed(name);
+          if (options.reveal && host && section && host.scrollHeight > host.clientHeight + 1) {
+            host.scrollTop += section.getBoundingClientRect().top - host.getBoundingClientRect().top;
           }
         }
         if (options.remember !== false) {
