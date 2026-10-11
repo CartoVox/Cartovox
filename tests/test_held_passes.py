@@ -268,3 +268,17 @@ def test_saved_lore_check_recounts_a_realms_held_passes(tmp_path):
     result = check_saved_lore(tmp_path)
     assert result.status == "error"
     assert any("held passes near Gate Range" in issue for issue in result.evidence["issues"])
+
+
+def test_the_lore_overlay_places_held_passes_saved_by_their_cell(tmp_path):
+    """Passes are saved by grid cell, not latitude and longitude; read through
+    the overlay's point lookup alone, none of them reached the lore map."""
+    import json
+    from world.lore_map import build_lore_overlay
+    (tmp_path / "world_summary.json").write_text(json.dumps(
+        {"passes": [{"row": 6, "col": 10, "elev_m": 1400, "range": "M1"}], "names": {}}))
+    (tmp_path / "world_config.json").write_text(json.dumps({"width": 48, "height": 24}))
+    (tmp_path / "world_lore.json").write_text("{}")
+    passes = [row for row in build_lore_overlay(str(tmp_path))["features"]
+              if row["category"] == "passes"]
+    assert [(row["lat"], row["lon"]) for row in passes] == [(41.25, -101.25)]
