@@ -4354,30 +4354,13 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
   }
-  /* Checks stay one click away beside Find, including from Advanced. */
+  /* Find stays aligned at the end of the compact footer. */
   :where(body.create-workspace-ready) #tab-explorer .create-search-submit {
     display: grid;
     flex: 0 1 auto;
     gap: var(--space-1);
     min-width: 0;
     justify-items: end;
-  }
-  :where(body.create-workspace-ready) #tab-explorer #btn-brief-review-checks {
-    min-height: 0;
-    padding: 0 6px;
-    border: 0;
-    border-radius: var(--r);
-    background: var(--accent-dim);
-    box-shadow: inset 0 0 0 1px var(--accent-line);
-    color: var(--ink);
-    font-size: var(--text-sm);
-    font-weight: 600;
-    text-decoration: none;
-    white-space: normal;
-    text-align: end;
-  }
-  :where(body.create-workspace-ready) #tab-explorer #btn-brief-review-checks:hover {
-    background: color-mix(in srgb, var(--accent) 20%, var(--bg-raised));
   }
   :where(body.create-workspace-ready) #tab-explorer .thesis-pending-note {
     color: var(--ink-2);

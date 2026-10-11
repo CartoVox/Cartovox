@@ -455,8 +455,6 @@
         // Invalidate in-flight replies as soon as the brief changes, including
         // the debounce interval. A previous reading is not current evidence.
         readingVersion += 1;
-        const review = doc.getElementById?.('btn-brief-review-checks');
-        if (review) review.textContent = 'Review checks · updating…';
         readingTimer = schedule(() => {
           readingTimer = null;
           readThesis();
@@ -561,9 +559,6 @@
         // checks stand open as a checklist: what is measured is marked, what
         // is left to the author is not. Folding is still the author's call.
         const pending = (data.cues || []).filter(cue => !cue.agrees);
-        const reviewButton = doc.getElementById?.('btn-brief-review-checks');
-        if (reviewButton) reviewButton.textContent = `Review ${measured.length} active check${measured.length === 1 ? '' : 's'}${
-          pending.length ? ` · ${pending.length} unapplied` : ''}`;
         const searchContract = `
           <details class="thesis-search-contract"${
             foldAttr('search-checks', true)}>
@@ -872,28 +867,10 @@
           if (initialized && version === readingVersion) {
             lastReading = null;
             state.briefReading = null;
-            paint(host, '<p class="brief-message error" role="status">Could not refresh the search checks. Review checks to retry before relying on this reading.</p>');
-            const review = doc.getElementById?.('btn-brief-review-checks');
-            if (review) review.textContent = 'Review checks · retry';
+            paint(host, '<p class="brief-message error" role="status">Could not refresh the search checks. <button type="button" class="text-btn" data-reading-retry>Retry search checks</button> before relying on this reading.</p>');
           }
           return null;
         }
-      }
-
-      async function reviewChecks() {
-        if (readingTimer) cancel(readingTimer);
-        readingTimer = null;
-        doc.getElementById?.('brief-tab-story')?.click?.();
-        await readThesis();
-        if (!initialized) return;
-        const host = doc.getElementById?.('brief-thesis-reading');
-        const checks = host?.querySelector?.('.thesis-search-contract');
-        if (checks) {
-          checks.open = true;
-          foldState.set('search-checks', true);
-        }
-        (checks || host)?.scrollIntoView?.({ block: 'nearest', behavior: 'auto' });
-        (checks?.querySelector?.('summary') || host)?.focus?.({ preventScroll: true });
       }
 
       /* Applying a cue means writing it into the control that owns it —
@@ -999,6 +976,11 @@
 
       function onReadingClick(event) {
         const target = event.target;
+        const retry = target?.closest?.('[data-reading-retry]');
+        if (retry) {
+          trackWork(() => readThesis(), { control: retry, notice: false });
+          return;
+        }
         if (onKeywordClick(event)) return;
         const cueButton = target?.closest?.('[data-keyword-cue]');
         if (cueButton) {
@@ -1041,7 +1023,6 @@
         LIVE_TEXT_FIELDS.forEach(id =>
           listen(doc.getElementById?.(id), 'input', scheduleReading));
         listen(doc.getElementById?.('brief-thesis-reading'), 'click', onReadingClick);
-        listen(doc.getElementById?.('btn-brief-review-checks'), 'click', reviewChecks);
         listen(doc.getElementById?.('settings-body'), 'input', scheduleReading);
         listen(doc.getElementById?.('brief-climate-zones'), 'click', onZonesClick);
         // Capture: a fold's own toggle event does not bubble to the panel.

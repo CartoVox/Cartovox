@@ -53,7 +53,6 @@
       "btn-brief-example": "NESTED:brief-tab-story",
       "btn-brief-go-land": "MODE:brief",
       "btn-brief-go-planet": "MODE:brief",
-      "btn-brief-review-checks": "MODE:brief",
       "btn-brief-vocabulary": "NESTED:brief-tab-story",
       "btn-candidates-back": "MODE:candidates",
       "btn-check-realms": "NESTED:nation-brief-panel",

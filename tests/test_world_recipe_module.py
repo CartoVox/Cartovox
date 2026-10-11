@@ -477,18 +477,19 @@ def test_reading_invalidates_inflight_results_and_offers_retry_without_stale_gui
         search_contract:{topology_checks:[{label:'Major continent variety',
           scored:true,target:'3 to 7'}],checks:[]}})});
       await fresh;
-      const ready=node('btn-brief-review-checks').textContent;
+      const ready=node('brief-thesis-reading').innerHTML;
       const failed=controller.readThesis();
       pending.shift()({ok:false,json:async()=>({error:'offline'})});await failed;
-      const retry=node('btn-brief-review-checks').textContent;
       const html=node('brief-thesis-reading').innerHTML;
       const cleared=state.briefReading;
       controller.dispose();
-      process.stdout.write(JSON.stringify({stale:stale??null,ready,retry,html,cleared}));
+      process.stdout.write(JSON.stringify({stale:stale??null,ready,html,cleared}));
     """)
     assert result['stale'] is None
-    assert result['ready'] == 'Review 1 active check · 1 unapplied'
-    assert result['retry'] == 'Review checks · retry'
+    assert '1 active check' in result['ready']
+    assert '1 suggestion not applied' in result['ready']
+    assert 'data-reading-retry' in result['html']
+    assert 'Retry search checks' in result['html']
     assert result['cleared'] is None
     assert 'Could not refresh' in result['html']
     assert 'Major continent variety' not in result['html']

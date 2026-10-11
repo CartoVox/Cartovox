@@ -541,6 +541,9 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    "id:btn-brief-review-checks": (
+        "User-requested Create footer cleanup (2026-10-11): search checks "
+        "remain in the right-side world panel; failed readings offer Retry there."),
     "id:btn-create-back-choose": "The merged Build step uses btn-create-back-build to return to Candidates or Describe.",
     "id:btn-create-to-build": "Choose and Build share one final step; Generate is beside the preview.",
     "id:create-step-choose": "Merged into step 3 Build, with the chosen world preview and build controls together.",

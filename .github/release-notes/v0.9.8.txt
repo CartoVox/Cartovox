@@ -1136,15 +1136,16 @@ recorded here before Delta V7 is released.
   their own row, with room for the candidate grid on shorter laptop screens.
 - **More visible Create buttons.** "I have a seed" and "Start from Deep Time"
   have compact bordered icon buttons, the selected search depth has a clear
-  accent, and Review checks and Find matches use stronger contrast. The footer
-  keeps its original quiet surface and compact spacing. Keyboard focus is more
+  accent, and Find matches uses stronger contrast. The footer keeps its
+  original quiet surface and compact spacing. Keyboard focus is more
   visible, with larger primary touch targets on phones.
-- **See what the search will actually check.** Review checks sits beside Find
-  and remains available from Advanced. It distinguishes active requirements
-  from suggestions you have not applied, includes land-shape checks, and shows
+- **See what the search will actually check.** Open "What the search checks"
+  in the right-side world panel; the duplicate footer button is removed.
+  It distinguishes active requirements from suggestions you have not applied,
+  includes land-shape checks, and shows
   how many active checks a candidate passed. The searched brief is saved with
-  the results. Failed readings can be retried; late replies cannot overwrite a
-  changed brief, and editing a land shape refreshes its reading.
+  the results. Failed readings can be retried in that panel; late replies cannot
+  overwrite a changed brief, and editing a land shape refreshes its reading.
 - **Different creation recipes get distinct automatic world names.** New
   names use the seed together with the generation settings, brief and starting
   terrain. Duplicate automatic Library names receive a numeric suffix. Existing

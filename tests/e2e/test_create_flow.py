@@ -81,10 +81,9 @@ def test_brief_sections_and_alternate_starts_stay_direct(atlas_page, tmp_path, t
           const panel = document.querySelector('.brief-panel').getBoundingClientRect();
           return {allSectionsFit: index.scrollHeight <= index.clientHeight + 1,
             editorHeight: panel.height,
-            find: document.querySelector('#btn-roll-batch').getBoundingClientRect().bottom <= innerHeight,
-            review: document.querySelector('#btn-brief-review-checks').getBoundingClientRect().bottom <= innerHeight};
+            find: document.querySelector('#btn-roll-batch').getBoundingClientRect().bottom <= innerHeight};
         }""")
-        assert geometry['allSectionsFit'] and geometry['find'] and geometry['review'], geometry
+        assert geometry['allSectionsFit'] and geometry['find'], geometry
         assert geometry['editorHeight'] >= 280, geometry
     page.screenshot(path=str(tmp_path / 'create-hierarchy.png'), full_page=True)
     for section, control in [

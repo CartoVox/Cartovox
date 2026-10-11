@@ -12,27 +12,37 @@ def open_brief(atlas_page):
     return page
 
 
-def test_search_review_is_directly_reachable_from_advanced_and_reports_unapplied_prose(atlas_page, tmp_path):
+def test_search_checks_use_the_world_panel_and_failed_readings_can_retry(atlas_page, tmp_path):
     page = open_brief(atlas_page)
     page.locator('#brief-thesis').fill('Three continents surround a contested sea.')
-    review = page.locator('#btn-brief-review-checks')
-    page.wait_for_function("document.getElementById('btn-brief-review-checks').textContent.includes('unapplied')")
-    assert 'Review 2 active checks' in review.inner_text()
+    page.locator('.thesis-pending-note').filter(has_text='suggestion').wait_for()
+    assert page.locator('#btn-brief-review-checks').count() == 0
     assert page.locator('#brief-must-have').input_value() == ''
-    page.locator('#brief-tab-advanced').click()
-    review.click()
-    page.locator('#brief-section-story').wait_for(state='visible')
     checks = page.locator('.thesis-search-contract')
     assert checks.get_attribute('open') is not None
+    assert '2 active checks' in checks.inner_text()
     assert '≥ 3 and ≤ 7' in checks.inner_text()
+    checks.locator('summary').click()
+    assert checks.get_attribute('open') is None
+    checks.locator('summary').press('Enter')
+    assert checks.get_attribute('open') is not None
     assert checks.locator('summary').evaluate('el => el === document.activeElement')
     page.locator('[data-thesis-apply="must_have.continent_count"]').click()
     page.wait_for_function("document.getElementById('brief-must-have').value === 'exactly 3 major continents'")
     page.locator('.thesis-checklist').filter(has_text='exactly 3 major continents').wait_for()
     assert 'Major continent variety' not in checks.inner_text()
     assert 'Author decisions:' in checks.inner_text()
-    review.click()
-    page.wait_for_function("document.activeElement.matches('.thesis-search-contract > summary')")
+    # An unreadable reply clears the previous guidance and offers retry in
+    # the same panel, rather than requiring a footer shortcut.
+    page.route('**/api/brief/reading', lambda route: route.fulfill(
+        status=200, content_type='application/json', body='unavailable'), times=1)
+    page.locator('#brief-thesis').fill('Three continents surround a contested sea and a sheltered coast.')
+    retry = page.get_by_role('button', name='Retry search checks', exact=True)
+    retry.wait_for()
+    assert page.locator('.thesis-search-contract').count() == 0
+    retry.click()
+    page.locator('.thesis-checklist').filter(has_text='exactly 3 major continents').wait_for()
+    assert retry.count() == 0
     page.screenshot(path=str(tmp_path / 'brief-search-checks.png'))
 
 
