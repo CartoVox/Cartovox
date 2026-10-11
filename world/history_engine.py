@@ -55,7 +55,7 @@ from .measurements import LAND_BASIS as MEASURED_LAND_BASIS
 from .population import LABOUR_YIELD, reference_population
 from .history_reach import ROAD_DISCOUNT, graph as reach_graph, shortest_paths, distance_text as reach_text
 
-ENGINE_VERSION = 8
+ENGINE_VERSION = 9
 TEMPOS = {"calm": 0.6, "steady": 1.0, "turbulent": 1.6}
 TEMPO_LABELS = {"calm": "Calm", "steady": "Steady", "turbulent": "Turbulent"}
 SPAN_MIN, SPAN_MAX = 100, 600
@@ -77,6 +77,10 @@ COLLAPSE_BASE = 0.18
 EXPANSION_BASE = 0.04
 ROAD_BASE = 0.02
 TOWN_GROWTH_BASE = 0.01
+#: A town grows into a regional centre once its country holds this many times
+#: the people it held when the town began: at the start of the run for a town
+#: of the saved world, at its founding for a town founded since.
+TOWN_GROWTH_FACTOR = 1.35
 ABANDON_BASE = 0.12
 #: A year's hunger is a famine once it kills this share of one province's
 #: people, however few that is of the realm's.
@@ -1782,7 +1786,8 @@ class Engine:
             if owner < 0:
                 continue
             realm = self.realms[owner]
-            if (town["tier"] == 2 and self.pop[p] > 0 and self.pop[p] >= 1.35 * self.initial_pop[p]
+            if (town["tier"] == 2 and self.pop[p] > 0
+                    and self.pop[p] >= TOWN_GROWTH_FACTOR * self._growth_base(town, p)
                     and self.pop[p] >= 0.8 * self.g.capacity[p] and self.seat_town(p) is town
                     and rng.random() < TOWN_GROWTH_BASE * self.tempo):
                 town["tier"] = 1
@@ -1815,21 +1820,27 @@ class Engine:
                     geometry=ev.point_geometry(town["lon"], town["lat"]), settlements=[town["id"]],
                     ends=[town["name"]]))
 
-    def _growth_text(self, town: Mapping[str, Any], p: int) -> str:
-        """How the country around a growing town grew, dated.
+    def _growth_base(self, town: Mapping[str, Any], p: int) -> float:
+        """The country's people a town's growth is measured from.
 
-        A town grows once its country holds 1.35 times its people at the start
-        of the run. A town founded since did not stand then, so its founding
-        year and the country's people that year are told as well: much of
-        that growth may be the settlers who founded it.
+        A town of the saved world grows from the start of the run. A town
+        founded since grows from its founding, settlers included: measured
+        from the start, the settlers who founded it were growth enough.
         """
-        name, start = town["name"], self.params.start_year
-        before, now = ev.people(self.initial_pop[p]), ev.people(self.pop[p])
+        then = town.get("founded_population")
+        if town.get("founded") is not None and then is not None:
+            return float(then)
+        return float(self.initial_pop[p])
+
+    def _growth_text(self, town: Mapping[str, Any], p: int) -> str:
+        """How the country around a growing town grew, from where its growth is measured."""
+        name, now = town["name"], ev.people(self.pop[p])
         founded, then = town.get("founded"), town.get("founded_population")
         if founded is None or then is None:
-            return f"The country around {name} grew from {before} people in {start} to {now}."
-        return (f"The country around {name} held {before} people in {start}, {ev.people(then)} when "
-                f"{name} was founded there in {founded} and {now} now.")
+            return (f"The country around {name} grew from {ev.people(self.initial_pop[p])} people in "
+                    f"{self.params.start_year} to {now}.")
+        return (f"The country around {name} grew from {ev.people(then)} people when {name} was founded "
+                f"there in {founded}, settlers included, to {now}.")
 
     def _town_shocks(self, r: int, p: int, year: int) -> List[str]:
         """The realm's recent famines, plagues and lost wars that bear on parcel ``p``.

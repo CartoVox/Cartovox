@@ -382,8 +382,37 @@ def test_a_town_founded_during_the_run_tells_its_growth_from_its_founding():
     founded = model._found_town(40, p, model.realms[0])
     model.pop[p] = 260
     assert model._growth_text(founded, p) == (
-        f"The country around {founded['name']} held {people(model.initial_pop[p])} people in 0, 180 when "
-        f"{founded['name']} was founded there in 40 and 260 now.")
+        f"The country around {founded['name']} grew from 180 people when {founded['name']} was founded "
+        "there in 40, settlers included, to 260.")
+
+
+def test_a_founded_town_grows_from_its_founding_not_from_the_start():
+    """A town founded during the run was promoted against its parcel's people
+    at the start, so the settlers who founded it were growth enough."""
+    from world.history_engine import TOWN_GROWTH_FACTOR
+
+    class Always:
+        def random(self):
+            return 0.0
+
+    model = engine()
+    p = int(np.flatnonzero(model.g.lon < 0)[0])
+    for town in model.towns:
+        if town['parcel'] == p:
+            town['alive'] = False
+    model.initial_pop[p] = 100
+    model.g.capacity[p] = 1000
+    model.pop[p] = 900  # settlers have filled the country: 9x its people at the start
+    founded = model._found_town(40, p, model.realms[0])
+    assert model._growth_base(founded, p) == 900
+    model._towns(41, Always())
+    assert founded['tier'] == 2 and not [e for e in model.events if e['kind'] == 'town_grown']
+    model.pop[p] = TOWN_GROWTH_FACTOR * 900
+    model.g.capacity[p] = model.pop[p]
+    model._towns(42, Always())
+    assert founded['tier'] == 1
+    grown, = [e for e in model.events if e['kind'] == 'town_grown']
+    assert "grew from 900 people when" in grown['causes'][0]['value']
 
 
 def test_turnover_counts_endings_against_every_realm_standing():
