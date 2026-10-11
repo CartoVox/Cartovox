@@ -435,7 +435,9 @@ recorded here before Delta V7 is released.
   is held under Released in the rebuild review, never silently dropped.
 - **A river through a lake is ranked by its whole basin.** A river whose lake
   spills straight to its end was ranked by the stretch above the lake; it now
-  ranks, and is numbered, by the whole river.
+  ranks, and is numbered, by the whole river. The help for year and day
+  length now lists the water stage among their readers, since each river's
+  mean flow at its end is worked out from the world's own year.
 - **Realms see the river they stand by.** A capital's nearby river is measured
   to the river's course, not its mouth: 26 of 42 realms on the compact test
   world name one (was 18), and a capital on its river is said to stand on it.
