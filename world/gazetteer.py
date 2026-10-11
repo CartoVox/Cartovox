@@ -1860,7 +1860,16 @@ def _people_section(world: _World, realm_fid: Optional[str]) -> Tuple[Optional[d
             text += f"; one of them is {article} {demonym}"
         facts.append(_fact("The people", text, DERIVED))
     if culture:
-        facts.append(_fact("Culture", f"{culture.get('name')} — {culture.get('archetype') or culture.get('environment') or ''}".rstrip(" —"), SUGGESTION))
+        text = f"{culture.get('name')} — {culture.get('archetype') or culture.get('environment') or ''}".rstrip(" —")
+        # Most realms borrow the culture of a founding hearth; one seated in
+        # other country lives otherwise (a tundra realm of a river-valley
+        # people is not a realm of farmers), so its own way of life is said.
+        seat = str((lore.get("pressures") or {}).get("settlement_pattern") or "")
+        if seat and culture.get("environment") and seat != culture.get("environment"):
+            from .lore import KIND_LABEL
+            if seat in KIND_LABEL:
+                text += f"; in this realm they live as {KIND_LABEL[seat]}"
+        facts.append(_fact("Culture", text, SUGGESTION))
         related.append({"id": f"cultures:{culture.get('id')}", "name": culture.get("name"), "kind": "cultures", "relation": "culture"})
         for key in ("architecture", "attire", "diet", "taboos", "military", "burial"):
             if culture.get(key):

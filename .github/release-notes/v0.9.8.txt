@@ -529,6 +529,12 @@ recorded here before Delta V7 is released.
   compact test world and none on the default world; on a Dim Star world 33 of
   441 do. No cradle or border moves, and ground, water and climate are
   unchanged.
+- **A borrowed culture says how the realm lives.** Most realms borrow the
+  culture of a founding hearth, so a tundra realm of a river-valley people
+  read only "river-valley farmers". Where a realm is seated in other country
+  than its culture's hearth, its dossiers add how its people live there (for
+  example "in this realm they live as hunters and herders of the cold
+  margin").
 - **Cold towns keep yards, not gardens.** A cold-margin town's city plan has no
   Garden Ward and no fields along its roads; its outer ward is The Yards, and
   the sheet says it is too cold to farm.

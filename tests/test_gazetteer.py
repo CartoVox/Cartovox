@@ -789,3 +789,26 @@ def test_the_wild_crop_package_is_not_called_the_farming_a_place_can_do(world: P
     assert facts["Wild crop package"]["value"] == "5% strength — few wild crops worth domesticating"
     assert "not how well fields grow" in facts["Wild crop package"]["note"]
     assert "herding" not in json.dumps(facts)
+
+
+def test_a_realm_seated_in_other_country_than_its_culture_says_how_it_lives():
+    """A frontier realm borrows a founding hearth's culture: a tundra realm of a
+    river-valley people read only "river-valley farmers"."""
+    from types import SimpleNamespace
+    from world.gazetteer import _people_section
+    culture = {"id": "culture_3", "name": "The Nurudari", "environment": "river-valley irrigation",
+               "archetype": "river-valley farmers"}
+
+    def culture_line(seat):
+        world = SimpleNamespace(
+            names={"realms": {"C9": "Suqunakhla"}},
+            lore_realm_by_fid={"C9": {"culture_id": "culture_3",
+                                      "pressures": {"settlement_pattern": seat}}},
+            culture_by_id={"culture_3": culture})
+        section, _related, _language = _people_section(world, "C9")
+        return next(fact["value"] for fact in section["facts"] if fact["label"] == "Culture")
+
+    assert culture_line("cold margin / hunting and herding") == (
+        "The Nurudari — river-valley farmers; in this realm they live as "
+        "hunters and herders of the cold margin")
+    assert culture_line("river-valley irrigation") == "The Nurudari — river-valley farmers"
