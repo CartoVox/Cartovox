@@ -324,7 +324,10 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         # 6: no window in a season below 10 C (the polar line), but the warmest
         #    season of ground where a month reaches it.
         # 7: the seasons at each cell's own height (seasonal_temperature).
-        "recipe_version": 7,
+        # 8: fields within reach of a reliable river or a fresh lake are
+        #    watered in a season short of rain (decision_maps.irrigated_cells).
+        "recipe_version": 8,
+        "optional_fields": ("drainage_km2", "channel_regime_id", "lake_regime_id"),
         "variants": (
             {
                 "key": "windows", "label": "Viable growing windows",

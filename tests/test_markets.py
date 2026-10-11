@@ -63,6 +63,26 @@ def test_a_town_too_cold_to_ripen_a_crop_is_credited_no_field_crops():
     assert "grain" in markets.made_at({"biome": "Temperate grassland", "kind": "steppe margin / pastoral"})
 
 
+def test_a_town_too_dry_to_farm_is_credited_no_crop_and_a_watered_one_keeps_its_paddy():
+    """A dry town the Agricultural calendar gives no window, with no river or
+    lake within reach to water its fields (its record's too_dry_to_farm),
+    credits no crop; its herds stay. A desert town on a great river (compact
+    60613 t343) is watered, and keeps the rice and fruit the species ranges
+    grow beside the river."""
+    evidence = {"species": {"rice": 0.9, "citrus": 0.8, "date_palm": 0.9, "honeybee": 0.6,
+                            "camel": 0.9, "goat": 0.8},
+                "sea": {}, "minerals": [], "site": {"temp": 24.0, "warmest": 31.0, "water": True}}
+    watered = {"biome": "Subtropical desert", "kind": "steppe margin / pastoral",
+               "temp_warmest_c": 31.0, "too_cold_to_farm": False, "too_dry_to_farm": False}
+    made, _why = markets.goods_at(watered, evidence)
+    assert {"rice", "fruit"} <= set(made)
+    made, _why = markets.goods_at({**watered, "too_dry_to_farm": True}, evidence)
+    assert not {"rice", "fruit", "dates", "honey", "mead"} & set(made)
+    assert {"livestock", "hides"} & set(made)
+    assert "dates" not in markets.made_at({**watered, "too_dry_to_farm": True})
+    assert "dates" in markets.made_at(watered)
+
+
 @pytest.mark.parametrize("site,port,expect", [
     ({"elevation": 120.0}, False, {"cinnamon": "in the wet forests", "cardamom": "shade of the forest",
                                     "ivory": "herds of the plains", "tobacco": "barns of the plain"}),

@@ -386,6 +386,30 @@ def test_a_plan_reads_the_farming_verdict_its_town_was_given():
     assert not city_plans.plan_city(warm, city_plans.terrain_context(warm, fields), seed=7)["too_cold_to_farm"]
 
 
+def test_a_plan_draws_no_fields_where_its_town_is_too_dry_to_farm():
+    """A dry town with no growing window and no river or lake within reach
+    to water fields keeps its herds in the yards at its edge, as its market
+    and its kind say; the plan says why."""
+    fields, at = _fields(coast=False, river=False)
+    summary_row = {"row": at["row"], "col": at["col"], "kind": "steppe margin / pastoral",
+                   "biome": "Subtropical desert", "temp_warmest_c": 31.0,
+                   "too_cold_to_farm": False, "too_dry_to_farm": True}
+    record = city_plans._site_record("t9", "town", summary_row, name="Sandmere",
+                                     realm="Westmark", government="High Kingdom", culture=None)
+    assert record["too_dry_to_farm"] is True
+    plan = city_plans.plan_city(record, city_plans.terrain_context(record, fields), seed=7)
+    assert plan["too_dry_to_farm"] and not plan["too_cold_to_farm"] and plan["fields"] == []
+    assert not any(mark["kind"] == "garden" for mark in plan["landmarks"])
+    assert "Garden Ward" not in plan["wards"]
+    assert any(line.startswith("Too dry to farm") for line in city_plans.sheet_facts(plan))
+    watered = city_plans._site_record("t9", "town", {**summary_row, "too_dry_to_farm": False},
+                                      name="Sandmere", realm="Westmark", government="High Kingdom",
+                                      culture=None)
+    plan = city_plans.plan_city(watered, city_plans.terrain_context(watered, fields), seed=7)
+    assert not plan["too_dry_to_farm"] and plan["fields"]
+    assert city_plans.COLD_OUTER_WARD not in plan["wards"]
+
+
 def test_regional_water_cannot_be_pulled_into_a_city_sheet():
     fields, at = _fields(coast=True, river=False)
     for distance in (None, 20.0, 116.779):

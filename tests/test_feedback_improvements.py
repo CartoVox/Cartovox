@@ -608,6 +608,53 @@ class FeedbackImprovementTests(unittest.TestCase):
         self.assertTrue(settlement_too_cold({}, 9.5))
         self.assertFalse(too_cold_by_seasons({"temp_warmest_c": 9.5, "too_cold_to_farm": True}))
 
+    def test_no_farming_kind_where_it_is_too_dry_and_no_river_waters_it(self):
+        """A desert town on a river draining 116,009 km2 (compact 60613 t343)
+        had no growing window while its market sold rice and fruit: the
+        calendar now waters fields within reach of a reliable river or fresh
+        lake, so it farms. Without one, a site too dry for any window is a
+        dry plain's herds, never farmland, and its record says so."""
+        from world.civilization import (settlement_cannot_farm, settlement_too_cold,
+                                        settlement_too_dry)
+
+        def desert(river):
+            civ, site = self._civilization(harbour=0.0, coast=300.0, warmest=31.0)
+            shape = civ.land.shape
+            civ.cfg = SimpleNamespace(lapse_rate_c_per_km=6.5)
+            civ.biome = np.full(shape, BIOME_INDEX["hot_desert"], dtype=np.int16)
+            civ.surface = SimpleNamespace(
+                fertility=np.full(shape, 0.8), soil_depth_m=np.full(shape, 1.5),
+                drainage=np.full(shape, 0.65), rockiness=np.full(shape, 0.1))
+            civ.hydro.is_river = np.zeros(shape, dtype=bool)
+            civ.hydro.is_river.reshape(-1)[site] = river
+            civ.hydro.lake = np.zeros(shape, dtype=bool)
+            civ.hydro.lake_regime_id = np.zeros(shape, dtype=np.int8)
+            civ.hydro.groundwater_storage_mm = np.full(shape, 20.0)
+            civ.climate.precip_annual = np.full(shape, 20.0)
+            civ.climate.season_weights = np.full(4, 0.25)
+            civ.climate.seasons = {
+                season: {"temperature": np.full(shape, temperature), "precip_raw": np.ones(shape)}
+                for season, temperature in (("midwinter", 14.0), ("spring", 22.0),
+                                            ("midsummer", 29.0), ("autumn", 22.0))}
+            return civ, site
+
+        civ, site = desert(river=False)
+        at = divmod(site, civ.g.w)
+        self.assertTrue(civ._too_dry(*at))
+        self.assertFalse(civ._too_cold(*at))
+        self.assertEqual(civ._site_kind(site), "steppe margin / pastoral")
+        civ, site = desert(river=True)                # the river waters its fields
+        self.assertFalse(civ._too_dry(*divmod(site, civ.g.w)))
+        self.assertEqual(civ._site_kind(site), "rain-fed agrarian heartland")
+        # The record's verdicts decide for every reader; cold reads first.
+        town = {"kind": "steppe margin / pastoral", "temp_warmest_c": 31.0,
+                "biome": "Subtropical desert", "too_cold_to_farm": False, "too_dry_to_farm": True}
+        self.assertTrue(settlement_too_dry(town) and settlement_cannot_farm(town))
+        self.assertFalse(settlement_too_cold(town))
+        self.assertFalse(settlement_cannot_farm({**town, "too_dry_to_farm": False}))
+        self.assertFalse(settlement_too_dry({**town, "too_cold_to_farm": True}))
+        self.assertFalse(settlement_too_dry({"kind": "steppe margin / pastoral"}))
+
     def test_the_maritime_kind_reads_the_distance_to_the_sea_edge(self):
         from world.civilization import COASTAL_KM
         civ, site = self._civilization(harbour=0.04, coast=45.0, warmest=22.0)

@@ -39,7 +39,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from . import city_fabric
-from .civilization import settlement_too_cold
+from .civilization import settlement_too_cold, settlement_too_dry
 from .manifest import atomic_write_json, read_json
 
 CITY_PLANS_DIR = "city_plans"
@@ -115,9 +115,9 @@ DISTRICT_NAMES = {
     "gate": "Gate Ward",
 }
 
-#: A town too cold to raise a crop (civilization.COLD_MARGIN) keeps its herds
-#: at its edge: its outer ward is pens and yards rather than gardens, it has
-#: no garden quarter, and no fields line its roads.
+#: A town too cold or too dry to raise a crop keeps its herds at its edge:
+#: its outer ward is pens and yards rather than gardens, it has no garden
+#: quarter, and no fields line its roads.
 COLD_OUTER_WARD = "The Yards"
 
 
@@ -126,6 +126,13 @@ def _too_cold_to_farm(site: dict) -> bool:
     ground is too cold to ripen a crop (civilization.settlement_too_cold):
     the verdict its kind was chosen on and its goods are read by."""
     return settlement_too_cold(site)
+
+
+def _too_dry_to_farm(site: dict) -> bool:
+    """A town whose seasons are too dry for a crop, with no river or lake
+    within reach to water its fields (civilization.settlement_too_dry): the
+    verdict its kind was chosen on and its goods are read by."""
+    return settlement_too_dry(site)
 
 
 # ---------------------------------------------------------------------------
@@ -201,6 +208,8 @@ def _site_record(key: str, role: str, site: dict, *, name: str, realm: Any,
                            if site.get("temp_warmest_c") is not None else None),
         "too_cold_to_farm": (bool(site["too_cold_to_farm"])
                              if site.get("too_cold_to_farm") is not None else None),
+        "too_dry_to_farm": (bool(site["too_dry_to_farm"])
+                            if site.get("too_dry_to_farm") is not None else None),
         "suitability": float(site.get("suitability") or 0.0),
         "coast_distance_km": (float(site["coast_distance_km"])
                               if site.get("coast_distance_km") is not None else None),
@@ -624,7 +633,9 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
     landmarks.append({"kind": "artisans", "angle": artisan_angle, "distance": radius * 0.66,
                       "label": DISTRICT_NAMES["artisan"]})
     too_cold = _too_cold_to_farm(site)
-    if not too_cold and (context.get("forest", 0.0) > 0.45 or not context.get("arid")):
+    too_dry = _too_dry_to_farm(site)
+    no_crop = too_cold or too_dry
+    if not no_crop and (context.get("forest", 0.0) > 0.45 or not context.get("arid")):
         landmarks.append({"kind": "garden", "angle": temple_angle + math.pi * 0.5,
                           "distance": radius * 0.70, "label": DISTRICT_NAMES["garden"]})
 
@@ -664,11 +675,10 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
         orient=orient, axis=orient, stretch=stretch, keep_out=keep_out,
         water=shore if shore_angle is not None else river,
         has_docks=port, has_temple=True)
-
     # Outside the walls: fields along the roads (none where it is too cold
-    # to farm), woods where the canopy is.
+    # or too dry to farm), woods where the canopy is.
     fields = []
-    for angle, road in (() if too_cold else zip(gates, roads)):
+    for angle, road in (() if no_crop else zip(gates, roads)):
         for k in range(3):
             along = 0.18 + k * 0.16
             side = rng.choice([-1.0, 1.0])
@@ -715,7 +725,7 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
                        "ward": b.ward, "roof": b.roof, "storeys": b.storeys}
                       for b in fabric.buildings],
         # Named in the order a reader meets them, from the square outward.
-        "wards": [(COLD_OUTER_WARD if too_cold and key == "toft"
+        "wards": [(COLD_OUTER_WARD if no_crop and key == "toft"
                    else city_fabric.WARDS[key].label)
                   for key in ("market", "townhouse", "craft", "docks",
                               "gentry", "slum", "toft")
@@ -736,6 +746,7 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
         "cold": bool(context.get("cold")),
         "treeless": bool(context.get("treeless")),
         "too_cold_to_farm": too_cold,
+        "too_dry_to_farm": too_dry,
         "relief_m": float(context.get("relief_m") or 0.0),
     }
 
@@ -825,6 +836,10 @@ def sheet_facts(plan: dict) -> List[str]:
     if plan.get("too_cold_to_farm"):
         facts.append("Too cold to farm: " + ("the sea, the herds and the hunt feed it"
                                              if plan.get("regional_port") else "herds and the hunt feed it"))
+    elif plan.get("too_dry_to_farm"):
+        facts.append("Too dry to farm, with no river or lake near enough to water fields: "
+                     + ("the sea and the herds feed it" if plan.get("regional_port")
+                        else "its herds feed it"))
     elif plan.get("arid"):
         facts.append("Dry country: few woods beyond the fields")
     elif plan.get("treeless"):

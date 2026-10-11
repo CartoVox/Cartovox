@@ -163,7 +163,9 @@ AGRICULTURAL_CALENDAR_RECIPE = MappingProxyType({
         {"field": "four seasonal rainfall samples and annual precipitation", "units": "relative samples rescaled to mm/year rates",
          "role": "seasonal moisture", "normalization": "each sample x annual precipitation / its season-weighted mean (as Koppen reads them); 0 to 600 mm/year-rate availability with excess-rain drainage penalty"},
         {"field": "river/lake distance and shallow groundwater", "units": "km and mm",
-         "role": "irrigation-access proxy", "normalization": "250 km distance decay and log 0 to 2500 mm storage"},
+         "role": "surface-water and groundwater access", "normalization": "250 km distance decay and log 0 to 2500 mm storage"},
+        {"field": "reliable rivers and fresh lakes", "units": "catchment km2, channel and lake regime",
+         "role": "irrigation", "normalization": "within 35 km of a perennial river draining over 50,000 km2 or a fresh lake (the river and reach at which the species ranges grow a crop beside water), a season short of rain is watered as though 600 mm/year fell"},
         {"field": "soil fertility, depth, drainage, and rockiness", "units": "saved field units",
          "role": "soil constraints", "normalization": "bounded component blend"},
         {"field": "elevation-derived local slope", "units": "rise/run",
@@ -186,14 +188,14 @@ AGRICULTURAL_CALENDAR_RECIPE = MappingProxyType({
     },
     "uncertainty": {
         "status": "limitations stated; no crop-yield confidence interval",
-        "missing": "monthly weather, crop-specific phenology, irrigation infrastructure, and farm management",
+        "missing": "monthly weather, crop-specific phenology, canal works and the water a river can spare, and farm management",
     },
     "limitations": [
         "Four seasonal samples are not a monthly planting calendar.",
         "Scores are comparative growing-condition proxies, not crop yields.",
         "A season below 10 C is not a window, however good its soil and water (except the warmest season where a month reaches 10 C), and where no month reaches 10 C no season is.",
         "The generic thermal envelope does not replace crop-specific phenology.",
-        "Surface-water distance and shallow groundwater do not prove irrigation access.",
+        "Irrigation is read from perennial rivers draining over 50,000 km2 and fresh lakes within 35 km; wells, oases, canals and the flow a river can spare are not modelled.",
         "Domestication context describes local potential and wild ancestors, not present-day adoption.",
     ],
 })
@@ -611,7 +613,8 @@ def growing_season_scores(
         rockiness: np.ndarray, slope: np.ndarray, groundwater_mm: np.ndarray,
         surface_access: np.ndarray, too_cold: np.ndarray,
         season_peak: np.ndarray | None = None,
-        if_warm: bool = False) -> dict[str, np.ndarray]:
+        if_warm: bool = False, irrigated: np.ndarray | None = None,
+        if_watered: bool = False) -> dict[str, np.ndarray]:
     """Score the four seasonal samples of any set of cells.
 
     The seasonal inputs carry the season on their first axis; everything
@@ -634,6 +637,16 @@ def growing_season_scores(
     ``if_warm`` adds ``scores_if_warm``: what each season would score were
     it warm enough to grow in (the 10 °C season rule alone lifted; a cell
     too cold to farm still scores nothing), which ``seasons_too_cold``
+    reads.
+
+    ``irrigated`` marks the cells whose fields can be watered
+    (``irrigated_cells``: a reliable river or a fresh lake within reach):
+    there a season's rain falls short of nothing, as though the 600 mm/year
+    rate a crop wants fell (too much rain on poorly drained ground still
+    costs what it did). A desert town on a great river grows crops in every
+    season warm enough, as the Nile's did. ``if_watered`` adds
+    ``scores_if_watered``: what each season would score were every cell so
+    watered (temperature and soil as they are), which ``seasons_too_dry``
     reads.
     """
     slope_support = 1.0 - np.clip(slope / 0.12, 0.0, 1.0)
@@ -659,14 +672,20 @@ def growing_season_scores(
     cold_support = np.where(warm_enough & ~too_cold, 1.0, 0.0)
     heat_support = np.clip((42.0 - temperatures) / 12.0, 0.0, 1.0)
     temperature_support = np.minimum(cold_support, heat_support)
-    rain_support = np.clip(precipitation / 600.0, 0.0, 1.0)
+    rain_supply = np.clip(precipitation / 600.0, 0.0, 1.0)
+    if irrigated is not None:
+        rain_supply = np.where(np.asarray(irrigated, dtype=bool)[None, ...], 1.0, rain_supply)
     excess_rain = np.clip((precipitation - 3000.0) / 2500.0, 0.0, 1.0)
-    rain_support *= 1.0 - excess_rain * (1.0 - drainage)[None, ...] * 0.55
-    water_support = np.clip(
-        0.70 * rain_support
-        + 0.18 * groundwater_support[None, ...]
-        + 0.12 * surface_access[None, ...], 0.0, 1.0)
-    ground_support = 0.55 * water_support + 0.45 * soil_support[None, ...]
+    drained = 1.0 - excess_rain * (1.0 - drainage)[None, ...] * 0.55
+
+    def ground(rain_support: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        water = np.clip(
+            0.70 * rain_support
+            + 0.18 * groundwater_support[None, ...]
+            + 0.12 * surface_access[None, ...], 0.0, 1.0)
+        return water, 0.55 * water + 0.45 * soil_support[None, ...]
+
+    water_support, ground_support = ground(rain_supply * drained)
     scores = np.clip(temperature_support * ground_support, 0.0, 1.0)
     out = {
         "scores": scores,
@@ -679,7 +698,22 @@ def growing_season_scores(
         out["scores_if_warm"] = np.clip(
             np.minimum(np.where(too_cold, 0.0, 1.0), heat_support) * ground_support,
             0.0, 1.0)
+    if if_watered:
+        out["scores_if_watered"] = np.clip(
+            temperature_support * ground(np.broadcast_to(drained, scores.shape))[1], 0.0, 1.0)
     return out
+
+
+def seasons_too_dry(scores: np.ndarray, scores_if_watered: np.ndarray) -> np.ndarray:
+    """Cells too dry to farm: no season is a growing window, but one would
+    be were its fields watered. The seasons warm enough to grow in are too
+    dry, and no reliable river or fresh lake lies within reach to water them
+    (an irrigated cell is watered already, so it is never marked). Seasons on
+    the first axis, as ``growing_season_scores`` returns them with
+    ``if_watered``.
+    """
+    return ((np.max(scores, axis=0) < GROWING_WINDOW_THRESHOLD)
+            & (np.max(scores_if_watered, axis=0) >= GROWING_WINDOW_THRESHOLD))
 
 
 def seasons_too_cold(scores: np.ndarray, scores_if_warm: np.ndarray) -> np.ndarray:
@@ -696,6 +730,69 @@ def seasons_too_cold(scores: np.ndarray, scores_if_warm: np.ndarray) -> np.ndarr
             & (np.max(scores_if_warm, axis=0) >= GROWING_WINDOW_THRESHOLD))
 
 
+#: Lake regimes too salty to water a field (hydrology.LAKE_REGIME_NAMES:
+#: a closed saline lake and a seasonal salt pan).
+SALINE_LAKE_REGIMES = (3, 5)
+
+
+#: The channel regime of a river that flows all year (hydrology.
+#: CHANNEL_REGIME_NAMES: its driest season carries at least
+#: river_perennial_min_discharge_m3s, a set share of its mean).
+PERENNIAL_CHANNEL = 1
+
+
+def irrigation_water(fields: Mapping[str, np.ndarray]) -> np.ndarray:
+    """Where fields can draw water from: a fresh lake, or a reliable river.
+
+    The river is one a people would farm along, by the species ranges'
+    line (species_ranges.RIVER_CATCHMENT_KM2, a 50,000 km2 catchment: the
+    river beside which a paddy, a cotton field or a date palm grows in a dry
+    land, so the calendar waters no field the markets' irrigated crops do
+    not grow beside), and one the hydrology calls perennial
+    (``channel_regime_id``, when saved): its driest season still flows. On
+    the compact 576601 and 60613 and Dim Star 576601 worlds 15-17% of such
+    big river cells are seasonal or ephemeral (524 of 3,551, 678 of 3,889,
+    510 of 3,032), and the species ranges' paddy grows beside them anyway;
+    a town there with no window is too dry, and its market credits no crop.
+    The perennial ones through dry land (aridity under 0.5) carry 3.7-10.6
+    m3/s in their driest season at the 1st percentile, 84-269 at the median.
+    Closed saline lakes and salt pans water nothing
+    (``lake_regime_id``, when saved). A world saved without catchments
+    irrigates from its lakes alone. Shallow groundwater is not a source here:
+    dry ground over a water table within 12 m, the oasis landmarks' line, is
+    a fifth to a third of the deserts on the test worlds; its yield and salt
+    are not modelled, and it already counts in the groundwater support.
+    """
+    from .species_ranges import RIVER_CATCHMENT_KM2
+    lake = np.asarray(fields["lake"], dtype=bool)
+    get = fields.get if hasattr(fields, "get") else (lambda name: None)
+    regime = get("lake_regime_id")
+    fresh = lake if regime is None else lake & ~np.isin(np.asarray(regime), SALINE_LAKE_REGIMES)
+    drainage = get("drainage_km2")
+    if drainage is None:
+        return fresh
+    # At the archive's precision, so a build and its saved world agree.
+    rivers = (np.asarray(fields["is_river"], dtype=bool)
+              & (np.asarray(drainage, dtype=np.float32) > np.float32(RIVER_CATCHMENT_KM2)))
+    channel = get("channel_regime_id")
+    if channel is not None:
+        rivers &= np.asarray(channel) == PERENNIAL_CHANNEL
+    return fresh | rivers
+
+
+def irrigated_cells(fields: Mapping[str, np.ndarray], *, radius_km: float) -> np.ndarray:
+    """The cells whose fields can be watered: within reach of
+    ``irrigation_water``. The reach is the one at which the species ranges
+    grow a crop fully beside water (species_ranges.WATER_REACH_KM, 35 km),
+    by the same arc distance."""
+    from .measurements import nearest_mask_distance_km
+    from .species_ranges import WATER_REACH_KM
+    reach = float(WATER_REACH_KM[0])
+    distance = nearest_mask_distance_km(irrigation_water(fields), float(radius_km),
+                                        max_distance_km=reach)
+    return distance <= reach
+
+
 #: The saved fields ``growing_scores_at`` reads.
 GROWING_FIELDS = (
     "land", "elevation", "precip_annual", "is_river", "lake", "soil_fertility",
@@ -703,18 +800,24 @@ GROWING_FIELDS = (
     "temp_warmest", "biome_id",
     *(f"season_{season}_temperature" for season in SEASONS),
     *(f"season_{season}_precip_raw" for season in SEASONS))
+#: ...and those it reads when the world saved them: which rivers and lakes
+#: water fields (``irrigation_water``).
+GROWING_OPTIONAL_FIELDS = ("drainage_km2", "channel_regime_id", "lake_regime_id")
 
 
 def growing_scores_at(fields: Mapping[str, np.ndarray], rows, cols, *,
                       radius_km: float = 6371.0,
                       season_weights: np.ndarray | None = None,
-                      lapse_c_per_km: float | None = None) -> np.ndarray:
+                      lapse_c_per_km: float | None = None,
+                      if_watered: bool = False) -> np.ndarray | dict[str, np.ndarray]:
     """The four seasonal growing scores (season, cell) at a few cells.
 
     The Agricultural calendar map's own inputs and arithmetic, read at the
     given cells of the saved fields (half-resolution seasons at each cell's
-    height, ``growing_season_temperatures``), so a place's score is the
-    score the map draws there.
+    height, ``growing_season_temperatures``; fields watered where
+    ``irrigated_cells`` says), so a place's score is the score the map draws
+    there. ``if_watered`` returns ``scores``, ``scores_if_watered`` and
+    ``irrigated`` (``growing_season_scores``) instead, for a verdict.
     """
     from .grid_sampling import linear_grid
     from .world_meaning import distance_to_mask_km
@@ -731,7 +834,8 @@ def growing_scores_at(fields: Mapping[str, np.ndarray], rows, cols, *,
     distance_km = distance_to_mask_km(water, rows, cols, radius_km)
     temperatures = growing_season_temperatures(
         fields, shape, radius_km=radius_km, lapse_c_per_km=lapse_c_per_km)
-    return growing_season_scores(
+    irrigated = irrigated_cells(fields, radius_km=radius_km)[rows, cols]
+    grown = growing_season_scores(
         temperatures=np.stack([values[rows, cols] for values in temperatures]),
         precipitation=seasonal_precip_rates(
             np.stack([linear_grid(fields[f"season_{season}_precip_raw"], shape)[rows, cols]
@@ -742,7 +846,12 @@ def growing_scores_at(fields: Mapping[str, np.ndarray], rows, cols, *,
         slope=growing_slope_at(fields["elevation"], rows, cols, radius_km),
         groundwater_mm=at("groundwater_storage_mm"),
         surface_access=np.exp(-distance_km / 250.0),
-        too_cold=too_cold_to_farm_cells(at("temp_warmest"), at("biome_id")))["scores"]
+        too_cold=too_cold_to_farm_cells(at("temp_warmest"), at("biome_id")),
+        irrigated=irrigated, if_watered=if_watered)
+    if if_watered:
+        return {"scores": grown["scores"], "scores_if_watered": grown["scores_if_watered"],
+                "irrigated": irrigated}
+    return grown["scores"]
 
 
 def growing_conditions(
@@ -751,15 +860,17 @@ def growing_conditions(
         season_weights: np.ndarray | None = None,
         best_only: bool = False,
         lapse_c_per_km: float | None = None,
-        if_warm: bool = False) -> dict[str, np.ndarray]:
+        if_warm: bool = False, if_watered: bool = False) -> dict[str, np.ndarray]:
     """Shared seasonal growing evidence for map readings and scenario harvests.
 
     History needs only the best score. Evaluate its seasons separately to avoid
     retaining four complete constraint maps that will never be displayed.
     ``lapse_c_per_km`` is the world's, which reads the seasons at each cell's
-    height (``growing_season_temperatures``). ``if_warm`` adds what the seasons
-    would score were they warm enough (``growing_season_scores``): with
-    ``best_only``, the best of them as ``best_if_warm``.
+    height (``growing_season_temperatures``). Fields are watered where
+    ``irrigated_cells`` says. ``if_warm`` adds what the seasons would score
+    were they warm enough, and ``if_watered`` what they would score were
+    every field watered (``growing_season_scores``): with ``best_only``, the
+    best of them as ``best_if_warm`` and ``best_if_watered``.
     """
     land = np.asarray(fields["land"], dtype=bool)
     if land.ndim != 2 or min(land.shape) < 1:
@@ -783,36 +894,55 @@ def growing_conditions(
         drainage=field("soil_drainage"), rockiness=field("soil_rockiness"),
         slope=slope, groundwater_mm=field("groundwater_storage_mm"),
         surface_access=surface_access,
-        too_cold=too_cold_to_farm_cells(field("temp_warmest"), field("biome_id")))
+        too_cold=too_cold_to_farm_cells(field("temp_warmest"), field("biome_id")),
+        irrigated=irrigated_cells(fields, radius_km=radius_km))
     temperatures = growing_season_temperatures(
         fields, shape, radius_km=radius_km, lapse_c_per_km=lapse_c_per_km)
     if best_only:
         best = np.zeros(shape)
-        best_if_warm = np.zeros(shape) if if_warm else None
+        extra = {name: np.zeros(shape) for name, wanted in
+                 (("if_warm", if_warm), ("if_watered", if_watered)) if wanted}
         peak = np.maximum.reduce(temperatures)
         for index, season in enumerate(SEASONS):
             scores = growing_season_scores(
                 temperatures=temperatures[index][None, ...],
                 precipitation=precipitation[index:index+1], season_peak=peak,
-                if_warm=if_warm, **common)
+                if_warm=if_warm, if_watered=if_watered, **common)
             np.maximum(best, scores['scores'][0], out=best)
-            if if_warm:
-                np.maximum(best_if_warm, scores['scores_if_warm'][0], out=best_if_warm)
+            for name, values in extra.items():
+                np.maximum(values, scores[f'scores_{name}'][0], out=values)
             del scores
-        return {'best': best, **({'best_if_warm': best_if_warm} if if_warm else {})}
+        return {'best': best, **{f'best_{name}': values for name, values in extra.items()}}
     return growing_season_scores(temperatures=np.stack(temperatures),
-                                 precipitation=precipitation, if_warm=if_warm, **common)
+                                 precipitation=precipitation, if_warm=if_warm,
+                                 if_watered=if_watered, **common)
+
+
+def seasons_farming_limits(fields: Mapping[str, np.ndarray], *,
+                           radius_km: float = 6371.0,
+                           season_weights: np.ndarray | None = None,
+                           lapse_c_per_km: float | None = None) -> dict[str, np.ndarray]:
+    """``seasons_too_cold`` and ``seasons_too_dry`` over a whole grid of
+    ``GROWING_FIELDS``, as ``too_cold`` and ``too_dry``: the calendar's own
+    reading, one season at a time (``growing_conditions``). A cell can be
+    both (its wet seasons cold, its warm one dry and unwatered); a settlement
+    reads the cold first."""
+    grown = growing_conditions(fields, radius_km=radius_km, season_weights=season_weights,
+                               best_only=True, lapse_c_per_km=lapse_c_per_km,
+                               if_warm=True, if_watered=True)
+    best = grown['best'][None, ...]
+    return {"too_cold": seasons_too_cold(best, grown['best_if_warm'][None, ...]),
+            "too_dry": seasons_too_dry(best, grown['best_if_watered'][None, ...])}
 
 
 def seasons_too_cold_cells(fields: Mapping[str, np.ndarray], *,
                            radius_km: float = 6371.0,
                            season_weights: np.ndarray | None = None,
                            lapse_c_per_km: float | None = None) -> np.ndarray:
-    """``seasons_too_cold`` over a whole grid of ``GROWING_FIELDS``: the
-    calendar's own reading, one season at a time (``growing_conditions``)."""
-    grown = growing_conditions(fields, radius_km=radius_km, season_weights=season_weights,
-                               best_only=True, lapse_c_per_km=lapse_c_per_km, if_warm=True)
-    return seasons_too_cold(grown['best'][None, ...], grown['best_if_warm'][None, ...])
+    """``seasons_too_cold`` over a whole grid of ``GROWING_FIELDS``
+    (``seasons_farming_limits``)."""
+    return seasons_farming_limits(fields, radius_km=radius_km, season_weights=season_weights,
+                                  lapse_c_per_km=lapse_c_per_km)["too_cold"]
 
 
 def agricultural_calendar_fields(

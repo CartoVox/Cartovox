@@ -40,7 +40,7 @@ from .biomes import too_cold_to_farm_cells
 from .decision_maps import (
     GROWING_WINDOW_THRESHOLD, SEASONS, _resize, drought_components,
     growing_season_scores, growing_season_temperatures, growing_slope_at,
-    lapse_rate_for, moisture_provenance_fields, physical_barrier_fields,
+    irrigated_cells, lapse_rate_for, moisture_provenance_fields, physical_barrier_fields,
     season_weights_for, seasonal_precip_rates,
 )
 from .manifest import read_json
@@ -406,7 +406,9 @@ def _growing_window(ctx: "_Reading") -> dict[str, Any]:
         slope=growing_slope_at(fields["elevation"], rows, cols, ctx.radius_km),
         groundwater_mm=at("groundwater_storage_mm"),
         surface_access=np.exp(-distance_km / 250.0),
-        too_cold=too_cold_to_farm_cells(at("temp_warmest"), at("biome_id")))["scores"]
+        too_cold=too_cold_to_farm_cells(at("temp_warmest"), at("biome_id")),
+        # Fields watered by a reliable river or fresh lake, as the map reads them.
+        irrigated=irrigated_cells(ctx.saved_fields, radius_km=ctx.radius_km)[rows, cols])["scores"]
     windows = np.sum(scores >= GROWING_WINDOW_THRESHOLD, axis=0).astype(int)
     shortest = int(windows.min())
     short = int(np.sum(windows <= SHORT_WINDOW))
@@ -858,8 +860,9 @@ def measure_world(fields: Mapping[str, np.ndarray],
 
 
 def needed_fields() -> list[str]:
-    """Every saved field any finding reads."""
-    names = {"physiographic_region"}
+    """Every saved field any finding reads (and those read when saved)."""
+    from .decision_maps import GROWING_OPTIONAL_FIELDS
+    names = {"physiographic_region", *GROWING_OPTIONAL_FIELDS}
     for group in _FIELDS.values():
         names.update(group)
     return sorted(names)

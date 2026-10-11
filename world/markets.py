@@ -55,8 +55,10 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 #: records the catch of its coastal towns that no coastal market is within
 #: reach to land (``unlanded_catch``), so every output can say it is not
 #: traded. 8: a town too cold to farm by its seasons
-#: (civilization.settlement_too_cold) credits no crop.
-MARKET_RULES_VERSION = 8
+#: (civilization.settlement_too_cold) credits no crop. 9: nor a town too dry
+#: to farm, with no river or lake within reach to water its fields
+#: (civilization.settlement_too_dry).
+MARKET_RULES_VERSION = 9
 
 #: The goods' groups, in the order the market editor's picker shows them.
 CATEGORIES: Tuple[Tuple[str, str], ...] = (
@@ -284,8 +286,8 @@ _SPECIES_DECIDE = frozenset({"wine", "oil", "spices", "dyes", "dates", "rice", "
                            "grain", "fruit", "wool", "livestock", "dairy", "horses",
                            "hides", "furs", "timber", "resin", "charcoal"})
 #: Species a town sows or keeps hives of, not hunts, herds or gathers: none
-#: is credited to a town too cold to ripen a crop (civilization.
-#: too_cold_to_farm), however well it grows on warmer ground within
+#: is credited to a town too cold or too dry to ripen a crop (civilization.
+#: settlement_cannot_farm), however well it grows on other ground within
 #: LAND_REACH_KM. That reach is a cell or two on a saved grid, and on the
 #: tundra's edge it found barley, potatoes and hives a few tenths of a
 #: degree warmer than the town, which its kind says cannot farm.
@@ -301,16 +303,18 @@ def _farmed(species_id: str) -> bool:
     return bool(row) and row.get("group") in _FARMED_GROUPS
 
 
-def _too_cold_to_farm(place: Mapping[str, Any], site: Mapping[str, Any]) -> bool:
-    """A cold-margin town, or any site too cold to ripen a crop (a cold
-    harbour, upland or dry plain keeps its own kind): the verdict its kind
-    was chosen on (civilization.settlement_too_cold), so a town whose only
-    wet seasons are under 10 °C, which the Agricultural calendar gives no
-    growing window, credits no crop either."""
-    from .civilization import settlement_too_cold
+def _cannot_farm(place: Mapping[str, Any], site: Mapping[str, Any]) -> bool:
+    """A cold-margin town, or any site too cold or too dry to ripen a crop
+    (a harbour, upland or dry plain keeps its own kind): the verdicts its
+    kind was chosen on (civilization.settlement_cannot_farm), so a town the
+    Agricultural calendar gives no growing window -- its only wet seasons
+    under 10 °C, or its warm seasons dry with no river or lake within reach
+    to water them -- credits no crop. A dry town that can water its fields
+    keeps its paddy, its cotton and its dates."""
+    from .civilization import settlement_cannot_farm
     # The summary's own value first: the species reading rounds the site's
     # warmest month to a tenth, which would carry 9.96 °C over the line.
-    return settlement_too_cold(place, site.get("warmest"))
+    return settlement_cannot_farm(place, site.get("warmest"))
 
 
 @lru_cache(maxsize=1)
@@ -424,7 +428,7 @@ def made_at(place: Mapping[str, Any]) -> List[str]:
     """The goods one settlement's ground and people make, from its summary's
     words alone (the reckoning for a world whose saved data cannot be read)."""
     ground = _ground_goods(place)
-    if _too_cold_to_farm(place, _site(place, {})):
+    if _cannot_farm(place, _site(place, {})):
         ground = [good for good in ground if good not in _FIELD_GOODS]
     return _unique(ground + _rock_goods(place))
 
@@ -467,13 +471,13 @@ def goods_at(place: Mapping[str, Any], evidence: Mapping[str, Any], *, species_k
         base = [good for good in base if good not in _DEPOSITS_DECIDE]
         rock = [good for good in rock if good not in _DEPOSITS_DECIDE]
     site = _site(place, evidence)
-    cold = _too_cold_to_farm(place, site)
-    if cold:
+    no_crop = _cannot_farm(place, site)
+    if no_crop:
         base = [good for good in base if good not in _FIELD_GOODS]
     goods = base + rock
     why: Dict[str, Dict[str, Any]] = {}
     suit = {str(key): float(value) for key, value in (evidence.get("species") or {}).items()
-            if not (cold and _farmed(str(key)))}
+            if not (no_crop and _farmed(str(key)))}
     grows = lambda species: suit.get(species, 0.0) >= GROWS  # noqa: E731
 
     if species_known:

@@ -39,8 +39,8 @@ GROUND_FIELDS = (
     "land", "elevation", "suitability", "realm", "precip_annual", "drainage_km2",
     "resource_development_potential", "lake",
 ) + tuple(f"season_{name}_precip_raw" for name in ("midwinter", "spring", "midsummer", "autumn"))
-from .history_capacity import FOOD_FIELDS
-GROUND_FIELDS = tuple(dict.fromkeys((*GROUND_FIELDS, *FOOD_FIELDS)))
+from .history_capacity import FOOD_FIELDS, FOOD_OPTIONAL_FIELDS
+GROUND_FIELDS = tuple(dict.fromkeys((*GROUND_FIELDS, *FOOD_FIELDS, *FOOD_OPTIONAL_FIELDS)))
 HISTORY_INPUT_FILES = (
     "world_data.npz", "world_summary.json", "world_lore.json", "world_features.geojson",
     "world.json", "world_config.json", "world_brief.json", "lexicon.json", "transport_source.json",

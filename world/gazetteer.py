@@ -2320,12 +2320,14 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
         # The package a farming cradle domesticated, carried up to thousands of
         # km: not what this town grows ("fibre plant" at towns whose market has
         # no fibre). Its own fields are its market's goods.
-        from .civilization import settlement_too_cold, too_cold_by_seasons
+        from .civilization import settlement_too_cold, settlement_too_dry, too_cold_by_seasons
         # The verdict the town's kind was chosen on, which its market and
         # city plan read too.
-        cold = ("" if not settlement_too_cold(data)
-                else " — none ripens here; too cold to farm in the seasons wet enough to grow in"
-                if too_cold_by_seasons(data) else " — none ripens here; too cold to farm")
+        cold = (" — none ripens here; too cold to farm in the seasons wet enough to grow in"
+                if settlement_too_cold(data) and too_cold_by_seasons(data)
+                else " — none ripens here; too cold to farm" if settlement_too_cold(data)
+                else " — none ripens here; too dry to farm, with no river or lake near enough to water fields"
+                if settlement_too_dry(data) else "")
         facts.append(_fact("Founder crops", ", ".join(map(str, origin["founder_crops"])).lower()
                            + cold, DERIVED,
                            "the package first domesticated at the farming cradle whose reach covers this place; "

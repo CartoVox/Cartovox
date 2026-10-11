@@ -66,6 +66,31 @@ def test_no_food_grows_where_it_is_too_cold_to_farm():
     np.testing.assert_array_equal(cold[:,50:75],warm[:,50:75])
 
 
+def test_a_desert_river_feeds_its_valley_and_the_open_desert_nothing():
+    """Compact 60613 t343 stood on a river carrying 529 m3/s in its driest
+    season, in 78 mm of rain: Living History grew it no crop. Fields within
+    reach of a reliable river or fresh lake are watered, as the Agricultural
+    calendar reads them, and history feeds the valley; the stream beside it
+    and the open desert grow nothing."""
+    from world.history_capacity import food_density
+    state=agrarian_world();data=state['arrays']
+    data['precip_annual'][:]=20.;data['groundwater_storage_mm'][:]=20.
+    data['soil_fertility'][:]=.8
+    shape=data['land'].shape
+    data['drainage_km2']=np.full(shape,500.,np.float32)
+    data['is_river'][:,98]=True;data['drainage_km2'][:,98]=80_000.   # a great river
+    data['is_river'][:,69]=True                                       # a stream
+    unwatered={k:v for k,v in data.items() if k!='drainage_km2'}
+    dry,_=food_density(unwatered,3200.)
+    fed,evidence=food_density(data,3200.)
+    land=np.asarray(data['land'],bool)
+    assert evidence['method']=='shared_growing_window_ceiling'
+    assert not dry[land].any()                   # without catchments no river waters a field
+    assert (fed[42:49,98]>0).all() and not fed[42:49,68:71].any()
+    assert build_ground(state,state['seed']).food_capacity.sum() \
+        > build_ground({**state,'arrays':unwatered},state['seed']).food_capacity.sum()==0.
+
+
 def test_saved_soil_changes_food_potential_independently_of_settlement_appeal():
     state=agrarian_world();rich=build_ground(state,state['seed'])
     for key in ('soil_fertility','soil_depth_m','soil_drainage'):state['arrays'][key][:]=0.

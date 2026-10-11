@@ -10,8 +10,9 @@ import re
 from . import settlement_surroundings as surroundings
 from .biomes import BIOME_NAMES
 from .cell_data import open_cell_data
-from .civilization import settlement_too_cold, too_cold_by_seasons
-from .decision_maps import GROWING_FIELDS, GROWING_WINDOW_THRESHOLD, growing_scores_at, season_weights_for
+from .civilization import settlement_too_cold, settlement_too_dry, too_cold_by_seasons
+from .decision_maps import (GROWING_FIELDS, GROWING_OPTIONAL_FIELDS, GROWING_WINDOW_THRESHOLD,
+                            growing_scores_at, season_weights_for)
 from .hydrology import CHANNEL_MORPHOLOGY_IDS, CHANNEL_REGIME_NAMES, LAKE_REGIME_NAMES
 from .manifest import read_json
 
@@ -465,16 +466,21 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
         # scores at this cell. The saved 'farming_potential' is the wild founder-crop
         # package a first farming people could start from, not this.
         evidence['growing_season_scores'] = evidence['growing_best'] = evidence['growing_windows'] = None
+        evidence['irrigated'] = None
         if all(key in data.files for key in GROWING_FIELDS) and evidence['land']:
             # Whole fields from the pinned archive: the seasons are grown to the grid
             # the way the map grows them, which a single tile cannot do.
             from .seasonal_temperature import lapse_rate
-            scores = growing_scores_at({key: data.saved[key] for key in GROWING_FIELDS}, [row], [col],
-                                       radius_km=radius, season_weights=season_weights_for(folder),
-                                       lapse_c_per_km=lapse_rate(config))[:, 0]
+            grown = growing_scores_at({key: data.saved[key] for key in GROWING_FIELDS + GROWING_OPTIONAL_FIELDS
+                                       if key in data.files}, [row], [col],
+                                      radius_km=radius, season_weights=season_weights_for(folder),
+                                      lapse_c_per_km=lapse_rate(config), if_watered=True)
+            scores = grown['scores'][:, 0]
             evidence['growing_season_scores'] = {name: round(float(value), 3) for name, value in zip(SEASONS[1:], scores)}
             evidence['growing_best'] = round(float(scores.max()), 3)
             evidence['growing_windows'] = int((scores >= GROWING_WINDOW_THRESHOLD).sum())
+            # A reliable river or fresh lake within reach waters its fields.
+            evidence['irrigated'] = bool(grown['irrigated'][0])
         else:
             missing.append('growing_season_scores')
         patch = [sample('elevation', max(0, min(height-1, row+dy)), (col+dx)%width) for dy in (-1, 0, 1) for dx in (-1, 0, 1)]
@@ -724,10 +730,16 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
                           'so the Agricultural calendar has no growing window here: no fields'
                           if too_cold_by_seasons(site, evidence.get('temp_warmest')) else
                           'too cold to ripen a crop (no month reaches 10 °C, or tundra, polar desert or ice): no fields')
+    elif settlement_too_dry(site):
+        farm = 0
+        farming_source = ('too dry to ripen a crop, with no river or lake within reach to water fields, '
+                          'so the Agricultural calendar has no growing window here: no fields')
     elif evidence['growing_best'] is not None:
         farm = evidence['growing_best']
         farming_source = (f"best seasonal growing score here, {round(evidence['growing_best'] * 100)}% "
-                          f"({evidence['growing_windows']} of 4 seasons viable; the Agricultural calendar's reading)")
+                          f"({evidence['growing_windows']} of 4 seasons viable"
+                          + ("; fields watered from a river or lake within reach" if evidence.get('irrigated') else "")
+                          + "; the Agricultural calendar's reading)")
     else:
         farming_source = 'design estimate from climate, soil fertility and rockiness; no saved growing seasons'
         rain = evidence['precip_annual']

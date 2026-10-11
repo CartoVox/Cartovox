@@ -179,6 +179,10 @@ def simulation_reference(sim, summary, lore, seed, grid, provinces=None, lapse_c
         'temp_warmest': sim.clim.temp_warmest, 'biome_id': sim.biome_id,
         **sim.clim.population_frames,
     }
+    for name in ('channel_regime_id', 'lake_regime_id'):
+        # Saved as int8: which rivers and lakes water fields (decision_maps.irrigation_water).
+        if getattr(sim.hyd, name, None) is not None:
+            arrays[name] = np.asarray(getattr(sim.hyd, name)).astype(np.int8)
     arrays = {key: np.asarray(value, np.float32) if np.asarray(value).dtype.kind == 'f' and not key.startswith('season_')
               else np.asarray(value) for key, value in arrays.items() if key in GROUND_FIELDS}
     return world_reference({'arrays': arrays, 'summary': summary, 'lore': lore, 'seed': seed,

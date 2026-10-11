@@ -131,6 +131,13 @@ def test_the_builder_farms_where_the_towns_own_verdict_does(tmp_path, monkeypatc
     cold=settlement_context(str(world),world.name,'C1',region='regional_probe')['context']['design']
     assert cold['farm_fraction']==0
     assert cold['farming_basis'].startswith('too cold to ripen a crop: the seasons wet enough to grow in')
+    # Too dry for any window, with no river or lake within reach to water
+    # fields: none either, and the basis says why.
+    summary['cradles'][0].update(too_cold_to_farm=False,too_dry_to_farm=True)
+    path.write_text(json.dumps(summary))
+    dry=settlement_context(str(world),world.name,'C1')['context']['design']
+    assert dry['farm_fraction']==0
+    assert dry['farming_basis'].startswith('too dry to ripen a crop, with no river or lake within reach')
 
 
 def test_shared_fixture_port_keeps_its_actual_coast_instead_of_inventing_ponds(tmp_path):

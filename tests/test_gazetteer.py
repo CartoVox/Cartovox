@@ -779,6 +779,14 @@ def test_the_founder_crops_are_the_cradles_package_not_the_towns_fields(world: P
     _write(path, summary)
     facts = _facts(build_gazetteer_entry(str(world), "cities:C1"), "livelihood")
     assert facts["Founder crops"]["value"] == "winter cereal, fibre plant"
+    # Too dry for a window, with no river or lake within reach to water
+    # fields: the verdict its kind and market read.
+    summary["cradles"][0]["too_dry_to_farm"] = True
+    _write(path, summary)
+    facts = _facts(build_gazetteer_entry(str(world), "cities:C1"), "livelihood")
+    assert facts["Founder crops"]["value"] == (
+        "winter cereal, fibre plant — none ripens here; too dry to farm, "
+        "with no river or lake near enough to water fields")
 
 
 def test_summit_snow_comes_from_the_saved_climate_at_the_summit(world: Path):

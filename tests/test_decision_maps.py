@@ -319,6 +319,96 @@ def test_the_calendar_reads_the_seasons_at_each_cells_own_height():
     np.testing.assert_array_equal((scores >= 0.55).sum(axis=0), windows[rows, cols])
 
 
+def _desert(shape=(12, 32)):
+    """A warm, rainless plain on good soil (15.7 km cells at radius 60 km):
+    a great perennial river down column 4, a perennial stream down column
+    16, a great river that runs dry in a season down column 27, a fresh lake
+    and a salt lake."""
+    fields = {
+        "land": np.ones(shape, dtype=bool), "elevation": np.full(shape, 100.0),
+        "is_river": np.zeros(shape, dtype=bool), "lake": np.zeros(shape, dtype=bool),
+        "drainage_km2": np.full(shape, 500.0, dtype=np.float32),
+        "channel_regime_id": np.zeros(shape, dtype=np.int8),
+        "lake_regime_id": np.zeros(shape, dtype=np.int8),
+        "biome_id": np.full(shape, BIOME_INDEX["hot_desert"], dtype=np.int16),
+        "soil_fertility": np.full(shape, 0.8), "soil_depth_m": np.full(shape, 1.5),
+        "soil_drainage": np.full(shape, 0.65), "soil_rockiness": np.full(shape, 0.1),
+        "farming_potential": np.full(shape, 0.5), "wild_crop_count": np.full(shape, 2),
+        "precip_annual": np.full(shape, 20.0), "groundwater_storage_mm": np.full(shape, 20.0),
+        "temp_warmest": np.full(shape, 31.0, dtype=np.float32),
+    }
+    for season, temperature in (("midwinter", 14.0), ("spring", 22.0),
+                                ("midsummer", 29.0), ("autumn", 22.0)):
+        fields[f"season_{season}_temperature"] = np.full(shape, temperature)
+        fields[f"season_{season}_precip_raw"] = np.ones(shape)
+    for col, drainage, regime in ((4, 80_000.0, 1),     # a river a people farms along
+                                  (16, 500.0, 1),       # a stream
+                                  (27, 80_000.0, 2)):   # dry in its driest season
+        fields["is_river"][:, col] = True
+        fields["drainage_km2"][:, col] = drainage
+        fields["channel_regime_id"][:, col] = regime
+    fields["lake"][5:7, 9:11] = True
+    fields["lake_regime_id"][5:7, 9:11] = 1           # open, fresh
+    fields["lake"][5:7, 20:22] = True
+    fields["lake_regime_id"][5:7, 20:22] = 3          # closed, saline
+    return fields
+
+
+def test_a_reliable_river_or_fresh_lake_waters_a_desert_field():
+    """Compact 60613 t343 stands on a river draining 116,009 km2 that still
+    carries 529 m3/s in its driest season, in a desert with 78 mm of rain:
+    the calendar gave it no growing window, while its market sold the paddy
+    rice and fruit the species ranges grow beside such a river. Within reach
+    of a perennial great river or a fresh lake a season short of rain is
+    watered; a stream, a river that runs dry, a salt lake and the open
+    desert water nothing."""
+    from world.decision_maps import (growing_conditions, growing_scores_at, irrigated_cells,
+                                     seasons_farming_limits)
+    from world.species_ranges import Habitat
+    fields, radius = _desert(), 60.0
+    irrigated = irrigated_cells(fields, radius_km=radius)
+    windows = agricultural_calendar_fields(fields, radius_km=radius)["growing_window_count"]
+    assert (windows[:, 4] == 4).all() and irrigated[:, 4].all()
+    mid = slice(3, 9)                                  # 12-15 km cells, away from the poles
+    assert (windows[mid, 2:7] > 0).all()               # within 35 km of the river
+    for col in (13, 16, 19, 22, 27):                   # desert, stream, salt shores, dry river
+        assert (windows[mid, col] == 0).all() and not irrigated[mid, col].any(), col
+    assert windows[6, 8] > 0 and windows[6, 11] > 0    # the fresh lake's shores
+    limits = seasons_farming_limits(fields, radius_km=radius)
+    assert limits["too_dry"][mid, 13].all() and limits["too_dry"][mid, 27].all()
+    assert not limits["too_dry"][:, 4].any() and not limits["too_cold"].any()
+    # A place reads what the map draws, and says whether it is watered.
+    rows, cols = np.array([3, 3, 6, 9]), np.array([4, 13, 8, 27])
+    at = growing_scores_at(fields, rows, cols, radius_km=radius, if_watered=True)
+    np.testing.assert_array_equal((at["scores"] >= 0.55).sum(axis=0), windows[rows, cols])
+    np.testing.assert_array_equal(at["irrigated"], irrigated[rows, cols])
+    assert (at["scores_if_watered"].max(axis=0) >= 0.55).all()
+    # The calendar waters no field the species ranges' paddy and date palm
+    # do not grow beside ("beside a big river or lake"); they grow beside the
+    # salt lake and the river that runs dry as well, where a town with no
+    # window is too dry and its market credits no crop.
+    fields["temp_annual"] = np.full(fields["land"].shape, 22.0)
+    fields["temp_coldest"] = np.full(fields["land"].shape, 12.0)
+    beside = Habitat(fields, radius_km=radius).water == 1.0
+    others = irrigated_cells({"lake": fields["lake"] & (fields["lake_regime_id"] == 3),
+                              "is_river": fields["is_river"] & (fields["channel_regime_id"] == 2),
+                              "drainage_km2": fields["drainage_km2"]}, radius_km=radius)
+    np.testing.assert_array_equal(beside, irrigated | others)
+    # Without channel regimes every great river waters; without catchments
+    # only the fresh lakes do; without lake regimes every lake.
+    del fields["channel_regime_id"]
+    assert irrigated_cells(fields, radius_km=radius)[:, 27].all()
+    del fields["drainage_km2"]
+    assert not irrigated_cells(fields, radius_km=radius)[:, 4].any()
+    del fields["lake_regime_id"]
+    assert irrigated_cells(fields, radius_km=radius)[6, 22]
+    # The one-season-at-a-time reading agrees with the whole calendar.
+    fields = _desert()
+    best = growing_conditions(fields, radius_km=radius, best_only=True)["best"]
+    np.testing.assert_array_equal(
+        best, growing_conditions(fields, radius_km=radius)["scores"].max(axis=0))
+
+
 def test_agricultural_recipe_is_explicitly_four_sample_not_monthly():
     recipe = derived_map_recipe("agricultural_calendar")
     assert recipe["composite"]["window_count"] \
