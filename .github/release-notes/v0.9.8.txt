@@ -536,6 +536,22 @@ recorded here before Delta V7 is released.
   its market and how far, market resource rows say how many towns their goods
   come from, and the Bronze and Iron Age maps say they count every deposit,
   worked or not.
+- **Bought goods take the direct road.** A good from another market was priced
+  to that market's town and back out to its maker, sometimes doubling back. It
+  now follows the route straight to the nearest town that makes it: 185
+  overpriced goods on the default test world are gone.
+- **Furs need a winter, pulp needs a chemical.** Furs come only where the
+  coldest month freezes, not from 437 of 441 towns, and wood pulp needs
+  sulphur, lime or potash as well as timber, so paper is no longer at every
+  market.
+- **Market goods lists show what sets each market apart.** Its famous good
+  comes first, then what few markets hold; shared staples are summarised.
+  Forest towns no longer say the land gives charcoal.
+- **Goods rows say whose they are.** A market's row names what its seat itself
+  makes. A realm's exports come from its own ground; what towns outside its
+  borders bring is listed as passed on, with those towns named.
+- **Small sea realms say why they have no fleet.** The military notes explain
+  when a realm's sea share cannot crew one squadron.
 - **Settlements too cold to farm are no longer farmland.** A settlement's
   character ignored temperature: a regional centre on tundra at 81.8° S,
   warmest month 3 °C, was a "rain-fed agrarian heartland". Where no month
