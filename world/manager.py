@@ -334,6 +334,8 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
     if os.path.dirname(world_dir) != os.path.realpath(worlds_dir()) or \
             not os.path.isdir(world_dir):
         return None
+    from .political_maps import ensure_saved
+    ensure_saved(world_dir)
     cached = next((item for item in get_index().get("worlds", [])
                    if item.get("id") == world_id), None)
     world = _entry_from_dir(world_id, cached, include_summary=True)

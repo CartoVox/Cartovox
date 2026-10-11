@@ -26,16 +26,120 @@ def political_world(tmp_path):
     return path
 
 
-def test_layers_are_listed_beside_realms_without_creating_missing_divisions(tmp_path):
+def test_missing_divisions_are_generated_and_listed_beside_realms(tmp_path, monkeypatch):
     path = _saved_world(tmp_path)
     catalog = build_map_catalog("test", str(path))
     views = catalog["views"]
     index = next(i for i, view in enumerate(views) if view["id"] == "realms")
     assert [view["id"] for view in views[index:index + 3]] == ["realms", "states", "counties"]
     for view in views[index + 1:index + 3]:
-        assert view["group"] == "life_society" and not view["available"]
-        assert "Political hierarchy" in view["contract"]["availability"]["message"]
-        assert dynamic_map_spec(str(path), view["id"]) is None
+        assert view["group"] == "life_society" and view["available"]
+        assert dynamic_map_spec(str(path), view["id"]) is not None
+    assert provinces.read(str(path))["provinces"] and divisions.named_rows(str(path))
+    assert (path / "codex/_generated/Divisions.md").is_file()
+    saved = {name: ((path / name).read_bytes(), (path / name).stat().st_mtime_ns)
+             for name in (provinces.FILE, provinces.RASTER, divisions.FILE, divisions.RASTER,
+                          "world_lore.json", "world_summary.json")}
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Existing divisions must be reused")
+
+    monkeypatch.setattr(provinces, "divide", unexpected)
+    monkeypatch.setattr(divisions, "divide", unexpected)
+    build_map_catalog("test", str(path))
+    political_maps.ensure_saved(str(path))
+    assert saved == {name: ((path / name).read_bytes(), (path / name).stat().st_mtime_ns)
+                     for name in saved}
+
+
+def test_missing_counties_keep_existing_states_and_applied_world_edits(tmp_path):
+    path = _saved_world(tmp_path)
+    save_lore_overrides(str(path), {"provinces": {"depth": 3, "size": "more", "edits": {
+        "province_C1": {"name": "Harbour State", "description": "The signed charter."}}}})
+    reapply_to_world(str(path))
+    before = {name: (path / name).read_bytes() for name in (provinces.FILE, provinces.RASTER)}
+    lore = json.loads((path / "world_lore.json").read_text())
+    lore["realms"][0]["notes"] = "Keep this directly saved world note."
+    (path / "world_lore.json").write_text(json.dumps(lore))
+    divisions.remove(str(path))
+    political_maps.ensure_saved(str(path))
+    assert all((path / name).read_bytes() == data for name, data in before.items())
+    assert json.loads((path / "world_lore.json").read_text()) == lore
+    assert divisions.read(str(path))["depth"] == 3
+    assert any(row["parent_name"] == "Harbour State" for row in divisions.named_rows(str(path)))
+    assert dynamic_map_spec(str(path), "counties") is not None
+
+
+def test_saved_depth_and_size_are_reused_without_override_keys(tmp_path):
+    from world.lore_override import get_lore_overrides
+    path = _saved_world(tmp_path)
+    save_lore_overrides(str(path), {"provinces": {"depth": 3, "size": "more",
+                                                "realm_depths": {"realm_0": 2}}})
+    reapply_to_world(str(path))
+    before = {name: (path / name).read_bytes() for name in
+              (provinces.FILE, provinces.RASTER, divisions.FILE, divisions.RASTER)}
+    (path / "lore_overrides.json").unlink()
+    political_maps.ensure_saved(str(path))
+    settings = get_lore_overrides(str(path))["provinces"]
+    assert settings["depth"] == 3 and settings["size"] == "more"
+    assert settings["realm_depths"] == {"realm_0": 2}
+    assert divisions.named_rows(str(path))
+    assert all((path / name).read_bytes() == data for name, data in before.items())
+
+
+def test_an_explicit_states_only_world_does_not_gain_counties(tmp_path):
+    path = _saved_world(tmp_path)
+    save_lore_overrides(str(path), {"provinces": {"depth": 1}})
+    political_maps.ensure_saved(str(path))
+    assert dynamic_map_spec(str(path), "states") is not None
+    assert dynamic_map_spec(str(path), "counties") is None
+    assert not (path / divisions.FILE).exists()
+
+
+@pytest.mark.parametrize("filename", [provinces.RASTER, divisions.RASTER])
+def test_a_missing_ownership_archive_is_repaired(political_world, filename):
+    (political_world / filename).unlink()
+    political_maps.ensure_saved(str(political_world))
+    assert dynamic_map_spec(str(political_world), "states") is not None
+    assert dynamic_map_spec(str(political_world), "counties") is not None
+
+
+def test_simultaneous_first_reads_generate_once(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    path = _saved_world(tmp_path)
+    calls = []
+    original = divisions.divide
+
+    def counted(*args, **kwargs):
+        calls.append(1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(divisions, "divide", counted)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(political_maps.ensure_saved, [str(path)] * 4))
+    assert len(calls) == 1
+    assert dynamic_map_spec(str(path), "counties") is not None
+
+
+@pytest.mark.parametrize("filename,damaged", [
+    ("world_lore.json", b"{broken lore"),
+    ("world_summary.json", b"{broken summary"),
+    ("world_data.npz", b"PK\x03\x04broken archive"),
+])
+def test_missing_divisions_never_replace_unreadable_world_data(tmp_path, filename, damaged):
+    path = _saved_world(tmp_path)
+    (path / filename).write_bytes(damaged)
+    political_maps.ensure_saved(str(path))
+    assert (path / filename).read_bytes() == damaged
+    assert not (path / provinces.FILE).exists() and not (path / divisions.FILE).exists()
+    assert dynamic_map_spec(str(path), "counties") is None
+
+
+@pytest.mark.parametrize("phase", ["preparing", "writing"])
+def test_an_active_build_supplies_its_own_divisions(tmp_path, phase):
+    path = _saved_world(tmp_path)
+    (path / "publication_state.json").write_text(json.dumps({"phase": phase}))
+    political_maps.ensure_saved(str(path))
     assert not (path / provinces.FILE).exists() and not (path / divisions.FILE).exists()
 
 

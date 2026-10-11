@@ -9,6 +9,45 @@ from world.config import CONFIG
 from world.scientific_validation import validate_saved_archive, validate_saved_world
 
 
+def test_new_world_publishes_states_and_counties_without_a_manual_lore_save(tmp_path, monkeypatch):
+    import numpy as np
+    from world import divisions, political_maps, provinces
+    from world.map_catalog import build_map_catalog
+    from world.publication import verify
+    cfg = replace(CONFIG, seed=24681357, width=180, height=90, out_dir=str(tmp_path),
+                  moisture_iterations=12, current_iterations=20, erosion_passes=1,
+                  n_cradles=4, n_secondary=6, n_towns=40,
+                  generate_city_maps=False, fantasy_enabled=False)
+    build_world(cfg, atlas_enabled=False, prepare_deferred_atlas=False)
+    first = provinces.read(str(tmp_path))
+    deeper = divisions.read(str(tmp_path))
+    assert first["provinces"] and deeper["depth"] == 2
+    counties = next(entry["divisions"] for entry in deeper["levels"] if entry["level"] == 2)
+    assert counties
+    parents = {row["id"]: index for index, row in enumerate(first["provinces"])}
+    with np.load(tmp_path / provinces.RASTER) as states, np.load(tmp_path / divisions.RASTER) as saved:
+        for index, county in enumerate(counties):
+            cells = saved["level2"] == index
+            assert cells.any() and np.all(states["province"][cells] == parents[county["parent_id"]])
+    record = json.loads((tmp_path / "publication_state.json").read_text())
+    assert divisions.FILE in record["files"] and divisions.RASTER in record["files"]
+    assert verify(tmp_path)["verified"]
+    before = {name: (tmp_path / name).read_bytes() for name in
+              (provinces.FILE, provinces.RASTER, divisions.FILE, divisions.RASTER)}
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Opening a new world must reuse its generated hierarchy")
+
+    monkeypatch.setattr(provinces, "divide", unexpected)
+    monkeypatch.setattr(divisions, "divide", unexpected)
+    political_maps.ensure_saved(str(tmp_path))
+    views = {row["id"]: row for row in build_map_catalog("test", str(tmp_path))["views"]}
+    assert views["states"]["available"] and views["counties"]["available"]
+    assert all((tmp_path / name).read_bytes() == data for name, data in before.items())
+    assert verify(tmp_path)["verified"]
+    assert (tmp_path / "codex/_generated/Divisions.md").is_file()
+
+
 @pytest.mark.parametrize('numerical,summary', [(False, False), (False, True), (True, False)])
 def test_replacing_a_world_cannot_publish_disabled_files_from_its_previous_build(tmp_path, numerical, summary):
     from world.publication import verify

@@ -701,7 +701,8 @@ def geometry_for(world_dir: str, lore: Mapping[str, Any], overrides: Any) -> Dic
     author asked for is not the one there (or it was never divided)."""
     size = clean_overrides(overrides)["size"]
     geometry = read(world_dir)
-    if geometry is None or geometry.get("size") != size:
+    if (geometry is None or not os.path.isfile(os.path.join(world_dir, RASTER))
+            or geometry.get("size") != size):
         divided = divide_saved_world(world_dir, lore, size)
         if divided is None:
             return copy.deepcopy(geometry or {})

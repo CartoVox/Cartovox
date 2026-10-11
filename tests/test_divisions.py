@@ -196,6 +196,7 @@ def test_a_saved_world_is_divided_deeper_only_when_asked_and_every_reader_agrees
     from world.regional_projects import update_regional_projects
 
     world_dir = _saved_world(tmp_path)
+    save_lore_overrides(str(world_dir), {"provinces": {"depth": 1}})
     reapply_to_world(str(world_dir))
     assert not (world_dir / divisions.FILE).exists() and divisions.current(str(world_dir)) is None
     ids = {row["id"] for row in build_lore_overlay(str(world_dir))["categories"]}
@@ -256,12 +257,12 @@ def test_a_saved_world_is_divided_deeper_only_when_asked_and_every_reader_agrees
         update_regional_projects(str(world_dir), {"action": "open_region", "region_id": "division:d2_nowhere"})
 
     # Back to the provinces alone: the deeper files go.
-    save_lore_overrides(str(world_dir), {"provinces": {"size": "balanced", "edits": {}}})
+    save_lore_overrides(str(world_dir), {"provinces": {"size": "balanced", "depth": 1, "edits": {}}})
     reapply_to_world(str(world_dir))
     assert not (world_dir / divisions.FILE).exists() and divisions.named_rows(str(world_dir)) == []
 
 
-def test_the_editor_keeps_the_depth_only_when_deeper_than_the_provinces():
+def test_the_editor_keeps_a_deliberately_shallow_depth():
     node = shutil.which("node")
     if not node:
         pytest.skip("node is not installed")
@@ -275,7 +276,7 @@ process.stdout.write(JSON.stringify([deep,flat,kept,cleared,p.termWord('{{}} Shi
     deep, flat, kept, cleared, word = json.loads(
         subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
     assert deep == {"size": "balanced", "depth": 3, "edits": {"d2_t1": {"name": "Low Weald"}}}
-    assert flat == {"size": "balanced", "edits": {}}
+    assert flat == {"size": "balanced", "depth": 1, "edits": {}}
     assert kept == {"size": "more", "depth": 4, "edits": {}}
     assert cleared == {"size": "more", "depth": 2, "edits": {}}
     assert word == "Shire"
@@ -322,7 +323,7 @@ def test_a_realm_can_be_divided_deeper_or_shallower_than_the_world():
 def test_a_realms_own_depth_divides_the_saved_world_again(tmp_path):
     from world.lore_override import reapply_to_world, save_lore_overrides
     world_dir = _saved_world(tmp_path)
-    save_lore_overrides(str(world_dir), {"provinces": {"size": "balanced", "edits": {},
+    save_lore_overrides(str(world_dir), {"provinces": {"size": "balanced", "depth": 1, "edits": {},
                                                        "realm_depths": {"realm_0": 2}}})
     reapply_to_world(str(world_dir))
     rows = divisions.named_rows(str(world_dir))
@@ -330,7 +331,7 @@ def test_a_realms_own_depth_divides_the_saved_world_again(tmp_path):
     saved = json.loads((world_dir / divisions.FILE).read_text())
     assert saved["world_depth"] == 1 and saved["realm_depths"] == {"realm_0": 2}
     # Given back to the world's depth, the deeper files go.
-    save_lore_overrides(str(world_dir), {"provinces": {"size": "balanced", "edits": {}}})
+    save_lore_overrides(str(world_dir), {"provinces": {"size": "balanced", "depth": 1, "edits": {}}})
     reapply_to_world(str(world_dir))
     assert not (world_dir / divisions.FILE).exists()
 
@@ -403,6 +404,7 @@ def test_a_crowded_level_names_its_largest_divisions(tmp_path, monkeypatch):
 def test_the_vault_has_a_page_for_every_division_only_when_divided_deeper(tmp_path):
     from world.lore_override import reapply_to_world, save_lore_overrides
     world_dir = _saved_world(tmp_path)
+    save_lore_overrides(str(world_dir), {"provinces": {"depth": 1}})
     reapply_to_world(str(world_dir))
     generated = world_dir / "codex" / "_generated"
     assert generated.is_dir()
@@ -434,6 +436,7 @@ def test_a_towns_page_and_dossier_name_the_divisions_it_sits_in(tmp_path):
     from world.gazetteer import build_gazetteer_entry
     from world.lore_override import reapply_to_world, save_lore_overrides
     world_dir = _saved_world(tmp_path)
+    save_lore_overrides(str(world_dir), {"provinces": {"depth": 1}})
     reapply_to_world(str(world_dir))
     generated = world_dir / "codex" / "_generated"
     lore = json.loads((world_dir / "world_lore.json").read_text())
@@ -489,8 +492,8 @@ const kept=p.withoutProvinces(own,[]);
 process.stdout.write(JSON.stringify([own,same,back,kept]));"""
     own, same, back, kept = json.loads(
         subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
-    assert own == {"size": "balanced", "realm_depths": {"realm_0": 3}, "edits": {}}
+    assert own == {"size": "balanced", "depth": 1, "realm_depths": {"realm_0": 3}, "edits": {}}
     # At the world's own depth a realm has nothing of its own to keep.
     assert same == {"size": "balanced", "depth": 3, "edits": {}}
-    assert back == {"size": "balanced", "edits": {}}
+    assert back == {"size": "balanced", "depth": 1, "edits": {}}
     assert kept == own

@@ -406,6 +406,10 @@ def _side_effect(method: str, pattern: str) -> str:
             return "local-index-rebuild"
         if pattern == "/api/search":
             return "read-with-index-cache"
+        if (pattern == "/api/worlds/{world_id}" or pattern.endswith((
+                "/maps", "/lore-map", "/cartographer-packs", "/dynamic-map"))):
+            # Opening legacy political maps may complete missing saved divisions.
+            return "derived-artifact-write"
         if pattern.endswith((
                 "/downscale/image", "/erosion-lab/overlay",
                 "/export/mercator", "/export/projection",
@@ -417,7 +421,7 @@ def _side_effect(method: str, pattern: str) -> str:
         if any(marker in pattern for marker in (
                 "/scaled-map", "/map-tile", "/styles/", "/deposits")):
             return "local-cache-write"
-        if pattern.endswith(("/downscale", "/dynamic-map", "/meaning")):
+        if pattern.endswith(("/downscale", "/meaning")):
             return "read-only-computation"
         return "read-only"
     if pattern in READ_COMPUTE_POSTS or pattern.endswith(READ_COMPUTE_SUFFIXES):

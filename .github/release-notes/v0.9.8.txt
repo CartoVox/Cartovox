@@ -1233,8 +1233,13 @@ recorded here before Delta V7 is released.
 - **States and Counties are map layers.** Find them under Life & settlement
   beside Realm territories. Each colours the saved divisions at its own level,
   with names, borders, places and individual territory filters. The layers
-  follow your custom political titles and names; create missing divisions in
-  Political hierarchy. Each map remembers its own border and place choices.
+  follow your custom political titles and names, edited in Political hierarchy.
+  Each map remembers its own border and place choices.
+- **Political divisions are ready by default.** New worlds generate both
+  subdivision levels during creation. Opening an older world fills in missing
+  divisions from its saved realm territories, reusing existing data and keeping
+  names, custom titles and deliberate hierarchy settings. An author can still
+  choose provinces only; very small territories may remain undivided.
 - **Countries, states and counties on the map.** Political hierarchy is
   accessible from Realms & settlements and Map appearance's Borders and
   places. Choose country → state → county, kingdom → duchy → county, or

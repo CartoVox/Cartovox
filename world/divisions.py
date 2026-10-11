@@ -7,8 +7,8 @@ levels below the realm the world is divided (``lore_overrides.provinces.depth``,
 1 to 4), and may give one realm a depth of its own
 (``lore_overrides.provinces.realm_depths``, by realm id): a great kingdom
 counted down to its baronies beside a city state left in its provinces. One
-is the provinces alone, and the default: a world that never asks has none of
-this. Each deeper level divides every division of the level above
+is the provinces alone; new worlds default to two levels. Each deeper level
+divides every division of the level above
 the way the provinces divide a realm. The parent's own seat is always one of
 the seats and its other settlements come next, the greatest first; the parts
 are grown from the seats over the ground by travel cost, so a county's border
@@ -58,6 +58,7 @@ FILE = "divisions.json"
 RASTER = "divisions.npz"
 
 MAX_DEPTH = 4
+DEFAULT_DEPTH = 2
 DEPTH_LABELS = {1: "Provinces only", 2: "Two levels", 3: "Three levels", 4: "Four levels"}
 #: How many parts a division is cut into, at each of the provinces' sizes.
 CHILDREN = {"fewer": 3, "balanced": 4, "more": 5}
@@ -123,6 +124,23 @@ def clean_depth(value: Any) -> int:
 
 def depth_of(overrides: Any) -> int:
     return clean_depth((overrides or {}).get("depth") if isinstance(overrides, Mapping) else 1)
+
+
+def settings_for(world_dir: str, overrides: Any) -> Dict[str, Any]:
+    """Use explicit hierarchy choices, then saved divisions, then defaults.
+
+    A legacy world may have divisions without a corresponding override key.
+    Reading it must retain that depth and size rather than replace its data.
+    """
+    settings = dict(overrides) if isinstance(overrides, Mapping) else {}
+    saved = read(world_dir) or {}
+    first = provinces.read(world_dir) or {}
+    settings.setdefault("depth", clean_depth(saved.get("world_depth", saved.get("depth", DEFAULT_DEPTH))))
+    settings.setdefault("size", first.get("size") or saved.get("size") or "balanced")
+    if ((not isinstance(overrides, Mapping) or "depth" not in overrides)
+            and "realm_depths" not in settings and saved.get("realm_depths")):
+        settings["realm_depths"] = dict(saved["realm_depths"])
+    return settings
 
 
 def realm_depths_of(overrides: Any) -> Dict[str, int]:
@@ -644,6 +662,7 @@ def geometry_for(world_dir: str, overrides: Any, province_geometry: Optional[Map
     depth or size the author asked for, the provinces under them, or the
     ground changed. None for a world divided only into provinces, whose
     files, if it had any, are removed."""
+    overrides = settings_for(world_dir, overrides)
     depth = depth_of(overrides)
     realm_depths = realm_depths_of(overrides)
     size = provinces.clean_overrides(overrides)["size"]
@@ -656,7 +675,8 @@ def geometry_for(world_dir: str, overrides: Any, province_geometry: Optional[Map
     if raster is None or elevation is None or elevation.shape != raster.shape:
         return None
     geometry = read(world_dir)
-    if (geometry is None or geometry.get("depth") != deepest(overrides) or geometry.get("size") != size
+    if (geometry is None or not os.path.isfile(os.path.join(world_dir, RASTER))
+            or geometry.get("depth") != deepest(overrides) or geometry.get("size") != size
             or geometry.get("world_depth", geometry.get("depth")) != depth
             or (geometry.get("realm_depths") or {}) != realm_depths
             or geometry.get("basis") != _basis(raster, rows, elevation)):
@@ -685,7 +705,7 @@ def current(world_dir: str) -> Optional[Dict[str, Any]]:
     """
     root = os.path.realpath(world_dir)
     watched = ("lore_overrides.json", provinces.RASTER, provinces.FILE, "world_data.npz",
-               FILE, "world_summary.json", "world_lore.json")
+               FILE, RASTER, "world_summary.json", "world_lore.json")
     stamp = input_stamp(root, watched)
     cached = _CURRENT.get(root)
     if cached and cached[0] == stamp:

@@ -1,9 +1,10 @@
-"""Authors find first and second political divisions in the map library."""
+"""Authors find automatically generated political divisions in the map library."""
+import json
 import pytest
 from playwright.sync_api import expect
 
 from test_divisions_flow import open_view_menu
-from test_provinces_flow import open_and_divide, province_page  # noqa: F401
+from test_provinces_flow import WORLD_ID, open_and_divide, province_page  # noqa: F401
 
 pytestmark = pytest.mark.e2e
 
@@ -29,7 +30,7 @@ def test_states_and_counties_are_discoverable_distinct_maps(province_page, tmp_p
     expect(page.locator('[data-layer="states"]')).to_be_enabled()
     expect(page.locator('[data-layer="counties"]')).to_be_disabled()
     counties = page.locator('[data-layer="counties"]')
-    assert "Political hierarchy" in (counties.get_attribute('data-tip') or counties.get_attribute('title'))
+    assert "provinces only" in (counties.get_attribute('data-tip') or counties.get_attribute('title'))
     listed = page.locator('#layer-bar [data-layer]').evaluate_all("nodes => nodes.map(node => node.dataset.layer)")
     index = listed.index('realms')
     assert listed[index:index + 3] == ['realms', 'states', 'counties']
@@ -65,3 +66,29 @@ def test_states_and_counties_are_discoverable_distinct_maps(province_page, tmp_p
     open_view_menu(page)
     expect(page.locator('[data-political-layer="capitals"]')).not_to_be_checked()
     expect(page.locator('[data-political-layer="divisions_2"]')).not_to_be_checked()
+
+
+def test_opening_a_world_fills_missing_states_and_counties_without_an_editor_save(province_page):
+    page = province_page.page
+    world = province_page.server.data_root / "worlds" / WORLD_ID
+    overrides = json.loads((world / "lore_overrides.json").read_text())
+    overrides.pop("provinces", None)
+    (world / "lore_overrides.json").write_text(json.dumps(overrides))
+    page.get_by_role("button", name="Open Province Test World", exact=True).click()
+    page.locator("#active-world-badge").wait_for(state="hidden")
+    page.wait_for_function("() => state.activeWorldId === 'world_provinces_fixture'")
+    show_layer(province_page, "states")
+    page.locator('.lore-route.is-provinces').first.wait_for(state='attached')
+    expect(page.locator('.lore-route.is-divisions_2')).to_have_count(0)
+    show_layer(province_page, "counties")
+    page.locator('.lore-route.is-divisions_2').first.wait_for(state='attached')
+    assert "County" in page.locator('#map-layer-legend').inner_text()
+    saved = {name: (world / name).read_bytes() for name in
+             ("provinces.json", "provinces.npz", "divisions.json", "divisions.npz")}
+    # Repeat the actual world-open API call, then switch maps again. Ownership
+    # remains byte-for-byte the same, rather than being regenerated on reads.
+    response = page.evaluate(f"fetch('/api/worlds/{WORLD_ID}').then(r => r.json())")
+    assert response["id"] == WORLD_ID
+    show_layer(province_page, "states")
+    show_layer(province_page, "counties")
+    assert all((world / name).read_bytes() == data for name, data in saved.items())

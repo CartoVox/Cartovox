@@ -203,9 +203,9 @@ const after=p.nextOverrides({{size:'balanced',edits:{{province_t9:{{name:'Old'}}
 const cleared=p.withoutProvinces({{size:'more',edits:{{province_t3:{{name:'x'}},province_t9:{{name:'y'}}}}}},['province_t3']);
 process.stdout.write(JSON.stringify([after,cleared]));"""
     after, cleared = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
-    assert after == {"size": "more", "edits": {"province_t9": {"name": "Old"},
+    assert after == {"size": "more", "depth": 1, "edits": {"province_t9": {"name": "Old"},
                                                "province_t3": {"name": "Ridge March", "description": "Held."}}}
-    assert cleared == {"size": "more", "edits": {"province_t9": {"name": "y"}}}
+    assert cleared == {"size": "more", "depth": 1, "edits": {"province_t9": {"name": "y"}}}
 
 
 def test_a_realm_seated_in_a_centre_or_a_town_has_that_place_for_its_capital():

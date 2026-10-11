@@ -508,6 +508,9 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     data_path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(data_path):
         return None
+    if view_id in {"states", "counties"}:
+        from .political_maps import ensure_saved
+        ensure_saved(world_dir)
     if seasonal_source_issue(world_dir, view_id):
         return None
     if any(not os.path.isfile(os.path.join(world_dir, filename))

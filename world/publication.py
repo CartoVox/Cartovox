@@ -29,6 +29,7 @@ RECORD_FILES = frozenset({
     "hydrology_graph.json", "tectonic_provenance.json", "moisture_provenance.json",
     "orbital_forcing.json", "climate_coupling.json", "physiography.json", "aquifers.json", "domestication.json",
     "ridge_skeleton.json", "ridge_skeleton.geojson", "provinces.json", "provinces.npz",
+    "divisions.json", "divisions.npz",
     "atlas_source.json", "atlas_fields.npz", "transport_source.json", "WORLDBOOK.md",
     "terrain_import.json", "nation_brief_report.json", "realm_handbooks.zip", "vectors_bundle.zip",
     "terrain_datum_migration.json",

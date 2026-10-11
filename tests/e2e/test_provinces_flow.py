@@ -36,6 +36,11 @@ def province_page(atlas_page):
         summary["names"]["cities"].update({"t1": "Northwick", "t2": "Southwick", "t3": "Highcross",
                                            "t4": "Lowcross", "t5": "Midden"})
         (path / "world_summary.json").write_text(json.dumps(summary))
+        # These editor journeys exercise an author's deliberate states-only
+        # choice before changing depth. Automatic defaults have their own flow.
+        overrides = json.loads((path / "lore_overrides.json").read_text())
+        overrides["provinces"] = {"depth": 1}
+        (path / "lore_overrides.json").write_text(json.dumps(overrides))
         atlas_page.reload()
         yield atlas_page
     finally:
@@ -43,7 +48,7 @@ def province_page(atlas_page):
 
 
 def open_and_divide(province_page):
-    """Open the province world in the lore editor and divide it, as an author first would."""
+    """Open the automatically divided province world in the lore editor."""
     page = province_page.page
     page.get_by_role("button", name="Open Province Test World", exact=True).click()
     page.wait_for_function("""() => document.getElementById('active-world-title')?.textContent
@@ -59,10 +64,8 @@ def open_and_divide(province_page):
     sections.select_option("le-provinces")
     expect(page.locator("#le-provinces")).to_be_visible()
     keep = page.locator("#le-provinces-keep")
-    expect(page.locator("#le-provinces-rows")).to_contain_text("not been divided into provinces yet")
-    expect(keep).to_have_text("Divide every realm")
-    keep.click()
-    page.locator("#le-provinces-status").filter(has_text="Every realm divided: 2 provinces in Westreach").wait_for()
+    expect(page.locator("#le-provinces .le-province")).to_have_count(2)
+    expect(keep).to_have_text("Keep these provinces")
 
 
 def test_a_world_is_divided_and_a_province_named(province_page, tmp_path):

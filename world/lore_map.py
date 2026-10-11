@@ -264,6 +264,8 @@ def _summary_rows(summary: Mapping[str, Any], key: str) -> Iterable[Mapping[str,
 
 def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
     """Return a deduplicated, map-ready set of lore and author features."""
+    from .political_maps import ensure_saved
+    ensure_saved(world_dir)
     summary = _json(os.path.join(world_dir, "world_summary.json"), {})
     if not isinstance(summary, Mapping) or not summary:
         raise FileNotFoundError("This world has no saved summary")

@@ -108,21 +108,26 @@ _SETTLEMENT_ORDER = {"C": 0, "s": 1, "t": 2}
 
 
 def get_lore_overrides(world_dir: str) -> Dict[str, Any]:
-    """Load lore_overrides.json, or an empty override set."""
+    """Load canon edits with saved or default political hierarchy settings."""
     path = os.path.join(world_dir, "lore_overrides.json")
-    if not os.path.exists(path):
-        return copy.deepcopy(EMPTY_OVERRIDES)
     # Absent means "no canon edits". Unreadable is refused rather than
     # defaulted: an empty override set that loads without complaint is
     # indistinguishable from erased edits, and the next save makes it so.
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, ValueError) as exc:
-        raise UnreadableProjectFile(path, str(exc)) from exc
+    data = {}
+    if os.path.exists(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError) as exc:
+            raise UnreadableProjectFile(path, str(exc)) from exc
     if not isinstance(data, dict):
         raise UnreadableProjectFile(path, "not a JSON object")
-    return _merge_defaults(data)
+    from .divisions import settings_for
+    merged = _merge_defaults(data)
+    province_settings = merged.get("provinces")
+    merged["provinces"] = {**(province_settings if isinstance(province_settings, dict) else {}),
+                           **settings_for(world_dir, data.get("provinces"))}
+    return merged
 
 
 def save_lore_overrides(world_dir: str, data: Dict[str, Any]):
@@ -1003,8 +1008,8 @@ def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans
     from .regiments import stations as regiment_stations
     division = province_geometry(world_dir, lore, ov.get("provinces"))
     lore["provinces"] = division.get("provinces") or []
-    # Each province divided further, as deep as the author asked (and not
-    # at all unless they did). The divisions are written beside the world,
+    # Each province divided further, with two levels as the initial default
+    # and the author's own depth thereafter. Written beside the world,
     # not into its lore: a world four levels deep has thousands of them.
     from .divisions import geometry_for as deeper_geometry
     deeper_geometry(world_dir, ov.get("provinces"), division)

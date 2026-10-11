@@ -2143,6 +2143,21 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     # Every realm's arms, drawn from the finished lore (an author's own
     # design included) before the Compendium that shows them.
     provinces.write(out_dir, province_geometry, province_raster)
+    # Publish the political hierarchy before its Compendium pages are built.
+    # Use this build's fields even when saving the numerical archive is off.
+    from . import divisions
+    political_settings = author_lore.get("provinces") or {}
+    if divisions.deepest(political_settings) > 1 and province_geometry["provinces"]:
+        division_geometry, division_rasters = divisions.divide(
+            province_raster, province_geometry["provinces"], elev, hyd.drainage_km2, stats,
+            radius_km=float(cfg.radius_km), seed=int(cfg.seed),
+            depth=divisions.depth_of(political_settings),
+            size=provinces.clean_overrides(political_settings)["size"],
+            names=named, specs=installed_specs(),
+            realm_depths=divisions.realm_depths_of(political_settings))
+        divisions.write(out_dir, division_geometry, division_rasters)
+    else:
+        divisions.remove(out_dir)
     from . import heraldry
     stats["arms"] = heraldry.summary_rows(
         heraldry.write(out_dir, lore=lore_data, summary=stats, seed=int(cfg.seed)))

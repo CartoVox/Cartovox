@@ -212,7 +212,7 @@ def test_one_realm_divided_deeper_than_the_world(province_page):
     expect(page.locator("#le-provinces-realm-depth")).to_have_value("2")
     expect(page.locator("[data-province-open]").first).to_contain_text("counties")
     overrides = page.evaluate("state.loreOverrides.provinces")
-    assert overrides.get("realm_depths") == {"realm_0": 2} and "depth" not in overrides
+    assert overrides.get("realm_depths") == {"realm_0": 2} and overrides["depth"] == 1
     # Back to the world's depth: no counties left to open.
     page.locator("#le-provinces-realm-depth").select_option("")
     page.locator("#le-provinces-keep").click()

@@ -643,12 +643,12 @@ STATIC_MAP_VIEWS = (
     {
         "id": "states", "group": "life_society", "title": "States",
         "filename": "__dynamic_states.png", "inspectable": True,
-        "description": "First-level territories within each realm: states, provinces or your own titles. Create them in Political hierarchy under Realms & settlements, or Map appearance's Borders and places.",
+        "description": "First-level territories within each realm: states, provinces or your own titles. Generated automatically from saved realms; edit them in Political hierarchy under Realms & settlements or Borders and places.",
     },
     {
         "id": "counties", "group": "life_society", "title": "Counties",
         "filename": "__dynamic_counties.png", "inspectable": True,
-        "description": "Second-level territories within states or provinces: counties, districts or your own titles. Set Political hierarchy to at least two subdivision levels to create them.",
+        "description": "Second-level territories within states or provinces: counties, districts or your own titles. Generated automatically by default; a world deliberately set to provinces only, or with too little ground to subdivide, has none.",
     },
     {
         "id": "border_trade", "group": "life_society",

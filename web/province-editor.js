@@ -24,8 +24,8 @@
 
   /* The author's provinces once these rows are kept as shown: a name that is
      the world's own is not an edit, and a row with nothing of the author's
-     left in it gives its province back to the world. A depth is kept only
-     when the world is divided deeper than its provinces, and a realm's own
+     left in it gives its province back to the world. Keep an explicit depth
+     so choosing provinces alone overrides automatic counties. A realm's own
      depth (``realmDepths``, by realm id; null for the world's) only when it
      differs from the world's. */
   function nextOverrides(current, rows, size, depth, realmDepths) {
@@ -40,7 +40,7 @@
     }
     const levels = Number(depth ?? current?.depth ?? 1) || 1;
     const realms = ownDepths({...(current?.realm_depths || {}), ...(realmDepths || {})}, levels);
-    return {size: size || current?.size || 'balanced', ...(levels > 1 ? {depth: levels} : {}),
+    return {size: size || current?.size || 'balanced', depth: levels,
       ...(Object.keys(realms).length ? {realm_depths: realms} : {}), ...hierarchyNames(current), edits};
   }
 
@@ -57,7 +57,7 @@
     const drop = new Set(ids.map(String));
     const levels = Number(current?.depth || 1);
     const realms = ownDepths(current?.realm_depths, levels);
-    return {size: current?.size || 'balanced', ...(levels > 1 ? {depth: levels} : {}),
+    return {size: current?.size || 'balanced', depth: levels,
       ...(Object.keys(realms).length ? {realm_depths: realms} : {}),
       ...hierarchyNames(current),
       edits: Object.fromEntries(Object.entries(current?.edits || {}).filter(([id]) => !drop.has(id)))};
