@@ -11,7 +11,10 @@ def test_early_candidate_can_be_kept_compared_and_carried_through_completion(atl
         page.get_by_role('button', name='Generate a new world').click()
         page.get_by_role('button', name='Writing and world building').click()
     page.locator('#brief-thesis').fill('A world of rival kingdoms and coast roads.')
-    page.locator('#brief-budget').select_option('24')
+    # Deep: with Quick's 24 seeds the first passing world could arrive in the
+    # search's last poll, and the journey then saw a finished grid, not a
+    # search still running beside the card it chose.
+    page.locator('#brief-budget').select_option('72')
     with page.expect_response(lambda response: response.url.endswith('/api/search')
                               and response.status == 202) as started:
         page.locator('#btn-roll-batch').click()
@@ -29,7 +32,7 @@ def test_early_candidate_can_be_kept_compared_and_carried_through_completion(atl
     chosen = page.locator(f'#seed-grid .candidate-pick[data-seed="{seed}"]')
     assert chosen.get_attribute('aria-checked') == 'true'
     page.wait_for_function("document.getElementById('seed-grid').getAttribute('aria-busy') === 'false'",
-                           timeout=180_000)
+                           timeout=300_000)
     assert chosen.get_attribute('aria-checked') == 'true'
     assert chosen.locator('.candidate-name').inner_text() == name
     assert page.locator(f'#seed-grid [data-ui-action="candidate-compare"][data-seed="{seed}"]').get_attribute('aria-pressed') == 'true'
