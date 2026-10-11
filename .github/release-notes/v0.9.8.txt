@@ -729,6 +729,16 @@ recorded here before Delta V7 is released.
   draws tundra or ice where its own warmest month reaches 10 °C, or forest and
   desert where none does (1.8% to 4.1% of fine land cells on the test worlds
   were on the wrong side). Saved refinements re-simulate once.
+- **Towns whose only wet seasons are too cold no longer farm.** Where a town's
+  rainy seasons are all below 10 °C and its warm season is too dry, the
+  calendar gives it no growing window; its kind, market, city plan, town
+  builder and dossier now agree (on the Dim Star test world eleven farming
+  towns become cold-margin herders and five markets stop selling grain grown
+  there). On a refined child map the builder decides a town's fields from the
+  town itself, so finer ground drawn a little colder no longer takes them away.
+- **The Köppen and storm maps read each season at the cell's own height.**
+  About 120 cells per test world change Köppen code, closer to the climate the
+  world solved, and the thunderstorm, blizzard and fog maps agree better with it.
 - **Monsoon deltas use the coastal line.** A delta town must be within 60 km of
   the shore, like every other coastal reading.
 - **Route tools share the saved transport record.** Roads, sea lanes and railways
