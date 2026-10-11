@@ -4290,13 +4290,13 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   /* Keep the existing compact footer; emphasis belongs to its buttons. */
   :where(body.create-workspace-ready) #tab-explorer .create-describe-foot .candidate-search-commit {
     align-items: center;
-    gap: 8px;
+    gap: var(--space-2);
   }
   :where(body.create-workspace-ready) #tab-explorer .create-describe-foot :is(.create-seed-shortcut, .create-stage-next) {
     justify-content: center;
-    gap: 8px;
+    gap: var(--space-2);
     min-height: var(--control-h-sm);
-    padding: 3px 10px;
+    padding: var(--space-1) var(--space-2);
     border: 1px solid var(--line-strong);
     border-radius: var(--r);
     background: var(--bg-panel);
