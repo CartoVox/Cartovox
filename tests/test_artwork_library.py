@@ -1,6 +1,9 @@
 """Shared artwork is portable, bounded, recoverable and independent of maps."""
 import io
 import json
+import shutil
+import subprocess
+from pathlib import Path
 import pytest
 from PIL import Image
 from world import artwork_library as lib
@@ -130,3 +133,49 @@ def test_a_whole_library_archive_imports_once_and_all_or_nothing(library,monkeyp
     monkeypatch.setattr(lib,'MAX_ENTRIES',3)
     routed=dispatch_exact_route('POST',url,body={'action':'import','entries':[dict(artwork=third)]})
     assert routed.status==200 and routed.body['added'][0]['name']=='Reed'
+
+
+NODE=shutil.which('node')
+
+@pytest.mark.skipif(not NODE,reason='node is required to exercise browser modules')
+@pytest.mark.parametrize('leave',[True,False])
+def test_a_late_read_never_lands_in_a_map_that_was_left(leave):
+    # Back to the scene list keeps the left map's settings object until the next
+    # one opens; only its id says it is closed. A read that lands then was added
+    # to the closed map, lost with it, and reported as added (2026-10-11).
+    module=(Path(__file__).resolve().parents[1]/'web'/'render-artwork-library.js').as_posix()
+    script=f"""
+      const api=require({json.dumps(module)});
+      const nodes=new Map();
+      function el(id){{if(!nodes.has(id)){{const listeners={{}};nodes.set(id,{{id,value:'',hidden:false,disabled:false,
+        textContent:'',open:false,src:'',addEventListener(e,fn){{listeners[e]=fn;}},removeEventListener(){{}},
+        removeAttribute(){{}},replaceChildren(){{}},append(){{}},fire(e){{return listeners[e]&&listeners[e]({{target:this}});}}}});}}return nodes.get(id);}}
+      el('artwork-library-filter').value='active';
+      globalThis.AtlasRenderArt={{validate:list=>list,verifyImages:async()=>{{}}}};
+      const entry={{id:'art_1',revision:1,name:'Moss tile',tags:'',pack:'',trashed:false,source:{{name:'Map'}},created_at:0}};
+      const requests=[];let release;
+      const request=async(url,options)=>{{requests.push([url,options?.body?JSON.parse(options.body).action:'GET']);
+        if(url.includes('?id='))await new Promise(resolve=>{{release=resolve;}});
+        return {{ok:true,async json(){{return url.includes('?id=')?{{artwork:{{name:'Moss tile',original:{{file:'o.png'}}}}}}
+          :{{entries:[entry],damaged:[],count:1,max_entries:500,bytes:0,max_bytes:1}};}}}};}};
+      let open='scene_a';const map={{}},used=[];
+      const library=api.create({{document:{{getElementById:el,createElement:()=>({{}})}},request,URL:{{}},
+        capture:()=>null,owner:()=>map,selectionKey:()=>'',canTexture:()=>true,
+        onUse:(asset,mode)=>{{used.push(mode);return 'Added artwork to this map.';}},ownerId:()=>open||''}});
+      library.init();el('artwork-library-panel').open=true;el('artwork-library-panel').fire('toggle');
+      const settle=()=>new Promise(resolve=>setTimeout(resolve,20));
+      (async()=>{{
+        await settle();el('artwork-library-add').fire('click');await settle();
+        if({'true' if leave else 'false'})open=null;
+        release();await settle();
+        process.stdout.write(JSON.stringify({{used,requests,status:el('artwork-library-status').textContent}}));
+      }})();
+    """
+    out=json.loads(subprocess.run([NODE,'-e',script],capture_output=True,text=True,timeout=60,check=True).stdout)
+    adopted=[row for row in out['requests'] if row[1]=='adopt']
+    if leave:
+        assert out['used']==[] and out['status'].startswith('Map or selection changed during loading')
+        assert adopted==[],'the original is not brought to a map that was left'
+    else:
+        assert out['used']==['add'] and out['status']=='Added artwork to this map.'
+        assert len(adopted)==1

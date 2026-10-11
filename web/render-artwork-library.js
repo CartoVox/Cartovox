@@ -63,12 +63,13 @@
       try{await track(action,control);}catch(error){status(error.message+' Refresh the library to retry.');}
       finally{busy=false;if(alive)sync();}
     }
-    async function read(entry){
+    async function read(entry,stale=()=>false){
       const result=await json(`/api/artwork-library?id=${encodeURIComponent(entry.id)}`);
       const assets=globalThis.AtlasRenderArt.validate([result.artwork]);
       await globalThis.AtlasRenderArt.verifyImages(assets);
-      // Artwork imported larger than a working copy brings its original to this map's project.
-      if(assets[0].original&&ownerId())await json('/api/artwork-library',{action:'adopt',id:entry.id,owner:ownerId()});
+      // Artwork imported larger than a working copy brings its original to this map's project,
+      // and only to the map that asked for it.
+      if(assets[0].original&&ownerId()&&!stale())await json('/api/artwork-library',{action:'adopt',id:entry.id,owner:ownerId()});
       return assets[0];
     }
     /* The whole library in one file, and back. Entries go up in batches
@@ -133,10 +134,14 @@
         status(`Imported ${added} artwork entr${added===1?'y':'ies'}${skipped?`; ${skipped} already in the library were skipped`:''}.`);
       });
     }
+    /* A map left while its artwork loads (Back to the scene list) keeps its
+       settings object until the next map opens, so the map's id is compared
+       too: a late read never lands in a closed map and calls it added. */
     function use(mode){return run(async()=>{
-      const entry=current(),previousOwner=owner(),previousSelection=selectionKey();if(!entry)return;
-      status('Loading saved artwork…');const asset=await read(entry);if(!alive)return;
-      if(owner()!==previousOwner||(mode==='texture'&&selectionKey()!==previousSelection)){
+      const entry=current(),previousOwner=owner(),previousId=ownerId(),previousSelection=selectionKey();if(!entry)return;
+      const moved=()=>owner()!==previousOwner||ownerId()!==previousId||(mode==='texture'&&selectionKey()!==previousSelection);
+      status('Loading saved artwork…');const asset=await read(entry,moved);if(!alive)return;
+      if(moved()){
         status('Map or selection changed during loading. Choose the artwork action again.');return;
       }
       const result=onUse(asset,mode);

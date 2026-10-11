@@ -162,11 +162,24 @@ def test_late_add_does_not_cross_maps_and_library_works_in_world_editor(atlas_pa
     # Navigation stays available while a read is pending. Avoid waiting for library idle.
     page.locator('#scene-back').click();page.locator('#scene-name').fill('Late-load destination')
     page.get_by_role('button',name='Create scene',exact=True).click()
-    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    # The scene left behind still says "Saved with" until the destination opens,
+    # so wait for the destination's own document before releasing the read.
+    page.wait_for_function("document.querySelector('#scene-title').textContent==='Late-load destination'"
+                           "&&document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     pending[0].continue_()
     # Creating the destination returns the inspector to its default tab. Reopen
     # the library before requiring its retained stale-load warning to be visible.
     open_library(page);status(page,'Map or selection changed during loading')
+    assert page.locator('#render-art-list option').count()==0
+    # A read that lands on the scene list, after Back and before any map opens,
+    # is not added to the map just left (it was, unsaved, and reported as added).
+    pending.clear();reveal(page,'#artwork-library-add')
+    page.locator('#artwork-library-add').click();page.wait_for_timeout(100);assert pending
+    page.locator('#scene-back').click()
+    reopen=page.get_by_role('button',name='Open Late-load destination',exact=True);reopen.wait_for()
+    pending[0].continue_()
+    page.wait_for_function("!document.querySelector('#artwork-library-refresh').disabled")
+    reopen.click();open_library(page);status(page,'Map or selection changed during loading')
     page.unroute('**/api/artwork-library?id=*')
     assert page.locator('#render-art-list option').count()==0
     from test_cartography_flow import _open_render
