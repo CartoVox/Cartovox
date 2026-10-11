@@ -42,13 +42,18 @@ def lettering_world(tmp_path: Path) -> Path:
         {"id": 0, "start": {"longitude": -5, "latitude": 8},
          "end": {"longitude": 0, "latitude": 3}, "upstream_reaches": [],
          "downstream_reach": 1, "mean_discharge_m3s": 220,
-         "stream_order": 2, "length_km": 410},
+         "stream_order": 2, "length_km": 410, "cells": [100, 101, 102]},
         {"id": 1, "start": {"longitude": 0, "latitude": 3},
          "end": {"longitude": 3.25, "latitude": 1.25}, "upstream_reaches": [0],
          "downstream_reach": -1, "mean_discharge_m3s": 640,
-         "stream_order": 3, "length_km": 410},
+         "stream_order": 3, "length_km": 410, "cells": [102, 103, 104]},
     ]
-    _write(root / "hydrology_graph.json", {"river_reaches": reaches})
+    # The named river as generation traced it: its traced rivers by their
+    # index in main_rivers, each a headwater followed to where it ends.
+    _write(root / "hydrology_graph.json", {
+        "river_reaches": reaches,
+        "river_courses": [{"rank": 1, "main_rivers": [0], "length_km": 820}],
+        "main_rivers": [{"head": 100, "mouth": 104, "drainage_km2": 9.0e5}]})
     _write(root / "world_features.geojson", {"type": "FeatureCollection", "features": [
         {"type": "Feature", "properties": {"id": "river_reach_0", "type": "River Reach"},
          "geometry": {"type": "LineString", "coordinates": [[-5, 8], [-2, 5], [0, 3]]}},

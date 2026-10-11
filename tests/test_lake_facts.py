@@ -48,4 +48,17 @@ def test_a_replaced_graph_is_read_again_and_a_missing_one_is_empty(tmp_path):
     write(tmp_path, inflow=6.0e9)
     os.utime(tmp_path / "hydrology_graph.json", ns=(1, 2))
     assert saved_facts(str(tmp_path))["lakes"][0]["inflow_m3s"] == pytest.approx(2 * first)
-    assert saved_facts(str(tmp_path / "absent")) == {"lakes": {}, "hollows": {}}
+    assert saved_facts(str(tmp_path / "absent")) == {"lakes": {}, "hollows": {}, "river_cells": {}}
+
+
+def test_each_channel_cell_names_the_river_its_water_runs_in(tmp_path):
+    """Reaches carry the rank of the named river they belong to (world/
+    river_courses); a cell above a lake the river crosses is the same river."""
+    write(tmp_path)
+    graph = json.loads((tmp_path / "hydrology_graph.json").read_text(encoding="utf-8"))
+    graph["river_reaches"] = [{"id": 0, "cells": [3, 4, 5], "river_course": 2},
+                              {"id": 1, "cells": [5, 6], "river_course": 2},
+                              {"id": 2, "cells": [9, 10], "river_course": 0}]
+    (tmp_path / "hydrology_graph.json").write_text(json.dumps(graph), encoding="utf-8")
+    os.utime(tmp_path / "hydrology_graph.json", ns=(3, 4))
+    assert saved_facts(str(tmp_path))["river_cells"] == {3: 2, 4: 2, 5: 2, 6: 2}

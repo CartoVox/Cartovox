@@ -330,7 +330,11 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
     hydrology = cell.get("hydrology") if isinstance(cell.get("hydrology"), Mapping) else {}
     if hydrology.get("river"):
         basin = hydrology.get("drainage_basin_id")
-        subject = f"River in drainage basin #{basin}" if basin else "River"
+        # The named river whose water this is, as the build recorded it: the
+        # same name above a lake it runs through as below it.
+        named = hydrology.get("named_river") if isinstance(hydrology.get("named_river"), Mapping) else {}
+        subject = (str(named["name"]) if named.get("name") else
+                   f"River in drainage basin #{basin}" if basin else "River")
         low, mean, peak = (hydrology.get(key) for key in (
             "minimum_discharge_m3s", "mean_discharge_m3s", "peak_discharge_m3s"))
         width, depth = hydrology.get("bankfull_width_m"), hydrology.get("bankfull_depth_m")

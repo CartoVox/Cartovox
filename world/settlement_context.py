@@ -107,28 +107,17 @@ def _local_river_width(evidence):
     return round(max(3, min(400, width)), 2)
 
 
-def _mouth(text):
-    """(lat, lon) of a river's mouth as the summary writes it ("3.1°N 95.6°W")."""
-    match = re.search(r"([0-9.]+)°([NS])\s+([0-9.]+)°([EW])", str(text or ''))
-    if not match:
-        return None
-    return (float(match.group(1)) * (1 if match.group(2) == 'N' else -1),
-            float(match.group(3)) * (1 if match.group(4) == 'E' else -1))
-
-
 def _river_name(summary, features, lat, lon, reach_km, start=None):
     """The world's own name for the river a town stands on, or None.
 
-    The world names its largest rivers (R1, R2 ...) and records each by its mouth; the
-    saved reaches carry no names, only which reach each flows into. The town's reach is
-    followed downstream to the sea, and at every confluence it must be the larger of the
-    streams that meet there: a tributary is not the river it joins, and a brook beside
-    a village was otherwise labelled with the name of the great river it ends in. The
-    mouth the main stem reaches is then matched to a named river's recorded mouth.
+    Each saved reach names the river its water runs in (``river_id``), as generation
+    traced it: above a lake the river crosses as below it (world/river_courses). The
+    town's reach is followed downstream, and at every confluence it must be the larger
+    of the streams that meet there: a tributary is not the river it joins, and a brook
+    beside a village was otherwise labelled with the name of the great river it ends in.
     """
     names = (summary.get('names') or {}).get('rivers') or {}
-    rows = summary.get('rivers') or []
-    if not names or not rows or lat is None or lon is None:
+    if not names or lat is None or lon is None:
         return None
     coslat = max(.05, math.cos(math.radians(lat)))
     reaches = {}
@@ -167,18 +156,9 @@ def _river_name(summary, features, lat, lon, reach_km, start=None):
         if siblings and flow(current) < .98 * max(flow(k) for k in siblings):
             return None
         current = int(down)
-    end = reaches[current][1][-1]
-    from .analysis import numbered
-    order = ((summary.get('names') or {}).get('feature_order') or {}).get('rivers')
-    best = None
-    for number, row in numbered(rows, order):
-        name, mouth = names.get(f'R{number}'), _mouth((row or {}).get('mouth'))
-        if not name or mouth is None:
-            continue
-        off = math.hypot(mouth[0] - end[1], ((mouth[1] - end[0] + 180) % 360 - 180) * max(.05, math.cos(math.radians(mouth[0]))))
-        if off <= .6 and (best is None or off < best[0]):
-            best = (off, name, f'R{number}')
-    return {'name': best[1], 'id': best[2]} if best else None
+    river_id = reaches[current][0].get('river_id')
+    name = names.get(river_id) if isinstance(river_id, str) else None
+    return {'name': name, 'id': river_id} if name else None
 
 
 def _lake_name(summary, features, lake_id):

@@ -751,6 +751,34 @@ def test_a_river_ending_in_a_lake_names_the_lake_instead_of_a_mouth(world: Path)
     assert facts["Flow into the lake"]["status"] == "derived"
 
 
+def test_a_river_through_lakes_is_one_river_from_its_farthest_source(world: Path):
+    """The saved row of a river that runs through a lake (world/river_courses):
+    one name, its source, the lakes it crosses, and a tributary that ends in a
+    lake says which river its water runs on as."""
+    path = world / "world_summary.json"
+    summary = json.loads(path.read_text(encoding="utf-8"))
+    summary["names"]["lake_sites"][0]["lake_id"] = 12
+    summary["names"]["rivers"]["R2"] = "Little Reed"
+    summary["rivers"][0].update(source="12.0°N 4.0°E", through_lake_ids=[12, 40], traced_rivers=2)
+    summary["rivers"].append({"rank": 2, "length_km": 300.0, "basin_km2": 20000.0,
+                              "discharge_m3s": 40.0, "mouth": summary["rivers"][0]["mouth"],
+                              "ends_in": "lake", "end_lake_id": 12, "flows_into": "R1"})
+    _write(path, summary)
+    entry = build_gazetteer_entry(str(world), "rivers:R1")
+    facts = _facts(entry, "river")
+    assert facts["Length"]["note"] == "from its farthest source, through the lakes it crosses"
+    assert facts["Rises"]["value"].startswith("12.0")
+    assert facts["Runs through"]["value"] == "Stillmere and 1 smaller lake"
+    assert {"id": "lakes:K1", "name": "Stillmere", "kind": "lakes", "relation": "runs through"} \
+        in entry["related"]
+    tributary = build_gazetteer_entry(str(world), "rivers:R2")
+    facts = _facts(tributary, "river")
+    assert facts["Ends in"]["value"].startswith("Stillmere at ")
+    assert facts["Drains on as"]["value"] == "The Long Water, of which it is a tributary"
+    assert {"id": "rivers:R1", "name": "The Long Water", "kind": "rivers",
+            "relation": "drains on as"} in tributary["related"]
+
+
 def test_southern_rivers_and_senses_use_the_local_season_names(world: Path):
     from world.gazetteer import _World, _climate_sections, _senses
     cell = {"coordinates": {"cell_center_latitude": -30.0},

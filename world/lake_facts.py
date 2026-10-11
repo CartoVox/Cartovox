@@ -1,10 +1,13 @@
-"""Each saved lake's and closed hollow's water budget, for one inspected cell.
+"""Each saved lake's and closed hollow's water budget, and the named river
+each channel cell runs in, for one inspected cell.
 
 The hydrology graph records the settled budget of every lake and of every
-hollow that receives water without holding a painted lake. A click needs one
-row of it, and the graph of a default-size world is several megabytes, so the
-rows are indexed once per saved graph (keyed by its file stamp) and read from
-the index. Rates are the graph's annual volumes over the world's own year.
+hollow that receives water without holding a painted lake, and on every
+channel reach the named river (its ``river_courses`` rank) its water runs
+in. A click needs one row of it, and the graph of a default-size world is
+several megabytes, so the rows are indexed once per saved graph (keyed by
+its file stamp) and read from the index. Rates are the graph's annual
+volumes over the world's own year.
 """
 from __future__ import annotations
 
@@ -68,7 +71,16 @@ def _index(path: str, stamp: tuple, fallback_year: float) -> Mapping[str, Any]:
         for cell in cells:
             if isinstance(cell, int):
                 hollows[cell] = facts
-    return {"lakes": lakes, "hollows": hollows}
+    # Which named river each channel cell runs in (world/river_courses), by
+    # its measured rank; a reader numbers it with the names' feature order.
+    river_cells = {}
+    for reach in graph.get("river_reaches") or []:
+        rank = reach.get("river_course")
+        if isinstance(rank, int) and rank > 0:
+            for cell in reach.get("cells") or []:
+                if isinstance(cell, int):
+                    river_cells.setdefault(cell, rank)
+    return {"lakes": lakes, "hollows": hollows, "river_cells": river_cells}
 
 
 def saved_facts(world_dir: str) -> Mapping[str, Any]:
@@ -76,7 +88,7 @@ def saved_facts(world_dir: str) -> Mapping[str, Any]:
     from .freshness import stat_stamp
     path = os.path.join(world_dir, "hydrology_graph.json")
     if not os.path.isfile(path):
-        return {"lakes": {}, "hollows": {}}
+        return {"lakes": {}, "hollows": {}, "river_cells": {}}
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     year = (float(config.get("year_length_days") or 365.25)
             * float(config.get("day_length_hours") or 24.0) * 3600.0)

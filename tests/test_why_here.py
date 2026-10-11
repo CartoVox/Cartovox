@@ -221,3 +221,8 @@ def test_a_river_cell_is_explained_by_its_catchment_and_flow():
     assert all(len(row["value"]) <= 24 for row in river["evidence"])
     assert {row["role"] for row in river["evidence"]} == {"decisive", "supporting", "uncertain"}
     assert "not a gauge record" in river["limitation"]
+    # A channel of a named river is that river, above a lake it crosses as below.
+    cell["hydrology"]["named_river"] = {"river_id": "R2", "name": "The Long Water",
+                                        "entity_id": "rivers:R2"}
+    river = next(t for t in build_why_here(cell)["targets"] if t["id"] == "river")
+    assert river["subject"] == "The Long Water"

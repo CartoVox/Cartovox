@@ -945,8 +945,11 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
         entries.append(_entry("biomes", str(index), biome, _km2(area)))
 
     for index, row in enumerate(summary.get("rivers") or [], 1):
+        if not isinstance(row, Mapping):
+            continue
+        index = row["rank"] if isinstance(row.get("rank"), int) else index
         name = (names.get("rivers") or {}).get(f"R{index}")
-        if not name or not isinstance(row, Mapping):
+        if not name:
             continue
         lat, lon = _parse_coord(row.get("mouth"))
         entries.append(_entry(
@@ -3064,38 +3067,80 @@ def _river_delta_fact(world: _World, fid: str):
                  "gradient over a shallow shelf"), related
 
 
+def _summary_river(world: _World, fid: str) -> Optional[Mapping[str, Any]]:
+    """The saved summary row of river ``R<n>``: the row numbered n."""
+    index = int(fid[1:]) if fid[1:].isdigit() else 0
+    rows = [row for row in world.summary.get("rivers") or [] if isinstance(row, Mapping)]
+    row = next((row for row in rows if row.get("rank") == index), None)
+    if row is None and 1 <= index <= len(rows) and not any("rank" in item for item in rows):
+        row = rows[index - 1]
+    return row
+
+
+def _named_lake(world: _World, lake_id: Any) -> Optional[Tuple[str, str]]:
+    """``(gazetteer id, name)`` of the named lake with this settled lake id."""
+    if lake_id is None:
+        return None
+    for number, site in enumerate(world.names.get("lake_sites") or [], 1):
+        if isinstance(site, Mapping) and site.get("name") and site.get("lake_id") == lake_id:
+            return f"lakes:K{number}", str(site["name"])
+    return None
+
+
 def _river_dossier(world: _World, fid: str) -> Dict[str, Any]:
     name = (world.names.get("rivers") or {}).get(fid)
-    index = int(fid[1:]) if fid[1:].isdigit() else 0
-    rows = world.summary.get("rivers") or []
-    if not name or index < 1 or index > len(rows):
+    row = _summary_river(world, fid)
+    if not name or row is None:
         raise KeyError(f"No river {fid!r} in this world")
-    row = rows[index - 1]
     lat, lon = _parse_coord(row.get("mouth"))
     dossier = _base("rivers", fid, str(name), f"{_km(row.get('length_km'))} · basin {_km2(row.get('basin_km2'))}", lat, lon)
     discharge = _num(row.get("discharge_m3s")) or 0.0
     scale = ("one of the great rivers of the world" if discharge > 15000 else "a major river" if discharge > 3000
              else "a substantial river" if discharge > 500 else "a modest river")
     ends = row.get("ends_in") or "sea"
-    lake_name = next((site.get("name") for site in world.names.get("lake_sites") or []
-                      if isinstance(site, Mapping) and row.get("end_lake_id") is not None
-                      and site.get("lake_id") == row.get("end_lake_id")), None)
+    end_lake = _named_lake(world, row.get("end_lake_id")) if ends == "lake" else None
+    # The lakes it runs through, as generation traced it (world/river_courses):
+    # the river leaving each is this river under this name.
+    through = [lake for lake in (row.get("through_lake_ids") or []) if isinstance(lake, int)]
+    named_through = [found for found in (_named_lake(world, lake) for lake in through) if found]
+    receiving = row.get("flows_into")
+    receiving_name = (world.names.get("rivers") or {}).get(receiving) if isinstance(receiving, str) else None
     if ends == "lake":
-        # Its water carries on through the lake: this is where the river
-        # ends, on the lake's shore, not a mouth at the sea.
+        # The river ends on the lake's shore, not at a mouth on the sea; where
+        # the lake overflows, its water runs on as another river, of which
+        # this one is a tributary.
         end_facts = [_fact("Flow into the lake", f"{_fmt(discharge)} m³/s — {scale}", DERIVED),
-                     _fact("Ends in", f"{lake_name or 'a lake'} at {_coord(lat, lon)}", DERIVED)]
+                     _fact("Ends in", f"{end_lake[1] if end_lake else 'a lake'} at {_coord(lat, lon)}", DERIVED)]
+        if receiving_name:
+            end_facts.append(_fact("Drains on as", f"{receiving_name}, of which it is a tributary", DERIVED))
     elif ends == "closed basin":
         end_facts = [_fact("Flow where it ends", f"{_fmt(discharge)} m³/s — {scale}", DERIVED),
                      _fact("Ends in", f"a closed basin at {_coord(lat, lon)}", DERIVED)]
     else:
         end_facts = [_fact("Flow at the mouth", f"{_fmt(discharge)} m³/s — {scale}", DERIVED),
                      _fact("Mouth", _coord(lat, lon))]
+    source = _parse_coord(row.get("source")) if row.get("source") else (None, None)
+    crossed = ", ".join(lake_name for _lake_id, lake_name in named_through)
+    unnamed = len(through) - len(named_through)
+    if unnamed:
+        crossed += (" and " if crossed else "") + (f"{unnamed} smaller lake" + ("s" if unnamed > 1 else "")
+                                                    if crossed else ("a lake" if unnamed == 1 else f"{unnamed} lakes"))
     facts = [
-        _fact("Length", _km(row.get("length_km"))),
+        _fact("Length", _km(row.get("length_km")), MEASURED,
+              "from its farthest source" + (", through the lakes it crosses" if through else "")),
+        _fact("Rises", _coord(*source)) if source[0] is not None else None,
         _fact("Basin", _km2(row.get("basin_km2"))),
+        _fact("Runs through", crossed, DERIVED,
+              "the river leaving each lake is this river") if through else None,
         *end_facts,
     ]
+    for lake_fid, lake_name in named_through:
+        dossier["related"].append({"id": lake_fid, "name": lake_name, "kind": "lakes", "relation": "runs through"})
+    if end_lake:
+        dossier["related"].append({"id": end_lake[0], "name": end_lake[1], "kind": "lakes", "relation": "ends in"})
+    if receiving_name:
+        dossier["related"].append({"id": f"rivers:{receiving}", "name": receiving_name, "kind": "rivers",
+                                   "relation": "drains on as"})
     far = (world.names.get("rivers_far") or {}).get(fid)
     if far:
         facts.append(_fact("Called upstream", str(far), DERIVED))

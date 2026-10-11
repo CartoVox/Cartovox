@@ -75,7 +75,7 @@ def _saved_water_facts(world_dir: str) -> Mapping[str, Any]:
         from .lake_facts import saved_facts
         return saved_facts(world_dir)
     except (OSError, ValueError, TypeError):
-        return {"lakes": {}, "hollows": {}}
+        return {"lakes": {}, "hollows": {}, "river_cells": {}}
 
 
 def _read_json(path: str) -> dict[str, Any]:
@@ -176,6 +176,26 @@ def _delta_reading(summary: Mapping[str, Any], row: int, col: int,
     return {"river_id": river_id, "river": record.get("river"),
             "entity_id": f"rivers:{river_id}" if river_id else None,
             "text": describe(record) + "."}
+
+
+def _named_river(world_dir: str, summary: Mapping[str, Any], row: int, col: int,
+                 width: int) -> Optional[dict[str, Any]]:
+    """The named river this channel cell runs in, from the build's record of
+    which river each reach belongs to (world/river_courses): above a lake it
+    runs through as below it. None for a stream the world did not name."""
+    from .river_courses import course_number
+    rank = _saved_water_facts(world_dir).get("river_cells", {}).get(int(row) * int(width) + int(col))
+    if not isinstance(rank, int):
+        return None
+    names = summary.get("names") or {}
+    number = course_number(rank - 1, (names.get("feature_order") or {}).get("rivers"))
+    name = (names.get("rivers") or {}).get(f"R{number}") if number is not None else None
+    if not name:
+        return None
+    published = any(isinstance(item, Mapping) and item.get("rank") == number
+                    for item in summary.get("rivers") or [])
+    return {"river_id": f"R{number}", "name": str(name),
+            "entity_id": f"rivers:R{number}" if published else None}
 
 
 def _coastal_land(land: np.ndarray, row: int, col: int) -> bool:
@@ -971,6 +991,8 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "drainage_basin_id": basin_id if basin_id > 0 else None,
                 "depression_id": depression_id if depression_id >= 0 else None,
                 "river": bool(_cell(data, "is_river", row, col, shape, False)),
+                "named_river": (_named_river(world_dir, summary, row, col, width)
+                                if _cell(data, "is_river", row, col, shape, False) else None),
                 "delta": _delta_reading(summary, row, col, width) if land else None,
                 "river_regime_id": (
                     channel_regime_id if channel_regime_id > 0 else None),

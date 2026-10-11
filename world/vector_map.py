@@ -1657,9 +1657,14 @@ class _Builder:
         names = self.names.get("rivers") if isinstance(self.names.get("rivers"), dict) else {}
         if not names:
             return
+        from .hydrology_export import saved_course_reaches
+        from .manifest import read_json
         reaches = self.reaches()
         order = self.names.get("feature_order") if isinstance(self.names.get("feature_order"), dict) else {}
-        hydro = SimpleNamespace(rivers=[], river_reaches=[dict(r) for r in reaches])
+        # Each named river's own reaches, as generation traced it.
+        graph = read_json(os.path.join(self.world_dir, "hydrology_graph.json"), {}) or {}
+        hydro = SimpleNamespace(rivers=[], river_reaches=[dict(r) for r in reaches],
+                                saved_river_courses=saved_course_reaches(graph))
         for number, (_kind, points) in numbered(list(_river_polylines(hydro, 1.0, 1.0)),
                                                 order.get("rivers")):
             name = names.get(f"R{number}")

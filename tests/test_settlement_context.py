@@ -320,13 +320,21 @@ def test_a_town_on_a_shore_gets_its_shore_and_water_is_named_by_the_world(tmp_pa
 
 def test_a_river_is_named_only_where_the_town_stands_on_its_main_stem():
     from world.settlement_context import _river_name
-    reach=lambda i,coords,q,down,up=():{'type':'Feature','geometry':{'type':'LineString','coordinates':coords},
-        'properties':{'id':f'river_reach_{i}','type':'River Reach','mean_discharge_m3s':q,'downstream_reach':down,'upstream_reaches':list(up)}}
+    # Each saved reach names the river its water runs in (world/river_courses).
+    reach=lambda i,coords,q,down,up=(),river='R1':{'type':'Feature','geometry':{'type':'LineString','coordinates':coords},
+        'properties':{'id':f'river_reach_{i}','type':'River Reach','mean_discharge_m3s':q,'downstream_reach':down,'upstream_reaches':list(up),
+                      **({'river_id':river} if river else {})}}
     # A trunk (0 -> 1 -> 2, mouth at 10E 0N) and a brook (3) joining it at reach 1.
     features=[reach(0,[[0,5],[2,4]],400,1),reach(3,[[4,6],[2,4]],20,1),reach(1,[[2,4],[6,2]],430,2,(0,3)),reach(2,[[6,2],[10,0]],450,-1,(1,))]
     summary={'rivers':[{'mouth':'0.0°N 10.0°E','discharge_m3s':450}],'names':{'rivers':{'R1':'The Long Water'}}}
     assert _river_name(summary,features,5.0,0.1,30)=={'name':'The Long Water','id':'R1'}
     # The brook ends in the same sea but is not the river it joins.
     assert _river_name(summary,features,6.0,4.0,30) is None
+    # Above a lake the river crosses, its reaches end on the lake shore, far from
+    # the mouth, and are still the same river under the same name.
+    upper=[reach(5,[[-20,20],[-15,18]],300,-1)]
+    assert _river_name(summary,upper,20.0,-20.0,30)=={'name':'The Long Water','id':'R1'}
     # A river the world did not name has no name.
-    assert _river_name({'rivers':[{'mouth':'40.0°S 10.0°W'}],'names':{'rivers':{'R1':'Elsewhere'}}},features,5.0,0.1,30) is None
+    unnamed=[reach(i,f['geometry']['coordinates'],f['properties']['mean_discharge_m3s'],f['properties']['downstream_reach'],
+                   f['properties']['upstream_reaches'],river=None) for i,f in zip((0,3,1,2),features)]
+    assert _river_name(summary,unnamed,5.0,0.1,30) is None

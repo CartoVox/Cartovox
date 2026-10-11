@@ -715,6 +715,7 @@
             ['Drainage area', cellMeasurement('area-km2', h.drainage_km2, 0)],
             ['Watershed', cellValue(h.drainage_basin_id == null ? null : `#${h.drainage_basin_id}`)],
             ['Feature', cellValue([h.river && 'River', h.delta && 'Delta plain', h.lake && 'Lake', h.salt_pan && 'Salt pan'].filter(Boolean).join(', ') || 'None')],
+            ...(h.river && h.named_river?.name ? [['Named river', cellValue(`${h.named_river.name} (${h.named_river.river_id})`)]] : []),
             ['River regime', cellValue(h.river ? h.river_regime : null)],
             ['Stream order', cellValue(h.river && h.stream_order ? h.stream_order : null)],
             ['Channel form', cellValue(h.river ? h.channel_morphology : null)],

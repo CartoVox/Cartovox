@@ -18,11 +18,6 @@ MAX_RIVERS = 24
 MAX_ROUTES = 64
 MAX_PATH_POINTS = 96
 
-_MOUTH = re.compile(
-    r"(?P<lat>[0-9]+(?:\.[0-9]+)?)°(?P<ns>[NS])\s+"
-    r"(?P<lon>[0-9]+(?:\.[0-9]+)?)°(?P<ew>[EW])")
-
-
 def _clean_name(value: Any) -> str:
     return str(value or "").strip()[:160]
 
@@ -229,31 +224,10 @@ def _route_candidates(features: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(result, key=lambda row: row["label"].casefold())[:MAX_ROUTES]
 
 
-def _parse_mouth(value: Any) -> tuple[float, float] | None:
-    match = _MOUTH.fullmatch(str(value or "").strip())
-    if not match:
-        return None
-    lat = float(match.group("lat")) * (-1 if match.group("ns") == "S" else 1)
-    lon = float(match.group("lon")) * (-1 if match.group("ew") == "W" else 1)
-    return lon, lat
-
-
-def _join_reaches(reach_id: int, reaches: dict[int, dict[str, Any]],
-                  geometry: dict[int, list[list[float]]]) -> list[list[float]]:
-    chain = []
-    seen = set()
-    current = reaches.get(reach_id)
-    while current and current["id"] not in seen:
-        seen.add(current["id"])
-        chain.append(current["id"])
-        upstream = [reaches.get(int(value)) for value in current.get("upstream_reaches", [])]
-        upstream = [row for row in upstream if row]
-        current = max(upstream, key=lambda row: (
-            float(row.get("mean_discharge_m3s", 0) or 0),
-            int(row.get("stream_order", 0) or 0),
-            float(row.get("length_km", 0) or 0)), default=None)
+def _join_reaches(chain: list[int], geometry: dict[int, list[list[float]]]) -> list[list[float]]:
+    """The drawn course of reaches listed source first, as one line."""
     points: list[list[float]] = []
-    for identifier in reversed(chain):
+    for identifier in chain:
         part = list(geometry.get(identifier, []))
         if len(part) < 2:
             continue
@@ -270,9 +244,10 @@ def _join_reaches(reach_id: int, reaches: dict[int, dict[str, Any]],
 
 def _river_candidates(summary: dict[str, Any], graph: dict[str, Any],
                       features: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    raw_reaches = graph.get("river_reaches", []) if isinstance(graph, dict) else []
-    reaches = {int(row["id"]): row for row in raw_reaches
-               if isinstance(row, dict) and isinstance(row.get("id"), int)}
+    """Each named river's name along its own course, as generation traced it
+    (the graph's ``river_courses``): along its lowest traced river, from that
+    river's farthest headwater to where it ends."""
+    from .hydrology_export import saved_course_reaches
     geometry = {}
     for feature in features:
         props = feature.get("properties", {}) if isinstance(feature, dict) else {}
@@ -280,33 +255,27 @@ def _river_candidates(summary: dict[str, Any], graph: dict[str, Any],
         shape = feature.get("geometry", {})
         if match and shape.get("type") == "LineString":
             geometry[int(match.group(1))] = shape.get("coordinates", [])
-    terminals = [row for row in reaches.values() if int(row.get("downstream_reach", -1)) < 0]
-    used = set()
+    courses = saved_course_reaches(graph if isinstance(graph, dict) else {})
+    order = ((summary.get("names") or {}).get("feature_order") or {}).get("rivers") \
+        if isinstance(summary.get("names"), dict) else None
     result = []
     named = _names(summary, "rivers")
     for index, record in enumerate(summary.get("rivers", []) if isinstance(summary.get("rivers"), list) else [], 1):
         if len(result) >= MAX_RIVERS:
             break
-        name = named.get(f"R{index}")
-        mouth = _parse_mouth(record.get("mouth") if isinstance(record, dict) else None)
-        if not name or mouth is None:
+        if not isinstance(record, dict):
             continue
-        def distance(row: dict[str, Any]) -> float:
-            end = row.get("end", {})
-            lon = float(end.get("longitude", 999) or 999)
-            lat = float(end.get("latitude", 999) or 999)
-            dx = min(abs(lon - mouth[0]), 360 - abs(lon - mouth[0]))
-            return math.hypot(dx * math.cos(math.radians(mouth[1])), lat - mouth[1])
-        terminal = min((row for row in terminals if row["id"] not in used),
-                       key=distance, default=None)
-        if terminal is None or distance(terminal) > 3:
+        number = record["rank"] if isinstance(record.get("rank"), int) else index
+        name = named.get(f"R{number}")
+        measured = int(order[number - 1]) if order and number <= len(order) else number - 1
+        members = courses.get(measured) or []
+        if not name or not members:
             continue
-        used.add(terminal["id"])
-        points = _join_reaches(terminal["id"], reaches, geometry)
+        points = _join_reaches(members[0], geometry)
         length = float(record.get("length_km", 0) or 0)
         discharge = float(record.get("discharge_m3s", 0) or 0)
         row = _path_candidate(
-            f"river:R{index}", "rivers", "river", name, points,
+            f"river:R{number}", "rivers", "river", name, points,
             f"Saved major river · {length:,.0f} km · {discharge:,.0f} m³/s",
             size=.78, spacing=.035, shift=-.7)
         if row:
@@ -338,7 +307,7 @@ def catalog(world_dir: str | Path) -> dict[str, Any]:
         {"id": "terrain", "label": "Terrain and natural regions",
          "description": "Names follow saved physiographic footprints, ordered by area."},
         {"id": "rivers", "label": "Major rivers",
-         "description": "Names follow the main stem reconstructed from saved river reaches."},
+         "description": "Names follow each named river's own course, as the build traced it."},
         {"id": "routes", "label": "Roads and sea lanes",
          "description": "Names follow the exact saved route geometry."},
     ]
