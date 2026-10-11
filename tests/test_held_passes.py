@@ -1,12 +1,19 @@
-"""A held pass is a col a road crosses, and every reader counts it by one rule."""
+"""A held pass is a col a road crosses, and every reader counts it by one rule.
+
+Whether it is a chokepoint is measured when it is found and read from the saved
+record, never re-derived.
+"""
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
-from world.held_passes import attribute_passes, range_passes, range_reach_km
+from world.held_passes import (BYPASSED, DEARER_CROSSING, ONLY_CROSSING, attribute_passes,
+                               crossing_text, range_crossings_text, range_passes,
+                               range_reach_km)
 from world.lore import LoreForge
-from world.settlement import PASS_FLANK_RISE_M, Settlements
+from world.settlement import (PASS_BYPASS_EASY_EXTRA, PASS_BYPASS_SEARCH_COST,
+                              PASS_FLANK_RISE_M, Settlements)
 from world.sphere import Grid
 
 
@@ -19,8 +26,24 @@ def _settlements(elev, roads):
     settle.realm = np.zeros((height, width), np.int16)
     settle.roads = [np.asarray(road, int) for road in roads]
     settle.cfg = SimpleNamespace(pass_min_elev_m=900.0, pass_min_climb_m=550.0,
-                                 pass_min_separation_km=700.0)
+                                 pass_min_separation_km=700.0, road_wall_elev_m=4000.0,
+                                 biome_vocabulary="terran")
+    # The terrain the roads' own cost reads: flat ground, no rivers or lakes,
+    # so height alone makes the ridge dear.
+    settle.hyd = SimpleNamespace(max_slope=np.zeros((height, width)),
+                                 is_river=np.zeros((height, width)),
+                                 lake=np.zeros((height, width), bool))
+    settle.biome = np.zeros((height, width), np.int16)
+    settle.surface = settle.fant = None
     return settle
+
+
+def _wall():
+    """A north-south wall above the roads' altitude limit, with a 1,500 m col."""
+    elev = np.full((180, 360), 200.0)
+    elev[60:121, 99:102] = 4500.0
+    elev[90, 99:102] = 1500.0
+    return elev
 
 
 def _east_west_road(row, first=88, last=112):
@@ -37,6 +60,57 @@ def test_a_road_crossing_a_ridge_at_its_col_is_a_held_pass():
     assert fort["row"] == 90 and 99 <= fort["col"] <= 101
     assert fort["elev_m"] == 1500.0 and fort["climb_m"] == 1300.0
     assert min(fort["flank_rise_m"]) >= PASS_FLANK_RISE_M
+    # Over a 3,000 m ridge another crossing is possible, at a price.
+    assert fort["crossing"] == DEARER_CROSSING
+    assert PASS_BYPASS_EASY_EXTRA < fort["bypass_extra_cost"] < PASS_BYPASS_SEARCH_COST - 1.0
+
+
+@pytest.mark.parametrize("gap_row", [89, 88])
+def test_a_col_through_an_unbroken_wall_is_the_only_practical_crossing(gap_row):
+    # A lower gap one or two cells aside is the same col, not another
+    # crossing: the col's cross-section is closed out to the flank reach.
+    elev = _wall()
+    elev[gap_row, 99:102] = 1000.0
+    road = _east_west_road(90)
+    settle = _settlements(elev, [road])
+    [fort] = settle.find_passes()
+    assert (fort["crossing"], fort["bypass_extra_cost"], fort["bypass_extra_length"]) == (
+        ONLY_CROSSING, None, None)
+    assert crossing_text(fort) == ("the only practical crossing: no overland route avoids "
+                                   "it for less than twice the cost")
+    # Measuring the crossing leaves the road as it was.
+    assert np.array_equal(settle.roads[0], np.asarray(road, int))
+
+
+@pytest.mark.parametrize("gap_row,kind", [(87, BYPASSED), (84, DEARER_CROSSING)])
+def test_another_col_beyond_the_closed_cross_section_is_measured_as_a_detour(gap_row, kind):
+    elev = _wall()
+    elev[gap_row, 99:102] = 1500.0
+    [fort] = _settlements(elev, [_east_west_road(90)]).find_passes()
+    assert fort["crossing"] == kind
+    extra = fort["bypass_extra_cost"]
+    assert (0.0 < extra <= PASS_BYPASS_EASY_EXTRA if kind == BYPASSED
+            else PASS_BYPASS_EASY_EXTRA < extra < PASS_BYPASS_SEARCH_COST - 1.0)
+    # Going round by the farther col is longer as well as dearer.
+    assert fort["bypass_extra_length"] > 0.0
+
+
+def test_a_range_that_ends_beyond_the_col_is_easily_bypassed():
+    elev = np.full((180, 360), 200.0)
+    elev[86:95, 99:102] = 4500.0
+    elev[90, 99:102] = 1500.0
+    [fort] = _settlements(elev, [_east_west_road(90)]).find_passes()
+    assert fort["crossing"] == BYPASSED
+    assert crossing_text(fort, brief=True).startswith("easily bypassed (alternative costs")
+
+
+def test_a_pass_saved_before_crossings_were_measured_reads_as_not_measured():
+    old = {"row": 1, "col": 0, "elev_m": 1500.0, "climb_m": 900.0, "range": "M1"}
+    assert crossing_text(old) == "whether another route avoids it was not measured"
+    assert crossing_text(old, brief=True) == "not measured"
+    assert range_crossings_text("Gate Range", [old]) == (
+        "Roads across [[Gate Range]] climb through 1 held pass, a col between higher "
+        "ground; whether another route avoids it was not measured.")
 
 
 def test_a_road_summit_on_a_hillside_is_not_a_pass():

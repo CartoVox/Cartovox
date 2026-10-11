@@ -7,6 +7,7 @@ edge cells, so a road or ship cannot squeeze through a zero-width corner.
 """
 from __future__ import annotations
 
+import copy
 import heapq
 import math
 
@@ -66,6 +67,38 @@ class NativeRouter:
             np.sin(np.pi / (2 * self.h)) ** 2
             + self.cos_lat[:-1] * self.cos_lat[1:] * np.sin(np.pi / self.w) ** 2, 0, 1)))
 
+    def prepare(self, cost):
+        """Check a cost field once for the solves that follow, and keep it.
+
+        A router :meth:`without` some cells shares the check: the cheapest
+        open cell can only be dearer once cells are closed, so the search's
+        estimate stays a lower bound.
+        """
+        cost = np.asarray(cost, dtype=float)
+        if cost.shape != self.mask.shape:
+            raise ValueError("Route costs and passable ground have different grids")
+        if cost is not self._prepared_cost:
+            values = cost[self.mask]
+            if not np.isfinite(values).all() or (values <= 0).any():
+                raise ValueError("Passable route costs must be finite and positive")
+            self._minimum_cost = float(values.min())
+            # Generation treats each base/edited field as immutable during its
+            # batch of solves. Do not scan a full world again for every pair.
+            self._prepared_cost = cost
+        return cost
+
+    def without(self, closed):
+        """This router with the ``closed`` cells impassable, sharing its setup.
+
+        The ground's component labels are the open grid's, so they still rule
+        out a route between ground that was never joined, but not one the
+        closure cuts: search this router with a ``max_cost``, which finds that
+        cut by itself, rather than letting it search the whole component.
+        """
+        router = copy.copy(self)
+        router.mask = self.mask & ~np.asarray(closed, dtype=bool)
+        return router
+
     def neighbours(self, row, col):
         for dr, dc in STEPS:
             rr, cc = row + dr, (col + dc) % self.w
@@ -81,21 +114,19 @@ class NativeRouter:
                 distance = self.vertical if dr else self.horizontal[row]
             yield rr, cc, float(distance)
 
-    def solve(self, cost, start, goal, *, edge_multiplier=None, min_multiplier=1.):
+    def solve(self, cost, start, goal, *, edge_multiplier=None, min_multiplier=1.,
+              max_cost=None):
+        """The least-cost path from ``start`` to ``goal``, or None.
+
+        ``max_cost`` bounds the search: a route that would cost more is not
+        looked for, and None then means none exists within that cost. The
+        heuristic never overestimates, so once the cheapest open estimate
+        passes the bound no cheaper route remains to be found.
+        """
         start, goal = tuple(start), tuple(goal)
         if not self.mask[start] or not self.mask[goal] or self.labels[start] != self.labels[goal]:
             return None
-        cost = np.asarray(cost, dtype=float)
-        if cost.shape != self.mask.shape:
-            raise ValueError("Route costs and passable ground have different grids")
-        if cost is not self._prepared_cost:
-            values = cost[self.mask]
-            if not np.isfinite(values).all() or (values <= 0).any():
-                raise ValueError("Passable route costs must be finite and positive")
-            self._minimum_cost = float(values.min())
-            # Generation treats each base/edited field as immutable during its
-            # batch of solves. Do not scan a full world again for every pair.
-            self._prepared_cost = cost
+        cost = self.prepare(cost)
         minimum = self._minimum_cost * min_multiplier
         if not math.isfinite(min_multiplier) or min_multiplier <= 0:
             raise ValueError("Route edge multiplier bound must be positive and finite")
@@ -113,6 +144,8 @@ class NativeRouter:
         expanded = 0
         while queue:
             _bound, current, cell = heapq.heappop(queue)
+            if max_cost is not None and _bound > max_cost:
+                return None
             if current != distance[cell]:
                 continue
             if cell == target:
@@ -185,4 +218,13 @@ def path_cost(path, cost, router):
         km = (router.diagonal[min(r, rr)] if r != rr and c != cc else
               router.vertical if r != rr else router.horizontal[r])
         total += float(km * .5 * (cost[r, c] + cost[rr, cc]))
+    return total
+
+
+def path_km(path, router):
+    """Ground length of a path along its cell steps, in km."""
+    total = 0.
+    for (r, c), (rr, cc) in zip(path, path[1:]):
+        total += float(router.diagonal[min(r, rr)] if r != rr and c != cc else
+                       router.vertical if r != rr else router.horizontal[r])
     return total

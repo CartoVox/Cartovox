@@ -111,6 +111,25 @@ def test_spherical_astar_matches_independent_exhaustive_small_graphs():
             assert path_cost(result, cost, router) == pytest.approx(distance[goal], rel=1e-12)
 
 
+def test_a_bounded_search_finds_the_same_route_within_its_bound_and_none_beyond():
+    from world.transport_routing import path_km
+    rng = np.random.default_rng(4410)
+    for _ in range(12):
+        mask = rng.random((7, 15)) > .2
+        start, goal = (1, 1), (5, 12)
+        mask[start] = mask[goal] = True
+        cost = .5 + 20 * rng.random(mask.shape)
+        router = NativeRouter(mask, 1733.)
+        free = router.solve(cost, start, goal)
+        if free is None:
+            assert router.solve(cost, start, goal, max_cost=1e12) is None
+            continue
+        best = path_cost(free, cost, router)
+        assert router.solve(cost, start, goal, max_cost=best * 1.0001) == free
+        assert router.solve(cost, start, goal, max_cost=best * 0.9999) is None
+        assert path_km(free, router) == pytest.approx(path_cost(free, np.ones_like(cost), router))
+
+
 def test_sea_lane_joins_actual_towns_with_a_recorded_land_approach(tmp_path):
     land = np.zeros((16, 32), bool)
     land[4:12, 1:6] = land[4:12, 12:17] = True
