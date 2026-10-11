@@ -373,6 +373,22 @@ recorded here before Delta V7 is released.
   and each river's dossier say whether it ends at the sea, in a named lake
   (which may overflow on as another river) or in a closed basin, instead of
   giving a lake shore as its mouth.
+- **A river that runs through a lake is one river.** The river feeding a lake
+  and the river leaving it now share one name and number, measured from the
+  farthest source across its lakes. On the default test world the largest
+  river reads 3,771 km instead of 1,023 km, the river that read "174 km" is now
+  its upper course, and 2 of the twenty largest rivers end in a lake instead of
+  7. Rivers above those lakes give up their own names (19 of 60); every other
+  name stays.
+- **River pages say where a river rises and which lakes it runs through.** The
+  Worldbook table gains a "runs through" column; a river page gives its
+  source, its lakes (linked when named) and, for a river ending in a lake, the
+  river it drains on as. The inspector and Why here? name the river a channel
+  belongs to above a lake as below it, exported river reaches carry that name,
+  and town rivers and map lettering follow the river's own course.
+- **Your river names survive the join.** Rebuilding keeps every river's number
+  and name; a name you gave a river that is now another river's upper course
+  is held under Released in the rebuild review, never silently dropped.
 - **Exports and dossiers report the measure they name.** Capitals in the
   GeoJSON export carry their saved height instead of 100 m for every capital.
   An ocean's dossier gives its farthest distance from land instead of
