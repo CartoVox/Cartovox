@@ -1353,9 +1353,11 @@ class LoreForge:
             if water_feature is not None and (shore is None or _distance_km(water_feature) > shore):
                 water_feature = None
             if water_feature is not None and not round(_distance_km(water_feature)):
-                water_relation = (
-                    f"; it stands on {water_feature['name']}, and the coast is about "
-                    f"{coast_distance:,} km away")
+                # shore is known here: a capital with no recorded shore keeps
+                # no water feature above.
+                water_relation = (f"; it stands on {water_feature['name']}" + (
+                    ", on the coast" if shore <= 0.0
+                    else f", and the coast is about {round(shore):,} km away"))
             elif water_feature is not None:
                 water_relation = (
                     f"; {water_feature['name']} lies about "
